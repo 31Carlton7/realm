@@ -166,48 +166,46 @@ describe("removing a square", () => {
     await act(async () => { finish(); });
   });
 
-  /* The row reads its motion from the stylesheet, which jsdom does not apply: the row's computed
-     style is given the tokens, and `animate` is held like the squares' exits. */
-  function foldRow(travel: number) {
+  /* The row reads `--travel` from the stylesheet, which jsdom does not apply: the row's computed
+     style is given it. */
+  function travel(value: number) {
     const real = window.getComputedStyle.bind(window);
-    const vars: Record<string, string> = { "--travel": String(travel), "--dur-exit": "140ms", "--ease-out": "cubic-bezier(0.23, 1, 0.32, 1)" };
     vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
       const cs = real(el);
       if (!el.classList.contains("composer-files")) return cs;
-      return new Proxy(cs, { get: (t, k) => k === "getPropertyValue" ? (n: string) => vars[n] ?? t.getPropertyValue(n)
-        : k === "paddingTop" ? "14px" : Reflect.get(t, k) });
+      return new Proxy(cs, { get: (t, k) => k === "getPropertyValue" ? (n: string) => n === "--travel" ? String(value) : t.getPropertyValue(n) : Reflect.get(t, k) });
     });
-    const animate = vi.fn(() => ({ finished: new Promise<void>(() => {}), cancel() {} }) as unknown as Animation);
-    Element.prototype.animate = animate;
-    return animate;
   }
-  afterEach(() => { delete (Element.prototype as Partial<Element>).animate; });
 
-  it("takes the row away with its last square, folding it on the square's exit rung", async () => {
+  it("takes the row away with its last square, folding it from the height it stood at", async () => {
     // THE MUTANT: the row dropped the moment its last file leaves the draft, with no exit.
     holdExits();
-    const animate = foldRow(1);
+    travel(1);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const h = this.classList.contains("composer-files") ? 78 : 0;
+      return { width: 0, height: h, left: 0, top: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
     const { store } = await mount([shot(1)]);
     fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
     await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
-    const row = document.querySelector(".composer-files")!;
+    const row = document.querySelector<HTMLElement>(".composer-files")!;
     expect(row.querySelector(".composer-attach-item[data-leaving]")).not.toBeNull();
-    const folds = animate.mock.contexts.map((el, i) => [el, animate.mock.calls[i]] as const).filter(([el]) => el === row);
-    expect(folds).toHaveLength(1);
-    const [frames, timing] = folds[0]![1] as unknown as [Keyframe[], KeyframeAnimationOptions];
-    expect(frames.at(-1)).toEqual({ height: "0px", paddingTop: "0px" });
-    expect(frames[0]!.paddingTop).toBe("14px");
-    expect(timing).toMatchObject({ duration: 140, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    expect(row.hasAttribute("data-folding")).toBe(true);
+    expect(row.style.getPropertyValue("--fold-from")).toBe("78px");
+    // A file attached again stops the fold.
+    act(() => store.setState({ pendingAttachments: { se1: [shot(2)] } }));
+    expect(document.querySelector(".composer-files")!.hasAttribute("data-folding")).toBe(false);
+    await act(async () => { finish(); });
   });
 
   it("under Reduce motion the last square only fades, and the row goes when it has", async () => {
     holdExits();
-    const animate = foldRow(0);
+    travel(0);
     const { store } = await mount([shot(1)]);
     fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
     await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
     expect(document.querySelector(".composer-files .composer-attach-item[data-leaving]")).not.toBeNull();
-    expect(animate.mock.contexts).not.toContain(document.querySelector(".composer-files"));
+    expect(document.querySelector(".composer-files")!.hasAttribute("data-folding")).toBe(false);
     await act(async () => { finish(); });
     await waitFor(() => expect(document.querySelector(".composer-files")).toBeNull());
   });

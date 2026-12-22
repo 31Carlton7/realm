@@ -203,7 +203,6 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   /* Squares on their way out, each with the place it stood in: the file is gone from `attachments`. */
   const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number }[]>([]);
   const places = useRef(new Map<string, DOMRect>());
-  const folding = useRef<Animation | null>(null);
   /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
      them where they are. */
   const arriving = useRef(new Set<string>()).current;
@@ -246,17 +245,12 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     if (!list || !tile || at === -1 || typeof tile.getAnimations !== "function") return;
     setLeaving((was) => [...was, { file: attachments[at]!, at }]);
     const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
-    const style = getComputedStyle(list);
-    const fold = attachments.length === 1 && parseFloat(style.getPropertyValue("--travel")) > 0 && typeof list.animate === "function";
-    const from = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
+    if (attachments.length === 1 && parseFloat(getComputedStyle(list).getPropertyValue("--travel")) > 0) {
+      list.style.setProperty("--fold-from", `${list.getBoundingClientRect().height}px`);
+      list.setAttribute("data-folding", "");
+    }
     requestAnimationFrame(() => {
-      const exits = tile.getAnimations();
-      if (fold) {
-        folding.current = list.animate([from, { height: "0px", paddingTop: "0px" }],
-          { duration: parseFloat(style.getPropertyValue("--dur-exit")), easing: style.getPropertyValue("--ease-out"), fill: "forwards" });
-        exits.push(folding.current);
-      }
-      void Promise.all(exits.map((a) => a.finished)).catch(() => {}).finally(gone);
+      void Promise.all([...tile.getAnimations(), ...list.getAnimations()].map((a) => a.finished)).catch(() => {}).finally(gone);
     });
   };
 
@@ -266,7 +260,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   }
   /* A file attached again while the row folds away stops the fold; a row that has folded away opens
      closed, with only the files new to the window arriving. */
-  useLayoutEffect(() => { if (attachments.length > 0) { folding.current?.cancel(); folding.current = null; } }, [attachments]);
+  useLayoutEffect(() => { if (attachments.length > 0) row.current?.removeAttribute("data-folding"); }, [attachments]);
   useEffect(() => { if (drawn.length === 0) { setExpanded(false); arriving.clear(); } }, [drawn.length, arriving]);
   if (drawn.length === 0) return null;
 

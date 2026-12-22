@@ -1735,6 +1735,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
+      // The height the prompter's row of squares stood at when its last square left (Composer.tsx's
+      // AttachmentRow), set inline for the fold to start from.
+      "--fold-from",
       // The tour's segment fill (components/whats-new-stages.tsx): how much of a chapter has played, set inline.
       "--progress",
       // A space page's head tile (SpacePage.tsx): the space's colour, set inline beside `color`
@@ -2921,6 +2924,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(painted).toContain("--sq-fill: transparent");
     expect(painted).toContain("--sq-ring: var(--picture-outline); --sq-ring-w: var(--hairline-w)");
     expect(painted).toContain("--sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md)");
+  });
+
+  /* THE mutants: the row folding on a rung of its own, or to a height other than none. */
+  it("folds the row away with its last square, on the square's exit rung", () => {
+    expect(bodiesFor(".composer-files[data-folding]").join(" ")).toContain("animation: rl-attach-row-out var(--dur-exit) var(--ease-out) forwards");
+    expect(bodiesFor(".composer-attach-item[data-leaving] > .attach-tile").join(" ")).toContain("var(--dur-exit) var(--ease-out)");
+    const fold = css.slice(css.indexOf("@keyframes rl-attach-row-out"));
+    expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("from { height: var(--fold-from); } to { height: 0; padding-top: 0; }");
   });
 
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {

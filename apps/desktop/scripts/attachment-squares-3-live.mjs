@@ -306,9 +306,10 @@ try {
     const samples = await ev(`new Promise((done) => {
       const card = [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility()); const out = []; const t0 = performance.now();
       const tick = () => { const r = card.getBoundingClientRect(); const files = card.querySelector('.composer-files');
-        out.push({ t: Math.round(performance.now() - t0), card: +r.height.toFixed(2), row: files ? +files.getBoundingClientRect().height.toFixed(2) : null });
-        if (performance.now() - t0 < 600) requestAnimationFrame(tick); else done(out); };
-      requestAnimationFrame(() => { card.querySelector('.attach-remove').click(); requestAnimationFrame(tick); });
+        out.push({ t: Math.round(performance.now() - t0), card: +r.height.toFixed(2), row: files ? +files.getBoundingClientRect().height.toFixed(2) : null,
+          fold: files ? files.getAnimations().map((a) => ({ name: a.animationName, duration: a.effect.getTiming().duration, at: Math.round(a.currentTime ?? -1) })) : null });
+        if (performance.now() - t0 < 600) { if (out.length > 1) requestAnimationFrame(tick); } else done(out); };
+      requestAnimationFrame(() => { tick(); card.querySelector('.attach-remove').click(); requestAnimationFrame(tick); });
     })`);
     const steps = samples.slice(1).map((s, i) => +(samples[i].card - s.card).toFixed(2));
     const total = samples[0].card - samples.at(-1).card;

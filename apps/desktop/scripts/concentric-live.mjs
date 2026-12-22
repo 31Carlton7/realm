@@ -36,6 +36,7 @@ fs.mkdirSync(path.join(OUT, "crops"), { recursive: true });
 const ALLOWED = [
   // Seated at equal insets (10/10), but a 28px box clamps its corner short of the 18 the gap asks for.
   [/composer-attach$/, /div\.composer$/, "a 28px control cannot follow the 28 rung", ["radius"]],
+  [/composer-attach$/, /onboarding-first-session > div\.composer-dock > div\.composer$/, "the first-run prompter's bar is onboarding.css's own"],
   // Send is a capsule by design.md's ladder.
   [/composer-send/, /composer$|subagents-compose$/, "send is a capsule (--r-pill)"],
   // Pills and keycaps are round by the ladder, never squircles.

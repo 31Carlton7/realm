@@ -461,6 +461,10 @@
 .composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-out) forwards; pointer-events: none; }
 @keyframes rl-attach-in { from { opacity: 0; transform: scale(calc(1 - 0.2 * var(--travel))); } }
 @keyframes rl-attach-out { to { opacity: 0; transform: scale(calc(1 - 0.2 * var(--travel))); } }
+/* The last square takes its row with it, on the same rung, from the height it stood at
+   (`--fold-from`, AttachmentRow). Only with travel: under Reduce motion the square fades alone. */
+.composer-files[data-folding] { animation: rl-attach-row-out var(--dur-exit) var(--ease-out) forwards; }
+@keyframes rl-attach-row-out { from { height: var(--fold-from); } to { height: 0; padding-top: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }
   .composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }
