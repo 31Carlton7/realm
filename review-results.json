@@ -1,0 +1,542 @@
+{
+  "head": "b13a7eaec",
+  "rows": [
+    {
+      "name": "every session is waiting on its request",
+      "pass": true,
+      "observed": [
+        "notes",
+        "prose",
+        "bash",
+        "codex",
+        "script",
+        "path",
+        "his"
+      ]
+    },
+    {
+      "name": "dark wide acp-his-command: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide acp-his-command: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide acp-his-command: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide acp-300-char-path: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide acp-300-char-path: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide acp-30-line-script: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide acp-prose-title: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "dark wide acp-prose-title: the agent's own title and description stay",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "dark wide claude-bash: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Allow Bash?"
+      }
+    },
+    {
+      "name": "dark wide codex: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark wide codex: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-his-command: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-his-command: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-his-command: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-300-char-path: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-300-char-path: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-30-line-script: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow acp-prose-title: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "dark narrow acp-prose-title: the agent's own title and description stay",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "dark narrow claude-bash: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Allow Bash?"
+      }
+    },
+    {
+      "name": "dark narrow codex: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark narrow codex: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "dark Needs you: the card answered in place keeps the command inside",
+      "pass": true,
+      "observed": {
+        "unfolded": true,
+        "need": {
+          "width": 255,
+          "out": [],
+          "prints": 1,
+          "head": "Run this command?"
+        }
+      }
+    },
+    {
+      "name": "dark corner popup: the command once, in the well",
+      "pass": true,
+      "observed": {
+        "what": "Run a command",
+        "well": "ls -la && find . -maxdepth 3 \\( -name \"Cargo.toml\" -o -name \"*.rs\" -o -name \"Package.swift\" -o -name \"package.json\" \\) -not -path \"*/node_modules/*\" -not -path \"*/.git/*\"",
+        "out": []
+      }
+    },
+    {
+      "name": "dark Terminal view: his command wraps inside the pane",
+      "pass": true,
+      "observed": {
+        "width": 1058,
+        "out": [],
+        "prints": 0,
+        "head": null
+      }
+    },
+    {
+      "name": "dark narrow Terminal view: his command wraps inside the pane",
+      "pass": true,
+      "observed": {
+        "width": 282,
+        "out": [],
+        "prints": 0,
+        "head": null
+      }
+    },
+    {
+      "name": "light wide acp-his-command: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide acp-his-command: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide acp-his-command: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide acp-300-char-path: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide acp-300-char-path: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide acp-30-line-script: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide acp-prose-title: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "light wide acp-prose-title: the agent's own title and description stay",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "light wide claude-bash: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Allow Bash?"
+      }
+    },
+    {
+      "name": "light wide codex: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light wide codex: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 720,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-his-command: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-his-command: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-his-command: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-300-char-path: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-300-char-path: the command is printed once",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-30-line-script: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow acp-prose-title: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "light narrow acp-prose-title: the agent's own title and description stay",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run step 1"
+      }
+    },
+    {
+      "name": "light narrow claude-bash: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Allow Bash?"
+      }
+    },
+    {
+      "name": "light narrow codex: nothing leaves the card",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light narrow codex: the title is \"Run this command?\"",
+      "pass": true,
+      "observed": {
+        "width": 330,
+        "out": [],
+        "prints": 1,
+        "head": "Run this command?"
+      }
+    },
+    {
+      "name": "light Needs you: the card answered in place keeps the command inside",
+      "pass": true,
+      "observed": {
+        "unfolded": true,
+        "need": {
+          "width": 255,
+          "out": [],
+          "prints": 1,
+          "head": "Run this command?"
+        }
+      }
+    },
+    {
+      "name": "light corner popup: the command once, in the well",
+      "pass": true,
+      "observed": {
+        "what": "Run a command",
+        "well": "ls -la && find . -maxdepth 3 \\( -name \"Cargo.toml\" -o -name \"*.rs\" -o -name \"Package.swift\" -o -name \"package.json\" \\) -not -path \"*/node_modules/*\" -not -path \"*/.git/*\"",
+        "out": []
+      }
+    },
+    {
+      "name": "light Terminal view: his command wraps inside the pane",
+      "pass": true,
+      "observed": {
+        "width": 1058,
+        "out": [],
+        "prints": 0,
+        "head": null
+      }
+    },
+    {
+      "name": "light narrow Terminal view: his command wraps inside the pane",
+      "pass": true,
+      "observed": {
+        "width": 282,
+        "out": [],
+        "prints": 0,
+        "head": null
+      }
+    }
+  ]
+}
