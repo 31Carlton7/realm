@@ -1,0 +1,83 @@
+{
+  "head": "4b2ad239da75eeb08408eb3747b44ca0f9687dc2",
+  "rows": [
+    {
+      "name": "the first turn was recorded under pool 2 and is rewritten to pool 1",
+      "pass": true,
+      "observed": {
+        "rewritten": "1"
+      }
+    },
+    {
+      "name": "the old turn reads a pool 1 label's past tense",
+      "pass": true,
+      "observed": {
+        "oldLine": "Brewed for 6s"
+      }
+    },
+    {
+      "name": "light: a new turn works under a pool 2 label",
+      "pass": true,
+      "observed": {
+        "working": "Fanning the embers…",
+        "added": true,
+        "tries": 1
+      }
+    },
+    {
+      "name": "light: the new turn settles on its past tense",
+      "pass": true,
+      "observed": {
+        "past": "Fanned the embers",
+        "lines": [
+          "Brewed for 6s",
+          "Fanned the embers for 6s"
+        ]
+      }
+    },
+    {
+      "name": "light: the old turn still reads its old past tense",
+      "pass": true,
+      "observed": {
+        "oldPast": "Brewed",
+        "lines": [
+          "Brewed for 6s",
+          "Fanned the embers for 6s"
+        ]
+      }
+    },
+    {
+      "name": "dark: a new turn works under a pool 2 label",
+      "pass": true,
+      "observed": {
+        "working": "Seasoning to taste…",
+        "added": true,
+        "tries": 1
+      }
+    },
+    {
+      "name": "dark: the new turn settles on its past tense",
+      "pass": true,
+      "observed": {
+        "past": "Seasoned to taste",
+        "lines": [
+          "Brewed for 6s",
+          "Fanned the embers for 6s",
+          "Seasoned to taste for 6s"
+        ]
+      }
+    },
+    {
+      "name": "dark: the old turn still reads its old past tense",
+      "pass": true,
+      "observed": {
+        "oldPast": "Brewed",
+        "lines": [
+          "Brewed for 6s",
+          "Fanned the embers for 6s",
+          "Seasoned to taste for 6s"
+        ]
+      }
+    }
+  ]
+}
