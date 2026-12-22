@@ -1,0 +1,216 @@
+[
+  {
+    "head": "b1aa43831fb01422d3c08fffded57dadb22a77db",
+    "tag": "after"
+  },
+  {
+    "name": "teammates seeded",
+    "pass": true,
+    "observed": {
+      "lead": "01MAE1S54SGMB1DDXARVB2EZF0",
+      "cto": "01MAE1S54VTE8HT6GNG7X7NV36",
+      "research": "01MAE1S54W59Q3VRR0NP02EFRX",
+      "review": "01MAE1S54YRTH7ZRZFHPZ8R06F"
+    }
+  },
+  {
+    "name": "the reply draws each teammate as a token, @ kept",
+    "pass": true,
+    "observed": [
+      "@cto",
+      "@research",
+      "@lead",
+      "@review",
+      "@research",
+      "@cto"
+    ]
+  },
+  {
+    "name": "code, a package and an unknown handle stay plain",
+    "pass": true,
+    "observed": "Splitting it between @cto and @research, and @lead stays on review. Not @cto in code, not @types/node, not @nobody. Once the index lands I will ask @review to r"
+  },
+  {
+    "name": "each @ is see-through under its mark",
+    "pass": true,
+    "observed": [
+      {
+        "text": "@cto",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@research",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@lead",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@review",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@research",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@cto",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      }
+    ]
+  },
+  {
+    "name": "the selection reads @cto, @research, @lead, @review",
+    "pass": true,
+    "observed": "Splitting it between @cto and @research, and @lead stays on review. Not @cto in code, not @types/node, not @nobody. Once the index lands I will ask @review to read it, then hand the benchmark to @research for a second look. Should I send both to @cto?"
+  },
+  {
+    "name": "Quote puts @cto in the prompter",
+    "pass": true,
+    "observed": "> Splitting it between @cto and @research, and @lead stays on review. Not @cto in code, not @types/node, not @nobody. Once the index lands I will ask @review to read it, then hand the benchmark to @research for a second look. Should I send both to @cto?\n\n"
+  },
+  {
+    "name": "no width parts a sigil from its name",
+    "pass": true,
+    "observed": {
+      "start": [
+        926,
+        920,
+        914,
+        878,
+        872,
+        866,
+        860,
+        752,
+        746,
+        740,
+        734,
+        728
+      ],
+      "end": [
+        986,
+        950,
+        944,
+        938,
+        932,
+        794,
+        788,
+        782,
+        776,
+        770,
+        764,
+        758
+      ],
+      "split": []
+    }
+  },
+  {
+    "name": "at 926px a mention starts a line with its mark over its @",
+    "pass": true,
+    "observed": [
+      {
+        "text": "@cto",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@research",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@lead",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@review",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": true,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@research",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      },
+      {
+        "text": "@cto",
+        "sameLine": true,
+        "markOverSigil": true,
+        "fill": "rgba(0, 0, 0, 0)",
+        "startsLine": false,
+        "endsLine": false,
+        "lines": 1
+      }
+    ]
+  },
+  {
+    "name": "a click on @cto opens cto's chat beside",
+    "pass": true,
+    "observed": {
+      "peek": "01MAE1S54VTE8HT6GNG7X7NV36",
+      "open": [],
+      "ctoHome": "01MAE1S54VTE8HT6GNG7X7NV36"
+    }
+  },
+  {
+    "name": "Return on @research opens research's chat",
+    "pass": true,
+    "observed": {
+      "peek": "01MAE1S54W59Q3VRR0NP02EFRX",
+      "open": [],
+      "researchHome": "01MAE1S54W59Q3VRR0NP02EFRX"
+    }
+  }
+]
