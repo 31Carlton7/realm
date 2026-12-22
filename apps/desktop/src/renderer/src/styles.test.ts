@@ -3477,6 +3477,45 @@ describe("the plan card's head and numbered steps", () => {
     expect(button).toContain("--btn-h: var(--h-sm)");
     expect(bodiesFor(".icon-btn").join(" ")).toContain("--btn-h: var(--h-sm)");
   });
+
+  /* 3.0.10 kept those words on one line, and in a chat about 276px wide the button ran 32px past
+     the card. The head measures itself, and yields the words, then "Plan", then lets the glyphs wrap. */
+  const thresholds = [...css.matchAll(/@container plan-head \(max-width: calc\((\d+)px \+ (\d+)em\)\)/g)]
+    .map(([prelude, px, em]) => ({ prelude: prelude!, px: Number(px), em: Number(em) }));
+  const token = (name: string): number => Number(new RegExp(`${name}: (\\d+)px`).exec(tokensCss)![1]);
+
+  it("measures the plan head, at a width that scales with the text", () => {
+    // THE MUTANTS: the container gone (no query can match), or a threshold in px alone, which a
+    // larger text size outgrows.
+    expect(bodiesFor(".plan-head").join(" ")).toContain("container: plan-head / inline-size");
+    expect(thresholds).toHaveLength(2);
+  });
+
+  it("drops Implement with to a square glyph in a narrow head, keeping its words as its name", () => {
+    const [words] = thresholds;
+    const narrow = blockAfter(words!.prelude);
+    // THE MUTANTS: the words display: none (the button loses its name) or left in the row, the
+    // button kept at its padded width, or its glyph left smaller than its neighbours'.
+    expect(narrow).toMatch(/\.plan-implement-label \{[^}]*position: absolute[^}]*clip-path: inset\(50%\)/);
+    expect(narrow).not.toMatch(/\.plan-implement-label \{[^}]*display: none/);
+    expect(narrow).toMatch(/\.plan-implement-with \{[^}]*width: var\(--btn-h\)[^}]*padding: 0/);
+    expect(narrow).toMatch(/\.plan-implement-with > svg \{[^}]*width: 14px[^}]*height: 14px/);
+    // The whole head fits before the words go: two 14px and 12px glyphs, the head's two gaps, three
+    // icon buttons and their gaps, the button's padding and inner gap. THE MUTANT: a smaller px part.
+    const headGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-head").join(" "))![1]);
+    const actionsGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-actions").join(" "))![1]);
+    const fixed = 14 + 12 + 2 * headGap + 3 * token("--h-sm") + 3 * actionsGap + 2 * 7 + token("--sp-1-5");
+    expect(words!.px).toBeGreaterThanOrEqual(fixed);
+    expect(bodiesFor(".btn-quiet").join(" ")).toContain("--btn-pad-x: 7px");
+  });
+
+  it("drops the Plan title only after the words, and wraps the glyphs past that instead of spilling", () => {
+    const [words, title] = thresholds;
+    // THE MUTANTS: the title gone first (or never), or the actions held on one line past the card.
+    expect(blockAfter(title!.prelude)).toMatch(/\.plan-title \{[^}]*display: none/);
+    for (const size of [12, 14, 18]) expect(words!.px + words!.em * size).toBeGreaterThan(title!.px + title!.em * size);
+    expect(bodiesFor(".plan-actions").join(" ")).toContain("flex-wrap: wrap");
+  });
 });
 
 /* The owner, 10-05: "every scrollable surface in the entire app to have our signature blur". The
