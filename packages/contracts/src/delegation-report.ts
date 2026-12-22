@@ -1,7 +1,7 @@
 /** A verdict an author puts on its own first line. The card shows it ahead of the takeaway. */
 export const REPORT_VERDICT = /^\*\*(Passed|Done|[1-9][0-9]* to fix)\*\*[ \t]*\r?\n+/;
 /** The label at a line's start or straight after a sentence: "I read it all. Short answer: no." */
-const SHORT_ANSWER = /(?:^|(?<=[.!?][ \t]))[ \t>#*_]*short answer[*_]*[ \t]*[:.-]?[ \t]*[*_]*[ \t]*/im;
+const SHORT_ANSWER = /(?:^|(?<=[.!?][ \t]))[ \t>#*_]*short answer(?![a-z])[*_]*[ \t]*[:.-]?[ \t]*[*_]*[ \t]*/im;
 
 function firstSentence(text: string): string | null {
   let inCode = false;

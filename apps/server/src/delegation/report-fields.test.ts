@@ -29,6 +29,13 @@ describe("reportTakeaway", () => {
     expect(reportTakeaway(text)).toBe(takeaway);
   });
 
+  it.each([
+    ["## Short answers\n\n1. Yes, the cache is stale.", "Yes, the cache is stale."],
+    ["It works. Short answers to your questions follow.", "It works."],
+  ])("reads no label inside a longer word: %j", (text, takeaway) => {
+    expect(reportTakeaway(text)).toBe(takeaway);
+  });
+
   it("falls back to an older report's first sentence, past headings, rules, code and list markers", () => {
     expect(reportTakeaway("## Summary\n\n---\n```ts\nconst a = 1.\n```\n- I renamed the flag in config.ts. Tests pass.")).toBe("I renamed the flag in config.ts.");
   });
