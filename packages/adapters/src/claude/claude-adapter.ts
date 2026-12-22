@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { spawn as nodeSpawn } from "node:child_process";
-import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKUserMessage, type Settings, type SpawnOptions, type SpawnedProcess, type Query } from "@anthropic-ai/claude-agent-sdk";
+import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKMessage, type SDKUserMessage, type Settings, type SpawnOptions, type SpawnedProcess, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { type AgentModel, CLAUDE_EFFORT_LEVELS, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AlwaysScope, bashRuleContent, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import { AsyncQueue } from "../event-queue";
 import { createSdkMapper, type ChainCursor } from "./map-sdk-message";
@@ -418,25 +419,74 @@ export class ClaudeAdapter implements AgentAdapter {
     const askTools = claudeAskTools(opts.mcpServers);
     let running = false;
     let nativeTaskTurn = false;
-    /** The compaction Realm asked for between turns (`compact`), until the CLI's result for it. */
-    let compaction: { compacted: boolean; over: Promise<boolean>; done: (compacted: boolean) => void; cancelled?: Promise<void> } | null = null;
+    /** The compaction Realm asked for between turns (`compact`), until the CLI's result for it.
+     *  `late`: its cancel outlived the wait, and messages went out without its result (`unwind`). */
+    let compaction: {
+      compacted: boolean; over: Promise<boolean>; done: (compacted: boolean) => void; cancelled?: Promise<void>;
+      late?: { sent: Set<string>; held: SDKMessage[] };
+    } | null = null;
     const endCompaction = () => { const c = compaction; compaction = null; c?.done(c.compacted); };
+    /** Messages waiting in `cancelCompaction`, and the Stops pressed while any were. */
+    let holding = 0;
+    let stops = 0;
     /** Cancelling takes the CLI milliseconds and leaves the conversation as it was, where finishing
      *  can take a minute, so a message never waits for one. It does wait for both the interrupt's
      *  answer and the compaction's own result: sent before the result, it is lost with the cancelled
      *  work, and sent before the answer, it can be what the interrupt stops. One interrupt however
-     *  many messages arrive, and bounded, so a CLI that never says costs a pause and not the message. */
-    const cancelCompaction = async () => {
+     *  many messages arrive, and bounded, so a CLI that never says costs a pause and not the message.
+     *  False when a Stop came while the message waited: it never reached the CLI, so it is dropped. */
+    const cancelCompaction = async (): Promise<boolean> => {
       const c = compaction;
-      if (!c) return;
+      if (!c) return true;
       c.cancelled ??= (async () => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         const interrupted = (async () => { try { await q?.interrupt(); } catch { /* the process is gone; the pump reports it */ } })();
         await Promise.race([Promise.all([interrupted, c.over]), new Promise<void>((res) => { timer = setTimeout(res, CANCEL_COMPACTION_TIMEOUT_MS); })]);
         clearTimeout(timer);
+        if (compaction === c) c.late = { sent: new Set(), held: [] };
       })();
-      await c.cancelled;
+      const stop = stops;
+      holding++;
+      try { await c.cancelled; } finally { holding--; }
+      return stop === stops;
     };
+    /** Past the wait, a message carries a uuid of its own, which the CLI echoes on its answer as
+     *  `user_message_uuid`: how `unwind` knows the answer from the cancelled compaction. */
+    const pushPastCompaction = (m: SDKUserMessage) => {
+      const late = compaction?.late;
+      if (!late) { input.push(m); return; }
+      const uuid = randomUUID();
+      late.sent.add(uuid);
+      input.push({ ...m, uuid });
+    };
+    /**
+     * The CLI's messages, with the end of a compaction whose cancel outlived the wait told apart from
+     * the answer to what went out after it. The compaction's result may come yet, or never: ended at
+     * the cap, a late one would settle the answer's turn; left to the pump, a missing one would leave
+     * the answer swallowed and the chat running. Read from the CLI (2.1.258) rather than seen live:
+     * a local command's result has no turns and echoes no `user_message_uuid`, where a turn that
+     * reached the model has turns, and its first reply and an error result echo the message's uuid.
+     * What comes before either sign is held: it is the compaction's ("Compaction canceled.") unless
+     * the answer's result is the first sign, on a CLI that echoes nothing.
+     */
+    async function* unwind(source: AsyncIterable<SDKMessage>): AsyncGenerator<SDKMessage> {
+      for await (const msg of source) {
+        const late = compaction?.late;
+        if (!late || msg.type === "rate_limit_event") { yield msg; continue; }
+        const echoed = (msg as { user_message_uuid?: string }).user_message_uuid;
+        const ours = echoed !== undefined && late.sent.has(echoed);
+        if (ours || (msg.type === "result" && msg.num_turns > 0)) {
+          endCompaction(); // a turn after it has begun, so its result is not coming
+          // Before the answer's first reply, only the CLI's own notes (its handshake) can be the answer's.
+          for (const m of late.held) if (!ours || m.type === "system") yield m;
+          yield msg;
+        } else if (msg.type === "result") {
+          yield msg; // the compaction's own, which the pump takes as its end
+        } else {
+          late.held.push(msg);
+        }
+      }
+    }
     const backgroundTasks = new Map<string, Pick<SessionEventPayload<"background_task">, "taskId" | "runId">>();
     let sawResult = false;
     let disposed = false;
@@ -863,7 +913,7 @@ export class ClaudeAdapter implements AgentAdapter {
         if (disposed) return; // dispose stopped waiting mid-carry; a dead session must not spawn a CLI
         q = this.queryFn({ prompt: input, options });
         qSpawned();
-        for await (const msg of q) {
+        for await (const msg of unwind(q)) {
           // A compaction is no turn: the handshake, notes and cancellation the CLI writes round it are
           // not said, and its result settles nothing, since a message may already be waiting behind it.
           if (compaction && msg.type !== "rate_limit_event") {
@@ -1046,9 +1096,9 @@ export class ClaudeAdapter implements AgentAdapter {
       sendDelegationReports: async (text) => {
         if (disposed || input.isClosed || events.isClosed) throw new Error("session ended");
         beginTurn();
-        await cancelCompaction();
+        if (!await cancelCompaction()) return;
         if (disposed || input.isClosed) throw new Error("session ended");
-        input.push({
+        pushPastCompaction({
           type: "user",
           message: { role: "user", content: [{ type: "text", text }] },
           parent_tool_use_id: null,
@@ -1066,7 +1116,7 @@ export class ClaudeAdapter implements AgentAdapter {
         catch (e) { events.push(sessionEvent("error", { message: `attachment error: ${(e as Error).message ?? String(e)}` })); return; }
         if (disposed || input.isClosed) { events.push(sessionEvent("error", { message: "session ended" })); return; }
         beginTurn();
-        await cancelCompaction();
+        if (!await cancelCompaction()) return;
         // A resolved @-mention (W4) becomes `/realm:<name>` at POSITION 0 — the only place the SDK
         // dispatches a slash command; mid-text it is literal characters. The rest of the message rides
         // as the command's argument. `name` is the frontmatter name, which is how the plugin registers
@@ -1086,10 +1136,19 @@ export class ClaudeAdapter implements AgentAdapter {
         // that up front, so this is the wire-level net.
         const content: Array<Record<string, unknown>> = [...(text ? [{ type: "text", text }] : []), ...images];
         if (content.length === 0) content.push({ type: "text", text: "(attached files)" });
-        input.push({ type: "user", message: { role: "user", content: content as never }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
+        pushPastCompaction({ type: "user", message: { role: "user", content: content as never }, parent_tool_use_id: null, session_id: "" } as SDKUserMessage);
       },
       respondPermission: resolvePermission,
       interrupt: async () => {
+        // A message still waiting on a compaction's cancel has not reached the CLI: dropping it is
+        // the whole stop, and nothing else will settle its turn. Another interrupt would only reach
+        // the compaction, which is being cancelled already.
+        if (holding > 0) {
+          stops++;
+          running = false;
+          events.push(sessionEvent("status", { status: "idle", interrupted: true }));
+          return;
+        }
         // Remembered until the result it produces arrives. The SDK reports a cancelled turn as an
         // ERROR result carrying its own diagnostic (`[ede_diagnostic] result_type=user …`), which is
         // true of the API call and useless to the person who pressed the button: they know why it
