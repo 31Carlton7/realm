@@ -1,0 +1,35 @@
+{
+  "head": "942da04d262c56dd763dc129d1e506a28dd37842",
+  "tag": "before",
+  "rows": [
+    {
+      "name": "card heights: 1 agent 112px (mockup 112), 3 agents 230px (230), 5 agents 397px (397)",
+      "pass": true,
+      "observed": {
+        "one": 112,
+        "pr": 112,
+        "three": 230,
+        "five": 397,
+        "gone": 76,
+        "old": 76,
+        "long": 112
+      }
+    },
+    {
+      "name": "light-one: \"Show full plan\" starts on the plan text's left edge",
+      "pass": true,
+      "observed": {
+        "more": 540,
+        "plan": 540
+      }
+    },
+    {
+      "name": "dark-rosepine: \"Show full plan\" starts on the plan text's left edge",
+      "pass": true,
+      "observed": {
+        "more": 540,
+        "plan": 540
+      }
+    }
+  ]
+}
