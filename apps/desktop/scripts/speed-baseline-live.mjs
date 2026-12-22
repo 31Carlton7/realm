@@ -75,18 +75,35 @@ function prepare() {
   sqlq(BASE, `PRAGMA foreign_keys=ON; ${stmts.join(";\n")};`);
   const left = sqlq(BASE, "select (select count(*) from sessions where agent_kind<>'fake') || ' ' || (select count(*) from sessions where status<>'idle')").trim();
   if (left !== "0 0") throw new Error(`neutralize left sessions not fake/idle: ${left}`);
-  const rows = sqlq(BASE, `select s.id, s.space_id, coalesce(e.n,0), s.teammate_home, s.teammate_id is not null, s.dispatched_by_session_id is not null
+  const rows = sqlq(BASE, `select s.id, s.space_id, coalesce(e.n,0), s.teammate_home, s.teammate_id is not null, s.dispatched_by_session_id is not null,
+    coalesce((select max(archived) from items i where i.ref_id=s.id), 0)
     from sessions s left join (select session_id, count(*) n from session_events group by session_id) e on e.session_id=s.id
     where s.space_id in (${q(SPACES.big)}, ${q(SPACES.small)})`).trim().split("\n").map((l) => l.split("|"));
   const picks = { at: new Date().toISOString(), spaces: SPACES, sessions: {} };
-  for (const [id, space, n, home, mate, sub] of rows) picks.sessions[id] = { space: space === SPACES.big ? "big" : "small", events: +n, home: home === "1", mate: mate === "1", sub: sub === "1" };
+  for (const [id, space, n, home, mate, sub, archived] of rows) picks.sessions[id] = { space: space === SPACES.big ? "big" : "small", events: +n, home: home === "1", mate: mate === "1", sub: sub === "1", archived: archived === "1" };
   fs.writeFileSync(PICKS, JSON.stringify(picks));
   log("prepared", BASE, `${(fs.statSync(BASE).size / 1e9).toFixed(2)} GB`, rows.length, "sessions in the two spaces");
 }
 
 /* ── per-boot home: an APFS clone of base.db, its folders moved into the scratch home ─────── */
 
-function makeHome(dir) {
+/**
+ * The sessions each space's list shows first: 3 ordinary (100–399 events, nearest 250) and 2 long
+ * (1,500–5,000, nearest 2,800), the space's own and not archived. A space with too few own ordinary sessions borrows
+ * ones a teammate or another session started (they then show as its own, top level). Their activity is set to now so they are the
+ * five rows the list shows. Ids only.
+ */
+export function choose(picks, k) {
+  const all = Object.entries(picks.sessions).filter(([, s]) => s.space === k && !s.sub && !s.home && !s.archived);
+  const near = (t) => (a, b) => Math.abs(a[1].events - t) - Math.abs(b[1].events - t);
+  const ord = Object.entries(picks.sessions).filter(([, s]) => s.space === k && !s.home && !s.archived && s.events >= 100 && s.events < 400);
+  const rank = ([, s]) => (s.sub ? 2 : 0) + (s.mate ? 1 : 0);
+  const ordinary = ord.sort((a, b) => rank(a) - rank(b) || near(250)(a, b)).slice(0, 3).map(([id]) => id);
+  const long = all.filter(([, s]) => !s.mate && s.events >= 1500 && s.events <= 5000).sort(near(2800)).slice(0, 2).map(([id]) => id);
+  return { ordinary, long };
+}
+
+function makeHome(dir, picks) {
   const home = path.join(dir, "home"), user = path.join(dir, "user"), userData = path.join(dir, "userData");
   for (const d of [home, user, userData]) fs.mkdirSync(d, { recursive: true });
   const db = path.join(home, "realm.db");
@@ -104,6 +121,8 @@ function makeHome(dir) {
     tables.has("projects") && `UPDATE projects SET root_path = ${move("root_path")}`,
     tables.has("terminals") && `UPDATE terminals SET cwd = ${move("cwd")}`,
     `INSERT INTO settings(key,value_json) VALUES('ui.sidebarFoldedLists', ${q(JSON.stringify(folded))}) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json`,
+    ...Object.keys(SPACES).flatMap((k) => { const c = choose(picks, k); const ids = [...c.long, ...c.ordinary]; const now = Date.now();
+      return ids.map((id, i) => `UPDATE sessions SET teammate_id=NULL, dispatched_by_kind=NULL, dispatched_by_session_id=NULL, activity_at=${now - i * 1000}, updated_at=${now - i * 1000} WHERE id=${q(id)}`); }),
     `INSERT INTO settings(key,value_json) VALUES('ui.sidebarCollapsedSpaces', ${q(JSON.stringify(collapsed))}) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json`,
   ].filter(Boolean).join(";\n") + ";");
   const leftover = sqlq(db, `select count(*) from spaces where folder_path like ${q(U + "%")} and folder_path not like ${q(home + "%")}`).trim();
@@ -142,7 +161,7 @@ const PROBE = `(() => {
           m.style.cssText = "position:fixed;left:2px;bottom:2px;z-index:2147483647;font:10px system-ui;color:#888;pointer-events:none";
           document.body.appendChild(m);
           const input = sb.input; sb.armed = false;
-          const wait = (n) => { if (sb.el.has(id) || n > 60) { m.remove(); const r = sb.el.get(id); resolve({ ms: r ? +(r - input.ts).toFixed(1) : null, raf: +(t - input.ts).toFixed(1), input: input.type }); } else requestAnimationFrame(() => wait(n + 1)); };
+          const wait = (n) => { if (sb.el.has(id) || n > 60) { m.remove(); const r = sb.el.get(id); resolve({ ms: r ? +(r - input.ts).toFixed(1) : null, raf: +(t - input.ts).toFixed(1), input: input.type, drawn: sb.drawn() }); } else requestAnimationFrame(() => wait(n + 1)); };
           requestAnimationFrame(() => wait(0));
         } else if (t - t0 > ms) { sb.armed = false; resolve({ ms: null, raf: null, timeout: true, input: sb.input?.type ?? null }); }
         else requestAnimationFrame(tick);
@@ -154,6 +173,8 @@ const PROBE = `(() => {
   // What the focused session pane shows: block count and the tail of its last block.
   sb.pane = () => { const p = document.querySelector(".session-pane[data-focused]") ?? document.querySelector(".pane-slot:not([hidden]) .session-pane");
     const c = p?.querySelector(".transcript-col"); const last = c?.lastElementChild; return c && c.childElementCount > 0 ? c.childElementCount + ":" + (last?.textContent ?? "").slice(-64) : ""; };
+  sb.drawn = () => { const p = document.querySelector(".session-pane[data-focused]") ?? document.querySelector(".pane-slot:not([hidden]) .session-pane");
+    return { rows: p?.querySelector(".transcript-col")?.childElementCount ?? null, nodes: p ? p.getElementsByTagName("*").length : null }; };
   sb.composer = () => document.querySelector(".session-pane[data-focused] .composer-input") ?? document.querySelector(".pane-slot:not([hidden]) .session-pane .composer-input");
   sb.text = () => { const i = sb.composer(); return i ? ("value" in i ? i.value : i.textContent) : null; };
   return true;
@@ -210,7 +231,8 @@ async function run() {
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => { void cleanup(sig).then(() => process.exit(143)); });
 
   try {
-    const where = makeHome(dir);
+    const where = makeHome(dir, picks);
+    out.chosen = Object.fromEntries(Object.keys(SPACES).map((k) => { const c = choose(picks, k); return [k, { ordinary: c.ordinary.map((id) => picks.sessions[id].events), long: c.long.map((id) => picks.sessions[id].events) }]; }));
     const fakeScript = path.join(dir, "fake-script.json");
     const words = (n) => Array.from({ length: n }, (_, i) => ["streaming", "a", "reply", "word", "by", "word", "into", "the", "session", "now"][i % 10]).join(" ");
     fs.writeFileSync(fakeScript, JSON.stringify([{ on: "SPEEDSTREAM", emit: [
@@ -222,7 +244,8 @@ async function run() {
     app = await live.launchLiveApp({
       name: "speed-baseline", inspect: true, timeoutMs: 240_000,
       args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-      env: { REALM_HOME: where.home, HOME: where.user, LIVE_USER_DATA: where.userData, REALM_FAKE_SCRIPT: fakeScript, REALM_FAKE_STANDS_IN: "claude,codex,cursor,gemini,antigravity" },
+      // A bare PATH and a scratch HOME: no agent CLI (~/.local/bin, nvm, Homebrew) can be found, let alone run.
+      env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", SHELL: "/bin/bash", REALM_HOME: where.home, HOME: where.user, LIVE_USER_DATA: where.userData, REALM_FAKE_SCRIPT: fakeScript, REALM_FAKE_STANDS_IN: "claude,codex,cursor,gemini,antigravity" },
     });
     out.ports = app.ports;
     const { page } = app;
@@ -235,6 +258,7 @@ async function run() {
     await sleep(4000);
     for (let i = 0; i < 3; i++) { await P(`(() => { const b = [...document.querySelectorAll("[role=dialog] button")].find((b) => /^(Done|Close|Continue|Not now)$/.test(b.textContent.trim())); b?.click(); return !!b; })()`); await sleep(500); }
     await P(PROBE);
+    await P(`(window.__sb.spaceOf = ${JSON.stringify(Object.fromEntries(Object.entries(picks.sessions).map(([id, s]) => [id, s.space])))}, true)`);
     await until(() => P(GRAB_STORE), 30_000, "store");
 
     // Nothing may reach a real agent: every session in the copy is fake, and no agent CLI runs under us.
@@ -275,14 +299,13 @@ async function run() {
     const openedCond = (id) => `() => !!document.querySelector('.sb-row[data-session="${id}"][data-active]') && window.__sb.pane() !== "" && window.__sb.pane() !== window.__sb.before`;
     const switchTo = async (id) => { await P(`(window.__sb.before = window.__sb.pane(), true)`); return measureClick(rowSel(id), openedCond(id)); };
     const visible = (kind, space) => P(`[...document.querySelectorAll('.sb-row${kind === "mate" ? ".sb-teammate" : ":not(.sb-teammate)"}[data-session]')].filter((e) => e.offsetParent).map((e) => e.dataset.session)`)
-      .then((ids) => ids.filter((id) => picks.sessions[id]?.space === space));
+      .then((ids) => ids.filter((id) => picks.sessions[id]?.space === space && (kind !== "mate" || picks.sessions[id].events >= 20)));
     const selectSpace = async (k, what) => {
       const name = spaceName[k];
-      const anyId = Object.keys(picks.sessions).find((id) => picks.sessions[id].space === k && !picks.sessions[id].sub);
       const sel = `[...document.querySelectorAll('.rail-space')].find((b) => (b.getAttribute('aria-label') ?? '').startsWith(${JSON.stringify(name)}))`;
       if (await P(`${sel}?.getAttribute('aria-pressed') === 'true'`)) return null;
       await P(`(window.__sb.before = window.__sb.pane(), true)`);
-      const cond = `() => ${sel}?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.sb-row[data-session]').length > 0 && !!document.querySelector('.sb-row[data-session="${anyId}"]') && window.__sb.pane() !== window.__sb.before`;
+      const cond = `() => ${sel}?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.sb-row[data-session]').length > 0 && [...document.querySelectorAll('.sb-row[data-session]')].some((e) => window.__sb.spaceOf[e.dataset.session] === ${JSON.stringify(k)}) && window.__sb.pane() !== window.__sb.before`;
       const r = await measureClick(sel, cond);
       if (what) row({ what, space: k, ...r });
       await quiet();
@@ -399,6 +422,8 @@ async function run() {
       const loops = streamIds.map(async (id, i) => { await sleep(i * 250); while (on) { ws.call("sessions.send", { id, text: "SPEEDSTREAM go", attachments: [], mentions: [] }).catch(() => {}); await sleep(26_000); } });
       await sleep(4000);
       const sp = serverPid();
+      const ro = `file:${where.db}?mode=ro`, inStream = streamIds.map(q).join(",");
+      const seq0 = +sqlq(ro, "select coalesce(max(seq),0) from session_events").trim();
       const cpu0 = cpuSeconds(sp), w0 = Date.now();
       const mates = await visible("mate", "big");
       const mp = mates.slice(0, 2);
@@ -419,9 +444,10 @@ async function run() {
       }
       await sleep(Math.max(0, 20_000 - (Date.now() - w0)));
       const cpu1 = cpuSeconds(sp), wall = (Date.now() - w0) / 1000;
+      const streamed = +sqlq(ro, `select count(*) from session_events where seq > ${seq0} and session_id in (${inStream})`).trim();
       on = false;
       const streamingNow = +sqlq(`file:${where.db}?mode=ro`, `select count(*) from sessions where status<>'idle' and id in (${streamIds.map(q).join(",")})`).trim();
-      out.streamMany = { sessions: streamIds.length, events: streamIds.map(eventsOf), runningAtEnd: streamingNow, wallS: +wall.toFixed(1), serverCpuPctOfCore: cpu0 != null && cpu1 != null ? +((cpu1 - cpu0) / wall * 100).toFixed(1) : null, ...machine() };
+      out.streamMany = { sessions: streamIds.length, events: streamIds.map(eventsOf), runningAtEnd: streamingNow, wallS: +wall.toFixed(1), eventsPerSec: +(streamed / wall).toFixed(1), serverCpuPctOfCore: cpu0 != null && cpu1 != null ? +((cpu1 - cpu0) / wall * 100).toFixed(1) : null, ...machine() };
       log("stream x10", JSON.stringify(out.streamMany));
       await Promise.race([Promise.allSettled(loops), sleep(30_000)]);
       save();
@@ -467,13 +493,13 @@ function stats(xs) {
 function summarize(rows) {
   const groups = new Map();
   for (const r of rows) { const k = `${r.space ?? "-"} | ${r.what}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-  return [...groups].map(([k, rs]) => ({ key: k, ...stats(rs.map((r) => r.ms)), missing: rs.filter((r) => r.ms == null).length, rafP50: stats(rs.map((r) => r.raf)).p50 ?? null,
+  return [...groups].map(([k, rs]) => ({ key: k, ...stats(rs.map((r) => r.ms)), missing: rs.filter((r) => r.ms == null).length, rafP50: stats(rs.map((r) => r.raf)).p50 ?? null, drawnRows: stats(rs.map((r) => r.drawn?.rows)),
     events: [...new Set(rs.map((r) => r.events).filter((e) => e != null))].sort((a, b) => a - b), load: stats(rs.map((r) => r.load1)) }));
 }
 function printSummary(out) {
   console.log(`\n${out.label} (${out.sha})${out.smoke ? " SMOKE: not results" : ""}`);
-  console.log("space | what | n | p50 | p95 | worst | missing | load p50/max | events");
-  for (const s of out.summary) console.log(`${s.key} | ${s.n} | ${s.p50 ?? "-"} | ${s.p95 ?? "-"} | ${s.worst ?? "-"} | ${s.missing} | ${s.load.p50 ?? "-"}/${s.load.worst ?? "-"} | ${s.events.join(",")}`);
+  console.log("space | what | n | p50 | p95 | worst | missing | load p50/max | drawn rows p50 | events");
+  for (const s of out.summary) console.log(`${s.key} | ${s.n} | ${s.p50 ?? "-"} | ${s.p95 ?? "-"} | ${s.worst ?? "-"} | ${s.missing} | ${s.load.p50 ?? "-"}/${s.load.worst ?? "-"} | ${s.drawnRows.p50 ?? "-"} | ${s.events.join(",")}`);
   if (out.streamMany) console.log("stream x10:", JSON.stringify(out.streamMany));
   for (const n of out.notes) console.log("note:", n);
 }
