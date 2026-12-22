@@ -3308,7 +3308,7 @@ describe("scrollbars", () => {
    `data-dissolve="end"` on the clipped preview). */
 describe("a clipped plan fades its own text", () => {
   it("by the dissolve's mask, at the preview's own depth", () => {
-    expect(bodiesFor(".plan-preview").join(" ")).toMatch(/--fade-h:\s*\d+px/);
+    expect(bodiesFor(".plan-preview").join(" ")).toMatch(/--fade-h:\s*48px/);
     expect(bodiesFor('[data-dissolve~="end"]').join(" ")).toContain("var(--fade-h");
   });
 
