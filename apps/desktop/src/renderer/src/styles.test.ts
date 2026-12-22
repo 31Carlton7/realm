@@ -6115,11 +6115,20 @@ describe("segmented controls", () => {
 
   it("keeps the pickers' rows on the control curve", () => {
     expect(bodiesFor(".skill-picker-row").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
-    // Every other picker's row is the mockup's list row (ListRow): the squircle rung inside the
+    // Every other picker's row is the mockup's list row (ListRow): the menu row's rung inside the
     // popover's, concentric with it across the popover's one gap of padding.
-    expect(bodiesFor(".list-row").join(" ")).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));");
+    for (const row of [".list-row", ".mp-account-row"]) {
+      expect(bodiesFor(row).join(" "), row).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md);");
+      expect(bodiesFor(row).join(" "), row).toContain("height: var(--h-md)");
+    }
     expect(bodiesFor(".popover").join(" ")).toContain("padding: var(--sp-1-5)");
     expect(bodiesFor(".popover").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));");
+    // On the rungs, the popover's corner less its padding is the row's (design.md), and the row's
+    // corner fits its height. On `--sq-md` it did not: the box clamped 22.4px to 16, a corner on the
+    // button rung that pinched the gap at the popover's corner to 4.4 of its 6px.
+    const px = (name: string) => Number(new RegExp(`--${name}: (\\d+)px;`).exec(tokensCss)?.[1]);
+    expect(px("r-lg") - px("sp-1-5")).toBe(px("r-md"));
+    expect(2 * px("r-md")).toBeLessThanOrEqual(px("h-md"));
     for (const sel of [".mention-row", ".menu [role=\"menuitem\"]"]) expect(bodiesFor(sel).join(" "), sel).not.toMatch(/border-radius|padding/);
   });
 

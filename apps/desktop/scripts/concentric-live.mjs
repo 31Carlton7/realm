@@ -4,8 +4,8 @@
  * design.md, "Nested radii must be concentric": a rounded shape seated in another's corner keeps one
  * gap round the whole corner. This walks the app's surfaces in One light and Rosé Pine dark, and for
  * every visible element with a corner finds the nearest ancestor that paints a rounded edge (a fill,
- * a shadow, a border or the squircle painter). Where the element sits in that ancestor's corner (both
- * insets under 20px) it traces both corners as they are drawn (the painter's curve, a `corner-shape`
+ * a shadow, a border or the squircle painter). Where the element is seated in that ancestor's corner
+ * (both insets 12px or less and inside the ancestor's curve, both corners 4px or more) it traces both corners as they are drawn (the painter's curve, a `corner-shape`
  * superellipse or a circle, each clamped as the box clamps it) and measures the gap from the inner
  * arc to the outer outline along the whole arc.
  *
@@ -25,6 +25,9 @@ import { judge } from "./lib/concentric-geometry.mjs";
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-concentric-live");
 const TAG = process.env.LIVE_TAG ?? "run";
 const CROPS = process.env.LIVE_CROPS !== "0";
+/** Pairs to crop whether flagged or not (a child selector pattern), for before and after pairs. */
+const FOCUS = process.env.LIVE_FOCUS ? new RegExp(process.env.LIVE_FOCUS) : null;
+const focused = new Set();
 fs.mkdirSync(path.join(OUT, "crops"), { recursive: true });
 
 /** Flagged pairs that wait on files other work holds, by `surface|child|ancestor|corner`'s last three. */
@@ -51,6 +54,7 @@ const COLLECT = `(() => {
       const scale = Math.min(1, r.height / (top + bottom), r.width / (2 * Math.max(top, bottom)));
       const isTop = corner[0] === "t", rad = isTop ? top : bottom;
       const budget = Math.min(r.width / 2, r.height * rad / (top + bottom));
+      if (rad * scale <= 0) return null;
       return { kind: "painter", r: rad * scale, budget, k: 0 };
     }
     const v = {}; for (const [c, N] of C) v[c] = parseFloat(cs["border" + N + "Radius"]) || 0;
@@ -77,9 +81,13 @@ const COLLECT = `(() => {
         const outer = shape(p, pcs, pr, corner);
         if (!outer) break;
         const ix = right ? pr.right - r.right : r.left - pr.left, iy = bottom ? pr.bottom - r.bottom : r.top - pr.top;
-        if (ix < 20 && iy < 20 && ix > -0.5 && iy > -0.5) {
+        // Seated: the inner corner lies inside the outer one's curve and within a narrow gap of it, and
+        // both corners are big enough to read as curves. A control centred in a tall row is not seated.
+        const extent = outer.kind === "painter" ? Math.min(outer.r * 1.6, outer.budget) : outer.r;
+        const seated = Math.max(ix, iy) <= 12 && Math.max(ix, iy) < extent && inner.r >= 4 && outer.r >= 6;
+        if (seated && ix > -0.5 && iy > -0.5) {
           if (!el.dataset.ccId) el.dataset.ccId = String(++id);
-          const key = [path(el), path(p), corner, ix.toFixed(1), iy.toFixed(1), inner.r.toFixed(1), outer.r.toFixed(1)].join("|");
+          const key = [path(el), path(p), corner].join("|");
           if (!seen.has(key)) seen.set(key, { child: path(el), ancestor: path(p), corner, ix: +ix.toFixed(2), iy: +iy.toFixed(2), inner, outer,
             rest: paints(el, cs), interactive: interactive(el), ccId: el.dataset.ccId,
             box: { x: Math.min(r.x, pr.x), y: Math.min(r.y, pr.y), right: right ? pr.right : r.right, bottom: bottom ? pr.bottom : r.bottom, px: right ? pr.right : pr.left, py: bottom ? pr.bottom : pr.top } });
@@ -150,6 +158,8 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
   return true; })()`);
 
 async function emulate() {
+  await page.send("DOM.enable", {});
+  await page.send("CSS.enable", {});
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
@@ -190,6 +200,13 @@ async function measure(surface) {
     const rec = { mode, surface, ...row, ...j, state: row.rest ? "rest" : row.interactive ? "hover" : "unpainted" };
     if (rec.state === "unpainted") continue;
     pairs.push(rec);
+    const pairId = `${mode}|${rec.child}|${rec.ancestor}|${rec.corner}`;
+    if (CROPS && FOCUS?.test(rec.child) && !focused.has(pairId)) {
+      focused.add(pairId);
+      const file = `${TAG}-${mode}-${surface}-focus-${focused.size}.png`.replace(/[^\w.-]+/g, "_");
+      await crop(rec, path.join(OUT, "crops", file), rec.state === "hover").catch((e) => console.log("CROP-FAILED", file, String(e)));
+      rec.focusCrop = `crops/${file}`;
+    }
     if (!j.flagged) continue;
     const id = `${rec.child}|${rec.ancestor}|${rec.corner}`;
     rec.allowed = ALLOWED.has(id);
