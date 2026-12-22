@@ -19,7 +19,7 @@
    band painted in the card's own fill would lay a second `--fill-1` over the first: a lighter stripe
    that hides nothing. */
 .plan-preview { max-height: 320px; overflow: hidden; --fade-h: 48px; }
-.plan-more { align-self: flex-start; }
+.plan-more { align-self: flex-start; margin-left: calc(-1 * var(--sp-1)); }
 /* The prose body is the plan's own markdown and carries its own headings and lists; it only needs
    its outer margins collapsed so the card's padding is the whole frame. */
 .plan-body > :first-child { margin-top: 0; }
