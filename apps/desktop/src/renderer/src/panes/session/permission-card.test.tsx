@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
-import type { PendingPermission } from "./transcript-model";
+import { Transcript } from "./Transcript";
+import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
 
 /**
  * The card's option list, and the one tool whose "always" is not the session's.
@@ -378,5 +379,99 @@ describe("Claude's and Codex's command cards", () => {
   it("keep the tool's name on a tool with no drawing", () => {
     render(<PermissionCard permission={{ requestId: "m", toolName: "mcp__linear__save_issue", input: { title: "Fix it" }, title: "Allow mcp__linear__save_issue?" }} onDecide={() => {}} />);
     expect(document.querySelector(".permission-tool .tool-name")).toHaveTextContent("mcp__linear__save_issue");
+  });
+});
+
+describe("a permission card in the transcript, arriving and leaving", () => {
+  const ask: PendingPermission = { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" };
+  const model = (pendingPermissions: PendingPermission[]): TranscriptModel =>
+    ({ blocks: [], run: null, pendingPermissions, usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null });
+  const mount = (onDecide: (id: string, d: string) => unknown = () => {}, face: "chat" | "terminal" = "chat") => {
+    const decided: string[] = [];
+    const draw = (pending: PendingPermission[]) => <Transcript transcript={model(pending)} sessionStatus={pending.length ? "waiting_permission" : "running"} face={face}
+      onDecide={(id, d) => { decided.push(`${id}:${d}`); return onDecide(id, d); }} />;
+    const view = render(draw([]));
+    view.rerender(draw([ask]));
+    return { decided, settle: (pending: PendingPermission[]) => view.rerender(draw(pending)) };
+  };
+  const wrapper = () => document.querySelector<HTMLElement>(".transcript-col > .pending-request");
+  const option = (name: string) => within(wrapper()!).getByRole("button", { name, hidden: true });
+  const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+
+  it("arrives as a permission card, on the column's entrance", () => {
+    // THE MUTANT: the wrapper not marked as a permission's, so the arrive rule never reaches it.
+    mount();
+    expect(wrapper()).toHaveAttribute("data-kind", "permission");
+    expect(wrapper()).toHaveAttribute("data-enter");
+    expect(wrapper()).not.toHaveAttribute("data-leaving");
+  });
+
+  it("sends the answer on the press, while its card is still on its way out", () => {
+    // THE MUTANT: the answer sent when the exit ends, so the agent waits on an animation.
+    const { decided } = mount();
+    fireEvent.click(option("Allow"));
+    expect(decided).toEqual(["r1:allow"]);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    expect(wrapper()).toHaveAttribute("data-chosen");
+    expect(within(wrapper()!).getByRole("button", { name: "Allow", hidden: true })).toHaveAttribute("data-chosen");
+    expect(within(wrapper()!).getByRole("button", { name: "Allow always", hidden: true })).not.toHaveAttribute("data-chosen");
+  });
+
+  it("answers nothing more from a card on its way out: no second click, no key", async () => {
+    // THE MUTANT: the leaving card keeps its answers, and a double click or a key answers twice.
+    const { decided } = mount();
+    fireEvent.click(option("Allow always"));
+    const gone = wrapper()!;
+    expect(gone).toHaveAttribute("inert");
+    expect(gone).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(option("Allow"));
+    fireEvent.click(option("Deny"));
+    fireEvent.click(within(gone).getByRole("button", { name: "Submit", hidden: true }));
+    const card = gone.querySelector(".permission-card")!;
+    for (const key of [{ key: "Enter" }, { key: "Enter", shiftKey: true }, { key: "Backspace", metaKey: true }, { key: "Escape" }, { key: "1" }]) fireEvent.keyDown(card, key);
+    await pause(20);
+    expect(decided).toEqual(["r1:allow_always"]);
+  });
+
+  it("stays mounted, leaving, until its exit ends, and then goes", async () => {
+    // THE MUTANT: the card dropped on the press, so it cuts out instead of leaving.
+    mount();
+    fireEvent.click(option("Allow"));
+    await pause(150);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    await waitFor(() => expect(wrapper()).toBeNull());
+  });
+
+  it("leaves the same way when it is answered elsewhere, without a held option", async () => {
+    // THE MUTANT: only a card answered here leaves; one answered in the corner or the CLI is cut.
+    const { decided, settle } = mount();
+    settle([]);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    expect(wrapper()).toHaveAttribute("inert");
+    expect(wrapper()).not.toHaveAttribute("data-chosen");
+    expect(wrapper()!.querySelector("[data-chosen]")).toBeNull();
+    await waitFor(() => expect(wrapper()).toBeNull());
+    expect(decided).toEqual([]);
+  });
+
+  it("comes back, live, when the answer could not be sent", async () => {
+    // THE MUTANT: a failed send leaves the request waiting with no card to answer it on.
+    let fail!: (e: Error) => void;
+    mount(() => new Promise((_, reject) => { fail = reject; }));
+    fireEvent.click(option("Allow"));
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    await act(async () => { fail(new Error("socket closed")); });
+    await waitFor(() => expect(wrapper()).not.toHaveAttribute("data-leaving"));
+    expect(wrapper()).not.toHaveAttribute("inert");
+  });
+
+  it("draws no exit in Terminal view, which prints a request as a terminal would", () => {
+    // THE MUTANT: the line a terminal prints kept on screen, fading, after its answer.
+    const { decided, settle } = mount(undefined, "terminal");
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(decided).toEqual(["r1:allow"]);
+    settle([]);
+    expect(document.querySelector(".t-permission")).toBeNull();
+    expect(wrapper()).toBeNull();
   });
 });

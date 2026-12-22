@@ -4538,6 +4538,22 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".panel-body .pane-slot { animation: rl-fade-in");
   });
 
+  it("a transcript permission card arrives and leaves on the approval stack's rungs, and only fades under Reduce motion", () => {
+    // THE MUTANTS: the card cut out with no exit, a curve or rung of its own, a fold that leaves the
+    // row's height to jump on unmount, or a reader on Reduce motion still shown the fold and the sink.
+    const arrive = '.transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving])';
+    const leave = ".transcript-col > .pending-request[data-leaving]";
+    expect(bodiesFor(arrive).join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
+    expect(bodiesFor('.ap-card[data-move="arrive"]:not(.behind, [data-leaving])').join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
+    const out = bodiesFor(leave).find((b) => b.includes("height: 0"));
+    expect(out).toContain("pointer-events: none");
+    expect(out).toContain("transition: height var(--dur-exit) var(--ease-out), padding-top var(--dur-exit) var(--ease-out), opacity var(--dur-exit) var(--ease-fade), translate var(--dur-exit) var(--ease-out)");
+    expect(bodiesFor(`${leave}[data-chosen]`).join(" ")).toContain("transition-delay: var(--dur-press)");
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
+    expect(reduced).toContain(`${arrive} { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }`);
+    expect(reduced).toContain(`${leave} { height: auto; padding-top: 8px; transition: opacity var(--dur-exit) var(--ease-fade) !important; }`);
+  });
+
   it("delays the Orbit reveal and holds the head and tail under Reduce Motion", () => {
     const reveal = "animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--wait-show) both";
     expect(bodiesFor(".spinner").join(" ")).toContain(reveal);

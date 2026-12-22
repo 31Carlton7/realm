@@ -109,8 +109,11 @@ const COMMAND_TITLE = "Run this command?";
  *  Deny, 1/2/3 pick an option outright,
  *  ↑/↓ move the selection, Esc denies. Buttons keep exact accessible names ("Allow", not "Allow 1")
  *  via aria-label; the number chips and footer hints are visual only. */
-export function PermissionCard({ permission, asker, onDecide, autoFocus = false, enter = false, ownsEscape = true }: {
+export function PermissionCard({ permission, asker, onDecide, autoFocus = false, enter = false, ownsEscape = true, leaving = false }: {
   permission: PendingPermission; onDecide: (d: PermissionDecision) => void; autoFocus?: boolean; enter?: boolean;
+  /** On its way out: answered here or elsewhere, it answers nothing more, and holds the option it was
+   *  answered with. */
+  leaving?: boolean;
   /** Who is asking — the session's agent, or the teammate whose session it is — said first, as a
    *  question card says it. Absent where the surface cannot name one. */
   asker?: Asker;
@@ -140,20 +143,25 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   const store = useAppStoreMaybe();
   const [turning, setTurning] = useState(false);
   const [turnOnFailed, setTurnOnFailed] = useState(false);
+  // The option answered with, by its label: two options can share a decision (Allow once, Turn on sign-ins).
+  const [picked, setPicked] = useState<string | null>(null);
+  const decide = (o: Option) => { setPicked(o.label); onDecide(o.decision); };
   const choose = (o: Option) => {
+    if (leaving) return;
     if (o.turnsOnSignins) {
       if (turning) return;
       setTurning(true);
       setTurnOnFailed(false);
       void turnOnSignins().then(
-        ({ signins }) => { if (signins?.enabled === true) onDecide(o.decision); else setTurnOnFailed(true); },
+        ({ signins }) => { if (signins?.enabled === true) decide(o); else setTurnOnFailed(true); },
         () => setTurnOnFailed(true),
       ).finally(() => setTurning(false));
       return;
     }
     if (o.opensSignins) store?.getState().openSettingsPage("signins");
-    onDecide(o.decision);
+    decide(o);
   };
+  const deny = () => choose(options.find((o) => o.decision === "deny")!);
   const raw = useRef<HTMLPreElement>(null);
   useDissolve(raw);
   const cmd = useRef<HTMLDivElement>(null);
@@ -183,8 +191,8 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
       if (control instanceof HTMLButtonElement) { e.preventDefault(); control.click(); return; }
       if (control) return;
       e.preventDefault(); choose(options[selected]!);
-    } else if (e.key === "Backspace" && e.metaKey) { e.preventDefault(); onDecide("deny"); }
-    else if (e.key === "Escape" && ownsEscape) { e.preventDefault(); e.stopPropagation(); onDecide("deny"); }
+    } else if (e.key === "Backspace" && e.metaKey) { e.preventDefault(); deny(); }
+    else if (e.key === "Escape" && ownsEscape) { e.preventDefault(); e.stopPropagation(); deny(); }
     else if (e.key === "ArrowDown") { e.preventDefault(); select(selected + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); select(selected - 1); }
     // Bare digits only: ⌘1–9 is the app's switch-space binding, and a permission decision is the
@@ -222,7 +230,7 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
       <div className="permission-options">
         {options.map((o, i) => (
           <button key={o.label} ref={(el) => { rows.current[i] = el; }} className="permission-option"
-            aria-label={o.label} data-selected={i === selected || undefined} data-decision={o.decision}
+            aria-label={o.label} data-selected={i === selected || undefined} data-decision={o.decision} data-chosen={(leaving && picked === o.label) || undefined}
             disabled={o.turnsOnSignins && turning} onFocus={() => setSelected(i)} onClick={() => choose(o)}>
             <kbd className="permission-num">{i + 1}</kbd>
             <span className="permission-option-label">{o.label}</span>

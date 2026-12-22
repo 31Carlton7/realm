@@ -71,8 +71,10 @@ describe("Transcript enter animation (§6: 180ms, new items only)", () => {
     expect(rows().some(([c]) => c === "pending-request")).toBe(true);
     expect(entering()).toEqual([]);
     rerender(view(pending, "running"));
-    expect(rows().some(([c]) => c === "pending-request")).toBe(false);
+    // Off screen as a request: it is only on its way out (`data-leaving`), and comes back as it was.
+    expect(document.querySelector(".pending-request:not([data-leaving])")).toBeNull();
     rerender(view(pending, "waiting_permission"));
+    expect(document.querySelector(".pending-request[data-leaving]")).toBeNull();
     expect(entering()).toEqual([]);
   });
 

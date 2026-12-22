@@ -27,7 +27,7 @@ import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
 import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
-import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
+import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type PendingPermission, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
 import { MadeInTurn } from "../../components/file-card/MadeInTurn";
@@ -51,6 +51,8 @@ import type { SessionSubagent } from "./session-subagents";
 import { landPrompt, landingInset, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { TerminalHead, TerminalLines } from "./TerminalTranscript";
+import { useLeavingRequests } from "./leaving-requests";
+import { isPermissionCard } from "./PendingRequest";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
@@ -388,7 +390,8 @@ function renderTranscriptItems(
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
 export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, signInShown = false, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
-  transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
+  transcript: TranscriptModel; sessionStatus: SessionStatus; /** A promise back is the send: if it fails, the card that left on the press comes back. */
+  onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => unknown; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
   /** The sign-in card stands in for the prompter, so an error's login command would be a second way
@@ -584,6 +587,15 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const lastLen = lastText && "text" in lastText ? lastText.text?.length ?? 0 : 0;
   // Permission cards only make sense while the adapter is actually waiting; stale requests (crash, restart) are closed server-side.
   const permissions = sessionStatus === "waiting_permission" ? transcript.pendingPermissions : [];
+  // A permission card leaves rather than cutting out, answered here or anywhere else. Terminal view
+  // prints its requests as a terminal would, and a terminal draws no exit.
+  const { shown: requests, choose, unchoose } = useLeavingRequests(permissions, (p) => face === "chat" && isPermissionCard(p));
+  const answer = (p: PendingPermission, ...decision: [d: PermissionDecision, answers?: AskAnswers]) => {
+    if (face === "chat" && isPermissionCard(p)) choose(p.requestId);
+    const sent = onDecide(p.requestId, ...decision);
+    if (sent instanceof Promise) sent.catch(() => unchoose(p.requestId));
+  };
+  const firstLive = requests.find((r) => !r.leaving)?.permission;
   /* The calls those requests are about, so each one's row says "Waiting for you" rather than spinning
      like work in progress. Kept as the SAME set while the ids hold, because every streaming delta
      rebuilds the blocks and a fresh set would re-render every card in the transcript with it. */
@@ -1271,13 +1283,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         })}
         {/* Only what really is a permission keeps the Allow / Allow always / Deny gate — a question
             and a plan get cards of their own (`PendingRequest`). */}
-        {permissions.map((p, i) => {
+        {requests.map(({ permission: p, leaving, chosen }) => {
           // Terminal view prints a yes-or-no as a line its prompter answers; the rest keep their card.
           const choices = face === "terminal" ? inlineChoices(p) : null;
           return choices
             ? <TerminalPermission key={p.requestId} permission={p} choices={choices} asker={asker} onDecide={(d) => onDecide(p.requestId, d)} />
-            : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
-              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />;
+            : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && p === firstLive}
+              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} leaving={leaving} chosen={chosen}
+              onDecide={(...decision) => answer(p, ...decision)} />;
         })}
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on

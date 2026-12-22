@@ -102,10 +102,14 @@ describe("SessionPane", () => {
   });
 
   it("Allow always / Deny map to decisions; tool card expands", async () => {
-    const { api } = await mount();
-    const decided: string[] = []; api.respondPermission = async (_i, r, d) => { decided.push(`${r}:${d}`); };
-    fireEvent.click(screen.getByRole("button", { name: /Allow always/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Deny$/ }));
+    // A card answers once and then leaves, so each answer is pressed on a card of its own.
+    const decided: string[] = [];
+    for (const name of [/Allow always/, /^Deny$/]) {
+      cleanup();
+      const { api } = await mount();
+      api.respondPermission = async (_i, r, d) => { decided.push(`${r}:${d}`); };
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
     expect(decided).toEqual(["r1:allow_always", "r1:deny"]);
     const tool = screen.getByRole("button", { name: /Bash tool call/ });
     expect(tool).toHaveAttribute("aria-expanded", "false");
@@ -653,11 +657,16 @@ describe("permission keyboard (U-H4)", () => {
   });
 
   it("Enter=Allow, ⇧Enter=Always, ⌘⌫=Deny", async () => {
-    const { decided, card } = await mountFocused(true);
-    fireEvent.keyDown(card, { key: "Enter" });
-    fireEvent.keyDown(card, { key: "Enter", shiftKey: true });
-    fireEvent.keyDown(card, { key: "Backspace", metaKey: true });
-    await waitFor(() => expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]));
+    // A card answers once and then leaves, so each key is pressed on a card of its own.
+    const decided: string[] = [];
+    for (const key of [{ key: "Enter" }, { key: "Enter", shiftKey: true }, { key: "Backspace", metaKey: true }]) {
+      cleanup();
+      const mounted = await mountFocused(true);
+      fireEvent.keyDown(mounted.card, key);
+      await waitFor(() => expect(mounted.decided).toHaveLength(1));
+      decided.push(...mounted.decided);
+    }
+    expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]);
   });
 
   it("⇧Enter allows always from the row that has focus — the card opens with Allow focused, and the chord is drawn beside Allow always", async () => {
@@ -686,9 +695,15 @@ describe("permission keyboard (U-H4)", () => {
   });
 
   it("the number keys decide outright — 1 allows, 2 allows always, 3 denies", async () => {
-    const { decided, card } = await mountFocused(true);
-    for (const key of ["1", "2", "3"]) fireEvent.keyDown(card, { key });
-    await waitFor(() => expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]));
+    const decided: string[] = [];
+    for (const key of ["1", "2", "3"]) {
+      cleanup();
+      const mounted = await mountFocused(true);
+      fireEvent.keyDown(mounted.card, { key });
+      await waitFor(() => expect(mounted.decided).toHaveLength(1));
+      decided.push(...mounted.decided);
+    }
+    expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]);
   });
 
   it("a modifier chord that merely contains a digit decides nothing — ⌘1 is switch-space, not Allow", async () => {
