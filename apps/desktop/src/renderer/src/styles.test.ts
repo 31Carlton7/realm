@@ -8,6 +8,7 @@ import { AGENT_FRAME, contrast, hexToOklch } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
+import { cascaded } from "./test-utils/cascade";
 import { indexedStyleFiles, readStyles, readTokens, zIndexOf } from "./test-utils/read-styles";
 
 /** §6's motion table and its "do NOT animate" list are enforceable only against the stylesheet
@@ -5778,6 +5779,58 @@ describe("prose reads in the content face", () => {
       expect(bodiesFor(sel).join(" "), sel).toContain("font-family: var(--font-content)");
     }
     expect(bodiesFor(":root").join(" ")).toContain("--font-content: var(--font-ui)");
+  });
+});
+
+/* An empty prompter's Send is disabled in every prompter, and has to look it. The lifted prompter's
+   accent fill once out-ranked `.composer-send:disabled` (a dock and a state attribute beat one
+   pseudo-class), so the button was off and drew as on. jsdom resolves no specificity, so this reads
+   the cascade the way the browser does (test-utils/cascade.ts). THE mutant is any prompter's send
+   rule losing its `:where(:not(:disabled))`, or a new one written without it. */
+describe("the send button when there is nothing to send", () => {
+  const button = (host: string, attrs: string) => {
+    document.body.innerHTML = host.replace("SEND", `<button class="composer-send" ${attrs}></button>`);
+    return document.querySelector(".composer-send")!;
+  };
+  const PROMPTERS: Record<string, string> = {
+    lifted: `<div class="session-pane"><div class="composer-position"><div class="composer-dock" data-layout="lifted"><div class="composer"><div class="composer-actions">SEND</div></div></div></div></div>`,
+    hero: `<div class="session-pane" data-composer="hero"><div class="composer-position"><div class="composer-dock" data-layout="lifted"><div class="composer"><div class="composer-actions">SEND</div></div></div></div></div>`,
+    compact: `<div class="viewer-chat"><div class="composer-dock"><div class="composer"><div class="composer-actions">SEND</div></div></div></div>`,
+    "quick chat": `<div class="quick-chat"><div class="composer-dock"><div class="composer"><div class="composer-actions">SEND</div></div></div></div>`,
+    onboarding: `<div class="session-pane" data-onboarding-ready="true" data-composer="hero"><div class="composer-position"><div class="composer-dock"><div class="composer"><div class="composer-actions">SEND</div></div></div></div></div>`,
+    "sub-agent viewer": `<footer class="subagent-view-foot"><div class="composer-dock" data-layout="lifted"><div class="composer subagent-view-compose">SEND</div></div></footer>`,
+  };
+
+  it.each(Object.keys(PROMPTERS))("%s: off draws the disabled fill and ink, on draws the accent", (name) => {
+    const off = button(PROMPTERS[name]!, 'data-state="send" disabled');
+    expect(cascaded(off, "background"), name).toBe("var(--line-strong)");
+    expect(cascaded(off, "color"), name).toBe("var(--ink-2)");
+    expect(cascaded(off, "opacity") ?? "1", name).toBe("1");
+    const on = button(PROMPTERS[name]!, 'data-state="send"');
+    expect(cascaded(on, "background"), name).toBe("var(--accent-fill)");
+  });
+
+  it("the quick chat window keeps its own quieter off state", () => {
+    document.documentElement.dataset.surface = "quick-chat";
+    try {
+      const off = button(PROMPTERS["quick chat"]!, 'data-state="send" disabled');
+      expect(cascaded(off, "background")).toBe("var(--fill-3)");
+      expect(cascaded(off, "color")).toBe("var(--ink-3)");
+    } finally { delete document.documentElement.dataset.surface; }
+  });
+
+  it("Stop stays fully lit while a turn runs", () => {
+    const stop = button(PROMPTERS.lifted!, 'data-state="stop"');
+    expect(cascaded(stop, "background")).toBe("var(--ink)");
+    expect(cascaded(stop, "color")).toBe("var(--canvas)");
+  });
+
+  it("only a send button that is on answers hover and press, and the change to on eases", () => {
+    for (const r of RULES.filter((r) => /(?:^|;)\s*background:/.test(r.body)))
+      for (const sel of partsOf(r).filter((s) => /\.composer-send(?![\w-])[^\s>+~]*:(?:hover|active)|\.composer-send(?![\w-])[^\s>+~]*\[data-pressed\]/.test(s)))
+        expect(sel, sel).toMatch(/:not\(:disabled\)|\[data-state="stop"\]/);
+    expect(bodiesFor(".composer-send").join(" "))
+      .toMatch(/background-color var\(--dur-hover\) var\(--ease-out\), color var\(--dur-hover\) var\(--ease-out\)/);
   });
 });
 
