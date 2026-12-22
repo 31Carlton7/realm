@@ -6,11 +6,13 @@
  * The built app, hidden, on a scratch home with the scripted agent. One lead session is opened and
  * finished delegation groups are written into its log the way the server's `delegation_completed`
  * event leaves them: one agent with a file, one with a PR, three, five with a failed and a stopped
- * one, a gone agent, and an old report with no takeaway line. Each card is measured and shot in One
+ * one, a gone agent, an old report with no takeaway line, and one agent with a long title. Each card is measured and shot in One
  * light and Rosé Pine, wide and at a 420px pane, at rest and with a row under the pointer. The rows
  * check that hover moves nothing, that a new card does not move the transcript, that Tab reaches the
  * hidden actions, and that Read opens the report formatted and folding puts the scroll back. A long
- * plan is shot tight where "Show full plan" meets the plan text, whose left edges must agree.
+ * plan is shot tight where "Show full plan" meets the plan text, whose left edges must agree. A row
+ * whose name and chips run past its time is shot under the pointer, wide and at 420px, in both tags:
+ * the line must fade out under the actions rather than show through them.
  * LIVE_FILM=1 records Read opening and folding. LIVE_TAG=before runs the same states on a build
  * without the card.
  */
@@ -136,7 +138,8 @@ const GROUPS = {
   old: [{ sessionId: "01JF1NCARDF10000000000000000".slice(0, 26), title: "Audit the hover states", outcome: "done",
     summary: "I went through every hover in the sidebar, the tabs and the prompter. Short answer: three rows still darken on hover instead of lightening, and the tab close button has no hover at all. The full list with selectors is below, with the token each one should use." }],
 };
-const ELAPSED = { one: 1_450_000, pr: 702_000, three: 1_450_000, five: 1_900_000, gone: 240_000, old: 300_000 };
+GROUPS.long = [m("G1", "Find why scrolling a two-thousand-message chat stalls on every row's height and fix it", { takeaway: "Caching each row's height by its id brings a long chat back to 57 fps.", summary: REPORT, files: ["/Users/ada/atlas/scroll-report.md"], elapsedMs: 1_450_000 })];
+const ELAPSED = { one: 1_450_000, pr: 702_000, three: 1_450_000, five: 1_900_000, gone: 240_000, old: 300_000, long: 1_450_000 };
 const groupId = (key) => `01JF1NCARDGRP${String(Object.keys(ELAPSED).indexOf(key) + 1).padEnd(13, "0")}`;
 const groupOf = (key) => ({ id: groupId(key), status: "delivered", startedAt: Date.now() - ELAPSED[key], completedAt: Date.now(), elapsedMs: ELAPSED[key], members: GROUPS[key] });
 
@@ -207,6 +210,29 @@ async function narrow(on) {
 }
 
 const scroller = `[...document.querySelectorAll('.session-pane .transcript')].find((e) => e.getBoundingClientRect().width > 0)`;
+
+/** Puts the real pointer on a row (a capture clears a forced :hover) and shoots the card. */
+async function hoverShot(name, key, index) {
+  await ev(`(() => { ${card(key)}.scrollIntoView({ block: "center" }); return true; })()`);
+  await sleep(300);
+  const member = `${card(key)}.querySelectorAll(".delegation-group-member")[${index}]`;
+  const at = await ev(`(() => { const r = ${member}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (let i = 0; i < 6 && !(await ev(`${member}.matches(":hover")`)); i++) {
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x + (i % 2), y: at.y });
+    await sleep(250);
+  }
+  await sleep(400);
+  await shoot(name, key);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  await sleep(300);
+}
+
+/** Under the pointer: the line's mask, the actions' left edge, and how far the line's text runs. */
+const overlap = (key, index) => ev(`(() => { const m = ${card(key)}.querySelectorAll(".delegation-group-member")[${index}];
+  const line = m.querySelector(".delegation-group-line"), acts = m.querySelector(".delegation-group-acts");
+  const right = Math.max(...[...line.querySelectorAll(".delegation-group-name, .delegation-group-out, .delegation-group-time:not([data-elapsed])")].map((e) => e.getBoundingClientRect().right));
+  return { mask: getComputedStyle(line).maskImage, actsLeft: Math.round(acts.getBoundingClientRect().left), textRight: Math.round(right),
+    chipNames: [...line.querySelectorAll(".delegation-group-out:not([data-pr]) .delegation-group-out-name")].map((e) => getComputedStyle(e).display) }; })()`);
 
 async function readFlow(record) {
   const key = "one";
@@ -281,8 +307,8 @@ try {
   await sleep(800);
   await api.call("sessions.send", { id: lead, text: "Find out why long chats scroll slowly, and handle the other items on the list.", attachments: [], mentions: [] });
   await sleep(3000);
-  for (const key of ["one", "pr", "three", "five", "gone", "old"]) await append(key);
-  await until(() => ev(`document.querySelectorAll('.session-pane .delegation-group').length === 6`), 10_000, "six cards");
+  for (const key of ["one", "pr", "three", "five", "gone", "old", "long"]) await append(key);
+  await until(() => ev(`document.querySelectorAll('.session-pane .delegation-group').length === 7`), 10_000, "seven cards");
   await appendPlan();
   await until(() => ev(`!!${PLAN_CARD}?.querySelector(".plan-more")`), 10_000, "the plan's Show full plan");
   await sleep(600);
@@ -305,6 +331,24 @@ try {
       await forceHover(key, 0, false);
       row(`${key}: hover shows the actions (opacity ${acts}) and moves no box`, acts === "1" && js(rest) === js(hot), { rest, hot });
     }
+    // A row whose text runs past its time fades out under the actions, wide (the long title) and at
+    // 420px (the five-agent card's first row and its file chip), and at 420px a chip drops its name.
+    for (const [key, index, wide] of [["long", 0, true], ["five", 0, false], ["long", 0, false]]) {
+      if (!wide) await narrow(true);
+      await ev(`(() => { ${card(key)}.scrollIntoView({ block: "center" }); return true; })()`);
+      await sleep(300);
+      const rest = await boxes(key);
+      await forceHover(key, index, true);
+      const hot = await boxes(key);
+      const seen = await overlap(key, index);
+      await forceHover(key, index, false);
+      if (!wide) await narrow(false);
+      const where = `${key} row ${index + 1}${wide ? "" : " at 420px"}`;
+      row(`${where}: the line runs under the actions (${seen.textRight} > ${seen.actsLeft}) and fades out there, moving no box`,
+        seen.textRight > seen.actsLeft && seen.mask.startsWith("linear-gradient") && js(rest) === js(hot), { seen, rest, hot });
+      if (!wide && key === "five") row("at 420px a file chip drops its name", seen.chipNames.length === 1 && seen.chipNames.every((d) => d === "none"), seen.chipNames);
+    }
+
     // Tab reaches the hidden actions, which show while focused.
     await ev(`(() => { ${card("one")}.scrollIntoView({ block: "center" }); const n = ${card("one")}.querySelector(".delegation-group-out"); n.focus(); return document.activeElement === n; })()`);
     const reached = [];
@@ -315,7 +359,7 @@ try {
       reached.push(await ev(`(() => { const a = document.activeElement; return { name: a.getAttribute("aria-label") ?? a.textContent.trim(), opacity: getComputedStyle(a.closest(".delegation-group-acts") ?? a).opacity }; })()`));
     }
     const names = reached.map((r) => r.name);
-    row("Tab reaches Reply, Copy, Read and Open, shown while focused", ["Reply to this agent", "Copy report", "Read", "Open on the right"].every((n) => names.includes(n))
+    row("Tab reaches Reply, Copy, Read and Open, shown while focused", ["Reply to this agent", "Copy report", "Read", "Open Long chat scroll research on the right"].every((n) => names.includes(n))
       && reached.filter((r) => r.name !== "Open scroll-report.md").slice(0, 4).every((r) => r.opacity === "1"), reached);
     await ev(`(() => { document.activeElement?.blur(); return true; })()`);
 
@@ -338,7 +382,7 @@ try {
     row("folding the report puts the transcript back where it stood", Math.abs(after - before) <= 1, { opened: before, folded: after });
   }
 
-  const KEYS = ["one", "pr", "three", "five", "gone", "old"];
+  const KEYS = ["one", "pr", "three", "five", "gone", "old", "long"];
   for (const t of ["light", "rosepine"]) {
     await theme(t);
     const tag = `${THEMES[t][0]}-${THEMES[t][1]}`;
@@ -363,8 +407,11 @@ try {
     const edges = await ev(`({ more: ${textLeft(`${PLAN_CARD}.querySelector(".plan-more")`)}, plan: ${textLeft(`${PLAN_CARD}.querySelector(".plan-body")`)} })`);
     row(`${tag}: "Show full plan" starts on the plan text's left edge`, edges.more !== null && Math.abs(edges.more - edges.plan) <= 1, edges);
     await shootPlanEdge(`${tag}-plan-edge`);
+    await hoverShot(`${tag}-long-hover`, "long", 0);
     await narrow(true);
-    for (const key of ["three", "five", "old"]) await shoot(`${tag}-420-${key}`, key);
+    for (const key of ["three", "five", "old", "long"]) await shoot(`${tag}-420-${key}`, key);
+    await hoverShot(`${tag}-420-five-hover`, "five", 0);
+    await hoverShot(`${tag}-420-long-hover`, "long", 0);
     await narrow(false);
   }
   if (FILM && !BEFORE) {
