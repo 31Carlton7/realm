@@ -172,9 +172,12 @@ async function shot(file, clip, scale = 2) {
   return data;
 }
 
+/** Hover the visible match: a hidden pane holds the same controls, and CDP's querySelector takes the first. */
 async function hover(selector, on) {
+  await ev(`(() => { for (const e of document.querySelectorAll('[data-live-hover]')) e.removeAttribute('data-live-hover');
+    [...document.querySelectorAll(${js(selector)})].find((x) => x.checkVisibility())?.setAttribute('data-live-hover', ''); return true; })()`);
   const { root } = await page.send("DOM.getDocument", { depth: 0 });
-  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-live-hover]" });
   if (!nodeId) return false;
   await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: on ? ["hover"] : [] });
   return true;
