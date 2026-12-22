@@ -56,7 +56,7 @@ const permKey = (requestId: string) => `perm:${requestId}`;
 
 /**
  * How much of a long transcript is drawn: the newest WINDOW_BLOCKS blocks, and EARLIER_BLOCKS more
- * each time the reader goes further back.
+ * each time the reader asks for earlier ones (FILL_BLOCKS at a time as they scroll up).
  *
  * Every block on screen is work on every event — each streamed word re-renders the column, and the
  * per-message passes (sources, the enter tracker, the scroll track) walk what is drawn. A session a
@@ -712,17 +712,19 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /** The key the window started on when the read was asked for, while it is in flight. */
   const awaitingEarlier = useRef<number | null>(null);
   const [earlierReads, setEarlierReads] = useState(0);
-  const showEarlier = useCallback(() => {
+  const earlierStep = useRef(EARLIER_BLOCKS);
+  const showEarlier = useCallback((step: number) => {
     const el = ref.current, from = startRef.current;
     if (el) holdFromEnd.current = el.scrollHeight - el.scrollTop;
     if (from === 0) {
       if (!more || awaitingEarlier.current !== null) return;
       awaitingEarlier.current = baseRef.current;
+      earlierStep.current = step;
       setFloor(baseRef.current);
       void Promise.resolve(onEarlier()).catch(() => {}).finally(() => setEarlierReads((n) => n + 1));
       return;
     }
-    setFloor(windowStart(transcript.blocks, EARLIER_BLOCKS, from) + baseRef.current);
+    setFloor(windowStart(transcript.blocks, step, from, Math.min(step, SNAP_BLOCKS)) + baseRef.current);
   }, [transcript.blocks, more, onEarlier]);
   useEffect(() => {
     const asked = awaitingEarlier.current;
@@ -730,7 +732,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     awaitingEarlier.current = null;
     // A window that was shorter than its size has already grown into what landed; one that was full
     // is drawn further back now, as it would have been from memory.
-    if (startRef.current + baseRef.current >= asked) showEarlier();
+    if (startRef.current + baseRef.current >= asked) showEarlier(earlierStep.current);
   }, [base]);
   // A read that put nothing in front (it failed, or the transcript was replaced) frees the next one.
   useEffect(() => { awaitingEarlier.current = null; }, [earlierReads]);
@@ -741,12 +743,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     el.scrollTop = el.scrollHeight - held;
   }, [start, base]);
   /* Reaching the top of what is drawn draws more, before the reader gets there: the sentinel is the
-     "Show earlier" control itself, watched with a margin of most of a screen. */
+     "Show earlier" control itself, watched with a margin of most of a screen. A scroll draws FILL_BLOCKS
+     at a time, and the observer made for the new start asks again next frame while the control is still
+     in reach: EARLIER_BLOCKS in one commit held a scroll for up to 300 ms. */
   const earlierRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = earlierRef.current, root = ref.current;
     if (!el || !root || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting) && !atBottom.current) showEarlier(); },
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting) && !atBottom.current) showEarlier(FILL_BLOCKS); },
       { root, rootMargin: "600px 0px 0px 0px" });
     io.observe(el);
     return () => io.disconnect();
@@ -964,7 +968,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         <ToolWaiting.Provider value={waiting}>
         <TeammateCallsContext.Provider value={teammateCalls}>
         {(start > 0 || more) && (
-          <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={showEarlier}>Show earlier messages</button>
+          <button ref={earlierRef} type="button" className="btn-quiet transcript-earlier" onClick={() => showEarlier(EARLIER_BLOCKS)}>Show earlier messages</button>
         )}
         {face === "terminal" && <div className="terminal-view">
           {start === 0 && !more && cwd && terminalHead && <TerminalHead cwd={cwd} agent={terminalHead.agent} branch={terminalHead.branch} />}

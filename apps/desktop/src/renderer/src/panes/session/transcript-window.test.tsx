@@ -56,6 +56,26 @@ describe("a long transcript draws its newest part", () => {
     expect(screen.getByText("prompt 199").closest(".msg-user-row")).toBe(newest);
   });
 
+  it("draws a step at a time as the reader scrolls up, never the button's whole stretch in one frame", () => {
+    let reach = () => {};
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { reach = () => cb([{ isIntersecting: true }]); }
+      observe() {} unobserve() {} disconnect() {}
+    });
+    try {
+      render(<Transcript transcript={model(session(200, 10))} sessionStatus="idle" onDecide={() => {}} />);
+      const el = document.querySelector<HTMLElement>(".transcript")!;
+      Object.defineProperties(el, { scrollHeight: { value: 9000 }, clientHeight: { value: 600 } });
+      el.scrollTop = 300;
+      fireEvent.scroll(el);
+      const rows = () => document.querySelectorAll(".msg-user-row").length;
+      act(() => reach());
+      expect(rows()).toBe((WINDOW_BLOCKS + FILL_BLOCKS) / 10);
+      act(() => reach());
+      expect(rows()).toBe((WINDOW_BLOCKS + 2 * FILL_BLOCKS) / 10);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("offers no Show earlier once the whole session is drawn", () => {
     render(<Transcript transcript={model(session(5, 4))} sessionStatus="idle" onDecide={() => {}} />);
     expect(screen.queryByRole("button", { name: "Show earlier messages" })).toBeNull();
