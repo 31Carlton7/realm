@@ -1,3 +1,5 @@
+import { ADDITIONAL_EGG_RUN_LABELS, ADDITIONAL_RUN_LABELS } from "./run-label-copy";
+
 /**
  * What a run is called while it works, and what it says once it is done.
  *
@@ -64,6 +66,10 @@ export const EGG_RUN_LABELS: readonly RunLabel[] = [
 // Keep each version's entries and order. The event log stores the version, and the index is hashed.
 const RUN_LABEL_POOLS: Readonly<Partial<Record<number, { regular: readonly RunLabel[]; eggs: readonly RunLabel[] }>>> = {
   1: { regular: RUN_LABELS, eggs: EGG_RUN_LABELS },
+  2: {
+    regular: [...RUN_LABELS, ...ADDITIONAL_RUN_LABELS],
+    eggs: [...EGG_RUN_LABELS, ...ADDITIONAL_EGG_RUN_LABELS],
+  },
 };
 
 /**
