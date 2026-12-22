@@ -184,6 +184,36 @@ describe("the prompter's blurs over a picture", () => {
    below was fixed (the owner, 11-18: "bring back the squircle borders on the prompter"). The card,
    the band above it and the strip below are one object, so they wear one corner: the painter's, at
    the prompter's rung. */
+/* design.md: a shape seated in another's corner keeps one gap round the whole corner, so a control
+   at the corner stands as far in from the side as from the foot. concentric-live.mjs measures both. */
+describe("controls seated in the prompter's corners", () => {
+  const px = (v: string) => Number(/^(-?[\d.]+)px$/.exec(v.trim())?.[1] ?? NaN);
+  it("seats the attach button as far in from the card's side as from its foot", () => {
+    // THE mutant: the button back on the bar's 8px side inset, 2px shy of its 10px from the foot.
+    const bar = /padding:\s*([^;]+);/.exec(bodiesFor('.composer-dock[data-layout="lifted"] .composer-bar').join(" "))![1]!.split(/\s+/).map(px);
+    const attach = bodiesFor('.composer-dock[data-layout="lifted"] .composer-opts .composer-attach').join(" ");
+    const size = px(/height:\s*([^;]+);/.exec(attach)![1]!);
+    const row = px(/--h-md:\s*([^;]+);/.exec(tokensCss)![1]!);
+    const margin = px(/margin-inline-start:\s*([^;]+);/.exec(attach)?.[1] ?? "0px");
+    const [, side, foot] = bar as [number, number, number];
+    expect(side + margin).toBe(foot + (row - size) / 2);
+  });
+
+  it("seats the strip's chips over a picture as capsules, one gap in from its ends", () => {
+    // THE mutants: the strip's 10px ends back, or a chip on the squircle inside the capsule strip.
+    const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip';
+    const strip = bodiesFor(STRIP).join(" ");
+    expect(strip).toContain("border-radius: var(--r-pill)");
+    const height = px(/--composer-foot-height:\s*([^;]+);/.exec(bodiesFor('.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"]').join(" "))![1]!);
+    const chip = px(/height:\s*([^;]+);/.exec(bodiesFor(".composer-understrip .ghost-chip").join(" "))![1]!);
+    const ends = /padding:\s*0 ([^;]+);/.exec(strip)?.[1];
+    expect(px(ends ?? "NaN")).toBe((height - chip) / 2);
+    const seated = bodiesFor(`${STRIP} .ghost-chip`).join(" ");
+    expect(seated).toContain("border-radius: var(--r-pill)");
+    expect(seated).toContain("corner-shape: round");
+  });
+});
+
 describe("the prompter's squircle edge", () => {
   const BAND = [".composer-goal", ".composer-todos", ".composer-overstrip"];
   const PROMPTER = /\.composer(-goal|-todos|-overstrip)?\b(?!-)/;
@@ -2876,6 +2906,21 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     const row = bodiesFor(".composer-queue-item .queue-files").join(" ");
     expect(row).toContain("flex-wrap: nowrap");
     expect(bodiesFor(".composer-queue-item .queue-files > li[data-overflow]").join(" ")).toContain("visibility: hidden");
+  });
+
+  /* A picture's edge (design.md: images get a one-device-pixel inset outline) is what keeps a white
+     page apart from a light card. THE mutants: the edge dropped, or drawn as a box-shadow on the
+     painted well, where it traces the square box the well's clip cuts at the corners. */
+  it("draws a picture's square with the picture edge, on the painted curve under the squircle", () => {
+    const edge = bodiesFor(".attach-tile[data-image] .attach-art::before").join(" ");
+    expect(edge).toContain("box-shadow: var(--shadow-picture-edge)");
+    expect(edge).toContain("position: absolute; inset: 0");
+    const painted = bodiesFor(":root[data-squircle] .attach-tile[data-image] .attach-art::before").join(" ");
+    expect(painted).toContain("background: paint(rl-squircle)");
+    expect(painted).toContain("box-shadow: none");
+    expect(painted).toContain("--sq-fill: transparent");
+    expect(painted).toContain("--sq-ring: var(--picture-outline); --sq-ring-w: var(--hairline-w)");
+    expect(painted).toContain("--sq-radius-top: var(--r-md); --sq-radius-bottom: var(--r-md)");
   });
 
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {

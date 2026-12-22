@@ -388,6 +388,10 @@
   background: var(--fill-2); box-shadow: var(--rl-object-shadow);
   color: var(--ink-3); overflow: hidden; }
 .attach-thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* A picture wears the picture edge over it (design.md: a one-device-pixel inset outline), so a white
+   page still has an edge on a light card. */
+.attach-tile[data-image] .attach-art::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: inherit; corner-shape: inherit; box-shadow: var(--shadow-picture-edge); }
 /* The square holds its place from the first frame with the file's mark in it, and a picture that
    arrives after fades in over the mark. */
 .attach-thumb[data-fresh] { animation: rl-fade-in var(--dur-enter) var(--ease-fade); }
@@ -825,9 +829,12 @@
 }
 .composer-dock[data-layout="lifted"] :is(.composer-opts, .composer-actions) { gap: 2px; }
 .composer-dock[data-layout="lifted"] .composer-opts { flex: 1; }
+/* The bar's row is 32 tall and centres the 28px button, which leaves it 10px over the card's foot:
+   10px in from the side too, so it sits one gap in from both edges of the card's corner. */
 .composer-dock[data-layout="lifted"] .composer-opts .composer-attach {
   width: 28px;
   height: 28px;
+  margin-inline-start: 2px;
 }
 .composer-dock[data-layout="lifted"] :is(.composer-understrip .ghost-chip, .composer-bar .ghost-chip, .composer-bar .composer-attach:not([aria-pressed="true"])) {
   border-radius: var(--sq-sm);
@@ -956,9 +963,16 @@
    colour (`data-ink-flip`, HeroBackdrop.tsx), and only failing both does the picture come down. */
 .session-pane[data-composer="hero"] .hero-greeting[data-ink-flip] { color: rgb(from var(--canvas) r g b); }
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
+/* Over a picture the strip is a capsule, so its chips are capsules seated one gap in from its ends,
+   the gap they stand from its top and foot, and a chip lit at either end follows the strip's curve. */
 .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
   --understrip-icon: var(--ink-2);
   border-radius: var(--r-pill);
+  padding: 0 3px;
+}
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip {
+  border-radius: var(--r-pill);
+  corner-shape: round;
 }
 /* The placeholder's ink is handed to the input, never picked out by a :has() rule that ends in
    ::placeholder: Chrome answers one of those by restyling the whole window after every change to the
