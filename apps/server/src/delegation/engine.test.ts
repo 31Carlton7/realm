@@ -315,3 +315,37 @@ describe("involves — what the idle-engine reaper asks before it stops a sessio
     expect(engine.involves("child")).toBe(false);
   });
 });
+
+describe("drain — a plan is the child's report", () => {
+  const planned = (text: string, seq: number) => ev({ type: "plan", ts: 0, payload: { planId: "toolu_plan", text } } as SessionEvent, seq);
+  const settle = (engine: DelegationEngine) => engine.drain("child", 0, run(), Date.now() + 2000, 1);
+  const plan = `# Verdict\n\n${"A finding the parent needs to read. ".repeat(200)}`;
+
+  it("hands the plan back whole, though the child said only a line before it", async () => {
+    const { engine } = engineOver([[status("running", 1), said("Here is the plan.", 2), planned(plan, 3), status("idle", 4)]]);
+    expect(await settle(engine)).toMatchObject({ outcome: "done", finalText: plan });
+  });
+
+  it("keeps the plan when the child adds a line after it is handed back", async () => {
+    const { engine } = engineOver([[status("running", 1), planned(plan, 2), said("Handed back.", 3), status("idle", 4)]]);
+    expect((await settle(engine)).finalText).toBe(`${plan}\n\nHanded back.`);
+  });
+
+  it("settles a turn that ended on a plan with nothing said at all", async () => {
+    const { engine } = engineOver([[status("running", 1), planned(plan, 2), status("idle", 3)], []]);
+    expect(await settle(engine)).toMatchObject({ outcome: "done", finalText: plan });
+  });
+});
+
+describe("awaitsReport — whether a plan goes back instead of asking", () => {
+  it("is true for a child its parent is still waiting on, and for nobody else", () => {
+    const { engine } = engineOver([[]]);
+    const child = engine.begin("parent", "child", { detached: true });
+    engine.begin("asker", "peer", { interruptOnCancel: false });
+    expect(engine.awaitsReport("child")).toBe(true);
+    expect(engine.awaitsReport("parent")).toBe(false);
+    expect(engine.awaitsReport("peer")).toBe(false);
+    child.done = { outcome: "done" } as unknown as NonNullable<ActiveRun["done"]>;
+    expect(engine.awaitsReport("child")).toBe(false);
+  });
+});

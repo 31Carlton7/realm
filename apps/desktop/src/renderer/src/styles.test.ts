@@ -380,6 +380,11 @@ describe("§6 motion table", () => {
     for (const el of [session.querySelector(".pane-slot")!, session.querySelector(".session-pane")!, session.querySelector(".hero-backdrop")!]) {
       expect(fades(el).filter((s) => !takenBack(el, s)), el.className).toEqual([]);
     }
+    /* A browser's page is a native view the tween cannot move: entered from 4px low, the page either
+       waited 180ms hidden or showed 4px off until the tween ended (measured). THE mutant is the
+       slot's rl-settle matching a browser's slot again. */
+    const browser = slot(`<div class="browser-pane"></div>`).querySelector(".pane-slot")!;
+    expect(fades(browser).filter((s) => !takenBack(browser, s))).toEqual([]);
     // Every other kind keeps its entrance, so a selector the matcher cannot read is not a pass.
     expect(fades(slot(`<div class="terminal-pane"></div>`).querySelector(".pane-slot")!)).not.toEqual([]);
   });
@@ -3458,6 +3463,24 @@ describe("a side pane's tab strip", () => {
     expect(bodiesFor(".pane-tab-close::after").join(" ")).toContain("inset: -8px -6px");
     expect(bodiesFor(".pane-tab").join(" ")).toContain("padding: 0 6px 0 10px");
     expect(bodiesFor(".pane-tab:not([data-active]) .pane-tab-close").join(" ")).toContain("right: 6px");
+  });
+
+  it("lets the whole tab take its label's click on both strips, with the tab's controls above (#1241)", () => {
+    /* Only the label took a click: a tab's padding and the gap beside its speaker were dead, about 37px
+       of an 89px tab, and on a narrow tab its centre. THE MUTANTS: no layer, a layer the label holds
+       rather than the tab, or a control left under it. */
+    for (const [tab, label, controls] of [
+      [".pane-tab", ".pane-tab-label", ".pane-tab :is(.pane-tab-sound, .pane-tab-close, .pane-tab-confirm)"],
+      [".documents-tab", ".documents-tab-label", ".documents-tab-close"],
+    ] as const) {
+      const layer = bodiesFor(`${label}::before`).join(" ");
+      expect(layer, label).toContain('content: ""');
+      expect(layer, label).toContain("position: absolute");
+      expect(layer, label).toContain("inset: 0");
+      expect(bodiesFor(tab).join(" "), tab).toContain("position: relative");
+      expect(bodiesFor(label).join(" "), label).not.toMatch(/(?:^|;)\s*position:/);
+      expect(bodiesFor(controls).join(" "), controls).toContain("z-index: var(--z-local-control)");
+    }
   });
 
   it("keeps every tab at its label's width up to one cap, in both strips, and scrolls rather than squeezing", () => {

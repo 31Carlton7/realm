@@ -218,5 +218,7 @@
   .spinner-cell:nth-child(7) { opacity: .36; }
 }
 
-/* Session slots keep their wallpaper visible from the first frame. */
-.panel-body .pane-slot:has(> .session-pane) { animation: none !important; }
+/* Session slots keep their wallpaper visible from the first frame. A browser's page is a native view
+   over the window that cannot follow a CSS transform, so its slot arrives where it lands: with the
+   entrance, the page either waited it out hidden or stood 4px off until it ended. */
+.panel-body .pane-slot:has(> .session-pane, > .browser-pane) { animation: none !important; }

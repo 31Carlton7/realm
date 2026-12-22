@@ -144,6 +144,40 @@ describe("the read-only cap — hard, per agent kind (the write-permission mutan
 
 });
 
+describe("a reviewer that ends in a plan — the plan is the verdict", () => {
+  // What Claude does in plan mode: a plan, then ExitPlanMode, which waits for someone to approve it.
+  const VERDICT = `Verdict: refuted\n\n${"The guard at src/a.ts:3 is inverted. ".repeat(120)}`;
+  const PLAN_SCRIPT: FakeScript = [{ on: "You are a review agent.", emit: [
+    { kind: "text", text: "Here is my review." },
+    { kind: "plan", planId: "toolu_plan", text: VERDICT },
+    { kind: "tool", name: "ExitPlanMode", input: { plan: VERDICT }, needsPermission: true, result: "approved" },
+  ] }];
+  // The diff pane's Request review settles the same way, through the same drain, with a null parent.
+  it("hands the whole plan back as the verdict, with no card for anyone, and stays in plan mode", async () => {
+    const { spaceId, parentId, envId } = await boot({ script: PLAN_SCRIPT });
+    const result = await app.reviews.runTool({ sessionId: parentId, spaceId }, { environmentId: envId });
+    expect(result.isError).toBe(false);
+    expect(text(result)).toContain(VERDICT);
+    expect(app.reviews.get(envId)!).toMatchObject({ outcome: "done", text: VERDICT });
+    const reviewer = reviewerOf(spaceId)!;
+    const events = app.sessions.events(reviewer.id, 0, 200).map((e) => e.event);
+    expect(events.some((e) => e.type === "permission_request")).toBe(false);
+    expect(events.some((e) => e.type === "status" && e.payload.status === "waiting_permission")).toBe(false);
+    expect(app.sessions.get(reviewer.id)).toMatchObject({ permissionMode: PLAN_PERMISSION_MODE, status: "idle" });
+  });
+
+  it("asks the person about a plan once no one is waiting on the reviewer", async () => {
+    // A reviewer whose verdict is in, messaged again by the person: theirs now, so their card.
+    const { spaceId, parentId, envId } = await boot({ script: PLAN_SCRIPT });
+    await app.reviews.runTool({ sessionId: parentId, spaceId }, { environmentId: envId });
+    const reviewer = reviewerOf(spaceId)!;
+    await app.sessions.send(reviewer.id, { text: "You are a review agent. Look again.", attachments: [] });
+    await waitFor(() => app.sessions.get(reviewer.id).status === "waiting_permission");
+    const asked = app.sessions.events(reviewer.id, 0, 200).map((e) => e.event).filter((e) => e.type === "permission_request");
+    expect(asked.map((e) => e.type === "permission_request" && e.payload.toolName)).toEqual(["ExitPlanMode"]);
+  });
+});
+
 describe("the verdict lands — KV + broadcast + notification, and stops there", () => {
   it("tool path: fenced report to the caller, origin recorded, verdict persisted with the reviewer's identity", async () => {
     const { spaceId, parentId, envId } = await boot();
