@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { CLAUDE_MIN_VERSION, bundledClaude, claudeExecutable, probeClaude, probeClaudeBinary } from "./probe";
+import { bundledClaude, claudeExecutable, probeClaude, probeClaudeBinary } from "./probe";
 
 /**
  * What the probe is allowed to claim.
@@ -190,10 +190,21 @@ describe("finding claude when PATH has none", () => {
     expect(found).toMatchObject({ bin: realm(), bundled: true, probe: { version: "2.1.281 (Claude Code)" } });
   });
 
+  it("compares versions as numbers, so 2.1.99 is older than the floor", async () => {
+    const old = stubbed(`
+      case "$1" in
+        --version) echo "2.1.99 (Claude Code)" ;;
+        auth) echo '{"loggedIn":true}' ;;
+      esac`);
+    const realm = carried(SIGNED_IN);
+    const found = await probeClaudeBinary(undefined, { env: { PATH: dirname(old) }, bundled: realm });
+    expect(found).toMatchObject({ bin: realm(), bundled: true });
+  });
+
   it("keeps a claude on PATH at exactly the oldest version the SDK accepts", async () => {
     const own = stubbed(`
       case "$1" in
-        --version) echo "${CLAUDE_MIN_VERSION} (Claude Code)" ;;
+        --version) echo "2.1.326 (Claude Code)" ;;
         auth) echo '{"loggedIn":true}' ;;
       esac`);
     const found = await probeClaudeBinary(undefined, { env: { PATH: dirname(own) }, bundled: carried(SIGNED_IN) });
