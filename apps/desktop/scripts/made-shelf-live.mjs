@@ -199,12 +199,14 @@ try {
       shown: m.querySelectorAll('.made-row:not(.extra) .fc').length, more: m.querySelector('.fc-more')?.textContent ?? null,
       width: Math.round(m.querySelector('.made-row').getBoundingClientRect().width) }))`);
     row("the shelf fits the row and folds the rest under +N", lay.every((l) => l.shown + (l.more ? 1 : 0) <= Number(l.cols)) && lay[2].more !== null, lay);
+    await ev(`(() => { document.activeElement?.blur(); return true; })()`);
     const open = await ev(`(() => { const ms = document.querySelectorAll('.transcript .made');
       const mark = [...ms[1].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('Q3 plan.md'));
       const pic = [...ms[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png'));
       return { markBg: getComputedStyle(mark).backgroundColor, markInk: getComputedStyle(mark.querySelector('.nm')).color,
         picRing: getComputedStyle(pic.querySelector('.sq')).outlineStyle, picPictured: pic.hasAttribute('data-picture') }; })()`);
     row("the open mark takes the wash and the open picture the ring", open.markBg !== "rgba(0, 0, 0, 0)" && open.picPictured && open.picRing === "solid", open);
+    await focusOpen();
     const rings = await ev(`(() => { const pic = [...document.querySelectorAll('.transcript .made')[2].querySelectorAll('.fc.icon')].find((e) => e.textContent.includes('hero-dusk.png'));
       return { item: getComputedStyle(pic).outlineStyle, square: getComputedStyle(pic.querySelector('.sq')).outlineStyle }; })()`);
     row("the focused open picture shows one ring, the focus ring", rings.item === "solid" && rings.square === "none", rings);
@@ -265,7 +267,9 @@ try {
   await ev(`(() => { document.activeElement?.blur(); return true; })()`);
   await until(async () => {
     const open = await ev(`(() => { if (document.querySelector('.session-files')) return true;
-      document.querySelector('.panel-bar [aria-label^="Summary and files for"]')?.click(); return !!document.querySelector('.session-files'); })()`);
+      const files = [...document.querySelectorAll('.seg-opt')].find((l) => l.textContent.trim() === "Files");
+      if (files) { (files.querySelector('input') ?? files).click(); return !!document.querySelector('.session-files'); }
+      document.querySelector('[aria-label^="Summary and files for"]')?.click(); return !!document.querySelector('.session-files'); })()`);
     return open || null;
   }, 12_000, "the files panel");
   const crumb = await until(() => ev(`document.querySelector('.session-files .files-crumb')?.textContent ?? null`), 10_000, "the root crumb");
