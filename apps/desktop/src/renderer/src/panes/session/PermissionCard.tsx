@@ -4,10 +4,10 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent }
 import { useAppStoreMaybe, type PermissionDecision } from "../../state/store";
 import { turnOnSignins } from "../../state/turn-on-signins";
 import type { PendingPermission } from "./transcript-model";
-import { clip, prettyJson, toolIcon, toolSummary } from "./tool-summary";
+import { clip, prettyJson, toolIcon, toolSummary, toolVerb } from "./tool-summary";
 import { ToolInputBody } from "./rich/ToolViews";
 import { useDissolve } from "../../components/ScrollFades";
-import { toolInputView } from "./rich/tool-view";
+import { toolInputView, type ToolInputView } from "./rich/tool-view";
 import { askerIcon, askerLine } from "./QuestionCard";
 
 /** §5's numbered-list pattern (`HJz3KMT`): the options are a list with kbd number chips, the
@@ -85,6 +85,22 @@ export const optionsFor = (toolName: string, input?: unknown): Option[] => {
   return label ? OPTIONS.map((o) => (o.decision === "allow_always" ? { ...o, label } : o)) : OPTIONS;
 };
 
+/**
+ * The command an ACP agent's request would run, or null. ACP has no command tool: a call says it runs
+ * one by its kind, which is how its row in the transcript reads "Run" (`toolVerb`), and the request
+ * is named by the call's title, which for a command is the command. So the card would print it twice
+ * — as its title and again beside the tool's glyph — unless it is drawn once, as Claude's Bash is.
+ * The input's own `command` is preferred where the agent sent one: it is the string that will run.
+ */
+export function askedCommand(p: PendingPermission): string | null {
+  if (!p.toolKind || toolVerb(p.toolName, p.toolKind) !== "Run") return null;
+  const command = typeof p.input.command === "string" && p.input.command.trim() ? p.input.command : p.toolName;
+  return command.trim() ? command : null;
+}
+
+/** An ACP command's title, in the words Codex's own command request uses. */
+const COMMAND_TITLE = "Run this command?";
+
 /** The agent wants to run a tool: Allow (once) / Allow always / Deny.
  *
  *  Keyboard (U-H4): with `autoFocus` (the card sits in the focused pane) the Allow option takes
@@ -102,6 +118,10 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
    *  instead: the card then neither answers on Escape nor offers it as a key. */
   ownsEscape?: boolean;
 }) {
+  const command = askedCommand(permission);
+  /* The title an ACP agent gives a command is usually the command itself, which the preview already
+     draws. A title in prose ("Run step 1") is the agent's own words and stays. */
+  const title = command && permission.title.trim() === command.trim() ? COMMAND_TITLE : permission.title;
   const line = clip(toolSummary(permission.toolName, permission.input), 200);
   /* A summary the title already says is the thing asked about said twice: a password fill's title
      names its site, a launch's names its app, and either again beside the tool's name is a third
@@ -112,7 +132,8 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
      about to be fetched — shown OPEN, because "Allow" on a change nobody has seen is not consent.
      The raw payload stays under the details below it: the drawing is what the reader decides on,
      the JSON is what they check when the drawing surprises them. */
-  const preview = toolInputView(permission.toolName, permission.input);
+  const preview: ToolInputView | null = toolInputView(permission.toolName, permission.input)
+    ?? (command ? toolInputView("Bash", { ...permission.input, command }) : null);
   const options = optionsFor(permission.toolName, permission.input);
   /** What ⇧↵ answers: Allow always, or Turn on sign-ins where it stands in that place. */
   const second = options.find((o) => o.decision === "allow_always" || o.turnsOnSignins);
@@ -135,6 +156,8 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   };
   const raw = useRef<HTMLPreElement>(null);
   useDissolve(raw);
+  const cmd = useRef<HTMLDivElement>(null);
+  useDissolve(cmd);
   const [selected, setSelected] = useState(0);
   const rows = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => { if (autoFocus) rows.current[0]?.focus(); }, [autoFocus]);
@@ -190,11 +213,11 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
       )}
       <div className="permission-head">
         {!asker && <span className="permission-dot" />}
-        <span>{permission.title}</span>
+        <span>{title}</span>
       </div>
       {preview
-        ? <div className="permission-preview"><ToolInputBody view={preview} /></div>
-        : <div className="permission-tool"><Icon name={toolIcon(permission.toolName)} size={16} /><span className="tool-name">{permission.toolName}</span>{summary && <code>{summary}</code>}</div>}
+        ? <div className="permission-preview"><ToolInputBody view={preview} commandRef={cmd} /></div>
+        : <div className="permission-tool"><Icon name={toolIcon(permission.toolName)} size={16} />{permission.toolName !== title && <span className="tool-name">{permission.toolName}</span>}{summary && <code>{summary}</code>}</div>}
       <details className="permission-details"><summary>{preview ? "Raw input" : "Input"}</summary><pre ref={raw}>{prettyJson(permission.input)}</pre></details>
       <div className="permission-options">
         {options.map((o, i) => (
