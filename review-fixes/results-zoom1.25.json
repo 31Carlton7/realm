@@ -1,0 +1,166 @@
+[
+  {
+    "name": "the page is held at zoom 1.25",
+    "pass": true,
+    "observed": {}
+  },
+  {
+    "name": "light: a teammate that needs you wears the amber dot at rest",
+    "pass": true,
+    "observed": {
+      "y": 293,
+      "height": 28,
+      "dot": {
+        "shown": true,
+        "x": 302,
+        "w": 8,
+        "colour": "oklch(0.554 0.1156 76.94)"
+      },
+      "actions": "0"
+    }
+  },
+  {
+    "name": "light: ...and keeps it under the pointer, beside its ···",
+    "pass": true,
+    "observed": {
+      "y": 293,
+      "height": 28,
+      "dot": {
+        "shown": true,
+        "x": 278,
+        "w": 8,
+        "colour": "oklch(0.554 0.1156 76.94)"
+      },
+      "actions": "1"
+    }
+  },
+  {
+    "name": "light: the header's OS menu is asked for the three rows",
+    "pass": true,
+    "observed": [
+      "Add a teammate",
+      "Edit teammate",
+      "Team settings"
+    ]
+  },
+  {
+    "name": "light: the header's OS menu ends at the control's right edge, at zoom 1.25 (point, button, zoom, NSMenu width)",
+    "pass": true,
+    "observed": {
+      "at": {
+        "x": 177,
+        "y": 197
+      },
+      "btnRect": {
+        "left": 292,
+        "right": 320,
+        "bottom": 193
+      },
+      "zoom": 1.25,
+      "width": 184,
+      "ends": 405.25
+    }
+  },
+  {
+    "name": "light: the row's ··· is hidden at rest and shows under the pointer",
+    "pass": true,
+    "observed": {
+      "rest": {
+        "left": 101,
+        "actions": "0"
+      },
+      "hot": {
+        "left": 101,
+        "actions": "1",
+        "buttonW": 22,
+        "buttonH": 22
+      }
+    }
+  },
+  {
+    "name": "light: the row's text does not move when the ··· appears",
+    "pass": true,
+    "observed": {
+      "rest": {
+        "left": 101,
+        "actions": "0"
+      },
+      "hot": {
+        "left": 101,
+        "actions": "1",
+        "buttonW": 22,
+        "buttonH": 22
+      }
+    }
+  },
+  {
+    "name": "light: the row's OS menu holds the same rows as its right-click",
+    "pass": true,
+    "observed": [
+      "Pin",
+      "-",
+      "Edit…",
+      "Computer",
+      "Make Lead",
+      "-",
+      "Archive"
+    ]
+  },
+  {
+    "name": "light: the row's OS menu ends at the control's right edge, at zoom 1.25 (point, button, zoom, NSMenu width)",
+    "pass": true,
+    "observed": {
+      "at": {
+        "x": 222,
+        "y": 258
+      },
+      "btnRect": {
+        "left": 294,
+        "right": 316,
+        "bottom": 254
+      },
+      "zoom": 1.25,
+      "width": 120,
+      "ends": 397.5
+    }
+  },
+  {
+    "name": "a click on the row opens its chat",
+    "pass": true,
+    "observed": {}
+  },
+  {
+    "name": "the pane bar's OS menu ends at the control's right edge, at zoom 1.25 (point, button, zoom, NSMenu width)",
+    "pass": true,
+    "observed": {
+      "rows": [
+        "Edit…",
+        "Computer",
+        "Make Lead",
+        "-",
+        "Archive",
+        "-",
+        "Share as web page…",
+        "-",
+        "Chat view",
+        "Terminal view",
+        "Native terminal",
+        "-",
+        "Split right",
+        "Split down"
+      ],
+      "at": {
+        "x": 547,
+        "y": 38
+      },
+      "btnRect": {
+        "left": 701,
+        "right": 729,
+        "bottom": 34
+      },
+      "zoom": 1.25,
+      "width": 234,
+      "ends": 917.75
+    }
+  }
+]

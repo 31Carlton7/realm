@@ -1,0 +1,29 @@
+PORTS {"server":55689,"cdp":55690,"inspect":55691}
+SHOT zoom1-light-one-1-column
+SHOT zoom1-light-one-1b-needs-you-rest
+SHOT zoom1-light-one-1c-needs-you-hover
+PASS light: a teammate that needs you wears the amber dot at rest {"y":293,"height":28,"dot":{"shown":true,"x":302,"w":8,"colour":"oklch(0.554 0.1156 76.94)"},"actions":"0"}
+PASS light: ...and keeps it under the pointer, beside its ··· {"y":293,"height":28,"dot":{"shown":true,"x":278,"w":8,"colour":"oklch(0.554 0.1156 76.94)"},"actions":"1"}
+SHOT zoom1-light-one-2-header
+PASS light: the header's OS menu is asked for the three rows ["Add a teammate","Edit teammate","Team settings"]
+PASS light: the header's OS menu ends at the control's right edge, at zoom 1 (point, button, zoom, NSMenu width) {"at":{"x":141,"y":197},"btnRect":{"left":292,"right":320,"bottom":193},"zoom":1,"width":184,"ends":325}
+SHOT zoom1-light-one-5-row-hover
+PASS light: the row's ··· is hidden at rest and shows under the pointer {"rest":{"left":101,"actions":"0"},"hot":{"left":101,"actions":"1","buttonW":22,"buttonH":22}}
+PASS light: the row's text does not move when the ··· appears {"rest":{"left":101,"actions":"0"},"hot":{"left":101,"actions":"1","buttonW":22,"buttonH":22}}
+PASS light: the row's OS menu holds the same rows as its right-click ["Pin","-","Edit…","Computer","Make Lead","-","Archive"]
+PASS light: the row's OS menu ends at the control's right edge, at zoom 1 (point, button, zoom, NSMenu width) {"at":{"x":198,"y":258},"btnRect":{"left":294,"right":316,"bottom":254},"zoom":1,"width":120,"ends":318}
+SHOT zoom1-dark-rosepine-1-column
+SHOT zoom1-dark-rosepine-1b-needs-you-rest
+SHOT zoom1-dark-rosepine-1c-needs-you-hover
+PASS dark: a teammate that needs you wears the amber dot at rest {"y":293,"height":28,"dot":{"shown":true,"x":302,"w":8,"colour":"oklch(0.843 0.11 74.6)"},"actions":"0"}
+PASS dark: ...and keeps it under the pointer, beside its ··· {"y":293,"height":28,"dot":{"shown":true,"x":278,"w":8,"colour":"oklch(0.843 0.11 74.6)"},"actions":"1"}
+SHOT zoom1-dark-rosepine-2-header
+PASS dark: the header's OS menu is asked for the three rows ["Add a teammate","Edit teammate","Team settings"]
+PASS dark: the header's OS menu ends at the control's right edge, at zoom 1 (point, button, zoom, NSMenu width) {"at":{"x":141,"y":197},"btnRect":{"left":292,"right":320,"bottom":193},"zoom":1,"width":184,"ends":325}
+SHOT zoom1-dark-rosepine-5-row-hover
+PASS dark: the row's ··· is hidden at rest and shows under the pointer {"rest":{"left":101,"actions":"0"},"hot":{"left":101,"actions":"1","buttonW":22,"buttonH":22}}
+PASS dark: the row's text does not move when the ··· appears {"rest":{"left":101,"actions":"0"},"hot":{"left":101,"actions":"1","buttonW":22,"buttonH":22}}
+PASS dark: the row's OS menu holds the same rows as its right-click ["Pin","-","Edit…","Computer","Make Lead","-","Archive"]
+PASS dark: the row's OS menu ends at the control's right edge, at zoom 1 (point, button, zoom, NSMenu width) {"at":{"x":198,"y":258},"btnRect":{"left":294,"right":316,"bottom":254},"zoom":1,"width":120,"ends":318}
+PASS a click on the row opens its chat {}
+PASS the pane bar's OS menu ends at the control's right edge, at zoom 1 (point, button, zoom, NSMenu width) {"rows":["Edit…","Computer","Make Lead","-","Archive","-","Share as web page…","-","Chat view","Terminal view","Native terminal","-","Split right","Split down"],"at":{"x":645,"y":38},"btnRect":{"left":845,"right":873,"bottom":34},"zoom":1,"width":234,"ends":879}
