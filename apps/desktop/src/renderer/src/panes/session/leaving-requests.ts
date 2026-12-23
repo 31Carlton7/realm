@@ -5,9 +5,14 @@ import type { PendingPermission } from "./transcript-model";
 /** A card's fade: `--dur-exit`, as the approval stack's (`ApprovalStack.tsx`). Under Reduce motion
  *  that is all there is, and it goes when the fade ends. */
 export const EXIT_MS = 140;
-/** How long a leaving card stays mounted: the room it leaves closes on `--dur-move`, the rung the
- *  approval stack's cards move on, outlasting its fade. */
+/** How long the room a leaving card leaves takes to close: `--dur-move`, the rung the approval
+ *  stack's cards move on, outlasting its fade. The card goes when its fold ends (`left`). */
 export const FOLD_MS = 320;
+/** How long past its fold's own clock a card waits for the fold to end before it goes anyway. The
+ *  fold starts on the first frame after the press renders, so it ends a frame or more after the
+ *  clock; a card that ended on the clock went with the last few px of its room still open, and the
+ *  column jumped them. With no fold to end (a hidden window), it goes this late. */
+export const LATE_MS = 200;
 /** How long the pressed option holds before its card leaves: `--dur-press`. */
 export const HOLD_MS = 120;
 
@@ -25,8 +30,9 @@ const sameIds = (a: readonly PendingPermission[], b: readonly PendingPermission[
  * A request answered here (`choose`) leaves on the press, after its pressed option has held for a
  * beat; the answer itself is already on its way. One answered anywhere else (the corner stack,
  * another window, the CLI) drops out of `requests` and leaves the same way without the hold. Only
- * the requests `leaves` accepts get an exit; the rest are cut as before. A send that fails
- * (`unchoose`) brings its card back, as the request is still waiting.
+ * the requests `leaves` accepts get an exit; the rest are cut as before. A card goes when its fold
+ * ends (`left`), or on a timer when no fold runs: under Reduce motion that is the fade's end. A send
+ * that fails (`unchoose`) brings its card back, as the request is still waiting.
  */
 export function useLeavingRequests(requests: readonly PendingPermission[], leaves: (p: PendingPermission) => boolean) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(NO_IDS);
@@ -39,7 +45,7 @@ export function useLeavingRequests(requests: readonly PendingPermission[], leave
   const liveRows = rows.filter((r) => !r.leaving).map((r) => r.permission);
   if (!sameIds(liveRows, live)) {
     const ids = new Set(live.map(idOf));
-    const now = Date.now(), stays = prefersReducedMotion() ? EXIT_MS : FOLD_MS;
+    const now = Date.now(), stays = prefersReducedMotion() ? EXIT_MS : FOLD_MS + LATE_MS;
     const next: Row[] = [];
     for (const r of rows) {
       // A card whose send failed is still waiting, and comes back where it stood.
@@ -80,5 +86,7 @@ export function useLeavingRequests(requests: readonly PendingPermission[], leave
 
   const choose = (requestId: string) => setChosen((cur) => new Set(cur).add(requestId));
   const unchoose = (requestId: string) => setChosen((cur) => { const next = new Set(cur); next.delete(requestId); return next; });
-  return { shown, choose, unchoose };
+  /** A leaving card's fold has ended, so its room is closed and it goes now. */
+  const left = (requestId: string) => setRows((cur) => cur.filter((r) => !r.leaving || idOf(r.permission) !== requestId));
+  return { shown, choose, unchoose, left };
 }

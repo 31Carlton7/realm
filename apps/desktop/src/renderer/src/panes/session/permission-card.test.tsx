@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
+import { FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
 import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
 
 /**
@@ -477,6 +478,36 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       await pause(300);
       expect(wrapper()).toBeNull();
     } finally { reduce.mockRestore(); }
+  });
+
+  it("goes when its fold ends, not on the fold's clock, which runs a frame or more ahead of it", async () => {
+    // THE MUTANT: the card dropped on the clock alone, with the last px of its room still open, so the
+    // column jumps them as it unmounts.
+    const fold = (el: Element, animationName: string) => fireEvent(el, Object.assign(new Event("animationend", { bubbles: true }), { animationName }));
+    for (const answered of ["here", "elsewhere"]) {
+      const { settle } = mount();
+      if (answered === "here") fireEvent.click(option("Allow"));
+      settle([]);
+      // Past the hold (on a card answered here) and the fold's own clock, with a frame to spare.
+      await pause((answered === "here" ? HOLD_MS : 0) + FOLD_MS + 60);
+      const row = wrapper()!;
+      expect(row).toHaveAttribute("data-leaving");
+      fold(row.querySelector(".permission-card")!, "rl-request-fold");
+      fold(row, "rl-ap-arrive");
+      expect(wrapper()).toBe(row);
+      fold(row, "rl-request-fold");
+      expect(wrapper()).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("still goes when no fold ends: a hidden window draws no frames", async () => {
+    // THE MUTANT: the timer taken away with the fold's end in its place, so a card whose fold never
+    // runs stays in the column for good.
+    mount();
+    fireEvent.click(option("Allow"));
+    await pause(HOLD_MS + FOLD_MS + LATE_MS + 60);
+    expect(wrapper()).toBeNull();
   });
 
   it("folds from the height it stands at as it starts to leave", () => {

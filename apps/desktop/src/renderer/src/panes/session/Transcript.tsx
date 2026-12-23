@@ -600,7 +600,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   // A permission card leaves rather than cutting out, answered here or anywhere else. Terminal view
   // prints its requests as a terminal would, and a terminal draws no exit.
   const leaves = (p: PendingPermission) => face === "chat" && isPermissionCard(p);
-  const { shown: requests, choose, unchoose } = useLeavingRequests(permissions, leaves);
+  const { shown: requests, choose, unchoose, left } = useLeavingRequests(permissions, leaves);
   const answer = (p: PendingPermission, ...decision: [d: PermissionDecision, answers?: AskAnswers]) => {
     if (leaves(p)) choose(p.requestId);
     const sent = onDecide(p.requestId, ...decision);
@@ -1344,7 +1344,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
           return choices
             ? <TerminalPermission key={p.requestId} permission={p} choices={choices} asker={asker} onDecide={(d) => onDecide(p.requestId, d)} />
             : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && p === firstLive}
-              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} leaving={leaving} chosen={chosen}
+              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} leaving={leaving} chosen={chosen} onLeft={() => left(p.requestId)}
               onDecide={(...decision) => answer(p, ...decision)} />;
         })}
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.

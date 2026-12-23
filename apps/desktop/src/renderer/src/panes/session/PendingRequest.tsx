@@ -31,7 +31,7 @@ export const isPermissionCard = (p: PendingPermission) => !askCardFor(p) && !isP
  * name alone or by the shape of its arguments: those are the agent's, and a permission that could be
  * made to look like a question would be one whose "answer" is an Allow.
  */
-export function PendingRequest({ permission, asker, onDecide, autoFocus = false, enter = false, ownsEscape = true, leaving = false, chosen = false }: {
+export function PendingRequest({ permission, asker, onDecide, autoFocus = false, enter = false, ownsEscape = true, leaving = false, chosen = false, onLeft }: {
   permission: PendingPermission;
   /** Who is asking a permission — the session's agent, or its teammate. A question carries its own. */
   asker?: Asker;
@@ -45,6 +45,8 @@ export function PendingRequest({ permission, asker, onDecide, autoFocus = false,
   leaving?: boolean;
   /** Answered here, so its pressed option holds for a beat before it leaves. */
   chosen?: boolean;
+  /** Its fold has ended, so it can go. */
+  onLeft?: () => void;
 }) {
   // Every card drawn here says when it is in view, so the approval popups leave out a request someone
   // can already see and answer (`ApprovalStack`).
@@ -72,7 +74,8 @@ export function PendingRequest({ permission, asker, onDecide, autoFocus = false,
   return (
     <div ref={ref} className="pending-request" data-enter={enter || undefined}
       data-kind={isPermissionCard(permission) ? "permission" : undefined}
-      data-leaving={leaving ? "" : undefined} data-chosen={leaving && chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}>
+      data-leaving={leaving ? "" : undefined} data-chosen={leaving && chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}
+      onAnimationEnd={(e) => { if (leaving && e.target === e.currentTarget && e.animationName === "rl-request-fold") onLeft?.(); }}>
       {drawn}
     </div>
   );
