@@ -2121,11 +2121,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("lets the newest answer's footer grow when its time wraps in a narrow column", () => {
     /* Under 520px the timing wraps "· 2:11 AM" under the run's length, and a footer held at 32px
-       laid that line over the top edge of the plan card under it. THE mutant: `height: 32px` back. */
+       laid those lines over the top edge of the plan card under it. THE mutant: `height: 32px` back. */
     const footer = bodiesFor(".session-pane .msg-actions[data-turn-footer]").join(" ");
     expect(footer).not.toMatch(/(^|[;\s])(max-)?height:/);
     expect(footer).toContain("min-height: 32px");
-    expect(bodiesFor(".session-pane .msg-footer-timing").join(" ")).toContain("white-space: nowrap");
+    expect(bodiesFor(".session-pane .msg-footer-timing .msg-run-at").join(" ")).toContain("white-space: nowrap");
+    // The run's length is prose and wraps: kept on one line it ran out past the column.
+    expect(bodiesFor(".session-pane .msg-footer-timing").join(" ")).not.toContain("nowrap");
   });
 
   it("lightens a hovered message action with a fill and no raised edge", () => {

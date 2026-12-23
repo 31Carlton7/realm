@@ -11,7 +11,8 @@
  *
  * At text sizes 12, 14 and 18 (Realm's own setting, `ui.fonts.uiSize`) and pane widths from the
  * normal one down to 300px, one row each: the footer's bottom, the timing's bottom and the time's
- * bottom are at or above the plan card's top, and the time is on one line.
+ * bottom are at or above the plan card's top, the time is on one line, and no word of the timing
+ * runs past the column (the run's length wraps between its words).
  * Shots of the footer and the card's top at the narrowest width that wraps the timing, in One light
  * and Rosé Pine dark at text sizes 14 and 18, named `<LIVE_TAG>-<light|dark>-<theme>-<size>-<w>.png`.
  * The shots come before the rows, so the same script on main takes the before shots. Names are
@@ -135,13 +136,17 @@ const measure = () => ev(`(() => { const f = ${FOOTER}, t = f.querySelector('.ms
   const range = document.createRange(); range.selectNodeContents(time);
   const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size;
   const parts = [...t.children].map((e) => Math.round(e.getBoundingClientRect().top));
-  return { footer: r(f), timing: r(t), time: r(time), card: r(c), timeLines: lines, timingLines: new Set(parts).size,
+  const all = document.createRange(); all.selectNodeContents(t);
+  const textRight = Math.round(Math.max(...[...all.getClientRects()].map((q) => q.right)) * 10) / 10;
+  const col = f.parentElement.getBoundingClientRect();
+  return { footer: r(f), timing: r(t), time: r(time), card: r(c), timeLines: lines, timingLines: new Set(parts).size, textRight, column: Math.round(col.right * 10) / 10,
     footerHeight: getComputedStyle(f).height, timingWrap: getComputedStyle(t).flexWrap, text: t.textContent }; })()`);
 
 async function capture(name) {
   await paintGround(); await stub();
   const b = await ev(`(() => { const f = ${FOOTER}.getBoundingClientRect(), c = ${CARD}.getBoundingClientRect();
-    const left = Math.min(f.left, c.left), right = Math.max(f.right, c.right);
+    const all = document.createRange(); all.selectNodeContents(${FOOTER}.querySelector('.msg-footer-timing'));
+    const left = Math.min(f.left, c.left), right = Math.max(f.right, c.right, ...[...all.getClientRects()].map((q) => q.right));
     return { x: Math.max(0, left - 16), y: Math.max(0, f.top - 16), width: right - left + 32, height: c.top - f.top + 90 }; })()`);
   const file = path.join(OUT, `${name}.png`);
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { scale: 2, ...b } });
@@ -193,8 +198,8 @@ try {
       const m = await measure();
       if (m.timingLines > 1) wraps[size] = pane;
       const lowest = Math.max(m.footer.b, m.timing.b, m.time.b);
-      row(`text ${size} (meta ${meta}px), a ${pane}px pane: the footer, its timing and the time end at or above the plan card's top, and the time is on one line`,
-        lowest <= m.card.t + 0.5 && m.timeLines === 1, { gap: Math.round((m.card.t - lowest) * 10) / 10, ...m });
+      row(`text ${size} (meta ${meta}px), a ${pane}px pane: the footer, its timing and the time end at or above the plan card's top, the time is on one line, and no word of the timing runs past the column`,
+        lowest <= m.card.t + 0.5 && m.timeLines === 1 && m.textRight <= m.column + 0.5, { gap: Math.round((m.card.t - lowest) * 10) / 10, ...m });
     }
   }
 
