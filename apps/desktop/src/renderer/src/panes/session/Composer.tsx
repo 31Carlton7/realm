@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
 import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
+import { ms } from "../../components/edge-blur";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
 import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
@@ -227,7 +228,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
       // Along its row only: a square the row wrapped onto the next line is simply there.
       if (travel > 0 && before && before.top === box.top && before.left !== box.left && typeof tile.animate === "function") {
         tile.animate([{ transform: `translateX(${before.left - box.left}px)` }, { transform: "none" }],
-          { duration: parseFloat(style.getPropertyValue("--dur-move")), easing: style.getPropertyValue("--spring-smooth") });
+          { duration: ms(style.getPropertyValue("--dur-move")), easing: style.getPropertyValue("--spring-smooth") });
       }
     }
     places.current = now;
@@ -274,7 +275,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     list.removeAttribute("data-folding");
     const to = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
     if (typeof list.animate !== "function") return;
-    list.animate([from, to], { duration: parseFloat(style.getPropertyValue("--dur-enter")), easing: style.getPropertyValue("--spring-smooth") });
+    list.animate([from, to], { duration: ms(style.getPropertyValue("--dur-enter")), easing: style.getPropertyValue("--spring-smooth") });
   }, [attachments]);
   useEffect(() => { if (drawn.length === 0) { setExpanded(false); arriving.clear(); } }, [drawn.length, arriving]);
   if (drawn.length === 0) return null;

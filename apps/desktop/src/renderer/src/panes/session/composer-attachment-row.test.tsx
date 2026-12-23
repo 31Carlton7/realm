@@ -166,14 +166,15 @@ describe("removing a square", () => {
     await act(async () => { finish(); });
   });
 
-  /* The row reads `--travel` from the stylesheet, which jsdom does not apply: the row's computed
-     style is given it. */
-  function travel(value: number) {
+  /* The row reads `--travel` and its motion tokens from the stylesheet, which jsdom does not apply:
+     the row's computed style is given them. */
+  function travel(value: number, tokens: Record<string, string> = {}) {
     const real = window.getComputedStyle.bind(window);
+    const props: Record<string, string> = { "--travel": String(value), ...tokens };
     vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => {
       const cs = real(el);
       if (!el.classList.contains("composer-files")) return cs;
-      return new Proxy(cs, { get: (t, k) => k === "getPropertyValue" ? (n: string) => n === "--travel" ? String(value) : t.getPropertyValue(n) : Reflect.get(t, k) });
+      return new Proxy(cs, { get: (t, k) => k === "getPropertyValue" ? (n: string) => props[n] ?? t.getPropertyValue(n) : Reflect.get(t, k) });
     });
   }
 
@@ -233,8 +234,9 @@ describe("removing a square", () => {
 
   it("opens a folding row again from where it had folded to when a file arrives, while the last square finishes leaving", async () => {
     // THE MUTANTS: the stopped fold ending the square's exit with it, and the row snapping open in one frame.
+    // The built stylesheet minifies 220ms to .22s, which a bare parseFloat reads as a 0.22ms reopen.
     const { square, fold } = holdApart();
-    travel(1);
+    travel(1, { "--dur-enter": ".22s" });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const h = this.classList.contains("composer-files") ? (this.hasAttribute("data-folding") ? 30 : 78) : 0;
       return { width: 0, height: h, left: 0, top: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
@@ -253,6 +255,7 @@ describe("removing a square", () => {
       const opened = animate.mock.calls.filter((_, i) => animate.mock.contexts[i] === row);
       expect(opened).toHaveLength(1);
       expect((opened[0]![0] as Keyframe[]).map((k) => k.height)).toEqual(["30px", "78px"]);
+      expect((opened[0]![1] as KeyframeAnimationOptions).duration).toBe(220);
       square.done();
       await waitFor(() => expect(document.querySelector(".attach-tile[data-path='/x/shot-1.png']")).toBeNull());
       expect(document.querySelector(".attach-tile[data-path='/x/shot-2.png']")).not.toBeNull();
