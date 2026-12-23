@@ -2185,7 +2185,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
-.session-pane .msg-actions[data-turn-footer] { height: 32px; margin: 8px 0 0 -6px; }
+/* The footer grows when a narrow column wraps its timing, so the wrapped lines push the next card
+   down instead of landing on its top edge. The run's length wraps between its words; the time never. */
+.session-pane .msg-actions[data-turn-footer] { min-height: 32px; margin: 8px 0 0 -6px; }
 .session-pane .msg-action {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5);
   width: var(--h-sm); height: var(--h-sm); padding: 0; white-space: nowrap; border-radius: var(--sq-sm);
@@ -2201,6 +2203,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
 .session-pane .msg-footer-timing .msg-timing-separator { color: var(--ink-3); }
+.session-pane .msg-footer-timing .msg-run-at { white-space: nowrap; }
 
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant-row { gap: 0; }
