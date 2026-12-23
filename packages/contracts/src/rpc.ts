@@ -320,6 +320,7 @@ const CliStatusSchema = z.object({
   installed: z.boolean(),
   version: z.string().nullable(),
   binPath: z.string().nullable(),
+  skipped: z.object({ binPath: z.string(), version: z.string(), command: z.string().nullable() }).optional(),
   provenance: z.enum(["npm", "pnpm", "brew", "uv", "unknown"]),
   latest: z.string().nullable(),
   updateAvailable: z.boolean(),

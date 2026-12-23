@@ -62,6 +62,18 @@ export function classifyPath(realPath: string): InstallProvenance {
 }
 
 /**
+ * The command that updates a `claude` Realm passed over as too old, from where its real file lives:
+ * Homebrew's formula, npm's global package, or the native installer's `~/.local/share/claude/versions`,
+ * which updates itself. Null for any other install, where every command would be a guess.
+ */
+export function claudeUpdateCommand(realPath: string): string | null {
+  const provenance = classifyPath(realPath);
+  if (provenance === "brew") return "brew upgrade claude-code";
+  if (provenance === "npm") return "npm install -g @anthropic-ai/claude-code@latest";
+  return hasSegmentPair(realPath, "claude", "versions") ? "claude update" : null;
+}
+
+/**
  * Find `bin` the way the adapters do, then follow it to the real file.
  *
  * PATH is read from the passed environment rather than resolved through a shell: the server child was

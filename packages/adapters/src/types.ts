@@ -186,6 +186,9 @@ export class RestartRequiredError extends Error {
 export type ProbeResult = { kind: AgentKind; available: boolean; version: string | null; loggedIn: boolean | null; reason: string | null; models?: AgentModel[] | null;
   /** The CLI was there but died or hung on the probe (`probeCrashed`), so whether it works is unknown. */
   crashed?: boolean;
+  /** Claude only: the `claude` on PATH that was passed over for Realm's own copy because it is older
+   *  than CLAUDE_MIN_VERSION. `version` above is the copy that runs. */
+  skipped?: { binPath: string; version: string };
   /** The exit code of an ACP child that exited before it answered `initialize`: the CLI is installed,
    *  but its ACP server cannot start (Hermes without its ACP add-on). */
   acpExitCode?: number;
