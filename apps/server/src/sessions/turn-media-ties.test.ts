@@ -321,3 +321,39 @@ describe("writeSpans", () => {
     expect(writeSpans(events([{ name: "Write", input: { file_path: "/x/a.md", content: "run git pull" }, from: 1, to: 2 }]))[0]!.checkout).toBe(false);
   });
 });
+
+/**
+ * The maker's `tool_call` is stamped when Realm receives the event, so the picture its call saves can
+ * come out with an mtime equal to that stamp or a little before it (#1307). The maker's folder is
+ * `work/app`, its out folder a level down; the looker Reads the picture by path afterwards.
+ */
+describe("a save stamped at or just before its call's tool_call (#1307)", () => {
+  const maker = (from: number): Turn => ({ who: "maker", cwd: "work/app", calls: [bash("node shoot.mjs", from, MTIME + 2_000)] });
+  const looker = (cwd?: string): Turn => ({
+    who: "looker", cwd, calls: [{ name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME + 1_000, to: MTIME + 1_100 }],
+  });
+
+  for (const [space, cwd] of [["same space", "work/app"], ["other space", undefined]] as const) {
+    for (const before of [0, 1, 2]) {
+      it(`the save's mtime ${before} ms before the maker's call, looked at from the ${space}: still the maker's`, async () => {
+        expect(await owners({ case: "", turns: [maker(MTIME + before), looker(cwd)], owners: [] })).toEqual(["maker"]);
+      });
+    }
+  }
+
+  it("the maker settling first, the looker in the other space: still the maker's, not on no card", async () => {
+    expect(await owners({ case: "", turns: [looker(), maker(MTIME + 1)], owners: [] })).toEqual(["maker"]);
+  });
+
+  it("a call that began well after someone else's save does not claim the file", async () => {
+    const late = { who: "late", cwd: "work/app", calls: [bash("node other.mjs", MTIME + 1_000, MTIME + 3_000)] };
+    expect(await owners({ case: "", turns: [{ who: "maker", cwd: "work/app", calls: [writer("node shoot.mjs")] }, late], owners: [] }))
+      .toEqual(["maker"]);
+  });
+
+  it("a call that began just after someone else's save, and could have made it, ties with the maker: on no card", async () => {
+    const soon = { who: "soon", cwd: "work/app", calls: [bash("node other.mjs", MTIME + 1, MTIME + 3_000)] };
+    expect(await owners({ case: "", turns: [{ who: "maker", cwd: "work/app", calls: [writer("node shoot.mjs")] }, soon], owners: [] }))
+      .toEqual([]);
+  });
+});
