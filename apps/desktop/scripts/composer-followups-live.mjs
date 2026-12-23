@@ -3,10 +3,10 @@
  * last square folds its row away, the last square's own exit, the first-run prompter's attach button in
  * its corner, and the corner detector's attach-button row.
  *
- *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> LIVE_STUBS=<dir> [LIVE_PAIRS=<concentric pairs.json>] \
+ *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> [LIVE_PAIRS=<concentric pairs.json>] \
  *     node apps/desktop/scripts/composer-followups-live.mjs
  *
- * LIVE_STUBS holds roadmap.png. Boots the built app quietly on a scratch HOME with the scripted agent,
+ * The attached pictures are drawn here, so the check needs no files from any one Mac. Boots the built app quietly on a scratch HOME with the scripted agent,
  * applies the owner's look (One light and Rosé Pine dark over rain-boulevard) and logs rows rather than
  * asserting the new design, so the same script completes on the before build. Films go to
  * <out>/frames/<tag>-<mode>-<theme>-<what>/ as numbered JPEGs with events.json beside them.
@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
@@ -22,8 +23,6 @@ import { cornerRows } from "./lib/corner-rows.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-composer-followups-live");
-const STUBS = process.env.LIVE_STUBS;
-if (!STUBS || !fs.existsSync(path.join(STUBS, "roadmap.png"))) throw new Error("LIVE_STUBS must name a folder holding roadmap.png");
 fs.mkdirSync(path.join(OUT, "frames"), { recursive: true });
 
 const head = (() => { try { return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim(); } catch { return null; } })();
@@ -61,7 +60,32 @@ const fakeHome = path.join(scratch, "home");
 fs.mkdirSync(fakeHome);
 const files = path.join(scratch, "files");
 fs.mkdirSync(files);
-const [OLD, NEW] = ["roadmap.png", "launch-board.png"].map((name) => { const p = path.join(files, name); fs.copyFileSync(path.join(STUBS, "roadmap.png"), p); return p; });
+/** A board of coloured cards beside a dark column, so a square holding it reads as a picture at any size. */
+function boardPng(w, h, cards) {
+  const px = Buffer.alloc(h * (1 + w * 3));
+  const fill = (x0, y0, x1, y1, rgb) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px.set(rgb, y * (1 + w * 3) + 1 + x * 3); };
+  fill(0, 0, w, h, [243, 240, 233]);
+  fill(0, 0, Math.round(w * 0.19), h, [31, 43, 69]);
+  const cw = Math.round(w * 0.17), ch = Math.round(h * 0.32), gap = Math.round(w * 0.02), left = Math.round(w * 0.225);
+  cards.forEach((rgb, i) => {
+    const x = left + i * (cw + gap);
+    fill(x, Math.round(h * 0.2), x + cw, Math.round(h * 0.2) + ch, rgb);
+    fill(x, Math.round(h * 0.56), x + cw, Math.round(h * 0.56) + ch, [255, 255, 255]);
+  });
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(px)), chunk("IEND", Buffer.alloc(0))]);
+}
+const [OLD, NEW] = [
+  ["roadmap.png", [[255, 122, 89], [255, 193, 77], [64, 207, 145], [123, 111, 238]]],
+  ["launch-board.png", [[77, 144, 245], [64, 207, 145], [255, 122, 89], [255, 193, 77]]],
+].map(([name, cards]) => { const p = path.join(files, name); fs.writeFileSync(p, boardPng(1600, 1000, cards)); return p; });
 
 const app = await launchLiveApp({
   name: "composer-followups", inspect: true, timeoutMs: 60_000,
