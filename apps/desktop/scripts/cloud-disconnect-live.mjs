@@ -28,7 +28,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
@@ -120,6 +120,7 @@ let app = null, api = null;
 async function teardown() {
   api?.close();
   await app?.stop().catch(() => {});
+  await stopDaemons(home);
   web.kill();
   for (const k of KEYS) while (hasItem(k)) execFileSync("/usr/bin/security", ["delete-generic-password", "-s", k], { stdio: "ignore" });
   fs.rmSync(scratch, { recursive: true, force: true });
@@ -203,7 +204,7 @@ try {
     name: "cloud-disconnect", rendererUrl,
     env: { REALM_HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_CLOUD_SPEND_FIXTURE: fixture, BL_API_KEY: "stub-key", BL_WORKSPACE: "stub-workspace", REALM_AWS_HOSTS: "" },
   });
-  api = rpc(app.ports.server, await daemonToken(app.home));
+  api = rpc(app.ports.server, await daemonToken(home));
   await api.ready;
   await setupLiveSpace(page(), "Realm");
   await evalIn("location.reload()").catch(() => {});
