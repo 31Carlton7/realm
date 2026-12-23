@@ -67,7 +67,7 @@ fs.writeFileSync(script, JSON.stringify([
 const app = await launchLiveApp({
   name: "tray-settle", inspect: true, timeoutMs: 60_000,
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
-  env: { HOME: fakeHome, REALM_FAKE_SCRIPT: script },
+  env: { HOME: fakeHome, REALM_FAKE_SCRIPT: script, REALM_FAKE_STANDS_IN: "claude,codex" },
 });
 const { page, main } = app;
 const ev = (expr) => page.eval(expr);
@@ -248,6 +248,9 @@ async function runCase(api, ids, { name, pause = false, film = false }) {
   return sent;
 }
 
+/** Stop a lead's other sub-agents, so the held ones never reach the cap on agents running at once. */
+const release = (api, ids) => Promise.all(ids.map((id) => api.call("sessions.interrupt", { id }).catch(() => {}))).then(() => sleep(1500));
+
 try {
   await emulate();
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
@@ -267,6 +270,9 @@ try {
   await emulate();
   await ev(`(() => { for (const b of document.querySelectorAll('.whats-new button[aria-label^="Close"], .whats-new .btn')) { b.click(); break; } return true; })()`);
   const [space] = await api.call("spaces.list", {});
+  // The runner asks for reduced motion, which shortens --dur-move; read the tokens with it lifted.
+  await ev(`window.realm.motion.set("off")`);
+  await sleep(400);
   const tokens = await ev(`(() => { const s = getComputedStyle(document.documentElement); return { move: s.getPropertyValue('--dur-move').trim(), pop: s.getPropertyValue('--dur-pop').trim(), ease: s.getPropertyValue('--ease-out').trim() }; })()`);
   row("tokens as the stylesheet writes them", tokens);
 
@@ -287,6 +293,7 @@ try {
       const sent = await runCase(api, c.stop.map((i) => ids[i]), { name, film: true });
       const rec = await ev(`(() => { const r = window.__settle; return { epoch0: r.epoch0, samples: r.samples, turns: r.turns, startState: r.startState }; })()`);
       fs.writeFileSync(path.join(OUT, `${name}-samples.json`), JSON.stringify({ ids, clip, sentEpochMs: sent, reduced, ...rec }, null, 2));
+      await release(api, ids);
       row(`${look} · ${c.case === "one" ? "one row stops" : c.case === "two" ? "two rows stop at once" : "one row stops under Reduce motion"}`, { reduced, ...summarise(rec) });
     }
     await ev(`window.realm.motion.set("off")`);
@@ -319,6 +326,7 @@ try {
     }
     await ev(`(() => { for (const a of window.__settle.paused) a.play(); return true; })()`);
     fs.writeFileSync(path.join(dir, "events.json"), JSON.stringify({ clip, held, frames }, null, 2));
+    await release(api, ids);
     row(`${look} · stepped film`, { held, frames: frames.length, spanMs: span });
   }
   api.close();
