@@ -6,7 +6,7 @@ import {
 import type { ProbeResult } from "@realm/adapters";
 import { ProbeCache } from "../sessions/probe-cache";
 import { agentBin } from "./bins";
-import { resolveInstall } from "./provenance";
+import { claudeUpdateCommand, resolveInstall } from "./provenance";
 
 /**
  * How long a version check is reused. Six hours, not the probe's thirty seconds: a CLI's published
@@ -93,7 +93,16 @@ export class CliService {
       // Null is "could not look", which is no evidence anything is missing: no refusal follows from it.
       this.tools.get({ force }).catch(() => null),
     ]);
-    return AgentKindSchema.options.map((kind) => this.join(kind, probes.find((p) => p.kind === kind), checks[kind], tools));
+    const skipped = await this.skippedClaude(probes.find((p) => p.kind === "claude"));
+    return AgentKindSchema.options.map((kind) => this.join(kind, probes.find((p) => p.kind === kind), checks[kind], tools, skipped));
+  }
+
+  /** The too-old `claude` the probe passed over, with the command that updates it. Resolved here
+   *  rather than by the six-hour sweep, so a Check again after an update reads the new state. */
+  private async skippedClaude(probe: ProbeResult | undefined): Promise<CliStatus["skipped"]> {
+    if (!probe?.skipped) return undefined;
+    const found = await resolveInstall(probe.skipped.binPath, this.d.env ?? process.env);
+    return { ...probe.skipped, command: found ? claudeUpdateCommand(found.realPath) : null };
   }
 
   /** Re-check with the caches bypassed — what an install or update calls when it finishes, because
@@ -102,7 +111,7 @@ export class CliService {
     return this.status({ force: true });
   }
 
-  private join(kind: AgentKind, probe: ProbeResult | undefined, check: CliCheck | undefined, tools: ReadonlySet<string> | null): CliStatus {
+  private join(kind: AgentKind, probe: ProbeResult | undefined, check: CliCheck | undefined, tools: ReadonlySet<string> | null, skipped: CliStatus["skipped"]): CliStatus {
     const route = AGENT_INSTALL_ROUTES[kind];
     const provenance = check?.provenance ?? "unknown";
     const installed = probe?.available ?? false;
@@ -125,9 +134,11 @@ export class CliService {
     /* Claude is available with no `claude` on PATH in exactly one way: the probe fell back to the copy
        the Agent SDK carries inside Realm (`probeClaude`). That copy is Realm's to update — it moves
        when the SDK floor does — and the self-updater below would spawn a `claude` that is not there.
-       An override is looked up as itself, so a REALM_CLAUDE_BIN stub still reads as a CLI on PATH. */
-    if (kind === "claude" && tools && !tools.has(agentBin("claude", this.d.env ?? process.env))) {
-      return { ...base, binPath: null, bundled: true, latest: null, updateAvailable: false, action: "none", command: null, refusal: CARRIED_CLAUDE };
+       An override is looked up as itself, so a REALM_CLAUDE_BIN stub still reads as a CLI on PATH.
+       The other way is a `claude` on PATH too old for the SDK, which the probe passed over for the
+       same copy; this row describes the copy that runs, and `skipped` the one passed over. */
+    if (kind === "claude" && (skipped || (tools && !tools.has(agentBin("claude", this.d.env ?? process.env))))) {
+      return { ...base, binPath: null, bundled: true, skipped, latest: null, updateAvailable: false, action: "none", command: null, refusal: CARRIED_CLAUDE };
     }
     const plan = updatePlan(route, provenance, kind);
     if (!isNewerVersion(version, latest) || !latest) {

@@ -70,6 +70,7 @@ on:
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
+          - skipped-claude-live.mjs
           - subagent-tables-live.mjs
           - viewer-ground-live.mjs
 
