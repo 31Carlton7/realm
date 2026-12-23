@@ -56,6 +56,7 @@ on:
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
+          - open-turn-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
