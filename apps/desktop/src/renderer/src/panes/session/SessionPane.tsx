@@ -844,7 +844,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         scrollKey={id}
         stage
         mentionIds={liveMentionIds} appIcons={appIcons}
-        onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))}
+        onDecide={(requestId, d, answers) => { const sent = respondPermission(id, requestId, d, answers); run(() => sent); return sent; }}
         onRetry={() => { setSends((n) => n + 1); run(() => retryLastTurn(id)); }}
         signInShown={blocked}
         onContinueOn={(accountId) => { setSends((n) => n + 1); run(async () => { await setSessionAccount(id, accountId); await retryLastTurn(id); }); }}

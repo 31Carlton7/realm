@@ -51,6 +51,21 @@ it.each(["styles", "theme/tokens"] as const)("%s indexes every stylesheet once i
   expect([...imports].sort()).toEqual(files);
 });
 
+/* A stray `}` only fails `pnpm build` (Tailwind's "Missing opening {"); the rest of this file reads
+   past it. */
+it.each(["styles", "theme/tokens"] as const)("%s closes every brace it opens, file by file", (folder) => {
+  const directory = join(dirname(repoFile("apps/desktop/src/renderer/src/styles/index.css")), "..", folder);
+  for (const file of indexedStyleFiles(folder).imports) {
+    const text = readFileSync(join(directory, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
+    let depth = 0;
+    for (const ch of text) {
+      if (ch === "{") depth++;
+      if (ch === "}" && --depth < 0) break;
+    }
+    expect({ file, depth }).toEqual({ file, depth: 0 });
+  }
+});
+
 /** Flat (non-nested) rules: `selector { body }`. Bodies containing braces — @media, @keyframes —
  *  never match as a whole, so their inner rules are picked up with their own bare selectors instead. */
 /** A selector list split at its OWN commas — not the ones inside `:is(a, b)` or `:not(a, b)`, which
@@ -1748,6 +1763,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // A fanned-out approval card's place counted back from the front one (ApprovalStack.tsx's
       // `MiniCard`), set inline: the nearest comes out first, by `--stagger` times it.
       "--depth",
+      // Where a transcript permission card's fold starts (PendingRequest.tsx): its height as it
+      // begins to leave, set inline because the fold runs from a measured height to none.
+      "--leave-h",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
@@ -4731,6 +4749,51 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".toast:not([data-leaving]) { animation: rl-fade-in");
     expect(reduced).toContain(".toast[data-leaving] { transition: opacity");
     expect(reduced).toContain(".panel-body .pane-slot { animation: rl-fade-in");
+  });
+
+  it("a transcript permission card arrives and leaves on the approval stack's rungs, and only fades under Reduce motion", () => {
+    // THE MUTANTS: the card cut out with no exit, a curve or rung of its own, a fold that leaves the
+    // row's height to jump on unmount, or a reader on Reduce motion still shown the fold and the sink.
+    const arrive = '.transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving])';
+    const leave = ".transcript-col > .pending-request[data-leaving]";
+    expect(bodiesFor(arrive).join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
+    expect(bodiesFor('.ap-card[data-move="arrive"]:not(.behind, [data-leaving])').join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
+    const out = bodiesFor(leave).find((b) => b.includes("animation: rl-request-fold"));
+    expect(out).toContain("pointer-events: none");
+    // Its room closes on the stack's move rung, which the card stays mounted for (leaving-requests.ts).
+    expect(out).toContain("animation: rl-request-fold var(--dur-move) var(--spring-smooth) both");
+    const hold = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/leaving-requests.ts"), "utf8");
+    expect(Number(hold.match(/export const FOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-move"]);
+    expect(Number(hold.match(/export const EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-exit"]);
+    expect(Number(hold.match(/export const HOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
+    expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
+    // The sink is the inner card's: on the row it would carry the row's clip down over the next line.
+    expect(bodiesFor(leave).join(" ")).not.toMatch(/translate/);
+    const sink = bodiesFor(`${leave} > .permission-card`).join(" ");
+    expect(sink).toContain("translate: 0 calc(16px * var(--travel))");
+    expect(sink).toContain("transition: translate var(--dur-exit) var(--ease-out)");
+    expect(out).toContain("overflow: clip");
+    expect(blockAfter("@keyframes rl-request-fold").replace(/\s+/g, " ")).toContain("from { height: var(--leave-h); } to { height: 0; padding-top: 0; }");
+    // Folded, the row must stand for no row at all: its margin cancels exactly the column's gap. A
+    // margin with no gap to cancel leaves the column that much short, and it steps back on unmount.
+    const px = (body: string, prop: string) => Number(body.match(new RegExp(`(?:^|;|\\s)${prop}:\\s*(-?[\\d.]+)(?:px)?\\s*(?:;|$)`))?.[1]);
+    const row = '.transcript-col > .pending-request[data-kind="permission"]';
+    for (const [col, rowRule] of [[".transcript-col", row], [".session-pane .transcript-col", `.session-pane ${row}`]] as const) {
+      const gap = px(bodiesFor(col).filter((b) => /(?:^|;|\s)gap:/.test(b)).at(-1)!, "gap");
+      const own = bodiesFor(rowRule).at(-1)!;
+      expect({ col, margin: px(own, "margin-top"), padding: px(own, "padding-top") }).toEqual({ col, margin: 0 - gap, padding: gap });
+    }
+    for (const target of [`${leave}[data-chosen]`, `${leave}[data-chosen] > .permission-card`]) {
+      const held = bodiesFor(target).join(" ");
+      expect(held).toContain("animation-delay: var(--dur-press)");
+      expect(held).toContain("transition-delay: var(--dur-press)");
+    }
+    // Under Reduce motion the app's `animation: none` takes the fold; what is left is the fade.
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
+    expect(reduced).toContain("*, *::before, *::after { animation: none !important; transition: none !important; }");
+    expect(reduced).toContain(`${arrive} { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }`);
+    expect(reduced).toContain(`${leave} { transition: opacity var(--dur-exit) var(--ease-fade) !important; }`);
+    expect(reduced).not.toMatch(/pending-request[^{]*\{[^}]*animation: rl-request-fold/);
   });
 
   it("delays the Orbit reveal and holds the head and tail under Reduce Motion", () => {

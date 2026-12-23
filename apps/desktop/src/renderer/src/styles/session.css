@@ -1858,6 +1858,35 @@ button.edit-file:hover { background: var(--fill-2); }
 .permission-submit { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: var(--t-weight-medium); }
 .permission-submit kbd { opacity: .7; }
 
+/* Motion, on the approval stack's rungs and curves (approvals.css): a permission card rises where it
+   sits in the column, and leaves as the corner's card does. Answered here, the option pressed holds
+   for a press, then the card fades and sinks while its row folds to nothing on the stack's move rung,
+   so the column glides into its room instead of jumping when it unmounts; answered anywhere else, it leaves the
+   same way without the hold. Transcript keeps a leaving card mounted (`data-leaving`) and PendingRequest
+   measures where the fold starts (`--leave-h`). Where the column has its 8px gap, the gap rides inside
+   the row as padding, so the fold takes it too. The session pane's column has no gap, so there the row
+   carries neither: a margin with no gap to cancel would leave a folded row 8px short of no row at all,
+   and the column would step back by that much as it unmounts. Under Reduce motion the app's
+   `animation: none` drops the fold and the sink, and the card only fades. */
+.transcript-col > .pending-request[data-kind="permission"] { margin-top: -8px; padding-top: 8px; }
+.session-pane .transcript-col > .pending-request[data-kind="permission"] { margin-top: 0; padding-top: 0; }
+.transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
+.transcript-col > .pending-request[data-leaving] { overflow: clip; opacity: 0; pointer-events: none;
+  animation: rl-request-fold var(--dur-move) var(--spring-smooth) both;
+  transition: opacity var(--dur-exit) var(--ease-fade); }
+/* The sink is the card's, inside its row: the row's clip stays where the row is, so the card is never
+   drawn over the line after it as it goes. */
+.transcript-col > .pending-request[data-leaving] > .permission-card { translate: 0 calc(16px * var(--travel)); transition: translate var(--dur-exit) var(--ease-out); }
+.transcript-col > .pending-request[data-leaving][data-chosen], .transcript-col > .pending-request[data-leaving][data-chosen] > .permission-card { animation-delay: var(--dur-press); transition-delay: var(--dur-press); }
+@keyframes rl-request-fold { from { height: var(--leave-h); } to { height: 0; padding-top: 0; } }
+/* The option answered with, held down while its card leaves: the press's own fill. */
+.permission-option[data-chosen] { background: var(--fill-3); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
+  .transcript-col > .pending-request[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
+  .transcript-col > .pending-request[data-leaving][data-chosen] { transition: opacity var(--dur-exit) var(--ease-fade) var(--dur-press) !important; }
+}
+
 /* AskUserQuestion (QuestionCard): the same card shell as a permission, but read as a QUESTION — the
    question itself is the heading rather than "Allow <Tool>?", and the options are the agent's own
    labels rather than Allow/Deny. Rows are taller than a permission's because each may carry a
