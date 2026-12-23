@@ -24,7 +24,9 @@
  *
  * Then, over a wallpaper (12-22), the machine tab in the side panel (its margin, its well with an
  * empty state, and a new machine's connect form) against the Documents tab's two strips and the
- * resolved `--canvas`, in One light and Rosé Pine dark at pane 0 and 60 (`wall-*.png`).
+ * resolved `--canvas`, in One light and Rosé Pine dark at pane 0 and 60 (`wall-*.png`). The same over
+ * a wallpaper for every kind that can be a main pane, opened as a pane of the split beside the
+ * session, against that `--canvas` (`main-*.png`).
  *
  * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
  * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
@@ -347,6 +349,95 @@ async function overAWall(sessionId) {
   console.log("SHOT wall-machine-beside-documents.png");
   await ev(`(async () => { await ${STORE}.getState().setBackground("off"); return true; })()`);
   await sleep(800);
+  return ids;
+}
+
+/** The new item of `kind` that `make` (an expression run in the page) leaves in the store. */
+async function made(kind, make) {
+  const before = await ev(`${STORE}.getState().items.filter((i) => i.kind === ${js(kind)}).map((i) => i.id)`);
+  await ev(`(async () => { const s = ${STORE}.getState(); await (${make}); return true; })()`);
+  let id = null;
+  await until(async () => (id = await ev(`${STORE}.getState().items.find((i) => i.kind === ${js(kind)} && !${js(before)}.includes(i.id))?.id ?? null`)), 15_000, `a new ${kind}`);
+  return id;
+}
+
+/**
+ * Over a wallpaper (12-22, for 3.0.11): every kind that can be a MAIN pane, opened as a pane of the
+ * split beside the session rather than as a tab of the side panel, against the `--canvas` the
+ * session's wall is laid on. One light and Rosé Pine dark, at pane 0 and 60 (`main-*.png`).
+ */
+async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
+  const s = `${STORE}.getState()`;
+  const kinds = [];
+  const have = (kind) => ev(`${s}.items.find((i) => i.kind === ${js(kind)})?.id ?? null`);
+  const add = async (name, get) => { try { const id = await get(); if (id) kinds.push({ name, id }); else row(`main pane ${name}: opened`, false, "no item"); } catch (err) { row(`main pane ${name}: opened`, false, String(err?.message ?? err)); } };
+  await add("terminal", () => have("terminal"));
+  await add("machine-well", async () => machines.dialled);
+  await add("machine-connect", async () => machines.fresh);
+  await add("documents", () => have("documents"));
+  await add("agents", () => have("agents"));
+  await add("browser", () => made("browser", `s.newBrowser(null, { sessionId: ${js(sessionId)} })`));
+  await add("simulator", () => made("simulator", `s.newSimulator(null, { sessionId: ${js(sessionId)} })`));
+  await add("viewer", () => made("viewer", `s.newViewer(null, { sessionId: ${js(sessionId)} })`));
+  await add("outputs", () => made("outputs", `s.openSessionOutputs(${js(sessionId)})`));
+  await add("diff", () => made("diff", `s.openDiff(s.sessions[${js(sessionId)}].environmentId, null)`));
+  // A teammate's computer reads the teammate its refId names; the rest open on an id nothing holds.
+  await add("computer", async () => {
+    const mate = await api.call("teammates.create", { spaceId, agentKind: "claude", name: "Ground", handle: "ground", brief: "" });
+    return (await api.call("items.create", { spaceId, kind: "computer", title: mate.name, refId: mate.id })).id;
+  });
+  const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  const ulid = () => Array.from({ length: 26 }, () => CROCKFORD[Math.floor(Math.random() * 32)]).join("");
+  for (const kind of ["app-view", "pull-request", "artifact", "context", "review"]) {
+    await add(kind, () => api.call("items.create", { spaceId, kind, title: kind, refId: ulid() }).then((i) => i.id));
+  }
+  await until(() => ev(`${js(kinds.map((k) => k.id))}.every((id) => ${s}.items.some((i) => i.id === id))`), 15_000, "every item in the store");
+
+  // The split needs the room the side panel takes, so its tabs leave the layout (nothing is deleted).
+  await ev(`(async () => { const st = ${STORE}; const find = (n) => n.type === "leaf" ? (n.tabs ? n : null) : n.children.map(find).find(Boolean) ?? null;
+    const panel = find(st.getState().layout); for (const t of panel?.tabs ?? []) await st.getState().closeFromLayout(t); return true; })()`);
+  await ev(`(async () => { await ${s}.setBackground("rain-boulevard"); return true; })()`);
+  await sleep(1500);
+  const sessionLeaf = await ev(`(() => { const it = ${s}.items.find((i) => i.kind === "session" && i.refId === ${js(sessionId)}); return document.querySelector('.view-main .panel[data-item="' + it.id + '"]')?.dataset.leafId ?? null; })()`);
+
+  const looks = [{ name: "one-light", mode: "light", theme: "one" }, { name: "rosepine-dark", mode: "dark", theme: "rosepine" }];
+  const canvasRgb = () => ev(`(() => { const p = document.createElement("i"); p.style.background = "var(--canvas)"; document.body.append(p);
+    const c = getComputedStyle(p).backgroundColor; p.remove();
+    const x = document.createElement("canvas").getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 1, 1);
+    return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
+  const hex = (rgba) => rgba ? "#" + rgba.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("") : null;
+  const near = (a, b) => !!a && !!b && Math.max(...b.map((v, k) => Math.abs(v - a[k]))) <= 1;
+  let leaf = sessionLeaf;
+  for (const k of kinds) {
+    const body = `document.querySelector('.view-main .panel[data-item="${k.id}"] > .panel-body')`;
+    try {
+      await ev(`(async () => { await ${s}.openItemAt(${js(k.id)}, ${js(leaf)}, ${js(leaf === sessionLeaf ? "right" : "center")}); return true; })()`);
+      await until(() => ev(`!!${body}?.querySelector('.pane-slot:not([hidden]) > *')`), 15_000, `${k.name} as a main pane`);
+      leaf = await ev(`${body}.parentElement.dataset.leafId`);
+      await sleep(1200);
+    } catch (err) {
+      row(`main pane ${k.name}: opened beside the session`, false, String(err?.message ?? err));
+      continue;
+    }
+    for (const look of looks) {
+      for (const alpha of [0, 60]) {
+        await setLook(look, alpha);
+        await stub();
+        const canvas = await canvasRgb();
+        const png = await capture();
+        const file = `main-${look.mode}-${look.theme}-pane${alpha}-${k.name}.png`;
+        fs.writeFileSync(path.join(OUT, file), Buffer.from(png, "base64"));
+        const pane = await flatPatch(png, (await candidates(body, 16))?.points ?? []);
+        const session = await flatPatch(png, (await candidates(SESSION, 24))?.points ?? []);
+        row(`over a wallpaper, ${look.name}, pane ${alpha}: a ${k.name} main pane is the canvas the session's wall is laid on`, near(pane?.rgba, canvas), {
+          canvas: hex(canvas), pane: hex(pane?.rgba), paneAlpha: pane?.rgba[3] ?? null, session: hex(session?.rgba), desktopStandIn: DESKTOP,
+          paints: pane ? await chainAt(pane.at.x, pane.at.y) : "no flat patch", at: pane?.at ?? null, shot: file });
+      }
+    }
+  }
+  for (const k of kinds) await ev(`(async () => { await ${s}.closeFromLayout(${js(k.id)}); return true; })()`).catch(() => {});
+  await ev(`(async () => { await ${s}.setBackground("off"); return true; })()`);
+  await sleep(800);
 }
 
 try {
@@ -419,7 +510,8 @@ try {
   await until(() => ev(`!!${VISIBLE(".machine-screen")}`), 20_000, "the machine's well");
   await sleep(1500);
   await measure("machine-viewer", VISIBLE(".machine-screen"));
-  await overAWall(session.id);
+  const machines = await overAWall(session.id);
+  await mainPanesOverAWall(session.id, space.id, machines, api);
 
   // ── The terminal docked to the session's foot, pinned ──
   await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalDock("bottom"); await s.showSessionTerminal(${js(session.id)}); return true; })()`);
