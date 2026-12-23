@@ -1,0 +1,334 @@
+/**
+ * Live check: a permission card answered while the agent's turn stays OPEN, measured per painted frame.
+ *
+ *   pnpm build && LIVE_TAG=<build> LIVE_OUT_DIR=<dir> node apps/desktop/scripts/open-turn-live.mjs
+ *
+ * permission-card-motion-live.mjs answers a card whose turn ends at once (the fake agent has nothing
+ * after the Bash call), so the turn's closing line lands while the card is still folding. A real agent
+ * runs the command and keeps going. Here the turn stays open about 3 s after the press:
+ *
+ *   Allow  the Bash call holds Running 3000 ms (`holdMs`), then its result, then a short closing text.
+ *   Deny   the fake adapter answers a denial with "Okay, I won't run that." and goes on to the next step,
+ *          a Read that does not ask and holds Running 3000 ms, then a short closing text.
+ *
+ * Four scenarios, each in its own session, one app launch, One light only: short chat Allow, short chat
+ * Deny, long chat Allow, long chat Deny. Boots the BUILT app hidden on a scratch HOME and home, fake
+ * engine standing in for every agent (nothing billed), focus emulated, free ports, stub names.
+ *
+ * Per scenario it writes, under LIVE_OUT_DIR:
+ *   <tag>-<scenario>.probe.json   per-frame samples from 300 ms before the press to 1200 ms after the
+ *                                 card is gone, the press and gone times, and the session's status polls
+ *   frames/<tag>-<scenario>/      the screencast's frames and events.json (frames[].t)
+ * Every time is epoch ms (performance.timeOrigin + performance.now() in the page, Date.now() in node),
+ * the clock the screencast's frame timestamps are on, so the probe lines up with the clip.
+ * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold.
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const js = (v) => JSON.stringify(v);
+const TAG = process.env.LIVE_TAG ?? "after";
+const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-open-turn-live");
+fs.mkdirSync(OUT, { recursive: true });
+const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${js(observed)}`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify({ head: HEAD, rows }, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(String(msg.id))?.(msg); });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      const timer = setTimeout(() => rej(new Error(`${method}: no answer in 30 s`)), 30_000);
+      pending.set(i, (msg) => { clearTimeout(timer); if (msg.ok) res(msg.result); else rej(new Error(`${method}: ${msg.error?.message}`)); });
+      ws.send(js({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const HOLD = 3000;
+const LONG = Array.from({ length: 14 }, (_, i) => `**Change ${i + 1}.** Sync now batches writes per project, so a large checkout opens in under a second and the queue drains in the order the edits were made.`).join("\n\n");
+const scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-open-turn-script-"));
+const scriptFile = path.join(scriptDir, "fake-script.json");
+fs.writeFileSync(scriptFile, js([
+  { on: "OT notes", emit: [{ kind: "text", text: "Here is a first pass at the 2.4 notes, grouped by what a user will notice first.\n\n**Faster sync.** Large projects now open in under a second." }] },
+  { on: "OT long", emit: [{ kind: "text", text: LONG }] },
+  // Allowed: the command runs for HOLD ms, then its result and a closing line.
+  { on: "OT allow", emit: [
+    { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm lint --fix" }, holdMs: HOLD, result: "Fixed 3 files." },
+    { kind: "text", text: "Lint is clean now; three files had trailing commas." },
+  ] },
+  // Denied: the adapter says "Okay, I won't run that." and moves on to a Read that does not ask and runs
+  // for HOLD ms, then a closing line.
+  { on: "OT deny", emit: [
+    { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm db:migrate --env staging" }, holdMs: HOLD, result: "Migrated." },
+    { kind: "tool", name: "Read", input: { file_path: "package.json" }, holdMs: HOLD, result: "{ \"name\": \"acme-api\" }" },
+    { kind: "text", text: "I'll leave the migration for you; the scripts in package.json are unchanged." },
+  ] },
+]));
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-open-turn-home-"));
+
+const W = 1440, H = 900;
+const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+  "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280,
+  "ui.caret": { shape: "line", animation: "expand", glide: true, colour: "accent" } };
+
+const app = await launchLiveApp({
+  name: `open-turn-${TAG}`, inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
+});
+console.log("PORTS", js(app.ports));
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+let api = null;
+
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
+    .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada");
+  document.querySelectorAll(".hero-greeting em").forEach((e) => { e.textContent = "Ada"; });
+  return true; })()`);
+const ground = () => ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+
+async function emulate() {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await ev(`(() => { const root = document.documentElement; root.removeAttribute("data-window-inactive");
+    new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
+}
+
+/** A film: every frame the window paints between start() and stop(), with the events that drove it. */
+function film(name) {
+  const dir = path.join(OUT, "frames", `${TAG}-${name}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const frames = [];
+  const events = [];
+  let on = false;
+  page.on("Page.screencastFrame", (f) => {
+    if (!on) return;
+    const file = path.join(dir, `f${String(frames.length).padStart(4, "0")}.jpg`);
+    fs.writeFileSync(file, Buffer.from(f.data, "base64"));
+    frames.push({ file: path.basename(file), t: f.metadata.timestamp * 1000 });
+    page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+  });
+  return {
+    async start() { await ground(); await stub(); on = true; await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }); await sleep(200); },
+    mark(what, t = Date.now()) { events.push({ what, t }); },
+    async stop() {
+      await sleep(300);
+      await page.send("Page.stopScreencast");
+      on = false;
+      await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+      fs.writeFileSync(path.join(dir, "events.json"), js({ frames, events }, null, 2));
+      console.log(`FILM ${name} ${frames.length} frames`);
+      return frames.length;
+    },
+  };
+}
+
+const CARD = `document.querySelector('.transcript-col > .pending-request:not([data-leaving])')`;
+const optionAt = (label) => ev(`(() => { const c = ${CARD}; const b = c && [...c.querySelectorAll('.permission-option')].find((b) => b.getAttribute('aria-label') === ${js(label)});
+  if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+async function clickAt({ x, y }) {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await sleep(60);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+}
+const pointerAway = () => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 120 });
+
+/** Wraps ResizeObserver before the app's own code runs, so every observer the transcript makes reports
+ *  to the probe. Installed for every document, ahead of the reload. */
+const EARLY_RO = `(() => { if (window.__otRO) return; window.__otRO = true; const Real = window.ResizeObserver;
+  window.ResizeObserver = class extends Real { constructor(cb) { super((entries, ro) => { cb(entries, ro); window.__otSample?.('ro'); }); } }; })();`;
+
+/** The per-frame probe: a sample in each rAF and after every ResizeObserver callback (after layout,
+ *  right before paint); a frame keeps its last sample, which is what was painted. The reply it follows
+ *  is the last assistant message above the live card when it starts, held by reference so a closing
+ *  message drawn later is not mistaken for it. */
+const PROBE = `(() => {
+  const now = () => performance.timeOrigin + performance.now();
+  const visible = () => document.querySelector('.pane-slot:not([hidden]) .transcript');
+  const live = ${CARD};
+  const replies = [...(visible()?.querySelectorAll('.msg-assistant-row') ?? [])].filter((r) => !live || (r.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const reply = replies.at(-1) ?? null;
+  const replyText = reply?.textContent?.slice(0, 80) ?? null;
+  const q = window.__ot = { on: true, frame: 0, frames: [], press: null, pointerdown: null, reply: replyText };
+  if (!window.__otPress) { window.__otPress = true;
+    addEventListener('pointerdown', (e) => { const p = window.__ot; if (p?.on && p.pointerdown === null && e.target.closest?.('.permission-option')) p.pointerdown = now(); }, true);
+    addEventListener('click', (e) => { const p = window.__ot; if (p?.on && p.press === null && e.target.closest?.('.permission-option')) p.press = now(); }, true); }
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const findReply = () => {
+    if (reply?.isConnected) return reply;
+    return [...(visible()?.querySelectorAll('.msg-assistant-row') ?? [])].find((r) => r.textContent.slice(0, 80) === replyText) ?? null;
+  };
+  const lastLine = (row) => {
+    const prose = row?.querySelector('.msg-assistant') ?? row;
+    if (!prose) return null;
+    const w = document.createTreeWalker(prose, NodeFilter.SHOW_TEXT, { acceptNode: (n) => /\\S/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    let lastText = null; for (let n; (n = w.nextNode());) lastText = n;
+    if (!lastText) return null;
+    const range = document.createRange(); range.selectNodeContents(lastText);
+    const rects = [...range.getClientRects()].filter((r) => r.height > 0);
+    return rects.length ? r1(rects.at(-1).bottom) : null;
+  };
+  const sample = (from) => { const p = window.__ot; if (!p?.on) return;
+    const sc = visible();
+    const rowEl = document.querySelector('.transcript-col > .pending-request');
+    const cardEl = rowEl?.querySelector('.permission-card');
+    const rb = rowEl?.getBoundingClientRect(), cb = cardEl?.getBoundingClientRect();
+    const tools = sc ? [...sc.querySelectorAll('.tool-card[data-tool-use-id]')] : [];
+    const s = { frame: p.frame, from, t: now(),
+      card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving') } : null,
+      line: lastLine(findReply()),
+      scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
+      working: !!sc?.querySelector('.msg-working'), tool: tools.at(-1)?.dataset.state ?? null,
+      replies: sc?.querySelectorAll('.msg-assistant-row').length ?? 0, footers: sc?.querySelectorAll('.msg-run').length ?? 0 };
+    const last = p.frames.at(-1);
+    if (last && last.frame === s.frame) p.frames[p.frames.length - 1] = s; else p.frames.push(s); };
+  window.__otSample = sample;
+  ${EARLY_RO}
+  const tick = () => { if (!q.on || window.__ot !== q) return; q.frame++; sample('raf'); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return { reply: replyText }; })()`;
+const probeStop = () => ev(`(() => { const q = window.__ot; q.on = false; return { frames: q.frames, press: q.press, pointerdown: q.pointerdown, reply: q.reply }; })()`);
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Acme API");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: EARLY_RO });
+  await page.send("Page.reload", {});
+  await until(() => ev(`!!document.querySelector('.composer')`), 30_000, "composer after reload");
+  await emulate();
+  const wrapped = await ev(`!!window.__otRO`);
+  console.log(`ResizeObserver wrapped before the app ran: ${wrapped}`);
+  await ev(`window.realm.motion.set("off")`);
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
+  await ev(`(() => { document.querySelector('.whats-new, [aria-label="What\\u2019s new"]')?.querySelector('button')?.click(); return true; })()`);
+  await api.call("settings.set", { key: "ui.theme", value: "light" });
+  await until(() => ev(`document.documentElement.dataset.mode === "light" && document.documentElement.dataset.theme === "one"`), 10_000, "light one");
+  await sleep(800);
+  const acme = (await api.call("spaces.list", {}))[0];
+
+  async function front(title, first) {
+    const { session } = await api.call("sessions.create", { spaceId: acme.id, agentKind: "fake", permissionMode: "default", title });
+    await api.call("sessions.send", { id: session.id, text: first, attachments: [], mentions: [] });
+    await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} reply`);
+    await until(() => ev(`(() => { const row = [...document.querySelectorAll('.item-row')].find((b) => b.textContent.includes(${js(title)})); row?.click(); return !!row; })()`), 10_000, `${title}'s row`);
+    await until(() => ev(`!!document.querySelector('.composer-dock') && !!document.querySelector('.pane-slot:not([hidden]) .msg-assistant-row')`), 15_000, `${title} in front`);
+    await sleep(600);
+    return session.id;
+  }
+  async function ask(id, text) {
+    const asked = async () => (await api.call("sessions.events", { id, afterSeq: 0, limit: 2_000 })).filter((e) => e.event.type === "permission_request");
+    const earlier = (await asked()).length;
+    await api.call("sessions.send", { id, text, attachments: [], mentions: [] });
+    return (await until(async () => (await asked())[earlier]?.event.payload, 30_000, `${text} asks`)).requestId;
+  }
+  const settled = (id) => until(async () => (await api.call("sessions.get", { id })).status === "idle", 20_000, "the turn ends");
+  const arrived = () => until(() => ev(`!!${CARD}`), 15_000, "the card");
+  /** The session's status, polled from the server until stopped: whether the turn is open. */
+  function pollStatus(id) {
+    const seen = [];
+    let on = true;
+    const done = (async () => {
+      while (on) {
+        const t = Date.now();
+        const { status } = await api.call("sessions.get", { id });
+        if (seen.at(-1)?.status !== status) seen.push({ t, status }); else seen.at(-1).last = t;
+        await sleep(40);
+      }
+    })();
+    return async () => { on = false; await done; return seen; };
+  }
+
+  const SCENARIOS = [
+    { name: "short-allow", chat: "short", answer: "Allow", text: "OT allow" },
+    { name: "short-deny", chat: "short", answer: "Deny", text: "OT deny" },
+    { name: "long-allow", chat: "long", answer: "Allow", text: "OT allow" },
+    { name: "long-deny", chat: "long", answer: "Deny", text: "OT deny" },
+  ];
+  for (const sc of SCENARIOS) {
+    try {
+      const title = `Open turn ${sc.name}`;
+      const id = await front(title, sc.chat === "short" ? "OT notes" : "OT long");
+      if (sc.chat === "long") {
+        await api.call("sessions.send", { id, text: "OT long", attachments: [], mentions: [] });
+        await settled(id);
+        await sleep(400);
+      }
+      await pointerAway();
+      const f = film(sc.name);
+      await f.start();
+      f.mark("ask");
+      await ask(id, sc.text);
+      await arrived();
+      f.mark("arrived");
+      await sleep(900);
+      await stub();
+      const started = await ev(PROBE);
+      const statuses = pollStatus(id);
+      await sleep(300);
+      f.mark("press (node, before the click)");
+      await clickAt(await until(() => optionAt(sc.answer), 5_000, `the ${sc.answer} option`));
+      await until(() => ev(`!document.querySelector('.transcript-col > .pending-request')`), 5_000, "the card gone");
+      const goneSeen = Date.now();
+      await sleep(1300);
+      const probe = await probeStop();
+      const status = await statuses();
+      await settled(id);
+      await f.stop();
+
+      const press = probe.press ?? probe.pointerdown;
+      const afterPress = probe.frames.filter((s) => press !== null && s.t >= press);
+      const gone = afterPress.find((s) => s.card === null)?.t ?? null;
+      const frames = probe.frames.filter((s) => press !== null && gone !== null && s.t >= press - 300 && s.t <= gone + 1200);
+      f.mark("press (page click)", press);
+      f.mark("gone (first painted frame with no card)", gone);
+      // Open from the press until the card is gone: every status the server reported in that span is
+      // a live one, and no frame in it drew the turn's closing line.
+      const during = status.filter((s) => press !== null && gone !== null && (s.last ?? s.t) >= press && s.t <= gone);
+      const statusOpen = during.length > 0 && during.every((s) => s.status === "running" || s.status === "waiting_permission");
+      const footersAtPress = afterPress[0]?.footers ?? null;
+      const closedInFold = afterPress.filter((s) => s.t <= gone).some((s) => s.footers > footersAtPress);
+      fs.writeFileSync(path.join(OUT, `${TAG}-${sc.name}.probe.json`), JSON.stringify({
+        head: HEAD, tag: TAG, scenario: sc.name, answer: sc.answer, clock: "epoch ms: performance.timeOrigin + performance.now() in the page; same clock as events.json frames[].t",
+        reply: started.reply, press, pointerdown: probe.pointerdown, gone, goneSeenByNode: goneSeen, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null,
+        statusOpen, closedInFold, statuses: status, frames, allFrames: probe.frames.length,
+      }, null, 2));
+      row(`${sc.name}: the turn stays open from the press until the card is gone`, press !== null && gone !== null && statusOpen && !closedInFold,
+        { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply });
+    } catch (err) {
+      row(`${sc.name}: ran`, false, String(err?.stack ?? err));
+      await app.screenshot(path.join(OUT, `${TAG}-${sc.name}-failure.png`)).catch(() => {});
+      await page.send("Page.stopScreencast").catch(() => {});
+    }
+  }
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});
+} finally {
+  api?.close();
+  await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  fs.rmSync(scriptDir, { recursive: true, force: true });
+}
