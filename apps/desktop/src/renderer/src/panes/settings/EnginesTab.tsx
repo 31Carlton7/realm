@@ -259,7 +259,7 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
             </button>
           </div>
           {skipped && <>
-            <p className="settings-hint">{withCode(`Update the \`claude\` at \`${tildePath(skipped.binPath)}\` from ${skipped.version} to ${CLAUDE_MIN_VERSION} or newer, then Check again.`)}</p>
+            <p className="settings-hint">{withCode(`Update \`${tildePath(skipped.binPath)}\` from ${skipped.version} to ${CLAUDE_MIN_VERSION} or newer, then Check again.`)}</p>
             {skipped.command && <CommandCopy command={skipped.command} />}
           </>}
         </div>

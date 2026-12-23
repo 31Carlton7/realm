@@ -267,7 +267,7 @@ const readSheet = () => ev(`(() => {
   };
 })()`);
 
-const NOTICE = (p, v) => `Update the claude at ${p} from ${v} to 2.1.326 or newer, then Check again.`;
+const NOTICE = (p, v) => `Update ${p} from ${v} to 2.1.326 or newer, then Check again.`;
 const FACTS = /^v\d+\.\d+\.\d+ \(Realm's own copy\) · Signed in$/;
 const tilde = (p) => p.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
 
@@ -306,7 +306,7 @@ try {
   const brewPath = tilde(brewLink);
   row("brew: facts read 'v<ours> (Realm's own copy) · Signed in'", FACTS.test(s.facts ?? ""), s.facts);
   row("brew: one notice naming the PATH copy and the floor", s.hints.length === 1 && s.hints[0] === NOTICE(brewPath, "2.1.300"), s.hints);
-  row("brew: the path starts with ~", (s.hintCode[0]?.[1] ?? "").startsWith("~/"), s.hintCode[0]);
+  row("brew: the path starts with ~", (s.hintCode[0]?.[0] ?? "").startsWith("~/"), s.hintCode[0]);
   row("brew: the command is brew's", s.command === "brew upgrade claude-code", s.command);
   row("brew: still Ready, green dot, no amber", s.dot === "ready" && s.state === "Ready", { dot: s.dot, state: s.state });
   row("brew: hints share the sheet's hint style", s.hintStyle.every((h) => h.cls === "settings-hint") && new Set(s.hintStyle.map((h) => `${h.color}|${h.size}|${h.line}`)).size === 1
@@ -351,7 +351,7 @@ try {
   console.log("NVM-PATH", js({ shown: nvmPath, real: "~/.nvm/versions/node/v24.11.1/bin/claude", longerBy: nvmPath.length - "~/.nvm/versions/node/v24.11.1/bin/claude".length }));
   row("nvm: facts read 'v<ours> (Realm's own copy) · Signed in'", FACTS.test(s.facts ?? ""), s.facts);
   row("nvm: one notice naming the nvm copy", s.hints.length === 1 && s.hints[0] === NOTICE(nvmPath, "2.1.300"), s.hints);
-  row("nvm: the path is ~/…/.nvm/versions/node/v24.11.1/bin/claude", /^~\/[^/]+\/\.nvm\/versions\/node\/v24\.11\.1\/bin\/claude$/.test(s.hintCode[0]?.[1] ?? ""), s.hintCode[0]);
+  row("nvm: the path is ~/…/.nvm/versions/node/v24.11.1/bin/claude", /^~\/[^/]+\/\.nvm\/versions\/node\/v24\.11\.1\/bin\/claude$/.test(s.hintCode[0]?.[0] ?? ""), s.hintCode[0]);
   row("nvm: the command is npm's", s.command === "npm install -g @anthropic-ai/claude-code@latest", s.command);
   row("nvm: still Ready", s.dot === "ready", s.dot);
   row("nvm: the notice is at most two lines", (s.hintLines[0]?.byHeight ?? 99) <= 2 && (s.hintLines[0]?.byRects ?? 99) <= 2, s.hintLines[0]);
