@@ -47,7 +47,6 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - incognito-live.mjs
-          - library-flip-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
@@ -71,6 +70,7 @@ on:
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
+          - skipped-claude-live.mjs
           - subagent-tables-live.mjs
           - viewer-ground-live.mjs
 
