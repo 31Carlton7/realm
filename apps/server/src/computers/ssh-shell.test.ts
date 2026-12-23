@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
@@ -8,13 +8,16 @@ import { sshShell } from "./ssh-shell";
 
 const link: SshLink = { hostId: "h1", route: { host: "box.example", port: 22, user: "realm" }, identityFile: "/k.pub", agentSocket: "/a.sock", knownHosts: "/kh" };
 
-/** An ssh that runs the remote command with sh here, and records the argv it was given. */
-function localSsh(exit?: { code: number; stderr: string }) {
+/** An ssh that runs the remote command with sh here, and records the argv it was given. With `asSshd`, a
+ *  kill only closes the command's stdin, as sshd does to a remote command when the local ssh dies. */
+function localSsh(exit?: { code: number; stderr: string }, o: { asSshd?: boolean } = {}) {
   const argvs: string[][] = [];
   const spawnSsh = (args: string[]) => {
     argvs.push(args);
     const command = exit ? `echo ${JSON.stringify(exit.stderr)} >&2; exit ${exit.code}` : args.at(-1)!;
-    return spawn("sh", ["-c", command], { stdio: "pipe" });
+    const child = spawn("sh", ["-c", command], { stdio: "pipe" });
+    if (o.asSshd) child.kill = () => { child.stdin.destroy(); return true; };
+    return child;
   };
   return { argvs, shell: sshShell(link, spawnSsh) };
 }
@@ -42,6 +45,21 @@ describe("sshShell", () => {
     expect(readFileSync(join(dir, "remote", "it.bin"))).toEqual(bytes);
     expect(argvs[0]!.at(-1)).toMatch(/cat > .*it\.bin\.part.* && mv /);
     expect(seen.at(-1)).toBe(bytes.length);
+  });
+
+  it("leaves the destination as it was when a copy is cut off halfway, and no .part behind", async () => {
+    const dir = tempDir("realm-put-");
+    const local = join(dir, "local.bin");
+    writeFileSync(local, Buffer.alloc(4_000_000, 7));
+    const remote = join(dir, "remote", "it.bin");
+    const { shell } = localSsh(undefined, { asSshd: true });
+    await shell.put(local, remote, {});
+    writeFileSync(remote, "the copy before");
+    const ac = new AbortController();
+    const copying = shell.put(local, remote, { signal: ac.signal, onProgress: (done, total) => { if (done >= total / 2) ac.abort(); } });
+    await expect(copying).rejects.toMatchObject({ code: "STEP_STOPPED" });
+    expect(readFileSync(remote, "utf8")).toBe("the copy before");
+    expect(existsSync(`${remote}.part`)).toBe(false);
   });
 
   it("stops a command when its signal aborts", async () => {

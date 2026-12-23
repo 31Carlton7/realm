@@ -45,7 +45,8 @@ export function sshShell(link: SshLink, spawnSsh: Spawn = (args) => spawn(SSH, a
     async put(localPath, remotePath, o = {}) {
       const total = statSync(localPath).size;
       const [dest, part] = [shellQuote(remotePath), shellQuote(`${remotePath}.part`)];
-      const command = `umask 077 && mkdir -p ${shellQuote(posix.dirname(remotePath))} && cat > ${part} && mv ${part} ${dest}`;
+      // A cut-off copy still ends cat cleanly (ssh closes its stdin), so only a .part of every byte is moved.
+      const command = `umask 077 && mkdir -p ${shellQuote(posix.dirname(remotePath))} && cat > ${part} && [ $(wc -c < ${part}) -eq ${shellQuote(String(total))} ] && mv ${part} ${dest} || { rm -f ${part}; exit 1; }`;
       let done = 0;
       const r = await exec(command, o, (child) => {
         const file = createReadStream(localPath);
