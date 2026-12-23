@@ -1,3 +1,5 @@
+import { ms } from "../../components/edge-blur";
+
 /**
  * A reordered list moving into its new order (FLIP): note where each item stands before the order
  * changes, then once the new order is laid out, start each one from its old place and let it travel
@@ -25,7 +27,7 @@ export function flipPlaces(scroller: HTMLElement): FlipPlaces {
 export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const root = getComputedStyle(document.documentElement);
-  const duration = parseFloat(root.getPropertyValue("--dur-move")) || 0;
+  const duration = ms(root.getPropertyValue("--dur-move"));
   const easing = root.getPropertyValue("--spring-smooth").trim() || "ease-out";
   if (duration === 0) return;
   const box = scroller.getBoundingClientRect();

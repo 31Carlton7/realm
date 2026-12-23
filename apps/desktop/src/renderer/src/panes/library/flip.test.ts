@@ -40,8 +40,21 @@ describe("a reordered list travels to its new order (FLIP)", () => {
     expect(fresh.animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], expect.anything());
   });
 
+  it("reads the duration the built stylesheet writes in seconds", () => {
+    for (const written of [".22s", "220ms"]) {
+      tokens({ "--dur-move": written });
+      const tops = { a: 0, b: 40 };
+      const scroller = list(tops);
+      const before = flipPlaces(scroller);
+      tops.a = 40; tops.b = 0;
+      flipPlay(scroller, before);
+      expect(item(scroller, "a").animate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ duration: 220 }));
+      vi.restoreAllMocks();
+    }
+  });
+
   it("cuts to the new order under Reduce motion", () => {
-    tokens({ "--dur-move": "320ms" });
+    tokens({ "--dur-move": ".22s" });
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
     const tops = { a: 0, b: 40 };
     const scroller = list(tops);
