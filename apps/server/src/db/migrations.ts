@@ -69,16 +69,6 @@ const browsersIncognitoMigration = "ALTER TABLE browsers ADD COLUMN incognito IN
 
 /** The Documents strip's pinned tabs (3.1, `DocumentWorkspaceSchema.pinnedPaths`), beside the tabs. */
 const documentsPinnedMigration = "ALTER TABLE document_workspaces ADD COLUMN pinned_paths_json TEXT NOT NULL DEFAULT '[]';";
-/** What the one-time sweep of other sessions' files out of a turn's lists took away
- *  (`sessions/library-sweep.ts`), kept so it can be put back exactly: each event's payload as it was
- *  stored (text or compressed, so no type on the column), and each Library row as it stood. No foreign
- *  keys, so a backup outlives a session deleted after it, and an undo skips that session. */
-const librarySweepBackupMigration = `
-  CREATE TABLE IF NOT EXISTS library_sweep_events (seq INTEGER PRIMARY KEY, session_id TEXT NOT NULL, payload_json NOT NULL);
-  CREATE TABLE IF NOT EXISTS library_sweep_artifacts (
-    id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
-    path TEXT NOT NULL, name TEXT NOT NULL, ext TEXT NOT NULL, ts INTEGER NOT NULL);
-`;
 
 export const migrations: string[] = [
   // v1
@@ -1534,7 +1524,6 @@ export const migrations: string[] = [
   sessionPlanSeqBackfill,
   browsersIncognitoMigration,
   documentsPinnedMigration,
-  librarySweepBackupMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column

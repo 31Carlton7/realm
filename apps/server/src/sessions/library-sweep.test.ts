@@ -26,7 +26,7 @@ let work: string;
  * render, a screenshot in the other session's checkout, a file the other session wrote itself, a
  * second name for a file under the Data volume, and a file in a folder both turns named (a tie).
  */
-function seed() {
+function seed({ theirsCwd = join(work, "theirs"), lastRows = false, filler = 0 }: { theirsCwd?: string; lastRows?: boolean; filler?: number } = {}) {
   const profileId = new ProfilesStore(db).create({ name: "P", icon: "x", color: "#000" }).id;
   const spaces = new SpacesStore(db, home);
   const session = (name: string, cwd: string) => {
@@ -38,7 +38,7 @@ function seed() {
       VALUES (?, ?, NULL, 'claude', NULL, NULL, 'default', 'idle', NULL, ?, 0, ?, 0, 0)`).run(name, space.id, name, `env-${name}`);
   };
   session("mine", join(work, "mine"));
-  session("theirs", join(work, "theirs"));
+  session("theirs", theirsCwd);
   const append = (sessionId: string, ts: number, type: string, payload: unknown, stored: StoredPayload = JSON.stringify(payload)) => {
     const seq = Number(db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)").run(sessionId, ts, type, stored).lastInsertRowid);
     artifacts.index(sessionId, seq, ts, type, payload);
@@ -51,6 +51,7 @@ function seed() {
   };
 
   append("theirs", T + 500, "status", { status: "running" });
+  for (let i = 0; i < filler; i++) append("theirs", T + 550, "assistant_text", { text: "…" });
   bash("theirs", T + 600, `ls ${shared}`);
   append("theirs", T + 800, "tool_call", { toolUseId: "w1", name: "Write", input: { file_path: join(shared, "theirs-wrote.png"), content: "" }, parentToolUseId: null });
   append("theirs", T + 9_000, "status", { status: "idle" });
@@ -76,6 +77,8 @@ function seed() {
   const cardSeq = append("mine", T + 10_001, "turn_deliverables", card);
   // The other session indexed this one of mine too (a Read it attached): mine still, by its own folder.
   append("theirs", T + 9_500, "user_message", { text: "look", attachments: [{ path: listed.ownAlsoTheirs }] });
+  // A later turn of mine attached the two files only mine indexed, so the turn's rows are not their last.
+  if (!lastRows) append("mine", T + 20_000, "user_message", { text: "again", attachments: [{ path: listed.theirFolder }, { path: storedForm(listed.dataVolume) }] });
   for (const path of [listed.own, listed.theirFolder]) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, "png");
@@ -115,6 +118,44 @@ describe("the #1271 Library sweep", () => {
     // THE mutants: classing a file the turn keeps (indexed elsewhere too, but in its own folder), or
     // a tie, which the rules drop but nothing proves is another session's.
     expect(turns[0]!.files).toHaveLength(3);
+  });
+
+  it("leaves a file under a folder the turn shares with a peer, and still finds one under the peer's own folder", async () => {
+    // Both sessions run in one checkout: its files are ties, whoever's turn ran alongside.
+    const { madeSeq: seq } = seed({ theirsCwd: join(work, "mine") });
+    const peerOnly = join(work, "theirs-space/shot.png");
+    mkdirSync(dirname(peerOnly), { recursive: true });
+    writeFileSync(peerOnly, "png");
+    utimesSync(peerOnly, (T + 5_000) / 1000, (T + 5_000) / 1000);
+    const made = payload(seq);
+    db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ?")
+      .run(JSON.stringify({ ...made, files: [...made.files, { path: peerOnly, size: 3 }] }), seq);
+    const files = (await found()).flatMap((t) => t.files);
+    expect(files).toContainEqual({ path: peerOnly, group: "otherFolder" });
+    expect(files.map((f) => f.path)).not.toContain(join(work, "mine/out/own.png"));
+    expect(files.filter((f) => f.group === "otherFolder")).toHaveLength(1);
+  });
+
+  it("reads a turn's events past the first page", async () => {
+    // The other session's Write comes after more events than one page holds.
+    const { listed } = seed({ filler: 1200 });
+    expect((await found())[0]!.files).toContainEqual({ path: listed.theirWrite, group: "indexedElsewhere" });
+  });
+
+  it("keeps a wrong row that is its file's last in the Library, and counts it", async () => {
+    const { listed, madeSeq, cardSeq } = seed({ lastRows: true });
+    const before = dump();
+    const result = await runLibrarySweep({ db, settings, home });
+    expect(result).toMatchObject({ files: 3, madeRows: 1, deliverableRows: 1, keptLastRow: 2 });
+    // Out of the turn's lists all the same.
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toEqual([listed.own, listed.ownAlsoTheirs, listed.tie]);
+    expect(payload(cardSeq).files.map((f: Any) => f.path)).toEqual([listed.own, listed.tie]);
+    // THE mutant: deleting every wrong row, so a file the Library held only here could no longer be found.
+    expect(rowsOf(madeSeq)).toEqual([listed.ownAlsoTheirs, listed.own, listed.dataVolume, listed.theirFolder, listed.tie].sort());
+    // One row each is enough: the card's second row of the file in the other checkout still goes.
+    expect(rowsOf(cardSeq)).toEqual([listed.own, listed.tie].sort());
+    undoLibrarySweep(db, settings);
+    expect(dump()).toEqual(before);
   });
 
   it("takes them out of the turn's files, its deliverables card and the Library, and never off the disk", async () => {
@@ -159,7 +200,7 @@ describe("the #1271 Library sweep", () => {
     seed();
     expect(await runLibrarySweep({ db, settings, home, stopped: () => true })).toBeNull();
     expect(settings.has(LIBRARY_SWEEP_KEY)).toBe(false);
-    expect(db.prepare("SELECT COUNT(*) AS n FROM library_sweep_events").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'library_sweep_events'").get()).toEqual({ n: 0 });
   });
 
   it("reads a path in the form the rows store it", () => {
