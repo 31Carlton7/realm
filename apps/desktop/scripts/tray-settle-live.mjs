@@ -6,7 +6,9 @@
  *
  *   pnpm build && LIVE_OUT_DIR=<dir> node apps/desktop/scripts/tray-settle-live.mjs
  *
- * For each look (Rosé Pine dark, One light) and each case (one row, two rows at once, Reduce motion):
+ * For each look (Rosé Pine dark, One light) and each case (a middle row, the top row, the bottom row, two rows
+ * at once, a second row stopping while the first one's settle still runs, Reduce motion, and a stopped row sent
+ * a message so it works again):
  *   - every frame from the stop to 800 ms after the last row's state turned, sampled on rAF and on a
  *     ResizeObserver tick: each row's box, its computed `translate`, and its animations' timing
  *     (<out>/<look>-<case>-samples.json), with a CDP screencast of the tray (<out>/frames/<look>-<case>/);
@@ -114,7 +116,7 @@ const RECORDER = `(() => {
       const b = r.getBoundingClientRect();
       const text = [...r.querySelectorAll('.stack-agent-who, .stack-agent-step')].map((e) => { const x = e.getBoundingClientRect(); return [+(x.top - lb.top).toFixed(2), +(x.bottom - lb.top).toFixed(2), +(x.left - lb.left).toFixed(2), +(x.right - lb.left).toFixed(2)]; });
       return { id: r.dataset.agentId, state: r.dataset.state, top: +(b.top - lb.top).toFixed(2), bottom: +(b.bottom - lb.top).toFixed(2), layoutTop: r.offsetTop,
-        translate: getComputedStyle(r).translate, text,
+        translate: getComputedStyle(r).translate, opacity: +getComputedStyle(r).opacity, text,
         anims: r.getAnimations().map((a) => { const tm = a.effect?.getTiming?.() ?? {}; return { duration: tm.duration, delay: tm.delay, currentTime: a.currentTime == null ? null : +(+a.currentTime).toFixed(2), playState: a.playState }; }) };
     });
     const key = rs.map((r) => r.id + ':' + r.state).join(' ');
@@ -169,9 +171,12 @@ function summarise(rec) {
     if (was && Math.abs(r.top - was.top) > step.px) step = { px: +Math.abs(r.top - was.top).toFixed(2), at: +(rafAfter[0].t - t0).toFixed(1), id: r.id.slice(-6) };
   }
   const overlapFrames = [], textFrames = [];
+  // A row at no opacity is not drawn, so it overlaps nothing; older builds have no opacity in their samples.
+  const drawn = (r) => (r.opacity ?? 1) > 0.02;
   for (const s of after) {
-    for (let i = 0; i < s.rows.length; i++) for (let j = i + 1; j < s.rows.length; j++) {
-      const a = s.rows[i], b = s.rows[j];
+    const shown = s.rows.filter(drawn);
+    for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
+      const a = shown[i], b = shown[j];
       const ov = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (ov > 1) overlapFrames.push({ t: +(s.t - t0).toFixed(1), src: s.src, px: +ov.toFixed(1), pair: [a.id.slice(-6), b.id.slice(-6)] });
       const hit = a.text.some((x) => b.text.some((y) => Math.min(x[1], y[1]) - Math.max(x[0], y[0]) > 1 && Math.min(x[3], y[3]) - Math.max(x[2], y[2]) > 1));
@@ -179,11 +184,15 @@ function summarise(rec) {
     }
   }
   const anims = after.flatMap((s) => s.rows.flatMap((r) => r.anims));
-  const moving = after.filter((s) => s.rows.some((r) => r.anims.some((a) => a.playState === "running") || (r.translate !== "none" && r.translate !== "0px")));
+  const moving = after.filter((s) => s.rows.some((r) => r.anims.some((a) => a.playState === "running") || (r.translate !== "none" && r.translate !== "0px") || (r.opacity ?? 1) < 0.99));
   const lastMove = moving.at(-1)?.t ?? t0;
   const final = after.at(-1);
   const settledAt = (() => { // the first frame from which every row is at its final top
     for (let i = 0; i < after.length; i++) if (after.slice(i).every((s) => s.rows.every((r) => Math.abs(r.top - (final.rows.find((x) => x.id === r.id)?.top ?? r.top)) < 0.5))) return +(after[i].t - t0).toFixed(1);
+    return null;
+  })();
+  const shownAt = (() => { // ...and fully drawn: the whole settle, a fade included
+    for (let i = 0; i < after.length; i++) if (after.slice(i).every((s) => s.rows.every((r) => (r.opacity ?? 1) >= 0.99 && Math.abs(r.top - (final.rows.find((x) => x.id === r.id)?.top ?? r.top)) < 0.5))) return +(after[i].t - t0).toFixed(1);
     return null;
   })();
   return {
@@ -193,7 +202,8 @@ function summarise(rec) {
     overlap: { frames: overlapFrames.length, maxPx: Math.max(0, ...overlapFrames.map((f) => f.px)), first: overlapFrames[0] ?? null, last: overlapFrames.at(-1) ?? null },
     textOnText: { frames: textFrames.length, first: textFrames[0] ?? null, last: textFrames.at(-1) ?? null },
     animTiming: [...new Set(anims.map((a) => `${a.duration}/${a.delay}`))],
-    lastAnimatedMs: +(lastMove - t0).toFixed(1), settledAtMs: settledAt,
+    lastAnimatedMs: +(lastMove - t0).toFixed(1), settledAtMs: settledAt, shownAtMs: shownAt,
+    settleMs: shownAt === null ? null : +(shownAt - Math.max(0, ...rec.turns.map((t) => t - t0))).toFixed(1),
     order: { from: rec.startState.split(" ").map((k) => k.slice(-14)), to: final.key.split(" ").map((k) => k.slice(-14)) },
   };
 }
@@ -224,7 +234,7 @@ async function leadWithTray(api, space) {
 }
 
 /** Stop `ids` (all in one go), recording the tray until it has settled. */
-async function runCase(api, ids, { name, pause = false, film = false }) {
+async function runCase(api, ids, { name, pause = false, film = false, gapMs = 0, act = null }) {
   await ev(RECORDER);
   await ev(`(() => { window.__settle.limit = 15000; window.__settle.pause = ${pause}; return true; })()`);
   let dir = null;
@@ -236,7 +246,12 @@ async function runCase(api, ids, { name, pause = false, film = false }) {
     await sleep(250);
   }
   const sent = Date.now();
-  await Promise.all(ids.map((id) => api.call("sessions.interrupt", { id })));
+  if (act) await act();
+  else if (gapMs) for (const [i, id] of ids.entries()) {
+    if (i) await ev(`new Promise((done) => { const r = window.__settle, t0 = r.epoch0 - performance.timeOrigin; const wait = () => (r.turns.length && performance.now() - t0 - r.turns[0] >= ${gapMs}) ? done(true) : requestAnimationFrame(wait); wait(); })`);
+    await api.call("sessions.interrupt", { id });
+  }
+  else await Promise.all(ids.map((id) => api.call("sessions.interrupt", { id })));
   await until(() => ev(`window.__settle.turns.length > 0 || performance.now() - (window.__settle.epoch0 - performance.timeOrigin) > 15000`), 20_000, `${name}: a turn`);
   if (!pause) await ev(`window.__settle.done`);
   if (film) {
@@ -280,9 +295,13 @@ try {
     await setMode(api, mode);
     const look = `${mode}-${theme}`;
     for (const c of [
-      { case: "one", stop: [0], motion: "off" },
-      { case: "two", stop: [0, 1], motion: "off" },
-      { case: "reduce", stop: [0], motion: "on" },
+      { case: "one", stop: [1], motion: "off", what: "a middle row stops" },
+      { case: "top", stop: [0], motion: "off", what: "the top row stops" },
+      { case: "bottom", stop: [3], motion: "off", what: "the bottom row stops" },
+      { case: "two", stop: [0, 1], motion: "off", what: "two rows stop at once" },
+      { case: "mid-move", stop: [0, 1], gapMs: 90, motion: "off", what: "a second row stops 90 ms into the first one's settle" },
+      { case: "reduce", stop: [1], motion: "on", what: "a middle row stops under Reduce motion" },
+      { case: "restart", stop: [1], restart: true, motion: "off", what: "a stopped row is sent a message and works again" },
     ]) {
       await ev(`window.realm.motion.set(${js(c.motion)})`);
       await sleep(400);
@@ -290,11 +309,17 @@ try {
       const ids = await leadWithTray(api, space);
       const clip = await trayClip();
       const name = `${look}-${c.case}`;
-      const sent = await runCase(api, c.stop.map((i) => ids[i]), { name, film: true });
+      if (c.restart) {
+        await api.call("sessions.interrupt", { id: ids[c.stop[0]] });
+        await until(() => ev(`${TRAY}.querySelector('[data-agent-id=${js(ids[c.stop[0]])}]')?.dataset.state !== 'working'`), 20_000, `${name}: the row stops`);
+        await sleep(1500);
+      }
+      const act = c.restart ? () => api.call("sessions.send", { id: ids[c.stop[0]], text: "TS child hold", attachments: [], mentions: [] }) : null;
+      const sent = await runCase(api, c.stop.map((i) => ids[i]), { name, film: true, gapMs: c.gapMs, act });
       const rec = await ev(`(() => { const r = window.__settle; return { epoch0: r.epoch0, samples: r.samples, turns: r.turns, startState: r.startState }; })()`);
       fs.writeFileSync(path.join(OUT, `${name}-samples.json`), JSON.stringify({ ids, clip, sentEpochMs: sent, reduced, ...rec }, null, 2));
       await release(api, ids);
-      row(`${look} · ${c.case === "one" ? "one row stops" : c.case === "two" ? "two rows stop at once" : "one row stops under Reduce motion"}`, { reduced, ...summarise(rec) });
+      row(`${look} · ${c.what}`, { reduced, ...summarise(rec) });
     }
     await ev(`window.realm.motion.set("off")`);
     await sleep(400);
