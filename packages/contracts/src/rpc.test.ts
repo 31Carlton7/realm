@@ -93,9 +93,9 @@ describe("cli.status result", () => {
   const skipped = { binPath: "/Users/ada/.local/bin/claude", version: "2.1.300", command: "claude update" };
 
   it("keeps the claude Realm passed over, with or without a command, and a row with none", () => {
-    expect(Methods["cli.status"].result.parse({ rows: [{ ...row, skipped }] }).rows[0].skipped).toEqual(skipped);
-    expect(Methods["cli.status"].result.parse({ rows: [{ ...row, skipped: { ...skipped, command: null } }] }).rows[0].skipped?.command).toBe(null);
-    expect(Methods["cli.status"].result.parse({ rows: [row] }).rows[0].skipped).toBeUndefined();
+    expect(Methods["cli.status"].result.parse({ rows: [{ ...row, skipped }] }).rows[0]?.skipped).toEqual(skipped);
+    expect(Methods["cli.status"].result.parse({ rows: [{ ...row, skipped: { ...skipped, command: null } }] }).rows[0]?.skipped?.command).toBe(null);
+    expect(Methods["cli.status"].result.parse({ rows: [row] }).rows[0]?.skipped).toBeUndefined();
   });
 
   it("refuses a passed-over claude with no path", () => {
