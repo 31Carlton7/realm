@@ -983,7 +983,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);
-  const cloudSpend = new CloudSpendService({ settings, disconnected: (provider, account) => disconnectedAccounts.has(provider, account) });
+  const cloudSpend = new CloudSpendService({ settings, realmHome: opts.home, disconnected: (provider, account) => disconnectedAccounts.has(provider, account) });
   const cloudAccounts = new CloudAccounts({ home: opts.home, settings });
   const storedProvider = (accountId: string) => {
     const account = cloudAccounts.get(accountId);
