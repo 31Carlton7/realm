@@ -141,7 +141,13 @@ export function serverTarballRun(rows) {
  *  CI only starts that workflow for pushes to main, so when no run shows up (a point release cut from a tag
  *  line) it is dispatched on the branch, and dispatched again if a newer push to main cancelled it. */
 export function waitForServerTarball({ root, sha, branch, exec, log, wait, pollSeconds = 30, maxPolls = 120, graceRuns = 4, maxDispatches = 3 }) {
-  const dispatch = () => exec("gh", ["workflow", "run", "Server tarball", "--ref", branch], { cwd: root });
+  // A dispatched run builds the branch's tip, so it only matches the release commit while the branch is still there.
+  const dispatch = () => {
+    exec("git", ["fetch", "origin", branch], { cwd: root });
+    const tip = (exec("git", ["rev-parse", `origin/${branch}`], { cwd: root }) ?? "").trim();
+    if (tip !== sha) throw new Error(`origin/${branch} moved to ${tip.slice(0, 9)} after the release commit ${sha.slice(0, 9)} was pushed, so a dispatched run would build the wrong commit: fix it, then run pnpm release:server --run <Server tarball run id> and pnpm dist by hand`);
+    exec("gh", ["workflow", "run", "Server tarball", "--ref", branch], { cwd: root });
+  };
   const handled = new Set();
   let dispatches = 0;
   let idle = 0;

@@ -366,8 +366,12 @@ describe("waiting for the Server tarball run", () => {
   };
   const wait = (list: () => string, maxPolls = 5) => waitForServerTarball({
     root: ".", sha: "abcdef0123456789", branch: "main", log: () => {}, wait: () => {}, maxPolls,
-    exec: (_cmd: string, args: string[]) => (args[0] === "workflow" ? "" : list()),
+    exec: (cmd: string, args: string[]) => {
+      if (cmd === "git") return args[0] === "fetch" ? "" : `${tip}\n`;
+      return args[0] === "workflow" ? "" : list();
+    },
   });
+  let tip = "abcdef0123456789";
 
   it("takes the newest run for the commit", () => {
     expect(serverTarballRun([{ databaseId: 3 }, { databaseId: 9 }, { databaseId: 5 }])).toEqual({ databaseId: 9 });
@@ -375,6 +379,11 @@ describe("waiting for the Server tarball run", () => {
   });
   it("polls through no run yet and in progress, then returns the green run's id", () => {
     expect(wait(rows([], [{ databaseId: 4, status: "queued" }], [{ databaseId: 4, status: "completed", conclusion: "success" }]))).toBe(4);
+  });
+  it("does not dispatch when the branch moved past the release commit, and says so", () => {
+    tip = "fedcba9876543210";
+    expect(() => wait(rows([], [], [], [], []), 10)).toThrow(/origin\/main moved to fedcba987 .* abcdef012/);
+    tip = "abcdef0123456789";
   });
   it("stops on a run that did not succeed, and gives up when none ever finishes", () => {
     expect(() => wait(rows([{ databaseId: 4, status: "completed", conclusion: "failure" }]))).toThrow(/run 4.*failure/);

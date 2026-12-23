@@ -34,8 +34,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: server-tarball-${{ github.ref }}
-  # A later push to main must not cancel the run a release is waiting on.
+  group: server-tarball-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # Keyed by commit off pull requests, so no other push to main can cancel or replace a release's run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
