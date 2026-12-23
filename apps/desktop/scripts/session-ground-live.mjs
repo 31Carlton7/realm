@@ -182,8 +182,9 @@ const prompterBoxes = () => ev(`(() => { const pane = ${SESSION};
   const box = (e) => { if (!e?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8 ? [r.x, r.y, r.width, r.height] : null; };
   return { card: box(pane?.querySelector('.composer')), pill: box(pane?.querySelector('.composer-status')) }; })()`);
 
-/** The luminance spread of each box in a capture, inset 2 points. A card or pill whose content is drawn
- *  reads ~25-30; one drawn as a flat fill reads under 10. */
+/** The luminance spread of each box in a capture, inset 2 points. Drawn, a card reads 5 and up (an
+ *  empty one in Catppuccin dark is the faintest) and the Working pill ~25-30; drawn as a flat fill, a
+ *  card reads under 1 and the pill, whose spinner stays, under 10. */
 const spreads = (png, boxes) => ev(`(async () => {
   const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
@@ -212,7 +213,7 @@ async function capture() {
     png = await grab();
     const boxes = await prompterBoxes();
     const read = await spreads(png, boxes);
-    if ((!boxes.card || read.card > 15) && (!boxes.pill || read.pill > 15)) return png;
+    if ((!boxes.card || read.card > 4) && (!boxes.pill || read.pill > 15)) return png;
     await sleep(250);
   }
   console.log("NOTE the prompter still read flat after 8 captures");
