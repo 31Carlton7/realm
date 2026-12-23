@@ -7,8 +7,9 @@
  *   pnpm build && LIVE_OUT_DIR=<dir> node apps/desktop/scripts/tray-settle-live.mjs
  *
  * For each look (Rosé Pine dark, One light) and each case (a middle row, the top row, the bottom row, two rows
- * at once, a second row stopping while the first one's settle still runs, Reduce motion, and a stopped row sent
- * a message so it works again):
+ * at once, a second row stopping while the first one's settle still runs, Reduce motion, a stopped row sent
+ * a message so it works again, the lead starting a fifth sub-agent while one has ended, so the new working row
+ * lands above the ended one, and the bottom row asking for permission, so it moves to the top as "needs you"):
  *   - every frame from the stop to 800 ms after the last row's state turned, sampled on rAF and on a
  *     ResizeObserver tick: each row's box, its computed `translate`, and its animations' timing
  *     (<out>/<look>-<case>-samples.json), with a CDP screencast of the tray (<out>/frames/<look>-<case>/);
@@ -57,7 +58,22 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-tray-settle-"));
 const fakeHome = path.join(scratch, "home");
 fs.mkdirSync(fakeHome);
 const script = path.join(scratch, "script.json");
+const MORE = "Draft the summary";
 fs.writeFileSync(script, JSON.stringify([
+  { on: "TS asklead", emit: [
+    ...CHILDREN.map((title, i) => ({ kind: "call", tool: "realm-agent__agent_start", input: { title, goal: i === 3 ? "TS child ask" : "TS child hold" } })),
+    { kind: "call", tool: "realm-agent__agent_wait", input: { deferred: true } },
+    { kind: "text", text: "Four sub-agents are on it. I'll read their reports when they finish." },
+  ] },
+  { on: "TS more", emit: [
+    { kind: "call", tool: "realm-agent__agent_start", input: { title: MORE, goal: "TS child hold" } },
+    { kind: "call", tool: "realm-agent__agent_wait", input: { deferred: true } },
+    { kind: "text", text: "One more is on it." },
+  ] },
+  { on: "TS child ask", emit: [
+    { kind: "tool", name: "Bash", input: { command: "sleep 20" }, result: "done", holdMs: 20_000 },
+    { kind: "tool", name: "Bash", input: { command: "rm -rf build" }, needsPermission: true, asksInFullAccess: true, result: "done" },
+  ] },
   { on: "TS lead", emit: [
     ...CHILDREN.map((title) => ({ kind: "call", tool: "realm-agent__agent_start", input: { title, goal: "TS child hold" } })),
     { kind: "call", tool: "realm-agent__agent_wait", input: { deferred: true } },
@@ -220,10 +236,12 @@ page.on("Page.screencastFrame", (f) => {
 
 /** A lead with four sub-agents holding, open, its tray unfolded; returns the rows' ids top to bottom. */
 let leads = 0;
-async function leadWithTray(api, space) {
+let lead = null;
+async function leadWithTray(api, space, trigger = "TS lead") {
   const title = `Release prep ${++leads}`;
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title, permissionMode: "bypassPermissions" });
-  await api.call("sessions.send", { id: session.id, text: "TS lead", attachments: [], mentions: [] });
+  lead = session.id;
+  await api.call("sessions.send", { id: session.id, text: trigger, attachments: [], mentions: [] });
   await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} settles`);
   await until(() => ev(`(() => { const b = [...document.querySelectorAll('.item-list .item-row')].find((x) => x.textContent.includes(${js(title)})); if (!b) return false; b.click(); return true; })()`), 20_000, `the row of ${title}`);
   await until(() => ev(`(() => { const t = ${TRAY}; if (!t) return false; if (!t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return t.hasAttribute('data-open') && t.querySelectorAll('.stack-agent').length === 4; })()`), 30_000, `the tray of ${title}`);
@@ -234,9 +252,9 @@ async function leadWithTray(api, space) {
 }
 
 /** Stop `ids` (all in one go), recording the tray until it has settled. */
-async function runCase(api, ids, { name, pause = false, film = false, gapMs = 0, act = null }) {
+async function runCase(api, ids, { name, pause = false, film = false, gapMs = 0, act = null, limitMs = 15_000 }) {
   await ev(RECORDER);
-  await ev(`(() => { window.__settle.limit = 15000; window.__settle.pause = ${pause}; return true; })()`);
+  await ev(`(() => { window.__settle.limit = ${limitMs}; window.__settle.pause = ${pause}; return true; })()`);
   let dir = null;
   if (film) {
     dir = path.join(OUT, "frames", name);
@@ -252,7 +270,7 @@ async function runCase(api, ids, { name, pause = false, film = false, gapMs = 0,
     await api.call("sessions.interrupt", { id });
   }
   else await Promise.all(ids.map((id) => api.call("sessions.interrupt", { id })));
-  await until(() => ev(`window.__settle.turns.length > 0 || performance.now() - (window.__settle.epoch0 - performance.timeOrigin) > 15000`), 20_000, `${name}: a turn`);
+  await until(() => ev(`window.__settle.turns.length > 0 || performance.now() - (window.__settle.epoch0 - performance.timeOrigin) > ${limitMs}`), limitMs + 5_000, `${name}: a turn`);
   if (!pause) await ev(`window.__settle.done`);
   if (film) {
     await sleep(200);
@@ -302,23 +320,28 @@ try {
       { case: "mid-move", stop: [0, 1], gapMs: 90, motion: "off", what: "a second row stops 90 ms into the first one's settle" },
       { case: "reduce", stop: [1], motion: "on", what: "a middle row stops under Reduce motion" },
       { case: "restart", stop: [1], restart: true, motion: "off", what: "a stopped row is sent a message and works again" },
+      { case: "new-row", stop: [1], more: true, motion: "off", what: "the lead starts a sub-agent while one has ended" },
+      { case: "needs-you", stop: [], ask: true, motion: "off", what: "the bottom row asks for permission and moves to the top" },
     ]) {
       await ev(`window.realm.motion.set(${js(c.motion)})`);
       await sleep(400);
       const reduced = await ev(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
-      const ids = await leadWithTray(api, space);
+      const ids = await leadWithTray(api, space, c.ask ? "TS asklead" : "TS lead");
       const clip = await trayClip();
       const name = `${look}-${c.case}`;
-      if (c.restart) {
+      if (c.restart || c.more) {
         await api.call("sessions.interrupt", { id: ids[c.stop[0]] });
         await until(() => ev(`${TRAY}.querySelector('[data-agent-id=${js(ids[c.stop[0]])}]')?.dataset.state !== 'working'`), 20_000, `${name}: the row stops`);
         await sleep(1500);
       }
-      const act = c.restart ? () => api.call("sessions.send", { id: ids[c.stop[0]], text: "TS child hold", attachments: [], mentions: [] }) : null;
-      const sent = await runCase(api, c.stop.map((i) => ids[i]), { name, film: true, gapMs: c.gapMs, act });
+      // The asking row turns on its own, about 20 s after it started; the case only records.
+      const act = c.restart ? () => api.call("sessions.send", { id: ids[c.stop[0]], text: "TS child hold", attachments: [], mentions: [] })
+        : c.more ? () => api.call("sessions.send", { id: lead, text: "TS more", attachments: [], mentions: [] })
+        : c.ask ? async () => {} : null;
+      const sent = await runCase(api, c.stop.map((i) => ids[i]), { name, film: true, gapMs: c.gapMs, act, limitMs: c.ask ? 40_000 : 15_000 });
       const rec = await ev(`(() => { const r = window.__settle; return { epoch0: r.epoch0, samples: r.samples, turns: r.turns, startState: r.startState }; })()`);
       fs.writeFileSync(path.join(OUT, `${name}-samples.json`), JSON.stringify({ ids, clip, sentEpochMs: sent, reduced, ...rec }, null, 2));
-      await release(api, ids);
+      await release(api, [...new Set([...ids, ...await ev(`[...${TRAY}.querySelectorAll('.stack-agent')].map((r) => r.dataset.agentId)`)])]);
       row(`${look} · ${c.what}`, { reduced, ...summarise(rec) });
     }
     await ev(`window.realm.motion.set("off")`);
