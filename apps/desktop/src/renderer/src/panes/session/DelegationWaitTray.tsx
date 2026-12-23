@@ -132,33 +132,60 @@ function AgentRow({ leadId, member, child, name, now, onOpen }: {
 /** From this many rows, the ended ones fold behind "Show N ended" so the live ones stay in view. */
 export const ENDED_FOLD_AT = 6;
 
-/** The rows that moved because their state did, with how far: a finished row travels to the ended
- *  group rather than jumping. Under Reduce motion nothing travels. */
+export type SettleMove = { id: string; glide: number } | { id: string; fade: true };
+
+/** How the rows settle once a state reorders them: every row the change pushed to a new place glides
+ *  there from where it stood, all together, and the row whose state changed leaves its old place at
+ *  once and fades in at its new one, so no row travels across another. Under Reduce motion it is a cut. */
 export function settleMoves(before: ReadonlyMap<string, { top: number; state: string }>,
-  after: ReadonlyMap<string, { top: number; state: string }>, reduced: boolean): { id: string; dy: number }[] {
+  after: ReadonlyMap<string, { top: number; state: string }>, reduced: boolean): SettleMove[] {
   if (reduced) return [];
-  return [...after].flatMap(([id, now]) => {
+  return [...after].flatMap(([id, now]): SettleMove[] => {
     const was = before.get(id);
-    return was && was.state !== now.state && was.top !== now.top ? [{ id, dy: was.top - now.top }] : [];
+    if (!was || Math.abs(was.top - now.top) < 0.5) return [];
+    return was.state !== now.state ? [{ id, fade: true }] : [{ id, glide: was.top - now.top }];
   });
 }
 
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const GLIDE = "settle-glide";
 
-/** A row whose state moved it plays the move from where it stood, after its mark has turned over. */
+/** Where a row is drawn, against where it is laid out: the part of a glide still to run. */
+const drawnOffset = (row: HTMLElement): number => {
+  const y = getComputedStyle(row).translate.split(" ")[1];
+  return y ? parseFloat(y) || 0 : 0;
+};
+
+/** Plays `settleMoves` on the list's rows. A glide cut short by another change starts again from where
+ *  the row is drawn, and a fade waits until every glide still running has cleared the rows. */
 function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
   const placed = useRef(new Map<string, { top: number; state: string }>());
   useLayoutEffect(() => {
     const rows = list.current ? [...list.current.querySelectorAll<HTMLElement>("[data-agent-id]")] : [];
-    const now = new Map(rows.map((row) => [row.dataset.agentId!, { top: row.offsetTop, state: row.dataset.state ?? "" }]));
-    const moves = settleMoves(placed.current, now, prefersReducedMotion());
-    placed.current = now;
-    for (const { id, dy } of moves) {
+    const drawn = new Map([...placed.current].map(([id, was]) => {
       const row = rows.find((r) => r.dataset.agentId === id);
-      if (typeof row?.animate !== "function") continue;
-      row.animate([{ translate: `0 ${dy}px` }, { translate: "0 0" }], {
-        duration: ms(token("--dur-move")), delay: ms(token("--dur-pop")), easing: token("--ease-out"), fill: "backwards",
-      });
+      return [id, { ...was, top: was.top + (row ? drawnOffset(row) : 0) }];
+    }));
+    const now = new Map(rows.map((row) => [row.dataset.agentId!, { top: row.offsetTop, state: row.dataset.state ?? "" }]));
+    const moves = settleMoves(drawn, now, prefersReducedMotion());
+    placed.current = now;
+    const rowOf = (id: string) => rows.find((r) => r.dataset.agentId === id && typeof r.animate === "function");
+    const glides = (row: HTMLElement) => row.getAnimations?.().filter((a) => a.id === GLIDE) ?? [];
+    for (const move of moves) {
+      const row = rowOf(move.id);
+      if (!row) continue;
+      for (const old of glides(row)) old.cancel();
+      if ("glide" in move) {
+        row.animate([{ translate: `0 ${move.glide}px` }, { translate: "0 0" }],
+          { id: GLIDE, duration: ms(token("--dur-pop")), easing: token("--ease-out") });
+      }
+    }
+    const clear = Math.max(0, ...rows.flatMap((row) => glides(row).map((a) =>
+      Number(a.effect?.getComputedTiming().endTime ?? 0) - Number(a.currentTime ?? 0))));
+    for (const move of moves) {
+      if (!("fade" in move)) continue;
+      rowOf(move.id)?.animate([{ opacity: 0 }, { opacity: 1 }],
+        { duration: ms(token("--dur-menu")), delay: clear, easing: token("--ease-fade"), fill: "backwards" });
     }
   }, [list, order]);
 }
