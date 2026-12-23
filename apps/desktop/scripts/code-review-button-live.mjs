@@ -498,11 +498,10 @@ async function narrow(c, face) {
 async function main() {
   const c = await boot();
   for (const face of ["dark", "light"]) {
-    if (face === "light") {
-      await api.call("settings.set", { key: "ui.theme", value: "light" });
-      await reload(c);
-      check("the window is in light mode", (await evalIn(c, `document.documentElement.dataset.mode`)) === "light");
-    }
+    // Each face is set, not taken from the runner's appearance, which is light on CI.
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await reload(c);
+    if (face === "light") check("the window is in light mode", (await evalIn(c, `document.documentElement.dataset.mode`)) === "light");
     await openPage(c);
     await openRequest(c, TITLE);
     await states(c, face, face === "dark" ? DEFAULT_MODEL : "Fable 5.1");
