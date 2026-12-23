@@ -16,7 +16,9 @@
  *   5. the same chat scrolled up so the card is out of view, answered in the corner stack;
  *   6. Reduce motion on: one arriving and answered;
  *   7. two more drawn below a waiting one and answered elsewhere 150 ms apart: they keep their order
- *      through the fold, and the column never jumps.
+ *      through the fold, and the column never jumps;
+ *   8. One light only: Allow and Deny in a short chat and a long one, with the turn held open after
+ *      the answer, as a real agent's is: the column takes no step back when the folded row unmounts.
  *
  * Through every leave, a probe sampled after each ResizeObserver callback (right before paint) checks
  * the leaving card's painted box (its row's clip, and the card inside it) never passes the top of the
@@ -75,6 +77,7 @@ const ASKS = {
   "PC migrate": "pnpm db:migrate --env staging",
   "PC test": "pnpm test --filter onboarding",
 };
+const HOLD = 3000;
 const LONG = Array.from({ length: 14 }, (_, i) => `**Change ${i + 1}.** Sync now batches writes per project, so a large checkout opens in under a second and the queue drains in the order the edits were made.`).join("\n\n");
 const scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-permission-card-motion-script-"));
 const scriptFile = path.join(scriptDir, "fake-script.json");
@@ -82,6 +85,12 @@ fs.writeFileSync(scriptFile, js([
   { on: "PC notes", emit: [{ kind: "text", text: "Here is a first pass at the 2.4 notes, grouped by what a user will notice first.\n\n**Faster sync.** Large projects now open in under a second." }] },
   { on: "PC long", emit: [{ kind: "text", text: LONG }] },
   ...Object.entries(ASKS).map(([on, command]) => ({ on, emit: [bash(command)] })),
+  // Held open after the answer: allowed, the command runs for HOLD ms; denied, the adapter answers
+  // "Okay, I won't run that." and goes on to a Read that does not ask and runs for HOLD ms.
+  { on: "PC hold allow", emit: [{ ...bash("pnpm lint --fix"), holdMs: HOLD, result: "Fixed 3 files." }, { kind: "text", text: "Lint is clean now; three files had trailing commas." }] },
+  { on: "PC hold deny", emit: [{ ...bash("pnpm db:migrate --env staging"), holdMs: HOLD, result: "Migrated." },
+    { kind: "tool", name: "Read", input: { file_path: "package.json" }, holdMs: HOLD, result: "{ \"name\": \"acme-api\" }" },
+    { kind: "text", text: "I'll leave the migration for you; the scripts in package.json are unchanged." }] },
 ]));
 const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-permission-card-motion-home-"));
 
@@ -193,7 +202,7 @@ const PROBE = `(() => {
       let next = r.nextElementSibling;
       while (next && (next.getBoundingClientRect().height === 0 || next.matches('.pending-request[data-leaving]'))) next = next.nextElementSibling;
       return { row: Math.round(w.bottom * 10) / 10, card: card ? Math.round(Math.min(card.bottom, w.bottom) * 10) / 10 : null,
-        // A permission row carries the column's gap as blank padding above its card, so its line starts below that.
+        // A permission row may carry the column's gap as blank padding above its card, so its line starts below that.
         next: next ? Math.round((next.getBoundingClientRect().top + parseFloat(getComputedStyle(next).paddingTop)) * 10) / 10 : null, nextIs: next?.className?.split(' ')[0] ?? null, opacity: Number(getComputedStyle(r).opacity) };
     });
     const s = { frame: p.frame, leaving: out };
@@ -205,6 +214,46 @@ const PROBE = `(() => {
   const tick = () => { if (!q.on || window.__leave !== q) return; q.frame++; sample(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return true; })()`;
 const probeStart = () => ev(PROBE);
+/** Wraps ResizeObserver before the app's own code runs, so the transcript's observers report to the
+ *  probes too, and a frame's sample is taken after its scroll is re-pinned. */
+const EARLY_RO = `(() => { if (window.__leaveRO) return; window.__leaveRO = true; const Real = window.ResizeObserver;
+  window.ResizeObserver = class extends Real { constructor(cb) { super((entries, ro) => { cb(entries, ro); window.__leaveSample?.(); window.__stepSample?.(); }); } }; })();`;
+/** Every painted frame of a leave: whether the row is there, the scroller's offset, the bottom of the
+ *  last line of the reply above the card, and the top of the first line under the row (kept by
+ *  reference from the last frame the row was there, so the same line is read once it has gone). */
+const STEP_PROBE = `(() => {
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const sc = () => document.querySelector('.pane-slot:not([hidden]) .transcript');
+  const live = ${CARD};
+  const reply = [...(sc()?.querySelectorAll('.msg-assistant-row') ?? [])].filter((r) => live && (r.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1) ?? null;
+  const lastLine = () => {
+    const w = reply && document.createTreeWalker(reply, NodeFilter.SHOW_TEXT, { acceptNode: (n) => /\\S/.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    let last = null; if (w) for (let n; (n = w.nextNode());) last = n;
+    if (!last) return null;
+    const range = document.createRange(); range.selectNodeContents(last);
+    const rects = [...range.getClientRects()].filter((r) => r.height > 0);
+    return rects.length ? r1(rects.at(-1).bottom) : null; };
+  const q = window.__step = { on: true, frame: 0, frames: [], under: null };
+  window.__stepSample = () => { const p = window.__step; if (!p?.on) return;
+    const s = sc(), row = document.querySelector('.transcript-col > .pending-request');
+    if (row) { let n = row.nextElementSibling; while (n && n.getBoundingClientRect().height === 0) n = n.nextElementSibling; p.under = n; }
+    const f = { frame: p.frame, row: !!row, rowHeight: row ? r1(row.getBoundingClientRect().height) : null, scrollTop: s ? r1(s.scrollTop) : null,
+      line: lastLine(), under: p.under?.isConnected ? r1(p.under.getBoundingClientRect().top) : null, underIs: p.under?.className?.split(' ')[0] ?? null };
+    if (p.frames.at(-1)?.frame === f.frame) p.frames[p.frames.length - 1] = f; else p.frames.push(f); };
+  const tick = () => { if (!q.on || window.__step !== q) return; q.frame++; window.__stepSample(); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return true; })()`;
+const stepStop = () => ev(`(() => { const q = window.__step; q.on = false; return q.frames; })()`);
+/** The step the column takes as the row unmounts: from the last frame the row is there to the next
+ *  three. The last line moving up, or the line under the row moving down, is the wrong way: the fold
+ *  only ever moves them the other way. */
+function unmountStep(frames) {
+  const at = frames.findLastIndex((f) => f.row);
+  if (at < 0 || at === frames.length - 1) return null;
+  const was = frames[at], after = frames.slice(at + 1, at + 4);
+  const d = (key) => after.filter((f) => f[key] !== null && was[key] !== null).map((f) => Math.round((f[key] - was[key]) * 10) / 10);
+  return { frame: was.frame, rowHeight: was.rowHeight, line: Math.min(0, ...d("line")), under: Math.max(0, ...d("under")), scrollTop: d("scrollTop"),
+    underIs: was.underIs, around: frames.slice(Math.max(0, at - 2), at + 4) };
+}
 const probeStop = () => ev(`(() => { const q = window.__leave; q.on = false; return q.frames.filter((f) => f.leaving.length > 0); })()`);
 /** Frames where a leaving card painted past the top of the next line (half a pixel of rounding allowed). */
 const overNext = (frames) => frames.filter((f) => f.leaving.some((l) => l.next !== null && (l.row > l.next + 0.5 || (l.card ?? 0) > l.next + 0.5)));
@@ -220,6 +269,7 @@ try {
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: EARLY_RO });
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.composer')`), 30_000, "composer after reload");
   await emulate();
@@ -401,6 +451,39 @@ try {
     await settled(long).catch(() => api.call("sessions.respondPermission", { id: long, requestId: test, decision: "allow" }));
     await f.stop();
     row(`${tag}: answered in the corner, the transcript's card leaves the same way`, corner !== null && fromCorner.some((s) => s.leaving && s.chosen === null) && fromCorner.at(-1).card === false, { corner, seen: thin(fromCorner) });
+
+    // 8. The turn held open after the answer, so nothing it closes with lands in the fold: what the
+    //    column does as the folded row unmounts is the row's alone.
+    if (mode !== "light") continue;
+    for (const [chat, answer] of [["short", "Allow"], ["short", "Deny"], ["long", "Allow"], ["long", "Deny"]]) {
+      const name = `${chat}-${answer.toLowerCase()}`;
+      const id = await front(`Open turn ${name}`, chat === "short" ? "PC notes" : "PC long");
+      if (chat === "long") {
+        await api.call("sessions.send", { id, text: "PC long", attachments: [], mentions: [] });
+        await settled(id);
+        await sleep(400);
+      }
+      await pointerAway();
+      f = film(`${tag}-8-${name}`);
+      await f.start();
+      await ask(id, answer === "Allow" ? "PC hold allow" : "PC hold deny");
+      await arrived();
+      await sleep(900);
+      await stub();
+      await ev(STEP_PROBE);
+      await sleep(300);
+      f.mark("press");
+      await choose(answer);
+      await until(() => ev(`!document.querySelector('.transcript-col > .pending-request')`), 5_000, "the card gone");
+      await sleep(400);
+      const frames = await stepStop();
+      const open = (await api.call("sessions.get", { id })).status !== "idle";
+      await until(async () => (await api.call("sessions.get", { id })).status === "idle", 20_000, "the turn ends");
+      await f.stop();
+      const step = unmountStep(frames);
+      row(`${tag}: ${chat} chat, ${answer}: the column takes no step back when the row unmounts`,
+        open && step !== null && step.line >= -1 && step.under <= 1, { open, ...step });
+    }
   }
 
   // 6. Reduce motion: fades only, no rise, no fold.
