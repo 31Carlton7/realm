@@ -1,6 +1,6 @@
 import { useDissolve } from "../../components/ScrollFades";
 import { withCode } from "../../components/with-code";
-import { AGENT_CLI_COMMANDS, AGENT_LOGIN_HINTS, AGENT_META, SELECTABLE_AGENT_KINDS, hasAccounts, type AgentKind } from "@realm/contracts";
+import { AGENT_CLI_COMMANDS, AGENT_LOGIN_HINTS, AGENT_META, CLAUDE_MIN_VERSION, SELECTABLE_AGENT_KINDS, hasAccounts, parseVersion, type AgentKind } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { Spinner } from "../../components/Spinner";
@@ -12,6 +12,7 @@ import { EngineAccounts } from "./EngineAccounts";
 import { FailoverPanel } from "./FailoverPanel";
 import { LayaSection } from "./LayaSection";
 import { capabilities } from "../../platform";
+import { tildePath } from "../documents/home-model";
 
 /** "2.1.223" → "v2.1.223", but "codex-cli 0.146.0" stays as-is — the v is for bare numbers only
  *  (live-pass finding: "vcodex-cli"). */
@@ -194,7 +195,9 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
   const { p, a, cli, job, state, offer, latest, version, offered, blocked } = useEngine(kind);
   const [checking, setChecking] = useState(false);
   const { install, login } = AGENT_CLI_COMMANDS[kind];
-  const facts = [version, p?.loggedIn === true ? "Signed in" : null, !offered && kind !== "fake" ? "Not offered for new sessions" : null].filter((f): f is string => f !== null);
+  const skipped = cli?.skipped;
+  const shownVersion = skipped && p?.version ? `${parseVersion(p.version) ?? p.version} (Realm's own copy)` : version;
+  const facts = [shownVersion, p?.loggedIn === true ? "Signed in" : null, !offered && kind !== "fake" ? "Not offered for new sessions" : null].filter((f): f is string => f !== null);
   // Claude and Codex sign in under Accounts, above, so their login command comes second and only
   // where a shell can run it: the copy of Claude that comes with Realm is on no PATH, and `claude
   // auth login` there is "command not found". Every other engine signs in outside Realm, so its
@@ -255,6 +258,11 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
               {checking ? "Checking…" : "Check again"}
             </button>
           </div>
+          {skipped && <>
+            <p className="settings-hint">{withCode(`Realm is running its own copy because the \`claude\` at \`${tildePath(skipped.binPath)}\` is ${skipped.version}, and Realm needs ${CLAUDE_MIN_VERSION} or newer.`)}</p>
+            <p className="settings-hint">Update yours, then Check again, and Realm goes back to it.</p>
+            {skipped.command && <CommandCopy command={skipped.command} />}
+          </>}
         </div>
 
         {(repairCommand || (blocked && !(signsInHere && a.state === "logged_out"))) && <>
