@@ -65,17 +65,18 @@ const ROW = `(() => {
   return true;
 })()`;
 const rectOf = (sel) => ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
-/** What a state paints: the fill the painter reads, and the box's own, with the tokens it should be. */
+/** What a state paints: the fill the painter reads, and the box's own, with the tokens it should be,
+ *  read beside the buttons, since a theme can write the fills on a scope inside the body. */
 const fills = () => ev(`(() => {
   const read = (sel) => { const s = getComputedStyle(document.querySelector(sel)); return { painted: s.backgroundImage.includes('paint('), sqFill: s.getPropertyValue('--sq-fill').trim(), fill: s.getPropertyValue('--fill').trim(), bg: s.backgroundColor }; };
-  const probe = document.createElement('i'); document.body.appendChild(probe);
+  const probe = document.createElement('i'); document.querySelector('.plain-button-row').appendChild(probe);
   const token = (name) => { probe.style.color = 'var(' + name + ')'; return getComputedStyle(probe).color; };
   const t = { fill1: token('--fill-1'), fill2: token('--fill-2'), fill3: token('--fill-3'), lineStrong: token('--line-strong') };
   probe.remove();
   return { plain: read('[data-probe="plain"]'), disabled: read('[data-probe="disabled"]'), tokens: t };
 })()`);
 /** --sq-fill computes in the colour's own syntax; normalise both sides through the same probe. */
-const asColour = (v) => ev(`(() => { const p = document.createElement('i'); p.style.color = ${JSON.stringify(v)}; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })()`);
+const asColour = (v) => ev(`(() => { const p = document.createElement('i'); p.style.color = ${JSON.stringify(v)}; document.querySelector('.plain-button-row').appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; })()`);
 
 async function shot(file, clip) {
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 2 } });
