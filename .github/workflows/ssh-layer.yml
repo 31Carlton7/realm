@@ -1,0 +1,65 @@
+# Runs the SSH layer of cloud computers (apps/server/src/computers, 3.2) against a real sshd: a bare
+# Debian container with openssh-server and a `realm` user, on port 2222 of the runner's loopback. Its
+# AuthorizedKeysFile is a folder on the runner, which the tests add Realm's key to. The tests make
+# their key, agent and known_hosts in a scratch folder (computers/sshd.test.ts); the rest of the
+# folder's tests run too. Free: nothing leaves the runner.
+name: SSH layer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - apps/server/src/computers/**
+      - apps/server/src/hosts/**
+      - .github/workflows/ssh-layer.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ssh-layer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sshd:
+    name: SSH layer (sshd container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+
+      - name: Start sshd in a container
+        run: |
+          keys=$(mktemp -d)
+          chmod 755 "$keys"
+          install -m 644 /dev/null "$keys/authorized_keys"
+          docker build -t realm-sshd - <<'EOF'
+          FROM debian:12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends openssh-server \
+            && rm -rf /var/lib/apt/lists/* \
+            && useradd -m -s /bin/sh realm && usermod -p '*' realm \
+            && mkdir -p /run/sshd && ssh-keygen -A \
+            && printf 'AuthorizedKeysFile /keys/authorized_keys\nStrictModes no\nPasswordAuthentication no\n' > /etc/ssh/sshd_config.d/realm.conf
+          CMD ["/usr/sbin/sshd", "-D", "-e"]
+          EOF
+          docker run -d --name realm-sshd -p 127.0.0.1:2222:22 -v "$keys:/keys:ro" realm-sshd
+          for _ in $(seq 30); do ssh-keyscan -p 2222 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+          ssh -V
+          echo "REALM_SSHD_KEYS=$keys" >> "$GITHUB_ENV"
+
+      - name: Test against it
+        env:
+          REALM_SSHD: 127.0.0.1:2222
+          SHELL: /bin/bash
+        run: pnpm vitest run apps/server/src/computers apps/server/src/hosts --maxWorkers=2 --testTimeout=30000
+
+      - name: sshd log
+        if: failure()
+        run: docker logs realm-sshd
+
+      - name: Stop sshd
+        if: always()
+        run: docker rm -f realm-sshd || true
