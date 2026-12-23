@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readStyles } from "./test-utils/read-styles";
 
 /** Chrome keys a sibling rule's invalidation on the class, id or attribute of the compound before the
- *  `+` or `~`. With none there (`* + *`, `:is(h1, h2, h3) + *`) the rule runs on every element added or
- *  removed anywhere in the window, and a bare `*` after it marks the parent's whole subtree: each row
- *  that came or went in a long chat restyled the transcript's ~9,700 elements. */
+ *  `+` or `~`. With none there (`* + *`, `h1 + *`) the rule runs on every element added or removed
+ *  anywhere in the window, and a bare `*` after it marks the parent's whole subtree: each row that came
+ *  or went in a long chat restyled the transcript's ~9,700 elements. A compound holding `:is()` or
+ *  `:where()` is not keyed either, even with a class inside or beside it (traced on CI). */
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const selectors = [...css.matchAll(/([^{}@;]+)\{[^{}]*\}/g)]
   .flatMap((m) => m[1]!.split(/,(?![^()]*\))/))
@@ -26,7 +27,19 @@ function compoundBeforeBareSibling(selector: string): string | null {
   return left.slice(start);
 }
 
-const keyed = (compound: string) => /[.#[]/.test(compound.replace(/:not\([^()]*\)/g, ""));
+/** The compound with its functional pseudo-classes taken out, nested parentheses and all. */
+function withoutFunctions(compound: string): string {
+  let out = "", depth = 0;
+  for (let i = 0; i < compound.length; i++) {
+    const c = compound[i]!;
+    if (c === "(") depth++;
+    else if (c === ")") depth--;
+    else if (depth === 0) out += c;
+  }
+  return out.replace(/:[\w-]+/g, "");
+}
+
+const keyed = (compound: string) => !/:(is|where)\(/.test(compound) && /[.#[]/.test(withoutFunctions(compound));
 
 describe("sibling rules", () => {
   it("never end in a sibling combinator and a bare * after a compound Chrome cannot key", () => {
@@ -42,7 +55,11 @@ describe("sibling rules", () => {
     expect(compoundBeforeBareSibling(".a :is(h1, h2, h3) + *")).toBe(":is(h1, h2, h3)");
     expect(compoundBeforeBareSibling(".a > * + *::before")).toBe("*");
     expect(keyed(":is(h1, h2, h3)")).toBe(false);
-    expect(keyed(":is(h1, h2, h3):where(.md-heading)")).toBe(true);
+    expect(keyed(":is(h1, h2, h3):where(.md-heading)")).toBe(false);
+    expect(keyed(":is(h1, h2, h3).md-heading")).toBe(false);
+    expect(keyed("h1")).toBe(false);
+    expect(keyed(":not(.md-heading)")).toBe(false);
+    expect(keyed(".md-heading")).toBe(true);
     expect(keyed(".subagent-brief-head")).toBe(true);
     expect(compoundBeforeBareSibling(".a > :where(:not(:first-child))")).toBeNull();
   });
