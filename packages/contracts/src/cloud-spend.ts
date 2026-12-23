@@ -67,6 +67,9 @@ export const CloudProviderReadingSchema = z.object({
    *  delete it. False for a key from the environment or another tool's config, which Realm never
    *  touches, and for AWS unless the server runs with REALM_AWS_HOSTS=1. */
   realmKey: z.boolean().default(false),
+  /** The name of that Keychain item in the server's Realm home, which is what Disconnect deletes.
+   *  Null when `realmKey` is false. */
+  keyName: z.string().nullable().default(null),
 });
 export type CloudProviderReading = z.infer<typeof CloudProviderReadingSchema>;
 

@@ -752,8 +752,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      so a programmatic jump is remembered too. Only `onScroll` would otherwise record anything, and
      a scroll event is async: a reader who scrolls up, sends, and immediately switches space would
      be put back halfway up a log they had already asked to be at the bottom of. */
+  const pinnedTop = useRef(0);
   const pin = (m: ScrollMark) => {
     atBottom.current = m.atEnd;
+    pinnedTop.current = m.top;
     if (scrollKey) rememberScroll(scrollKey, {
       ...m, from: startRef.current + baseRef.current, landedPrompt: landedPrompt.current,
     });
@@ -779,6 +781,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const el = ref.current; if (!el || stopLanding.current || restore.current !== null) return;
     if (el.clientWidth !== seenWidth.current) return;
     if (el.scrollTop === landingTop.current) return;
+    /* A stick's own scroll, reported a frame after it was written and before the resize observers run.
+       The column may have grown below the reader since, which reads as far from the end although the
+       reader has not moved; taken as theirs, it unpinned them and the observer left them there. */
+    if (atBottom.current && el.scrollTop === pinnedTop.current) return;
     const mark = markOf(el);
     if (hasLandingRoom()) mark.atEnd = false;
     pin(mark);

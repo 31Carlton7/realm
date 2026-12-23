@@ -993,6 +993,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
+    keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
     hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, ec2, blaxel], storedProvider)),
   });

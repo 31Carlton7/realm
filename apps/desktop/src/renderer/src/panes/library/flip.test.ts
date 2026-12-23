@@ -40,8 +40,34 @@ describe("a reordered list travels to its new order (FLIP)", () => {
     expect(fresh.animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], expect.anything());
   });
 
+  it("reads the duration the built stylesheet writes in seconds", () => {
+    for (const written of [".22s", "220ms"]) {
+      tokens({ "--dur-move": written });
+      const tops = { a: 0, b: 40 };
+      const scroller = list(tops);
+      const before = flipPlaces(scroller);
+      tops.a = 40; tops.b = 0;
+      flipPlay(scroller, before);
+      expect(item(scroller, "a").animate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ duration: 220 }));
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("fades in a tile that arrives from below the fold, and lets an on-screen tile travel", () => {
+    tokens({ "--dur-move": ".22s" });
+    const tops = { a: 0, b: 40, far: 4000 };
+    const scroller = list(tops);
+    const before = flipPlaces(scroller);
+    tops.far = 0; tops.a = 40; tops.b = 4000; // far comes up to the top, a moves down one, b leaves the screen
+    flipPlay(scroller, before);
+    expect(item(scroller, "far").animate).toHaveBeenCalledWith([{ opacity: 0 }, { opacity: 1 }], expect.anything());
+    expect(item(scroller, "far").animate).toHaveBeenCalledTimes(1);
+    expect(item(scroller, "a").animate).toHaveBeenCalledWith([{ transform: "translate(0px, -40px)" }, { transform: "none" }], expect.anything());
+    expect(item(scroller, "b").animate).not.toHaveBeenCalled();
+  });
+
   it("cuts to the new order under Reduce motion", () => {
-    tokens({ "--dur-move": "320ms" });
+    tokens({ "--dur-move": ".22s" });
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
     const tops = { a: 0, b: 40 };
     const scroller = list(tops);

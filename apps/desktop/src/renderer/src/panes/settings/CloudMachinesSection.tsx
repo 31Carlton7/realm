@@ -88,11 +88,11 @@ export function CloudMachinesSection() {
   const a = cloud.aws;
   const b = cloud.blaxel;
 
-  const keyRow = (provider: CloudAddProvider) => (
+  const keyRow = (provider: CloudAddProvider, keyName: string) => (
     <li className="settings-row cloud-row cloud-sub-row" data-setting={`cloud-${provider}-key`}>
       <div className="settings-row-main">
         <span className="settings-row-name">Keychain key</span>
-        <span className="settings-row-desc">Usage reads {PROVIDER_NAME[provider]} spend with realm-cloud-{provider} from your Keychain.</span>
+        <span className="settings-row-desc">Usage reads {PROVIDER_NAME[provider]} spend with {keyName} from your Keychain.</span>
       </div>
     </li>
   );
@@ -137,7 +137,8 @@ export function CloudMachinesSection() {
       </li>
     ));
 
-  const realmKey = { gcp: g.realmKey, aws: a?.realmKey ?? false, blaxel: b.realmKey };
+  const keyName = { gcp: g.keyName, aws: a?.keyName ?? null, blaxel: b.keyName };
+  const disconnectingKey = disconnecting === null ? null : keyName[disconnecting];
   const disconnectingAccount = disconnecting === null ? null : cloudAccount(cloud, disconnecting);
   const keepConnected = () => setDisconnecting(null);
   const disconnect = (provider: CloudAddProvider) => { setDisconnecting(null); act(`disconnect-${provider}`, () => disconnectCloud(provider)); };
@@ -282,7 +283,7 @@ export function CloudMachinesSection() {
             )}
           </li>
         )}
-        {g.realmKey && keyRow("gcp")}
+        {g.keyName && keyRow("gcp", g.keyName)}
         {earlierAccounts("gcp")}
         {storedRows("gcp")}
         {defaultRow("gcp")}
@@ -307,7 +308,7 @@ export function CloudMachinesSection() {
             )}
             {((a.account !== null && !aOff) || a.realmKey) && disconnectMenu("aws", "AWS", a.account !== null && !aOff)}
           </li>
-          {a.realmKey && keyRow("aws")}
+          {a.keyName && keyRow("aws", a.keyName)}
           {earlierAccounts("aws")}
           {storedRows("aws")}
           {defaultRow("aws")}
@@ -332,7 +333,7 @@ export function CloudMachinesSection() {
           )}
           {((b.workspace !== null && !bOff) || b.realmKey) && disconnectMenu("blaxel", "Blaxel", b.workspace !== null && !bOff)}
         </li>
-        {b.realmKey && keyRow("blaxel")}
+        {b.keyName && keyRow("blaxel", b.keyName)}
         {earlierAccounts("blaxel")}
         {storedRows("blaxel")}
         {defaultRow("blaxel")}
@@ -429,9 +430,9 @@ export function CloudMachinesSection() {
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />
       )}
       {disconnecting && (disconnectingAccount !== null && !isDisconnected(cloud, disconnecting)
-        ? <DisconnectAccountSheet provider={disconnecting} account={disconnectingAccount} realmKey={realmKey[disconnecting]}
+        ? <DisconnectAccountSheet provider={disconnecting} account={disconnectingAccount} keyName={disconnectingKey}
             onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />
-        : <DisconnectCloudSheet provider={disconnecting} onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />)}
+        : disconnectingKey !== null && <DisconnectCloudSheet provider={disconnecting} keyName={disconnectingKey} onCancel={keepConnected} onConfirm={() => disconnect(disconnecting)} />)}
     </>
   );
 }

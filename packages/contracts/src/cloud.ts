@@ -273,6 +273,8 @@ export const CloudStatusSchema = z.object({
     /** Realm holds a key of its own for this provider in the Keychain, which Disconnect deletes.
      *  Separate from the CLI sign-in above, which stays whatever Disconnect does. */
     realmKey: z.boolean().default(false),
+    /** That key's Keychain item name in the server's Realm home. Null when `realmKey` is false. */
+    keyName: z.string().nullable().default(null),
   }),
   /** The workspace the bl CLI is signed in to (null with `problem` saying why), and the shape and
    *  price a new sandbox would have. */
@@ -282,6 +284,7 @@ export const CloudStatusSchema = z.object({
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
     realmKey: z.boolean().default(false),
+    keyName: z.string().nullable().default(null),
   }),
   /** The account id the aws CLI is signed in to (null with `problem` saying why), and the shape and
    *  price a new instance would have. Null unless the server runs with REALM_AWS_HOSTS=1. */
@@ -291,6 +294,7 @@ export const CloudStatusSchema = z.object({
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
     realmKey: z.boolean().default(false),
+    keyName: z.string().nullable().default(null),
   }).nullable(),
   /** Machines made on a disconnected account are left out until it is reconnected. */
   hosts: z.array(CloudHostSchema),
