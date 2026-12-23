@@ -2119,6 +2119,15 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
   });
 
+  it("lets the newest answer's footer grow when its time wraps in a narrow column", () => {
+    /* Under 520px the timing wraps "· 2:11 AM" under the run's length, and a footer held at 32px
+       laid that line over the top edge of the plan card under it. THE mutant: `height: 32px` back. */
+    const footer = bodiesFor(".session-pane .msg-actions[data-turn-footer]").join(" ");
+    expect(footer).not.toMatch(/(^|[;\s])(max-)?height:/);
+    expect(footer).toContain("min-height: 32px");
+    expect(bodiesFor(".session-pane .msg-footer-timing").join(" ")).toContain("white-space: nowrap");
+  });
+
   it("lightens a hovered message action with a fill and no raised edge", () => {
     /* The thumbs-up lifted on --shadow-control under the pointer, which read as a hard ring (the owner,
        12-05). Hover is one see-through step up the fill ladder and nothing else. THE mutant: the lift back. */
