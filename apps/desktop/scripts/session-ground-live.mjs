@@ -26,7 +26,7 @@
  * empty state, and a new machine's connect form) against the Documents tab's two strips and the
  * resolved `--canvas`, in One light and Rosé Pine dark at pane 0 and 60 (`wall-*.png`). The same over
  * a wallpaper for every kind that can be a main pane, opened as a pane of the split beside the
- * session, against that `--canvas` (`main-*.png`).
+ * session, against that `--canvas` (`main-*.png`), and the divider between them (`seam-*.png`).
  *
  * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
  * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
@@ -405,6 +405,76 @@ async function made(kind, make) {
 }
 
 /**
+ * The divider between the session and the pane beside it (12-22, for 3.0.11): over a wallpaper at
+ * pane 0 its 1px column showed the desktop. Samples the handle's column and one either side (the
+ * median down a quiet band of rows) at rest and while it is being dragged, with and without the
+ * wallpaper, in One light and Rosé Pine dark at pane 0 and 60 (`seam-*.png`). Over a wallpaper the
+ * resting column must be `--line` laid on `--canvas`, the side panel's edge; without one the panes
+ * are see-through and the row records what shows.
+ */
+async function seamBesideTheSession() {
+  const s = `${STORE}.getState()`;
+  const HANDLE = `${VISIBLE(".view-main .resize-handle")}`;
+  const looks = [{ name: "one-light", mode: "light", theme: "one" }, { name: "rosepine-dark", mode: "dark", theme: "rosepine" }];
+  // `top` over `under`, drawn and read back, because a computed colour may come as `color(srgb …)` or `oklch(…)`.
+  const laid = (top, under) => ev(`(() => { const rgb = (v) => { const p = document.createElement("i"); p.style.background = v; document.body.append(p);
+      const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
+    const x = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    x.fillStyle = rgb(${js(under)}); x.fillRect(0, 0, 1, 1); x.fillStyle = rgb(${js(top)}); x.fillRect(0, 0, 1, 1);
+    return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
+  const desktopRgb = [0x3a, 0x7d, 0x5c];
+  const hex = (rgba) => rgba ? "#" + rgba.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("") : null;
+  const near = (a, b, d = 2) => !!a && !!b && Math.max(...b.map((v, k) => Math.abs(v - a[k]))) <= d;
+  /** The median colour of each column from x-1 to x+1, down y0..y1. */
+  const columns = (png, x, y0, y1) => ev(`(async () => {
+    const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
+    const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0);
+    const out = {};
+    for (const dx of [-1, 0, 1]) {
+      const d = c.getImageData(${x} + dx, ${y0}, 1, ${y1 - y0}).data, px = [];
+      for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
+      px.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+      out[dx] = px[px.length >> 1];
+    }
+    return out; })()`);
+  const box = await ev(`(() => { const h = ${HANDLE}; if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, width: r.width, top: r.top, bottom: r.bottom }; })()`);
+  if (!box) { row("seam: a divider beside the session", false, "no handle on screen"); return; }
+  // A split at a fractional point lays the 1px handle on the pixel its left edge rounds to.
+  const x = Math.round(box.left), y0 = Math.max(Math.ceil(box.top), 120), y1 = Math.min(Math.floor(box.bottom), H - 220);
+  const shots = [];
+  for (const wall of ["rain-boulevard", "off"]) {
+    await ev(`(async () => { await ${s}.setBackground(${js(wall)}); return true; })()`);
+    await sleep(1200);
+    for (const look of looks) {
+      for (const alpha of [0, 60]) {
+        await setLook(look, alpha);
+        for (const state of ["rest", "dragged"]) {
+          await ev(`(() => { const h = ${HANDLE}; if (${js(state)} === "dragged") h.setAttribute("data-resize-handle-active", "pointer"); else h.removeAttribute("data-resize-handle-active"); return true; })()`);
+          await sleep(400);
+          await stub();
+          const png = await capture();
+          const label = `${look.mode}-${look.theme}-pane${alpha}-${wall === "off" ? "nowall" : "wall"}-${state}`;
+          fs.writeFileSync(path.join(OUT, `seam-${label}.png`), Buffer.from(png, "base64"));
+          const col = await columns(png, x, y0, y1);
+          const want = state === "rest" ? await laid("var(--line)", "var(--canvas)") : await laid("var(--accent)", "var(--canvas)");
+          const observed = { handleX: box.left, at: x, rows: [y0, y1], left: hex(col[-1]), seam: hex(col[0]), right: hex(col[1]), want: hex(want), desktopStandIn: DESKTOP, shot: `seam-${label}.png` };
+          if (wall === "off") row(`seam, no wallpaper, ${look.name}, pane ${alpha}, ${state}: recorded`, true, observed);
+          else row(`seam over a wallpaper, ${look.name}, pane ${alpha}, ${state}: the divider is ${state === "rest" ? "the line laid on the canvas" : "lit"}, never the desktop`,
+            near(col[0], want) && !near(col[0], desktopRgb, 24), observed);
+          if (alpha === 0 && state === "rest") shots.push({ label: `${look.name} · pane 0 · ${wall === "off" ? "no wallpaper" : "wallpaper"}`, png });
+        }
+        await ev(`(() => { ${HANDLE}?.removeAttribute("data-resize-handle-active"); return true; })()`);
+      }
+    }
+  }
+  await ev(`(async () => { await ${s}.setBackground("rain-boulevard"); return true; })()`);
+  await sleep(1200);
+  await contact(shots, "seam.png", { crop: { x: x - 12, y: y0, width: 24, height: 96 }, cols: 4 });
+  console.log("SHOT seam.png");
+}
+
+/**
  * Over a wallpaper (12-22, for 3.0.11): every kind that can be a MAIN pane, opened as a pane of the
  * split beside the session rather than as a tab of the side panel, against the `--canvas` the
  * session's wall is laid on. One light and Rosé Pine dark, at pane 0 and 60 (`main-*.png`).
@@ -458,6 +528,7 @@ async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
       await until(() => ev(`!!${body}?.querySelector('.pane-slot:not([hidden]) > *')`), 15_000, `${k.name} as a main pane`);
       leaf = await ev(`${body}.parentElement.dataset.leafId`);
       await sleep(1200);
+      if (k === kinds[0]) await seamBesideTheSession().catch((err) => row("seam: the check ran to the end", false, String(err?.stack ?? err)));
     } catch (err) {
       row(`main pane ${k.name}: opened beside the session`, false, String(err?.message ?? err));
       continue;
