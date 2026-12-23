@@ -3434,7 +3434,7 @@ describe("the plan card's head and numbered steps", () => {
     // icon buttons and their gaps, the button's padding and inner gap. THE MUTANT: a smaller px part.
     const headGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-head").join(" "))![1]);
     const actionsGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-actions").join(" "))![1]);
-    const padX = Number(/--btn-pad-x: (\d+)px/.exec(bodiesFor(".btn-quiet").join(" "))![1]);
+    const padX = Number(/padding: 0 (\d+)px/.exec(bodiesFor(".btn-quiet").join(" "))![1]);
     const fixed = 14 + 12 + 2 * headGap + 3 * token("--h-sm") + 3 * actionsGap + 2 * padX + token("--sp-1-5");
     expect(words!.px).toBeGreaterThanOrEqual(fixed);
   });
