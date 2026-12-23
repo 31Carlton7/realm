@@ -3,9 +3,10 @@
  *
  *   gh workflow run live-check.yml -f ref=<branch> -f script=cloud-disconnect-live.mjs
  *
- * CI ONLY. It adds stand-in `realm-cloud-gcp` and `realm-cloud-blaxel` items to the login Keychain of
- * the machine it runs on and lets Realm delete them, so it refuses to run outside CI, and refuses if
- * either item is already there.
+ * CI ONLY. It adds stand-in `realm-cloud-gcp` and `realm-cloud-blaxel` items, under the scratch home's
+ * own names, to the login Keychain of the machine it runs on and lets Realm delete them. It also adds
+ * the bare names the default home reads, which Disconnect must leave alone. So it refuses to run
+ * outside CI, and refuses if any of those items is already there.
  *
  * The built app boots quietly on a scratch REALM_HOME. `gcloud` on the PATH is a stand-in, and the
  * Blaxel workspace comes from BL_WORKSPACE, so Settings ▸ Devices reads no real sign-in.
@@ -23,6 +24,7 @@
  * Every capture is taken dark and light, into LIVE_OUT.
  */
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,9 +32,25 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
-const KEYS = ["realm-cloud-gcp", "realm-cloud-blaxel"];
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-cloud-disconnect-"));
+const home = path.join(scratch, "home");
+fs.mkdirSync(home);
+// The name the server gives `service` in a home other than the default: keychainService in
+// apps/server/src/cloud-spend/keychain.ts.
+const homeHash = createHash("sha256").update(fs.realpathSync(home)).digest("hex").slice(0, 8);
+const GCP_KEY = `realm-cloud-gcp-${homeHash}`;
+const BLAXEL_KEY = `realm-cloud-blaxel-${homeHash}`;
+const BARE_KEYS = ["realm-cloud-gcp", "realm-cloud-blaxel"];
+const KEYS = [GCP_KEY, BLAXEL_KEY, ...BARE_KEYS];
 const hasItem = (service) => {
   try { execFileSync("/usr/bin/security", ["find-generic-password", "-s", service], { stdio: "ignore" }); return true; } catch { return false; }
+};
+const readItem = (service) => {
+  try {
+    const attrs = execFileSync("/usr/bin/security", ["find-generic-password", "-s", service], { encoding: "utf8" });
+    const secret = execFileSync("/usr/bin/security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8" }).trim();
+    return { account: /"acct"<blob>="([^"]*)"/.exec(attrs)?.[1] ?? null, secret };
+  } catch { return null; }
 };
 if (process.env.CI !== "true") throw new Error("cloud-disconnect-live.mjs deletes Keychain items, so it runs on CI only");
 for (const k of KEYS) if (hasItem(k)) throw new Error(`${k} is already in this Keychain; refusing to touch it`);
@@ -45,7 +63,6 @@ const check = (name, ok, detail) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${js(detail)}` : ""}`);
 };
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-cloud-disconnect-"));
 const bin = path.join(scratch, "bin");
 fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, "gcloud"), `#!${process.execPath}
@@ -57,8 +74,10 @@ if (said.startsWith("billing projects list")) out([{ projectId: "stub-project", 
 process.stderr.write("stand-in gcloud has no answer for: " + said + "\\n"); process.exit(2);
 `, { mode: 0o755 });
 
-execFileSync("/usr/bin/security", ["add-generic-password", "-s", "realm-cloud-gcp", "-a", "stub-project", "-w", "stub-key"]);
-execFileSync("/usr/bin/security", ["add-generic-password", "-s", "realm-cloud-blaxel", "-a", "stub-workspace", "-w", "stub-key"]);
+execFileSync("/usr/bin/security", ["add-generic-password", "-s", GCP_KEY, "-a", "stub-project", "-w", "stub-key"]);
+execFileSync("/usr/bin/security", ["add-generic-password", "-s", BLAXEL_KEY, "-a", "stub-workspace", "-w", "stub-key"]);
+const bareItem = (service) => ({ account: "default-home", secret: `${service}-default-home-key` });
+for (const k of BARE_KEYS) execFileSync("/usr/bin/security", ["add-generic-password", "-s", k, "-a", bareItem(k).account, "-w", bareItem(k).secret]);
 
 const now = Date.now();
 const hour = 3_600_000;
@@ -182,7 +201,7 @@ try {
   await until(() => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
   app = await launchLiveApp({
     name: "cloud-disconnect", rendererUrl,
-    env: { SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_CLOUD_SPEND_FIXTURE: fixture, BL_API_KEY: "stub-key", BL_WORKSPACE: "stub-workspace", REALM_AWS_HOSTS: "" },
+    env: { REALM_HOME: home, SHELL: "/usr/bin/false", PATH: `${bin}:${process.env.PATH}`, REALM_CLOUD_SPEND_FIXTURE: fixture, BL_API_KEY: "stub-key", BL_WORKSPACE: "stub-workspace", REALM_AWS_HOSTS: "" },
   });
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -206,11 +225,12 @@ try {
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`devices-connected-${theme}`, DEVICES_BOX); }
 
   await shootConfirm("devices-confirm", async () => evalIn(`${await fromMenu(`${keyRow("blaxel")}.closest('ul')`, "Disconnect")}.click()`));
-  check("nothing is deleted before the confirm", hasItem("realm-cloud-blaxel"));
+  check("nothing is deleted before the confirm", hasItem(BLAXEL_KEY));
   await evalIn(`${button(DIALOG, "Disconnect")}.click()`);
   await until(() => evalIn(`!${keyRow("blaxel")}`), 15_000, "the Blaxel key row gone");
-  check("Disconnect deleted realm-cloud-blaxel from the Keychain", !hasItem("realm-cloud-blaxel"));
-  check("and left realm-cloud-gcp alone", hasItem("realm-cloud-gcp"));
+  check(`Disconnect deleted ${BLAXEL_KEY} from the Keychain`, !hasItem(BLAXEL_KEY));
+  check(`and left ${GCP_KEY} alone`, hasItem(GCP_KEY));
+  check("and left the default home's realm-cloud-blaxel as it was planted", js(readItem("realm-cloud-blaxel")) === js(bareItem("realm-cloud-blaxel")), readItem("realm-cloud-blaxel"));
   check("the bl sign-in row still names its workspace", await evalIn(`document.querySelector('[aria-label="Blaxel"]').textContent.includes("stub-workspace")`));
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`devices-disconnected-${theme}`, DEVICES_BOX); }
 
@@ -226,7 +246,8 @@ try {
   writeFixture([notSetUp("gcp"), AWS, notSetUp("blaxel")]);
   await evalIn(`${button(DIALOG, "Disconnect")}.click()`);
   await until(() => evalIn(`${row("gcp")}?.dataset.status === "not-connected"`), 15_000, "Google Cloud not set up");
-  check("Disconnect deleted realm-cloud-gcp from the Keychain", !hasItem("realm-cloud-gcp"));
+  check(`Disconnect deleted ${GCP_KEY} from the Keychain`, !hasItem(GCP_KEY));
+  check("and left the default home's realm-cloud-gcp as it was planted", js(readItem("realm-cloud-gcp")) === js(bareItem("realm-cloud-gcp")), readItem("realm-cloud-gcp"));
   check("the row offers the setup command again", await evalIn(`!!${button(row("gcp"), "Copy setup command")}`));
   for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`usage-disconnected-${theme}`, USAGE_BOX); }
 } catch (err) {
