@@ -149,6 +149,7 @@ export function settleMoves(before: ReadonlyMap<string, { top: number; state: st
 
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const GLIDE = "settle-glide";
+const FADE = "settle-fade";
 
 /** Where a row is drawn, against where it is laid out: the part of a glide still to run. */
 const drawnOffset = (row: HTMLElement): number => {
@@ -157,7 +158,8 @@ const drawnOffset = (row: HTMLElement): number => {
 };
 
 /** Plays `settleMoves` on the list's rows. A glide cut short by another move starts again from where
- *  the row is drawn, and a fade waits until every glide still running has cleared the rows. */
+ *  the row is drawn, and a fade waits until every glide still running has cleared the rows, a fade not
+ *  yet begun included. */
 function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
   const placed = useRef(new Map<string, { top: number; state: string }>());
   useLayoutEffect(() => {
@@ -165,8 +167,10 @@ function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
     const now = new Map(rows.map((row) => [row.dataset.agentId!, { top: row.offsetTop, state: row.dataset.state ?? "" }]));
     const moves = settleMoves(placed.current, now, prefersReducedMotion());
     placed.current = now;
+    if (moves.length === 0) return;
     const rowOf = (id: string) => rows.find((r) => r.dataset.agentId === id && typeof r.animate === "function");
-    const glides = (row: HTMLElement) => row.getAnimations?.().filter((a) => a.id === GLIDE) ?? [];
+    const playing = (row: HTMLElement, id: string) => row.getAnimations?.().filter((a) => a.id === id) ?? [];
+    const glides = (row: HTMLElement) => playing(row, GLIDE);
     for (const move of moves) {
       const row = rowOf(move.id);
       if (!row) continue;
@@ -179,10 +183,12 @@ function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
     }
     const clear = Math.max(0, ...rows.flatMap((row) => glides(row).map((a) =>
       Number(a.effect?.getComputedTiming().endTime ?? 0) - Number(a.currentTime ?? 0))));
-    for (const move of moves) {
-      if (!("fade" in move)) continue;
-      rowOf(move.id)?.animate([{ opacity: 0 }, { opacity: 1 }],
-        { duration: ms(token("--dur-menu")), delay: clear, easing: token("--ease-fade"), fill: "backwards" });
+    const unseen = rows.filter((row) => playing(row, FADE).some((a) => Number(a.currentTime ?? 0) < Number(a.effect?.getTiming().delay ?? 0)));
+    for (const row of unseen) for (const old of playing(row, FADE)) old.cancel();
+    const fading = new Set([...moves.flatMap((move) => ("fade" in move ? [rowOf(move.id)] : [])), ...unseen]);
+    for (const row of fading) {
+      row?.animate([{ opacity: 0 }, { opacity: 1 }],
+        { id: FADE, duration: ms(token("--dur-menu")), delay: clear, easing: token("--ease-fade"), fill: "backwards" });
     }
   }, [list, order]);
 }
