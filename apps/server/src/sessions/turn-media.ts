@@ -324,8 +324,8 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  * reaches it: by naming the file itself, closest of all, or through a folder that call named, the
  * turn's own cwd or space folder, or a folder its replies named. The mtime is rounded down, since event
  * times are whole milliseconds, and the only slack is CALL_START_SLACK_MS before a call's start (#1307):
- * sessions side by side nearly always have something running within a second of each other. For this turn only its finished calls count. A
- * call that did not reach the file (a test run elsewhere, a Read of it after the fact) makes no turn its
+ * sessions side by side nearly always have something running within a second of each other. For this
+ * turn only its finished calls count. A call that did not reach the file (a test run elsewhere, a Read of it after the fact) makes no turn its
  * writer, so a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer
  * reaches, however closely it named it.
  *

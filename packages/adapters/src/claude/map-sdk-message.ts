@@ -68,7 +68,7 @@ function editPatch(result: unknown): string | null {
 }
 
 /** How far before its arrival an assistant message's own `timestamp` is still taken as when its tools began. */
-export const TOOL_START_WINDOW_MS = 1_000;
+const TOOL_START_WINDOW_MS = 1_000;
 
 /**
  * When a tool call began. The CLI starts the tool as soon as it has sent the call, and Realm only gets
