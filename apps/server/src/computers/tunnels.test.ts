@@ -165,6 +165,22 @@ it("logs to the computer it is for each time its tunnel goes up or down, and why
     "h1 tunnel dropped: ssh stopped (exit 255)",
     "h1 tunnel failed: ssh stopped (exit 255)",
     "h1 tunnel up on 127.0.0.1:<port>",
-    "h1 tunnel closed, unused for 0 s",
+    "h1 tunnel closed, unused for under 1 s",
   ]);
+});
+
+it("logs each tunnel it dials again when the Mac wakes", async () => {
+  const ssh = fakeSsh(["up"]);
+  const lines: string[] = [];
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, log: (hostId, line) => lines.push(`${hostId} ${line}`) });
+  manager.hold("h1");
+  await manager.port("h1");
+  manager.wake();
+  await manager.port("h1");
+  expect(lines.map((l) => l.replace(/:\d+$/, ":<port>"))).toEqual([
+    "h1 tunnel up on 127.0.0.1:<port>",
+    "h1 tunnel dialled again: the Mac woke",
+    "h1 tunnel up on 127.0.0.1:<port>",
+  ]);
+  expect(ssh.spawned).toHaveLength(2);
 });

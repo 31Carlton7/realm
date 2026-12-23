@@ -1026,7 +1026,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
   });
   const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
-  computerLog.prune();
+  const stopLogPrune = computerLog.pruneEvery(60 * 60_000);
   const tunnels = new TunnelManager({
     resolve: async (hostId) => {
       const ssh = cloudHosts.ssh(hostId);
@@ -2372,6 +2372,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     meetingNotes.close();
     hostRouter.close();
     tunnels.closeAll();
+    stopLogPrune();
     sshAgent.stop();
     await sessions.closeAll();
     // Gateway before hub: stop accepting new proxied calls before the upstream clients they'd need go

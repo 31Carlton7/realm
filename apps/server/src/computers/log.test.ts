@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { ComputerLog, KEEP_MS, loggedShell, OUTPUT_TAIL, redact } from "./log";
@@ -36,9 +36,17 @@ describe("redact", () => {
     expect(redact(`before\n${key}\nafter`)).toBe("before\n[redacted]\nafter");
     expect(redact("exit 0 on debian x64, Realm 3.2.0")).toBe("exit 0 on debian x64, Realm 3.2.0");
   });
+
+  it("takes out a private key whose end was cut off, to the end of the text", () => {
+    // Short runs with + and / in them, so the token rule alone would leave every line of it.
+    const cut = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow+IBAAK/CAQEA\nq9+Zx/3kLm+Wd";
+    expect(redact(`before\n${cut}`)).toBe("before\n[redacted]");
+  });
 });
 
 describe("ComputerLog", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
   it("writes each computer to its own file, timestamped and redacted, at 0600", () => {
     const { log, read } = clockedLog();
     log.write("h1", `token create said ${TOKEN}`);
@@ -89,19 +97,63 @@ describe("ComputerLog", () => {
     expect(read() + read("h1.log.1")).not.toContain("line 0 ");
   });
 
-  it("deletes the files of a computer nothing has written about for 14 days, and keeps the rest", () => {
+  it("deletes each file once its first line is 14 days old, however recently it was written, and keeps the rest", () => {
+    const { log, at } = clockedLog();
+    log.write("h1", "day 0");
+    at(T0 + 7 * DAY - 1);
+    log.write("h1", "day 6");
+    // As on a real Mac: the earlier file was last written just before it turned over.
+    const lastWrite = (T0 + 7 * DAY - 1) / 1000;
+    at(T0 + 7 * DAY);
+    log.write("h1", "day 7");
+    utimesSync(`${log.file("h1")}.1`, lastWrite, lastWrite);
+    writeFileSync(log.file("old"), "2026-12-01T10:00:00.000Z removed a while ago\n");
+    writeFileSync(join(log.dir, "notes.txt"), "2026-12-01T10:00:00.000Z not a log\n");
+
+    at(T0 + 14 * DAY - 1);
+    log.prune();
+    expect(existsSync(`${log.file("h1")}.1`)).toBe(true);
+    at(T0 + 14 * DAY);
+    log.prune();
+    expect(existsSync(`${log.file("h1")}.1`)).toBe(false);
+    expect(existsSync(log.file("h1"))).toBe(true);
+    expect(existsSync(log.file("old"))).toBe(false);
+    expect(existsSync(join(log.dir, "notes.txt"))).toBe(true);
+  });
+
+  it("goes by when a file was last written when it has no timestamp to read", () => {
     const { log } = clockedLog();
-    log.write("old", "removed a while ago");
-    writeFileSync(`${log.file("old")}.1`, "older still");
-    log.write("new", "still here");
-    writeFileSync(join(log.dir, "notes.txt"), "not a log");
-    const stale = (T0 - KEEP_MS - 1000) / 1000;
-    for (const f of [log.file("old"), `${log.file("old")}.1`, join(log.dir, "notes.txt")]) utimesSync(f, stale, stale);
+    writeFileSync(log.file("old"), "");
+    writeFileSync(log.file("new"), "");
+    const stale = (T0 - KEEP_MS) / 1000;
+    utimesSync(log.file("old"), stale, stale);
     log.prune();
     expect(existsSync(log.file("old"))).toBe(false);
-    expect(existsSync(`${log.file("old")}.1`)).toBe(false);
     expect(existsSync(log.file("new"))).toBe(true);
-    expect(existsSync(join(log.dir, "notes.txt"))).toBe(true);
+  });
+
+  it("prunes when a file turns over, so a server that never restarts still drops old lines", () => {
+    const { log, at } = clockedLog();
+    writeFileSync(`${log.file("gone")}.1`, "2026-12-01T10:00:00.000Z removed a while ago\n");
+    log.write("h1", "day 0");
+    expect(existsSync(`${log.file("gone")}.1`)).toBe(true);
+    at(T0 + 7 * DAY);
+    log.write("h1", "day 7");
+    expect(existsSync(`${log.file("gone")}.1`)).toBe(false);
+  });
+
+  it("prunes on its clock until stopped", () => {
+    vi.useFakeTimers();
+    const { log } = clockedLog();
+    const old = `${log.file("gone")}.1`;
+    const stop = log.pruneEvery(60_000);
+    writeFileSync(old, "2026-12-01T10:00:00.000Z removed a while ago\n");
+    vi.advanceTimersByTime(60_000);
+    expect(existsSync(old)).toBe(false);
+    stop();
+    writeFileSync(old, "2026-12-01T10:00:00.000Z removed a while ago\n");
+    vi.advanceTimersByTime(120_000);
+    expect(existsSync(old)).toBe(true);
   });
 
   it("never throws when the folder cannot be written", () => {
@@ -119,10 +171,24 @@ describe("loggedShell", () => {
     expect(lines).toEqual(["$ sudo -n true\nexit 3\nout\nno passwordless sudo"]);
   });
 
-  it("keeps the last 4 KB of output, and a token cut by that edge is still taken out whole", async () => {
+  it("keeps the last 4096 characters of output", async () => {
     const lines: string[] = [];
-    const head = "h".repeat(10_000);
-    // The token straddles the 4 KB edge: cut first, its last 30 characters would be too short to look like one.
+    const stdout = `${Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n")}\nend`;
+    await loggedShell(shellThat({ stdout }), (t) => lines.push(t)).run("cat big");
+    expect(lines[0]).toBe(`$ cat big\nexit 0\n${stdout.slice(-OUTPUT_TAIL)}`);
+  });
+
+  it("drops half a surrogate pair the cut would leave", async () => {
+    const lines: string[] = [];
+    const rest = Array.from({ length: 1000 }, (_, i) => `line ${i}`).join("\n").slice(0, OUTPUT_TAIL - 1);
+    await loggedShell(shellThat({ stdout: `line before\n\u{1F600}${rest}` }), (t) => lines.push(t)).run("cat big");
+    expect(lines[0]).toBe(`$ cat big\nexit 0\n${rest}`);
+  });
+
+  it("takes out a token cut by the 4096-character edge whole", async () => {
+    const lines: string[] = [];
+    const head = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+    // The token straddles the edge: cut first, its last 30 characters would be too short to look like one.
     const stdout = `${head}\n${TOKEN}${" ".repeat(OUTPUT_TAIL - 31)}end`;
     await loggedShell(shellThat({ stdout }), (t) => lines.push(t)).run("cat big");
     const output = lines[0]!.split("\n").slice(2).join("\n");

@@ -154,7 +154,8 @@ export class TunnelManager {
 
   private idleFrom(t: Tunnel): void {
     if (t.idle) clearTimeout(t.idle);
-    t.idle = setTimeout(() => this.close(t.hostId, `closed, unused for ${Math.round(this.idleMs / 1000)} s`), this.idleMs);
+    const seconds = Math.round(this.idleMs / 1000);
+    t.idle = setTimeout(() => this.close(t.hostId, `closed, unused for ${seconds < 1 ? "under 1 s" : `${seconds} s`}`), this.idleMs);
   }
 
   private kill(t: Tunnel): void {

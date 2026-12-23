@@ -5,14 +5,14 @@ import type { Shell } from "./driver";
 /**
  * Each computer's own log (SPEC 5.6), at `~/Realm/logs/computers/<id>.log`: every command setup ran
  * there with its exit code and the end of its output, and the tunnel going up and down. Kept 14 days:
- * the file moves to `<id>.log.1` once its first line is 7 days old or it reaches `maxBytes`, and a
- * file nothing has written to for 14 days, a removed computer's, is deleted.
+ * the file moves to `<id>.log.1` once its first line is 7 days old or it reaches `maxBytes`, and either
+ * file is deleted once its first line is 14 days old, at a turn-over and on `pruneEvery`'s clock.
  */
 
 const DAY_MS = 24 * 60 * 60_000;
 export const KEEP_MS = 14 * DAY_MS;
 export const LOG_MAX_BYTES = 4 * 1024 * 1024;
-/** How much of a command's output is kept: its last 4 KB. */
+/** How much of a command's output is kept: its last 4096 characters. */
 export const OUTPUT_TAIL = 4096;
 
 /** The launcher log's rule (`launcherLog` in the desktop app): a run long enough to be a token. Realm's
@@ -49,16 +49,29 @@ export class ComputerLog {
     } catch { /* nowhere to write it */ }
   }
 
-  /** Deletes the files of computers nothing has written about for 14 days. */
+  /** Deletes each `.log` and `.log.1` whose first line is 14 days old, so no line outlives 14 days. A
+   *  file with no timestamp to read goes by when it was last written. */
   prune(): void {
     let names: string[];
     try { names = readdirSync(this.dir); } catch { return; }
     for (const name of names) {
+      const match = /^(.*)\.log(\.1)?$/.exec(name);
+      if (!match) continue;
       const path = join(this.dir, name);
       try {
-        if (/\.log(\.1)?$/.test(name) && statSync(path).mtimeMs < this.now() - KEEP_MS) rmSync(path, { force: true });
+        if ((firstTime(path) ?? statSync(path).mtimeMs) > this.now() - KEEP_MS) continue;
+        rmSync(path, { force: true });
+        if (!match[2]) this.begun.delete(match[1]!);
       } catch { /* gone already */ }
     }
+  }
+
+  /** Prunes now and every `ms` after, without keeping the process up. Returns what stops it. */
+  pruneEvery(ms: number): () => void {
+    this.prune();
+    const timer = setInterval(() => this.prune(), ms);
+    timer.unref();
+    return () => clearInterval(timer);
   }
 
   private rotate(hostId: string, now: number): void {
@@ -72,6 +85,7 @@ export class ComputerLog {
     if (size < this.maxBytes && now - this.begun.get(hostId)! < KEEP_MS / 2) return;
     renameSync(path, `${path}.1`);
     this.begun.set(hostId, now);
+    this.prune();
   }
 }
 
@@ -88,14 +102,21 @@ function firstTime(path: string): number | null {
   return Number.isNaN(t) ? null : t;
 }
 
+/** The last `OUTPUT_TAIL` characters of `text`, one fewer when the cut would split a surrogate pair. */
+function tail(text: string): string {
+  const end = text.slice(-OUTPUT_TAIL);
+  return /^[\uDC00-\uDFFF]/.test(end) ? end.slice(1) : end;
+}
+
 /** `shell`, with each command and copy written to the computer's log as it ends: the command, its exit
- *  code and the last 4 KB of what it printed, redacted before it is cut so no token is cut in half. */
+ *  code and the last 4096 characters of what it printed, redacted before it is cut so no token is cut
+ *  in half. */
 export function loggedShell(shell: Shell, log: (text: string) => void): Shell {
   return {
     async run(cmd, o) {
       try {
         const r = await shell.run(cmd, o);
-        const output = redact([r.stdout.trim(), r.stderr.trim()].filter(Boolean).join("\n")).slice(-OUTPUT_TAIL);
+        const output = tail(redact([r.stdout.trim(), r.stderr.trim()].filter(Boolean).join("\n")));
         log(`$ ${cmd}\nexit ${r.code}${output ? `\n${output}` : ""}`);
         return r;
       } catch (e) {
