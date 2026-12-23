@@ -136,13 +136,16 @@ export type SettleMove = { id: string; glide: number } | { id: string; fade: tru
 
 /** How the rows settle once a state reorders them: every row the change pushed to a new place glides
  *  there from where it stood, all together, and the row whose state changed leaves its old place at
- *  once and fades in at its new one, so no row travels across another. Under Reduce motion it is a cut. */
+ *  once and fades in at its new one, so no row travels across another. A row new to a list already
+ *  drawn fades in too, after the rows it pushed down have cleared its slot; the list's first rows
+ *  simply appear. Under Reduce motion it is a cut. */
 export function settleMoves(before: ReadonlyMap<string, { top: number; state: string }>,
   after: ReadonlyMap<string, { top: number; state: string }>, reduced: boolean): SettleMove[] {
   if (reduced) return [];
   return [...after].flatMap(([id, now]): SettleMove[] => {
     const was = before.get(id);
-    if (!was || was.top === now.top) return [];
+    if (!was) return before.size > 0 ? [{ id, fade: true }] : [];
+    if (was.top === now.top) return [];
     return was.state !== now.state ? [{ id, fade: true }] : [{ id, glide: was.top - now.top }];
   });
 }
@@ -187,6 +190,8 @@ function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
     for (const row of unseen) for (const old of playing(row, FADE)) old.cancel();
     const fading = new Set([...moves.flatMap((move) => ("fade" in move ? [rowOf(move.id)] : [])), ...unseen]);
     for (const row of fading) {
+      // The row's own enter fade from the stylesheet would show it over the glides; this one replaces it.
+      for (const css of row?.getAnimations?.() ?? []) if ("animationName" in css) css.cancel();
       row?.animate([{ opacity: 0 }, { opacity: 1 }],
         { id: FADE, duration: ms(token("--dur-menu")), delay: clear, easing: token("--ease-fade"), fill: "backwards" });
     }

@@ -279,9 +279,27 @@ describe("the row order and the settle", () => {
     expect(settleMoves(before, bottom, false)).toEqual([]);
   });
 
+  it("fades a new row in where it lands while the rows it pushed down glide, and moves nothing on the first rows", () => {
+    // THE MUTANT: a row with no place before gets no move, so it is drawn at once in the slot the ended
+    // row is still gliding out of, text on text.
+    const before = placed(["a", 0, "working"], ["c", 40, "working"], ["b", 80, "stopped"]);
+    const after = placed(["a", 0, "working"], ["c", 40, "working"], ["e", 80, "working"], ["b", 120, "stopped"]);
+    expect(settleMoves(before, after, false)).toEqual([{ id: "e", fade: true }, { id: "b", glide: -40 }]);
+    expect(settleMoves(new Map(), after, false)).toEqual([]);
+  });
+
+  it("fades a row that arrives at the top needing you and glides every row under it down", () => {
+    const before = placed(["a", 0, "working"], ["b", 40, "working"], ["c", 80, "stopped"]);
+    const after = placed(["w", 0, "waiting"], ["a", 40, "working"], ["b", 80, "working"], ["c", 120, "stopped"]);
+    expect(settleMoves(before, after, false)).toEqual([
+      { id: "w", fade: true }, { id: "a", glide: -40 }, { id: "b", glide: -40 }, { id: "c", glide: -40 },
+    ]);
+  });
+
   it("plays the glide, then the fade once the glide is over, in milliseconds when the built stylesheet writes the tokens in seconds", () => {
     // THE MUTANT: the tokens read with a bare parseFloat, so .18s plays as 0.18ms; or the fade starts at
-    // once, over the row still gliding out of its slot.
+    // once, over the row still gliding out of its slot; or the stylesheet's enter fade is left to show
+    // the row before the glide is over.
     document.documentElement.style.setProperty("--dur-pop", ".18s");
     document.documentElement.style.setProperty("--dur-menu", ".09s");
     const played = new Map<Element, Animation[]>();
@@ -301,7 +319,11 @@ describe("the row order and the settle", () => {
       const view = mount({ groups: [members], subagents: [child("a", "working"), child("b", "working")] });
       fireEvent.click(line()!);
       expect(animate).not.toHaveBeenCalled();
+      // The stylesheet's own enter fade, restarted when the row moved; the settle's fade replaces it.
+      const enter = { id: "", animationName: "rl-fade-in", cancel: vi.fn() } as unknown as Animation;
+      played.set(document.querySelector('[data-agent-id="a"]')!, [enter]);
       view.rerender({ groups: [members], subagents: [child("a", "done"), child("b", "working")] });
+      expect(enter.cancel).toHaveBeenCalled();
       expect(animate).toHaveBeenCalledTimes(2);
       const [glide, fade] = animate.mock.calls.map((call, i) => ({ row: (animate.mock.contexts[i] as HTMLElement).dataset.agentId, frames: call[0], options: call[1] }));
       expect(glide).toMatchObject({ row: "b", frames: [{ translate: "0 40px" }, { translate: "0 0" }], options: { duration: 180 } });
