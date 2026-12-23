@@ -9,7 +9,8 @@
  * LIVE_STUBS holds roadmap.png, report.pdf and white.png. Boots the built app quietly on a scratch HOME
  * with the scripted agent and a fake gh, applies the owner's look (Rosé Pine dark and One light over
  * rain-boulevard) and logs rows rather than asserting the new design, so the same script completes on
- * the before build. LIVE_PAIRS adds the concentric detector's numbers for the two corner pairs.
+ * the before build. LIVE_PAIRS adds the concentric detector's numbers for the two corner pairs; the
+ * attach button's row covers the session's prompter and the first-run one (lib/corner-rows.mjs).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +20,7 @@ import { execFileSync } from "node:child_process";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { cornerRows } from "./lib/corner-rows.mjs";
 import { buildFixture } from "../../server/scripts/fixtures/code-review-fixture.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
@@ -37,11 +39,7 @@ const row = (name, pass, observed) => {
 
 if (process.env.LIVE_PAIRS) {
   const { pairs } = JSON.parse(fs.readFileSync(process.env.LIVE_PAIRS, "utf8"));
-  for (const [name, child] of [["the machine chip in the strip over a picture", /strip-machine$/], ["the attach button in the prompter's corner", /composer-attach$/]]) {
-    const seen = new Map();
-    for (const p of pairs.filter((x) => child.test(x.child))) seen.set(`${p.mode} ${p.corner} ${p.ix}/${p.iy}`, { mode: p.mode, corner: p.corner, ix: p.ix, iy: p.iy, spread: p.spread, reasons: p.reasons, allowed: p.allowed ?? null });
-    row(`detector: ${name}`, [...seen.values()].every((v) => !v.reasons.includes("insets")), [...seen.values()]);
-  }
+  for (const r of cornerRows(pairs)) row(r.name, r.pass, r.observed);
 }
 
 function rpc(port, token) {

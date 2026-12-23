@@ -532,6 +532,9 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .session-pane[data-onboarding-ready] :is(.composer-opts, .composer-actions) { gap: var(--sp-0-5); }
 .session-pane[data-onboarding-ready] .ghost-chip { gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .session-pane[data-onboarding-ready] :is(.composer-attach, .chip-caret) { color: var(--ink-2); }
+/* The bar centres the 28px button in its 32px row, 10px over the card's foot; the 2px the main
+   prompter's button takes (prompter.css) seats it 10px in from the side too. */
+.session-pane[data-onboarding-ready] .composer-opts .composer-attach { margin-inline-start: var(--sp-0-5); }
 .session-pane[data-onboarding-ready] .composer-send {
   width: var(--h-md);
   height: var(--h-md);

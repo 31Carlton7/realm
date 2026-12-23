@@ -25,7 +25,8 @@ const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/;
 
 const bare = (name: string): string => { const at = name.lastIndexOf("__"); return at < 0 ? name : name.slice(at + 2); };
 
-function commandOf(input: Record<string, unknown>): string {
+/** The command a shell tool call ran, by any agent's spelling of its input. */
+export function shellCommandOf(input: Record<string, unknown>): string {
   const c = input.command ?? input.cmd;
   return Array.isArray(c) ? c.join(" ") : typeof c === "string" ? c : "";
 }
@@ -38,7 +39,7 @@ export function sessionOutcome(events: readonly OutcomeEvent[]): SessionOutcome 
   let pr: SessionOutcome | null = null;
   for (const e of events) {
     if (e.type === "tool_call") {
-      if (SHELL_TOOL_NAMES.has(bare(e.payload.name))) calls.set(e.payload.toolUseId, commandOf(e.payload.input));
+      if (SHELL_TOOL_NAMES.has(bare(e.payload.name))) calls.set(e.payload.toolUseId, shellCommandOf(e.payload.input));
       continue;
     }
     const command = calls.get(e.payload.toolUseId);

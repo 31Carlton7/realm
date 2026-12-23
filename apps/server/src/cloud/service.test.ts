@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keychainService } from "../cloud-spend/keychain";
+import { CloudSpendService } from "../cloud-spend/service";
 import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
@@ -19,7 +21,8 @@ const ACCOUNTS = [
   { name: "billingAccounts/BBBBBB-222222-000000", displayName: "Old", open: false },
 ];
 
-type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[]; db?: string };
+type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[];
+  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string };
 
 /** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
 function setup(answers: Answers = {}) {
@@ -64,7 +67,7 @@ function setup(answers: Answers = {}) {
   const keyDeletes: string[] = [];
   const store = new CloudHostsStore(db);
   const cloud = new CloudService({
-    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, disconnected: new DisconnectedAccounts(settings),
+    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
     deleteRealmKey: async (p) => { keyDeletes.push(p); },
     hosts: new CloudHostService(store, new CloudProviders([gcp, ec2, blaxel])),
   });
@@ -91,6 +94,17 @@ describe("CloudService", () => {
     expect(keyAsks).not.toContain("aws");
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect((await cloud.status()).aws?.realmKey).toBe(true);
+  });
+
+  it("names each key as the server's home does, and names none where there is no key", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    const realmHome = tempDir("realm-cloud-keyname-");
+    const spend = new CloudSpendService({ settings: new Map<string, unknown>(), realmHome });
+    const { cloud } = setup({ account: null, realmKeys: ["gcp", "aws"], keyName: (p) => spend.service(p) });
+    const status = await cloud.status();
+    expect([status.gcp.keyName, status.aws?.keyName, status.blaxel.keyName])
+      .toEqual([keychainService("realm-cloud-gcp", realmHome), keychainService("realm-cloud-aws", realmHome), null]);
+    expect(status.gcp.keyName).toMatch(/^realm-cloud-gcp-[0-9a-f]{8}$/);
   });
 
   it("reports no Realm key when nothing is wired to look", async () => {

@@ -47,6 +47,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - incognito-live.mjs
+          - library-flip-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
@@ -59,6 +60,7 @@ on:
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
+          - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - schedule-mode-live.mjs
@@ -69,7 +71,9 @@ on:
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
+          - skipped-claude-live.mjs
           - subagent-tables-live.mjs
+          - tray-settle-live.mjs
           - viewer-ground-live.mjs
 
 permissions:

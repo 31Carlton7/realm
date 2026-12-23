@@ -1,10 +1,13 @@
+import { ms } from "../../components/edge-blur";
+
 /**
  * A reordered list moving into its new order (FLIP): note where each item stands before the order
  * changes, then once the new order is laid out, start each one from its old place and let it travel
  * to its new one. Places are measured in the scroller's content, so a scroll between the two readings
  * moves nothing.
  *
- * An item that was not there before fades in where it lands. Under Reduce motion nothing travels or
+ * An item that was not there before, or that arrives from off screen, fades in where it lands: a tile
+ * starting thousands of px away would streak across an empty grid. Under Reduce motion nothing travels or
  * fades: the new order is a cut. The duration and the spring are the motion tokens' (`--dur-move`,
  * `--spring-smooth`), read off the root, so a moment drawn in script spends the same numbers as CSS.
  */
@@ -25,7 +28,7 @@ export function flipPlaces(scroller: HTMLElement): FlipPlaces {
 export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const root = getComputedStyle(document.documentElement);
-  const duration = parseFloat(root.getPropertyValue("--dur-move")) || 0;
+  const duration = ms(root.getPropertyValue("--dur-move"));
   const easing = root.getPropertyValue("--spring-smooth").trim() || "ease-out";
   if (duration === 0) return;
   const box = scroller.getBoundingClientRect();
@@ -35,11 +38,11 @@ export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
     if (typeof el.animate !== "function") return;
     const id = el.dataset.entry!;
     const to = now.get(id)!;
-    /* Only what is on screen, before or after: a page of sixty tiles below the fold has nothing to show. */
+    /* Only what is on screen after: a page of sixty tiles below the fold has nothing to show. */
     const from = before.get(id);
     const onScreen = (y: number) => y + el.offsetHeight > seen.top && y < seen.bottom;
-    if (!onScreen(to.y) && !(from && onScreen(from.y))) continue;
-    if (!from) {
+    if (!onScreen(to.y)) continue;
+    if (!from || !onScreen(from.y)) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: "ease-out" });
       continue;
     }
