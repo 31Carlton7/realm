@@ -150,7 +150,7 @@ const measure = () => ev(`(() => {
     dissolveVsCard: s && c ? r1(s.bottom - dissolve - c.top) : null,
     mask: cs ? cs.maskImage !== 'none' : null, edgeBlur: cs ? cs.filter !== 'none' : null,
     tuck: pane.querySelector('.transcript-wrap') ? getComputedStyle(pane.querySelector('.transcript-wrap')).getPropertyValue('--transcript-tuck').trim() || null : null,
-    colVar: pane.style.getPropertyValue('--transcript-col-w') || null,
+    colVar: pane.querySelector('.composer-dock')?.style.getPropertyValue('--transcript-col-w') || null,
     floating: Object.fromEntries(floating),
     lastLineBottom: last ? r1(last.getBoundingClientRect().bottom) : null,
     fromBottom: sc ? Math.round(sc.scrollHeight - sc.clientHeight - sc.scrollTop) : null,

@@ -7,7 +7,7 @@
    (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
    is a mask on the scroller), but the dock keeps its layer: the transcript passes UNDER the
    prompter, never over it, and that is a fact about the two elements rather than about the fade. */
-/* Width: the text column's, measured into `--transcript-col-w` (Composer.tsx), so the card's edges are
+/* Width: the text column's, measured into the dock's own `--transcript-col-w` (Composer.tsx), so the card's edges are
    the prose's; never wider than `--prompter-w`, so a column a setting widens keeps the card at its own. */
 .composer-dock { --composer-gap: 0px; position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px));
   margin: 8px auto max(12px, env(safe-area-inset-bottom));
@@ -31,8 +31,6 @@
    every switch to and from Sub-agents, and only there (`subagents-tab-shift-live.mjs`). */
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) {
   --composer-dock-inset: 10px;
-  --composer-dock-height: 0px;
-  --composer-stack-height: 0px;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
   position: absolute;
@@ -45,6 +43,14 @@
   z-index: var(--z-local-floating);
   margin: 0;
 }
+/* The dock's measures (Composer.tsx) are written on `.transcript-wrap`, and nothing inherits them or the
+   tuck made from them: an inherited value that changes restyles every row under it, and the dock's
+   height changes when a permission card comes or goes and on every turn. The wrap's three children
+   that place themselves against the prompter take the tuck from it by name. */
+@property --composer-dock-height { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --composer-stack-height { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --transcript-tuck { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.transcript-wrap > :is(.transcript, .scroll-track, .new-msgs-pill) { --transcript-tuck: inherit; }
 /* The transcript is sharp down to the card's top edge and dissolves behind the card, so it runs on
    past what floats over the card (the pills, the tray) and ends a fade's depth below the card's top
    (the owner, 12-21: "blur right behind it"). `--transcript-tuck` hands back what now sits under the
