@@ -47,6 +47,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - incognito-live.mjs
+          - library-flip-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
