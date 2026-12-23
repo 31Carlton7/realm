@@ -1033,6 +1033,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     log: (line) => console.error(line),
   });
   const computerSetup = new ComputerSetupStore(db);
+  computerSetup.failInterrupted();
   const setupRunner = new SetupRunner({
     store: computerSetup,
     shell: async (hostId) => {

@@ -47,6 +47,23 @@ describe("ComputerSetupStore", () => {
     expect(store.facts("h1")).toEqual({ os: "linux", arch: "arm64", remotePort: 8787 });
   });
 
+  it("fails a run a stopped server left setting up, at the step it was on, so Try again can start it", () => {
+    const { db, store } = setup();
+    new CloudHostsStore(db).insert({ id: "h2", spaceId: null, name: "done", spec });
+    store.begin("h1", ["connect", "install"]);
+    store.step("h1", "connect", { state: "done", startedAt: 1, endedAt: 2, error: null, fix: null });
+    store.step("h1", "install", { state: "running", startedAt: 3, endedAt: null, error: null, fix: null });
+    store.begin("h2", ["connect"]);
+    store.step("h2", "connect", { state: "done", startedAt: 1, endedAt: 2, error: null, fix: null });
+    store.setState("h2", "ready");
+    store.failInterrupted();
+    expect(store.setup("h1")).toMatchObject({
+      state: "failed",
+      steps: [{ step: "connect", state: "done" }, { step: "install", state: "failed", error: "Realm stopped before this step finished", fix: "Try again." }],
+    });
+    expect(store.setup("h2")).toMatchObject({ state: "ready", steps: [{ step: "connect", state: "done" }] });
+  });
+
   it("loses its steps with the computer", () => {
     const { db, store } = setup();
     store.begin("h1", ["connect"]);

@@ -40,6 +40,14 @@ export class ComputerSetupStore implements SetupStore {
     }
   }
 
+  /** Fails every run a stopped server left setting up, with its running step, so Try again can start it. */
+  failInterrupted(): void {
+    const at = now();
+    this.db.prepare(`UPDATE computer_setup_steps SET state = 'failed', ended_at = ?, error = 'Realm stopped before this step finished', fix = 'Try again.'
+      WHERE state = 'running' AND host_id IN (SELECT id FROM cloud_hosts WHERE setup_state = 'setting-up')`).run(at);
+    this.db.prepare("UPDATE cloud_hosts SET setup_state = 'failed', updated_at = ? WHERE setup_state = 'setting-up'").run(at);
+  }
+
   step(hostId: string, step: SetupStepId, row: Omit<SetupStep, "step">): void {
     this.db.prepare(`INSERT INTO computer_setup_steps (host_id, step, state, started_at, ended_at, error, fix) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (host_id, step) DO UPDATE SET state = excluded.state, started_at = excluded.started_at, ended_at = excluded.ended_at, error = excluded.error, fix = excluded.fix`)
