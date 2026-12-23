@@ -177,7 +177,49 @@ const flatPatch = (png, points) => ev(`(async () => {
   return null;
 })()`);
 
+/** The session's prompter card and Working pill, where each is on screen. */
+const prompterBoxes = () => ev(`(() => { const pane = ${SESSION};
+  const box = (e) => { if (!e?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8 ? [r.x, r.y, r.width, r.height] : null; };
+  return { card: box(pane?.querySelector('.composer')), pill: box(pane?.querySelector('.composer-status')) }; })()`);
+
+/** The luminance spread of each box in a capture, inset 2 points. A card or pill whose content is drawn
+ *  reads ~25-30; one drawn as a flat fill reads under 10. */
+const spreads = (png, boxes) => ev(`(async () => {
+  const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
+  const k = img.width / ${W}, out = {};
+  for (const [name, b] of Object.entries(${js(boxes)})) {
+    if (!b) { out[name] = null; continue; }
+    const d = x.getImageData(Math.round((b[0] + 2) * k), Math.round((b[1] + 2) * k), Math.round((b[2] - 4) * k), Math.round((b[3] - 4) * k)).data;
+    let n = 0, sum = 0, sq = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; sum += l; sq += l * l; n++; }
+    out[name] = Math.sqrt(sq / n - (sum / n) ** 2);
+  }
+  return out; })()`);
+
+/**
+ * A capture with the prompter drawn. On the runner a box that has just repainted (the card after a
+ * theme switch, the Working pill when its time ticks over each second) can come back as a flat fill of
+ * its background while its tiles are still being rastered: the DOM is right, and the next frame has it.
+ * So wait for the prompter's animations, take the shot, and take it again while the card or the pill
+ * reads flat.
+ */
 async function capture() {
+  await ev(`Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.target?.closest?.('.composer-dock')).map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 2000))]).then(() => true)`);
+  let png;
+  for (let i = 0; i < 8; i++) {
+    png = await grab();
+    const boxes = await prompterBoxes();
+    const read = await spreads(png, boxes);
+    if ((!boxes.card || read.card > 15) && (!boxes.pill || read.pill > 15)) return png;
+    await sleep(250);
+  }
+  console.log("NOTE the prompter still read flat after 8 captures");
+  return png;
+}
+
+async function grab() {
   if (MATERIAL) {
     const id = /^window:(\d+):/.exec(await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].getMediaSourceId()`))[1];
     const file = path.join(app.scratch, "window.png");
