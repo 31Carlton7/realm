@@ -230,6 +230,16 @@ describe("SetupRunner", () => {
     expect(store.state).toBe("failed");
   });
 
+  it("stops the claude download Install started when Install fails, so it never outlives the run", async () => {
+    let stoppedBy: AbortSignal | undefined;
+    const claudeHangs: Rule = [/curl -fsSL.*claude/s, (_cmd, signal) => { stoppedBy = signal; return new Promise<ShellResult>((_, reject) => signal?.addEventListener("abort", () => reject(new Error("stopped")))); }];
+    const { runner, store } = setup([claudeHangs, [/curl -fsSL/, () => ({ code: 1 })]], { macFiles: { tar: Buffer.from("a tampered tarball"), tgz: claudeTgz } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("install")?.state).toBe("failed");
+    expect(stoppedBy?.aborted).toBe(true);
+  });
+
   it("fails Claude clearly and links no claude when its SHA-512 is not the pinned one, and still finishes setup", async () => {
     const { runner, store, ran: cmds, put } = setup([computerFetch], { macFiles: { tar: tarball, tgz: Buffer.from("a tampered claude") } });
     runner.start("h1", "attach");

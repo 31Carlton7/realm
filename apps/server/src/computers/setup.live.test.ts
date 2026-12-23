@@ -60,6 +60,8 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
   });
   const on = async (command: string) => (await run(SSH, sshArgv(link, [], command))).stdout.trim();
   const exists = async (path: string) => (await on(`test -e ${path} && echo yes || echo no`)) === "yes";
+  /** The pinned claude with an integrity no download matches. */
+  const wrongClaude = () => Object.fromEntries(Object.entries(files.claude).map(([arch, pin]) => [arch, { ...pin, integrity: `sha512-${Buffer.alloc(64).toString("base64")}` }]));
   const states = () => Object.fromEntries(store.setup("h1").steps.map((s) => [s.step, s.state]));
 
   beforeAll(async () => {
@@ -90,8 +92,7 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
   });
 
   it("fails Install Realm, and installs nothing, when the tarball is not the one this build expects", async () => {
-    const wrong = { ...files, sha256: { [installFileName(version, "x64")]: "0".repeat(64) } };
-    const r = runner(wrong);
+    const r = runner({ sha256: { [installFileName(version, "x64")]: "0".repeat(64) }, claude: wrongClaude() });
     r.start("h1", "attach");
     await r.settled("h1");
     expect(store.setup("h1").state).toBe("failed");
@@ -99,12 +100,11 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     expect(states()).toMatchObject({ connect: "done", "add-key": "done", claude: "waiting", start: "waiting" });
     expect(await exists(`.realm/app/${version}`)).toBe(false);
     expect(await exists(".realm/app/current")).toBe(false);
+    expect(await exists(".realm/bin/claude")).toBe(false);
   });
 
   it("finishes without Claude when claude's SHA-512 is wrong, links no claude, and Realm answers through the tunnel", async () => {
-    const [arch] = Object.keys(files.claude);
-    const wrong = { ...files, claude: { [arch!]: { ...files.claude[arch!]!, integrity: `sha512-${Buffer.alloc(64).toString("base64")}` } } };
-    const r = runner(wrong);
+    const r = runner({ ...files, claude: wrongClaude() });
     r.start("h1", "attach", "install");
     await r.settled("h1");
     const setup = store.setup("h1");

@@ -81,7 +81,7 @@ type Run = {
   arch: () => string;
   home: () => Promise<string>;
   /** The claude package's download, started beside the tarball's and awaited by the Claude step. */
-  pending: { claude: Promise<Placed> | null };
+  pending: { claude: Promise<Placed> | null; stop: AbortController };
 };
 
 const LINUX_ARCH: Record<string, string> = { x86_64: "x64", amd64: "x64", aarch64: "arm64", arm64: "arm64" };
@@ -139,7 +139,7 @@ export class SetupRunner {
     const opened: { shell: Promise<Shell> | null; home: Promise<string> | null } = { shell: null, home: null };
     const ctx: Omit<Run, "signal"> = {
       hostId,
-      pending: { claude: null },
+      pending: { claude: null, stop: new AbortController() },
       shell: () => (opened.shell ??= d.shell(hostId)),
       arch: () => {
         const arch = d.store.facts(hostId).arch;
@@ -173,6 +173,9 @@ export class SetupRunner {
       }
       d.store.setState(hostId, "ready");
     } finally {
+      // A claude download started by Install never outlives its run, or it could race the next one.
+      ctx.pending.stop.abort();
+      await ctx.pending.claude?.catch(() => {});
       await (await opened.shell?.catch(() => null))?.close();
       this.emit(hostId);
     }
@@ -261,7 +264,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
     });
     // claude is fetched beside the tarball, so a first setup waits for the larger of the two only.
     await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, run.signal, "Could not make a folder for the download");
-    run.pending.claude = placeClaude(d, shell, arch, home);
+    run.pending.claude = placeClaude(d, shell, arch, home, run.pending.stop.signal);
     run.pending.claude.catch(() => {});
 
     const dir = `${home}/.realm/app/${version}`;
@@ -280,7 +283,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
 
   async claude(d, run) {
     const shell = await run.shell();
-    const placing = run.pending.claude ?? placeClaude(d, shell, run.arch(), await run.home());
+    const placing = run.pending.claude ?? placeClaude(d, shell, run.arch(), await run.home(), run.signal);
     run.pending.claude = null;
     const placed = await placing;
     const r = await must(shell, '"$HOME/.realm/bin/claude" --version', run.signal, "claude was installed but does not run");
@@ -352,10 +355,9 @@ function unpack(file: string, dir: string): string {
 
 /** Fetches the pinned claude package onto the computer, checks its SHA-512, unpacks it into
  *  ~/.realm/claude/<version> and links ~/.realm/bin/claude to it. Nothing is linked when the check fails. */
-async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: string): Promise<Placed> {
+async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: string, stop: AbortSignal): Promise<Placed> {
   const pkg = claudePackage(arch, d.install.files, d.install.registry);
-  // Started from Install, so it has no step signal of its own; the Claude step's time limit still applies.
-  const signal = AbortSignal.timeout(STEP_TIMEOUT_MS.claude);
+  const signal = AbortSignal.any([stop, AbortSignal.timeout(STEP_TIMEOUT_MS.claude)]);
   const dir = `${home}/.realm/claude/${pkg.version}`;
   const link = `mkdir -p ${shellQuote(`${home}/.realm/bin`)} && ln -sfn ${shellQuote(`${dir}/claude`)} ${shellQuote(`${home}/.realm/bin/claude`)}`;
   if ((await shell.run(`test -x ${shellQuote(`${dir}/claude`)}`, { signal })).code === 0) {
