@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
-import type { RunFile } from "../cloud-spend/keychain";
+import { keychainService, type RunFile } from "../cloud-spend/keychain";
 import { browserLogin, CloudAccounts, type Login } from "./accounts";
 import { AwsProvider } from "./aws";
 import { BlaxelProvider } from "./blaxel";
@@ -112,7 +112,7 @@ describe("CloudAccounts", () => {
     const account = await accounts.add({ provider: "gcp", method: "key", secret: SA_KEY });
     const dir = join(home, "cloud-accounts", account.id);
     expect(account).toMatchObject({ provider: "gcp", name: "stub-agent-1@stub-project.iam.gserviceaccount.com", project: "stub-project", method: "key" });
-    expect(keys.items.get(`realm-cloud-gcp-${account.id}`)).toEqual({ account: account.name, secret: SA_KEY });
+    expect(keys.items.get(keychainService(`realm-cloud-gcp-${account.id}`, home))).toEqual({ account: account.name, secret: SA_KEY });
     expect(calls).toEqual([{ cli: "gcloud", args: `auth activate-service-account --key-file=${join(dir, "key.json")}`, env: expect.objectContaining({ CLOUDSDK_CONFIG: join(dir, "gcloud") }) }]);
     expect(calls[0]!.env.GOOGLE_APPLICATION_CREDENTIALS).toBeUndefined();
     // The key file is there only while gcloud reads it.
@@ -211,6 +211,35 @@ describe("CloudAccounts", () => {
     expect(keys.items.size).toBe(0);
     expect(existsSync(join(home, "cloud-accounts", account.id))).toBe(false);
     expect(accounts.defaults().blaxel).toBe("cli");
+  });
+});
+
+describe("CloudAccounts in a home other than the default", () => {
+  it("removing an account deletes only this home's item, and the default home's item under the same id stays", async () => {
+    const { accounts, keys, securityCalls, home } = setup();
+    const account = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace", secret: "k1" });
+    const own = keychainService(`realm-cloud-blaxel-${account.id}`, home);
+    expect(own).not.toBe(`realm-cloud-blaxel-${account.id}`);
+    expect([...keys.items.keys()]).toEqual([own]);
+    // A copied realm.db keeps its account ids, so the default home has an item under the bare name.
+    keys.items.set(`realm-cloud-blaxel-${account.id}`, { account: "stub-workspace", secret: "real" });
+
+    await accounts.remove(account.id);
+    expect([...keys.items.keys()]).toEqual([`realm-cloud-blaxel-${account.id}`]);
+    expect(securityCalls.filter((c) => c[0] === "delete-generic-password").every((c) => c[2] === own)).toBe(true);
+  });
+
+  it("a key added under the bare name before homes had their own names reads as gone, naming this home's item, and the account stays", async () => {
+    const { accounts, keys, securityCalls, home } = setup();
+    const account = await accounts.add({ provider: "aws", method: "key", keyId: "AKIASTUB", secret: "stub-secret" });
+    const own = keychainService(`realm-cloud-aws-${account.id}`, home);
+    keys.items.set(`realm-cloud-aws-${account.id}`, keys.items.get(own)!);
+    keys.items.delete(own);
+
+    await expect(accounts.env(account)).rejects.toMatchObject({ code: "CLOUD_SIGNED_OUT", message: expect.stringContaining(own) });
+    expect(accounts.list().map((a) => a.id)).toEqual([account.id]);
+    expect(keys.items.has(`realm-cloud-aws-${account.id}`)).toBe(true);
+    expect(securityCalls.some((c) => c[0] === "delete-generic-password")).toBe(false);
   });
 });
 

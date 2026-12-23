@@ -1,5 +1,53 @@
-import { describe, expect, it } from "vitest";
-import { addKeychainItem, decodeSecret, deleteKeychainItem, hasKeychainItem, readKeychainItem, type RunFile } from "./keychain";
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addKeychainItem, cloudAccountKeychainService, decodeSecret, deleteKeychainItem, hasKeychainItem, keychainService, readKeychainItem, type RunFile } from "./keychain";
+
+describe("keychainService", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  /** A scratch HOME, so the default home is `<scratch>/Realm` and never the real one. */
+  const scratchHome = () => {
+    const home = tempDir("realm-keychain-home-");
+    vi.stubEnv("HOME", home);
+    return home;
+  };
+
+  it("keeps today's bare names in the default home, for cloud spend and stored accounts", () => {
+    const home = scratchHome();
+    mkdirSync(join(home, "Realm"));
+    expect(keychainService("realm-cloud-gcp", join(home, "Realm"))).toBe("realm-cloud-gcp");
+    expect(keychainService(cloudAccountKeychainService("blaxel", "acct1"), join(home, "Realm"))).toBe("realm-cloud-blaxel-acct1");
+  });
+
+  it("counts the default home reached through a symlink as the default home", () => {
+    const home = scratchHome();
+    mkdirSync(join(home, "Realm"));
+    symlinkSync(join(home, "Realm"), join(home, "realm-link"));
+    expect(keychainService("realm-cloud-aws", join(home, "realm-link"))).toBe("realm-cloud-aws");
+  });
+
+  it("counts the default home with a trailing slash as the default home, whether or not the folder is there", () => {
+    const home = scratchHome();
+    expect(keychainService("realm-cloud-aws", `${join(home, "Realm")}/`)).toBe("realm-cloud-aws");
+    mkdirSync(join(home, "Realm"));
+    expect(keychainService("realm-cloud-aws", `${join(home, "Realm")}//`)).toBe("realm-cloud-aws");
+  });
+
+  it("gives two other homes two names for both stores, neither of them the default's", () => {
+    const home = scratchHome();
+    const a = join(home, "scratch-a");
+    const b = join(home, "scratch-b");
+    for (const service of ["realm-cloud-gcp", cloudAccountKeychainService("gcp", "acct1")]) {
+      const [na, nb] = [keychainService(service, a), keychainService(service, b)];
+      expect(na).toMatch(new RegExp(`^${service}-[0-9a-f]{8}$`));
+      expect(nb).toMatch(new RegExp(`^${service}-[0-9a-f]{8}$`));
+      expect(na).not.toBe(nb);
+      expect(keychainService(service, `${a}/`)).toBe(na);
+    }
+  });
+});
 
 describe("decodeSecret", () => {
   it("decodes the bare hex `security -w` prints for a multi-line secret", () => {

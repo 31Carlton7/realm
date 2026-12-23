@@ -2,6 +2,7 @@ import type { DelegationGroup } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useDissolve } from "../../components/ScrollFades";
+import { ms } from "../../components/edge-blur";
 import { Spinner } from "../../components/Spinner";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { latestDoing, type SessionActivity } from "../../state/session-activity";
@@ -156,7 +157,7 @@ function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
       const row = rows.find((r) => r.dataset.agentId === id);
       if (typeof row?.animate !== "function") continue;
       row.animate([{ translate: `0 ${dy}px` }, { translate: "0 0" }], {
-        duration: parseFloat(token("--dur-move")), delay: parseFloat(token("--dur-pop")), easing: token("--ease-out"), fill: "backwards",
+        duration: ms(token("--dur-move")), delay: ms(token("--dur-pop")), easing: token("--ease-out"), fill: "backwards",
       });
     }
   }, [list, order]);

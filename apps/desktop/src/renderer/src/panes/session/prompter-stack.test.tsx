@@ -262,4 +262,31 @@ describe("the row order and the settle", () => {
     expect(settleMoves(before, after, false)).toEqual([{ id: "a", dy: -40 }]);
     expect(settleMoves(before, after, true)).toEqual([]);
   });
+
+  it("plays the move and its delay in milliseconds when the built stylesheet writes the tokens in seconds", () => {
+    // THE MUTANT: the tokens read with a bare parseFloat, so .22s plays as 0.22ms and .14s as a 0.14ms delay.
+    document.documentElement.style.setProperty("--dur-move", ".22s");
+    document.documentElement.style.setProperty("--dur-pop", ".14s");
+    const animate = vi.fn();
+    Element.prototype.animate = animate;
+    const top = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return [...this.parentElement!.children].indexOf(this) * 40;
+    });
+    try {
+      const members = group(member("a"), member("b"));
+      const view = mount({ groups: [members], subagents: [child("a", "working"), child("b", "working")] });
+      fireEvent.click(line()!);
+      expect(animate).not.toHaveBeenCalled();
+      view.rerender({ groups: [members], subagents: [child("a", "done"), child("b", "working")] });
+      expect(animate).toHaveBeenCalledTimes(1);
+      const options = animate.mock.calls[0]![1] as KeyframeAnimationOptions;
+      expect(options.duration).toBe(220);
+      expect(options.delay).toBe(140);
+    } finally {
+      top.mockRestore();
+      delete (Element.prototype as Partial<Element>).animate;
+      document.documentElement.style.removeProperty("--dur-move");
+      document.documentElement.style.removeProperty("--dur-pop");
+    }
+  });
 });
