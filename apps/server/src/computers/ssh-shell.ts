@@ -25,6 +25,8 @@ export function sshShell(link: SshLink, spawnSsh: Spawn = (args) => spawn(SSH, a
     let stderr = "";
     child.stdout?.setEncoding("utf8").on("data", (d: string) => { stdout += d; });
     child.stderr?.setEncoding("utf8").on("data", (d: string) => { stderr += d; });
+    // An ssh that exits before reading its stdin (a refused login) breaks the pipe; its exit says why.
+    child.stdin?.on("error", () => {});
     const abort = () => child.kill("SIGTERM");
     o.signal?.addEventListener("abort", abort, { once: true });
     feed(child).catch(() => child.kill("SIGTERM"));
