@@ -65,7 +65,11 @@ describe("turn deliverables", () => {
   it("asks whose a file is when only the checkpoint diff or the reply says this turn made it", async () => {
     const cwd = realpathSync(tempDir("realm-deliverables-"));
     const from = Date.now();
-    for (const name of ["added.png", "edited.ts", "written.md", "named.md", "media.png"]) writeFileSync(join(cwd, name), "file");
+    for (const name of ["added.png", "edited.ts", "written.md", "named.md", "media.png"]) {
+      const path = join(cwd, name);
+      writeFileSync(path, "file");
+      utimesSync(path, (from + 500) / 1_000, (from + 500) / 1_000);
+    }
     const asked: string[] = [];
     const measured = await turnDeliverables({
       cwd, spaceFolder: null, home: "/home/test", from, to: from + 60_000,
