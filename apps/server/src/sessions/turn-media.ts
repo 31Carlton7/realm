@@ -83,15 +83,15 @@ function directoriesIn(text: string, cwd: string | null, home: string): string[]
 }
 
 /** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `said` from its
- *  replies alone, `output` from what its tools printed (a `mktemp -d` shows its folder only there).
- *  Relative ones are taken against `cwd`. */
-function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Set<string>; output: Set<string> } {
+ *  replies alone, each with when a reply first named it, `output` from what its tools printed (a
+ *  `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
+function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Map<string, number>; output: Set<string> } {
   const input = new Set<string>();
-  const said = new Set<string>();
+  const said = new Map<string, number>();
   const output = new Set<string>();
   for (const e of events) {
     if (e.type === "tool_call") for (const dir of directoriesIn(JSON.stringify(e.payload.input ?? null), cwd, home)) input.add(dir);
-    else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.add(dir); }
+    else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.set(dir, Math.min(said.get(dir) ?? e.ts, e.ts)); }
     else if (e.type === "tool_result") {
       const text = typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null);
       for (const dir of directoriesIn(text, cwd, home)) output.add(dir);
@@ -282,10 +282,13 @@ export function writeSpans(events: readonly SessionEvent[]): WriteSpan[] {
   return spans;
 }
 
+/** A folder a turn's replies named, and when they first named it. */
+export type SaidFolder = { dir: string; at: number };
+
 /** One turn, resolved: its cwd and space folder (`own`), the folders its replies named (`said`), every
  *  folder it named (`named`, the others included), the files its tool inputs named, and its writes, with
  *  the files and folders each call named resolved too. */
-export type TurnReach = { own: string[]; said: string[]; named: string[]; files: string[]; writes: WriteSpan[] };
+export type TurnReach = { own: string[]; said: SaidFolder[]; named: string[]; files: string[]; writes: WriteSpan[] };
 
 /** What a set of turns could have written to: each turn's own `TurnReach`, and `printed`, the folders
  *  only their tools' output showed. */
@@ -308,9 +311,14 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
   ]));
   const h = realSync(home);
   const resolved = (paths: Iterable<string>) => [...new Set([...paths].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
+  const resolvedSaid = (said: Map<string, number>) => {
+    const first = new Map<string, number>();
+    for (const [dir, at] of said) { const path = real.get(dir)!; first.set(path, Math.min(first.get(path) ?? at, at)); }
+    return [...first].filter(([dir]) => !within(h, dir)).map(([dir, at]) => ({ dir, at }));
+  };
   return {
     turns: read.map((t) => ({
-      own: resolved(t.own), said: resolved(t.said), named: resolved([...t.own, ...t.input]), files: t.files.map((file) => real.get(file)!),
+      own: resolved(t.own), said: resolvedSaid(t.said), named: resolved([...t.own, ...t.input]), files: t.files.map((file) => real.get(file)!),
       writes: t.writes.map((span) => ({ ...span, files: span.files.map((file) => real.get(file)!), dirs: resolved(span.dirs) })),
     })),
     printed: resolved(read.flatMap((t) => [...t.output])),
@@ -322,10 +330,13 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  *
  * A turn is writing a file when one of its write-capable calls was running at the file's mtime and
  * reaches it: by naming the file itself, closest of all, or through a folder that call named, the
- * turn's own cwd or space folder, or a folder its replies named. The mtime is rounded down, since event
+ * turn's own cwd or space folder, or a folder its replies named before the mtime. A turn whose only way
+ * to the file is such a reply can tie a writer reaching it through a call or its own folder, never beat
+ * it: a reply can name a folder another session writes into. The mtime is rounded down, since event
  * times are whole milliseconds, and the only slack is CALL_START_SLACK_MS before a call's start (#1307):
  * sessions side by side nearly always have something running within a second of each other. For this
- * turn only its finished calls count. A call that did not reach the file (a test run elsewhere, a Read of it after the fact) makes no turn its
+ * turn only its finished calls count. A call that did not reach the file (a test run elsewhere, a Read
+ * of it after the fact) makes no turn its
  * writer, so a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer
  * reaches, however closely it named it.
  *
@@ -354,21 +365,25 @@ export async function keepOwnMedia(
   for (const f of files) {
     const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
     const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from - CALL_START_SLACK_MS <= mtime && mtime <= s.to));
-    const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly string[]) => {
+    const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly SaidFolder[]) => {
       const calls = running(spans);
-      if (calls.some((s) => s.files.includes(f.path))) return Infinity;
-      return calls.length === 0 ? -1 : closest(f.path, [...own, ...said, ...calls.flatMap((s) => s.dirs)]);
+      if (calls.some((s) => s.files.includes(f.path))) return { writes: Infinity, byReplyOnly: false };
+      if (calls.length === 0) return { writes: -1, byReplyOnly: false };
+      const reached = closest(f.path, [...own, ...calls.flatMap((s) => s.dirs)]);
+      const told = closest(f.path, said.filter((s) => s.at < mtime!).map((s) => s.dir));
+      return { writes: Math.max(reached, told), byReplyOnly: reached < 0 && told >= 0 };
     };
     const looking = (dirs: readonly string[], named: readonly string[]) =>
       (named.includes(f.path) ? Math.max(closest(f.path, dirs), dirname(f.path).length) : closest(f.path, dirs));
-    const me = { looks: looking(mineAt, mine.files), writes: writing(ownWrites, ownAt, mine.said), spans: ownWrites };
-    const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), writes: writing(t.writes, t.own, t.said), spans: t.writes }))
+    const me = { looks: looking(mineAt, mine.files), ...writing(ownWrites, ownAt, mine.said), spans: ownWrites };
+    const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), ...writing(t.writes, t.own, t.said), spans: t.writes }))
       .filter((t) => t.looks >= 0);
     const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
     const unsure = reaching.length > 0 && [me, ...reaching].some((t) => running(t.spans).some((s) => s.unknown && !s.files.includes(f.path)));
     const writers = [me, ...reaching].filter((t) => t.writes >= 0);
-    const unclaimedIsMine = writing(mine.writes, ownAt, mine.said) >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
-    const candidates = writers.length > 0 ? writers : unclaimedIsMine ? [me, ...reaching] : [];
+    const unclaimedIsMine = writing(mine.writes, ownAt, mine.said).writes >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
+    const outranked = me.byReplyOnly && writers.some((t) => !t.byReplyOnly);
+    const candidates = writers.length > 0 ? writers.filter((t) => t !== me || !outranked) : unclaimedIsMine ? [me, ...reaching] : [];
     const rank = (t: typeof me) => (writers.length > 0 ? t.writes : t.looks);
     const printedCloser = writers.length === 0 && me.looks < closest(f.path, theirs.printed);
     const asClose = printedCloser || candidates.some((t) => t !== me && rank(t) >= rank(me));
