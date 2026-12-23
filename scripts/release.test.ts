@@ -207,7 +207,7 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
     const out = logs.join("\n");
     expect(out).toContain("the tag was not pushed, nothing was published");
     expect(out).toContain("git push origin v0.0.2");
-    expect(out).not.toContain("git push origin");
+    expect(out).toContain("&& git push origin main");
     expect(out).toContain("gh release create v0.0.2 --draft");
     expect(out).toContain("Realm-0.0.2-arm64.dmg");
   });
