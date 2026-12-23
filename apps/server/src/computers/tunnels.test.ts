@@ -3,18 +3,20 @@ import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:net";
 import { PassThrough } from "node:stream";
 import { afterEach, expect, it } from "vitest";
+import { CtlError } from "../ctl/errors";
 import type { SshLink } from "./ssh";
 import { TunnelManager, type TunnelTarget } from "./tunnels";
 
 const link = (host: string): SshLink => ({
-  hostId: "h1", target: { host, port: 22, user: "realm" }, identityFile: "/k.pub", agentSocket: "/a.sock", knownHosts: "/kh", userConfig: "/cfg",
+  hostId: "h1", route: { host, port: 22, user: "realm" }, identityFile: "/k.pub", agentSocket: "/a.sock", knownHosts: "/kh",
 });
 
 type Fake = { args: string[]; drop(): void };
 
 /** A stand-in for `/usr/bin/ssh`: "up" listens on the `-L` port as ssh would, "changed" prints what
- *  ssh prints for a host key that is not the pinned one and exits, "down" exits at once. */
-function fakeSsh(behaviours: Array<"up" | "changed" | "down">) {
+ *  ssh prints for a host key that is not the pinned one and exits, "unpinned" what it prints for a host
+ *  with no pinned key, "down" exits at once. */
+function fakeSsh(behaviours: Array<"up" | "changed" | "unpinned" | "down">) {
   const spawned: Fake[] = [];
   const spawn = (args: string[]): ChildProcess => {
     const behaviour = behaviours[Math.min(spawned.length, behaviours.length - 1)]!;
@@ -30,6 +32,7 @@ function fakeSsh(behaviours: Array<"up" | "changed" | "down">) {
         server = createServer((s) => s.end()).listen(local, "127.0.0.1");
       } else {
         if (behaviour === "changed") stderr.write("@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\nHost key verification failed.\n");
+        if (behaviour === "unpinned") stderr.write("No ED25519 host key is known for realm-h1 and you have requested strict checking.\nHost key verification failed.\n");
         setTimeout(() => exit(255), 5);
       }
     }, 5);
@@ -99,4 +102,50 @@ it("closes a tunnel nothing holds once it has been idle, and keeps one that is h
   await sleep(400);
   await manager.port("h1");
   expect(ssh.spawned).toHaveLength(2);
+});
+
+it("never redials a computer whose host key Realm has not pinned, rather than trying it every 15 s", async () => {
+  const ssh = fakeSsh(["unpinned"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [10] });
+  manager.hold("h1");
+  await expect(manager.port("h1")).rejects.toMatchObject({ code: "HOST_KEY_NOT_PINNED" });
+  await sleep(80);
+  await expect(manager.port("h1")).rejects.toMatchObject({ code: "HOST_KEY_NOT_PINNED" });
+  expect(ssh.spawned).toHaveLength(1);
+});
+
+it("never redials a computer whose alias Realm refused", async () => {
+  const ssh = fakeSsh(["up"]);
+  let asked = 0;
+  manager = new TunnelManager({
+    resolve: async () => { asked++; throw new CtlError("HOST_ALIAS_REFUSED", "piped reaches its computer through a ProxyCommand"); },
+    spawn: ssh.spawn, backoffMs: [10],
+  });
+  manager.hold("h1");
+  await expect(manager.port("h1")).rejects.toMatchObject({ code: "HOST_ALIAS_REFUSED" });
+  await sleep(80);
+  expect(asked).toBe(1);
+  expect(ssh.spawned).toHaveLength(0);
+});
+
+it("holds the tunnel while a link dialled through it is open, and lets it go when the link closes or fails", async () => {
+  const ssh = fakeSsh(["up"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, idleMs: 300 });
+  const closed: Array<() => void> = [];
+  const client = { onClose: (listener: () => void) => { closed.push(listener); } };
+  let port = 0;
+  expect(await manager.dialThrough("h1", async (p) => { port = p; return client; })).toBe(client);
+  await sleep(700);
+  expect(await manager.port("h1")).toBe(port);
+  expect(ssh.spawned).toHaveLength(1);
+
+  for (const listener of closed) listener();
+  await sleep(700);
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(2);
+
+  await expect(manager.dialThrough("h1", async () => { throw new Error("refused"); })).rejects.toThrow("refused");
+  await sleep(700);
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(3);
 });

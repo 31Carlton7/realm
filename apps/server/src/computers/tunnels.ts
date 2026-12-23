@@ -42,7 +42,8 @@ function sshFailure(stderr: string, code: number | null): CtlError {
   return new CtlError("HOST_UNREACHABLE", last || `ssh stopped (exit ${code})`);
 }
 
-const refused = (e: CtlError) => e.code === "HOST_IDENTITY_CHANGED" || e.code === "HOST_KEY_NOT_PINNED";
+/** Failures a redial cannot fix: they wait for the tunnel to be opened again. */
+const refused = (e: CtlError) => ["HOST_IDENTITY_CHANGED", "HOST_KEY_NOT_PINNED", "HOST_ALIAS_REFUSED"].includes(e.code);
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -124,6 +125,20 @@ export class TunnelManager {
 
   closeAll(): void {
     for (const hostId of [...this.tunnels.keys()]) this.close(hostId);
+  }
+
+  /** `dial` on the tunnel's port, holding the tunnel until the client closes so the idle close never
+   *  cuts a live link. */
+  async dialThrough<C extends { onClose(listener: () => void): void }>(hostId: string, dial: (port: number) => Promise<C>): Promise<C> {
+    this.hold(hostId);
+    try {
+      const client = await dial(await this.port(hostId));
+      client.onClose(() => this.release(hostId));
+      return client;
+    } catch (e) {
+      this.release(hostId);
+      throw e;
+    }
   }
 
   private tunnel(hostId: string): Tunnel {

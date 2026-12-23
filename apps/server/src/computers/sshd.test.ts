@@ -7,7 +7,7 @@ import { tempDir } from "@realm/test-utils";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KnownHosts } from "./known-hosts";
 import { memorySecrets } from "./secrets";
-import { SSH, sshArgv, type SshLink } from "./ssh";
+import { SSH, sshArgv, sshRoute, type SshLink } from "./ssh";
 import { SshAgent, makeSshKey, sshKeyService } from "./ssh-keys";
 import { TunnelManager } from "./tunnels";
 
@@ -40,8 +40,8 @@ describe.skipIf(!sshd)("the SSH layer against an sshd", () => {
     otherKey = readFileSync(join(dir, "other.pub"), "utf8").trim();
     hostKey = scan.stdout.split("\n").find((l) => l.includes("ssh-ed25519"))!.split(" ").slice(1).join(" ");
     link = {
-      hostId: "h1", target: { host, port: Number(port), user: "realm" }, identityFile: await agent.add("h1"),
-      agentSocket: agent.socket, knownHosts: known.file, userConfig: join(dir, "config"),
+      hostId: "h1", route: { host, port: Number(port), user: "realm" }, identityFile: await agent.add("h1"),
+      agentSocket: agent.socket, knownHosts: known.file,
     };
   });
 
@@ -68,13 +68,18 @@ describe.skipIf(!sshd)("the SSH layer against an sshd", () => {
     expect((await ssh(link, "whoami")).stdout.trim()).toBe("realm");
   });
 
-  it("forwards no agent even when the person's config turns forwarding on", async () => {
+  it("forwards no agent and leaves no shared connection behind, whatever the person's config for the alias says", async () => {
     known.pin("h1", [hostKey]);
-    writeFileSync(join(dir, "config"), `Host box\n  HostName ${host}\n  Port ${port}\n  User realm\n  ForwardAgent yes\n`);
-    const alias = { ...link, target: { ...link.target, alias: "box" } };
+    writeFileSync(join(dir, "config"), [
+      "Host box", `  HostName ${host}`, `  Port ${port}`, "  User realm", "  ForwardAgent yes",
+      `  IdentityFile ${join(dir, "other")}`, "  LocalForward 127.0.0.1:7001 127.0.0.1:22", "  RemoteForward 7002 127.0.0.1:22",
+      "  ControlMaster auto", `  ControlPath ${join(dir, "cm-%C")}`, "  ControlPersist 10m", "",
+    ].join("\n"));
+    const alias = { ...link, route: await sshRoute({ host: "unused", port: 22, user: "unused", alias: "box" }, join(dir, "config")) };
     // SSH_AUTH_SOCK names an agent ssh could forward, so only `ForwardAgent=no` keeps it on this Mac.
     const { stdout } = await ssh(alias, 'echo "agent:${SSH_AUTH_SOCK:-none}"', { SSH_AUTH_SOCK: agent.socket });
     expect(stdout.trim()).toBe("agent:none");
+    expect(readdirSync(dir).filter((f) => f.startsWith("cm-"))).toEqual([]);
   });
 
   it("opens a tunnel to a port on the computer's own loopback, and refuses one whose key changed", async () => {

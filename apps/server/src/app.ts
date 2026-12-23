@@ -83,6 +83,7 @@ import { CloudProviders } from "./cloud/provider";
 import { cloudDrivers } from "./computers/drivers";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
+import { sshRoute } from "./computers/ssh";
 import { SshAgent } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
 import { CtlError } from "./ctl/errors";
@@ -1022,8 +1023,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       return {
         remotePort: ssh.remotePort,
         link: {
-          hostId, target: ssh.target, identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket,
-          knownHosts: knownHosts.file, userConfig: join(opts.userHome ?? homedir(), ".ssh", "config"),
+          hostId, route: await sshRoute(ssh.target, join(opts.userHome ?? homedir(), ".ssh", "config")),
+          identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
         },
       };
     },
@@ -1614,16 +1615,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const host = cloudHosts.get(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
       if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
-      // Held while the link is up, so the tunnel's idle close never cuts a live connection.
-      tunnels.hold(hostId);
-      try {
-        const client = await connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), await tunnels.port(hostId)));
-        client.onClose(() => tunnels.release(hostId));
-        return client;
-      } catch (e) {
-        tunnels.release(hostId);
-        throw e;
-      }
+      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
     },
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),

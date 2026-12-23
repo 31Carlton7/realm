@@ -12,8 +12,12 @@ on:
     paths:
       - apps/server/src/computers/**
       - apps/server/src/hosts/**
+      - packages/contracts/src/computers*
       - .github/workflows/ssh-layer.yml
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ssh-layer-${{ github.ref }}
@@ -54,7 +58,7 @@ jobs:
         env:
           REALM_SSHD: 127.0.0.1:2222
           SHELL: /bin/bash
-        run: pnpm vitest run apps/server/src/computers apps/server/src/hosts --maxWorkers=2 --testTimeout=30000
+        run: pnpm vitest run apps/server/src/computers apps/server/src/hosts packages/contracts/src/computers.test.ts --maxWorkers=2 --testTimeout=30000
 
       - name: sshd log
         if: failure()
