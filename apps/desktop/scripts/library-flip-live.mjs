@@ -94,6 +94,8 @@ const settle = async () => {
  * duration as asked, and when), and getBoundingClientRect to time every read of a [data-entry] or of
  * the list's scroller, grouped into passes split by a 20 ms gap. rAF timestamps and long animation
  * frames are kept from arm() on.
+ *
+ * The expected duration is `--dur-move` as the root computes it, read in seconds or milliseconds.
  */
 const PROBE = `(() => {
   if (window.__flip) return true;
@@ -103,7 +105,7 @@ const PROBE = `(() => {
     const a = animate.call(this, keyframes, options);
     if (p.armed && this.matches?.('[data-entry]')) {
       p.anims.push({ at: performance.now(), duration: typeof options === 'number' ? options : options?.duration, move: JSON.stringify(keyframes).includes('translate'), a });
-      if (p.hold && !p.hold.timer) p.hold.timer = setTimeout(() => p.pauseAt(p.hold.at[0]), 0);
+      if (p.hold && !p.hold.started) { p.hold.started = true; p.pauseAt(p.hold.at[0]); }
     }
     return a;
   };
@@ -118,7 +120,7 @@ const PROBE = `(() => {
     else p.reads.push({ start: t0, end: t1, ms: t1 - t0, calls: 1 });
     return r;
   };
-  new PerformanceObserver((list) => { if (p.armed) for (const e of list.getEntries()) p.loafs.push({ start: e.startTime, duration: e.duration, blocking: e.blockingDuration }); })
+  new PerformanceObserver((list) => { if (p.armed) for (const e of list.getEntries()) p.loafs.push({ start: e.startTime, duration: e.duration, blocking: e.blockingDuration, layout: e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0, scripts: (e.scripts ?? []).map((x) => ({ invoker: x.invoker, ms: Math.round(x.duration), layout: Math.round(x.forcedStyleAndLayoutDuration ?? 0) })) }); })
     .observe({ type: 'long-animation-frame', buffered: false });
   const tick = (t) => { if (p.armed) p.frames.push(t); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
@@ -128,10 +130,15 @@ const PROBE = `(() => {
     const moved = [...document.querySelectorAll('.libpage [data-entry]')].filter((el) => { const t = getComputedStyle(el).transform; return t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)'; }).length;
     return { at: running[0]?.currentTime ?? (p.anims[0] ? performance.now() - p.anims[0].at : null), running: running.length, durations: [...new Set(running.map((a) => a.effect.getTiming().duration))], moved };
   };
-  /** Hold every running item animation once the first has run ms, and note what is on screen then. */
+  /** Hold every running item animation at the first frame it has run ms, and note what is on screen
+      then. A long frame can keep a new animation pending at 0, so its own clock decides, not a timer. */
   p.pauseAt = (ms) => {
-    const wait = Math.max(0, (p.anims[0]?.at ?? performance.now()) + ms - performance.now());
-    setTimeout(() => { items().forEach((a) => a.pause()); p.held = look(); }, wait);
+    const step = () => {
+      const first = items()[0];
+      if (!first || (first.currentTime ?? 0) >= ms) { items().forEach((a) => a.pause()); p.held = look(); return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   };
   /** Move the held animations to ms in and look again. */
   p.seek = (ms) => { items().forEach((a) => { a.currentTime = ms; }); p.held = look(); return p.held; };
@@ -189,6 +196,7 @@ try {
   const durMove = await ev(`getComputedStyle(document.documentElement).getPropertyValue('--dur-move').trim()`);
   console.log("--dur-move", JSON.stringify(durMove));
   results.durMove = durMove;
+  const expected = durMove.endsWith("ms") ? parseFloat(durMove) : parseFloat(durMove) * 1000;
 
   // 2,000 made-up files, each on disk and in one session's index, named so Name, Kind and Modified
   // each put them in a different order.
@@ -249,7 +257,7 @@ try {
   }
   const mm = results.midMove;
   row("items are between places 60 ms into a reorder", mm.every((m) => m.held[0].moved > 0 && m.held[0].running > 0), mm.map((m) => ({ mode: m.mode, ...m.held[0] })));
-  row("every item animation runs for 220 ms", mm.every((m) => m.durations.length === 1 && m.durations[0] === 220), mm.map((m) => m.durations));
+  row(`every item animation runs for --dur-move, ${expected} ms`, mm.every((m) => m.durations.length === 1 && m.durations[0] === expected), mm.map((m) => m.durations));
 
   // 2. Untouched reorders, timed.
   await theme(api, "dark");
@@ -257,8 +265,11 @@ try {
     const { label, loaded } = await reorder(null);
     await sleep(900);
     const r = await ev(`window.__flip.report()`);
+    // The sort's own render holds the click's frame for most of a second, so the 400 ms measured are
+    // those after the first animation starts: the frames in which items move.
     const click = r.t0;
-    const frames = r.frames.filter((t) => t >= click && t <= click + 400);
+    const flip = r.anims[0]?.at ?? click;
+    const frames = r.frames.filter((t) => t >= flip && t <= flip + 400);
     const intervals = frames.slice(1).map((t, j) => t - frames[j]);
     const stalls = intervals.map((d, j) => ({ d, start: frames[j], end: frames[j + 1] })).filter((x) => x.d >= STALL)
       .map((x) => ({ ms: round(x.d), busy: round(r.loafs.filter((l) => l.start < x.end && l.start + l.duration > x.start).reduce((s, l) => s + l.blocking, 0)) }));
@@ -270,13 +281,13 @@ try {
       outsideStalls: { p50: round(pct(clean, 0.5)), p95: round(pct(clean, 0.95)), max: round(Math.max(0, ...clean)) },
       stalls,
       passes: r.reads.map((x) => ({ at: round(x.start - click), ms: round(x.ms), wall: round(x.end - x.start), calls: x.calls })),
-      longFrames: r.loafs.filter((l) => l.start >= click - 50 && l.start <= click + 400).map((l) => ({ at: round(l.start - click), ms: round(l.duration), blocking: round(l.blocking) })),
+      longFrames: r.loafs.filter((l) => l.start >= click - 50 && l.start <= flip + 400).map((l) => ({ at: round(l.start - click), ms: round(l.duration), blocking: round(l.blocking), renderAndLayout: round(l.layout), scripts: l.scripts })),
     };
     results.runs.push(run);
     console.log("RUN", JSON.stringify(run));
     save();
   }
-  row("every timed reorder started its animations at 220 ms", results.runs.every((r) => r.started > 0 && r.durations.every((d) => d === 220)), results.runs.map((r) => ({ started: r.started, durations: r.durations })));
+  row(`every timed reorder started its animations at ${expected} ms`, results.runs.every((r) => r.started > 0 && r.durations.every((d) => d === expected)), results.runs.map((r) => ({ started: r.started, durations: r.durations })));
 
   // 3. Reduce motion: the new order is a cut.
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
