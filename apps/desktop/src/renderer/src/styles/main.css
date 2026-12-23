@@ -390,6 +390,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .resize-handle:hover::before,
 .resize-handle[data-resize-handle-state="hover"]::before,
 .resize-handle[data-resize-handle-active]::before { opacity: 1; }
+/* Over a wallpaper the panes either side are opaque and the line between them was laid on nothing, so
+   at a see-through pane the desktop showed through the seam. It is laid on the canvas the panes stand
+   on instead, as the side panel's edge is (the owner, 12-22, for 3.0.11). */
+.resize-handle[data-over-wall] { background: linear-gradient(var(--line), var(--line)), var(--canvas); }
+.resize-handle[data-over-wall]:hover, .resize-handle[data-over-wall][data-resize-handle-active] { background: linear-gradient(var(--line-strong), var(--line-strong)), var(--canvas); }
 /* The side panel's edge (PanelEdge) is the same line and the same light, drawn by the app rather than
    the split library, and a separator the keyboard can move: its focus is the lit line, as the
    sidebar's edge's is. */

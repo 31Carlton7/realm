@@ -118,3 +118,24 @@ describe("the ground follows the wallpaper while a pane is open (12-22)", () => 
     });
   }
 });
+
+describe("the divider beside the session stands on the canvas over a wallpaper (12-22)", () => {
+  /** The grounds the stylesheet paints on the divider between the session and the pane beside it. */
+  const divider = () => {
+    const h = document.querySelector(".view-main .resize-handle");
+    if (!h) throw new Error("no divider in the split");
+    return groundsOn(h);
+  };
+
+  // THE MUTANTS: the divider's canvas rule deleted, or the attribute dropped from the handle. Without
+  // the canvas the 1px line is laid on nothing, and at pane 0 the desktop shows through the seam.
+  it("over a wallpaper the line is laid on the canvas the panes stand on", async () => {
+    await mount("machine", "sky-and-cliffs");
+    expect(divider()).toContain("linear-gradient(var(--line), var(--line)), var(--canvas)");
+  });
+
+  it("with no wallpaper it is the line alone, on the panes' sheet", async () => {
+    await mount("machine", "off");
+    expect(divider().some((g) => g.includes("--canvas"))).toBe(false);
+  });
+});
