@@ -1,0 +1,143 @@
+// Runs on CI only (server-tarball.yml, job "Setup on a computer"). REALM_SETUP_LIVE is the realm-server-linux
+// artifact's folder, and REALM_SETUP_SSHD (`host:port`) a Debian 12 container running systemd and sshd,
+// with no Realm, no git and no claude, whose AuthorizedKeysFile is in REALM_SETUP_KEYS. The runner sets
+// it up end to end over Realm's own SSH layer. Its own fetch of the tarball cannot reach the stand-in
+// address this process serves, so the tarball goes the Mac's way; claude comes from npm.
+import { execFile } from "node:child_process";
+import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { DEFAULT_CLOUD_HOST_SPECS, type ComputerSetup } from "@realm/contracts";
+import { tempDir } from "@realm/test-utils";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { serverInstall } from "../../tsup.config";
+import { connect } from "../ctl/client";
+import { openDatabase } from "../db/database";
+import { HostTokens, TokenFile, hostTokenService } from "../hosts/tokens";
+import { CloudHostsStore } from "../store/cloud-hosts";
+import { ComputerSetupStore } from "../store/computer-setup";
+import { installFileName, type ServerInstall } from "./install-file";
+import { KnownHosts } from "./known-hosts";
+import { memorySecrets } from "./secrets";
+import { SetupRunner, systemInfoThrough } from "./setup";
+import { SSH, sshArgv, type SshLink } from "./ssh";
+import { SshAgent, makeSshKey } from "./ssh-keys";
+import { sshShell } from "./ssh-shell";
+import { TunnelManager } from "./tunnels";
+
+const dir = process.env.REALM_SETUP_LIVE;
+const sshd = process.env.REALM_SETUP_SSHD;
+const run = promisify(execFile);
+
+describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout: 600_000 }, () => {
+  const [host, port] = (sshd ?? ":").split(":") as [string, string];
+  const version = dir ? readdirSync(dir).map((f) => /^realm-server-(.+)-linux-x64\.tar\.gz$/.exec(f)?.[1]).find(Boolean)! : "";
+  const files: ServerInstall = dir ? serverInstall(dir, version) : { sha256: {}, claude: {} };
+  const home = tempDir("realm-setup-live-");
+  const secrets = memorySecrets();
+  const agent = new SshAgent(join(home, "run"), secrets);
+  const known = new KnownHosts(join(home, "ssh"));
+  const tokens = new HostTokens(new TokenFile(home), secrets);
+  const db = openDatabase(join(home, "realm.db"));
+  const store = new ComputerSetupStore(db);
+  const events: ComputerSetup[] = [];
+  const logs: string[] = [];
+  let server: Server;
+  let base = "";
+  let link: SshLink;
+  let tunnels: TunnelManager;
+
+  const runner = (install: ServerInstall) => new SetupRunner({
+    store,
+    shell: async () => sshShell(link),
+    publicKey: async () => readFileSync(link.identityFile, "utf8"),
+    install: { version, files: install, base, cacheDir: join(home, "cache", "server") },
+    saveToken: (hostId, token) => tokens.set(hostId, token),
+    check: async (hostId) => systemInfoThrough(tunnels, hostId, (await tokens.get(hostId))!),
+    emit: (e) => events.push(e),
+    log: (_id, line) => logs.push(line),
+  });
+  const on = async (command: string) => (await run(SSH, sshArgv(link, [], command))).stdout.trim();
+  const exists = async (path: string) => (await on(`test -e ${path} && echo yes || echo no`)) === "yes";
+  const states = () => Object.fromEntries(store.setup("h1").steps.map((s) => [s.step, s.state]));
+
+  beforeAll(async () => {
+    // The stand-in public address, on this runner's loopback, which the container cannot reach.
+    server = createServer((req, res) => {
+      const file = req.url?.match(/^\/realm\/server\/([^/]+)\/([^/]+)$/);
+      if (!file || file[1] !== version || !existsSync(join(dir!, file[2]!))) { res.writeHead(404).end(); return; }
+      res.writeHead(200);
+      createReadStream(join(dir!, file[2]!)).pipe(res);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/realm/`;
+
+    new CloudHostsStore(db).insert({ id: "h1", spaceId: null, name: "box", spec: DEFAULT_CLOUD_HOST_SPECS.gcp });
+    db.prepare("UPDATE cloud_hosts SET driver = 'existing', ssh_json = ? WHERE id = 'h1'").run(JSON.stringify({ host, port: Number(port), user: "realm" }));
+
+    appendFileSync(join(process.env.REALM_SETUP_KEYS!, "authorized_keys"), `${await makeSshKey("h1", secrets, home)}\n`);
+    const scan = await run("/usr/bin/ssh-keyscan", ["-p", port, "-t", "ed25519", host]);
+    known.pin("h1", [scan.stdout.split("\n").find((l) => l.includes("ssh-ed25519"))!.split(" ").slice(1).join(" ")]);
+    link = { hostId: "h1", route: { host, port: Number(port), user: "realm" }, identityFile: await agent.add("h1"), agentSocket: agent.socket, knownHosts: known.file };
+    tunnels = new TunnelManager({ resolve: async () => ({ link, remotePort: store.facts("h1").remotePort! }) });
+  });
+
+  afterAll(() => {
+    tunnels?.closeAll();
+    agent.stop();
+    server?.close();
+  });
+
+  it("fails Install Realm, and installs nothing, when the tarball is not the one this build expects", async () => {
+    const wrong = { ...files, sha256: { [installFileName(version, "x64")]: "0".repeat(64) } };
+    const r = runner(wrong);
+    r.start("h1", "attach");
+    await r.settled("h1");
+    expect(store.setup("h1").state).toBe("failed");
+    expect(store.setup("h1").steps.find((s) => s.step === "install")).toMatchObject({ state: "failed", error: "Realm's download is paused. Try again later." });
+    expect(states()).toMatchObject({ connect: "done", "add-key": "done", claude: "waiting", start: "waiting" });
+    expect(await exists(`.realm/app/${version}`)).toBe(false);
+    expect(await exists(".realm/app/current")).toBe(false);
+  });
+
+  it("finishes without Claude when claude's SHA-512 is wrong, links no claude, and Realm answers through the tunnel", async () => {
+    const [arch] = Object.keys(files.claude);
+    const wrong = { ...files, claude: { [arch!]: { ...files.claude[arch!]!, integrity: `sha512-${Buffer.alloc(64).toString("base64")}` } } };
+    const r = runner(wrong);
+    r.start("h1", "attach", "install");
+    await r.settled("h1");
+    const setup = store.setup("h1");
+    expect(setup.state).toBe("ready");
+    expect(states()).toMatchObject({ install: "done", claude: "failed", packages: "done", start: "done", token: "done", check: "done" });
+    expect(await exists(".realm/bin/claude")).toBe(false);
+    expect(await on("git --version")).toMatch(/^git version/);
+    expect(await on("systemctl --user is-active realm.service")).toBe("active");
+    expect(await on("loginctl show-user realm --property=Linger --value")).toBe("yes");
+    expect(logs).toContain("install: uploaded from this Mac's download");
+  });
+
+  it("tries Claude again on its own, and the server there finds the claude it installed", async () => {
+    const r = runner(files);
+    r.start("h1", "attach", "claude");
+    await r.settled("h1");
+    expect(states()).toMatchObject({ install: "done", claude: "done", check: "done" });
+    expect(await on(".realm/bin/claude --version")).toMatch(/Claude Code/);
+
+    const token = (await tokens.get("h1"))!;
+    const client = await tunnels.dialThrough("h1", (p) => connect({ kind: "url", url: `ws://127.0.0.1:${p}`, token, ca: null, allowPlaintext: false }));
+    try {
+      const { rows } = await client.call<{ rows: Array<{ kind: string; installed: boolean; binPath: string | null }> }>("cli.status", { force: true });
+      expect(rows.find((row) => row.kind === "claude")).toMatchObject({ installed: true, binPath: expect.stringMatching(/\.realm\/(bin|claude\/[^/]+)\/claude$/) });
+    } finally {
+      client.close();
+    }
+  });
+
+  it("keeps the token in the secret store only: not in an event, a log line, a step, or the old file", async () => {
+    const token = secrets.items.get(hostTokenService("h1"))!;
+    expect(token).toMatch(/\S{20,}/);
+    expect(JSON.stringify({ events, logs, steps: store.setup("h1") })).not.toContain(token);
+    expect(existsSync(join(home, "host-tokens.json"))).toBe(false);
+  });
+});

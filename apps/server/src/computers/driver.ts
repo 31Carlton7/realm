@@ -15,3 +15,15 @@ export interface MachineDriverFactory extends DriverMeta {
   /** Whether a new computer can be made with it in this run. Absent is always. */
   offered?(): boolean;
 }
+
+/** What a command run on a computer printed, and how it ended. */
+export interface ShellResult { code: number; stdout: string; stderr: string }
+
+/** One way to run commands on a computer during setup: over SSH, or a provider's own exec API (Blaxel).
+ *  `signal` stops a command or a copy that is still going. */
+export interface Shell {
+  run(cmd: string, o?: { stdin?: string; signal?: AbortSignal }): Promise<ShellResult>;
+  /** Copies a file on this Mac to `remotePath`, streamed, replacing it only once all of it is there. */
+  put(localPath: string, remotePath: string, o?: { signal?: AbortSignal; onProgress?: (done: number, total: number) => void }): Promise<void>;
+  close(): Promise<void>;
+}

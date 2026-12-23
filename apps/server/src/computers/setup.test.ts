@@ -1,0 +1,295 @@
+import { createHash } from "node:crypto";
+import type { ComputerSetup, SetupStep, SetupStepId } from "@realm/contracts";
+import { tempDir } from "@realm/test-utils";
+import { describe, expect, it } from "vitest";
+import { CtlError } from "../ctl/errors";
+import type { Shell, ShellResult } from "./driver";
+import { installFileName, type ServerInstall } from "./install-file";
+import { SetupRunner, STEP_TIMEOUT_MS, type SetupDeps, type SetupStore } from "./setup";
+
+const VERSION = "3.2.0";
+const TOKEN = "realm_tk_secret-token-value";
+const tarball = Buffer.from("tarball bytes");
+const claudeTgz = Buffer.from("claude package bytes");
+const files: ServerInstall = {
+  sha256: { [installFileName(VERSION, "x64")]: createHash("sha256").update(tarball).digest("hex") },
+  claude: { "linux-x64": { package: "@anthropic-ai/claude-agent-sdk-linux-x64", version: "0.2.1", integrity: `sha512-${createHash("sha512").update(claudeTgz).digest("base64")}` } },
+};
+
+const PROBE_OUT = [
+  "Linux x86_64", "---", 'PRETTY_NAME="Debian GNU/Linux 12"\nID=debian', "---", "1000", "---",
+  "/dev/sda1 100000000 2000000 90000000 3% /home", "---", "ldd (Debian GLIBC 2.36-9) 2.36", "---", "/usr/bin/systemctl", "",
+].join("\n");
+
+type Reply = Partial<ShellResult> | Promise<ShellResult>;
+type Rule = [RegExp, (cmd: string, signal?: AbortSignal) => Reply];
+
+/** A computer that answers each command by the first rule it matches, and records what it ran. */
+function fakeShell(rules: Rule[]) {
+  const ran: string[] = [];
+  const put: Array<[string, string]> = [];
+  const defaults: Rule[] = [
+    [/^uname -sm/, () => ({ stdout: PROBE_OUT })],
+    [/^printf %s "\$HOME"/, () => ({ stdout: "/home/realm" })],
+    [/^test -x/, () => ({ code: 1 })],
+    [/sha(256|512)sum -c/, () => ({ code: 0 })],
+    [/service install/, () => ({ stdout: JSON.stringify({ file: "/home/realm/.config/systemd/user/realm.service", linger: "on" }) })],
+    [/token create/, () => ({ stdout: `${JSON.stringify({ id: "t1", name: "mac-h1", token: TOKEN, createdAt: 1 })}\n` })],
+    [/claude" --version/, () => ({ stdout: "2.1.0 (Claude Code)\n" })],
+  ];
+  const shell: Shell = {
+    async run(cmd, o) {
+      ran.push(cmd);
+      const rule = [...rules, ...defaults].find(([re]) => re.test(cmd));
+      const reply = await (rule ? rule[1](cmd, o?.signal) : {});
+      return { code: 0, stdout: "", stderr: "", ...reply };
+    },
+    async put(local, remote) { put.push([local, remote]); },
+    async close() {},
+  };
+  return { shell, ran, put };
+}
+
+function memoryStore(): SetupStore & { rows: Map<string, SetupStep>; state: ComputerSetup["state"]; f: { os?: string; arch?: string; remotePort?: number } } {
+  const s = {
+    rows: new Map<string, SetupStep>(),
+    state: "not-set-up" as ComputerSetup["state"],
+    f: {} as { os?: string; arch?: string; remotePort?: number },
+    setup: (hostId: string): ComputerSetup => ({ hostId, state: s.state, steps: [...s.rows.values()].map((r) => ({ ...r })) }),
+    begin(_hostId: string, steps: SetupStepId[]) {
+      for (const step of steps) s.rows.set(step, { step, state: "waiting", startedAt: null, endedAt: null, error: null, fix: null });
+      s.state = "setting-up";
+    },
+    step(_hostId: string, step: SetupStepId, row: Omit<SetupStep, "step">) { s.rows.set(step, { step, ...row }); },
+    setState(_hostId: string, state: ComputerSetup["state"]) { s.state = state; },
+    facts: () => ({ os: s.f.os ?? null, arch: s.f.arch ?? null, remotePort: s.f.remotePort ?? null }),
+    setFacts(_hostId: string, facts: { os?: string; arch?: string; remotePort?: number }) { Object.assign(s.f, facts); },
+  };
+  return s;
+}
+
+/** A runner on a fake computer whose own downloads fail, with a Mac whose downloads give `macFiles`. */
+function setup(rules: Rule[] = [], o: { macFiles?: Record<string, Buffer>; deps?: Partial<SetupDeps> } = {}) {
+  const fake = fakeShell(rules);
+  const store = memoryStore();
+  const events: ComputerSetup[] = [];
+  const logs: string[] = [];
+  const saved: string[] = [];
+  const fetched: string[] = [];
+  const macFiles = o.macFiles ?? { tar: tarball, tgz: claudeTgz };
+  const deps: SetupDeps = {
+    store,
+    shell: async () => fake.shell,
+    publicKey: async () => "ssh-ed25519 AAAAC3Nza realm-h1\n",
+    install: {
+      version: VERSION, files, base: "https://downloads.invalid/realm/", registry: "https://registry.invalid", cacheDir: tempDir("realm-setup-cache-"),
+      fetch: (async (url: string) => {
+        fetched.push(url);
+        const body = url.endsWith(".tgz") ? macFiles.tgz : macFiles.tar;
+        return body ? new Response(new Uint8Array(body)) : new Response("refused", { status: 403 });
+      }) as unknown as typeof fetch,
+    },
+    saveToken: async (_id, token) => { saved.push(token); },
+    check: async () => ({ version: VERSION }),
+    emit: (e) => events.push(structuredClone(e)),
+    log: (_id, line) => logs.push(line),
+    ...o.deps,
+  };
+  // The computer cannot download: every file comes from the Mac.
+  fake.ran.length = 0;
+  const runner = new SetupRunner(deps);
+  return { runner, store, events, logs, saved, fetched, ...fake };
+}
+
+const stateOf = (store: ReturnType<typeof memoryStore>) => Object.fromEntries([...store.rows.values()].map((r) => [r.step, r.state]));
+const ran = (cmds: string[], re: RegExp) => cmds.filter((c) => re.test(c));
+const computerFetch: Rule = [/curl -fsSL/, () => ({ code: 127, stderr: "neither curl nor wget is installed" })];
+
+describe("SetupRunner", () => {
+  it("runs a computer the person has from Connect to Check, in order, and ends ready", async () => {
+    const { runner, store, events, ran: cmds, put } = setup([computerFetch]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+
+    expect(store.state).toBe("ready");
+    expect([...store.rows.keys()]).toEqual(["connect", "add-key", "install", "claude", "packages", "start", "token", "check"]);
+    expect(Object.values(stateOf(store)).every((s) => s === "done")).toBe(true);
+    // Each step is seen running before it is done, one after the other.
+    const order = events.flatMap((e) => e.steps.filter((s) => s.state === "running").map((s) => s.step));
+    expect([...new Set(order)]).toEqual(["connect", "add-key", "install", "claude", "packages", "start", "token", "check"]);
+    expect(store.f).toEqual({ os: "linux", arch: "x64", remotePort: 8787 });
+    expect(put.map(([, remote]) => remote)).toEqual(expect.arrayContaining([
+      `/home/realm/.realm/download/${installFileName(VERSION, "x64")}`, "/home/realm/.realm/download/claude-0.2.1-linux-x64.tgz",
+    ]));
+    expect(ran(cmds, /authorized_keys/)[0]).toContain("'ssh-ed25519 AAAAC3Nza realm-h1'");
+    expect(cmds).toContain("ln -sfn /home/realm/.realm/app/3.2.0 /home/realm/.realm/app/current");
+    expect(cmds.filter((c) => c.includes("ln -sfn /home/realm/.realm/claude/0.2.1/claude /home/realm/.realm/bin/claude"))).toHaveLength(1);
+  });
+
+  it("runs a computer it makes from Create and Wait, and never adds a key there", async () => {
+    const made: string[] = [];
+    const { runner, store } = setup([computerFetch], { deps: { machine: { create: async () => { made.push("create"); }, wait: async () => { made.push("wait"); } } } });
+    runner.start("h1", "machine");
+    await runner.settled("h1");
+    expect([...store.rows.keys()]).toEqual(["create", "wait", "connect", "install", "claude", "packages", "start", "token", "check"]);
+    expect(made).toEqual(["create", "wait"]);
+    expect(store.state).toBe("ready");
+  });
+
+  it("starts realm serve with ~/.realm/bin first on PATH, where claude is linked, so the server finds it", async () => {
+    const { runner, ran: cmds } = setup([computerFetch]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(ran(cmds, /service install/)).toEqual([
+      'PATH="$HOME/.realm/bin:$PATH" "$HOME/.realm/app/current/bin/realm" service install --listen 127.0.0.1:8787 --json',
+    ]);
+  });
+
+  it("stores the token read from `token create --json`, and it reaches no event, log line, step or command", async () => {
+    const { runner, store, events, logs, saved, ran: cmds } = setup([computerFetch]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(saved).toEqual([TOKEN]);
+    expect(ran(cmds, /token create/)).toEqual(['"$HOME/.realm/app/current/bin/realm" token revoke mac-h1 >/dev/null 2>&1; "$HOME/.realm/app/current/bin/realm" token create mac-h1 --json']);
+    const everything = JSON.stringify({ events, logs, rows: [...store.rows.values()], cmds });
+    expect(everything).not.toContain(TOKEN);
+  });
+
+  it("does not put the output of a token create that went wrong into the error", async () => {
+    const { runner, store, saved } = setup([computerFetch, [/token create/, () => ({ code: 1, stdout: `${TOKEN} half-written`, stderr: "database is locked" })]]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("token")).toMatchObject({ state: "failed", error: "Realm on that computer did not answer: database is locked" });
+    expect(JSON.stringify([...store.rows.values()])).not.toContain(TOKEN);
+    expect(saved).toEqual([]);
+    expect(store.state).toBe("failed");
+  });
+
+  it("fails a step that runs past its time, stops it, and leaves the steps after it waiting", async () => {
+    let stoppedBy: AbortSignal | undefined;
+    const hang: Rule = [/apt-get/, (_cmd, signal) => { stoppedBy = signal; return new Promise<ShellResult>(() => {}); }];
+    const { runner, store, ran: cmds } = setup([computerFetch, hang], { deps: { timeouts: { packages: 30 } } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("packages")).toMatchObject({ state: "failed", error: expect.stringMatching(/^Took longer than/), fix: "Try again." });
+    expect(stoppedBy?.aborted).toBe(true);
+    expect(stateOf(store)).toMatchObject({ install: "done", start: "waiting", token: "waiting", check: "waiting" });
+    expect(ran(cmds, /service install/)).toEqual([]);
+    expect(store.state).toBe("failed");
+  });
+
+  it("gives every step its own time limit from the spec", () => {
+    expect(STEP_TIMEOUT_MS).toMatchObject({ create: 180_000, wait: 180_000, connect: 30_000, "add-key": 15_000, install: 360_000, packages: 240_000, start: 60_000, token: 15_000, check: 30_000 });
+  });
+
+  it("tries again from the step it is given, keeping the steps before it done and not running them", async () => {
+    let lingers = false;
+    const { runner, store, ran: cmds, events } = setup([computerFetch, [/service install/, () => ({ stdout: JSON.stringify({ linger: lingers ? "on" : "off" }) })]]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("start")).toMatchObject({ state: "failed", fix: 'Run `sudo loginctl enable-linger "$USER"` there, then Try again.' });
+    expect(store.state).toBe("failed");
+
+    lingers = true;
+    cmds.length = 0;
+    events.length = 0;
+    const answered = runner.start("h1", "attach", "start");
+    expect(answered.steps.filter((s) => ["start", "token"].includes(s.step)).map((s) => s.state)).toEqual(["running", "waiting"]);
+    await runner.settled("h1");
+    expect(store.state).toBe("ready");
+    expect(stateOf(store)).toMatchObject({ connect: "done", install: "done", start: "done", token: "done", check: "done" });
+    expect(ran(cmds, /^uname/)).toEqual([]);
+    expect(ran(cmds, /authorized_keys|tar -xzf/)).toEqual([]);
+    expect(events.flatMap((e) => e.steps.filter((s) => s.state === "running").map((s) => s.step)).filter((s, i, a) => a.indexOf(s) === i)).toEqual(["start", "token", "check"]);
+  });
+
+  it("leaves a setup that is running alone when asked to start it again", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const { runner, ran: cmds } = setup([computerFetch, [/^uname/, async () => { await gate; return { code: 0, stdout: PROBE_OUT, stderr: "" }; }]]);
+    runner.start("h1", "attach");
+    runner.start("h1", "attach");
+    release();
+    await runner.settled("h1");
+    expect(ran(cmds, /^uname/)).toHaveLength(1);
+  });
+
+  it("refuses a step the computer's kind does not have", () => {
+    const { runner } = setup();
+    expect(() => runner.start("h1", "attach", "create")).toThrow(/has no create step/);
+  });
+
+  it("fails clearly and installs nothing when the tarball's SHA-256 is not the one this build expects", async () => {
+    const { runner, store, ran: cmds, put } = setup([[/curl -fsSL/, () => ({ code: 1, stderr: "checksum mismatch" })]], { macFiles: { tar: Buffer.from("a tampered tarball"), tgz: claudeTgz } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("install")).toMatchObject({ state: "failed", error: "Realm's download is paused. Try again later." });
+    expect(put.filter(([, remote]) => remote.includes("realm-server"))).toEqual([]);
+    expect(ran(cmds, /tar -xzf '\/home\/realm\/.realm\/download\/realm-server/)).toEqual([]);
+    expect(ran(cmds, /\.realm\/app\/current/)).toEqual([]);
+    expect(store.state).toBe("failed");
+  });
+
+  it("fails Claude clearly and links no claude when its SHA-512 is not the pinned one, and still finishes setup", async () => {
+    const { runner, store, ran: cmds, put } = setup([computerFetch], { macFiles: { tar: tarball, tgz: Buffer.from("a tampered claude") } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("claude")).toMatchObject({ state: "failed", error: "Realm's download is paused. Try again later." });
+    expect(put.filter(([, remote]) => remote.includes("claude"))).toEqual([]);
+    expect(ran(cmds, /\.realm\/bin\/claude$/)).toEqual([]);
+    expect(stateOf(store)).toMatchObject({ packages: "done", start: "done", token: "done", check: "done" });
+    expect(store.state).toBe("ready");
+  });
+
+  it("checks claude's SHA-512 on the computer, as sha512sum prints it", async () => {
+    const { runner, ran: cmds } = setup();
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    const hex = createHash("sha512").update(claudeTgz).digest("hex");
+    expect(ran(cmds, /sha512sum -c/)[0]).toContain(`echo "${hex}  $part" | sha512sum -c --status`);
+    expect(ran(cmds, /curl -fsSL/).find((c) => c.includes("claude"))).toContain("https://registry.invalid/@anthropic-ai/claude-agent-sdk-linux-x64/-/claude-agent-sdk-linux-x64-0.2.1.tgz");
+  });
+
+  it("joins a download base that ends in a slash with one slash", async () => {
+    const { runner, ran: cmds } = setup();
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(ran(cmds, /curl -fsSL/).find((c) => c.includes("realm-server"))).toContain(`https://downloads.invalid/realm/server/${VERSION}/realm-server-${VERSION}-linux-x64.tar.gz`);
+  });
+
+  it.each([
+    ["an Alpine computer", PROBE_OUT.replace("ID=debian", "ID=alpine"), /musl/],
+    ["one with no systemd", PROBE_OUT.replace("/usr/bin/systemctl", ""), /no systemd/],
+    ["a 32-bit one", PROBE_OUT.replace("x86_64", "i686"), /not i686/],
+    ["one with under 5 GB free", PROBE_OUT.replace("90000000", "4000000"), /Only 3\.8 GB is free/],
+  ])("refuses %s at Connect, with the reason", async (_what, probe, error) => {
+    const { runner, store } = setup([[/^uname/, () => ({ stdout: probe })]]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("connect")?.error).toMatch(error);
+    expect(stateOf(store)["add-key"]).toBe("waiting");
+  });
+
+  it("stops at Connect when the computer's host key changed", async () => {
+    const { runner, store } = setup([[/^uname/, () => Promise.reject(new CtlError("HOST_IDENTITY_CHANGED", "This computer's identity changed"))]]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("connect")).toMatchObject({ state: "failed", error: "This computer's identity changed, so Realm will not log in to it" });
+  });
+
+  it("fails Check when Realm there is not this Mac's version", async () => {
+    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9" }) } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there is 3.1.9, and this Mac's is 3.2.0" });
+  });
+
+  it("emits the whole setup on every change, ending with its final state", async () => {
+    const { runner, events } = setup([computerFetch]);
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(events[0]).toMatchObject({ hostId: "h1", state: "setting-up" });
+    expect(events.at(-1)).toMatchObject({ hostId: "h1", state: "ready" });
+    expect(events.length).toBeGreaterThanOrEqual(1 + 8 * 2);
+  });
+});
