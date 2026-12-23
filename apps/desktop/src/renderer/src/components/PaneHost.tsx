@@ -480,7 +480,7 @@ export function PaneHost(p: PaneHostProps) {
       );
     }
     return (
-      <SplitGroup node={n} top={top} onResize={p.onResize} onEqualize={p.onEqualize}>
+      <SplitGroup node={n} top={top} overWall={overWall} onResize={p.onResize} onEqualize={p.onEqualize}>
         {n.children.map((c, i) => <Fragment key={c.id}>{renderNode(c, top && (n.dir === "row" || i === 0))}</Fragment>)}
       </SplitGroup>
     );
@@ -494,8 +494,8 @@ export function PaneHost(p: PaneHostProps) {
  * imperatively (setLayout — instant, resize is on the do-NOT-animate list). The onLayout echo
  * round-trips through resizeSplit, whose sameSizes guard stops the loop.
  */
-function SplitGroup({ node, top, onResize, onEqualize, children }: {
-  node: LayoutSplit; top: boolean; onResize?: (splitId: string, sizes: number[]) => void;
+function SplitGroup({ node, top, overWall, onResize, onEqualize, children }: {
+  node: LayoutSplit; top: boolean; overWall: boolean; onResize?: (splitId: string, sizes: number[]) => void;
   onEqualize?: (splitId: string) => void;
   children: JSX.Element[];
 }) {
@@ -518,7 +518,9 @@ function SplitGroup({ node, top, onResize, onEqualize, children }: {
               store no-ops on an already-equal split, so an undragged divider ignores the gesture. */}
           {/* A divider between panes side by side at the window's top runs up to the frame's rim and
               stops: the strip above is one ground across the window (`data-top`, styles.css). */}
+          {/* Over a wallpaper the divider stands on the canvas the panes beside it do (main.css). */}
           {i > 0 && <PanelResizeHandle className="resize-handle" data-top={(top && node.dir === "row") || undefined}
+            data-over-wall={overWall || undefined}
             onDoubleClick={() => onEqualize?.(node.id)} />}
           <Panel id={c.id} order={i} defaultSize={node.sizes[i] ?? 100 / node.children.length} minSize={10}>{children[i]}</Panel>
         </Fragment>
