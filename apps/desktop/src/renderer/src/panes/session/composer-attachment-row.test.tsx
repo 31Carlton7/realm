@@ -264,6 +264,66 @@ describe("removing a square", () => {
     }
   });
 
+  it("slides a neighbour into the room a square leaves on the move rung, read from the minified token", async () => {
+    // THE MUTANT: the slide's duration read with a bare parseFloat, so the built stylesheet's .22s plays as 0.22ms.
+    holdExits();
+    layOut();
+    travel(1, { "--dur-move": ".22s", "--spring-smooth": "ease" });
+    // A tile stands after the squares before it that are not leaving, so removing the middle one moves the third.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const li = this.closest(".composer-files > li");
+      const before = li ? Array.from(li.parentElement!.children).slice(0, Array.from(li.parentElement!.children).indexOf(li)).filter((c) => !c.hasAttribute("data-leaving")).length : 0;
+      const left = this.classList.contains("attach-tile") ? before * SQUARE : 0;
+      const width = this.parentElement?.classList.contains("composer-files") ? SQUARE : 0;
+      return { width, height: width, left, top: 0, right: left + width, bottom: width, x: left, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const animate = vi.fn();
+    Element.prototype.animate = animate;
+    try {
+      const { store } = await mount([shot(1), shot(2), shot(3)]);
+      await waitFor(() => expect(shownSquares()).toHaveLength(3));
+      fireEvent.click(screen.getByRole("button", { name: "Remove shot-2.png" }));
+      await waitFor(() => expect(store.getState().pendingAttachments.se1).toEqual([shot(1), shot(3)]));
+      const next = document.querySelector(".attach-tile[data-path='/x/shot-3.png']")!;
+      const slid = animate.mock.calls.filter((_, i) => animate.mock.contexts[i] === next);
+      expect(slid).toHaveLength(1);
+      expect((slid[0]![0] as Keyframe[])[0]!.transform).toBe(`translateX(${SQUARE}px)`);
+      expect((slid[0]![1] as KeyframeAnimationOptions).duration).toBe(220);
+      await act(async () => { finish(); });
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
+  });
+
+  it("stops a row's reopening before it folds a second time, so the fold is not held open above it", async () => {
+    // THE MUTANT: the reopening left running, sitting above the second fold and snapping the row shut when it ended.
+    holdExits();
+    travel(1, { "--dur-enter": ".22s" });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const h = this.classList.contains("composer-files") ? 78 : 0;
+      return { width: 0, height: h, left: 0, top: 0, right: 0, bottom: h, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const row = () => document.querySelector(".composer-files")!;
+    const foldingWhenCancelled: boolean[] = [];
+    const cancel = vi.fn(() => { foldingWhenCancelled.push(row().hasAttribute("data-folding")); });
+    Element.prototype.animate = vi.fn(() => ({ cancel }) as unknown as Animation);
+    try {
+      const { store } = await mount([shot(1)]);
+      fireEvent.click(screen.getByRole("button", { name: "Remove shot-1.png" }));
+      await waitFor(() => expect(store.getState().pendingAttachments.se1 ?? []).toHaveLength(0));
+      act(() => store.setState({ pendingAttachments: { se1: [shot(2)] } }));
+      expect(Element.prototype.animate).toHaveBeenCalledTimes(1);
+      expect(cancel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Remove shot-2.png" }));
+      await waitFor(() => expect(row().hasAttribute("data-folding")).toBe(true));
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(foldingWhenCancelled).toEqual([false]);
+      await act(async () => { finish(); });
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+    }
+  });
+
   it("shrinks a last square with its row as it folds, and no other leaving square", async () => {
     // THE MUTANT: the leaving square in a folding row kept on the plain exit, cut flat by the row's foot.
     holdExits();

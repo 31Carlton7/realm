@@ -205,6 +205,9 @@ function AttachmentRow({ kind, attachments, onRemove }: {
      the file is gone from `attachments`. */
   const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number; fold: boolean }[]>([]);
   const places = useRef(new Map<string, DOMRect>());
+  /* The row's reopening, kept so a second fold within its run can stop it: it sits above the CSS fold
+     and would hold the row open, then snap it shut when it ended. */
+  const reopening = useRef<Animation>();
   /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
      them where they are. */
   const arriving = useRef(new Set<string>()).current;
@@ -250,6 +253,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     setLeaving((was) => [...was, { file: attachments[at]!, at, fold }]);
     const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
     if (fold) {
+      reopening.current?.cancel();
       list.style.setProperty("--fold-from", `${list.getBoundingClientRect().height}px`);
       list.setAttribute("data-folding", "");
     }
@@ -275,7 +279,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
     list.removeAttribute("data-folding");
     const to = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
     if (typeof list.animate !== "function") return;
-    list.animate([from, to], { duration: ms(style.getPropertyValue("--dur-enter")), easing: style.getPropertyValue("--spring-smooth") });
+    reopening.current = list.animate([from, to], { duration: ms(style.getPropertyValue("--dur-enter")), easing: style.getPropertyValue("--spring-smooth") });
   }, [attachments]);
   useEffect(() => { if (drawn.length === 0) { setExpanded(false); arriving.clear(); } }, [drawn.length, arriving]);
   if (drawn.length === 0) return null;
