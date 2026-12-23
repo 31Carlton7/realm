@@ -2778,7 +2778,7 @@ export class SessionService {
       const from = started?.ts ?? settledAt;
       const deliverables = await turnDeliverables({
         cwd: s.cwd, spaceFolder, home, events, changes, media, from, to: settledAt,
-        keep: async (files) => this.keepOwnFiles(s, events, await turnSearchRoots({ cwd: s.cwd, spaceFolder, events, home }), from, files),
+        keep: async (files) => this.turnsAlongside(s.id, from).length === 0 ? [] : this.keepOwnFiles(s, events, await turnSearchRoots({ cwd: s.cwd, spaceFolder, events, home }), from, files),
       });
       const hasProvisionalOutput = media.length > 0 || own.some((a) => a.kind === "output");
       if ((deliverables.files.length > 0 || hasProvisionalOutput) && !this.closing) {
