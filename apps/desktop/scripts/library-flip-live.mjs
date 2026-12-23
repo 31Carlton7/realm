@@ -263,13 +263,13 @@ try {
   await theme(api, "dark");
   for (let i = 0; i < TIMED_RUNS; i++) {
     const { label, loaded } = await reorder(null);
-    await sleep(900);
+    await until(() => ev(`(() => { const a = window.__flip.anims[0]; return !!a && performance.now() > a.at + 500; })()`), 10_000, "400 ms of the move");
     const r = await ev(`window.__flip.report()`);
     // The sort's own render holds the click's frame for most of a second, so the 400 ms measured are
     // those after the first animation starts: the frames in which items move.
     const click = r.t0;
     const flip = r.anims[0]?.at ?? click;
-    const frames = r.frames.filter((t) => t >= flip && t <= flip + 400);
+    const frames = [flip, ...r.frames.filter((t) => t > flip && t <= flip + 400)];
     const intervals = frames.slice(1).map((t, j) => t - frames[j]);
     const stalls = intervals.map((d, j) => ({ d, start: frames[j], end: frames[j + 1] })).filter((x) => x.d >= STALL)
       .map((x) => ({ ms: round(x.d), busy: round(r.loafs.filter((l) => l.start < x.end && l.start + l.duration > x.start).reduce((s, l) => s + l.blocking, 0)) }));
