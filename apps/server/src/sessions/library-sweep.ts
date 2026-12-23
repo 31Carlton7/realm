@@ -1,0 +1,341 @@
+import { setImmediate as nextTick } from "node:timers/promises";
+import { expandHome, type SessionEvent } from "@realm/contracts";
+import type { Db } from "../db/database";
+import { encodePayload, parsePayload, type StoredPayload } from "../store/event-payload";
+import type { SettingsStore } from "../store/settings";
+import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, turnSearchRoots, turnsReach, type Reach, type TurnReach } from "./turn-media";
+
+/**
+ * The one-time sweep of #1271: before #1263, a turn's `files_made` (and the deliverables card and
+ * Library rows built from it) could list files another session made. This takes back out only the
+ * files that are clearly another session's, and leaves every file whose owner is a tie alone.
+ *
+ * Each stored `files_made` turn is replayed through today's ownership rules (`keepOwnMedia`): its
+ * window and events from its session's `status` events, the folders it named whether or not they are
+ * still on disk, and every turn of another session that overlapped it. Of the files the rules would
+ * not give this turn, it removes the ones that are also:
+ *  - `indexedElsewhere`: in another session's Library rows, under the same path;
+ *  - `otherFolder`: under the cwd or space folder of a session whose turn ran alongside, unless that
+ *    folder is also this turn's own (two sessions in one checkout are a tie there);
+ *  - `dataVolume`: listed under `/System/Volumes/Data`, a second name for a real path.
+ *
+ * It removes them from the event's payload, from the same turn's `turn_deliverables`, and from the
+ * Library, after saving the payload and the rows as they were (`undoLibrarySweep` puts them back). A
+ * file whose only Library rows are this turn's keeps one of them, so every file stays findable. It
+ * only reads the disk: no file is moved or deleted. It reads the database a page at a time and gives
+ * the event loop a turn every few milliseconds. Once per home, behind `LIBRARY_SWEEP_KEY`; a run cut
+ * short runs again, and finds nothing more in the turns it already did.
+ */
+
+export const LIBRARY_SWEEP_KEY = "artifacts.turnFilesSweep";
+
+export type WrongGroup = "indexedElsewhere" | "otherFolder" | "dataVolume";
+/** A file the sweep takes out of a turn, by path as stored; `keptRow` is the id of the turn's Library
+ *  row it leaves, when that row is the file's last. */
+export type WrongFile = { path: string; group: WrongGroup; keptRow?: string };
+/** One `files_made` event, the same turn's `turn_deliverables` events, and the files the sweep takes out. */
+export type WrongTurn = { seq: number; sessionId: string; settledAt: number; listed: number; cards: number[]; files: WrongFile[] };
+
+const DATA_VOLUME = "/System/Volumes/Data";
+const LIVE: ReadonlySet<unknown> = new Set(["running", "waiting_permission"]);
+/** As `turnsAlongside`: the most events of one turn that are read. */
+const TURN_EVENTS_MAX = 5000;
+/** How long after this turn settled another session's events still count toward its reach. */
+const AFTER_SETTLE_MS = 5000;
+/** Rows read per page of a scan, and the longest run of work between two yields to the event loop. */
+const PAGE = 500;
+const SLICE_MS = 5;
+
+/** `path` as the stored rows write it: off the Data volume, and `/tmp` and `/var` under `/private`.
+ *  A folder gone from disk no longer resolves to that form by itself. */
+export function storedForm(path: string): string {
+  const p = path.startsWith(DATA_VOLUME + "/") ? path.slice(DATA_VOLUME.length) : path;
+  return /^\/(?:tmp|var)(?:\/|$)/.test(p) ? `/private${p}` : p;
+}
+
+const within = (path: string, dir: string) => path === dir || path.startsWith(dir === "/" ? "/" : `${dir}/`);
+
+const storedTurn = (t: TurnReach): TurnReach => ({
+  own: t.own.map(storedForm),
+  said: t.said.map((s) => ({ ...s, dir: storedForm(s.dir) })),
+  named: t.named.map(storedForm),
+  files: t.files.map(storedForm),
+  writes: t.writes.map((w) => ({ ...w, files: w.files.map(storedForm), dirs: w.dirs.map(storedForm) })),
+});
+
+type Session = { id: string; cwd: string | null; spaceFolder: string | null };
+type Turn = { sessionId: string; start: number; afterSeq: number; settle: number };
+
+/** Gives the event loop a turn once `SLICE_MS` of work has gone by since the last one. */
+function breather(): () => Promise<void> {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < SLICE_MS) return;
+    await nextTick();
+    since = performance.now();
+  };
+}
+
+/** Every row of `sql`, a page at a time: it takes `args`, then the key to start after, then a limit. */
+async function* paged<R>(db: Db, sql: string, key: (r: R) => number, breathe: () => Promise<void>, args: unknown[] = [], start = 0): AsyncGenerator<R> {
+  const page = db.prepare(sql);
+  for (let after = start; ;) {
+    await breathe();
+    const rows = page.all(...(args as never[]), after, PAGE) as R[];
+    for (const r of rows) {
+      yield r;
+      await breathe();
+    }
+    if (rows.length < PAGE) return;
+    after = key(rows.at(-1)!);
+  }
+}
+
+/**
+ * Every stored `files_made` turn with files the sweep would take out, oldest first. Reads only: the
+ * database and, for the ownership rules, the paths and mtimes on disk. Yields to the event loop after
+ * each turn, and stops when `stopped` says so.
+ */
+export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: { home: string; stopped?: () => boolean }): AsyncGenerator<WrongTurn> {
+  const breathe = breather();
+  const sessions = new Map<string, Session>();
+  for (const r of db.prepare(`SELECT s.id, e.path AS cwd, sp.folder_path AS space_folder FROM sessions s
+    LEFT JOIN environments e ON e.id = s.environment_id LEFT JOIN spaces sp ON sp.id = s.space_id`).all() as { id: string; cwd: string | null; space_folder: string | null }[]) {
+    sessions.set(r.id, { id: r.id, cwd: r.cwd, spaceFolder: r.space_folder });
+  }
+
+  // Each session's turns from its status events, and every quiet status (the last one before a turn
+  // began is where another session's reach is read from, as `turnsAlongside` does).
+  const turns: Turn[] = [];
+  const turnsOf = new Map<string, Turn[]>();
+  const quietOf = new Map<string, { ts: number; seq: number }[]>();
+  const open = new Map<string, { ts: number; afterSeq: number }>();
+  type Status = { seq: number; session_id: string; ts: number; payload_json: StoredPayload };
+  for await (const r of paged<Status>(db, "SELECT seq, session_id, ts, payload_json FROM session_events WHERE type = 'status' AND seq > ? ORDER BY seq LIMIT ?", (r) => r.seq, breathe)) {
+    if (stopped()) return;
+    const live = LIVE.has((parsePayload(r.payload_json) as { status?: unknown } | undefined)?.status);
+    const quiet = quietOf.get(r.session_id) ?? quietOf.set(r.session_id, []).get(r.session_id)!;
+    const began = open.get(r.session_id);
+    if (live && !began) open.set(r.session_id, { ts: r.ts, afterSeq: quiet.at(-1)?.seq ?? 0 });
+    if (!live && began) {
+      const turn = { sessionId: r.session_id, start: began.ts, afterSeq: began.afterSeq, settle: r.ts };
+      turns.push(turn);
+      (turnsOf.get(r.session_id) ?? turnsOf.set(r.session_id, []).get(r.session_id)!).push(turn);
+      open.delete(r.session_id);
+    }
+    if (!live) quiet.push({ ts: r.ts, seq: r.seq });
+  }
+
+  // Which sessions index each path in the Library, by its stored form, as the sweep began; and the
+  // Library rows each path has now, which the sweep keeps up to date as it takes rows out.
+  const indexedBy = new Map<string, Set<string>>();
+  const rowsAt = new Map<string, Set<string>>();
+  type Row = { k: number; id: string; session_id: string; path: string };
+  for await (const r of paged<Row>(db, "SELECT rowid AS k, id, session_id, path FROM artifacts WHERE rowid > ? ORDER BY rowid LIMIT ?", (r) => r.k, breathe)) {
+    if (stopped()) return;
+    const path = storedForm(r.path);
+    (indexedBy.get(path) ?? indexedBy.set(path, new Set()).get(path)!).add(r.session_id);
+    (rowsAt.get(path) ?? rowsAt.set(path, new Set()).get(path)!).add(r.id);
+  }
+
+  // Each turn's deliverables cards, by session and settle time.
+  const cardsOf = new Map<string, number[]>();
+  type Card = { seq: number; session_id: string; payload_json: StoredPayload };
+  for await (const r of paged<Card>(db, "SELECT seq, session_id, payload_json FROM session_events WHERE type = 'turn_deliverables' AND seq > ? ORDER BY seq LIMIT ?", (r) => r.seq, breathe)) {
+    if (stopped()) return;
+    const settledAt = (parsePayload(r.payload_json) as { settledAt?: unknown } | undefined)?.settledAt;
+    if (typeof settledAt !== "number") continue;
+    const key = `${r.session_id}:${settledAt}`;
+    (cardsOf.get(key) ?? cardsOf.set(key, []).get(key)!).push(r.seq);
+  }
+
+  // A session's events after `afterSeq` stamped up to `until`. Filtering on the stamp in SQL would scan
+  // the rest of a long session in one call; events are appended in time order, so a whole page stamped
+  // past `until` ends it.
+  type Event = { seq: number; type: string; ts: number; payload_json: StoredPayload };
+  const events = async (sessionId: string, afterSeq: number, until: number): Promise<SessionEvent[]> => {
+    const out: SessionEvent[] = [];
+    let late = 0;
+    for await (const e of paged<Event>(db, "SELECT seq, type, ts, payload_json FROM session_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?", (e) => e.seq, breathe, [sessionId], afterSeq)) {
+      if (e.ts > until) {
+        if (++late === PAGE) break;
+        continue;
+      }
+      late = 0;
+      out.push({ type: e.type, ts: e.ts, payload: parsePayload(e.payload_json) ?? {} } as SessionEvent);
+      if (out.length === TURN_EVENTS_MAX) break;
+    }
+    return out;
+  };
+  const lastQuietBefore = (sessionId: string, ts: number) => {
+    let seq = 0;
+    for (const q of quietOf.get(sessionId) ?? []) if (q.ts < ts && q.seq > seq) seq = q.seq;
+    return seq;
+  };
+
+  type Made = { seq: number; session_id: string; payload_json: StoredPayload };
+  for await (const { seq, session_id: sessionId, payload_json: stored } of paged<Made>(db,
+    "SELECT seq, session_id, payload_json FROM session_events WHERE type = 'files_made' AND seq > ? ORDER BY seq LIMIT ?", (r) => r.seq, breathe)) {
+    if (stopped()) return;
+    await nextTick();
+    const s = sessions.get(sessionId);
+    const payload = parsePayload(stored) as { settledAt?: unknown; files?: unknown } | undefined;
+    if (!s || typeof payload?.settledAt !== "number" || !Array.isArray(payload.files)) continue;
+    const settledAt = payload.settledAt;
+    const listed = (payload.files as { path?: unknown; size?: unknown }[])
+      .filter((f): f is { path: string; size: number } => typeof f?.path === "string" && f.path !== "")
+      .map((f) => ({ stored: f.path, path: storedForm(f.path), size: typeof f.size === "number" ? f.size : 0 }));
+    if (listed.length === 0) continue;
+
+    const own = turnsOf.get(s.id) ?? [];
+    const turn = own.find((t) => t.settle === settledAt) ?? own.filter((t) => t.settle <= settledAt).at(-1);
+    const startedAt = turn?.start ?? settledAt;
+    const turnEvents = await events(s.id, turn?.afterSeq ?? 0, settledAt);
+    const roots = (await turnSearchRoots({ cwd: s.cwd, spaceFolder: s.spaceFolder, events: turnEvents, home, existing: false }))
+      .map((r) => ({ ...r, path: storedForm(r.path) }));
+    const { turns: [mine] } = await turnsReach([{ cwd: s.cwd, spaceFolder: s.spaceFolder, events: turnEvents }], home);
+
+    const folderOf = async (f: string) => storedForm(await canonicalRealPath(expandHome(f, home)));
+    // A peer in this turn's own checkout or space folder is a tie there, not proof of another owner.
+    const ownFolders = await Promise.all([s.cwd, s.spaceFolder].flatMap((f) => (f ? [f] : [])).map(folderOf));
+    let alongside: Promise<{ reach: Reach; folders: string[] }> | undefined;
+    const others = () => alongside ??= (async () => {
+      const ids = new Set(turns.filter((t) => t.sessionId !== s.id && t.start <= settledAt && t.settle >= startedAt - MTIME_SLACK_MS).map((t) => t.sessionId));
+      const peers = [...ids].flatMap((id) => sessions.get(id) ?? []);
+      const peerTurns = [];
+      for (const o of peers) {
+        peerTurns.push({ cwd: o.cwd, spaceFolder: o.spaceFolder, events: await events(o.id, lastQuietBefore(o.id, startedAt), settledAt + AFTER_SETTLE_MS) });
+      }
+      const reach = await turnsReach(peerTurns, home);
+      const folders = (await Promise.all(peers.flatMap((o) => [o.cwd, o.spaceFolder].flatMap((f) => (f ? [f] : []))).map(folderOf)))
+        .filter((d) => !ownFolders.includes(d));
+      return { reach: { turns: reach.turns.map(storedTurn), printed: reach.printed.map(storedForm) }, folders };
+    })();
+
+    const kept = new Set((await keepOwnMedia(listed, roots, storedTurn(mine!), async () => (await others()).reach)).map((f) => f.path));
+    const wrong: WrongFile[] = [];
+    for (const f of listed) {
+      if (kept.has(f.path) || wrong.some((w) => w.path === f.stored)) continue;
+      const { folders } = await others();
+      const group: WrongGroup | null = [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
+        : folders.some((d) => within(f.path, d)) ? "otherFolder"
+        : f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
+        : null;
+      if (group) wrong.push({ path: f.stored, group });
+    }
+    if (wrong.length === 0) continue;
+    const cards = cardsOf.get(`${s.id}:${settledAt}`) ?? [];
+    for (const w of wrong) {
+      const rows = rowsAt.get(storedForm(w.path));
+      const mine = [seq, ...cards].map((at) => `${s.id}:${at}:${w.path}`).filter((id) => rows?.has(id));
+      for (const id of mine) rows!.delete(id);
+      if (rows?.size === 0 && mine.length > 0) {
+        w.keptRow = mine[0];
+        rows.add(mine[0]!);
+      }
+    }
+    yield { seq, sessionId: s.id, settledAt, listed: listed.length, cards, files: wrong };
+  }
+}
+
+/**
+ * What the sweep took away, kept so it can be put back exactly: each event's payload as it was stored
+ * (text or compressed, so no type on the column), and each Library row as it stood. No foreign keys, so
+ * a backup outlives a session deleted after it, and an undo skips that session. Made here rather than
+ * by a migration: the sweep ships on the 3.0.x line too, where a migration would take the position 3.1
+ * gives another one.
+ */
+export function createSweepBackups(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS library_sweep_events (seq INTEGER PRIMARY KEY, session_id TEXT NOT NULL, payload_json NOT NULL);
+    CREATE TABLE IF NOT EXISTS library_sweep_artifacts (
+      id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
+      path TEXT NOT NULL, name TEXT NOT NULL, ext TEXT NOT NULL, ts INTEGER NOT NULL);
+  `);
+}
+
+/**
+ * Takes `turn`'s wrong files out of its `files_made`, out of the same turn's `turn_deliverables`, and
+ * out of the Library but for each `keptRow`, in one transaction, saving each payload and row first.
+ * Returns how many event payloads changed and how many Library rows went, the `files_made` ones and the
+ * deliverables' apart.
+ */
+export function removeWrongFiles(db: Db, turn: WrongTurn): { events: number; madeRows: number; deliverableRows: number } {
+  const gone = new Set(turn.files.map((f) => f.path));
+  const kept = new Set(turn.files.flatMap((f) => f.keptRow ?? []));
+  const at = db.prepare("SELECT seq, payload_json FROM session_events WHERE seq = ?");
+  const rows = [turn.seq, ...turn.cards].flatMap((seq) => (at.get(seq) as { seq: number; payload_json: StoredPayload } | undefined) ?? []);
+  const out = { events: 0, madeRows: 0, deliverableRows: 0 };
+  createSweepBackups(db);
+  db.exec("BEGIN");
+  try {
+    for (const row of rows) {
+      const payload = parsePayload(row.payload_json) as { files?: { path?: unknown }[]; totalFiles?: number } | undefined;
+      if (!Array.isArray(payload?.files)) continue;
+      const files = payload.files.filter((f) => !gone.has(f?.path as string));
+      const removed = payload.files.filter((f) => gone.has(f?.path as string)).map((f) => f.path as string);
+      if (removed.length === 0) continue;
+      db.prepare("INSERT OR IGNORE INTO library_sweep_events (seq, session_id, payload_json) VALUES (?, ?, ?)").run(row.seq, turn.sessionId, row.payload_json);
+      const totalFiles = Math.max(files.length, (typeof payload.totalFiles === "number" ? payload.totalFiles : payload.files.length) - removed.length);
+      db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ?").run(encodePayload(JSON.stringify({ ...payload, files, totalFiles })), row.seq);
+      out.events++;
+      for (const path of new Set(removed)) {
+        const id = `${turn.sessionId}:${row.seq}:${path}`;
+        if (kept.has(id)) continue;
+        db.prepare("INSERT OR IGNORE INTO library_sweep_artifacts SELECT id, session_id, seq, kind, path, name, ext, ts FROM artifacts WHERE id = ?").run(id);
+        const rows = Number(db.prepare("DELETE FROM artifacts WHERE id = ?").run(id).changes);
+        if (row.seq === turn.seq) out.madeRows += rows; else out.deliverableRows += rows;
+      }
+    }
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  return out;
+}
+
+/** `keptLastRow` counts the wrong rows left because each was its file's last Library row. */
+export type LibrarySweepResult = {
+  turns: number; files: number; events: number; madeRows: number; deliverableRows: number; keptLastRow: number;
+  groups: Record<WrongGroup, number>; ms: number;
+};
+
+/** The sweep, once per home: finds and removes turn by turn, and sets the key only once it finished. */
+export async function runLibrarySweep(
+  { db, settings, home, stopped = () => false, now = Date.now }: { db: Db; settings: SettingsStore; home: string; stopped?: () => boolean; now?: () => number },
+): Promise<LibrarySweepResult | null> {
+  if (stopped() || settings.has(LIBRARY_SWEEP_KEY)) return null;
+  const began = now();
+  const result: LibrarySweepResult = { turns: 0, files: 0, events: 0, madeRows: 0, deliverableRows: 0, keptLastRow: 0, groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0 };
+  for await (const turn of wrongTurnFiles(db, { home, stopped })) {
+    const done = removeWrongFiles(db, turn);
+    result.turns++;
+    result.files += turn.files.length;
+    result.events += done.events;
+    result.madeRows += done.madeRows;
+    result.deliverableRows += done.deliverableRows;
+    for (const f of turn.files) {
+      result.groups[f.group]++;
+      if (f.keptRow) result.keptLastRow++;
+    }
+  }
+  if (stopped()) return null;
+  result.ms = now() - began;
+  settings.set(LIBRARY_SWEEP_KEY, { doneAt: now(), ...result });
+  return result;
+}
+
+/** Puts back every payload and Library row the sweep saved, and leaves the key set so it does not run
+ *  again. Rows of a session deleted since are skipped. */
+export function undoLibrarySweep(db: Db, settings: SettingsStore, now = Date.now): { events: number; rows: number } {
+  createSweepBackups(db);
+  db.exec("BEGIN");
+  try {
+    const events = Number(db.prepare(`UPDATE session_events SET payload_json = (SELECT b.payload_json FROM library_sweep_events b WHERE b.seq = session_events.seq)
+      WHERE seq IN (SELECT seq FROM library_sweep_events)`).run().changes);
+    const rows = Number(db.prepare(`INSERT OR REPLACE INTO artifacts (id, session_id, seq, kind, path, name, ext, ts)
+      SELECT id, session_id, seq, kind, path, name, ext, ts FROM library_sweep_artifacts WHERE session_id IN (SELECT id FROM sessions)`).run().changes);
+    db.exec("DELETE FROM library_sweep_events; DELETE FROM library_sweep_artifacts;");
+    settings.set(LIBRARY_SWEEP_KEY, { ...(settings.get(LIBRARY_SWEEP_KEY) as object | null), undoneAt: now() });
+    db.exec("COMMIT");
+    return { events, rows };
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+}
