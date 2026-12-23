@@ -180,7 +180,7 @@ describe("a claude on PATH too old for the SDK", () => {
   it("says which copy runs, which was passed over and why, with the command that updates it", async () => {
     await mount({ agentProbe: ready, cliStatus: [passedOver("claude update")] });
     const sheet = await openClaude();
-    expect(within(sheet).getByText("2.1.340 (Realm's own copy) · Signed in")).toBeInTheDocument();
+    expect(within(sheet).getByText("v2.1.340 (Realm's own copy) · Signed in")).toBeInTheDocument();
     expect(sheet.textContent).toContain("Realm is running its own copy because the claude at ~/.local/bin/claude is 2.1.300, and Realm needs 2.1.326 or newer.");
     expect(within(sheet).getByText("~/.local/bin/claude", { selector: "code" })).toBeInTheDocument();
     expect(within(sheet).getByText("Update yours, then Check again, and Realm goes back to it.")).toBeInTheDocument();

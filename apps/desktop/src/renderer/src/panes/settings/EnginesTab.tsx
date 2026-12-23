@@ -196,7 +196,7 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
   const [checking, setChecking] = useState(false);
   const { install, login } = AGENT_CLI_COMMANDS[kind];
   const skipped = cli?.skipped;
-  const shownVersion = skipped && p?.version ? `${parseVersion(p.version) ?? p.version} (Realm's own copy)` : version;
+  const shownVersion = skipped && p?.version ? `${engineVersionLabel(parseVersion(p.version) ?? p.version)} (Realm's own copy)` : version;
   const facts = [shownVersion, p?.loggedIn === true ? "Signed in" : null, !offered && kind !== "fake" ? "Not offered for new sessions" : null].filter((f): f is string => f !== null);
   // Claude and Codex sign in under Accounts, above, so their login command comes second and only
   // where a shell can run it: the copy of Claude that comes with Realm is on no PATH, and `claude
