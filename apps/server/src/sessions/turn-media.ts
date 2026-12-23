@@ -132,7 +132,8 @@ function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: s
 
 /**
  * The folders the turn could have left files in: its cwd and its space's folder (`own`), then every
- * directory its tool calls and replies named. Resolved, refused where they must be, and existing.
+ * directory its tool calls and replies named. Resolved, refused where they must be, and existing
+ * unless `existing` is false (a replay of an old turn, whose folders may be gone since).
  *
  * `events` are the turn's own: every `tool_call`'s input (as JSON, which covers a Bash `command`, a
  * `cd X`, a `D=~/x` and a `cwd` field alike) and every `assistant_text` is read for directories. A
@@ -140,7 +141,8 @@ function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: s
  * above it is read once (see `sweepTurnMedia`).
  */
 export async function turnSearchRoots(
-  { cwd, spaceFolder, events, home }: { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[]; home: string },
+  { cwd, spaceFolder, events, home, existing = true }:
+  { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[]; home: string; existing?: boolean },
 ): Promise<SweepRoot[]> {
   const wanted = new Map<string, SweepRoot>();
   const add = async (raw: string, depth: number, own: boolean) => {
@@ -153,8 +155,7 @@ export async function turnSearchRoots(
   const out: SweepRoot[] = [];
   for (const root of [...wanted.values()].sort((a, b) => a.path.length - b.path.length)) {
     if (isRefusedRoot(root.path, home)) continue;
-    const s = await stat(root.path).catch(() => null);
-    if (s?.isDirectory()) out.push(root);
+    if (!existing || (await stat(root.path).catch(() => null))?.isDirectory()) out.push(root);
   }
   return out;
 }

@@ -1,0 +1,171 @@
+import { existsSync, mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
+import { openDatabase, type Db } from "../db/database";
+import { ArtifactsStore } from "../store/artifacts";
+import { encodePayload, parsePayload, type StoredPayload } from "../store/event-payload";
+import { ProfilesStore } from "../store/profiles";
+import { SettingsStore } from "../store/settings";
+import { SpacesStore } from "../store/spaces";
+import { LIBRARY_SWEEP_KEY, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles } from "./library-sweep";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const T = Date.UTC(2026, 10, 20, 12);
+let db: Db;
+let settings: SettingsStore;
+let artifacts: ArtifactsStore;
+let home: string;
+let work: string;
+
+/**
+ * Two sessions in two spaces whose turns overlapped, written by hand as a build before #1263 left
+ * them: the first turn's `files_made` (stored compressed) and its deliverables card list its own
+ * render, a screenshot in the other session's checkout, a file the other session wrote itself, a
+ * second name for a file under the Data volume, and a file in a folder both turns named (a tie).
+ */
+function seed() {
+  const profileId = new ProfilesStore(db).create({ name: "P", icon: "x", color: "#000" }).id;
+  const spaces = new SpacesStore(db, home);
+  const session = (name: string, cwd: string) => {
+    const space = spaces.create({ profileId, name, icon: "folder" });
+    db.prepare("UPDATE spaces SET folder_path = ? WHERE id = ?").run(join(work, `${name}-space`), space.id);
+    db.prepare("INSERT INTO environments (id, space_id, path, branch, kind, created_at, updated_at) VALUES (?, ?, ?, 'main', 'checkout', 0, 0)")
+      .run(`env-${name}`, space.id, cwd);
+    db.prepare(`INSERT INTO sessions (id, space_id, project_id, agent_kind, model, effort, permission_mode, status, provider_session_id, title, last_event_seq, environment_id, created_at, updated_at)
+      VALUES (?, ?, NULL, 'claude', NULL, NULL, 'default', 'idle', NULL, ?, 0, ?, 0, 0)`).run(name, space.id, name, `env-${name}`);
+  };
+  session("mine", join(work, "mine"));
+  session("theirs", join(work, "theirs"));
+  const append = (sessionId: string, ts: number, type: string, payload: unknown, stored: StoredPayload = JSON.stringify(payload)) => {
+    const seq = Number(db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)").run(sessionId, ts, type, stored).lastInsertRowid);
+    artifacts.index(sessionId, seq, ts, type, payload);
+    return seq;
+  };
+  const shared = join(work, "shared");
+  const bash = (sessionId: string, at: number, command: string) => {
+    append(sessionId, at, "tool_call", { toolUseId: `t${at}`, name: "Bash", input: { command }, parentToolUseId: null });
+    append(sessionId, at + 100, "tool_result", { toolUseId: `t${at}`, content: "", isError: false });
+  };
+
+  append("theirs", T + 500, "status", { status: "running" });
+  bash("theirs", T + 600, `ls ${shared}`);
+  append("theirs", T + 800, "tool_call", { toolUseId: "w1", name: "Write", input: { file_path: join(shared, "theirs-wrote.png"), content: "" }, parentToolUseId: null });
+  append("theirs", T + 9_000, "status", { status: "idle" });
+
+  append("mine", T - 1_000, "user_message", { text: "render it", attachments: [] });
+  append("mine", T, "status", { status: "running" });
+  bash("mine", T + 1_000, `cd ${shared} && node render.mjs`);
+  append("mine", T + 10_000, "status", { status: "idle" });
+  const listed = {
+    own: join(work, "mine/out/own.png"),
+    ownAlsoTheirs: join(work, "mine/out/also-indexed.png"),
+    theirFolder: join(work, "theirs/shot.png"),
+    theirWrite: join(shared, "theirs-wrote.png"),
+    dataVolume: `/System/Volumes/Data${join(shared, "second-name.png")}`,
+    tie: join(shared, "tie.png"),
+  };
+  const made = { settledAt: T + 10_000, files: Object.values(listed).map((path) => ({ path, size: 3 })), totalFiles: 8 };
+  const madeSeq = append("mine", T + 10_000, "files_made", made, encodePayload(JSON.stringify(made), 0));
+  const card = {
+    settledAt: T + 10_000, startedAfterSeq: null, totalFiles: 3,
+    files: [listed.own, listed.theirFolder, listed.tie].map((path) => ({ path, kind: "image", size: 3, change: "made" })),
+  };
+  const cardSeq = append("mine", T + 10_001, "turn_deliverables", card);
+  // The other session indexed this one of mine too (a Read it attached): mine still, by its own folder.
+  append("theirs", T + 9_500, "user_message", { text: "look", attachments: [{ path: listed.ownAlsoTheirs }] });
+  for (const path of [listed.own, listed.theirFolder]) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "png");
+    utimesSync(path, (T + 5_000) / 1000, (T + 5_000) / 1000);
+  }
+  return { listed, madeSeq, cardSeq };
+}
+
+const payload = (seq: number): Any => parsePayload((db.prepare("SELECT payload_json FROM session_events WHERE seq = ?").get(seq) as { payload_json: StoredPayload }).payload_json);
+const rowsOf = (seq: number) => (db.prepare("SELECT path FROM artifacts WHERE seq = ? ORDER BY path").all(seq) as { path: string }[]).map((r) => r.path);
+const dump = () => ({
+  events: db.prepare("SELECT seq, typeof(payload_json) AS t, hex(payload_json) AS h FROM session_events ORDER BY seq").all(),
+  artifacts: db.prepare("SELECT * FROM artifacts ORDER BY id").all(),
+});
+const found = async () => { const out = []; for await (const t of wrongTurnFiles(db, { home })) out.push(t); return out; };
+
+beforeEach(() => {
+  const dir = tempDir("realm-library-sweep-");
+  db = openDatabase(join(dir, "realm.db"));
+  settings = new SettingsStore(db);
+  artifacts = new ArtifactsStore(db, settings);
+  home = realpathSync(tempDir("realm-library-sweep-home-"));
+  work = realpathSync(tempDir("realm-library-sweep-work-"));
+});
+
+describe("the #1271 Library sweep", () => {
+  it("finds only the files that are clearly another session's, and leaves its own and the ties alone", async () => {
+    const { listed, madeSeq } = seed();
+    const turns = await found();
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ seq: madeSeq, sessionId: "mine", settledAt: T + 10_000, listed: 6 });
+    expect(turns[0]!.files).toEqual(expect.arrayContaining([
+      { path: listed.theirFolder, group: "otherFolder" },
+      { path: listed.theirWrite, group: "indexedElsewhere" },
+      { path: listed.dataVolume, group: "dataVolume" },
+    ]));
+    // THE mutants: classing a file the turn keeps (indexed elsewhere too, but in its own folder), or
+    // a tie, which the rules drop but nothing proves is another session's.
+    expect(turns[0]!.files).toHaveLength(3);
+  });
+
+  it("takes them out of the turn's files, its deliverables card and the Library, and never off the disk", async () => {
+    const { listed, madeSeq, cardSeq } = seed();
+    const result = await runLibrarySweep({ db, settings, home });
+    expect(result).toMatchObject({ turns: 1, files: 3, events: 2, madeRows: 3, deliverableRows: 1, groups: { indexedElsewhere: 1, otherFolder: 1, dataVolume: 1 } });
+    expect(payload(madeSeq)).toEqual({ settledAt: T + 10_000, files: [listed.own, listed.ownAlsoTheirs, listed.tie].map((path) => ({ path, size: 3 })), totalFiles: 5 });
+    expect(payload(cardSeq)).toMatchObject({ totalFiles: 2, files: [{ path: listed.own }, { path: listed.tie }] });
+    expect(rowsOf(madeSeq)).toEqual([listed.ownAlsoTheirs, listed.own, listed.tie].sort());
+    expect(rowsOf(cardSeq)).toEqual([listed.own, listed.tie].sort());
+    // The other session's own row for the file it wrote stays.
+    expect((db.prepare("SELECT COUNT(*) AS n FROM artifacts WHERE session_id = 'theirs' AND path = ?").get(listed.theirWrite) as { n: number }).n).toBe(1);
+    expect(existsSync(listed.own) && existsSync(listed.theirFolder)).toBe(true);
+    expect(settings.get(LIBRARY_SWEEP_KEY)).toMatchObject({ files: 3 });
+  });
+
+  it("undoes exactly, and runs once per home", async () => {
+    seed();
+    const before = dump();
+    await runLibrarySweep({ db, settings, home });
+    expect(dump()).not.toEqual(before);
+    // THE mutant: no key guard, so every boot replays the whole history again.
+    expect(await runLibrarySweep({ db, settings, home })).toBeNull();
+    expect(undoLibrarySweep(db, settings)).toEqual({ events: 2, rows: 4 });
+    expect(dump()).toEqual(before);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM library_sweep_events").get()).toEqual({ n: 0 });
+    expect(await runLibrarySweep({ db, settings, home })).toBeNull();
+  });
+
+  it("finds nothing more on a second run, and keeps the first backup when a cut-short run is resumed", async () => {
+    const { madeSeq } = seed();
+    const original = db.prepare("SELECT hex(payload_json) AS h FROM session_events WHERE seq = ?").get(madeSeq);
+    await runLibrarySweep({ db, settings, home });
+    db.prepare("DELETE FROM settings WHERE key = ?").run(LIBRARY_SWEEP_KEY);
+    const after = dump();
+    expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ turns: 0, files: 0, events: 0 });
+    expect(dump()).toEqual(after);
+    expect(db.prepare("SELECT hex(payload_json) AS h FROM library_sweep_events WHERE seq = ?").get(madeSeq)).toEqual(original);
+  });
+
+  it("stops when the app closes, without setting the key", async () => {
+    seed();
+    expect(await runLibrarySweep({ db, settings, home, stopped: () => true })).toBeNull();
+    expect(settings.has(LIBRARY_SWEEP_KEY)).toBe(false);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM library_sweep_events").get()).toEqual({ n: 0 });
+  });
+
+  it("reads a path in the form the rows store it", () => {
+    expect(storedForm("/System/Volumes/Data/Users/x/a.png")).toBe("/Users/x/a.png");
+    expect(storedForm("/tmp/run/a.png")).toBe("/private/tmp/run/a.png");
+    expect(storedForm("/var/folders/a.png")).toBe("/private/var/folders/a.png");
+    expect(storedForm("/variants/a.png")).toBe("/variants/a.png");
+  });
+});
