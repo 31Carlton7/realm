@@ -31,6 +31,9 @@ export const SWEEP_DEADLINE_MS = 1_500;
 /** Slack on both ends of the turn's window: a file's mtime and the event's ts come off different clocks
  *  (the filesystem's and the server's), and a render that finishes as the settle lands is still the turn's. */
 export const MTIME_SLACK_MS = 2_000;
+/** How long before a call's `tool_call` stamp a file it saved can still be dated: a file's mtime can run
+ *  up to a millisecond behind the clock the event was stamped from (Linux's coarse filesystem clock). */
+export const CALL_START_SLACK_MS = 2;
 
 /** Folders a fetch or a build fills, on top of the file picker's own list. */
 export const TURN_OUTPUT_SKIP_DIRS: ReadonlySet<string> = new Set([...HIDDEN_DIRS, "Pods", "DerivedData", "build"]);
@@ -331,9 +334,10 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  * turn's own cwd or space folder, or a folder its replies named before the mtime. A turn whose only way
  * to the file is such a reply can tie a writer reaching it through a call or its own folder, never beat
  * it: a reply can name a folder another session writes into. The mtime is rounded down, since event
- * times are whole milliseconds, and there is no slack: sessions side by side nearly always have
- * something running within a second of each other. For this turn only its finished calls count. A
- * call that did not reach the file (a test run elsewhere, a Read of it after the fact) makes no turn its
+ * times are whole milliseconds, and the only slack is CALL_START_SLACK_MS before a call's start (#1307):
+ * sessions side by side nearly always have something running within a second of each other. For this
+ * turn only its finished calls count. A call that did not reach the file (a test run elsewhere, a Read
+ * of it after the fact) makes no turn its
  * writer, so a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer
  * reaches, however closely it named it.
  *
@@ -361,7 +365,7 @@ export async function keepOwnMedia(
   const lost = new Set<string>();
   for (const f of files) {
     const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
-    const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from <= mtime && mtime <= s.to));
+    const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from - CALL_START_SLACK_MS <= mtime && mtime <= s.to));
     const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly SaidFolder[]) => {
       const calls = running(spans);
       if (calls.some((s) => s.files.includes(f.path))) return { writes: Infinity, byReplyOnly: false };
