@@ -6,7 +6,8 @@ import { ms } from "../../components/edge-blur";
  * to its new one. Places are measured in the scroller's content, so a scroll between the two readings
  * moves nothing.
  *
- * An item that was not there before fades in where it lands. Under Reduce motion nothing travels or
+ * An item that was not there before, or that arrives from off screen, fades in where it lands: a tile
+ * starting thousands of px away would streak across an empty grid. Under Reduce motion nothing travels or
  * fades: the new order is a cut. The duration and the spring are the motion tokens' (`--dur-move`,
  * `--spring-smooth`), read off the root, so a moment drawn in script spends the same numbers as CSS.
  */
@@ -37,11 +38,11 @@ export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
     if (typeof el.animate !== "function") return;
     const id = el.dataset.entry!;
     const to = now.get(id)!;
-    /* Only what is on screen, before or after: a page of sixty tiles below the fold has nothing to show. */
+    /* Only what is on screen after: a page of sixty tiles below the fold has nothing to show. */
     const from = before.get(id);
     const onScreen = (y: number) => y + el.offsetHeight > seen.top && y < seen.bottom;
-    if (!onScreen(to.y) && !(from && onScreen(from.y))) continue;
-    if (!from) {
+    if (!onScreen(to.y)) continue;
+    if (!from || !onScreen(from.y)) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: "ease-out" });
       continue;
     }
