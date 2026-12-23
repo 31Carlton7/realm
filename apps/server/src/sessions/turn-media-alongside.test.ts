@@ -6,6 +6,7 @@ import { tempDir } from "@realm/test-utils";
 import { FakeAdapter } from "@realm/adapters";
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
 import { createApp, type App } from "../app";
+import { REACH_EVENT_TYPES } from "./turn-media";
 import { waitFor } from "../test-utils";
 
 /**
@@ -86,12 +87,15 @@ async function settle(peers: string[], during?: (check: Check) => void) {
   const store = service.d.events;
   const readTypes = store.listOfTypes.bind(store);
   let read = 0;
-  store.listOfTypes = (id: string, types: SessionEvent["type"][], opts: { throughSeq?: number }) => {
-    if (opts.throughSeq !== undefined) during?.({
-      read: read++, maker, peers: ids, mtime, c,
-      log: (to, ev) => service.persist(to, ev),
-      openCall: (of) => store.listAfter(of, 0, 1000).filter((e: Any) => e.event.type === "tool_call").at(-1).event.payload.toolUseId,
-    });
+  store.listOfTypes = (id: string, types: readonly SessionEvent["type"][], opts: unknown) => {
+    if (types === REACH_EVENT_TYPES) {
+      during?.({
+        read, maker, peers: ids, mtime, c,
+        log: (to, ev) => service.persist(to, ev),
+        openCall: (of) => store.listAfter(of, 0, 1000).filter((e: Any) => e.event.type === "tool_call").at(-1).event.payload.toolUseId,
+      });
+      read++;
+    }
     return readTypes(id, types, opts);
   };
   await c.call("sessions.respondPermission", { id: maker, requestId: request.event.payload.requestId, decision: "allow" });
@@ -100,8 +104,9 @@ async function settle(peers: string[], during?: (check: Check) => void) {
   const events: Any[] = (await c.call("sessions.events", { id: maker })).result;
   c.close();
   const made = events.filter((e) => e.event.type === "files_made");
-  const sent = events.findIndex((e) => e.event.type === "user_message");
-  const settled = events.slice(sent).find((e) => e.event.type === "status" && e.event.payload.status === "idle");
+  // The render turn's settle: its last idle before any message after it.
+  const next = events.filter((e) => e.event.type === "user_message")[1];
+  const settled = events.filter((e) => e.event.type === "status" && e.event.payload.status === "idle" && (!next || e.seq < next.seq)).at(-1);
   return {
     card: made.flatMap((e) => e.event.payload.files.map((f: Any) => basename(f.path))),
     turns: made.map((e) => e.event.payload.settledAt),
