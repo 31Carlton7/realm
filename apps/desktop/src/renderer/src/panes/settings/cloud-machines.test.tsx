@@ -285,9 +285,13 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
   it("lists Realm's Keychain key apart from the CLI sign-in, and Disconnect deletes it after asking", async () => {
     const base = fakeApi().data.cloud;
-    const { api } = await devices({ cloud: { ...signedOut, gcp: { ...signedOut.gcp, realmKey: true }, aws: { ...base.aws!, realmKey: true }, blaxel: { ...base.blaxel, workspace: null, realmKey: false } } });
+    // A name the renderer could not build from the provider: only the server's will do.
+    const { api } = await devices({ cloud: {
+      ...signedOut, gcp: { ...signedOut.gcp, realmKey: true, keyName: "realm-cloud-gcp-deadbeef" },
+      aws: { ...base.aws!, realmKey: true, keyName: "realm-cloud-aws-deadbeef" }, blaxel: { ...base.blaxel, workspace: null, realmKey: false },
+    } });
     expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
-    expect(gcp().getByText("Usage reads Google Cloud spend with realm-cloud-gcp from your Keychain.")).toBeInTheDocument();
+    expect(gcp().getByText("Usage reads Google Cloud spend with realm-cloud-gcp-deadbeef from your Keychain.")).toBeInTheDocument();
     expect(ec2().getByRole("button", { name: "More for AWS" })).toBeInTheDocument();
     expect(blaxel().queryByRole("button", { name: "More for Blaxel" })).toBeNull();
 
@@ -295,7 +299,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(menu.getByRole("menuitem", { name: "Disconnect" })).toHaveAccessibleDescription("Deletes Realm's key from your Keychain.");
     fireEvent.click(menu.getByRole("menuitem", { name: "Disconnect" }));
     const sheet = within(screen.getByRole("dialog", { name: "Disconnect Google Cloud?" }));
-    expect(sheet.getByText("Deletes the realm-cloud-gcp key from your Keychain, so Usage stops reading Google Cloud spend.")).toBeInTheDocument();
+    expect(sheet.getByText("Deletes the realm-cloud-gcp-deadbeef key from your Keychain, so Usage stops reading Google Cloud spend.")).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("cloudDisconnect"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(gcp().queryByRole("button", { name: "More for Google Cloud" })).toBeNull());
@@ -330,11 +334,11 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
   it("names Realm's key in the same confirm when the signed-in account also has one", async () => {
     const base = fakeApi().data.cloud;
-    await devices({ cloud: { ...base, blaxel: { ...base.blaxel, realmKey: true } } });
+    await devices({ cloud: { ...base, blaxel: { ...base.blaxel, realmKey: true, keyName: "realm-cloud-blaxel-deadbeef" } } });
     expect((await menuOf(blaxel(), "Blaxel")).getAllByRole("menuitem")).toHaveLength(1);
     fireEvent.click(screen.getByRole("menuitem", { name: "Disconnect" }));
     const sheet = within(screen.getByRole("dialog", { name: "Disconnect Blaxel?" }));
-    expect(sheet.getByText("Realm stops using your-team and deletes the realm-cloud-blaxel key from your Keychain.")).toBeInTheDocument();
+    expect(sheet.getByText("Realm stops using your-team and deletes the realm-cloud-blaxel-deadbeef key from your Keychain.")).toBeInTheDocument();
     expect(sheet.getByText("Your bl sign-in stays. Run bl logout yourself to sign out of bl.")).toBeInTheDocument();
   });
 
