@@ -96,3 +96,13 @@ export type DriverAccount = z.infer<typeof DriverAccountSchema>;
 /** One entry of `computers.drivers`: a driver this build offers, with the accounts connected for it. */
 export const ComputerDriverSchema = DriverMetaSchema.extend({ accounts: z.array(DriverAccountSchema) });
 export type ComputerDriver = z.infer<typeof ComputerDriverSchema>;
+
+/** Where Realm logs in to a computer over SSH, as `cloud_hosts.ssh_json` keeps it. `alias` is a Host
+ *  from the person's `~/.ssh/config`, passed to ssh as it is so ProxyJump and the rest still apply. */
+export const SshTargetSchema = z.object({
+  host: z.string().min(1),
+  port: z.number().int().min(1).max(65535),
+  user: z.string().min(1),
+  alias: z.string().min(1).optional(),
+});
+export type SshTarget = z.infer<typeof SshTargetSchema>;

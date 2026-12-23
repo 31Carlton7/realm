@@ -1,7 +1,7 @@
 import type { Db } from "../db/database";
 import {
-  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, CloudProviderIdSchema,
-  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
+  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, CloudProviderIdSchema, SshTargetSchema,
+  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type SshTarget,
 } from "@realm/contracts";
 import { now } from "./rows";
 
@@ -68,6 +68,14 @@ export class CloudHostsStore {
   get(id: string): CloudHost | null {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
     return r ? toHost(r) : null;
+  }
+
+  /** Where Realm logs in to the computer and the port realm serve listens on there, null until
+   *  setup has recorded both. */
+  ssh(id: string): { target: SshTarget; remotePort: number } | null {
+    const r = this.db.prepare("SELECT ssh_json, remote_port FROM cloud_hosts WHERE id = ?").get(id) as { ssh_json: string | null; remote_port: number | null } | undefined;
+    if (!r?.ssh_json || r.remote_port === null) return null;
+    return { target: SshTargetSchema.parse(JSON.parse(r.ssh_json)), remotePort: r.remote_port };
   }
 
   /** Every host, oldest first, whatever space it was made for — the running-hosts indicator's list. */
