@@ -86,6 +86,21 @@ describe("what a reader can do with a plan", () => {
     // The plan's own id, not the block's index: a revised plan replaces its block in place.
     expect(onExpandPlan).toHaveBeenCalledWith("p1");
   });
+
+  it("keeps Implement with's words, its name and its tooltip apart from its glyph, so a narrow head can hide only the words", () => {
+    const onImplementWith = vi.fn();
+    render(<Transcript sessionStatus="idle" onDecide={() => {}} onImplementWith={onImplementWith} transcript={model([PLAN])} />);
+    const button = screen.getByRole("button", { name: "Implement with…" });
+    // THE MUTANTS: the words bare beside the glyph (nothing for the narrow rule to hide), hidden from
+    // the accessibility tree (the glyph alone has no name), or the tooltip gone.
+    expect(button.querySelector(":scope > .plan-implement-label")).toHaveTextContent("Implement with…");
+    expect(button).toHaveAttribute("title", "Hand this plan to sub-agents on other models");
+    // And the title the head drops second is its own element, with the card still named Plan.
+    expect(document.querySelector(".plan-head > .plan-title")).toHaveTextContent("Plan");
+    expect(screen.getByRole("group", { name: "Plan" })).toBeTruthy();
+    fireEvent.click(button);
+    expect(onImplementWith).toHaveBeenCalledWith(expect.stringContaining("Rewrite the parser."));
+  });
 });
 
 describe("a plan cut off by the card", () => {

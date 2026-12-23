@@ -7,14 +7,30 @@
    The checklist inside reuses `.todo` wholesale — a plan with per-step status IS a to-do list. */
 .plan-card { border-radius: var(--r-squircle-card); corner-shape: var(--corner-lg); padding: 14px; background: var(--fill-1); box-shadow: var(--card-lift);
   display: flex; flex-direction: column; gap: 10px; }
-.plan-head { display: flex; align-items: center; gap: 8px; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
+.plan-head { container: plan-head / inline-size; display: flex; align-items: center; gap: 8px; font-size: var(--t-body); font-weight: var(--t-weight-medium); color: var(--ink); }
 /* The card's actions, pushed right and quiet until the card is under the pointer — a plan is
    something to READ first, and three glyphs at full strength beside its title compete with it. */
-.plan-actions { margin-left: auto; display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+.plan-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; transition-duration: var(--dur-instant); }
 /* Its glyph and words on one line at the icon buttons' height, as every quiet button with a glyph is. */
 .plan-implement-with { --btn-h: var(--h-sm); display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
 .plan-implement-with > svg { flex: none; }
+/* A narrow chat has no room for the words, so the button yields them first and keeps its glyph, at
+   the icon buttons' size and on their tile (corner and a hover that leaves the glyph's ink alone),
+   with the words left as its accessible name; the title is its tooltip already. Then "Plan" goes,
+   which the card's own name still says. The actions hold their width while hidden, so each threshold
+   is the whole head with them in: the fixed parts in px (glyphs, gaps, buttons, padding) plus the words in em, which the text size scales, and an em to
+   spare for a wider face. Past the second, the glyphs wrap under one another rather than leave the card. */
+@container plan-head (max-width: calc(152px + 10em)) {
+  .plan-implement-with { width: var(--btn-h); padding: 0; justify-content: center;
+    border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+  .plan-implement-with:hover:not(:disabled) { color: var(--ink-2); }
+  .plan-implement-with > svg { width: 14px; height: 14px; }
+  .plan-implement-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@container plan-head (max-width: calc(148px + 3em)) {
+  .plan-title { display: none; }
+}
 /* The card is a preview. A plan runs long, and an unbounded one pushes the turn either side of it
    off the screen; the cap is generous enough that a short plan is never clipped at all. Where it
    does cut, the text dissolves (the scroller's mask, `[data-dissolve~="end"]`, which the card stamps
