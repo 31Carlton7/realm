@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
-import { FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
+import { EXIT_MS, FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
 import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
 
 /**
@@ -419,6 +419,10 @@ describe("a permission card in the transcript, arriving and leaving", () => {
   const wrapper = () => document.querySelector<HTMLElement>(".transcript-col > .pending-request");
   const option = (name: string) => within(wrapper()!).getByRole("button", { name, hidden: true });
   const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  // A leaving card goes on its own timer, read against Date.now(). These tests drive both clocks
+  // together, to the ms, rather than waiting on a runner's real ones.
+  const fakeClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
   it("arrives as a permission card, on the column's entrance", () => {
     // THE MUTANT: the wrapper not marked as a permission's, so the arrive rule never reaches it.
@@ -472,12 +476,15 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     expect(wrapper()).toHaveAttribute("data-leaving");
     cleanup();
     const reduce = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+    fakeClock();
     try {
       mount();
       fireEvent.click(option("Allow"));
-      await pause(300);
+      tick(HOLD_MS + EXIT_MS - 1);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
       expect(wrapper()).toBeNull();
-    } finally { reduce.mockRestore(); }
+    } finally { vi.useRealTimers(); reduce.mockRestore(); }
   });
 
   it("goes when its fold ends, not on the fold's clock, which runs a frame or more ahead of it", async () => {
@@ -501,13 +508,35 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     }
   });
 
-  it("still goes when no fold ends: a hidden window draws no frames", async () => {
+  it("still goes when no fold ends: a hidden window draws no frames", () => {
     // THE MUTANT: the timer taken away with the fold's end in its place, so a card whose fold never
     // runs stays in the column for good.
-    mount();
-    fireEvent.click(option("Allow"));
-    await pause(HOLD_MS + FOLD_MS + LATE_MS + 60);
-    expect(wrapper()).toBeNull();
+    fakeClock();
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      tick(HOLD_MS + FOLD_MS + LATE_MS - 1);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
+      expect(wrapper()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("still goes when its timer fires before Date.now() reaches the card's time", () => {
+    // THE MUTANT: a timer that finds no card due keeps the rows it had, so no new timer is set and the
+    // card stays. Node's timers run on a clock of their own and can fire a ms ahead of Date.now().
+    fakeClock();
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      vi.setSystemTime(Date.now() - 5);
+      tick(HOLD_MS + FOLD_MS + LATE_MS);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(4);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
+      expect(wrapper()).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   it("folds from the height it stands at as it starts to leave", () => {
