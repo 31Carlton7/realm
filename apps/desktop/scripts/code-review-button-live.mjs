@@ -41,6 +41,8 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 const scratch = fs.mkdtempSync(path.join(process.env.LIVE_TMP ?? OUT_DIR, "run-"));
 const home = path.join(scratch, "home");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The model a stand-in lists first and a session starts on: the CLI default, not a named model. */
+const DEFAULT_MODEL = "Default";
 const TITLE = "Stream the tokenizer instead of buffering its input";
 let electron = null;
 let api = null;
@@ -313,11 +315,11 @@ async function states(c, face) {
   await rest(c);
   let k = await control(c);
   check(`${face}: one shape — the chevron sits inside the body's end, and the body is the painted surface`,
-    k.painted && k.more.right <= k.body.right - 2 && k.more.x > k.body.x + k.body.width / 2 && Math.round(k.more.height) === 24 && Math.round(k.body.height) === 30, k);
+    k.painted && k.more.right <= k.body.right - 2 && k.more.x > k.body.x + k.body.width / 2 && Math.round(k.more.height) === 24 && Math.round(k.body.height) === 32, k);
   check(`${face}: the seam is a hairline — the ring's width — inset from both ends, 3px before the disc`,
     Math.round(k.more.x - k.seamX) === 3 && k.seamTop > 0 && k.seamBottom > 0 && parseFloat(k.seamW) === parseFloat(k.ringW), { seamX: k.seamX, more: k.more.x, top: k.seamTop, bottom: k.seamBottom, w: k.seamW, ring: k.ringW });
   check(`${face}: a press either side of the seam lands on its own target, and the chevron's reaches the body's end`, k.hitLeft && k.hitRight && k.hitEnd, k);
-  check(`${face}: at rest it reads Review with Fable 5.1 under Claude's mark`, k.label === "Review with Fable 5.1" && k.mark === "claude" && !k.disabled, k);
+  check(`${face}: at rest it reads Review with ${DEFAULT_MODEL} under Claude's mark`, k.label === `Review with ${DEFAULT_MODEL}` && k.mark === "claude" && !k.disabled, k);
   check(`${face}: the bar fits its pane`, k.fits);
   const restFill = k.bodyFill;
   await shot(c, `${face}-01-rest`, await barClip(c));
@@ -347,8 +349,8 @@ async function states(c, face) {
   await key(c, "Tab");
   await sleep(450); // the ring draws in
   const f1 = await evalIn(c, `(() => { const a = document.activeElement; return { body: a?.classList.contains('cr-review-run'), visible: a?.matches(':focus-visible'),
-    ring: getComputedStyle(a).getPropertyValue('--sq-ring-w').trim() }; })()`);
-  check(`${face}: Tab reaches the body first, with the painted ring`, f1.body && f1.visible && f1.ring === "2px", f1);
+    outline: getComputedStyle(a).outlineStyle + ' ' + getComputedStyle(a).outlineWidth }; })()`);
+  check(`${face}: Tab reaches the body first, with the focus ring`, f1.body && f1.visible && f1.outline === "solid 2px", f1);
   await shot(c, `${face}-05-focus-body`, await barClip(c));
   await key(c, "Tab");
   await sleep(450);
@@ -371,7 +373,7 @@ async function menu(c, face) {
   check(`${face}: the open menu lights the chevron's disc`, (await control(c)).moreFill !== "rgba(0, 0, 0, 0)");
   const row = await evalIn(c, `(() => { const chip = __live.dialog('Review instructions').querySelector('button[aria-label="Model"]');
     return { mark: chip?.querySelector('svg[data-brand]')?.getAttribute('data-brand') ?? null, label: chip?.querySelector('.chip-label')?.textContent ?? null }; })()`);
-  check(`${face}: the menu's model is the prompter's chip, Claude's mark beside Fable 5.1`, row.mark === "claude" && row.label === "Fable 5.1", row);
+  check(`${face}: the menu's model is the prompter's chip, Claude's mark beside ${DEFAULT_MODEL}`, row.mark === "claude" && row.label === DEFAULT_MODEL, row);
   await rest(c);
   await shot(c, `${face}-07-menu`, await around(c, [".cr-review-with", '[role=dialog][aria-label="Review instructions"]'], 16));
   await openPicker(c);
@@ -446,7 +448,7 @@ async function findings(c, face) {
   await shot(c, `${face}-13-finding`, await around(c, ['.cr-file[data-file="src/tokenizer.ts"] .cr-note'], 24));
   const ask = await evalIn(c, `(() => { const chip = __live.q('.cr-ask .composer button[aria-label="Model"]');
     return { mark: chip?.querySelector('svg[data-brand]')?.getAttribute('data-brand') ?? null, label: chip?.querySelector('.chip-label')?.textContent ?? null }; })()`);
-  check(`${face}: the Ask box names its model beside Claude's mark`, ask.mark === "claude" && ask.label === "Fable 5.1", ask);
+  check(`${face}: the Ask box names its model beside Claude's mark`, ask.mark === "claude" && ask.label === DEFAULT_MODEL, ask);
   await shot(c, `${face}-14-ask-box`, await around(c, [".cr-ask"], 12));
   await evalIn(c, `(() => { const l = [...document.querySelectorAll('.cr-tabs .seg-opt')].find((x) => x.textContent.startsWith('Summary')); l.querySelector('input').click(); return true; })()`);
   await sleep(400);
@@ -465,7 +467,7 @@ async function disabled(c, face) {
   const tip = await evalIn(c, `(() => { const t = __live.q('.tooltip[data-open]'); return t ? t.textContent : null; })()`);
   check(`${face}: …and its tooltip says so under the pointer`, tip === "This pull request changes no files, so there is nothing to review", tip);
   await shot(c, `${face}-16-disabled-tooltip`, await around(c, [".cr-review-with", ".tooltip[data-open]"], 14));
-  await openLink(c, "acme/widgets#999", `!!__live.q('.empty-state-title') && __live.q('.empty-state-title').textContent.includes('could not be read')`);
+  await openLink(c, "acme/widgets#999", `!!__live.q('.empty-state-title') && __live.q('.empty-state-title').textContent.includes("Couldn't read this pull request")`);
   await rest(c);
   const gone = await control(c);
   check(`${face}: a request that could not be read cannot be reviewed either`, gone.disabled && gone.title === "Nothing to review until the pull request has been read", gone);
