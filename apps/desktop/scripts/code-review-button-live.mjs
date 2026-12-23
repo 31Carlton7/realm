@@ -311,7 +311,8 @@ async function closeAll(c) {
 }
 
 /** The control in all its resting and pointer states, in one face. */
-async function states(c, face) {
+/** `model` is the one the reviewer starts the face on: the default on the first, then the last pick, which the app remembers. */
+async function states(c, face, model) {
   await rest(c);
   let k = await control(c);
   check(`${face}: one shape — the chevron sits inside the body's end, and the body is the painted surface`,
@@ -319,7 +320,7 @@ async function states(c, face) {
   check(`${face}: the seam is a hairline — the ring's width — inset from both ends, 3px before the disc`,
     Math.round(k.more.x - k.seamX) === 3 && k.seamTop > 0 && k.seamBottom > 0 && parseFloat(k.seamW) === parseFloat(k.ringW), { seamX: k.seamX, more: k.more.x, top: k.seamTop, bottom: k.seamBottom, w: k.seamW, ring: k.ringW });
   check(`${face}: a press either side of the seam lands on its own target, and the chevron's reaches the body's end`, k.hitLeft && k.hitRight && k.hitEnd, k);
-  check(`${face}: at rest it reads Review with ${DEFAULT_MODEL} under Claude's mark`, k.label === `Review with ${DEFAULT_MODEL}` && k.mark === "claude" && !k.disabled, k);
+  check(`${face}: at rest it reads Review with ${model} under Claude's mark`, k.label === `Review with ${model}` && k.mark === "claude" && !k.disabled, k);
   check(`${face}: the bar fits its pane`, k.fits);
   const restFill = k.bodyFill;
   await shot(c, `${face}-01-rest`, await barClip(c));
@@ -367,13 +368,13 @@ async function states(c, face) {
 }
 
 /** The menu and the picker over it, a pick, and Escape's order. */
-async function menu(c, face) {
+async function menu(c, face, model) {
   await rest(c);
   await openMenu(c);
   check(`${face}: the open menu lights the chevron's disc`, (await control(c)).moreFill !== "rgba(0, 0, 0, 0)");
   const row = await evalIn(c, `(() => { const chip = __live.dialog('Review instructions').querySelector('button[aria-label="Model"]');
     return { mark: chip?.querySelector('svg[data-brand]')?.getAttribute('data-brand') ?? null, label: chip?.querySelector('.chip-label')?.textContent ?? null }; })()`);
-  check(`${face}: the menu's model is the prompter's chip, Claude's mark beside ${DEFAULT_MODEL}`, row.mark === "claude" && row.label === DEFAULT_MODEL, row);
+  check(`${face}: the menu's model is the prompter's chip, Claude's mark beside ${model}`, row.mark === "claude" && row.label === model, row);
   await rest(c);
   await shot(c, `${face}-07-menu`, await around(c, [".cr-review-with", '[role=dialog][aria-label="Review instructions"]'], 16));
   await openPicker(c);
@@ -504,17 +505,12 @@ async function main() {
     }
     await openPage(c);
     await openRequest(c, TITLE);
-    await states(c, face);
-    await menu(c, face);
+    await states(c, face, face === "dark" ? DEFAULT_MODEL : "Fable 5.1");
+    await menu(c, face, face === "dark" ? DEFAULT_MODEL : "Fable 5.1");
     await running(c, face);
     await findings(c, face);
     await narrow(c, face);
     await disabled(c, face);
-    // The model stays picked from face to face: give the next face the default it starts from.
-    await openMenu(c);
-    await openPicker(c);
-    await pickRow(c, DEFAULT_MODEL);
-    await closeAll(c);
     await evalIn(c, `(() => { const b = [...document.querySelectorAll('.app-rail button')].find((x) => x.getAttribute('aria-label') === 'Changes');
       if (b.getAttribute('aria-pressed') === 'true') b.click(); return true; })()`);
     await sleep(500);
