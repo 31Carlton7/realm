@@ -321,13 +321,13 @@ type EventRow = { seq: number; session_id: string; ts: number; type: string; pay
  * the ranges are merged: a `type IN (...)` read in seq order cannot use that index, and walks every
  * event of the session, whatever its type, until it has found enough.
  */
-function typedSeqs(sessionId: string, types: readonly string[], order: "ASC" | "DESC", limit: number, bound?: { op: "<" | ">"; seq: number }): { sql: string; args: (string | number)[] } {
-  const range = bound ? ` AND seq ${bound.op} ?` : "";
+function typedSeqs(sessionId: string, types: readonly string[], order: "ASC" | "DESC", limit: number, bound?: { op: "<" | ">"; seq: number }, throughSeq?: number): { sql: string; args: (string | number)[] } {
+  const range = `${bound ? ` AND seq ${bound.op} ?` : ""}${throughSeq !== undefined ? " AND seq <= ?" : ""}`;
   const distinct = [...new Set(types)];
   const each = distinct.map(() => `SELECT seq FROM (SELECT seq FROM session_events WHERE session_id = ? AND type = ?${range} ORDER BY seq ${order} LIMIT ?)`);
   return {
     sql: `SELECT seq FROM (${each.join(" UNION ALL ")}) ORDER BY seq ${order} LIMIT ?`,
-    args: [...distinct.flatMap((t) => [sessionId, t, ...(bound ? [bound.seq] : []), limit]), limit],
+    args: [...distinct.flatMap((t) => [sessionId, t, ...(bound ? [bound.seq] : []), ...(throughSeq !== undefined ? [throughSeq] : []), limit]), limit],
   };
 }
 
@@ -561,14 +561,14 @@ export class SessionEventsStore {
   /**
    * Only events of `types`, oldest first, at most `limit` of them: the first `limit` after `afterSeq`
    * when it is given (reading forward a page at a time), else the session's LAST `limit` (what it has
-   * been doing lately). What `session_read` pages through; a status or usage row is not part of
+   * been doing lately). None past `throughSeq` when it is given. What `session_read` pages through; a status or usage row is not part of
    * anything a reader asked for, so the filter is in the query rather than over a page of everything.
    */
-  listOfTypes(sessionId: string, types: readonly SessionEvent["type"][], opts: { afterSeq?: number; limit: number }): StoredSessionEvent[] {
+  listOfTypes(sessionId: string, types: readonly SessionEvent["type"][], opts: { afterSeq?: number; throughSeq?: number; limit: number }): StoredSessionEvent[] {
     if (types.length === 0 || opts.limit <= 0) return [];
     const page = opts.afterSeq !== undefined
-      ? typedSeqs(sessionId, types, "ASC", opts.limit, { op: ">", seq: opts.afterSeq })
-      : typedSeqs(sessionId, types, "DESC", opts.limit);
+      ? typedSeqs(sessionId, types, "ASC", opts.limit, { op: ">", seq: opts.afterSeq }, opts.throughSeq)
+      : typedSeqs(sessionId, types, "DESC", opts.limit, undefined, opts.throughSeq);
     const rows = this.db.prepare(`SELECT * FROM session_events WHERE seq IN (${page.sql}) ORDER BY seq`).all(...page.args) as EventRow[];
     const out: StoredSessionEvent[] = [];
     for (const r of rows) {

@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setImmediate } from "node:timers/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
   bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, REALM_TOOL_CLASSES,
@@ -164,6 +165,10 @@ export async function turnSearchRoots(
 
 export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
 
+/** The only events `turnsReach` looks at: the calls, what they printed, and the replies. A turn read
+ *  for its reach needs nothing else from the log. */
+export const REACH_EVENT_TYPES = ["tool_call", "tool_result", "assistant_text"] as const satisfies readonly SessionEvent["type"][];
+
 /** When one tool call that could have written a file ran (`to` is Infinity while it is still running),
  *  whether it was a git checkout, whether it was a tool Realm cannot say writes or not, and the files and
  *  folders its input named, as written. */
@@ -297,15 +302,18 @@ export type Reach = { turns: TurnReach[]; printed: string[] };
 /** The `Reach` of every turn in `turns`. Each path is resolved once however many turns name it. The
  *  disk and the home themselves say nothing about whose a file is. */
 export async function turnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
-  const read = turns.map((turn) => {
+  const read = [];
+  for (const [i, turn] of turns.entries()) {
+    // A turn thousands of events long takes milliseconds to read: the server answers in between.
+    if (i > 0) await setImmediate();
     const own = [turn.cwd, turn.spaceFolder].flatMap((folder) => (folder ? [resolve(expandHome(folder, home))] : []));
     const writes = writeSpans(turn.events).map((span) => ({
       ...span,
       files: span.files.flatMap((file) => absolute(file, turn.cwd, home) ?? []),
       dirs: span.dirs.flatMap((dir) => absolute(dir, turn.cwd, home) ?? []),
     }));
-    return { own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) };
-  });
+    read.push({ own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) });
+  }
   const real = await canonicalRealPaths(read.flatMap((t) => [
     ...t.own, ...t.input, ...t.output, ...t.files, ...t.writes.flatMap((span) => [...span.files, ...span.dirs]),
   ]));
