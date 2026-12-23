@@ -40,7 +40,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { OWNER_MAC, STUB_MACHINE_NAME, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
@@ -107,7 +107,7 @@ const SESSION = `[...document.querySelectorAll('.panehost .session-pane:not(.ses
 
 /** Stills are posted: any address reads as the stub's, and a Mac's owner comes off its name. */
 const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro");
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(${OWNER_MAC}, ${JSON.stringify(STUB_MACHINE_NAME)});
   return true; })()`);
 
 const desktop = () => ev(`(() => {

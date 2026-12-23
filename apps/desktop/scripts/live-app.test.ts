@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { stubOwnerMac } from "./lib/live-app.mjs";
 
 /**
  * Every script here that boots Electron starts it through lib/live-app.mjs (or, for a script that is
@@ -73,5 +74,18 @@ describe("live scripts start Electron through lib/live-app.mjs", () => {
   it("a check seen on screen gives its reason", () => {
     const bare = scripts.filter((f) => /\bvisible:\s*(true|""|''|1)\b/.test(code(f)));
     expect(bare).toEqual([]);
+  });
+});
+
+describe("stubOwnerMac", () => {
+  it("takes the owner off a Mac's name", () => {
+    expect(stubOwnerMac("Carlton's M4 MacBook Pro")).toBe("MacBook Pro");
+    expect(stubOwnerMac("Ada\u2019s MacBook Air")).toBe("MacBook Pro");
+  });
+
+  // A teammate's computer head is "{name}" and "'s work on this Mac" as two nodes; the stub once made it "GroundMacBook Pro".
+  it("leaves a line that only mentions a Mac", () => {
+    expect(stubOwnerMac("'s work on this Mac")).toBe("'s work on this Mac");
+    expect(stubOwnerMac("Ground's work on this Mac")).toBe("Ground's work on this Mac");
   });
 });
