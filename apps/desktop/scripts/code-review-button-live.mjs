@@ -510,6 +510,11 @@ async function main() {
     await findings(c, face);
     await narrow(c, face);
     await disabled(c, face);
+    // The model stays picked from face to face: give the next face the default it starts from.
+    await openMenu(c);
+    await openPicker(c);
+    await pickRow(c, DEFAULT_MODEL);
+    await closeAll(c);
     await evalIn(c, `(() => { const b = [...document.querySelectorAll('.app-rail button')].find((x) => x.getAttribute('aria-label') === 'Changes');
       if (b.getAttribute('aria-pressed') === 'true') b.click(); return true; })()`);
     await sleep(500);
