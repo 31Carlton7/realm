@@ -1,11 +1,15 @@
-// Gets realm-server-<version>-linux-<arch>.tar.gz onto a computer for setup's Install Realm step (SPEC 2.2).
+// Gets realm-server-<version>-linux-<arch>.tar.gz onto a computer for setup's Install Realm step, and the
+// pinned `claude` package from npm for its Claude step (SPEC 2.2).
 // The computer fetches it from the public address first. Any failure there (no curl or wget, no network, a
 // 403 while downloads are off, a 404, a 5xx, a checksum mismatch) takes the Mac's copy instead: the one in
 // ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way uploaded over SSH.
-// Every copy is checked against the SHA-256 this build of the app was given, never one fetched beside it.
+// Every copy is checked against the hash this build of the app was given, never one fetched beside it.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
 import { shellQuote } from "../ctl/commands";
 import { realmHome } from "../paths";
 import downloads from "./downloads.json";
@@ -23,16 +27,43 @@ export const SERVER_INSTALL: ServerInstall = typeof __REALM_SERVER_INSTALL__ ===
 
 export const DOWNLOAD_PAUSED = "Realm's download is paused. Try again later.";
 
+/** The registry `claude` is fetched from, by the computer and by the Mac when the computer cannot. */
+export const NPM_REGISTRY = "https://registry.npmjs.org";
+
+export type Digest = "sha256" | "sha512";
+
+/** `base` and the path after it, with one slash between however many `base` ends with. */
+export const joinUrl = (base: string, ...parts: string[]) => [base.replace(/\/+$/, ""), ...parts].join("/");
+
 export const installFileName = (version: string, arch: string) => `realm-server-${version}-linux-${arch}.tar.gz`;
-export const installFileUrl = (version: string, arch: string, base: string = downloads.base) => `${base}/server/${version}/${installFileName(version, arch)}`;
+export const installFileUrl = (version: string, arch: string, base: string = downloads.base) => joinUrl(base, "server", version, installFileName(version, arch));
 export const serverCacheDir = (home: string = realmHome()) => join(home, "cache", "server");
 
-const sha256Of = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+/** The `claude` this build pins for linux-`arch`: where npm serves its package, the name it is cached
+ *  under, and the SHA-512 its integrity names, in hex as `sha512sum` prints it. */
+export function claudePackage(arch: string, install: ServerInstall = SERVER_INSTALL, registry: string = NPM_REGISTRY) {
+  const pinned = install.claude[`linux-${arch}`];
+  if (!pinned) throw new Error(`This build of Realm pins no claude for linux-${arch}, so it cannot install it on a computer.`);
+  if (!pinned.integrity.startsWith("sha512-")) throw new Error(`${pinned.package}@${pinned.version}: integrity ${pinned.integrity} is not a SHA-512`);
+  const file = `${pinned.package.split("/").pop()}-${pinned.version}.tgz`;
+  return {
+    version: pinned.version,
+    name: `claude-${pinned.version}-linux-${arch}.tgz`,
+    url: joinUrl(registry, pinned.package, "-", file),
+    sha512: Buffer.from(pinned.integrity.slice("sha512-".length), "base64").toString("hex"),
+  };
+}
 
-/** sh for the computer: fetch url to dest with curl or wget and check its SHA-256. Exits 0 only when dest
+async function digestOf(path: string, digest: Digest): Promise<string> {
+  const hash = createHash(digest);
+  for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
+
+/** sh for the computer: fetch url to dest with curl or wget and check its digest. Exits 0 only when dest
  *  is the right file, and leaves nothing behind otherwise. A fetch that cannot connect in 15 s or finish in
  *  10 minutes fails, so the step falls back to the Mac's copy instead of waiting. */
-export function fetchOnComputerScript(url: string, sha256: string, dest: string): string {
+export function fetchOnComputerScript(url: string, hash: string, dest: string, digest: Digest = "sha256"): string {
   const [u, d] = [shellQuote(url), shellQuote(dest)];
   return [
     "set -eu",
@@ -42,60 +73,81 @@ export function fetchOnComputerScript(url: string, sha256: string, dest: string)
     `if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 -o "$part" ${u}`,
     `elif command -v wget >/dev/null 2>&1; then $limit wget -q -T 15 -t 3 -O "$part" ${u}`,
     `else echo "neither curl nor wget is installed" >&2; exit 127; fi`,
-    `echo "${sha256}  $part" | sha256sum -c --status || { echo "checksum mismatch" >&2; exit 1; }`,
+    `echo "${hash}  $part" | ${digest}sum -c --status || { echo "checksum mismatch" >&2; exit 1; }`,
     `mv "$part" ${d}`,
   ].join("\n");
 }
 
-/** The Mac's checked copy of a file: from the cache when it holds the right one, else downloaded into it.
- *  Throws DOWNLOAD_PAUSED when neither works, with the reason as its cause. */
-export async function macCopy(opts: { url: string; name: string; sha256: string; cacheDir: string; fetch?: typeof fetch }): Promise<{ path: string; from: "cache" | "download" }> {
+/** The Mac's checked copy of a file: from the cache when it holds the right one, else downloaded into it,
+ *  streamed through the hash to disk and given up after `timeoutMs`. Throws DOWNLOAD_PAUSED when neither
+ *  works, with the reason as its cause. */
+export async function macCopy(opts: { url: string; name: string; hash: string; digest?: Digest; cacheDir: string; fetch?: typeof fetch; timeoutMs?: number }): Promise<{ path: string; from: "cache" | "download" }> {
+  const digest = opts.digest ?? "sha256";
   const path = join(opts.cacheDir, opts.name);
   if (existsSync(path)) {
-    if (sha256Of(readFileSync(path)) === opts.sha256) return { path, from: "cache" };
+    if (await digestOf(path, digest) === opts.hash) return { path, from: "cache" };
     rmSync(path);
   }
-  let bytes: Buffer;
+  mkdirSync(opts.cacheDir, { recursive: true });
+  const part = `${path}.part`;
+  const hash = createHash(digest);
   try {
-    const res = await (opts.fetch ?? fetch)(opts.url);
-    if (!res.ok) throw new Error(`${opts.url}: ${res.status} ${res.statusText}`);
-    bytes = Buffer.from(await res.arrayBuffer());
+    const res = await (opts.fetch ?? fetch)(opts.url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000) });
+    if (!res.ok || !res.body) throw new Error(`${opts.url}: ${res.status} ${res.statusText}`);
+    const hashed = new Transform({ transform(chunk: Buffer, _encoding, done) { hash.update(chunk); done(null, chunk); } });
+    await pipeline(Readable.fromWeb(res.body as ReadableStream), hashed, createWriteStream(part));
   } catch (cause) {
+    rmSync(part, { force: true });
     throw new Error(DOWNLOAD_PAUSED, { cause });
   }
-  const actual = sha256Of(bytes);
-  if (actual !== opts.sha256) throw new Error(DOWNLOAD_PAUSED, { cause: new Error(`${opts.name}: SHA-256 ${actual}, this build expects ${opts.sha256}`) });
-  mkdirSync(opts.cacheDir, { recursive: true });
-  writeFileSync(`${path}.part`, bytes);
-  renameSync(`${path}.part`, path);
+  const actual = hash.digest("hex");
+  if (actual !== opts.hash) {
+    rmSync(part, { force: true });
+    throw new Error(DOWNLOAD_PAUSED, { cause: new Error(`${opts.name}: ${digest.toUpperCase()} ${actual}, this build expects ${opts.hash}`) });
+  }
+  renameSync(part, path);
   return { path, from: "download" };
 }
 
-export interface PlaceInstallFile {
-  version: string;
-  arch: string;
-  /** Where the tarball goes on the computer. */
+/** Which way a file reached the computer, for the step to say. */
+export type Placed = { via: "computer" } | { via: "mac"; from: "cache" | "download" };
+
+export interface PlaceFile {
+  url: string;
+  /** Its name in the Mac's cache. */
+  name: string;
+  hash: string;
+  digest?: Digest;
+  /** Where the file goes on the computer. */
   dest: string;
-  sha256?: string;
-  base?: string;
   cacheDir?: string;
   fetch?: typeof fetch;
+  /** How long the Mac's own download may take. */
+  timeoutMs?: number;
   /** Runs sh on the computer; resolves to its exit code. */
   run: (script: string) => Promise<number>;
-  /** Copies a Mac file to dest on the computer (scp, or Blaxel's file API). */
+  /** Copies a Mac file to dest on the computer (over SSH, or Blaxel's file API). */
   upload: (localPath: string, dest: string) => Promise<void>;
 }
 
-/** Which way the tarball reached dest, for the step to say. */
-export type Placed = { via: "computer" } | { via: "mac"; from: "cache" | "download" };
+/** Fetches a file on the computer, or failing that uploads the Mac's checked copy of it. */
+export async function placeFile(opts: PlaceFile): Promise<Placed> {
+  if (await opts.run(fetchOnComputerScript(opts.url, opts.hash, opts.dest, opts.digest)) === 0) return { via: "computer" };
+  const copy = await macCopy({ url: opts.url, name: opts.name, hash: opts.hash, digest: opts.digest, cacheDir: opts.cacheDir ?? serverCacheDir(), fetch: opts.fetch, timeoutMs: opts.timeoutMs });
+  await opts.upload(copy.path, opts.dest);
+  return { via: "mac", from: copy.from };
+}
+
+export interface PlaceInstallFile extends Omit<PlaceFile, "url" | "name" | "hash" | "digest"> {
+  version: string;
+  arch: string;
+  sha256?: string;
+  base?: string;
+}
 
 export async function placeInstallFile(opts: PlaceInstallFile): Promise<Placed> {
   const name = installFileName(opts.version, opts.arch);
   const sha256 = opts.sha256 ?? SERVER_INSTALL.sha256[name];
   if (!sha256) throw new Error(`This build of Realm has no checksum for ${name}, so it cannot install Realm on a computer.`);
-  const url = installFileUrl(opts.version, opts.arch, opts.base);
-  if (await opts.run(fetchOnComputerScript(url, sha256, opts.dest)) === 0) return { via: "computer" };
-  const copy = await macCopy({ url, name, sha256, cacheDir: opts.cacheDir ?? serverCacheDir(), fetch: opts.fetch });
-  await opts.upload(copy.path, opts.dest);
-  return { via: "mac", from: copy.from };
+  return placeFile({ ...opts, url: installFileUrl(opts.version, opts.arch, opts.base), name, hash: sha256 });
 }
