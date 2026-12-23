@@ -126,6 +126,14 @@ describe("requireServerHashes: the guard in front of pnpm dist", () => {
   it("stops on hashes for another version", () => {
     expect(() => requireServerHashes(artifact("1.2.2"), "1.2.3", {})).toThrow(/another version than 1.2.3/);
   });
+  it("stops on a hash that is not 64 hex characters", () => {
+    const short = artifact("1.2.3", (dir) => writeFileSync(join(dir, "SHA256SUMS"), `abc123  realm-server-1.2.3-linux-x64.tar.gz\n${"a".repeat(64)}  realm-server-1.2.3-linux-arm64.tar.gz\n`));
+    expect(() => requireServerHashes(short, "1.2.3", {})).toThrow(/not a 64-character hash/);
+  });
+  it("stops on an empty claude.json", () => {
+    const empty = artifact("1.2.3", (dir) => writeFileSync(join(dir, "claude.json"), "{}"));
+    expect(() => requireServerHashes(empty, "1.2.3", {})).toThrow(/claude\.json is empty/);
+  });
   it("stops when one arch is missing from SHA256SUMS or from claude.json", () => {
     const x64Only = artifact("1.2.3", (dir) => writeFileSync(join(dir, "SHA256SUMS"), `${"a".repeat(64)}  realm-server-1.2.3-linux-x64.tar.gz\n`));
     expect(() => requireServerHashes(x64Only, "1.2.3", {})).toThrow(/no arm64 tarball/);

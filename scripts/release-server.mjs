@@ -48,12 +48,15 @@ export function requireServerHashes(dir, version, env = process.env) {
   if (!existsSync(claudePath)) throw new Error(`${claudePath} is missing: ${fix}`);
   const lines = readFileSync(sumsPath, "utf8").split("\n").filter(Boolean);
   if (!lines.length) throw new Error(`${sumsPath} is empty: ${fix}`);
+  const badHash = lines.find((line) => !/^[0-9a-f]{64}\s+\S+$/.test(line));
+  if (badHash) throw new Error(`${sumsPath} has a line that is not a 64-character hash and a file name (${badHash}): ${fix}`);
   const files = lines.map((line) => line.split(/\s+/)[1]);
   const other = files.filter((file) => !ARCHES.some((arch) => file === `realm-server-${version}-linux-${arch}.tar.gz`));
   if (other.length) throw new Error(`${sumsPath} is for another version than ${version} (it lists ${other.join(", ")}): ${fix}`);
   const absent = ARCHES.filter((arch) => !files.includes(`realm-server-${version}-linux-${arch}.tar.gz`));
   if (absent.length) throw new Error(`${sumsPath} has no ${absent.join(", ")} tarball for ${version}: ${fix}`);
   const claude = JSON.parse(readFileSync(claudePath, "utf8"));
+  if (!claude || !Object.keys(claude).length) throw new Error(`${claudePath} is empty: ${fix}`);
   const noClaude = ARCHES.filter((arch) => !claude[`linux-${arch}`]);
   if (noClaude.length) throw new Error(`${claudePath} has no ${noClaude.map((arch) => `linux-${arch}`).join(", ")}: ${fix}`);
 }

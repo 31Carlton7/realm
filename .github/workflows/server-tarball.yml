@@ -35,7 +35,8 @@ on:
 
 concurrency:
   group: server-tarball-${{ github.ref }}
-  cancel-in-progress: true
+  # A later push to main must not cancel the run a release is waiting on.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tarball:

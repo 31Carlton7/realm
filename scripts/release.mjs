@@ -137,19 +137,36 @@ export function serverTarballRun(rows) {
   return runs.sort((a, b) => b.databaseId - a.databaseId)[0] ?? null;
 }
 
-/** Waits for the release commit's Server tarball run to finish and returns its id; throws unless it went green. */
-export function waitForServerTarball({ root, sha, exec, log, wait, pollSeconds = 30, maxPolls = 120 }) {
+/** Waits for the release commit's Server tarball run to finish and returns its id; throws unless it went green.
+ *  CI only starts that workflow for pushes to main, so when no run shows up (a point release cut from a tag
+ *  line) it is dispatched on the branch, and dispatched again if a newer push to main cancelled it. */
+export function waitForServerTarball({ root, sha, branch, exec, log, wait, pollSeconds = 30, maxPolls = 120, graceRuns = 4, maxDispatches = 3 }) {
+  const dispatch = () => exec("gh", ["workflow", "run", "Server tarball", "--ref", branch], { cwd: root });
+  const handled = new Set();
+  let dispatches = 0;
+  let idle = 0;
   for (let poll = 0; poll < maxPolls; poll++) {
     const rows = JSON.parse(exec("gh", ["run", "list", "--workflow", "Server tarball", "--commit", sha, "--json", "databaseId,status,conclusion", "--limit", "10"], { cwd: root }));
     const run = serverTarballRun(rows);
-    if (run?.status === "completed") {
+    if (run?.status === "completed" && run.conclusion === "cancelled" && !handled.has(run.databaseId)) {
+      if (dispatches >= maxDispatches) throw new Error(`the Server tarball run for ${sha} was cancelled ${dispatches + 1} times`);
+      handled.add(run.databaseId);
+      dispatches++;
+      log(`[release] Server tarball run ${run.databaseId} was cancelled; running it again on ${branch}…`);
+      dispatch();
+    } else if (run?.status === "completed" && run.conclusion !== "cancelled") {
       if (run.conclusion !== "success") throw new Error(`the Server tarball run ${run.databaseId} for ${sha} ended ${run.conclusion}: fix it, then run pnpm release:server --run ${run.databaseId} and pnpm dist by hand`);
       return run.databaseId;
+    } else if (!run && ++idle === graceRuns && !dispatches) {
+      log(`[release] CI started no Server tarball run for ${sha.slice(0, 9)}; running it on ${branch}…`);
+      dispatches++;
+      dispatch();
+    } else if (poll === 0) {
+      log(run ? `[release] waiting for Server tarball run ${run.databaseId} on ${sha.slice(0, 9)}…` : `[release] waiting for CI to start a Server tarball run on ${sha.slice(0, 9)}…`);
     }
-    if (poll === 0) log(run ? `[release] waiting for Server tarball run ${run.databaseId} on ${sha.slice(0, 9)}…` : `[release] waiting for CI to start a Server tarball run on ${sha.slice(0, 9)}…`);
     wait(pollSeconds);
   }
-  throw new Error(`no green Server tarball run for ${sha} after ${(maxPolls * pollSeconds) / 60} minutes (it only runs for pushes to main and PRs touching apps/desktop/package.json)`);
+  throw new Error(`no green Server tarball run for ${sha} after ${(maxPolls * pollSeconds) / 60} minutes`);
 }
 
 // ---------- orchestration (integration-tested with an injected exec) ----------
@@ -206,7 +223,7 @@ export function release({ root, argv, exec, log, smoke = smokeTestPackagedServer
   const sha = (exec("git", ["rev-parse", "HEAD"], { cwd: root }) ?? "").trim();
   log(`[release] pushing ${branch} so CI builds the install files for ${sha.slice(0, 9)}…`);
   exec("git", ["push", "origin", branch], { cwd: root });
-  const runId = waitForServerTarball({ root, sha, exec, log, wait });
+  const runId = waitForServerTarball({ root, sha, branch, exec, log, wait });
   const hashesDir = join(root, "apps", "desktop", "release", "server");
   rmSync(hashesDir, { recursive: true, force: true });
   mkdirSync(hashesDir, { recursive: true });

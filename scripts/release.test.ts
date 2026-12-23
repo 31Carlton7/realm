@@ -151,12 +151,19 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
 
   /** exec that is REAL git, stubbed pnpm (drops fake artifacts) and gh (behaves as scripted). */
   const calls: string[] = [];
+  const gitPushes: string[][] = [];
+  const dispatches: string[][] = [];
   const makeExec = (opts: { gh?: "ok" | "offline"; distFails?: boolean; runs?: unknown[][] } = {}) => {
+    const headSha = () => realExec("git", ["rev-parse", "HEAD"], { cwd: root }).trim();
     const runs = [...(opts.runs ?? [[{ databaseId: 77, status: "completed", conclusion: "success" }]])];
     return (cmd: string, args: string[], o: { cwd?: string } = {}) => {
       calls.push(`${cmd} ${args.slice(0, 2).join(" ")}`);
-      if (cmd === "git" && args[0] === "push") return ""; // no remote in the scratch repo
-      if (cmd === "gh" && args[0] === "run" && args[1] === "list") return JSON.stringify(runs.length > 1 ? runs.shift() : runs[0]);
+      if (cmd === "git" && args[0] === "push") { gitPushes.push(args); return ""; } // no remote in the scratch repo
+      if (cmd === "gh" && args[0] === "workflow" && args[1] === "run") { dispatches.push(args); return ""; }
+      if (cmd === "gh" && args[0] === "run" && args[1] === "list") {
+        expect(args[args.indexOf("--commit") + 1]).toBe(headSha());
+        return JSON.stringify(runs.length > 1 ? runs.shift() : runs[0]);
+      }
       if (cmd === "gh" && args[0] === "run" && args[1] === "download") {
         const dir = args[args.indexOf("--dir") + 1];
         writeFileSync(join(dir, "SHA256SUMS"), "downloaded");
@@ -182,6 +189,8 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
   beforeEach(() => {
     logs.length = 0;
     calls.length = 0;
+    gitPushes.length = 0;
+    dispatches.length = 0;
     root = tempDir("realm-release-");
     realExec("git", ["init", "-q", "-b", "main"], { cwd: root });
     realExec("git", ["config", "user.email", "t@t"], { cwd: root });
@@ -250,7 +259,30 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
     expect(calls.indexOf("gh run download")).toBeGreaterThan(calls.lastIndexOf("gh run list"));
     expect(calls.indexOf("pnpm dist")).toBeGreaterThan(calls.indexOf("gh run download"));
     expect(calls.indexOf("git tag v0.0.2")).toBeGreaterThan(calls.indexOf("pnpm dist"));
+    // The branch is pushed by name and the tag never is; a run for the commit already exists, so nothing is dispatched.
+    expect(gitPushes).toEqual([["push", "origin", "main"]]);
+    expect(dispatches).toEqual([]);
     // The mutant: download into the folder as it was. The last release's file would ride into this build.
+    expect(calls).toContain("dist saw SHA256SUMS");
+  });
+
+  it("dispatches the Server tarball workflow on the branch when CI never starts a run for the commit", () => {
+    const runs = [[], [], [], [], [{ databaseId: 78, status: "completed", conclusion: "success" }]];
+    release({ root, argv: [], smoke: () => {}, exec: makeExec({ runs }), log, wait: () => {} });
+    expect(dispatches).toEqual([["workflow", "run", "Server tarball", "--ref", "main"]]);
+    expect(gitPushes).toEqual([["push", "origin", "main"]]);
+    expect(calls.indexOf("pnpm dist")).toBeGreaterThan(calls.indexOf("gh workflow run"));
+  });
+
+  it("runs the workflow again when a later push cancelled the release's run, and waits for the new one", () => {
+    const runs = [
+      [{ databaseId: 77, status: "in_progress", conclusion: "" }],
+      [{ databaseId: 77, status: "completed", conclusion: "cancelled" }],
+      [{ databaseId: 77, status: "completed", conclusion: "cancelled" }],
+      [{ databaseId: 79, status: "completed", conclusion: "success" }, { databaseId: 77, status: "completed", conclusion: "cancelled" }],
+    ];
+    release({ root, argv: [], smoke: () => {}, exec: makeExec({ runs }), log, wait: () => {} });
+    expect(dispatches).toHaveLength(1);
     expect(calls).toContain("dist saw SHA256SUMS");
   });
 
@@ -278,8 +310,6 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
       root, argv: [], exec: makeExec({ gh: "offline" }), log, wait: () => {},
       smoke: () => { throw new Error("the packaged server did not come up"); },
     })).toThrow(/did not come up/);
-    // THE MUTANT: run the smoke test after the commit, or warn instead of throwing. A broken build
-    // would get a tag, and the tag is what a release is published from.
     expect(realExec("git", ["log", "--oneline"], { cwd: root }).split("\n").length).toBe(before.split("\n").length + 1); // the pushed release commit only
     expect(realExec("git", ["tag", "--list"], { cwd: root }).trim()).not.toContain("v0.0.2");
   });
