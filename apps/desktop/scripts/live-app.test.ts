@@ -79,8 +79,10 @@ describe("live scripts start Electron through lib/live-app.mjs", () => {
 
 describe("stubOwnerMac", () => {
   it("takes the owner off a Mac's name", () => {
-    expect(stubOwnerMac("Carlton's M4 MacBook Pro")).toBe("MacBook Pro");
+    expect(stubOwnerMac("Ada's M4 MacBook Pro")).toBe("MacBook Pro");
     expect(stubOwnerMac("Ada\u2019s MacBook Air")).toBe("MacBook Pro");
+    expect(stubOwnerMac("Ada's M4 Max MacBook Pro")).toBe("MacBook Pro");
+    expect(stubOwnerMac("Ada's Work M4 MacBook Pro")).toBe("MacBook Pro");
   });
 
   // A teammate's computer head is "{name}" and "'s work on this Mac" as two nodes; the stub once made it "GroundMacBook Pro".

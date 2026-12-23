@@ -107,10 +107,11 @@ export function noKeysHelper() {
  *  carries its owner's name. */
 export const STUB_MACHINE_NAME = "MacBook Pro";
 
-/** A Mac's name with its owner on it ("Carlton's M4 MacBook Pro"), from the start of a text node. At
- *  most one word (the chip) sits between the possessive and "Mac", so a line that only mentions a Mac
- *  ("Ground's work on this Mac", whose name React writes as a node of its own) keeps its words. */
-export const OWNER_MAC = /^[^\n]*?[\u2019']s ((?:[\w-]+ )?Mac(?:Book)?(?: Pro| Air)?)/;
+/** A Mac's name with its owner on it ("Ada's M4 MacBook Pro"), from the start of a text node. Up to
+ *  three capitalised words ("M4", "Max", "Work") sit between the possessive and "Mac", so a line that
+ *  only mentions a Mac ("Ground's work on this Mac", whose name React writes as a node of its own)
+ *  keeps its words. */
+export const OWNER_MAC = /^[^\n]*?[\u2019']s ((?:[A-Z0-9][\w-]* ){0,3}Mac(?:Book)?(?: Pro| Air)?)/;
 
 /** `text` as a posted still shows it: an owner's Mac reads as the stub machine. */
 export const stubOwnerMac = (text) => text.replace(OWNER_MAC, STUB_MACHINE_NAME);
