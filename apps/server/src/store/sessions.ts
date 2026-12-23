@@ -561,8 +561,9 @@ export class SessionEventsStore {
   /**
    * Only events of `types`, oldest first, at most `limit` of them: the first `limit` after `afterSeq`
    * when it is given (reading forward a page at a time), else the session's LAST `limit` (what it has
-   * been doing lately). None past `throughSeq` when it is given. What `session_read` pages through; a status or usage row is not part of
+   * been doing lately). What `session_read` pages through; a status or usage row is not part of
    * anything a reader asked for, so the filter is in the query rather than over a page of everything.
+   * None past `throughSeq` when it is given.
    */
   listOfTypes(sessionId: string, types: readonly SessionEvent["type"][], opts: { afterSeq?: number; throughSeq?: number; limit: number }): StoredSessionEvent[] {
     if (types.length === 0 || opts.limit <= 0) return [];
