@@ -1,11 +1,14 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ComputerSetup, SetupStep, SetupStepId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
-import { installFileName, type ServerInstall } from "./install-file";
-import { SetupRunner, STEP_TIMEOUT_MS, type SetupDeps, type SetupStore } from "./setup";
+import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
+import { SetupRunner, STEP_TIMEOUT_MS, unpack, type SetupDeps, type SetupStore } from "./setup";
 
 const VERSION = "3.2.0";
 const TOKEN = "realm_tk_secret-token-value";
@@ -98,7 +101,7 @@ function setup(rules: Rule[] = [], o: { macFiles?: Record<string, Buffer>; deps?
   // The computer cannot download: every file comes from the Mac.
   fake.ran.length = 0;
   const runner = new SetupRunner(deps);
-  return { runner, store, events, logs, saved, fetched, ...fake };
+  return { runner, store, deps, events, logs, saved, fetched, ...fake };
 }
 
 const stateOf = (store: ReturnType<typeof memoryStore>) => Object.fromEntries([...store.rows.values()].map((r) => [r.step, r.state]));
@@ -240,6 +243,24 @@ describe("SetupRunner", () => {
     expect(stoppedBy?.aborted).toBe(true);
   });
 
+  it("stops the Mac's download of the tarball when Install runs past its time", async () => {
+    let stoppedBy: AbortSignal | undefined;
+    const stalls = ((url: string, init?: RequestInit) => {
+      if (url.includes("realm-server")) stoppedBy = init?.signal ?? undefined;
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    }) as unknown as typeof fetch;
+    const { runner, store, deps } = setup([computerFetch], { deps: { timeouts: { install: 50 } } });
+    deps.install.fetch = stalls;
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.rows.get("install")).toMatchObject({ state: "failed", error: expect.stringMatching(/^Took longer than/) });
+    expect(stoppedBy?.aborted).toBe(true);
+  });
+
+  it("gives the computer's own fetch under half of Install's and Claude's time, so the Mac's copy has the rest", () => {
+    expect(COMPUTER_FETCH_SECONDS * 1000 * 2).toBeLessThanOrEqual(Math.min(STEP_TIMEOUT_MS.install, STEP_TIMEOUT_MS.claude));
+  });
+
   it("fails Claude clearly and links no claude when its SHA-512 is not the pinned one, and still finishes setup", async () => {
     const { runner, store, ran: cmds, put } = setup([computerFetch], { macFiles: { tar: tarball, tgz: Buffer.from("a tampered claude") } });
     runner.start("h1", "attach");
@@ -301,5 +322,33 @@ describe("SetupRunner", () => {
     expect(events[0]).toMatchObject({ hostId: "h1", state: "setting-up" });
     expect(events.at(-1)).toMatchObject({ hostId: "h1", state: "ready" });
     expect(events.length).toBeGreaterThanOrEqual(1 + 8 * 2);
+  });
+});
+
+describe("unpack", () => {
+  const sh = (script: string) => spawnSync("sh", ["-c", script], { encoding: "utf8" });
+
+  it("leaves the install that is there in place when tar fails", () => {
+    const root = tempDir("realm-unpack-");
+    const dir = join(root, "app", VERSION);
+    mkdirSync(join(dir, "bin"), { recursive: true });
+    writeFileSync(join(dir, "bin", "realm"), "the install before");
+    const file = join(root, "broken.tar.gz");
+    writeFileSync(file, "not a tarball");
+    expect(sh(unpack(file, dir)).status).not.toBe(0);
+    expect(readFileSync(join(dir, "bin", "realm"), "utf8")).toBe("the install before");
+  });
+
+  it("replaces the install with a whole tarball's, and removes the tarball", () => {
+    const root = tempDir("realm-unpack-");
+    mkdirSync(join(root, "src", "realm-server", "bin"), { recursive: true });
+    writeFileSync(join(root, "src", "realm-server", "bin", "realm"), "the new install");
+    const file = join(root, "server.tar.gz");
+    expect(spawnSync("tar", ["-czf", file, "-C", join(root, "src"), "realm-server"]).status).toBe(0);
+    const dir = join(root, "app", VERSION);
+    mkdirSync(dir, { recursive: true });
+    expect(sh(unpack(file, dir)).status).toBe(0);
+    expect(readFileSync(join(dir, "bin", "realm"), "utf8")).toBe("the new install");
+    expect(sh(`test -e '${file}'`).status).not.toBe(0);
   });
 });

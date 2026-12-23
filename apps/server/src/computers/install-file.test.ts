@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import downloads from "./downloads.json";
-import { claudePackage, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir } from "./install-file";
+import { claudePackage, COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir } from "./install-file";
 
 const tarball = Buffer.from("realm-server tarball bytes");
 const sha256 = createHash("sha256").update(tarball).digest("hex");
@@ -110,7 +110,7 @@ describe("fetchOnComputerScript", () => {
     expect(check).toBeGreaterThan(0);
     expect(move).toBeGreaterThan(check);
     expect(script).toContain(`part='/home/realm/it'\\''s.tar.gz'.part`);
-    expect(script).toContain("curl -fsSL --connect-timeout 15 --max-time 600");
+    expect(script).toContain(`$limit curl -fsSL --connect-timeout 15 --max-time ${COMPUTER_FETCH_SECONDS} --retry 2 --retry-max-time ${COMPUTER_FETCH_SECONDS}`);
     expect(script).toContain("wget -q -T 15");
   });
 });
@@ -152,6 +152,34 @@ describe("the Mac's copy", () => {
     expect((err as Error).message).toBe(DOWNLOAD_PAUSED);
     expect(Date.now() - at).toBeLessThan(5_000);
     expect(readdirSync(cacheDir)).toEqual([]);
+  });
+
+  it("stops a download when its signal aborts, and leaves nothing in the cache", async () => {
+    const cacheDir = tempDir("realm-server-cache-");
+    const stalls = ((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+    const ac = new AbortController();
+    const copying = macCopy({ url: "https://downloads.invalid/x", name: "x", hash: sha256, cacheDir, fetch: stalls, signal: ac.signal });
+    setTimeout(() => ac.abort(), 20);
+    await expect(copying).rejects.toThrow(DOWNLOAD_PAUSED);
+    expect(readdirSync(cacheDir)).toEqual([]);
+  });
+
+  it("lets two downloads of one file run at once, each ending with the whole, checked file", async () => {
+    const cacheDir = tempDir("realm-server-cache-");
+    const chunks = Array.from({ length: 8 }, (_, i) => Buffer.alloc(32 * 1024, i));
+    const body = Buffer.concat(chunks);
+    // Both bodies hand out a chunk per tick, so the two writes interleave.
+    const interleaved = (async () => {
+      let i = 0;
+      return new Response(new ReadableStream({ async pull(c) { await new Promise((r) => setTimeout(r, 1)); const next = chunks[i++]; if (next) c.enqueue(new Uint8Array(next)); else c.close(); } }));
+    }) as unknown as typeof fetch;
+    const hash = createHash("sha256").update(body).digest("hex");
+    const copies = await Promise.all([1, 2].map(() => macCopy({ url: "https://downloads.invalid/x", name: "x", hash, cacheDir, fetch: interleaved })));
+    for (const copy of copies) {
+      expect(copy.from).toBe("download");
+      expect(readFileSync(copy.path)).toEqual(body);
+    }
+    expect(readdirSync(cacheDir)).toEqual(["x"]);
   });
 
   it("streams a download to the cache rather than holding it whole", async () => {

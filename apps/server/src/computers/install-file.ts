@@ -4,7 +4,7 @@
 // 403 while downloads are off, a 404, a 5xx, a checksum mismatch) takes the Mac's copy instead: the one in
 // ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way uploaded over SSH.
 // Every copy is checked against the hash this build of the app was given, never one fetched beside it.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -60,17 +60,21 @@ async function digestOf(path: string, digest: Digest): Promise<string> {
   return hash.digest("hex");
 }
 
+/** How long the computer's own fetch may take, retries and all: under half a step's 360 s, so a slow one
+ *  still leaves the step time for the Mac's copy. */
+export const COMPUTER_FETCH_SECONDS = 150;
+
 /** sh for the computer: fetch url to dest with curl or wget and check its digest. Exits 0 only when dest
  *  is the right file, and leaves nothing behind otherwise. A fetch that cannot connect in 15 s or finish in
- *  10 minutes fails, so the step falls back to the Mac's copy instead of waiting. */
+ *  COMPUTER_FETCH_SECONDS fails, so the step falls back to the Mac's copy instead of waiting. */
 export function fetchOnComputerScript(url: string, hash: string, dest: string, digest: Digest = "sha256"): string {
-  const [u, d] = [shellQuote(url), shellQuote(dest)];
+  const [u, d, s] = [shellQuote(url), shellQuote(dest), COMPUTER_FETCH_SECONDS];
   return [
     "set -eu",
     `part=${d}.part`,
     `trap 'rm -f "$part"' EXIT`,
-    `limit=; command -v timeout >/dev/null 2>&1 && limit="timeout 600"`,
-    `if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 -o "$part" ${u}`,
+    `limit=; command -v timeout >/dev/null 2>&1 && limit="timeout ${s}"`,
+    `if command -v curl >/dev/null 2>&1; then $limit curl -fsSL --connect-timeout 15 --max-time ${s} --retry 2 --retry-max-time ${s} -o "$part" ${u}`,
     `elif command -v wget >/dev/null 2>&1; then $limit wget -q -T 15 -t 3 -O "$part" ${u}`,
     `else echo "neither curl nor wget is installed" >&2; exit 127; fi`,
     `echo "${hash}  $part" | ${digest}sum -c --status || { echo "checksum mismatch" >&2; exit 1; }`,
@@ -79,20 +83,22 @@ export function fetchOnComputerScript(url: string, hash: string, dest: string, d
 }
 
 /** The Mac's checked copy of a file: from the cache when it holds the right one, else downloaded into it,
- *  streamed through the hash to disk and given up after `timeoutMs`. Throws DOWNLOAD_PAUSED when neither
- *  works, with the reason as its cause. */
-export async function macCopy(opts: { url: string; name: string; hash: string; digest?: Digest; cacheDir: string; fetch?: typeof fetch; timeoutMs?: number }): Promise<{ path: string; from: "cache" | "download" }> {
+ *  streamed through the hash to disk and given up after `timeoutMs` or when `signal` aborts. Each download
+ *  writes its own .part, so two at once never share one. Throws DOWNLOAD_PAUSED when neither works, with
+ *  the reason as its cause. */
+export async function macCopy(opts: { url: string; name: string; hash: string; digest?: Digest; cacheDir: string; fetch?: typeof fetch; timeoutMs?: number; signal?: AbortSignal }): Promise<{ path: string; from: "cache" | "download" }> {
   const digest = opts.digest ?? "sha256";
   const path = join(opts.cacheDir, opts.name);
   if (existsSync(path)) {
     if (await digestOf(path, digest) === opts.hash) return { path, from: "cache" };
-    rmSync(path);
+    rmSync(path, { force: true });
   }
   mkdirSync(opts.cacheDir, { recursive: true });
-  const part = `${path}.part`;
+  const part = `${path}.${randomUUID()}.part`;
   const hash = createHash(digest);
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000);
   try {
-    const res = await (opts.fetch ?? fetch)(opts.url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000) });
+    const res = await (opts.fetch ?? fetch)(opts.url, { signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout });
     if (!res.ok || !res.body) throw new Error(`${opts.url}: ${res.status} ${res.statusText}`);
     const hashed = new Transform({ transform(chunk: Buffer, _encoding, done) { hash.update(chunk); done(null, chunk); } });
     await pipeline(Readable.fromWeb(res.body as ReadableStream), hashed, createWriteStream(part));
@@ -124,6 +130,8 @@ export interface PlaceFile {
   fetch?: typeof fetch;
   /** How long the Mac's own download may take. */
   timeoutMs?: number;
+  /** Stops the Mac's own download, with the step. */
+  signal?: AbortSignal;
   /** Runs sh on the computer; resolves to its exit code. */
   run: (script: string) => Promise<number>;
   /** Copies a Mac file to dest on the computer (over SSH, or Blaxel's file API). */
@@ -133,7 +141,7 @@ export interface PlaceFile {
 /** Fetches a file on the computer, or failing that uploads the Mac's checked copy of it. */
 export async function placeFile(opts: PlaceFile): Promise<Placed> {
   if (await opts.run(fetchOnComputerScript(opts.url, opts.hash, opts.dest, opts.digest)) === 0) return { via: "computer" };
-  const copy = await macCopy({ url: opts.url, name: opts.name, hash: opts.hash, digest: opts.digest, cacheDir: opts.cacheDir ?? serverCacheDir(), fetch: opts.fetch, timeoutMs: opts.timeoutMs });
+  const copy = await macCopy({ url: opts.url, name: opts.name, hash: opts.hash, digest: opts.digest, cacheDir: opts.cacheDir ?? serverCacheDir(), fetch: opts.fetch, timeoutMs: opts.timeoutMs, signal: opts.signal });
   await opts.upload(copy.path, opts.dest);
   return { via: "mac", from: copy.from };
 }

@@ -258,7 +258,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
     const home = await run.home();
     const { version } = d.install;
     const placeVia = (dest: string) => ({
-      dest, cacheDir: d.install.cacheDir, fetch: d.install.fetch, timeoutMs: STEP_TIMEOUT_MS.install,
+      dest, cacheDir: d.install.cacheDir, fetch: d.install.fetch, timeoutMs: STEP_TIMEOUT_MS.install, signal: run.signal,
       run: async (script: string) => (await shell.run(script, { signal: run.signal })).code,
       upload: (local: string, remote: string) => shell.put(local, remote, { signal: run.signal }),
     });
@@ -348,7 +348,7 @@ function parseJson<T>(stdout: string): T | null {
 }
 
 /** sh that unpacks a downloaded tarball into `dir`, replacing what is there only once it is whole. */
-function unpack(file: string, dir: string): string {
+export function unpack(file: string, dir: string): string {
   const [f, d, part] = [shellQuote(file), shellQuote(dir), shellQuote(`${dir}.part`)];
   return `rm -rf ${part} && mkdir -p ${part} && tar -xzf ${f} -C ${part} --strip-components=1 && rm -rf ${d} && mv ${part} ${d} && rm -f ${f} || { rm -rf ${part}; exit 1; }`;
 }
@@ -368,7 +368,7 @@ async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: strin
   await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, signal, "Could not make a folder for the download");
   const placed = await placeFile({
     url: pkg.url, name: pkg.name, hash: pkg.sha512, digest: "sha512", dest,
-    cacheDir: d.install.cacheDir, fetch: d.install.fetch, timeoutMs: STEP_TIMEOUT_MS.claude,
+    cacheDir: d.install.cacheDir, fetch: d.install.fetch, timeoutMs: STEP_TIMEOUT_MS.claude, signal,
     run: async (script) => (await shell.run(script, { signal })).code,
     upload: (local, remote) => shell.put(local, remote, { signal }),
   });
