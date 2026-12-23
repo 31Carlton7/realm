@@ -4,7 +4,7 @@
 // it up end to end over Realm's own SSH layer. Its own fetch of the tarball cannot reach the stand-in
 // address this process serves, so the tarball goes the Mac's way; claude comes from npm.
 import { execFile } from "node:child_process";
-import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -139,5 +139,17 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     expect(token).toMatch(/\S{20,}/);
     expect(JSON.stringify({ events, logs, steps: store.setup("h1") })).not.toContain(token);
     expect(existsSync(join(home, "host-tokens.json"))).toBe(false);
+  });
+
+  it("leaves a file on the computer as it was when a copy to it is cut off halfway", async () => {
+    const local = join(home, "big.bin");
+    writeFileSync(local, Buffer.alloc(32 * 1024 * 1024, 7));
+    await on("printf 'the copy before' > put-test.bin");
+    const ac = new AbortController();
+    const copying = sshShell(link).put(local, "put-test.bin", { signal: ac.signal, onProgress: (done, total) => { if (done >= total / 2) ac.abort(); } });
+    await expect(copying).rejects.toMatchObject({ code: "STEP_STOPPED" });
+    // The remote command ends on its own once sshd closes its stdin.
+    await expect.poll(() => exists("put-test.bin.part"), { timeout: 10_000 }).toBe(false);
+    expect(await on("cat put-test.bin")).toBe("the copy before");
   });
 });
