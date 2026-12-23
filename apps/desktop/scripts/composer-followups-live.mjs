@@ -187,7 +187,8 @@ const exitSamples = (slot, next) => `new Promise((done) => {
   const store = ${STORE};
   const card = [...document.querySelectorAll('.session-pane .composer')].find((e) => e.checkVisibility());
   const root = getComputedStyle(document.documentElement);
-  const exit = parseFloat(root.getPropertyValue('--dur-exit')) || 140;
+  const dur = root.getPropertyValue('--dur-exit').trim();
+  const exit = (dur.endsWith('ms') ? parseFloat(dur) : parseFloat(dur) * 1000) || 140;
   const out = []; const t0 = performance.now(); let attachAt = null;
   const tile = (p) => card.querySelector('.attach-tile[data-path="' + CSS.escape(p) + '"]');
   const tick = () => { const t = Math.round(performance.now() - t0); const r = card.getBoundingClientRect(); const files = card.querySelector('.composer-files');
