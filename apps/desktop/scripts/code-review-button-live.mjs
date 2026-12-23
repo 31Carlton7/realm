@@ -261,7 +261,7 @@ async function reload(c) {
 }
 
 async function openPage(c) {
-  await evalIn(c, `(() => { const b = [...document.querySelectorAll('.app-rail button')].find((x) => x.getAttribute('aria-label') === 'Code review');
+  await evalIn(c, `(() => { const b = [...document.querySelectorAll('.app-rail button')].find((x) => x.getAttribute('aria-label') === 'Changes');
     if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
   await until(() => evalIn(c, `__live.qa('.cr-row').length >= 3`), 20_000, "the column");
 }
@@ -508,7 +508,7 @@ async function main() {
     await findings(c, face);
     await narrow(c, face);
     await disabled(c, face);
-    await evalIn(c, `(() => { const b = [...document.querySelectorAll('.app-rail button')].find((x) => x.getAttribute('aria-label') === 'Code review');
+    await evalIn(c, `(() => { const b = [...document.querySelectorAll('.app-rail button')].find((x) => x.getAttribute('aria-label') === 'Changes');
       if (b.getAttribute('aria-pressed') === 'true') b.click(); return true; })()`);
     await sleep(500);
   }
