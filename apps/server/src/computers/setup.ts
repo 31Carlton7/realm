@@ -345,30 +345,32 @@ function parseJson<T>(stdout: string): T | null {
 }
 
 /** sh that unpacks a downloaded tarball into `dir`, replacing what is there only once it is whole. */
-function unpack(file: string, dir: string, strip = 1): string {
+function unpack(file: string, dir: string): string {
   const [f, d, part] = [shellQuote(file), shellQuote(dir), shellQuote(`${dir}.part`)];
-  return `rm -rf ${part} && mkdir -p ${part} && tar -xzf ${f} -C ${part} --strip-components=${strip} && rm -rf ${d} && mv ${part} ${d} && rm -f ${f} || { rm -rf ${part}; exit 1; }`;
+  return `rm -rf ${part} && mkdir -p ${part} && tar -xzf ${f} -C ${part} --strip-components=1 && rm -rf ${d} && mv ${part} ${d} && rm -f ${f} || { rm -rf ${part}; exit 1; }`;
 }
 
 /** Fetches the pinned claude package onto the computer, checks its SHA-512, unpacks it into
  *  ~/.realm/claude/<version> and links ~/.realm/bin/claude to it. Nothing is linked when the check fails. */
 async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: string): Promise<Placed> {
   const pkg = claudePackage(arch, d.install.files, d.install.registry);
+  // Started from Install, so it has no step signal of its own; the Claude step's time limit still applies.
+  const signal = AbortSignal.timeout(STEP_TIMEOUT_MS.claude);
   const dir = `${home}/.realm/claude/${pkg.version}`;
   const link = `mkdir -p ${shellQuote(`${home}/.realm/bin`)} && ln -sfn ${shellQuote(`${dir}/claude`)} ${shellQuote(`${home}/.realm/bin/claude`)}`;
-  if ((await shell.run(`test -x ${shellQuote(`${dir}/claude`)}`)).code === 0) {
-    await must(shell, link, AbortSignal.timeout(STEP_TIMEOUT_MS.claude), "Could not link claude");
+  if ((await shell.run(`test -x ${shellQuote(`${dir}/claude`)}`, { signal })).code === 0) {
+    await must(shell, link, signal, "Could not link claude");
     return { via: "computer" };
   }
   const dest = `${home}/.realm/download/${pkg.name}`;
-  await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, AbortSignal.timeout(STEP_TIMEOUT_MS.claude), "Could not make a folder for the download");
+  await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, signal, "Could not make a folder for the download");
   const placed = await placeFile({
     url: pkg.url, name: pkg.name, hash: pkg.sha512, digest: "sha512", dest,
     cacheDir: d.install.cacheDir, fetch: d.install.fetch, timeoutMs: STEP_TIMEOUT_MS.claude,
-    run: async (script) => (await shell.run(script)).code,
-    upload: (local, remote) => shell.put(local, remote, { signal: AbortSignal.timeout(STEP_TIMEOUT_MS.claude) }),
+    run: async (script) => (await shell.run(script, { signal })).code,
+    upload: (local, remote) => shell.put(local, remote, { signal }),
   });
-  await must(shell, `${unpack(dest, dir)} && ${link}`, AbortSignal.timeout(STEP_TIMEOUT_MS.claude), "Could not unpack claude there");
+  await must(shell, `${unpack(dest, dir)} && ${link}`, signal, "Could not unpack claude there");
   return placed;
 }
 

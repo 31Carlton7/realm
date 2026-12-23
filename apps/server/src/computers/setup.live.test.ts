@@ -33,7 +33,7 @@ const run = promisify(execFile);
 describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout: 600_000 }, () => {
   const [host, port] = (sshd ?? ":").split(":") as [string, string];
   const version = dir ? readdirSync(dir).map((f) => /^realm-server-(.+)-linux-x64\.tar\.gz$/.exec(f)?.[1]).find(Boolean)! : "";
-  const files: ServerInstall = dir ? serverInstall(dir, version) : { sha256: {}, claude: {} };
+  const files = (dir ? serverInstall(dir, version) : { sha256: {}, claude: {} }) as ServerInstall;
   const home = tempDir("realm-setup-live-");
   const secrets = memorySecrets();
   const agent = new SshAgent(join(home, "run"), secrets);

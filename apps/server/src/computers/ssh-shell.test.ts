@@ -47,7 +47,7 @@ describe("sshShell", () => {
   it("stops a command when its signal aborts", async () => {
     const { shell } = localSsh();
     const ac = new AbortController();
-    const running = shell.run("sleep 30", { signal: ac.signal });
+    const running = shell.run("exec sleep 30", { signal: ac.signal });
     setTimeout(() => ac.abort(), 50);
     await expect(running).rejects.toMatchObject({ code: "STEP_STOPPED" });
   });
