@@ -8,6 +8,7 @@
 # the runner alone, because the Dock tile it photographs is only on the screen.
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
+#   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
 name: Live check
 
 on:
@@ -78,6 +79,11 @@ on:
           - subagent-tables-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
+      parts:
+        description: For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -93,6 +99,7 @@ jobs:
     timeout-minutes: 15
     env:
       SCRIPT: ${{ inputs.script }}
+      PARTS: ${{ inputs.parts }}
       OUT: ${{ github.workspace }}/live-out
     steps:
       - uses: actions/checkout@v4
@@ -122,6 +129,8 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$OUT"
+          # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
+          if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
           node "apps/desktop/scripts/$SCRIPT" 2>&1 | tee "$OUT/console.txt"
 
       - uses: actions/upload-artifact@v4
