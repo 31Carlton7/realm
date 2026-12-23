@@ -1863,10 +1863,13 @@ button.edit-file:hover { background: var(--fill-2); }
    for a press, then the card fades and sinks while its row folds to nothing on the stack's move rung,
    so the column glides into its room instead of jumping when it unmounts; answered anywhere else, it leaves the
    same way without the hold. Transcript keeps a leaving card mounted (`data-leaving`) and PendingRequest
-   measures where the fold starts (`--leave-h`). The column's 8px gap rides inside the row as padding,
-   so the fold takes it too. Under Reduce motion the app's `animation: none` drops the fold and the
-   sink, and the card only fades. */
+   measures where the fold starts (`--leave-h`). Where the column has its 8px gap, the gap rides inside
+   the row as padding, so the fold takes it too. The session pane's column has no gap, so there the row
+   carries neither: a margin with no gap to cancel would leave a folded row 8px short of no row at all,
+   and the column would step back by that much as it unmounts. Under Reduce motion the app's
+   `animation: none` drops the fold and the sink, and the card only fades. */
 .transcript-col > .pending-request[data-kind="permission"] { margin-top: -8px; padding-top: 8px; }
+.session-pane .transcript-col > .pending-request[data-kind="permission"] { margin-top: 0; padding-top: 0; }
 .transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
 .transcript-col > .pending-request[data-leaving] { overflow: clip; opacity: 0; pointer-events: none;
   animation: rl-request-fold var(--dur-move) var(--spring-smooth) both;

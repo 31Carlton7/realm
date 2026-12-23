@@ -4774,6 +4774,15 @@ describe("§6 do-NOT-animate list", () => {
     expect(sink).toContain("transition: translate var(--dur-exit) var(--ease-out)");
     expect(out).toContain("overflow: clip");
     expect(blockAfter("@keyframes rl-request-fold").replace(/\s+/g, " ")).toContain("from { height: var(--leave-h); } to { height: 0; padding-top: 0; }");
+    // Folded, the row must stand for no row at all: its margin cancels exactly the column's gap. A
+    // margin with no gap to cancel leaves the column that much short, and it steps back on unmount.
+    const px = (body: string, prop: string) => Number(body.match(new RegExp(`(?:^|;|\\s)${prop}:\\s*(-?[\\d.]+)(?:px)?\\s*(?:;|$)`))?.[1]);
+    const row = '.transcript-col > .pending-request[data-kind="permission"]';
+    for (const [col, rowRule] of [[".transcript-col", row], [".session-pane .transcript-col", `.session-pane ${row}`]] as const) {
+      const gap = px(bodiesFor(col).filter((b) => /(?:^|;|\s)gap:/.test(b)).at(-1)!, "gap");
+      const own = bodiesFor(rowRule).at(-1)!;
+      expect({ col, margin: px(own, "margin-top"), padding: px(own, "padding-top") }).toEqual({ col, margin: 0 - gap, padding: gap });
+    }
     for (const target of [`${leave}[data-chosen]`, `${leave}[data-chosen] > .permission-card`]) {
       const held = bodiesFor(target).join(" ");
       expect(held).toContain("animation-delay: var(--dur-press)");
