@@ -382,7 +382,8 @@ describe("waiting for the Server tarball run", () => {
   });
   it("does not dispatch when the branch moved past the release commit, and says so", () => {
     tip = "fedcba9876543210";
-    expect(() => wait(rows([], [], [], [], []), 10)).toThrow(/origin\/main moved to fedcba987 .* abcdef012/);
+    const dispatched: string[] = [];
+    expect(() => wait(rows([], [], [], [], []), 10)).toThrow("release branch main moved: expected abcdef0123456789, found fedcba9876543210; nothing was dispatched");
     tip = "abcdef0123456789";
   });
   it("stops on a run that did not succeed, and gives up when none ever finishes", () => {

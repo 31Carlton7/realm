@@ -145,7 +145,7 @@ export function waitForServerTarball({ root, sha, branch, exec, log, wait, pollS
   const dispatch = () => {
     exec("git", ["fetch", "origin", branch], { cwd: root });
     const tip = (exec("git", ["rev-parse", `origin/${branch}`], { cwd: root }) ?? "").trim();
-    if (tip !== sha) throw new Error(`origin/${branch} moved to ${tip.slice(0, 9)} after the release commit ${sha.slice(0, 9)} was pushed, so a dispatched run would build the wrong commit: fix it, then run pnpm release:server --run <Server tarball run id> and pnpm dist by hand`);
+    if (tip !== sha) throw new Error(`release branch ${branch} moved: expected ${sha}, found ${tip}; nothing was dispatched (run pnpm release:server --run <Server tarball run id> and pnpm dist by hand)`);
     exec("gh", ["workflow", "run", "Server tarball", "--ref", branch], { cwd: root });
   };
   const handled = new Set();
