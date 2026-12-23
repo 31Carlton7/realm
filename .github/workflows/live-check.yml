@@ -73,6 +73,7 @@ on:
           - space-team-icons-live.mjs
           - skipped-claude-live.mjs
           - subagent-tables-live.mjs
+          - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
 
