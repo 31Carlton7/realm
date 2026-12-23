@@ -90,8 +90,8 @@ describe("the .btn port of redesigns/tokens.css", () => {
 
   /* A plain button rests on --fill-2, so its hover is the next rung and its press the one past that.
      THE MUTANTS: the hover rule gone (rest and hover read the same, as they did after #918), the
-     hover raised to rest specificity's worth of a variant (a `.files-root` checked on the accent
-     turned grey under the pointer), and a bare-at-rest button pressing two rungs past its hover. */
+     hover written above rest specificity (a checked `.files-root` lost its accent under the pointer),
+     and a button bare at rest pressing two rungs past its hover. */
   it("a plain button lightens a rung under the pointer and a rung past that when pressed", () => {
     expect(bodyOf(".btn:where(:hover:not(:disabled))")).toBe("--fill: var(--fill-3);");
     expect(bodyOf(".btn:is([data-pressed], :active:focus-visible):not(:disabled)")).toBe("--fill: var(--line-strong);");
