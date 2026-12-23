@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   bumpPackageJsonText, bumpVersion, changelogEntries, entriesFromGh, missingArtifacts, nextStepsText,
-  parseReleaseArgs, prEntryFromSubject, prependChangelog, release, renderStub, serverTarballRun, smokeTestPackagedServer, waitForServerTarball,
+  parseReleaseArgs, preflight, prEntryFromSubject, prependChangelog, release, renderStub, serverTarballRun, smokeTestPackagedServer, waitForServerTarball,
 } from "./release.mjs";
 
 describe("parseReleaseArgs", () => {
@@ -153,11 +153,18 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
   const calls: string[] = [];
   const gitPushes: string[][] = [];
   const dispatches: string[][] = [];
-  const makeExec = (opts: { gh?: "ok" | "offline"; distFails?: boolean; runs?: unknown[][] } = {}) => {
+  const makeExec = (opts: { gh?: "ok" | "offline"; distFails?: boolean; runs?: unknown[][]; preflight?: "unauth" | "not-pushed" | "behind" | "no-workflow" | "no-dispatch" } = {}) => {
     const headSha = () => realExec("git", ["rev-parse", "HEAD"], { cwd: root }).trim();
     const runs = [...(opts.runs ?? [[{ databaseId: 77, status: "completed", conclusion: "success" }]])];
     return (cmd: string, args: string[], o: { cwd?: string } = {}) => {
       calls.push(`${cmd} ${args.slice(0, 2).join(" ")}`);
+      if (cmd === "gh" && args[0] === "auth") { if (opts.preflight === "unauth") throw new Error("not logged in"); return ""; }
+      if (cmd === "git" && args[0] === "fetch") { if (opts.preflight === "not-pushed") throw new Error("couldn't find remote ref"); return ""; }
+      if (cmd === "git" && args[0] === "rev-parse" && args[1] === "origin/main") return opts.preflight === "behind" ? "0".repeat(40) : `${headSha()}\n`;
+      if (cmd === "gh" && args[0] === "workflow" && args[1] === "view") {
+        if (opts.preflight === "no-workflow") throw new Error("HTTP 404");
+        return opts.preflight === "no-dispatch" ? "on:\n  push:\n" : "on:\n  push:\n  workflow_dispatch:\n";
+      }
       if (cmd === "git" && args[0] === "push") { gitPushes.push(args); return ""; } // no remote in the scratch repo
       if (cmd === "gh" && args[0] === "workflow" && args[1] === "run") { dispatches.push(args); return ""; }
       if (cmd === "gh" && args[0] === "run" && args[1] === "list") {
@@ -286,6 +293,21 @@ describe("release() end to end in a scratch repo (the branch is pushed, the tag 
     expect(calls).toContain("dist saw SHA256SUMS");
   });
 
+  it.each([
+    ["unauth", /gh is not signed in/],
+    ["not-pushed", /not on origin/],
+    ["behind", /not the same as origin\/main/],
+    ["no-workflow", /server-tarball\.yml is not on main/],
+    ["no-dispatch", /no workflow_dispatch/],
+  ] as const)("a failed preflight (%s) stops before the version commit and any push", (failure, message) => {
+    const before = realExec("git", ["log", "--oneline"], { cwd: root });
+    expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({ preflight: failure }), log, wait: () => {} })).toThrow(message);
+    expect(gitPushes).toEqual([]);
+    expect(dispatches).toEqual([]);
+    expect(realExec("git", ["log", "--oneline"], { cwd: root })).toBe(before);
+    expect(JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version).toBe("0.0.1");
+  });
+
   it("a red Server tarball run stops the release before the build and the tag", () => {
     const runs = [[{ databaseId: 77, status: "completed", conclusion: "failure" }]];
     expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({ runs }), log, wait: () => {} })).toThrow(/run 77.*failure/);
@@ -342,7 +364,10 @@ describe("waiting for the Server tarball run", () => {
     const queue = [...runs];
     return () => JSON.stringify(queue.length > 1 ? queue.shift() : queue[0]);
   };
-  const wait = (exec: () => string, maxPolls = 5) => waitForServerTarball({ root: ".", sha: "abcdef0123456789", exec, log: () => {}, wait: () => {}, maxPolls });
+  const wait = (list: () => string, maxPolls = 5) => waitForServerTarball({
+    root: ".", sha: "abcdef0123456789", branch: "main", log: () => {}, wait: () => {}, maxPolls,
+    exec: (_cmd: string, args: string[]) => (args[0] === "workflow" ? "" : list()),
+  });
 
   it("takes the newest run for the commit", () => {
     expect(serverTarballRun([{ databaseId: 3 }, { databaseId: 9 }, { databaseId: 5 }])).toEqual({ databaseId: 9 });
@@ -352,7 +377,9 @@ describe("waiting for the Server tarball run", () => {
     expect(wait(rows([], [{ databaseId: 4, status: "queued" }], [{ databaseId: 4, status: "completed", conclusion: "success" }]))).toBe(4);
   });
   it("stops on a run that did not succeed, and gives up when none ever finishes", () => {
-    expect(() => wait(rows([{ databaseId: 4, status: "completed", conclusion: "cancelled" }]))).toThrow(/cancelled/);
+    expect(() => wait(rows([{ databaseId: 4, status: "completed", conclusion: "failure" }]))).toThrow(/run 4.*failure/);
+    const cancelled = [4, 5, 6, 7].map((databaseId) => [{ databaseId, status: "completed", conclusion: "cancelled" }]);
+    expect(() => wait(rows(...cancelled), 10)).toThrow(/cancelled 4 times/);
     expect(() => wait(rows([{ databaseId: 4, status: "in_progress" }]), 3)).toThrow(/no green Server tarball run/);
   });
 });

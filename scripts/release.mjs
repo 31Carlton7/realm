@@ -169,6 +169,33 @@ export function waitForServerTarball({ root, sha, branch, exec, log, wait, pollS
   throw new Error(`no green Server tarball run for ${sha} after ${(maxPolls * pollSeconds) / 60} minutes`);
 }
 
+/** Everything the push-and-wait step needs, checked before anything is committed or pushed, so a release that
+ *  cannot finish leaves nothing behind. Throws a message saying which part is missing. */
+export function preflight({ root, branch, exec }) {
+  if (!branch || branch === "HEAD") throw new Error("preflight: HEAD is detached; check out the release branch first");
+  try {
+    exec("gh", ["auth", "status"], { cwd: root });
+  } catch {
+    throw new Error("preflight: gh is not signed in (run gh auth login); the release waits for the Server tarball run through gh");
+  }
+  let remote;
+  try {
+    exec("git", ["fetch", "origin", branch], { cwd: root });
+    remote = (exec("git", ["rev-parse", `origin/${branch}`], { cwd: root }) ?? "").trim();
+  } catch {
+    throw new Error(`preflight: ${branch} is not on origin; push it first (git push -u origin ${branch})`);
+  }
+  const local = (exec("git", ["rev-parse", "HEAD"], { cwd: root }) ?? "").trim();
+  if (local !== remote) throw new Error(`preflight: ${branch} is not the same as origin/${branch}; pull or push so they match`);
+  let workflow = "";
+  try {
+    workflow = exec("gh", ["workflow", "view", "server-tarball.yml", "--ref", branch, "--yaml"], { cwd: root }) ?? "";
+  } catch {
+    throw new Error(`preflight: .github/workflows/server-tarball.yml is not on ${branch} on origin, so CI cannot build the install files for this release`);
+  }
+  if (!/^\s*workflow_dispatch:/m.test(workflow)) throw new Error(`preflight: the Server tarball workflow on ${branch} has no workflow_dispatch, so it cannot be run when CI starts no run for the release commit`);
+}
+
 // ---------- orchestration (integration-tested with an injected exec) ----------
 
 export function release({ root, argv, exec, log, smoke = smokeTestPackagedServer, wait = (seconds) => execFileSync("sleep", [String(seconds)]) }) {
@@ -212,6 +239,8 @@ export function release({ root, argv, exec, log, smoke = smokeTestPackagedServer
     log(`  then: commit "release: ${tag}", push ${branch}, wait for its Server tarball run, download its hashes, pnpm dist (dmg + zip + latest-mac.yml), tag ${tag}. No tag push, no publish.`);
     return { next, tag, entries, source, dryRun: true };
   }
+
+  preflight({ root, branch, exec });
 
   // Bump and commit BEFORE the build so the artifacts carry the released version and CI sees this commit.
   writeFileSync(pkgPath, bumpPackageJsonText(pkgText, next));
