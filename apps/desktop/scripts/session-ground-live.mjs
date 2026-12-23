@@ -397,7 +397,8 @@ async function seamBesideTheSession() {
     return out; })()`);
   const box = await ev(`(() => { const h = ${HANDLE}; if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, width: r.width, top: r.top, bottom: r.bottom }; })()`);
   if (!box) { row("seam: a divider beside the session", false, "no handle on screen"); return; }
-  const x = Math.floor(box.left), y0 = Math.max(Math.ceil(box.top), 120), y1 = Math.min(Math.floor(box.bottom), H - 220);
+  // A split at a fractional point lays the 1px handle on the pixel its left edge rounds to.
+  const x = Math.round(box.left), y0 = Math.max(Math.ceil(box.top), 120), y1 = Math.min(Math.floor(box.bottom), H - 220);
   const shots = [];
   for (const wall of ["rain-boulevard", "off"]) {
     await ev(`(async () => { await ${s}.setBackground(${js(wall)}); return true; })()`);
