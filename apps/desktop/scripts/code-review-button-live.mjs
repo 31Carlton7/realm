@@ -310,8 +310,8 @@ async function closeAll(c) {
   for (let i = 0; i < 3 && Object.values(await surfaces(c)).some(Boolean); i++) { await key(c, "Escape"); await sleep(300); }
 }
 
-/** The control in all its resting and pointer states, in one face. */
-/** `model` is the one the reviewer starts the face on: the default on the first, then the last pick, which the app remembers. */
+/** The control in all its resting and pointer states, in one face. `model` is the one the reviewer starts the face on:
+ * the default on the first, then the last pick, which the app remembers. */
 async function states(c, face, model) {
   await rest(c);
   let k = await control(c);
