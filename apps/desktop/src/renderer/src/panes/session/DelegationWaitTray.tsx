@@ -142,7 +142,7 @@ export function settleMoves(before: ReadonlyMap<string, { top: number; state: st
   if (reduced) return [];
   return [...after].flatMap(([id, now]): SettleMove[] => {
     const was = before.get(id);
-    if (!was || Math.abs(was.top - now.top) < 0.5) return [];
+    if (!was || was.top === now.top) return [];
     return was.state !== now.state ? [{ id, fade: true }] : [{ id, glide: was.top - now.top }];
   });
 }
@@ -156,27 +156,24 @@ const drawnOffset = (row: HTMLElement): number => {
   return y ? parseFloat(y) || 0 : 0;
 };
 
-/** Plays `settleMoves` on the list's rows. A glide cut short by another change starts again from where
+/** Plays `settleMoves` on the list's rows. A glide cut short by another move starts again from where
  *  the row is drawn, and a fade waits until every glide still running has cleared the rows. */
 function useSettleMoves(list: RefObject<HTMLElement | null>, order: string) {
   const placed = useRef(new Map<string, { top: number; state: string }>());
   useLayoutEffect(() => {
     const rows = list.current ? [...list.current.querySelectorAll<HTMLElement>("[data-agent-id]")] : [];
-    const drawn = new Map([...placed.current].map(([id, was]) => {
-      const row = rows.find((r) => r.dataset.agentId === id);
-      return [id, { ...was, top: was.top + (row ? drawnOffset(row) : 0) }];
-    }));
     const now = new Map(rows.map((row) => [row.dataset.agentId!, { top: row.offsetTop, state: row.dataset.state ?? "" }]));
-    const moves = settleMoves(drawn, now, prefersReducedMotion());
+    const moves = settleMoves(placed.current, now, prefersReducedMotion());
     placed.current = now;
     const rowOf = (id: string) => rows.find((r) => r.dataset.agentId === id && typeof r.animate === "function");
     const glides = (row: HTMLElement) => row.getAnimations?.().filter((a) => a.id === GLIDE) ?? [];
     for (const move of moves) {
       const row = rowOf(move.id);
       if (!row) continue;
+      const from = "glide" in move ? move.glide + drawnOffset(row) : null;
       for (const old of glides(row)) old.cancel();
-      if ("glide" in move) {
-        row.animate([{ translate: `0 ${move.glide}px` }, { translate: "0 0" }],
+      if (from !== null) {
+        row.animate([{ translate: `0 ${from}px` }, { translate: "0 0" }],
           { id: GLIDE, duration: ms(token("--dur-pop")), easing: token("--ease-out") });
       }
     }

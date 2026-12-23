@@ -154,25 +154,25 @@ function summarise(rec) {
   if (t0 === null) return { turned: false };
   const after = rec.samples.filter((s) => s.t >= t0 - 0.01);
   const rafAfter = raf.filter((s) => s.t >= t0 - 0.01);
-  // Biggest step any one row takes between two drawn frames, and the frame gaps (CI stalls).
+  // Biggest step any one row takes between two drawn frames, and the frame gaps (CI stalls). A row at no
+  // opacity is not drawn, so it overlaps nothing and takes no step; older builds have no opacity in their samples.
+  const drawn = (r) => (r.opacity ?? 1) > 0.02;
   let step = { px: 0, at: null, id: null };
   const gaps = [];
   for (let i = 1; i < rafAfter.length; i++) {
     gaps.push(+(rafAfter[i].t - rafAfter[i - 1].t).toFixed(1));
     for (const r of rafAfter[i].rows) {
       const was = rafAfter[i - 1].rows.find((x) => x.id === r.id);
-      if (was && Math.abs(r.top - was.top) > step.px) step = { px: +Math.abs(r.top - was.top).toFixed(2), at: +(rafAfter[i].t - t0).toFixed(1), id: r.id.slice(-6) };
+      if (was && drawn(was) && drawn(r) && Math.abs(r.top - was.top) > step.px) step = { px: +Math.abs(r.top - was.top).toFixed(2), at: +(rafAfter[i].t - t0).toFixed(1), id: r.id.slice(-6) };
     }
   }
   // The step from the last frame before the turn to the first after it, too.
   const before = [...raf].reverse().find((s) => s.t < t0);
   if (before && rafAfter[0]) for (const r of rafAfter[0].rows) {
     const was = before.rows.find((x) => x.id === r.id);
-    if (was && Math.abs(r.top - was.top) > step.px) step = { px: +Math.abs(r.top - was.top).toFixed(2), at: +(rafAfter[0].t - t0).toFixed(1), id: r.id.slice(-6) };
+    if (was && drawn(was) && drawn(r) && Math.abs(r.top - was.top) > step.px) step = { px: +Math.abs(r.top - was.top).toFixed(2), at: +(rafAfter[0].t - t0).toFixed(1), id: r.id.slice(-6) };
   }
   const overlapFrames = [], textFrames = [];
-  // A row at no opacity is not drawn, so it overlaps nothing; older builds have no opacity in their samples.
-  const drawn = (r) => (r.opacity ?? 1) > 0.02;
   for (const s of after) {
     const shown = s.rows.filter(drawn);
     for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
@@ -203,7 +203,7 @@ function summarise(rec) {
     textOnText: { frames: textFrames.length, first: textFrames[0] ?? null, last: textFrames.at(-1) ?? null },
     animTiming: [...new Set(anims.map((a) => `${a.duration}/${a.delay}`))],
     lastAnimatedMs: +(lastMove - t0).toFixed(1), settledAtMs: settledAt, shownAtMs: shownAt,
-    settleMs: shownAt === null ? null : +(shownAt - Math.max(0, ...rec.turns.map((t) => t - t0))).toFixed(1),
+    settleMs: shownAt === null ? null : Math.max(0, +(shownAt - Math.max(0, ...rec.turns.map((t) => t - t0))).toFixed(1)),
     order: { from: rec.startState.split(" ").map((k) => k.slice(-14)), to: final.key.split(" ").map((k) => k.slice(-14)) },
   };
 }
