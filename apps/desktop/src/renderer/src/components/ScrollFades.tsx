@@ -24,6 +24,7 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
      until the fold's clamp brings it back, and an end opened for that builds the edge blur. */
   const hold = useRef(holdEnd);
   const held = useRef(false);
+  const shownEnd = useRef(false);
   /* No dependency array, and an identity check instead. The element a ref points at is not a
      dependency React can see: a pane that reads "Reading the working tree…" first and renders its
      list a beat later has a null ref on the mount this would otherwise have run on, and an effect
@@ -47,14 +48,13 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
       // 2px of tolerance at both ends: sub-pixel layout and elastic scrolling both land a pixel
       // short of the exact number, and an end that flickers on at rest is worse than none.
       const open = slack > 2 && at < slack - 2;
-      const keep = hold.current?.() ?? false;
-      held.current = keep;
+      // Asked only when the end would change, so a scroll or a streamed token does not pay for it.
+      held.current = open !== shownEnd.current && (hold.current?.() ?? false);
+      const end = held.current ? shownEnd.current : open;
+      shownEnd.current = end;
       // The same answer keeps the same state. A new object per scroll event re-rendered whoever owns
       // the scroller on every frame of a scroll — in a session pane, the whole transcript.
-      setEdges((prev) => {
-        const end = keep ? prev.end : open;
-        return prev.start === start && prev.end === end ? prev : { start, end };
-      });
+      setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
     };
     measure();
     el.addEventListener("scroll", measure, { passive: true });
