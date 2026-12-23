@@ -5,6 +5,7 @@ import { shellQuote } from "../ctl/commands";
 import type { Shell, ShellResult } from "./driver";
 import type { TunnelManager } from "./tunnels";
 import { claudePackage, installFileName, placeFile, placeInstallFile, type Placed, type ServerInstall } from "./install-file";
+import { loggedShell } from "./log";
 
 /**
  * Bring-up (SPEC 2): one runner for every computer. Each step's state, times and error are kept in
@@ -67,8 +68,8 @@ export interface SetupDeps {
   /** Reaches realm serve there through the tunnel and answers its version. */
   check(hostId: string, signal: AbortSignal): Promise<{ version: string }>;
   emit(setup: ComputerSetup): void;
-  /** A line for the computer's log. Never holds the token: no step's output goes here whole. */
-  log?(hostId: string, line: string): void;
+  /** Text for the computer's log, which redacts it: every command the run's Shell ends goes here too. */
+  log?(hostId: string, text: string): void;
   timeouts?: Partial<Record<SetupStepId, number>>;
   now?(): number;
 }
@@ -140,7 +141,7 @@ export class SetupRunner {
     const ctx: Omit<Run, "signal"> = {
       hostId,
       pending: { claude: null, stop: new AbortController() },
-      shell: () => (opened.shell ??= d.shell(hostId)),
+      shell: () => (opened.shell ??= d.shell(hostId).then((s) => (d.log ? loggedShell(s, (text) => d.log!(hostId, text)) : s))),
       arch: () => {
         const arch = d.store.facts(hostId).arch;
         if (!arch) throw new SetupError("Realm does not know this computer's processor yet", "Try again from Connect.");

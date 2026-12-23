@@ -149,3 +149,22 @@ it("holds the tunnel while a link dialled through it is open, and lets it go whe
   await manager.port("h1");
   expect(ssh.spawned).toHaveLength(3);
 });
+
+it("logs to the computer it is for each time its tunnel goes up or down, and why", async () => {
+  const ssh = fakeSsh(["up", "down", "up"]);
+  const lines: string[] = [];
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, backoffMs: [20], idleMs: 200, log: (hostId, line) => lines.push(`${hostId} ${line}`) });
+  manager.hold("h1");
+  await manager.port("h1");
+  ssh.spawned[0]!.drop();
+  await sleep(300);
+  manager.release("h1");
+  await sleep(400);
+  expect(lines.map((l) => l.replace(/:\d+$/, ":<port>"))).toEqual([
+    "h1 tunnel up on 127.0.0.1:<port>",
+    "h1 tunnel dropped: ssh stopped (exit 255)",
+    "h1 tunnel failed: ssh stopped (exit 255)",
+    "h1 tunnel up on 127.0.0.1:<port>",
+    "h1 tunnel closed, unused for 0 s",
+  ]);
+});

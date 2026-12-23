@@ -87,6 +87,7 @@ import { sshRoute, type SshLink } from "./computers/ssh";
 import { SshAgent } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
 import { SERVER_INSTALL } from "./computers/install-file";
+import { ComputerLog } from "./computers/log";
 import { SetupRunner, systemInfoThrough } from "./computers/setup";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
@@ -1024,13 +1025,15 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     hostId, route: await sshRoute(target, join(opts.userHome ?? homedir(), ".ssh", "config")),
     identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
   });
+  const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
+  computerLog.prune();
   const tunnels = new TunnelManager({
     resolve: async (hostId) => {
       const ssh = cloudHosts.ssh(hostId);
       if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
       return { remotePort: ssh.remotePort, link: await sshLink(hostId, ssh.target) };
     },
-    log: (line) => console.error(line),
+    log: (hostId, line) => computerLog.write(hostId, line),
   });
   const computerSetup = new ComputerSetupStore(db);
   computerSetup.failInterrupted();
@@ -1050,7 +1053,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       return systemInfoThrough(tunnels, hostId, token);
     },
     emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
-    log: (hostId, line) => console.error(`[computer ${hostId}] ${line}`),
+    log: (hostId, text) => computerLog.write(hostId, text),
   });
   /** How setup runs for a row: from Create for a computer a driver makes, from Connect for one the
    *  person has. A driver this build does not know cannot be set up. */
