@@ -18,7 +18,9 @@
  *     still "Implement with…"; keyboard focus shows them too
  *   - the normal chat width: the words visible on one line, the title shown, the actions on one row
  * Shots of the head with the actions shown, at about 276px and at the normal width, in One light and
- * Rosé Pine dark at text size 14, and one at 18 narrow. Names are stubbed.
+ * Rosé Pine dark at text size 14, and one at 18 narrow; at about 276px also with the pointer on
+ * Implement with and on Expand, whose tiles (corner, fill, ink) a row compares. The shots are taken
+ * before the rows, so the same script on the merge base takes the before shots. Names are stubbed.
  *
  * Writes `results.json` and `results.tsv` (head sha first) beside the shots in LIVE_OUT_DIR.
  */
@@ -154,7 +156,7 @@ const state = () => ev(`(() => { const c = ${CARD}, hd = ${HEAD}, label = c.quer
   const cs = getComputedStyle(c);
   return {
     head: Math.round(hd.getBoundingClientRect().width * 10) / 10, card: r(c), inner: Math.round((c.getBoundingClientRect().right - parseFloat(cs.paddingRight)) * 10) / 10,
-    labelHidden: getComputedStyle(label).position === "absolute" && label.getBoundingClientRect().width <= 1,
+    labelHidden: !!label && getComputedStyle(label).position === "absolute" && label.getBoundingClientRect().width <= 1,
     titleShown: getComputedStyle(title).display !== "none",
     btn: r(btn), buttons: [...acts.querySelectorAll("button")].map(r), opacity: getComputedStyle(acts).opacity,
   }; })()`);
@@ -182,14 +184,49 @@ async function hover(on) {
 async function shoot(name) {
   await hover(true);
   await paintGround(); await stub();
+  await capture(name);
+  await hover(false);
+}
+
+/** The card's head and anything of it that spills past the card's right edge, which a build without
+ *  the narrow rules does (the before shot). */
+async function capture(name) {
   const b = await ev(`(() => { const c = ${CARD}.getBoundingClientRect(), h = ${HEAD}.getBoundingClientRect();
-    return { x: Math.max(0, c.left - 16), y: Math.max(0, c.top - 16), width: c.width + 32, height: h.bottom - c.top + 48 }; })()`);
+    const right = Math.max(c.right, ...[...${CARD}.querySelectorAll(".plan-actions button")].map((e) => e.getBoundingClientRect().right));
+    return { x: Math.max(0, c.left - 16), y: Math.max(0, c.top - 16), width: right - c.left + 32, height: h.bottom - c.top + 48 }; })()`);
   const file = path.join(OUT, `${name}.png`);
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { scale: 2, ...b } });
   fs.writeFileSync(file, Buffer.from(data, "base64"));
   console.log(`SHOT ${path.basename(file)}`);
   await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
-  await hover(false);
+}
+
+const TILE = (sel) => `(() => { const e = ${CARD}.querySelector(${js(sel)}), cs = getComputedStyle(e), b = e.getBoundingClientRect();
+  return { hover: e.matches(":hover"), radius: cs.borderTopLeftRadius, corner: cs.getPropertyValue("corner-top-left-shape") || cs.getPropertyValue("corner-shape"),
+    fill: cs.backgroundColor, ink: cs.color, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 }; })()`;
+
+/** The pointer on one of the head's buttons: a real move there, and :hover forced on the button and
+ *  the card as well, since a capture drops the pointer's hover. Cleared with the same node ids. */
+async function pointerOn(sel, name) {
+  await ev(`(() => { document.activeElement?.blur(); ${CARD}.scrollIntoView({ block: "center" }); return true; })()`);
+  await sleep(300);
+  const rest = await ev(TILE(sel));
+  const at = await ev(`(() => { const r = ${CARD}.querySelector(${js(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+  const { root } = await page.send("DOM.getDocument", { depth: -1 });
+  const forced = [];
+  for (const q of [".session-pane .plan-card", `.session-pane .plan-card ${sel}`]) {
+    const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: q });
+    await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
+    forced.push(nodeId);
+  }
+  await sleep(500);
+  const hovered = await ev(TILE(sel));
+  if (name) { await paintGround(); await stub(); await capture(name); }
+  for (const nodeId of forced) await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
+  await sleep(400);
+  return { rest, hovered };
 }
 
 const CARD_PAD = 14;
@@ -250,7 +287,7 @@ try {
   await page.send("Page.reload", {});
   await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the reload");
   await emulate();
-  await page.send("DOM.enable"); await page.send("Accessibility.enable");
+  await page.send("DOM.enable"); await page.send("CSS.enable"); await page.send("Accessibility.enable");
   await ev(`window.realm.motion.set("off")`);
 
   const [space] = await api.call("spaces.list", {});
@@ -267,19 +304,28 @@ try {
   await until(() => ev(`!!${CARD}?.querySelector(".plan-implement-with")`), 10_000, "the plan card's Implement with");
   await sleep(600);
 
-  await theme("light");
-  for (const size of [14, 12, 18]) await rowsAt(size);
-
+  // The shots come before the rows, so a build without the narrow rules (the merge base, for the
+  // before shot) still takes them: there the rows fail, and the picture is what is wanted.
   await textSize(14);
   for (const t of ["light", "rosepine"]) {
     await theme(t);
     const tag = `${THEMES[t][0]}-${THEMES[t][1]}`;
     await headWidth(NARROW_CARD - 2 * CARD_PAD);
     await shoot(`${tag}-14-narrow`);
+    // The square Implement under the pointer, and a neighbour under it for comparison: one tile.
+    const implement = await pointerOn(".plan-implement-with", `${tag}-14-narrow-hover-implement`);
+    const expand = await pointerOn('[aria-label="Expand plan"]', `${tag}-14-narrow-hover-expand`);
+    const same = (k) => implement.hovered[k] === expand.hovered[k];
+    row(`${tag}: at a ${NARROW_CARD}px card the square Implement with is its neighbours' tile, at rest and under the pointer (corner, fill, and an ink that holds)`,
+      implement.hovered.hover && expand.hovered.hover && same("radius") && same("corner") && same("fill") && same("w") && same("h")
+        && implement.hovered.ink === implement.rest.ink && expand.hovered.ink === expand.rest.ink && implement.rest.ink === expand.rest.ink,
+      { implement, expand });
     await headWidth(null);
     await shoot(`${tag}-14-normal`);
   }
   await theme("light");
+  for (const size of [14, 12, 18]) await rowsAt(size);
+
   await textSize(18);
   await headWidth(NARROW_CARD - 2 * CARD_PAD);
   await shoot("light-one-18-narrow");

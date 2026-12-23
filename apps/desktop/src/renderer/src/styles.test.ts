@@ -3509,6 +3509,19 @@ describe("the plan card's head and numbered steps", () => {
     expect(words!.px).toBeGreaterThanOrEqual(fixed);
   });
 
+  it("makes the square Implement button the same tile as its icon-button neighbours, at rest and under the pointer", () => {
+    const narrow = blockAfter(thresholds[0]!.prelude);
+    const iconBtn = bodiesFor(".icon-btn").join(" ");
+    const decl = (body: string, property: string) => new RegExp(`(?:^|[;{\\s])${property}: ([^;}]+)`).exec(body)?.[1]?.trim();
+    const square = /\.plan-implement-with \{([^}]*)\}/.exec(narrow)![1]!;
+    // THE MUTANTS: the button left on .btn-quiet's smaller, rounder corner, or its glyph turned full
+    // ink under the pointer while its neighbours' stay put, so the fourth glyph lights up differently.
+    expect(decl(square, "border-radius")).toBe(decl(iconBtn, "border-radius"));
+    expect(decl(square, "corner-shape")).toBe(decl(iconBtn, "corner-shape"));
+    expect(narrow).toMatch(new RegExp(`\\.plan-implement-with:hover:not\\(:disabled\\) \\{[^}]*color: ${decl(iconBtn, "color")!.replace(/[()]/g, "\\$&")}`));
+    expect(decl(bodiesFor(".btn-quiet:hover:not(:disabled)").join(" "), "background")).toBe(decl(bodiesFor(".icon-btn:hover").join(" "), "background"));
+  });
+
   it("drops the Plan title only after the words, and wraps the glyphs past that instead of spilling", () => {
     const [words, title] = thresholds;
     // THE MUTANTS: the title gone first (or never), or the actions held on one line past the card.
