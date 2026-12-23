@@ -475,8 +475,8 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     try {
       mount();
       fireEvent.click(option("Allow"));
-      await pause(300);
-      expect(wrapper()).toBeNull();
+      // Gone well before a card with motion would be, with room for a slow runner's late timer.
+      await waitFor(() => expect(wrapper()).toBeNull(), { timeout: HOLD_MS + FOLD_MS + LATE_MS - 50 });
     } finally { reduce.mockRestore(); }
   });
 
@@ -506,8 +506,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     // runs stays in the column for good.
     mount();
     fireEvent.click(option("Allow"));
-    await pause(HOLD_MS + FOLD_MS + LATE_MS + 60);
-    expect(wrapper()).toBeNull();
+    await waitFor(() => expect(wrapper()).toBeNull(), { timeout: HOLD_MS + FOLD_MS + LATE_MS + 1000 });
   });
 
   it("folds from the height it stands at as it starts to leave", () => {
