@@ -39,7 +39,7 @@ import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { DeltaBatcher } from "./delta-batcher";
 import {
-  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn,
+  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn, type SweepRoot,
 } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
@@ -2719,8 +2719,7 @@ export class SessionService {
       // handful of rows, rather than one lookup per picture on a column with no index.
       const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
         .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
-      const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
-      const kept = await keepOwnMedia(found.files, roots, reach!, () => turnsReach(this.turnsAlongside(id, startedAt), home));
+      const kept = await this.keepOwnFiles(s, events, roots, startedAt, found.files);
       const media = kept.filter((file) => !elsewhere.has(file.path));
       const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
       const files = media.filter((f) => !mine.has(f.path));
@@ -2733,6 +2732,15 @@ export class SessionService {
       console.error(`[sessions] could not look for the turn's media for ${id}: ${e instanceof Error ? e.message : String(e)}`);
       return [];
     }
+  }
+
+  /** The `files` this turn may call its own rather than a turn of another session's alongside it
+   *  (`keepOwnMedia`). `roots` are the folders the turn reaches (`turnSearchRoots`). */
+  private async keepOwnFiles(s: Session, events: SessionEvent[], roots: SweepRoot[], startedAt: number, files: MadeFile[]): Promise<MadeFile[]> {
+    const home = this.d.userHome ?? homedir();
+    const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
+    const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
+    return keepOwnMedia(files, roots, reach!, () => turnsReach(this.turnsAlongside(s.id, startedAt), home));
   }
 
   /** Every other session's turn that ran while this one did, from `since` (less the sweep's slack) to
@@ -2765,10 +2773,12 @@ export class SessionService {
         started ? this.recordTurnMedia(s, events, new Set(own.map((a) => a.path)), started.ts, settledAt) : [],
       ]);
       if (this.closing) return;
+      const home = this.d.userHome ?? homedir();
+      const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
+      const from = started?.ts ?? settledAt;
       const deliverables = await turnDeliverables({
-        cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-        home: this.d.userHome ?? homedir(), events, changes, media,
-        from: started?.ts ?? settledAt, to: settledAt,
+        cwd: s.cwd, spaceFolder, home, events, changes, media, from, to: settledAt,
+        keep: async (files) => this.keepOwnFiles(s, events, await turnSearchRoots({ cwd: s.cwd, spaceFolder, events, home }), from, files),
       });
       const hasProvisionalOutput = media.length > 0 || own.some((a) => a.kind === "output");
       if ((deliverables.files.length > 0 || hasProvisionalOutput) && !this.closing) {

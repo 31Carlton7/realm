@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { BACKGROUND_SETTING, ItemKindSchema, openInSidePane, type BackgroundImage, type Layout } from "@realm/contracts";
+import { PaneHost } from "./PaneHost";
+import { StoreContext, createAppStore } from "../state/store";
+import { fakeApi, item, session } from "../state/store.test-fakes";
+import { readStyles } from "../test-utils/read-styles";
+import { setBrowserBridgesForTests } from "../panes/browser/browser-client";
+import { fakeBrowserBridges } from "../panes/browser/browser-bridges.test-fakes";
+
+/* The owner, 12-22 (3.0.11): a machine opened as a pane of the split, beside a session over a
+   wallpaper, showed the desktop through it, as its tab in the side panel had before #1297. Every pane
+   of the split that is not a session takes the canvas the session's wall is laid on, and with no wall
+   paints nothing. Driven by the item kinds, so a kind added tomorrow is held to it. */
+
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
+const GROUNDS = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((m) => {
+  const values = [...m[2]!.matchAll(/(?:^|;)\s*background(?:-color)?:\s*([^;]+)/g)].map((v) => v[1]!.trim());
+  return values.length ? [{ selectors: m[1]!.split(",").map((s) => s.trim()).filter(Boolean), values }] : [];
+});
+
+/** The grounds the stylesheet paints on `el` itself (a selector jsdom cannot parse is not about it). */
+function groundsOn(el: Element): string[] {
+  const matches = (s: string) => { try { return el.matches(s); } catch { return false; } };
+  return GROUNDS.filter((r) => r.selectors.some(matches)).flatMap((r) => r.values).filter((v) => !/^(none|transparent)$/.test(v));
+}
+
+/** Every ground painted from the slot showing `itemId` up to its pane, nearest first. */
+function groundsUnder(itemId: string, where: ".view-main" | ".view-panel"): string[][] {
+  const pane = [...document.querySelectorAll(`${where} .panel`)].find((p) => p.querySelector(".pane-slot:not([hidden])") && (p as HTMLElement).dataset.item === itemId);
+  const slot = pane?.querySelector(".pane-slot:not([hidden])");
+  if (!pane || !slot) throw new Error(`${itemId} is not on screen in ${where}`);
+  const out: string[][] = [];
+  for (let el: Element | null = slot; el && el !== pane.parentElement; el = el.parentElement) {
+    const values = groundsOn(el);
+    if (values.length) out.push(values);
+  }
+  return out;
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  setBrowserBridgesForTests(fakeBrowserBridges());
+});
+afterEach(() => { cleanup(); setBrowserBridgesForTests(null); vi.unstubAllGlobals(); });
+
+/** A session in the split and, beside it, `kind` as a pane of the split or a tab of the side panel. */
+async function mount(kind: string, background: string, place: "main" | "panel" = "main") {
+  const lead = item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" });
+  const other = item(`i-${kind}`, "s1", { kind: kind as never, refId: `r-${kind}`, title: kind });
+  const api = fakeApi({ items: { s1: [lead, other] }, sessions: [session("lead", "s1")], settings: { [BACKGROUND_SETTING]: background } });
+  const store = createAppStore(api);
+  await store.getState().boot();
+  const layout: Layout = place === "main"
+    ? { type: "split", id: "S", dir: "row", sizes: [50, 50], children: [{ type: "leaf", id: "L1", itemId: lead.id }, { type: "leaf", id: "L2", itemId: other.id }] }
+    : openInSidePane({ type: "leaf", id: "L1", itemId: lead.id }, lead.id, other.id)!;
+  const tree = () => (
+    <StoreContext.Provider value={store}>
+      <PaneHost layout={layout} items={store.getState().items} focusedLeafId="L1" onFocus={() => {}} onClose={() => {}} onSplit={() => {}} />
+    </StoreContext.Provider>
+  );
+  render(tree());
+  return { store, id: other.id, leadId: lead.id };
+}
+
+/** Every kind but a page, which opens over the panes rather than as a pane (the store's `isPageItemKind`). */
+const KINDS = ItemKindSchema.options.filter((k) => !k.endsWith("-page"));
+
+describe("the wall waits for the person's own pictures (12-22)", () => {
+  // First in the file, so the pictures have not been read yet: a choice among them (Shuffle) has no
+  // wall until they arrive, and the pane takes the canvas the moment they do.
+  // THE MUTANT: `mine` dropped from the memo's dependencies.
+  it("a machine pane takes the canvas once Shuffle's pictures are read, while it is mounted", async () => {
+    let answer: (v: BackgroundImage[]) => void = () => {};
+    vi.stubGlobal("realm", { ...(window as { realm?: object }).realm, backgrounds: { list: () => new Promise<BackgroundImage[]>((r) => { answer = r; }) } });
+    const { id } = await mount("machine", "shuffle");
+    expect(groundsUnder(id, ".view-main")).toEqual([]);
+    await act(async () => { answer([]); await Promise.resolve(); });
+    expect(groundsUnder(id, ".view-main")).toEqual([["var(--canvas)"]]);
+  });
+});
+
+describe("every pane of the split stands on the session's ground (12-22)", () => {
+  for (const kind of KINDS.filter((k) => k !== "session")) {
+    it(`a ${kind} pane beside the session takes the canvas over a wallpaper`, async () => {
+      // THE MUTANTS: the main panes' canvas rule deleted or its selector narrowed; the attribute
+      // dropped from the leaf, or kept off this kind.
+      const { id } = await mount(kind, "sky-and-cliffs");
+      const grounds = groundsUnder(id, ".view-main");
+      expect(grounds.length, `${kind}: nothing under the pane, so the desktop shows through it`).toBeGreaterThan(0);
+      for (const g of grounds) expect(g, kind).toEqual(["var(--canvas)"]);
+    });
+
+    it(`a ${kind} pane paints nothing with no wallpaper, so it shows the panes' sheet the session shows`, async () => {
+      const { id } = await mount(kind, "off");
+      expect(groundsUnder(id, ".view-main")).toEqual([]);
+    });
+  }
+
+  it("the session pane is left to lay its own wall: nothing is painted under it", async () => {
+    // THE MUTANT: the attribute on every leaf of the split, the session's included.
+    const { leadId } = await mount("machine", "sky-and-cliffs");
+    expect(groundsUnder(leadId, ".view-main")).toEqual([]);
+  });
+});
+
+describe("the ground follows the wallpaper while a pane is open (12-22)", () => {
+  // THE MUTANT: `pref` dropped from the memo's dependencies, so the ground is the one the pane mounted with.
+  for (const place of ["main", "panel"] as const) {
+    const where = place === "main" ? ".view-main" : ".view-panel";
+    it(`a machine ${place === "main" ? "pane" : "tab"} takes the canvas when the wallpaper comes on, and gives it up when it goes`, async () => {
+      const { store, id } = await mount("machine", "off", place);
+      expect(groundsUnder(id, where)).toEqual([]);
+      await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
+      expect(groundsUnder(id, where)).toEqual([["var(--canvas)"]]);
+      await act(async () => { await store.getState().setBackground("off"); });
+      expect(groundsUnder(id, where)).toEqual([]);
+    });
+  }
+});

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"; import { readFileSync } from "node:fs"; import { join, dirname } from "node:path"; import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest"; import { readFileSync } from "node:fs"; import { join, dirname } from "node:path"; import { fileURLToPath } from "node:url";
 import { createSdkMapper } from "./map-sdk-message";
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = JSON.parse(readFileSync(join(here, "fixtures", "turn.json"), "utf8")) as unknown[];
@@ -343,5 +343,25 @@ describe("an edit's patch", () => {
   it("carries none for a failed call, a new file or any other tool's result", () => {
     for (const payload of [result(edit, true), result({ filePath: "/w/a.ts", structuredPatch: [] }), result({ stdout: "x" }), result(undefined)])
       expect(payload).not.toHaveProperty("patch");
+  });
+});
+
+describe("a tool call's start (#1307)", () => {
+  const ARRIVED = 1_700_000_000_000;
+  afterEach(() => vi.useRealTimers());
+  const startOf = (timestamp?: string) => {
+    vi.useFakeTimers({ now: ARRIVED });
+    const out = createSdkMapper().map({ ...asst([{ type: "tool_use", id: "t1", name: "Bash", input: { command: "node shoot.mjs" } }]), timestamp } as never);
+    return out.find((e) => e.type === "tool_call")!.ts;
+  };
+
+  it("is the CLI's own time for the message when the event arrives late, not the arrival", () => {
+    expect(startOf(new Date(ARRIVED - 50).toISOString())).toBe(ARRIVED - 50);
+    expect(startOf(new Date(ARRIVED - 999).toISOString())).toBe(ARRIVED - 999);
+  });
+
+  it("is the arrival when the message has no time, a bad one, one after the arrival or one a second or more before it", () => {
+    for (const timestamp of [undefined, "soon", new Date(ARRIVED + 5).toISOString(), new Date(ARRIVED - 1_000).toISOString()])
+      expect(startOf(timestamp)).toBe(ARRIVED);
   });
 });
