@@ -18,6 +18,14 @@
  * them). It records a clip of sorting both ways at real speed, and sorts once under
  * prefers-reduced-motion: reduce, counting the animations started.
  *
+ * Blank frames: for each sort both ways, in Rosé Pine dark and One light, for the small move and for
+ * one sort under Reduce motion, it samples the grid on every rAF from the click for 1.5 s and counts
+ * the frames where fewer than half the tiles inside the scroller's box are drawn (computed opacity
+ * above 0.05), and the longest run of them in ms.
+ *
+ * LIVE_PARTS picks the parts, comma separated: mid (the held shots), timed, blank, clip and reduced.
+ * The default, blank,clip,reduced, fits the live-check job's 15 minutes; all of them do not.
+ *
  * A tag starting "before" records without failing. Results go to results-<tag>.json with the head sha.
  */
 import fs from "node:fs";
@@ -36,8 +44,10 @@ const HEAD = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encodi
 const COUNT = 2000;
 const TIMED_ROUNDS = 3;
 const SHOTS = [60, 120, 200];
+const PARTS = new Set((process.env.LIVE_PARTS ?? "blank,clip,reduced").split(",").map((p) => p.trim()));
+const SAMPLE_MS = 1500;
 
-const results = { head: HEAD, tag: TAG, rows: [], midMove: [], runs: [] };
+const results = { head: HEAD, tag: TAG, parts: [...PARTS], rows: [], midMove: [], runs: [], blank: [] };
 const save = () => fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.stringify(results, null, 2));
 const row = (name, pass, observed) => {
   results.rows.push({ name, pass, observed });
@@ -116,7 +126,27 @@ const PROBE = `(() => {
   const seen = new MutationObserver(() => { if (p.armed && p.changed === null && shape() !== p.shape) p.changed = performance.now(); });
   new PerformanceObserver((list) => { if (p.armed) for (const e of list.getEntries()) p.loafs.push({ start: e.startTime, duration: e.duration, blocking: e.blockingDuration }); })
     .observe({ type: 'long-animation-frame', buffered: false });
-  const tick = (t) => { if (p.armed) p.frames.push(t); requestAnimationFrame(tick); };
+  /** How many tiles inside the scroller's box there are, and how many of them are drawn. */
+  const drawn = () => {
+    const s = document.querySelector('.libpage');
+    if (!s) return { visible: 0, drawn: 0 };
+    const box = s.getBoundingClientRect();
+    let visible = 0, shown = 0;
+    for (const el of s.querySelectorAll('[data-entry]')) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= box.top || r.top >= box.bottom || r.right <= box.left || r.left >= box.right || r.height === 0) continue;
+      visible++;
+      if (Number(getComputedStyle(el).opacity) > 0.05) shown++;
+    }
+    return { visible, drawn: shown };
+  };
+  const tick = (t) => {
+    if (p.armed) {
+      p.frames.push(t);
+      if (p.sampling) p.samples.push({ t: performance.now() - p.t0, ...drawn() });
+    }
+    requestAnimationFrame(tick);
+  };
   requestAnimationFrame(tick);
   const items = () => document.getAnimations().filter((a) => a.effect?.target?.matches?.('[data-entry]'));
   const look = () => {
@@ -136,15 +166,15 @@ const PROBE = `(() => {
   };
   /** Move the held animations to ms in and look again. */
   p.seek = (ms) => { items().forEach((a) => { a.currentTime = ms; }); p.held = look(); return p.held; };
-  p.arm = (hold) => {
-    p.anims = []; p.frames = []; p.loafs = []; p.held = null; p.changed = null; p.hold = hold ?? null; p.shape = shape();
+  p.arm = (hold, sampling) => {
+    p.anims = []; p.frames = []; p.loafs = []; p.samples = []; p.sampling = !!sampling; p.held = null; p.changed = null; p.hold = hold ?? null; p.shape = shape();
     seen.disconnect(); seen.observe(document.querySelector('.libpage'), { childList: true, subtree: true });
     p.t0 = performance.now(); p.armed = true;
   };
   p.resume = () => { items().forEach((a) => a.play()); };
   p.report = () => {
     p.armed = false;
-    return { t0: p.t0, changed: p.changed, anims: p.anims.map(({ a, ...rest }) => rest), frames: p.frames, loafs: p.loafs };
+    return { t0: p.t0, changed: p.changed, anims: p.anims.map(({ a, ...rest }) => rest), frames: p.frames, loafs: p.loafs, samples: p.samples };
   };
   return true;
 })()`;
@@ -165,12 +195,16 @@ const loadAll = async (want = COUNT) => {
   return n;
 };
 const firstIds = () => ev(`[...${SCROLLER}.querySelectorAll('[data-entry]')].slice(0, 8).map((e) => e.dataset.entry).join('|')`);
-/** Pick from one of the list's menus as a person does; armed, the probe starts timing at the click. */
+/**
+ * Pick from one of the list's menus as a person does; armed, the probe starts timing at the click, and
+ * "sample" also samples the grid on each frame. Returns the click's wall time in seconds.
+ */
 const pick = async (button, label, armed) => {
   await ev(`(() => { document.querySelector('.libpage button[aria-label=${button}]').click(); return true; })()`);
   await until(() => ev(`[...document.querySelectorAll('[role^=menuitem]')].some((m) => m.textContent.trim().startsWith(${JSON.stringify(label)}))`), 5000, `the ${label} item`);
-  await ev(`(() => { ${armed ? "window.__flip.arm(window.__flipHold); window.__flipHold = null;" : ""}
-    [...document.querySelectorAll('[role^=menuitem]')].find((m) => m.textContent.trim().startsWith(${JSON.stringify(label)})).click(); return true; })()`);
+  return ev(`(() => { ${armed ? `window.__flip.arm(window.__flipHold, ${armed === "sample"}); window.__flipHold = null;` : ""}
+    [...document.querySelectorAll('[role^=menuitem]')].find((m) => m.textContent.trim().startsWith(${JSON.stringify(label)})).click();
+    return (performance.timeOrigin + performance.now()) / 1000; })()`);
 };
 const typeSearch = async (text) => {
   await ev(`(() => { const i = document.querySelector('.libpage input[aria-label="Search files"]');
@@ -250,136 +284,205 @@ try {
   const reach = await ev(`${SCROLLER}.getBoundingClientRect().height + ${SCROLLER}.querySelector('[data-entry]').offsetHeight`);
 
   // 1. Each change held 60 ms in and shot at 60, 120 and 200 ms, in each look.
-  for (const [mode, face] of [["light", "one"], ["dark", "rosepine"]]) {
-    await theme(api, mode);
-    for (const action of ACTIONS) {
-      await action.ready();
-      const loaded = await entries();
-      const before = await firstIds();
-      await ev(`(() => { window.__flipHold = ${JSON.stringify({ at: [SHOTS[0]] })}; return true; })()`);
-      await action.go();
-      await changedFrom(before).catch(() => {});
-      // A held animation is moved to each later mark rather than let run, since a shot takes longer
-      // than 60 ms. With nothing running (a cut) there is nothing to hold, so each shot is the new list.
-      const animated = await ev(`window.__flip.anims.length > 0`);
-      const held = [];
-      for (const ms of SHOTS) {
-        const h = !animated ? null
-          : ms === SHOTS[0] ? await until(() => ev(`window.__flip.held`), 5000, `held at ${ms} ms`).catch(() => null)
-          : await ev(`window.__flip.seek(${ms})`);
-        const seen = h ?? { at: null, running: 0, travelling: 0, fading: 0, durations: [] };
-        await stub();
-        const clip = await ev(`(() => { const r = ${SCROLLER}.getBoundingClientRect(); return { x: r.left, y: r.top, width: Math.min(r.width, 1000), height: Math.min(r.height, 560) }; })()`);
-        const file = `${TAG}-${mode}-${face}-${action.name}-${ms}ms.png`;
-        await app.screenshot(path.join(OUT, file), clip);
-        held.push({ target: ms, ...seen, shot: file });
-        console.log("HELD", mode, action.name, JSON.stringify(held.at(-1)));
+  if (PARTS.has("mid")) {
+    for (const [mode, face] of [["light", "one"], ["dark", "rosepine"]]) {
+      await theme(api, mode);
+      for (const action of ACTIONS) {
+        await action.ready();
+        const loaded = await entries();
+        const before = await firstIds();
+        await ev(`(() => { window.__flipHold = ${JSON.stringify({ at: [SHOTS[0]] })}; return true; })()`);
+        await action.go();
+        await changedFrom(before).catch(() => {});
+        // A held animation is moved to each later mark rather than let run, since a shot takes longer
+        // than 60 ms. With nothing running (a cut) there is nothing to hold, so each shot is the new list.
+        const animated = await ev(`window.__flip.anims.length > 0`);
+        const held = [];
+        for (const ms of SHOTS) {
+          const h = !animated ? null
+            : ms === SHOTS[0] ? await until(() => ev(`window.__flip.held`), 5000, `held at ${ms} ms`).catch(() => null)
+            : await ev(`window.__flip.seek(${ms})`);
+          const seen = h ?? { at: null, running: 0, travelling: 0, fading: 0, durations: [] };
+          await stub();
+          const clip = await ev(`(() => { const r = ${SCROLLER}.getBoundingClientRect(); return { x: r.left, y: r.top, width: Math.min(r.width, 1000), height: Math.min(r.height, 560) }; })()`);
+          const file = `${TAG}-${mode}-${face}-${action.name}-${ms}ms.png`;
+          await app.screenshot(path.join(OUT, file), clip);
+          held.push({ target: ms, ...seen, shot: file });
+          console.log("HELD", mode, action.name, JSON.stringify(held.at(-1)));
+        }
+        await ev(`(() => { window.__flip.resume(); return true; })()`);
+        await sleep(600);
+        const report = await ev(`window.__flip.report()`);
+        const travels = report.anims.filter((a) => a.move);
+        results.midMove.push({
+          mode, face, action: action.name, loaded, started: report.anims.length, travelling: travels.length, fading: report.anims.length - travels.length,
+          durations: [...new Set(report.anims.map((a) => a.duration))], furthest: round(Math.max(0, ...travels.map((a) => Math.abs(a.dy)))), held,
+        });
+        save();
+        await action.back();
       }
-      await ev(`(() => { window.__flip.resume(); return true; })()`);
-      await sleep(600);
-      const report = await ev(`window.__flip.report()`);
-      const travels = report.anims.filter((a) => a.move);
-      results.midMove.push({
-        mode, face, action: action.name, loaded, started: report.anims.length, travelling: travels.length, fading: report.anims.length - travels.length,
-        durations: [...new Set(report.anims.map((a) => a.duration))], furthest: round(Math.max(0, ...travels.map((a) => Math.abs(a.dy)))), held,
-      });
-      save();
-      await action.back();
     }
+    const mm = results.midMove;
+    const moving = mm.filter((m) => ACTIONS.find((a) => a.name === m.action).moves);
+    row("every sort has its tiles mid-move at 60, 120 and 200 ms", moving.every((m) => m.held.every((h) => h.running > 0)), moving.map((m) => ({ mode: m.mode, action: m.action, running: m.held.map((h) => h.running) })));
+    row(`every tile animation runs for --dur-move, ${expected} ms`, moving.every((m) => m.durations.length === 1 && m.durations[0] === expected), moving.map((m) => ({ action: m.action, durations: m.durations })));
+    row(`no tile travels further than the list's height and its own (${round(reach)} px): one from off screen fades in its slot`, moving.every((m) => m.furthest <= reach), mm.map((m) => ({ mode: m.mode, action: m.action, travelling: m.travelling, fading: m.fading, furthest: m.furthest })));
+    row("the seven tiles of the small move travel", mm.filter((m) => m.action === "small-move").every((m) => m.travelling > 0), mm.filter((m) => m.action === "small-move").map((m) => ({ mode: m.mode, travelling: m.travelling, fading: m.fading })));
+    row("a filter is a cut: nothing travels", mm.filter((m) => m.action === "filter").every((m) => m.travelling === 0), mm.filter((m) => m.action === "filter").map((m) => ({ mode: m.mode, started: m.started })));
   }
-  const mm = results.midMove;
-  const moving = mm.filter((m) => ACTIONS.find((a) => a.name === m.action).moves);
-  row("every sort has its tiles mid-move at 60, 120 and 200 ms", moving.every((m) => m.held.every((h) => h.running > 0)), moving.map((m) => ({ mode: m.mode, action: m.action, running: m.held.map((h) => h.running) })));
-  row(`every tile animation runs for --dur-move, ${expected} ms`, moving.every((m) => m.durations.length === 1 && m.durations[0] === expected), moving.map((m) => ({ action: m.action, durations: m.durations })));
-  row(`no tile travels further than the list's height and its own (${round(reach)} px): one from off screen fades in its slot`, moving.every((m) => m.furthest <= reach), mm.map((m) => ({ mode: m.mode, action: m.action, travelling: m.travelling, fading: m.fading, furthest: m.furthest })));
-  row("the seven tiles of the small move travel", mm.filter((m) => m.action === "small-move").every((m) => m.travelling > 0), mm.filter((m) => m.action === "small-move").map((m) => ({ mode: m.mode, travelling: m.travelling, fading: m.fading })));
-  row("a filter is a cut: nothing travels", mm.filter((m) => m.action === "filter").every((m) => m.travelling === 0), mm.filter((m) => m.action === "filter").map((m) => ({ mode: m.mode, started: m.started })));
 
   // 2. Each change untouched, timed, in dark.
-  await theme(api, "dark");
-  for (let round_ = 0; round_ < TIMED_ROUNDS; round_++) {
-    for (const action of ACTIONS) {
-      await action.ready();
-      const loaded = await entries();
-      const before = await firstIds();
-      await action.go();
-      await changedFrom(before).catch(() => {});
-      await until(() => ev(`(() => { const p = window.__flip; const at = p.anims[0]?.at ?? p.changed; return at !== null && performance.now() > at + 500; })()`), 10_000, "400 ms after the change").catch(() => {});
-      const r = await ev(`window.__flip.report()`);
-      const click = r.t0;
-      const change = r.anims[0]?.at ?? r.changed ?? click;
-      // From the click to 400 ms after the list changed: the click's own render, then the frames in
-      // which items move.
-      const frames = [click, ...r.frames.filter((t) => t > click && t <= change + 400)];
-      const intervals = frames.slice(1).map((t, j) => t - frames[j]);
-      const moving_ = frames.filter((t) => t >= change);
-      const during = moving_.slice(1).map((t, j) => t - moving_[j]);
-      const run = {
-        action: action.name, loaded, started: r.anims.length, travelling: r.anims.filter((a) => a.move).length, durations: [...new Set(r.anims.map((a) => a.duration))],
-        changeAt: round(change - click),
-        frames: intervals.length, p50: round(pct(intervals, 0.5)), p95: round(pct(intervals, 0.95)), longest: round(Math.max(0, ...intervals)), over50: intervals.filter((d) => d > LONG).length,
-        afterChange: { frames: during.length, p50: round(pct(during, 0.5)), longest: round(Math.max(0, ...during)), over50: during.filter((d) => d > LONG).length },
-        longFrames: r.loafs.filter((l) => l.start >= click - 50 && l.start <= change + 400).map((l) => ({ at: round(l.start - click), ms: round(l.duration), blocking: round(l.blocking) })),
-      };
-      results.runs.push(run);
-      console.log("RUN", JSON.stringify(run));
-      save();
-      await action.back();
+  if (PARTS.has("timed")) {
+    await theme(api, "dark");
+    for (let round_ = 0; round_ < TIMED_ROUNDS; round_++) {
+      for (const action of ACTIONS) {
+        await action.ready();
+        const loaded = await entries();
+        const before = await firstIds();
+        await action.go();
+        await changedFrom(before).catch(() => {});
+        await until(() => ev(`(() => { const p = window.__flip; const at = p.anims[0]?.at ?? p.changed; return at !== null && performance.now() > at + 500; })()`), 10_000, "400 ms after the change").catch(() => {});
+        const r = await ev(`window.__flip.report()`);
+        const click = r.t0;
+        const change = r.anims[0]?.at ?? r.changed ?? click;
+        // From the click to 400 ms after the list changed: the click's own render, then the frames in
+        // which items move.
+        const frames = [click, ...r.frames.filter((t) => t > click && t <= change + 400)];
+        const intervals = frames.slice(1).map((t, j) => t - frames[j]);
+        const moving_ = frames.filter((t) => t >= change);
+        const during = moving_.slice(1).map((t, j) => t - moving_[j]);
+        const run = {
+          action: action.name, loaded, started: r.anims.length, travelling: r.anims.filter((a) => a.move).length, durations: [...new Set(r.anims.map((a) => a.duration))],
+          changeAt: round(change - click),
+          frames: intervals.length, p50: round(pct(intervals, 0.5)), p95: round(pct(intervals, 0.95)), longest: round(Math.max(0, ...intervals)), over50: intervals.filter((d) => d > LONG).length,
+          afterChange: { frames: during.length, p50: round(pct(during, 0.5)), longest: round(Math.max(0, ...during)), over50: during.filter((d) => d > LONG).length },
+          longFrames: r.loafs.filter((l) => l.start >= click - 50 && l.start <= change + 400).map((l) => ({ at: round(l.start - click), ms: round(l.duration), blocking: round(l.blocking) })),
+        };
+        results.runs.push(run);
+        console.log("RUN", JSON.stringify(run));
+        save();
+        await action.back();
+      }
     }
+    const sorts = results.runs.filter((r) => ACTIONS.find((a) => a.name === r.action).moves);
+    row(`every timed sort started its animations at ${expected} ms`, sorts.every((r) => r.started > 0 && r.durations.every((d) => d === expected)), sorts.map((r) => ({ action: r.action, started: r.started, durations: r.durations })));
   }
-  const sorts = results.runs.filter((r) => ACTIONS.find((a) => a.name === r.action).moves);
-  row(`every timed sort started its animations at ${expected} ms`, sorts.every((r) => r.started > 0 && r.durations.every((d) => d === expected)), sorts.map((r) => ({ action: r.action, started: r.started, durations: r.durations })));
+
+  // Blank frames: each sort both ways and the small move in each look, then one sort under Reduce
+  // motion, sampled on every rAF from the click.
+  if (PARTS.has("blank")) {
+    const sampled = async (name, go) => {
+      await go();
+      await sleep(SAMPLE_MS);
+      const r = await ev(`window.__flip.report()`);
+      const samples = r.samples.map((s) => ({ ...s, t: round(s.t), blank: s.visible === 0 || s.drawn * 2 < s.visible }));
+      let longest = 0, from = null;
+      for (const s of samples) {
+        if (s.blank) from ??= s.t;
+        else if (from !== null) { longest = Math.max(longest, s.t - from); from = null; }
+      }
+      if (from !== null) longest = Math.max(longest, samples.at(-1).t - from);
+      const travels = r.anims.filter((a) => a.move);
+      return {
+        name, frames: samples.length, blankFrames: samples.filter((s) => s.blank).length, longestBlankMs: round(longest),
+        started: r.anims.length, travelling: travels.length, fading: r.anims.length - travels.length, durations: [...new Set(r.anims.map((a) => a.duration))],
+        samples,
+      };
+    };
+    const record = (row_) => {
+      results.blank.push(row_);
+      const { samples, ...brief } = row_;
+      console.log("BLANK", JSON.stringify(brief));
+      save();
+    };
+    const small = ACTIONS.find((a) => a.name === "small-move");
+    for (const [mode, face] of [["dark", "rosepine"], ["light", "one"]]) {
+      await theme(api, mode);
+      for (const [name, label] of [["sort-name", "Name"], ["sort-modified", "Modified"]]) {
+        await loadAll();
+        record({ mode, face, ...(await sampled(name, () => pick("Sort", label, "sample"))) });
+      }
+      await small.ready();
+      record({ mode, face, ...(await sampled("small-move", () => pick("Sort", "Kind", "sample"))) });
+      await small.back();
+    }
+    await theme(api, "dark");
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+    if (!(await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`))) await ev(`window.realm.motion.set("on")`);
+    const reducedOn = await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`);
+    await loadAll();
+    record({ mode: "dark", face: "rosepine", reduced: reducedOn, ...(await sampled("reduced-sort-name", () => pick("Sort", "Name", "sample"))) });
+    await pick("Sort", "Modified", false);
+    await sleep(600);
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+    await ev(`window.realm.motion.set("off")`);
+    await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5000, "motion on again");
+
+    const b = results.blank;
+    const bigSorts = b.filter((x) => x.name.startsWith("sort-"));
+    row("no sort of 2,000 files shows a blank grid", bigSorts.every((x) => x.blankFrames === 0), bigSorts.map((x) => ({ mode: x.mode, name: x.name, blankFrames: x.blankFrames, longestBlankMs: x.longestBlankMs })));
+    row(`the small move still glides, for ${expected} ms`, b.filter((x) => x.name === "small-move").every((x) => x.travelling > 0 && x.durations.every((d) => d === expected) && x.blankFrames === 0),
+      b.filter((x) => x.name === "small-move").map((x) => ({ mode: x.mode, travelling: x.travelling, fading: x.fading, durations: x.durations, blankFrames: x.blankFrames })));
+    row("under Reduce motion a sort shows no blank grid", b.filter((x) => x.name === "reduced-sort-name").every((x) => x.reduced && x.blankFrames === 0 && x.started === 0),
+      b.filter((x) => x.name === "reduced-sort-name").map((x) => ({ reduced: x.reduced, started: x.started, blankFrames: x.blankFrames })));
+  }
 
   // 3. A clip of sorting both ways at real speed, Rosé Pine dark: the frames as the page painted them,
   // each held until the next one came.
-  await loadAll();
-  await stub();
-  const frameDir = path.join(OUT, `${TAG}-clip-frames`);
-  fs.mkdirSync(frameDir, { recursive: true });
-  const painted = [];
-  let recording = true;
-  page.on("Page.screencastFrame", (f) => {
-    if (recording) painted.push({ t: f.metadata.timestamp, data: f.data });
-    void page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
-  });
-  await page.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 });
-  await sleep(1200);
-  for (const label of ["Name", "Modified", "Name"]) {
-    await pick("Sort", label, false);
-    await sleep(1500);
+  if (PARTS.has("clip")) {
+    await loadAll();
+    await stub();
+    const frameDir = path.join(OUT, `${TAG}-clip-frames`);
+    fs.mkdirSync(frameDir, { recursive: true });
+    const painted = [];
+    const clicks = [];
+    let recording = true;
+    page.on("Page.screencastFrame", (f) => {
+      if (recording) painted.push({ t: f.metadata.timestamp, data: f.data });
+      void page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+    });
+    await page.send("Page.startScreencast", { format: "jpeg", quality: 85, maxWidth: 1440, maxHeight: 900, everyNthFrame: 1 });
+    await sleep(1200);
+    for (const label of ["Name", "Modified", "Name"]) {
+      clicks.push({ label, at: await pick("Sort", label, false) });
+      await sleep(1500);
+    }
+    await page.send("Page.stopScreencast", {});
+    recording = false;
+    const list = [];
+    painted.forEach((f, i) => {
+      const file = `f${String(i).padStart(4, "0")}.jpg`;
+      fs.writeFileSync(path.join(frameDir, file), Buffer.from(f.data, "base64"));
+      const next = painted[i + 1]?.t ?? f.t + 0.5;
+      list.push(`file '${file}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
+    });
+    if (painted.length) list.push(`file 'f${String(painted.length - 1).padStart(4, "0")}.jpg'`);
+    fs.writeFileSync(path.join(frameDir, "frames.txt"), `${list.join("\n")}\n`);
+    const clipFile = path.join(OUT, `${TAG}-clip-sort-both-ways.mp4`);
+    const ff = spawnSync("ffmpeg", ["-v", "error", "-f", "concat", "-safe", "0", "-i", path.join(frameDir, "frames.txt"), "-vf", "fps=60,scale=1440:-2", "-pix_fmt", "yuv420p", "-y", clipFile], { encoding: "utf8" });
+    results.clip = { clicks, firstFrameAt: painted[0]?.t ?? null, frames: painted.length, seconds: painted.length ? round(painted.at(-1).t - painted[0].t) : 0, file: ff.status === 0 ? path.basename(clipFile) : null, ffmpeg: ff.status === 0 ? "ok" : (ff.error?.message ?? ff.stderr) };
+    console.log("CLIP", JSON.stringify(results.clip));
+    save();
   }
-  await page.send("Page.stopScreencast", {});
-  recording = false;
-  const list = [];
-  painted.forEach((f, i) => {
-    const file = `f${String(i).padStart(4, "0")}.jpg`;
-    fs.writeFileSync(path.join(frameDir, file), Buffer.from(f.data, "base64"));
-    const next = painted[i + 1]?.t ?? f.t + 0.5;
-    list.push(`file '${file}'`, `duration ${Math.max(0.001, next - f.t).toFixed(4)}`);
-  });
-  if (painted.length) list.push(`file 'f${String(painted.length - 1).padStart(4, "0")}.jpg'`);
-  fs.writeFileSync(path.join(frameDir, "frames.txt"), `${list.join("\n")}\n`);
-  const clipFile = path.join(OUT, `${TAG}-clip-sort-both-ways.mp4`);
-  const ff = spawnSync("ffmpeg", ["-v", "error", "-f", "concat", "-safe", "0", "-i", path.join(frameDir, "frames.txt"), "-vf", "fps=60,scale=1440:-2", "-pix_fmt", "yuv420p", "-y", clipFile], { encoding: "utf8" });
-  results.clip = { frames: painted.length, seconds: painted.length ? round(painted.at(-1).t - painted[0].t) : 0, file: ff.status === 0 ? path.basename(clipFile) : null, ffmpeg: ff.status === 0 ? "ok" : (ff.error?.message ?? ff.stderr) };
-  console.log("CLIP", JSON.stringify(results.clip));
-  save();
 
   // 4. Reduce motion: the new order is a cut.
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
-  let how = "Emulation.setEmulatedMedia";
-  if (!(await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`))) {
-    await ev(`window.realm.motion.set("on")`);
-    how = "realm.motion on";
+  if (PARTS.has("reduced")) {
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+    let how = "Emulation.setEmulatedMedia";
+    if (!(await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`))) {
+      await ev(`window.realm.motion.set("on")`);
+      how = "realm.motion on";
+    }
+    const reduced = await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`);
+    await loadAll();
+    await pick("Sort", "Kind", true);
+    await sleep(1500);
+    const r = await ev(`window.__flip.report()`);
+    const order = await ev(`[...${SCROLLER}.querySelectorAll('[data-entry] .nm')].slice(0, 3).map((n) => n.textContent)`);
+    results.reduced = { how, reduced, sort: "Kind", started: r.anims.length, firstNames: order };
+    row("under Reduce motion a reorder starts no animation", reduced && r.anims.length === 0, results.reduced);
   }
-  const reduced = await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`);
-  await loadAll();
-  await pick("Sort", "Kind", true);
-  await sleep(1500);
-  const r = await ev(`window.__flip.report()`);
-  const order = await ev(`[...${SCROLLER}.querySelectorAll('[data-entry] .nm')].slice(0, 3).map((n) => n.textContent)`);
-  results.reduced = { how, reduced, sort: "Kind", started: r.anims.length, firstNames: order };
-  row("under Reduce motion a reorder starts no animation", reduced && r.anims.length === 0, results.reduced);
+
   api.close();
 } catch (e) {
   console.error("FAIL", e.stack ?? e.message);
