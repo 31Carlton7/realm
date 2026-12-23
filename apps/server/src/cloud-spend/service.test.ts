@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COST_EXPLORER_NOT_READY, type Fetch } from "./aws";
-import type { RunFile } from "./keychain";
+import { keychainService, type RunFile } from "./keychain";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
+import { defaultRealmHome } from "../paths";
 import { COST_EXPLORER_TTL_MS, CloudSpendService, FREE_SPEND_TTL_MS, MACHINES_TTL_MS, METERED_SPEND_TTL_MS } from "./service";
 
 /** A home with nothing in it, so no ~/.aws or gcloud file is ever read. */
@@ -11,7 +12,7 @@ const HOME = "/nonexistent/realm-cloud-spend-test-home";
 
 const GCP_KEY = JSON.stringify({ type: "authorized_user", client_id: "cid", client_secret: "cs", refresh_token: "rt" });
 
-type Items = Partial<Record<"realm-cloud-gcp" | "realm-cloud-aws" | "realm-cloud-blaxel", { account: string; comment?: string; secret: string }>>;
+type Items = Partial<Record<string, { account: string; comment?: string; secret: string }>>;
 
 function keychain(items: Items): RunFile {
   return async (_cmd, args) => {
@@ -84,11 +85,11 @@ function settingsMap() {
   return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: unknown) => { m.set(k, v); }, map: m };
 }
 
-function setup(items: Items, opts: NetOpts & { settings?: ReturnType<typeof settingsMap>; home?: string; env?: NodeJS.ProcessEnv; run?: RunFile; disconnected?: (provider: string, account: string | null) => boolean } = {}) {
+function setup(items: Items, opts: NetOpts & { settings?: ReturnType<typeof settingsMap>; home?: string; realmHome?: string; env?: NodeJS.ProcessEnv; run?: RunFile; disconnected?: (provider: string, account: string | null) => boolean } = {}) {
   const clock = { now: Date.parse("2026-12-05T12:00:00Z") };
   const net = cloud(opts);
   const settings = opts.settings ?? settingsMap();
-  const service = new CloudSpendService({ settings, fetch: net.fetch, now: () => clock.now, env: opts.env ?? {}, home: opts.home ?? HOME, run: opts.run ?? keychain(items), disconnected: opts.disconnected });
+  const service = new CloudSpendService({ settings, fetch: net.fetch, now: () => clock.now, env: opts.env ?? {}, home: opts.home ?? HOME, realmHome: opts.realmHome ?? defaultRealmHome(), run: opts.run ?? keychain(items), disconnected: opts.disconnected });
   return { service, net, settings, clock };
 }
 
@@ -315,19 +316,20 @@ describe("CloudSpendService.disconnect", () => {
     const { service } = setup({ "realm-cloud-gcp": ALL["realm-cloud-gcp"] }, { home });
     const snap = await service.snapshot();
     expect(snap.providers.map((p) => [p.provider, p.status, p.realmKey])).toEqual([["gcp", "connected", true], ["aws", "not-connected", false], ["blaxel", "connected", false]]);
+    expect(snap.providers.map((p) => p.keyName)).toEqual(["realm-cloud-gcp", null, null]);
   });
 
   it("hides AWS's realmKey without REALM_AWS_HOSTS=1, fixture included, and refuses to delete its item", async () => {
     const items = { ...ALL };
     const kc = deletingKeychain(items);
     const { service } = setup(items, { run: kc.run });
-    expect((await service.snapshot()).providers.find((p) => p.provider === "aws")?.realmKey).toBe(false);
+    expect((await service.snapshot()).providers.find((p) => p.provider === "aws")).toMatchObject({ realmKey: false, keyName: null });
     await expect(service.disconnect("aws")).rejects.toThrow(/cannot disconnect aws/);
     expect(kc.deletes()).toEqual([]);
     expect(items["realm-cloud-aws"]).toBeDefined();
 
     const on = setup({ ...ALL }, { env: { REALM_AWS_HOSTS: "1" } });
-    expect((await on.service.snapshot()).providers.find((p) => p.provider === "aws")?.realmKey).toBe(true);
+    expect((await on.service.snapshot()).providers.find((p) => p.provider === "aws")).toMatchObject({ realmKey: true, keyName: "realm-cloud-aws" });
   });
 
   it("deletes only realm-cloud-gcp, forgets the cached spend, and the next read is not connected", async () => {
@@ -373,6 +375,36 @@ describe("CloudSpendService.disconnect", () => {
     };
     const { service } = setup({}, { run });
     await expect(service.disconnect("blaxel")).rejects.toThrow(/User interaction is not allowed/);
+  });
+});
+
+describe("CloudSpendService in a home other than the default", () => {
+  const REAL = { ...ALL };
+
+  it("disconnects only its own item, and the default home's items are all still there", async () => {
+    const realmHome = tempDir("realm-cloud-spend-scratch-");
+    const own = keychainService("realm-cloud-gcp", realmHome);
+    const items: Items = { ...REAL, [own]: ALL["realm-cloud-gcp"] };
+    const kc = deletingKeychain(items);
+    const { service } = setup(items, { run: kc.run, realmHome });
+    expect(own).toMatch(/^realm-cloud-gcp-[0-9a-f]{8}$/);
+    expect((await service.snapshot()).providers[0]).toMatchObject({ provider: "gcp", status: "connected", realmKey: true, keyName: own });
+
+    await service.disconnect("gcp");
+    expect(kc.deletes().map((c) => c[3])).toEqual([own, own]);
+    expect(Object.keys(items)).toEqual(Object.keys(REAL));
+  });
+
+  it("reads none of the default home's items, and its commands name its own items", async () => {
+    const realmHome = tempDir("realm-cloud-spend-scratch-");
+    const kc = deletingKeychain({ ...REAL });
+    const { service, net } = setup({}, { run: kc.run, realmHome });
+    const snap = await service.snapshot();
+    expect(snap.providers.map((p) => [p.provider, p.status, p.realmKey])).toEqual([["gcp", "not-connected", false], ["aws", "not-connected", false], ["blaxel", "not-connected", false]]);
+    expect(snap.providers.map((p) => p.setupCommand?.split(" -s ")[1]?.split(" ")[0]))
+      .toEqual(["realm-cloud-gcp", "realm-cloud-aws", "realm-cloud-blaxel"].map((s) => keychainService(s, realmHome)));
+    expect(kc.calls.every((c) => c[3] !== "realm-cloud-gcp" && c[3] !== "realm-cloud-aws" && c[3] !== "realm-cloud-blaxel")).toBe(true);
+    expect(net.hits).toEqual([]);
   });
 });
 

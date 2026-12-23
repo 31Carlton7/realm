@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { CLAUDE_MIN_VERSION, compareVersions, parseVersion } from "@realm/contracts";
 import { newestExecutable } from "../newest-executable";
 import { execProbe } from "../probe-children";
 import { spawnTarget } from "../spawn-target";
@@ -17,9 +18,19 @@ export type ClaudeLookup = {
   bundled?: () => string | null;
 };
 
+/** A `claude` older than the SDK accepts. A version that cannot be read is not counted as old. */
+function tooOld(version: string | null): boolean {
+  const v = parseVersion(version);
+  return v !== null && compareVersions(v, CLAUDE_MIN_VERSION) < 0;
+}
+
+/** A `claude` on PATH that answered `--version` with a version older than CLAUDE_MIN_VERSION, passed
+ *  over for Realm's own copy. `version` is the bare number, as `parseVersion` reads it. */
+type SkippedClaude = { binPath: string; version: string };
+
 /** A `claude` that answered `--version`, or why none did. */
 type Located =
-  | { ok: true; bin: string; version: string | null; bundled: boolean }
+  | { ok: true; bin: string; version: string | null; bundled: boolean; skipped?: SkippedClaude }
   | { ok: false; reason: string };
 
 /**
@@ -68,12 +79,14 @@ async function versionOf(bin: string, env: NodeJS.ProcessEnv, bundled: boolean):
 }
 
 /**
- * Which `claude` Realm would run: the override when there is one, else the first on PATH that runs,
- * else the copy Realm carries.
+ * Which `claude` Realm would run: the override when there is one, else the newest on PATH that runs
+ * and is not older than CLAUDE_MIN_VERSION, else the copy Realm carries.
  *
  * "That runs", not "that is there": a PATH entry can be a shim whose interpreter has gone, and
  * reporting Claude as installed on the strength of a file that cannot start would send the sign-in
- * to the one copy guaranteed to fail.
+ * to the one copy guaranteed to fail. A PATH copy too old for the SDK is passed over the same way,
+ * since every session it ran would end at `initialize`; it is still used when Realm carries no copy
+ * that runs, and the SDK's own error then says which version to update to.
  *
  * An override gets no fallback behind it. The SDK spawns REALM_CLAUDE_BIN for every session, so a
  * probe that quietly answered for some other copy would be reporting on a binary no session runs —
@@ -86,11 +99,13 @@ async function locate(bin: string | undefined, o: ClaudeLookup): Promise<Located
   if (override) return versionOf(override, env, false);
   const found = await newestExecutable("claude", env);
   const tried = found ? await versionOf(found, env, false) : null;
-  if (tried?.ok) return tried;
+  if (tried?.ok && !tooOld(tried.version)) return tried;
   const carried = (o.bundled ?? bundledClaude)();
   if (!carried) return tried ?? { ok: false, reason: "`claude` is not on PATH, and this copy of Realm carries none of its own" };
   const own = await versionOf(carried, env, true);
-  return own.ok ? own : { ok: false, reason: `Realm's own copy of Claude Code did not run: ${own.reason}` };
+  // A PATH copy that ran and still got here is one `tooOld` read a version from.
+  if (own.ok) return tried?.ok ? { ...own, skipped: { binPath: tried.bin, version: parseVersion(tried.version)! } } : own;
+  return tried?.ok ? tried : { ok: false, reason: `Realm's own copy of Claude Code did not run: ${own.reason}` };
 }
 
 /**
@@ -150,7 +165,7 @@ export async function probeClaude(bin?: string, o: ClaudeLookup = {}): Promise<C
   return (await probeClaudeBinary(bin, o)).probe;
 }
 
-type ClaudeProbe = { available: boolean; version: string | null; loggedIn: boolean | null; reason: string | null };
+type ClaudeProbe = { available: boolean; version: string | null; loggedIn: boolean | null; reason: string | null; skipped?: SkippedClaude };
 
 /**
  * `probeClaude`, plus the binary that answered — what the adapter hands its sessions, so a session
@@ -161,7 +176,7 @@ export async function probeClaudeBinary(bin?: string, o: ClaudeLookup = {}): Pro
   const found = await locate(bin, o);
   if (!found.ok) return { probe: { available: false, version: null, loggedIn: null, reason: found.reason }, bin: null, bundled: false };
   const auth = await claudeAuthStatus(found.bin, found.bundled, o.env ?? process.env);
-  return { probe: { available: true, version: found.version, ...auth }, bin: found.bin, bundled: found.bundled };
+  return { probe: { available: true, version: found.version, ...auth, skipped: found.skipped }, bin: found.bin, bundled: found.bundled };
 }
 
 /**

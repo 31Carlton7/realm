@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { keepOwnMedia, NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, sweepTurnMedia, turnSearchRoots, turnsReach, type TurnReach } from "./turn-media";
+import { keepOwnMedia, NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, sweepTurnMedia, toolEffect, turnSearchRoots, turnsReach, type TurnReach } from "./turn-media";
 
 /** Counts the `realpath` calls the module makes. */
 const realpathCalls = vi.hoisted(() => ({ n: 0 }));
@@ -95,7 +95,7 @@ describe("keepOwnMedia", () => {
       [{ path: file, size: 1 }], [{ path: dir, depth: NAMED_ROOT_DEPTH, own: false }], turn({ files: [file], writes }),
       async () => ({ turns: [turn({ named: [join(dir, "mine")] })], printed: [] }),
     )).map((f) => f.path);
-    const running = { from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false };
+    const running = { from: 1_700_000_000_000 - 1_000, to: 1_700_000_000_000 + 1_000, checkout: false, unknown: false };
     // THE mutant: the exact name not counted, so a writer ties with an `ls` of its folder and loses.
     expect(await keep([{ ...running, files: [file], dirs: [] }])).toEqual([file]);
     // THE mutant: the exact name counted with no write running at the mtime, so a Read of the file
@@ -137,12 +137,14 @@ describe("turnsReach", () => {
     const { turns: [turn] } = await turnsReach([{ cwd: "/w/realm", spaceFolder: null, events: [
       bash("screencapture -x ~/shots/1.png ./out/2.png"),
       sessionEvent("tool_result", { toolUseId: "t1", content: "/w/printed.png", isError: false }),
-      sessionEvent("assistant_text", { messageId: "m1", text: "see /w/replied.png" }),
+      sessionEvent("assistant_text", { messageId: "m1", text: "see /w/replied.png" }, T0),
+      sessionEvent("assistant_text", { messageId: "m2", text: "still in /w/replied.png" }, T0 + 5_000),
     ] }], home);
     expect(turn!.files.sort()).toEqual([join(home, "shots/1.png"), "/w/realm/out/2.png"]);
     // And the same for the call that named them, alongside the folders it named.
     expect(turn!.writes.map((s) => [s.files.sort(), s.dirs.sort()])).toEqual([[[join(home, "shots/1.png"), "/w/realm/out/2.png"], [join(home, "shots"), "/w/realm/out"]]]);
-    expect(turn!.said).toEqual(["/w"]);
+    // THE mutant: keeping the time of a later reply naming the same folder.
+    expect(turn!.said).toEqual([{ dir: "/w", at: T0 }]);
   });
 
   it("covers another turn's folders named in its commands, printed by its tools and in its cwd, but not the disk or the home", async () => {
@@ -232,5 +234,51 @@ describe("sweepTurnMedia", () => {
     // Each read of the clock moves it on a second: the budget runs out partway through the walk.
     const { files } = await sweepTurnMedia([{ path: dir, depth: 2 }], { ...window, now: () => (clock += 400) });
     expect(files.length).toBeLessThan(2);
+  });
+});
+
+describe("toolEffect", () => {
+  it("knows Realm's tools that save a file by the names Claude and Codex give them", () => {
+    // THE mutant: only the shell and edit tools counted, so a saved simulator screenshot loses its tie to an `ls`.
+    for (const name of ["mcp__realm__realm-simulator__simulator_screenshot", "realm.realm-simulator__simulator_screenshot"]) {
+      expect(toolEffect(name, undefined, { simulatorId: "s", save: true })).toBe("writes");
+      expect(toolEffect(name, undefined, { simulatorId: "s" })).toBe("looks");
+    }
+    for (const name of ["mcp__realm__realm-browser__browser_download", "realm.realm-memory__memory_write_file", "mcp__realm__realm-computer__computer_do", "image_generation"]) {
+      expect(toolEffect(name, undefined, {})).toBe("writes");
+    }
+  });
+
+  it("says a tool only looks when it is one Realm knows reads, and unknown otherwise", () => {
+    for (const name of ["mcp__realm__realm-browser__browser_screenshot", "realm.realm-computer__computer_snapshot", "mcp__realm__realm-agent__agent_wait", "Read", "WebSearch"]) {
+      expect(toolEffect(name, undefined, {})).toBe("looks");
+    }
+    // THE mutant: any tool that is not a shell or an edit taken as a reader, so its picture goes to whoever ran `ls`.
+    for (const name of ["mcp__charts__render_chart", "realm.realm-new__new_tool", "Task", "dynamicToolCall"]) {
+      expect(toolEffect(name, undefined, {})).toBe("unknown");
+    }
+    expect(toolEffect("Run the script", "execute", {})).toBe("writes");
+    expect(toolEffect("Move shot.png", "move", {})).toBe("writes");
+    expect(toolEffect("Read notes.md", "read", {})).toBe("looks");
+    expect(toolEffect("Do something", "other", {})).toBe("unknown");
+  });
+
+  it("calls a shell command made only of looking programs a look, and anything else a possible writer", () => {
+    const shell = (command: string) => toolEffect("Bash", undefined, { command });
+    const looks = ["file chart.png", "ls -la out | head -3", "cd out && stat chart.png; wc -c chart.png", "sips -g pixelWidth chart.png", "mdls chart.png", "open chart.png",
+      "exiftool chart.png", "exiftool -Title chart.png", "tail x.log", "ls 2>&1 && file chart.png", "find . -name '*.png' -print", "less chart.txt", "open -R chart.png"];
+    expect(looks.filter((command) => shell(command) !== "looks")).toEqual([]);
+    // THE mutants: a redirect, a copy, a script, an unknown program, a sips edit, a find -exec, a substitution,
+    // a writer after `;` or a lone `&`, an exiftool write, and a looker's flag that writes or runs something.
+    const writes = ["file chart.png > out.txt", "cp chart.png b.png", "node render.mjs", "screencapture -x chart.png", "file chart.png && node r.mjs",
+      "sips -s format jpeg chart.png --out b.jpg", "find . -name '*.png' -exec rm {} ;", "cat $(node r.mjs)", "exiftool -all= chart.png", "ls | tee list.txt",
+      "ls; node r.mjs", "ls & touch x.png", "ls & python gen.py",
+      "exiftool -XMP:Title=x chart.png", "exiftool \"-Comment=hello world\" chart.png", "exiftool -tagsFromFile a.png chart.png",
+      "exiftool -w txt chart.png", "exiftool -W %f.txt chart.png", "exiftool -o out/ chart.png", "exiftool -geotag track.gpx chart.png",
+      "find . -fls list.txt", "find . -fprint list.txt", "rg --pre ./conv.sh png", "rg --pre=./conv.sh png", "less -o log.txt chart.txt", "less -O log.txt chart.txt",
+      "open run.command", "open ./build.sh", "open Tool.app", "open fix.tool",
+      "open 'run.command'", "exiftool \"-tagsFromFile\" a.png chart.png"];
+    expect(writes.filter((command) => shell(command) !== "writes")).toEqual([]);
+    expect(toolEffect("Run it", "execute", { command: "file chart.png" })).toBe("looks");
   });
 });

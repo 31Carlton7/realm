@@ -63,6 +63,8 @@ const script: { on: string; emit: Any[] }[] = [
   { on: "render-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "node render.mjs" }, needsPermission: true, result: "ok" }] },
   { on: "ls-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "ls && file chart-two.png" }, needsPermission: true, result: "chart-two.png" }] },
   { on: "file-here", emit: [{ kind: "tool" as const, name: "Bash", input: { command: "file chart-two.png" }, needsPermission: true, result: "PNG image data" }] },
+  { on: "shot-here", emit: [{ kind: "tool" as const, name: "mcp__realm__realm-simulator__simulator_screenshot", input: { simulatorId: "s", save: true }, needsPermission: true, result: "saved" }] },
+  { on: "chart-here", emit: [{ kind: "tool" as const, name: "mcp__charts__render_chart", input: { title: "Q3" }, needsPermission: true, result: "ok" }] },
   { on: "write", emit: [{ kind: "tool" as const, name: "Write", input: { file_path: join(shared, "sub/claimed.png"), content: "x" }, needsPermission: true, result: "ok" }] },
 ];
 
@@ -225,7 +227,7 @@ describe("the media a turn left on disk", () => {
 
   it("keeps a sub-agent's screenshots when its coordinator named their folder in agent_start", async () => {
     const made = await writerBesideLooker("coord", (dir) => ({
-      name: "mcp__realm__agent_start", input: { goal: `Take two screenshots into ${dir}/ and report back.` }, result: "started",
+      name: "mcp__realm__realm-agent__agent_start", input: { goal: `Take two screenshots into ${dir}/ and report back.` }, result: "started",
     }));
     expect(made.writer.sort()).toEqual([join(made.dir, "1.png"), join(made.dir, "2.png")]);
     expect(made.looker).toEqual([]);
@@ -279,6 +281,39 @@ describe("the media a turn left on disk", () => {
         await waitFor(async () => (await eventsOf(c, maker.id)).some((e) => e.event.type === "files_made"));
         await new Promise((r) => setTimeout(r, 100));
         expect(await filesOf(c, maker.id)).toEqual(["chart-two.png"]);
+        expect(await filesOf(c, reader.id)).toEqual([]);
+        c.close();
+      });
+    }
+  }
+
+  // The maker saves the picture with one of Realm's own tools, or with one Realm does not know, and
+  // never names it; the reader only lists the folder. A known writer keeps its picture; an unknown
+  // one leaves it on no card, even when the reader's `ls` was running as it landed.
+  for (const { make, readerEarly, maker: makerFiles } of [
+    { make: "shot-here", readerEarly: false, maker: ["chart-two.png"] },
+    { make: "chart-here", readerEarly: true, maker: [] },
+  ]) {
+    for (const readerFirst of [true, false]) {
+      it(`does not give the reader a picture the maker saved with ${make === "shot-here" ? "a Realm screenshot" : "a tool Realm does not know"} (${readerFirst ? "reader" : "maker"} settles first)`, async () => {
+        const { c, sp } = await boot();
+        const { session: maker } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+        const { session: reader } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+        const making = await openTurn(c, maker.id, make);
+        const reading = readerEarly ? await openTurn(c, reader.id, "ls-here") : null;
+        writeFileSync(join(sp.folderPath, "chart-two.png"), "png");
+        const read = reading ?? await openTurn(c, reader.id, "ls-here");
+        const settle = async (id: string, request: Any) => {
+          await c.call("sessions.respondPermission", { id, requestId: request.event.payload.requestId, decision: "allow" });
+          await idle(c, id);
+        };
+        // THE mutants: only shell and edit tools counted as writers, so the screenshot is a tie no one
+        // wins; and an unknown tool taken as a reader, so the reader's `ls` takes the chart.
+        if (readerFirst) { await settle(reader.id, read); await settle(maker.id, making); }
+        else { await settle(maker.id, making); await settle(reader.id, read); }
+        if (makerFiles.length > 0) await waitFor(async () => (await eventsOf(c, maker.id)).some((e) => e.event.type === "files_made"));
+        await new Promise((r) => setTimeout(r, 300));
+        expect(await filesOf(c, maker.id)).toEqual(makerFiles);
         expect(await filesOf(c, reader.id)).toEqual([]);
         c.close();
       });
@@ -396,9 +431,11 @@ describe("a picture one session makes and another looks at", () => {
 
   const vitest = () => ({ name: "Bash", input: { command: "pnpm vitest run" } });
   /** Runs one cell and returns whose card the picture is on. With `long`, the looker's call is already
-   *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. */
+   *  running when the picture is written. `makerCwd` and `lookerCwd` put a session in a worktree. With
+   *  `reply`, the looker also names the picture's folder in a reply, before its call or after it. */
   type Run = Omit<Cell, "look" | "place" | "timing"> & {
     look: Any; place?: Cell["place"]; timing?: Cell["timing"]; long?: boolean; makerCwd?: () => string; lookerCwd?: () => string;
+    reply?: "before the save" | "after the save";
   };
   async function ownerOf(cell: Run): Promise<string> {
     const { c, sp } = await boot();
@@ -417,9 +454,11 @@ describe("a picture one session makes and another looks at", () => {
     const id = ++n;
     const testRun = cell.timing === "with a test run open over the write";
     script.push({ on: `cell${id}m`, emit: [{ kind: "tool", needsPermission: true, result: "ok", ...writes[cell.write](file) }] });
-    script.push({ on: `cell${id}l`, emit: testRun
+    const looked: Any[] = testRun
       ? [{ kind: "tool", needsPermission: true, result: "", ...vitest() }, { kind: "tool", result: "", ...cell.look(file) }]
-      : [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }] });
+      : [{ kind: "tool", needsPermission: true, result: "", ...cell.look(file) }];
+    const said = { kind: "text", text: `The shots are in ${folder}/` };
+    script.push({ on: `cell${id}l`, emit: cell.reply === "before the save" ? [said, ...looked] : cell.reply === "after the save" ? [...looked, said] : looked });
     const settle = async (sessionId: string, request: Any) => {
       await c.call("sessions.respondPermission", { id: sessionId, requestId: request.event.payload.requestId, decision: "allow" });
       await idle(c, sessionId);
@@ -476,5 +515,125 @@ describe("a picture one session makes and another looks at", () => {
   // the write, could have written it, so the picture is on no card.
   it("puts the picture on no card when a peer in the same space folder had a shell call running over the write", async () => {
     expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "same space", first: "maker", long: true })).toBe("none");
+  });
+
+  // A peer in another space with a test run open over the save, which names the picture's folder in a
+  // reply. Named after the save, the folder only shows where the peer looked: the picture is the maker's.
+  // Named before it, the peer could have been writing there too, and the two tie: the picture is on no card.
+  for (const first of ["maker", "looker"] as const) {
+    it(`keeps the maker's picture when a peer in another space names its folder in a reply after the save (${first} settling first)`, { timeout: 20_000 }, async () => {
+      // THE mutant: a reply counted however late it came, so the peer's test run reaches the picture and ties the maker.
+      expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first, long: true, place: "two levels down", reply: "after the save" })).toBe("maker");
+    });
+    it(`puts the picture on no card when a peer in another space named its folder in a reply before the save (${first} settling first)`, { timeout: 20_000 }, async () => {
+      // THE mutant: a reply never counted toward writing, so the maker keeps a picture the peer may have made.
+      expect(await ownerOf({ write: "shell not naming it", look: vitest, space: "other space", first, long: true, place: "two levels down", reply: "before the save" })).toBe("none");
+    });
+  }
+});
+
+/**
+ * The files a turn's card lists (`turn_deliverables`) when two sessions share a folder (#1284). The
+ * looker's turn is open across the maker's write, so in a git folder the checkpoint diff of each shows
+ * the new files, and the looker's reply may name them. Only the maker lists them; outside git, nothing
+ * puts `report.md` on its card, which only the sweep's pictures reach.
+ */
+describe("the files one session makes in a folder another shares", () => {
+  let n = 0;
+  type Run = { first: "maker" | "looker"; space?: "same space" | "other space"; git?: boolean; names?: boolean; makerNames?: boolean };
+  async function listed(run: Run): Promise<{ maker: string[]; looker: string[] }> {
+    const { c, sp } = await boot();
+    const other = (await c.call("spaces.create", { profileId: sp.profileId, name: "Other" })).result;
+    const repo = realpathSync(sp.folderPath);
+    if (run.git) {
+      const { execFileSync } = await import("node:child_process");
+      const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.email=t@example.com", "-c", "user.name=t", ...args]);
+      git("init", "-q");
+      writeFileSync(join(repo, "README.md"), "x");
+      git("add", ".");
+      git("commit", "-qm", "init");
+    }
+    const maker = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
+    const looker = (await c.call("sessions.create", { spaceId: run.space === "other space" ? other.id : sp.id, agentKind: "fake" })).result.session;
+    const files = [join(repo, "chart.png"), join(repo, "report.md")];
+    const fence = `\`\`\`realm-file\n${files.join("\n")}\n\`\`\``;
+    const id = ++n;
+    script.push({ on: `pair${id}m`, emit: [
+      { kind: "tool", needsPermission: true, result: "ok", name: "Bash", input: { command: "node report.mjs" } },
+      ...(run.makerNames ? [{ kind: "text", text: fence }] : []),
+    ] });
+    script.push({ on: `pair${id}l`, emit: [
+      { kind: "tool", needsPermission: true, result: "x", name: "Read", input: { file_path: join(repo, "README.md") } },
+      ...(run.names ? [{ kind: "text", text: `Here they are:\n${fence}` }] : []),
+    ] });
+    const settle = async (sessionId: string, request: Any) => {
+      await c.call("sessions.respondPermission", { id: sessionId, requestId: request.event.payload.requestId, decision: "allow" });
+      await idle(c, sessionId);
+    };
+    const looking = await openTurn(c, looker.id, `pair${id}l`);
+    const making = await openTurn(c, maker.id, `pair${id}m`);
+    for (const file of files) writeFileSync(file, "made");
+    const turns = [[maker.id, making], [looker.id, looking]] as const;
+    for (const [sessionId, request] of run.first === "maker" ? turns : [...turns].reverse()) await settle(sessionId, request);
+    await new Promise((r) => setTimeout(r, 300));
+    const deliverables = async (sessionId: string) => (await eventsOf(c, sessionId))
+      .filter((e) => e.event.type === "turn_deliverables")
+      .flatMap((e) => e.event.payload.files.map((f: Any) => f.path.slice(repo.length + 1))).sort();
+    const out = { maker: await deliverables(maker.id), looker: await deliverables(looker.id) };
+    c.close();
+    return out;
+  }
+
+  for (const first of ["maker", "looker"] as const) {
+    it(`lists a new file in a shared git folder only on the turn that wrote it, ${first} settling first`, async () => {
+      expect(await listed({ first, git: true })).toEqual({ maker: ["chart.png", "report.md"], looker: [] });
+    });
+    for (const space of ["same space", "other space"] as const) {
+      it(`does not list another session's files a reply names, from the ${space}, ${first} settling first`, async () => {
+        expect(await listed({ first, space, names: true })).toEqual({ maker: ["chart.png"], looker: [] });
+      });
+    }
+  }
+  it("lists the files a turn made and named in its own reply", async () => {
+    expect(await listed({ first: "maker", git: true, makerNames: true })).toEqual({ maker: ["chart.png", "report.md"], looker: [] });
+  });
+});
+
+/** A turn running alone: nothing alongside it, so everything it made is its own (`keepOwnMedia`). */
+describe("the files a turn makes when no other turn runs", () => {
+  async function aloneListed(run: { git: boolean; names: boolean }): Promise<string[]> {
+    const { c, sp } = await boot();
+    const repo = realpathSync(sp.folderPath);
+    if (run.git) {
+      const { execFileSync } = await import("node:child_process");
+      const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.email=t@example.com", "-c", "user.name=t", ...args]);
+      git("init", "-q");
+      writeFileSync(join(repo, "README.md"), "x");
+      git("add", ".");
+      git("commit", "-qm", "init");
+    }
+    const session = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
+    const file = join(repo, "report.md");
+    const text = run.names ? [{ kind: "text", text: `Made it:\n\`\`\`realm-file\n${file}\n\`\`\`` }] : [];
+    script.push({ on: `alone-${run.git}-${run.names}`, emit: [
+      { kind: "tool", needsPermission: true, result: "ok", name: "Bash", input: { command: "node report.mjs" } }, ...text,
+    ] });
+    const request = await openTurn(c, session.id, `alone-${run.git}-${run.names}`);
+    writeFileSync(file, "made");
+    await c.call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow" });
+    await idle(c, session.id);
+    await new Promise((r) => setTimeout(r, 300));
+    const listed = (await eventsOf(c, session.id)).filter((e) => e.event.type === "turn_deliverables")
+      .flatMap((e) => e.event.payload.files.map((f: Any) => f.path.slice(repo.length + 1))).sort();
+    c.close();
+    return listed;
+  }
+
+  it("lists a file a shell command made in a git folder", { timeout: 20_000 }, async () => {
+    expect(await aloneListed({ git: true, names: false })).toEqual(["report.md"]);
+  });
+
+  it("lists a file a shell command made outside git that the reply names", { timeout: 20_000 }, async () => {
+    expect(await aloneListed({ git: false, names: true })).toEqual(["report.md"]);
   });
 });

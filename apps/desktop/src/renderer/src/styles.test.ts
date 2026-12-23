@@ -199,6 +199,22 @@ describe("controls seated in the prompter's corners", () => {
     expect(side + margin).toBe(foot + (row - size) / 2);
   });
 
+  it("seats the first-run prompter's attach button as far in from its side as from its foot", () => {
+    // THE mutant: the first-run button back on its bar's 8px side inset, 8/10 again.
+    const token = (v: string) => {
+      const name = /^var\((--[\w-]+)\)$/.exec(v.trim())?.[1];
+      return px(name ? new RegExp(`${name}:\\s*([^;]+);`).exec(tokensCss)![1]! : v);
+    };
+    const READY = ".session-pane[data-onboarding-ready]";
+    const bar = /padding:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-bar`).join(" "))![1]!.split(/\s+/).map(token);
+    const size = token(/(?:^|[\s;])width:\s*([^;]+);/.exec(bodiesFor(".icon-btn").join(" "))![1]!);
+    const row = token(/height:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-send`).join(" "))![1]!);
+    const margin = token(/margin-inline-start:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-opts .composer-attach`).join(" "))?.[1] ?? "0px");
+    const [, side, foot] = bar as [number, number, number];
+    expect(size).toBe(28);
+    expect(side + margin).toBe(foot + (row - size) / 2);
+  });
+
   it("seats the strip's chips over a picture as capsules, one gap in from its ends", () => {
     // THE mutants: the strip's 10px ends back, or a chip on the squircle inside the capsule strip.
     const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip';
@@ -2119,6 +2135,17 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
   });
 
+  it("lets the newest answer's footer grow when its time wraps in a narrow column", () => {
+    /* Under 520px the timing wraps "· 2:11 AM" under the run's length, and a footer held at 32px
+       laid those lines over the top edge of the plan card under it. THE mutant: `height: 32px` back. */
+    const footer = bodiesFor(".session-pane .msg-actions[data-turn-footer]").join(" ");
+    expect(footer).not.toMatch(/(^|[;\s])(max-)?height:/);
+    expect(footer).toContain("min-height: 32px");
+    expect(bodiesFor(".session-pane .msg-footer-timing .msg-run-at").join(" ")).toContain("white-space: nowrap");
+    // The run's length is prose and wraps: kept on one line it ran out past the column.
+    expect(bodiesFor(".session-pane .msg-footer-timing").join(" ")).not.toContain("nowrap");
+  });
+
   it("lightens a hovered message action with a fill and no raised edge", () => {
     /* The thumbs-up lifted on --shadow-control under the pointer, which read as a hard ring (the owner,
        12-05). Hover is one see-through step up the fill ladder and nothing else. THE mutant: the lift back. */
@@ -2934,6 +2961,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("from { height: var(--fold-from); } to { height: 0; padding-top: 0; }");
   });
 
+  /* THE mutants: the folding square on the plain exit, or shrinking from its centre, where the row's
+     foot still cuts it. */
+  it("shrinks a last square with its row, into the row's top", () => {
+    expect(bodiesFor(".composer-attach-item[data-leaving][data-fold] > .attach-tile").join(" ")).toContain("animation-name: rl-attach-fold; transform-origin: top;");
+    const fold = css.slice(css.indexOf("@keyframes rl-attach-fold"));
+    expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("to { opacity: 0; transform: scale(0); }");
+  });
+
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
     // The app's setting is the same media query (main emulates it), so one block covers both.
     const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");
@@ -3476,6 +3511,58 @@ describe("the plan card's head and numbered steps", () => {
     expect(button).toContain("white-space: nowrap");
     expect(button).toContain("--btn-h: var(--h-sm)");
     expect(bodiesFor(".icon-btn").join(" ")).toContain("--btn-h: var(--h-sm)");
+  });
+
+  /* 3.0.10 kept those words on one line, and in a chat about 276px wide the button ran 32px past
+     the card. The head measures itself, and yields the words, then "Plan", then lets the glyphs wrap. */
+  const thresholds = [...css.matchAll(/@container plan-head \(max-width: calc\((\d+)px \+ (\d+)em\)\)/g)]
+    .map(([prelude, px, em]) => ({ prelude: prelude!, px: Number(px), em: Number(em) }));
+  const token = (name: string): number => Number(new RegExp(`${name}: (\\d+)px`).exec(tokensCss)![1]);
+
+  it("measures the plan head, at a width that scales with the text", () => {
+    // THE MUTANTS: the container gone (no query can match), or a threshold in px alone, which a
+    // larger text size outgrows.
+    expect(bodiesFor(".plan-head").join(" ")).toContain("container: plan-head / inline-size");
+    expect(thresholds).toHaveLength(2);
+  });
+
+  it("drops Implement with to a square glyph in a narrow head, keeping its words as its name", () => {
+    const [words] = thresholds;
+    const narrow = blockAfter(words!.prelude);
+    // THE MUTANTS: the words display: none (the button loses its name) or left in the row, the
+    // button kept at its padded width, or its glyph left smaller than its neighbours'.
+    expect(narrow).toMatch(/\.plan-implement-label \{[^}]*position: absolute[^}]*clip-path: inset\(50%\)/);
+    expect(narrow).not.toMatch(/\.plan-implement-label \{[^}]*display: none/);
+    expect(narrow).toMatch(/\.plan-implement-with \{[^}]*width: var\(--btn-h\)[^}]*padding: 0/);
+    expect(narrow).toMatch(/\.plan-implement-with > svg \{[^}]*width: 14px[^}]*height: 14px/);
+    // The whole head fits before the words go: two 14px and 12px glyphs, the head's two gaps, three
+    // icon buttons and their gaps, the button's padding and inner gap. THE MUTANT: a smaller px part.
+    const headGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-head").join(" "))![1]);
+    const actionsGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-actions").join(" "))![1]);
+    const padX = Number(/--btn-pad-x: (\d+)px/.exec(bodiesFor(".btn-quiet").join(" "))![1]);
+    const fixed = 14 + 12 + 2 * headGap + 3 * token("--h-sm") + 3 * actionsGap + 2 * padX + token("--sp-1-5");
+    expect(words!.px).toBeGreaterThanOrEqual(fixed);
+  });
+
+  it("makes the square Implement button the same tile as its icon-button neighbours, at rest and under the pointer", () => {
+    const narrow = blockAfter(thresholds[0]!.prelude);
+    const iconBtn = bodiesFor(".icon-btn").join(" ");
+    const decl = (body: string, property: string) => new RegExp(`(?:^|[;{\\s])${property}: ([^;}]+)`).exec(body)?.[1]?.trim();
+    const square = /\.plan-implement-with \{([^}]*)\}/.exec(narrow)![1]!;
+    // THE MUTANTS: the button left on .btn-quiet's smaller, rounder corner, or its glyph turned full
+    // ink under the pointer while its neighbours' stay put, so the fourth glyph lights up differently.
+    expect(decl(square, "border-radius")).toBe(decl(iconBtn, "border-radius"));
+    expect(decl(square, "corner-shape")).toBe(decl(iconBtn, "corner-shape"));
+    expect(narrow).toMatch(new RegExp(`\\.plan-implement-with:hover:not\\(:disabled\\) \\{[^}]*color: ${decl(iconBtn, "color")!.replace(/[()]/g, "\\$&")}`));
+    expect(decl(bodiesFor(".btn-quiet:hover:not(:disabled)").join(" "), "background")).toBe(decl(bodiesFor(".icon-btn:hover").join(" "), "background"));
+  });
+
+  it("drops the Plan title only after the words, and wraps the glyphs past that instead of spilling", () => {
+    const [words, title] = thresholds;
+    // THE MUTANTS: the title gone first (or never), or the actions held on one line past the card.
+    expect(blockAfter(title!.prelude)).toMatch(/\.plan-title \{[^}]*display: none/);
+    for (const size of [12, 14, 18]) expect(words!.px + words!.em * size).toBeGreaterThan(title!.px + title!.em * size);
+    expect(bodiesFor(".plan-actions").join(" ")).toContain("flex-wrap: wrap");
   });
 });
 
