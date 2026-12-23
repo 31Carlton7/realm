@@ -207,7 +207,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   const places = useRef(new Map<string, DOMRect>());
   /* The row's reopening, kept so a second fold within its run can stop it: it sits above the CSS fold
      and would hold the row open, then snap it shut when it ended. */
-  const reopening = useRef<Animation>();
+  const reopening = useRef<Animation | undefined>(undefined);
   /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
      them where they are. */
   const arriving = useRef(new Set<string>()).current;
