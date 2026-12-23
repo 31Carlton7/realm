@@ -560,10 +560,10 @@ describe("the files a turn makes when no other turn runs", () => {
       git("commit", "-qm", "init");
     }
     const session = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
-    const file = join(repo, "chart.png");
+    const file = join(repo, "report.md");
     const text = run.names ? [{ kind: "text", text: `Made it:\n\`\`\`realm-file\n${file}\n\`\`\`` }] : [];
     script.push({ on: `alone-${run.git}-${run.names}`, emit: [
-      { kind: "tool", needsPermission: true, result: "ok", name: "Bash", input: { command: "node chart.mjs" } }, ...text,
+      { kind: "tool", needsPermission: true, result: "ok", name: "Bash", input: { command: "node report.mjs" } }, ...text,
     ] });
     const request = await openTurn(c, session.id, `alone-${run.git}-${run.names}`);
     writeFileSync(file, "made");
@@ -577,10 +577,10 @@ describe("the files a turn makes when no other turn runs", () => {
   }
 
   it("lists a file a shell command made in a git folder", { timeout: 20_000 }, async () => {
-    expect(await aloneListed({ git: true, names: false })).toEqual(["chart.png"]);
+    expect(await aloneListed({ git: true, names: false })).toEqual(["report.md"]);
   });
 
   it("lists a file a shell command made outside git that the reply names", { timeout: 20_000 }, async () => {
-    expect(await aloneListed({ git: false, names: true })).toEqual(["chart.png"]);
+    expect(await aloneListed({ git: false, names: true })).toEqual(["report.md"]);
   });
 });
