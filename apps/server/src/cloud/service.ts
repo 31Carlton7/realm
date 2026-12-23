@@ -33,6 +33,8 @@ export class CloudService {
     gcp: GcpProvider; ec2: AwsProvider; blaxel: BlaxelProvider; blaxelWorkspace: () => string | null;
     /** Whether Realm holds its own Keychain key for the provider (`CloudSpendService.hasRealmKey`). */
     realmKey?: (provider: Provider) => Promise<boolean>;
+    /** That key's Keychain item name in this Realm home (`CloudSpendService.service`). */
+    keyName?: (provider: Provider) => string;
     /** Deletes that key, where there is one (`CloudSpendService.disconnect`). */
     deleteRealmKey?: (provider: Provider) => Promise<void>;
     disconnected: DisconnectedAccounts;
@@ -42,11 +44,15 @@ export class CloudService {
 
   async status(): Promise<CloudStatus> {
     const realmKey = this.d.realmKey ?? (async () => false);
-    const [gcp, aws, gcpKey, blaxelKey] = await Promise.all([this.gcpStatus(), this.awsStatus(), realmKey("gcp"), realmKey("blaxel")]);
+    const key = async (provider: Provider) => {
+      const has = await realmKey(provider);
+      return { realmKey: has, keyName: has ? this.d.keyName?.(provider) ?? null : null };
+    };
+    const [gcp, aws, gcpKey, blaxelKey] = await Promise.all([this.gcpStatus(), this.awsStatus(), key("gcp"), key("blaxel")]);
     return {
-      gcp: { ...gcp, realmKey: gcpKey },
-      aws: aws && { ...aws, realmKey: await realmKey("aws") },
-      blaxel: { ...this.blaxelStatus(), realmKey: blaxelKey },
+      gcp: { ...gcp, ...gcpKey },
+      aws: aws && { ...aws, ...await key("aws") },
+      blaxel: { ...this.blaxelStatus(), ...blaxelKey },
       hosts: this.d.hosts.list().filter((h) => !this.hidden(h)),
       disconnectedAccounts: this.d.disconnected.list(),
       accounts: (this.d.accounts?.list() ?? [])
@@ -188,7 +194,7 @@ export class CloudService {
   }
 
   /** Reads only where bl is signed in, so opening Settings starts no CLI and reaches no network. */
-  private blaxelStatus(): Omit<CloudStatus["blaxel"], "realmKey"> {
+  private blaxelStatus(): Omit<CloudStatus["blaxel"], "realmKey" | "keyName"> {
     const spec = DEFAULT_CLOUD_HOST_SPECS.blaxel;
     const workspace = this.d.blaxelWorkspace();
     return { workspace, problem: workspace === null ? "Not signed in to Blaxel. Run bl login in Terminal." : null, spec, estimate: this.d.blaxel.estimate(spec) };
@@ -196,7 +202,7 @@ export class CloudService {
 
   /** Behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. Without it the
    *  aws CLI is not asked who is signed in. */
-  private async awsStatus(): Promise<Omit<NonNullable<CloudStatus["aws"]>, "realmKey"> | null> {
+  private async awsStatus(): Promise<Omit<NonNullable<CloudStatus["aws"]>, "realmKey" | "keyName"> | null> {
     if (!awsHostsOn()) return null;
     const spec = DEFAULT_CLOUD_HOST_SPECS.aws;
     const base = { account: null, problem: null, spec, estimate: this.d.ec2.estimate(spec) };
@@ -208,7 +214,7 @@ export class CloudService {
     }
   }
 
-  private async gcpStatus(): Promise<Omit<CloudStatus["gcp"], "realmKey">> {
+  private async gcpStatus(): Promise<Omit<CloudStatus["gcp"], "realmKey" | "keyName">> {
     const spec = DEFAULT_CLOUD_HOST_SPECS.gcp;
     const base = { account: null, problem: null, billingAccounts: [], billingAccount: null, projects: [], project: null, spec, estimate: this.d.gcp.estimate(spec) };
     try {

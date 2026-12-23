@@ -79,7 +79,7 @@ const SETUP: Record<CloudSpendProviderId, { setup: string; command: (service: st
 
 const blank = (provider: CloudSpendProviderId): CloudProviderReading => ({
   provider, status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
-  setup: null, setupCommand: null, error: null, realmKey: false,
+  setup: null, setupCommand: null, error: null, realmKey: false, keyName: null,
 });
 
 /** A CLI sign-in the user disconnected: named, and read no further. */
@@ -139,8 +139,13 @@ export class CloudSpendService {
     const snapshot = fixture
       ? CloudSpendSnapshotSchema.parse(JSON.parse(readFileSync(fixture, "utf8")))
       : await (this.inflight ??= this.read(refresh).finally(() => { this.inflight = null; }));
-    if (this.awsHostsOn()) return snapshot;
-    return { ...snapshot, providers: snapshot.providers.map((p) => (p.provider === "aws" ? { ...p, realmKey: false } : p)) };
+    return {
+      ...snapshot,
+      providers: snapshot.providers.map((p) => {
+        const realmKey = p.realmKey && (p.provider !== "aws" || this.awsHostsOn());
+        return { ...p, realmKey, keyName: realmKey ? this.service(p.provider) : null };
+      }),
+    };
   }
 
   /** AWS stays behind the same flag as its cloud machines, Disconnect included. */
@@ -153,7 +158,7 @@ export class CloudSpendService {
   }
 
   /** This home's name for the provider's Keychain item. */
-  private service(provider: CloudSpendProviderId): string {
+  service(provider: CloudSpendProviderId): string {
     return keychainService(KEYCHAIN_SERVICE[provider], this.deps.realmHome);
   }
 

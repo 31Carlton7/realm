@@ -316,19 +316,20 @@ describe("CloudSpendService.disconnect", () => {
     const { service } = setup({ "realm-cloud-gcp": ALL["realm-cloud-gcp"] }, { home });
     const snap = await service.snapshot();
     expect(snap.providers.map((p) => [p.provider, p.status, p.realmKey])).toEqual([["gcp", "connected", true], ["aws", "not-connected", false], ["blaxel", "connected", false]]);
+    expect(snap.providers.map((p) => p.keyName)).toEqual(["realm-cloud-gcp", null, null]);
   });
 
   it("hides AWS's realmKey without REALM_AWS_HOSTS=1, fixture included, and refuses to delete its item", async () => {
     const items = { ...ALL };
     const kc = deletingKeychain(items);
     const { service } = setup(items, { run: kc.run });
-    expect((await service.snapshot()).providers.find((p) => p.provider === "aws")?.realmKey).toBe(false);
+    expect((await service.snapshot()).providers.find((p) => p.provider === "aws")).toMatchObject({ realmKey: false, keyName: null });
     await expect(service.disconnect("aws")).rejects.toThrow(/cannot disconnect aws/);
     expect(kc.deletes()).toEqual([]);
     expect(items["realm-cloud-aws"]).toBeDefined();
 
     const on = setup({ ...ALL }, { env: { REALM_AWS_HOSTS: "1" } });
-    expect((await on.service.snapshot()).providers.find((p) => p.provider === "aws")?.realmKey).toBe(true);
+    expect((await on.service.snapshot()).providers.find((p) => p.provider === "aws")).toMatchObject({ realmKey: true, keyName: "realm-cloud-aws" });
   });
 
   it("deletes only realm-cloud-gcp, forgets the cached spend, and the next read is not connected", async () => {
@@ -386,7 +387,8 @@ describe("CloudSpendService in a home other than the default", () => {
     const items: Items = { ...REAL, [own]: ALL["realm-cloud-gcp"] };
     const kc = deletingKeychain(items);
     const { service } = setup(items, { run: kc.run, realmHome });
-    expect((await service.snapshot()).providers[0]).toMatchObject({ provider: "gcp", status: "connected", realmKey: true });
+    expect(own).toMatch(/^realm-cloud-gcp-[0-9a-f]{8}$/);
+    expect((await service.snapshot()).providers[0]).toMatchObject({ provider: "gcp", status: "connected", realmKey: true, keyName: own });
 
     await service.disconnect("gcp");
     expect(kc.deletes().map((c) => c[3])).toEqual([own, own]);

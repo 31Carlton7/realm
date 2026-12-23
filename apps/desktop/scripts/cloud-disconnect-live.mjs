@@ -14,14 +14,15 @@
  * to the not-connected reading at the moment the key is deleted. REALM_AWS_HOSTS is unset, so AWS
  * offers no Disconnect anywhere.
  *
- *   devices-connected     both Keychain keys listed under their provider, each with Disconnect.
- *   devices-confirm       Disconnect Blaxel asks first.
+ *   devices-connected     both Keychain keys listed under their provider by the scratch home's names,
+ *                         each with Disconnect.
+ *   devices-confirm       Disconnect Blaxel asks first, naming the item it deletes.
  *   devices-disconnected  confirmed: the item is gone from the Keychain and its row from the list.
  *   usage-connected       Google Cloud with Disconnect; AWS without one, though the fixture offers it.
- *   usage-confirm         Disconnect Google Cloud asks first.
+ *   usage-confirm         Disconnect Google Cloud asks first, naming the item it deletes.
  *   usage-disconnected    confirmed: the item is gone and the row is back to Not set up.
  *
- * Every capture is taken dark and light, into LIVE_OUT.
+ * Every capture is taken in Rosé Pine dark and One light, into LIVE_OUT.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -138,9 +139,12 @@ const fromMenu = async (scope, label) => {
 };
 const DIALOG = `document.querySelector('.sheet[role="dialog"]')`;
 
-async function setTheme(theme) {
-  await api.call("settings.set", { key: "ui.theme", value: theme });
-  await until(() => evalIn(`document.documentElement.dataset.mode === ${js(theme)}`), 5_000, theme);
+const LOOKS = [{ name: "rosepine-dark", mode: "dark", theme: "rosepine" }, { name: "one-light", mode: "light", theme: "one" }];
+
+async function setLook(look) {
+  await api.call("settings.set", { key: `ui.themeName.${look.mode}`, value: look.theme });
+  await api.call("settings.set", { key: "ui.theme", value: look.mode });
+  await until(() => evalIn(`document.documentElement.dataset.mode === ${js(look.mode)} && document.documentElement.dataset.theme === ${js(look.theme)}`), 5_000, look.name);
   await sleep(600);
 }
 
@@ -187,14 +191,14 @@ async function tab(name) {
   await evalIn(`document.querySelector('input[name="settings-page-tab"][value=${js(name)}]').click()`);
 }
 
-/** Captures the confirm a Disconnect opens, both faces, and leaves it open. */
+/** Captures the confirm a Disconnect opens, both looks, and leaves it open. */
 async function shootConfirm(name, openIt) {
-  for (const theme of ["dark", "light"]) {
-    await setTheme(theme);
+  for (const look of LOOKS) {
+    await setLook(look);
     await openIt();
     await until(() => evalIn(`!!${DIALOG}`), 5_000, "the confirm");
-    await shoot(`${name}-${theme}`, rect(DIALOG));
-    if (theme === "dark") { await evalIn(`${button(DIALOG, "Cancel")}.click()`); await until(() => evalIn(`!${DIALOG}`), 5_000, "the confirm to close"); }
+    await shoot(`${name}-${look.name}`, rect(DIALOG));
+    if (look !== LOOKS.at(-1)) { await evalIn(`${button(DIALOG, "Cancel")}.click()`); await until(() => evalIn(`!${DIALOG}`), 5_000, "the confirm to close"); }
   }
 }
 
@@ -223,9 +227,15 @@ try {
   await until(() => evalIn(`!!${keyRow("gcp")} && !!${keyRow("blaxel")}`), 20_000, "both Keychain key rows");
   check("Devices lists both Keychain keys, each provider with Disconnect in its ⋯", await evalIn(`!!${keyRow("gcp")}.closest('ul').querySelector('button[aria-label^="More for"]') && !!${keyRow("blaxel")}.closest('ul').querySelector('button[aria-label^="More for"]')`));
   check("Devices shows no AWS row without REALM_AWS_HOSTS=1", await evalIn(`!document.querySelector('[aria-label="AWS"]')`));
-  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`devices-connected-${theme}`, DEVICES_BOX); }
+  for (const [p, key] of [["gcp", GCP_KEY], ["blaxel", BLAXEL_KEY]]) {
+    const said = await evalIn(`${keyRow(p)}.textContent`);
+    check(`the ${p} key row names ${key}`, said.includes(` ${key} `), said);
+  }
+  for (const look of LOOKS) { await setLook(look); await shoot(`devices-connected-${look.name}`, DEVICES_BOX); }
 
   await shootConfirm("devices-confirm", async () => evalIn(`${await fromMenu(`${keyRow("blaxel")}.closest('ul')`, "Disconnect")}.click()`));
+  const devicesSheet = await evalIn(`${DIALOG}.textContent`);
+  check(`the Devices confirm names ${BLAXEL_KEY}`, devicesSheet.includes(`deletes the ${BLAXEL_KEY} key from your Keychain`), devicesSheet);
   check("nothing is deleted before the confirm", hasItem(BLAXEL_KEY));
   await evalIn(`${button(DIALOG, "Disconnect")}.click()`);
   await until(() => evalIn(`!${keyRow("blaxel")}`), 15_000, "the Blaxel key row gone");
@@ -233,7 +243,7 @@ try {
   check(`and left ${GCP_KEY} alone`, hasItem(GCP_KEY));
   check("and left the default home's realm-cloud-blaxel as it was planted", js(readItem("realm-cloud-blaxel")) === js(bareItem("realm-cloud-blaxel")), readItem("realm-cloud-blaxel"));
   check("the bl sign-in row still names its workspace", await evalIn(`document.querySelector('[aria-label="Blaxel"]').textContent.includes("stub-workspace")`));
-  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`devices-disconnected-${theme}`, DEVICES_BOX); }
+  for (const look of LOOKS) { await setLook(look); await shoot(`devices-disconnected-${look.name}`, DEVICES_BOX); }
 
   // Settings ▸ Usage ▸ Cloud
   await tab("usage");
@@ -241,16 +251,18 @@ try {
   await until(() => evalIn(`${row("gcp")}?.dataset.status === "connected"`), 15_000, "the Cloud card");
   check("Usage offers Disconnect on Google Cloud", await evalIn(`!!${button(row("gcp"), "Disconnect")}`));
   check("and none on AWS, though the fixture says Realm holds its key", !(await evalIn(`!!${button(row("aws"), "Disconnect")}`)));
-  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`usage-connected-${theme}`, USAGE_BOX); }
+  for (const look of LOOKS) { await setLook(look); await shoot(`usage-connected-${look.name}`, USAGE_BOX); }
 
   await shootConfirm("usage-confirm", () => evalIn(`${button(row("gcp"), "Disconnect")}.click()`));
+  const usageSheet = await evalIn(`${DIALOG}.textContent`);
+  check(`the Usage confirm names ${GCP_KEY}`, usageSheet.includes(`Deletes the ${GCP_KEY} key from your Keychain`), usageSheet);
   writeFixture([notSetUp("gcp"), AWS, notSetUp("blaxel")]);
   await evalIn(`${button(DIALOG, "Disconnect")}.click()`);
   await until(() => evalIn(`${row("gcp")}?.dataset.status === "not-connected"`), 15_000, "Google Cloud not set up");
   check(`Disconnect deleted ${GCP_KEY} from the Keychain`, !hasItem(GCP_KEY));
   check("and left the default home's realm-cloud-gcp as it was planted", js(readItem("realm-cloud-gcp")) === js(bareItem("realm-cloud-gcp")), readItem("realm-cloud-gcp"));
   check("the row offers the setup command again", await evalIn(`!!${button(row("gcp"), "Copy setup command")}`));
-  for (const theme of ["dark", "light"]) { await setTheme(theme); await shoot(`usage-disconnected-${theme}`, USAGE_BOX); }
+  for (const look of LOOKS) { await setLook(look); await shoot(`usage-disconnected-${look.name}`, USAGE_BOX); }
 } catch (err) {
   process.exitCode = 1;
   console.error(err);
