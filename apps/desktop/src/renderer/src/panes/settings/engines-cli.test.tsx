@@ -181,17 +181,16 @@ describe("a claude on PATH too old for the SDK", () => {
     await mount({ agentProbe: ready, cliStatus: [passedOver("claude update")] });
     const sheet = await openClaude();
     expect(within(sheet).getByText("v2.1.340 (Realm's own copy) · Signed in")).toBeInTheDocument();
-    expect(sheet.textContent).toContain("Realm is running its own copy because the claude at ~/.local/bin/claude is 2.1.300, and Realm needs 2.1.326 or newer.");
+    expect(sheet.textContent).toContain("Update the claude at ~/.local/bin/claude from 2.1.300 to 2.1.326 or newer, then Check again.");
     expect(within(sheet).getByText("~/.local/bin/claude", { selector: "code" })).toBeInTheDocument();
-    expect(within(sheet).getByText("Update yours, then Check again, and Realm goes back to it.")).toBeInTheDocument();
     expect(within(sheet).getByText("claude update", { selector: ".install-cmd code" })).toBeInTheDocument();
     expect(within(sheet).queryByText("Repair")).toBeNull();
   });
 
-  it("keeps the second line and shows no command when it cannot tell how that copy was installed", async () => {
+  it("keeps the sentence and shows no command when it cannot tell how that copy was installed", async () => {
     await mount({ agentProbe: ready, cliStatus: [passedOver(null)] });
     const sheet = await openClaude();
-    expect(within(sheet).getByText("Update yours, then Check again, and Realm goes back to it.")).toBeInTheDocument();
+    expect(sheet.textContent).toContain("Update the claude at ~/.local/bin/claude from 2.1.300 to 2.1.326 or newer, then Check again.");
     expect(sheet.querySelector(".install-cmd")).toBeNull();
   });
 
@@ -200,7 +199,7 @@ describe("a claude on PATH too old for the SDK", () => {
     const sheet = await openClaude();
     expect(within(sheet).getByText("v2.1.340 (Claude Code) · Signed in")).toBeInTheDocument();
     expect(sheet.textContent).not.toContain("Realm's own copy");
-    expect(sheet.textContent).not.toContain("Update yours");
+    expect(sheet.textContent).not.toContain("Update the claude");
   });
 });
 

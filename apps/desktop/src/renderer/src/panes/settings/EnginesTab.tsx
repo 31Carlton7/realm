@@ -259,8 +259,7 @@ function EngineSheet({ kind, onClose }: { kind: AgentKind; onClose: () => void }
             </button>
           </div>
           {skipped && <>
-            <p className="settings-hint">{withCode(`Realm is running its own copy because the \`claude\` at \`${tildePath(skipped.binPath)}\` is ${skipped.version}, and Realm needs ${CLAUDE_MIN_VERSION} or newer.`)}</p>
-            <p className="settings-hint">Update yours, then Check again, and Realm goes back to it.</p>
+            <p className="settings-hint">{withCode(`Update the \`claude\` at \`${tildePath(skipped.binPath)}\` from ${skipped.version} to ${CLAUDE_MIN_VERSION} or newer, then Check again.`)}</p>
             {skipped.command && <CommandCopy command={skipped.command} />}
           </>}
         </div>
