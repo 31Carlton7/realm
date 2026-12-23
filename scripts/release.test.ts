@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tempDir } from "@realm/test-utils";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   bumpPackageJsonText, bumpVersion, changelogEntries, entriesFromGh, missingArtifacts, nextStepsText,
-  parseReleaseArgs, prEntryFromSubject, prependChangelog, release, renderStub, smokeTestPackagedServer,
+  parseReleaseArgs, prEntryFromSubject, prependChangelog, release, renderStub, serverTarballRun, smokeTestPackagedServer, waitForServerTarball,
 } from "./release.mjs";
 
 describe("parseReleaseArgs", () => {
@@ -144,16 +144,27 @@ function realExec(cmd: string, args: string[], opts: { cwd?: string; timeout?: n
   return execFileSync(cmd, args, { encoding: "utf8", cwd: opts.cwd, stdio: ["ignore", "pipe", "pipe"] });
 }
 
-describe("release() end to end in a scratch repo (no pushing, no publishing — by construction)", () => {
+describe("release() end to end in a scratch repo (the branch is pushed, the tag never is, nothing is published)", () => {
   let root: string;
   const logs: string[] = [];
   const log = (s: string) => logs.push(s);
 
   /** exec that is REAL git, stubbed pnpm (drops fake artifacts) and gh (behaves as scripted). */
-  const makeExec = (opts: { gh?: "ok" | "offline"; distFails?: boolean } = {}) =>
-    (cmd: string, args: string[], o: { cwd?: string } = {}) => {
+  const calls: string[] = [];
+  const makeExec = (opts: { gh?: "ok" | "offline"; distFails?: boolean; runs?: unknown[][] } = {}) => {
+    const runs = [...(opts.runs ?? [[{ databaseId: 77, status: "completed", conclusion: "success" }]])];
+    return (cmd: string, args: string[], o: { cwd?: string } = {}) => {
+      calls.push(`${cmd} ${args.slice(0, 2).join(" ")}`);
+      if (cmd === "git" && args[0] === "push") return ""; // no remote in the scratch repo
+      if (cmd === "gh" && args[0] === "run" && args[1] === "list") return JSON.stringify(runs.length > 1 ? runs.shift() : runs[0]);
+      if (cmd === "gh" && args[0] === "run" && args[1] === "download") {
+        const dir = args[args.indexOf("--dir") + 1];
+        writeFileSync(join(dir, "SHA256SUMS"), "downloaded");
+        return "";
+      }
       if (cmd === "pnpm" && args[0] === "dist") {
         if (opts.distFails) throw new Error("electron-builder exploded");
+        calls.push(`dist saw ${readdirSync(join(root, "apps", "desktop", "release", "server")).join(",")}`);
         const version = JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version;
         const dir = join(root, "apps", "desktop", "release");
         mkdirSync(dir, { recursive: true });
@@ -166,9 +177,11 @@ describe("release() end to end in a scratch repo (no pushing, no publishing — 
       }
       return realExec(cmd, args, o);
     };
+  };
 
   beforeEach(() => {
     logs.length = 0;
+    calls.length = 0;
     root = tempDir("realm-release-");
     realExec("git", ["init", "-q", "-b", "main"], { cwd: root });
     realExec("git", ["config", "user.email", "t@t"], { cwd: root });
@@ -181,8 +194,8 @@ describe("release() end to end in a scratch repo (no pushing, no publishing — 
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it("bumps, writes the stub, builds, commits and tags LOCALLY — and prints the manual next steps", () => {
-    const r = release({ root, argv: [], smoke: () => {}, exec: makeExec({ gh: "offline" }), log });
+  it("bumps, writes the stub, commits, pushes, builds and tags LOCALLY — and prints the manual next steps", () => {
+    const r = release({ root, argv: [], smoke: () => {}, exec: makeExec({ gh: "offline" }), log, wait: () => {} });
     expect(r).toMatchObject({ next: "0.0.2", tag: "v0.0.2", source: "pr-titles", dryRun: false });
     expect(JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version).toBe("0.0.2");
     const cl = readFileSync(join(root, "CHANGELOG.md"), "utf8");
@@ -192,14 +205,15 @@ describe("release() end to end in a scratch repo (no pushing, no publishing — 
     expect(realExec("git", ["tag", "--list"], { cwd: root }).trim()).toBe("v0.0.2");
     expect(realExec("git", ["status", "--porcelain"], { cwd: root }).trim()).toBe(""); // everything committed
     const out = logs.join("\n");
-    expect(out).toContain("nothing was pushed, nothing was published");
-    expect(out).toContain("git push origin main && git push origin v0.0.2");
+    expect(out).toContain("the tag was not pushed, nothing was published");
+    expect(out).toContain("git push origin v0.0.2");
+    expect(out).not.toContain("git push origin");
     expect(out).toContain("gh release create v0.0.2 --draft");
     expect(out).toContain("Realm-0.0.2-arm64.dmg");
   });
 
   it("gh answering takes the top rung: entries come from PR titles via gh", () => {
-    const r = release({ root, argv: ["--minor"], smoke: () => {}, exec: makeExec({ gh: "ok" }), log });
+    const r = release({ root, argv: ["--minor"], smoke: () => {}, exec: makeExec({ gh: "ok" }), log, wait: () => {} });
     expect(r.next).toBe("0.1.0");
     expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toContain("- Ship the thing (#21)");
   });
@@ -219,16 +233,37 @@ describe("release() end to end in a scratch repo (no pushing, no publishing — 
     expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({}), log })).toThrow(/not clean/);
   });
 
-  it("a failed build leaves the bump in the tree but makes NO commit and NO tag, and says so", () => {
-    expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({ distFails: true }), log })).toThrow(/NO commit or tag was made/);
-    expect(JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version).toBe("0.0.2");
+  it("a failed build leaves the release commit but makes NO tag, and says so", () => {
+    expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({ distFails: true }), log, wait: () => {} })).toThrow(/NO tag was made/);
     expect(realExec("git", ["tag", "--list"], { cwd: root }).trim()).toBe("");
-    expect(realExec("git", ["log", "-1", "--pretty=%s"], { cwd: root }).trim()).not.toContain("release:");
+    expect(realExec("git", ["log", "-1", "--pretty=%s"], { cwd: root }).trim()).toBe("release: v0.0.2");
+  });
+
+  it("pushes the bump, waits for the Server tarball run, downloads its hashes into an emptied folder, then builds", () => {
+    const stale = join(root, "apps", "desktop", "release", "server");
+    mkdirSync(stale, { recursive: true });
+    writeFileSync(join(stale, "SHA256SUMS-old"), "from the last release");
+    const runs = [[], [{ databaseId: 77, status: "in_progress", conclusion: "" }], [{ databaseId: 77, status: "completed", conclusion: "success" }]];
+    release({ root, argv: [], smoke: () => {}, exec: makeExec({ gh: "offline", runs }), log, wait: () => {} });
+    expect(calls.indexOf("git push origin")).toBeGreaterThan(calls.indexOf("git commit -m"));
+    expect(calls.indexOf("gh run list")).toBeGreaterThan(calls.indexOf("git push origin"));
+    expect(calls.indexOf("gh run download")).toBeGreaterThan(calls.lastIndexOf("gh run list"));
+    expect(calls.indexOf("pnpm dist")).toBeGreaterThan(calls.indexOf("gh run download"));
+    expect(calls.indexOf("git tag v0.0.2")).toBeGreaterThan(calls.indexOf("pnpm dist"));
+    // The mutant: download into the folder as it was. The last release's file would ride into this build.
+    expect(calls).toContain("dist saw SHA256SUMS");
+  });
+
+  it("a red Server tarball run stops the release before the build and the tag", () => {
+    const runs = [[{ databaseId: 77, status: "completed", conclusion: "failure" }]];
+    expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({ runs }), log, wait: () => {} })).toThrow(/run 77.*failure/);
+    expect(calls.some((c) => c.startsWith("pnpm dist"))).toBe(false);
+    expect(realExec("git", ["tag", "--list"], { cwd: root }).trim()).toBe("");
   });
 
   it("an existing tag for the target version is refused up front", () => {
     realExec("git", ["tag", "v0.0.2"], { cwd: root });
-    expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({}), log })).toThrow(/v0\.0\.2 already exists/);
+    expect(() => release({ root, argv: [], smoke: () => {}, exec: makeExec({}), log, wait: () => {} })).toThrow(/v0\.0\.2 already exists/);
   });
 
   /**
@@ -240,22 +275,22 @@ describe("release() end to end in a scratch repo (no pushing, no publishing — 
   it("a packaged server that will not boot stops the release before any commit or tag", () => {
     const before = realExec("git", ["log", "--oneline"], { cwd: root });
     expect(() => release({
-      root, argv: [], exec: makeExec({ gh: "offline" }), log,
+      root, argv: [], exec: makeExec({ gh: "offline" }), log, wait: () => {},
       smoke: () => { throw new Error("the packaged server did not come up"); },
     })).toThrow(/did not come up/);
     // THE MUTANT: run the smoke test after the commit, or warn instead of throwing. A broken build
     // would get a tag, and the tag is what a release is published from.
-    expect(realExec("git", ["log", "--oneline"], { cwd: root })).toBe(before);
+    expect(realExec("git", ["log", "--oneline"], { cwd: root }).split("\n").length).toBe(before.split("\n").length + 1); // the pushed release commit only
     expect(realExec("git", ["tag", "--list"], { cwd: root }).trim()).not.toContain("v0.0.2");
   });
 
   it("changelog entries only cover commits since the last tag", () => {
     const exec = makeExec({ gh: "offline" });
-    release({ root, argv: [], exec, log, smoke: () => {} }); // v0.0.2 tagged
+    release({ root, argv: [], exec, log, smoke: () => {}, wait: () => {} }); // v0.0.2 tagged
     writeFileSync(join(root, "next.txt"), "y");
     realExec("git", ["add", "-A"], { cwd: root });
     realExec("git", ["commit", "-q", "-m", "New work after the release (#18)"], { cwd: root });
-    release({ root, argv: [], exec, log, smoke: () => {} }); // v0.0.3
+    release({ root, argv: [], exec, log, smoke: () => {}, wait: () => {} }); // v0.0.3
     const cl = readFileSync(join(root, "CHANGELOG.md"), "utf8");
     const v3 = cl.slice(cl.indexOf("## v0.0.3"), cl.indexOf("## v0.0.2"));
     expect(v3).toContain("New work after the release (#18)");
@@ -272,6 +307,26 @@ describe("release() end to end in a scratch repo (no pushing, no publishing — 
  * The other called `log` from a module-level function that had no `log` in scope, which threw only
  * on the SUCCESS path, where the first bug guaranteed it would never reach.
  */
+describe("waiting for the Server tarball run", () => {
+  const rows = (...runs: unknown[][]) => {
+    const queue = [...runs];
+    return () => JSON.stringify(queue.length > 1 ? queue.shift() : queue[0]);
+  };
+  const wait = (exec: () => string, maxPolls = 5) => waitForServerTarball({ root: ".", sha: "abcdef0123456789", exec, log: () => {}, wait: () => {}, maxPolls });
+
+  it("takes the newest run for the commit", () => {
+    expect(serverTarballRun([{ databaseId: 3 }, { databaseId: 9 }, { databaseId: 5 }])).toEqual({ databaseId: 9 });
+    expect(serverTarballRun([])).toBeNull();
+  });
+  it("polls through no run yet and in progress, then returns the green run's id", () => {
+    expect(wait(rows([], [{ databaseId: 4, status: "queued" }], [{ databaseId: 4, status: "completed", conclusion: "success" }]))).toBe(4);
+  });
+  it("stops on a run that did not succeed, and gives up when none ever finishes", () => {
+    expect(() => wait(rows([{ databaseId: 4, status: "completed", conclusion: "cancelled" }]))).toThrow(/cancelled/);
+    expect(() => wait(rows([{ databaseId: 4, status: "in_progress" }]), 3)).toThrow(/no green Server tarball run/);
+  });
+});
+
 describe("smokeTestPackagedServer", () => {
   const stubServer = (body: string) => {
     const root = tempDir("realm-smoke-test-");

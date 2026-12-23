@@ -256,7 +256,10 @@ An agent driving a browser pane can sign you in to a site without ever seeing th
 
 ## Packaging
 
-- `pnpm dist` — full build + DMG and zip in `apps/desktop/release/` (`pnpm dist:dir` stops at an
+- `pnpm dist` — full build + DMG and zip in `apps/desktop/release/`. It stops first unless
+  `apps/desktop/release/server` holds this version's `SHA256SUMS` and `claude.json` (what `pnpm release`
+  downloads from the release commit's Server tarball run); a local unsigned build sets
+  `REALM_DIST_WITHOUT_SERVER_HASHES=1`. (`pnpm dist:dir` stops at an
   unpacked `Realm.app` for fast iteration; `pnpm app:update` runs it and swaps the result into
   `/Applications/Realm.app`, quitting a running copy first). Under the hood: root `pnpm build`, then
   `apps/desktop/scripts/stage-pack.mjs` stages `.pack-stage/` (a `pnpm deploy` of realm-server with
@@ -290,9 +293,11 @@ An agent driving a browser pane can sign you in to a site without ever seeing th
 - `pnpm release` — bumps the app version (patch; `--minor` / `--major` for more), prepends a
   changelog stub to `CHANGELOG.md` from merged PR titles since the last tag (via `gh` when it
   answers, else git log's squash-merge subjects; offline it degrades to plain commit subjects),
-  builds the dmg + zip + `latest-mac.yml` through the normal `pnpm dist`, commits, and creates the
-  `vX.Y.Z` tag **locally**. It never pushes and never publishes — it ends by printing the exact
-  manual next steps (review the stub, push branch + tag, `gh release create` with the artifacts).
+  commits the bump and pushes the branch, waits for that commit's Server tarball run to go green,
+  downloads its `SHA256SUMS` and `claude.json`, builds the dmg + zip + `latest-mac.yml` through the
+  normal `pnpm dist`, and creates the `vX.Y.Z` tag **locally**. It never pushes the tag and never
+  publishes — it ends by printing the exact manual next steps (review the stub, push the tag,
+  `gh release create` with the artifacts).
   `--dry-run` shows the whole plan without touching anything.
 
 ## Updates

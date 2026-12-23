@@ -36,6 +36,28 @@ export function parseArgs(argv) {
   return opts;
 }
 
+/** The hashes the app's build bundles, read from the CI artifact's SHA256SUMS and claude.json. Throws, naming
+ *  what is wrong, unless both arches of this version are there. `pnpm dist` runs this first so no build
+ *  ships without them. Only REALM_DIST_WITHOUT_SERVER_HASHES=1 skips it, for local unsigned builds. */
+export function requireServerHashes(dir, version, env = process.env) {
+  if (env.REALM_DIST_WITHOUT_SERVER_HASHES === "1") return;
+  const fix = `run \`pnpm release:server --run <Server tarball run id>\` for this commit, or set REALM_DIST_WITHOUT_SERVER_HASHES=1 for a local unsigned build`;
+  const sumsPath = join(dir, "SHA256SUMS");
+  const claudePath = join(dir, "claude.json");
+  if (!existsSync(sumsPath)) throw new Error(`${sumsPath} is missing: ${fix}`);
+  if (!existsSync(claudePath)) throw new Error(`${claudePath} is missing: ${fix}`);
+  const lines = readFileSync(sumsPath, "utf8").split("\n").filter(Boolean);
+  if (!lines.length) throw new Error(`${sumsPath} is empty: ${fix}`);
+  const files = lines.map((line) => line.split(/\s+/)[1]);
+  const other = files.filter((file) => !ARCHES.some((arch) => file === `realm-server-${version}-linux-${arch}.tar.gz`));
+  if (other.length) throw new Error(`${sumsPath} is for another version than ${version} (it lists ${other.join(", ")}): ${fix}`);
+  const absent = ARCHES.filter((arch) => !files.includes(`realm-server-${version}-linux-${arch}.tar.gz`));
+  if (absent.length) throw new Error(`${sumsPath} has no ${absent.join(", ")} tarball for ${version}: ${fix}`);
+  const claude = JSON.parse(readFileSync(claudePath, "utf8"));
+  const noClaude = ARCHES.filter((arch) => !claude[`linux-${arch}`]);
+  if (noClaude.length) throw new Error(`${claudePath} has no ${noClaude.map((arch) => `linux-${arch}`).join(", ")}: ${fix}`);
+}
+
 /** The objects to put, in order, after checking the folder holds exactly this version's files. */
 export function planUpload(dir, version, base) {
   const sumsPath = join(dir, "SHA256SUMS");

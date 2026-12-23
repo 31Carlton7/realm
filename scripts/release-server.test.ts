@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import { CACHE_CONTROL, parseArgs, planUpload, releaseServer } from "./release-server.mjs";
+import { serverInstall } from "../apps/server/tsup.config";
+import { CACHE_CONTROL, parseArgs, planUpload, releaseServer, requireServerHashes } from "./release-server.mjs";
 
 const claude = {
   "linux-x64": { package: "@anthropic-ai/claude-agent-sdk-linux-x64", version: "0.3.355", integrity: "sha512-x" },
@@ -104,5 +106,40 @@ describe("releaseServer", () => {
     const dir = artifact("3.2.0");
     releaseServer({ root: repo("3.2.0", "https://downloads.invalid/realm"), argv: ["--run", "123", "--from", dir], exec: (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return ""; }, log: () => {} });
     expect(calls).toEqual([["gh", "run", "download", "123", "--name", "realm-server-linux", "--dir", dir]]);
+  });
+});
+
+describe("requireServerHashes: the guard in front of pnpm dist", () => {
+  it("passes the right artifact, and the define built from it holds both arches' hashes", () => {
+    const dir = artifact("1.2.3");
+    expect(() => requireServerHashes(dir, "1.2.3", {})).not.toThrow();
+    const { sha256, claude: baked } = serverInstall(dir, "1.2.3");
+    expect(Object.keys(sha256).sort()).toEqual(["realm-server-1.2.3-linux-arm64.tar.gz", "realm-server-1.2.3-linux-x64.tar.gz"]);
+    expect(baked).toEqual(claude);
+  });
+  it("stops when the folder has no hashes at all", () => {
+    expect(() => requireServerHashes(tempDir("realm-no-hashes-"), "1.2.3", {})).toThrow(/SHA256SUMS is missing/);
+  });
+  it("stops on an empty SHA256SUMS", () => {
+    expect(() => requireServerHashes(artifact("1.2.3", (dir) => writeFileSync(join(dir, "SHA256SUMS"), "")), "1.2.3", {})).toThrow(/is empty/);
+  });
+  it("stops on hashes for another version", () => {
+    expect(() => requireServerHashes(artifact("1.2.2"), "1.2.3", {})).toThrow(/another version than 1.2.3/);
+  });
+  it("stops when one arch is missing from SHA256SUMS or from claude.json", () => {
+    const x64Only = artifact("1.2.3", (dir) => writeFileSync(join(dir, "SHA256SUMS"), `${"a".repeat(64)}  realm-server-1.2.3-linux-x64.tar.gz\n`));
+    expect(() => requireServerHashes(x64Only, "1.2.3", {})).toThrow(/no arm64 tarball/);
+    const noClaude = artifact("1.2.3", (dir) => writeFileSync(join(dir, "claude.json"), JSON.stringify({ "linux-x64": claude["linux-x64"] })));
+    expect(() => requireServerHashes(noClaude, "1.2.3", {})).toThrow(/no linux-arm64/);
+  });
+  it("the dev override skips the check, and only the exact value 1 does", () => {
+    const empty = tempDir("realm-no-hashes-");
+    expect(() => requireServerHashes(empty, "1.2.3", { REALM_DIST_WITHOUT_SERVER_HASHES: "1" })).not.toThrow();
+    expect(() => requireServerHashes(empty, "1.2.3", { REALM_DIST_WITHOUT_SERVER_HASHES: "0" })).toThrow();
+  });
+  it("is what pnpm dist runs first, and the release script never sets the override", () => {
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.dist).toMatch(/^node scripts\/check-server-hashes\.mjs && pnpm build/);
+    expect(readFileSync(join(root, "scripts", "release.mjs"), "utf8")).not.toContain("REALM_DIST_WITHOUT_SERVER_HASHES");
   });
 });
