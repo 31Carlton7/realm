@@ -465,6 +465,10 @@
    (`--fold-from`, AttachmentRow). Only with travel: under Reduce motion the square fades alone. */
 .composer-files[data-folding] { animation: rl-attach-row-out var(--dur-exit) var(--ease-out) forwards; }
 @keyframes rl-attach-row-out { from { height: var(--fold-from); } to { height: 0; padding-top: 0; } }
+/* The square that takes the row with it shrinks into the row's top on the same rung, so the folding
+   row never cuts it flat while it is still nearly opaque. */
+.composer-attach-item[data-leaving][data-fold] > .attach-tile { animation-name: rl-attach-fold; transform-origin: top; }
+@keyframes rl-attach-fold { to { opacity: 0; transform: scale(0); } }
 @media (prefers-reduced-motion: reduce) {
   .composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }
   .composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }

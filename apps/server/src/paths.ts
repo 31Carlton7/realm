@@ -2,8 +2,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 
+/** The home a server uses when REALM_HOME is unset. */
+export const defaultRealmHome = () => join(homedir(), "Realm");
+
 export function realmHome(): string {
-  const h = process.env.REALM_HOME ?? join(homedir(), "Realm");
+  const h = process.env.REALM_HOME ?? defaultRealmHome();
   mkdirSync(h, { recursive: true });
   return h;
 }

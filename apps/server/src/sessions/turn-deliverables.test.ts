@@ -1,7 +1,7 @@
 import { realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { sessionEvent, type TurnDeliverable } from "@realm/contracts";
+import { sessionEvent, type TurnChanges, type TurnDeliverable } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { namedPath, rankDeliverables, skipDeliverable, turnDeliverables } from "./turn-deliverables";
 
@@ -46,7 +46,7 @@ describe("turn deliverables", () => {
     const done = (toolUseId: string, isError = false) =>
       sessionEvent("tool_result", { toolUseId, content: "", isError });
     const measured = await turnDeliverables({
-      cwd, spaceFolder: null, home: "/home/test", from, to: from + 1_000, changes: null, media: [],
+      cwd, spaceFolder: null, home: "/home/test", from, to: from + 1_000, changes: null, media: [], keep: async (files) => files,
       events: [
         call("codex", "apply_patch", { changes: [{ path: "edited.ts", kind: { type: "update" } }] }), done("codex"),
         call("acp", "Edit screenshot", {}, { kind: "edit", paths: ["screen.png"] }), done("acp"),
@@ -60,6 +60,31 @@ describe("turn deliverables", () => {
       [join(cwd, "screen.png"), undefined],
       [join(cwd, "edited.ts"), undefined],
     ]);
+  });
+
+  it("asks whose a file is when only the checkpoint diff or the reply says this turn made it", async () => {
+    const cwd = realpathSync(tempDir("realm-deliverables-"));
+    const from = Date.now();
+    for (const name of ["added.png", "edited.ts", "written.md", "named.md", "media.png"]) {
+      const path = join(cwd, name);
+      writeFileSync(path, "file");
+      utimesSync(path, (from + 500) / 1_000, (from + 500) / 1_000);
+    }
+    const asked: string[] = [];
+    const measured = await turnDeliverables({
+      cwd, spaceFolder: null, home: "/home/test", from, to: from + 60_000,
+      changes: { root: cwd, files: [{ path: "added.png", status: "added" }, { path: "edited.ts", status: "modified" }] as TurnChanges["files"] },
+      media: [{ path: join(cwd, "media.png"), size: 4 }],
+      events: [
+        sessionEvent("tool_call", { toolUseId: "w", name: "Write", input: { file_path: "written.md" }, parentToolUseId: null }),
+        sessionEvent("tool_result", { toolUseId: "w", content: "", isError: false }),
+        sessionEvent("assistant_text", { messageId: "reply", text: "```realm-file\nnamed.md\n```" }),
+      ],
+      keep: async (files) => { asked.push(...files.map((file) => file.path)); return []; },
+    });
+    expect(asked.sort()).toEqual([join(cwd, "added.png"), join(cwd, "named.md")]);
+    expect(measured.files.map((file) => file.path).sort()).toEqual([join(cwd, "edited.ts"), join(cwd, "media.png"), join(cwd, "written.md")]);
+    expect(measured.totalFiles).toBe(3);
   });
 
   it("skips dotfiles, hidden folders, dependency and build trees, and lockfiles", () => {

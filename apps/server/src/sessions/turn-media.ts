@@ -1,8 +1,11 @@
 import { realpathSync } from "node:fs";
 import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
-import { directoriesNamedIn, expandHome, filesNamedIn, isPlayablePath, type SessionEvent } from "@realm/contracts";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import {
+  bareToolName, directoriesNamedIn, EDIT_TOOL_NAMES, expandHome, filesNamedIn, isPlayablePath, READ_TOOL_NAMES, REALM_TOOL_CLASSES,
+  SHELL_TOOL_NAMES, shellCommandOf, type SessionEvent,
+} from "@realm/contracts";
 import { HIDDEN_DIRS } from "../documents/paths";
 
 /**
@@ -28,6 +31,9 @@ export const SWEEP_DEADLINE_MS = 1_500;
 /** Slack on both ends of the turn's window: a file's mtime and the event's ts come off different clocks
  *  (the filesystem's and the server's), and a render that finishes as the settle lands is still the turn's. */
 export const MTIME_SLACK_MS = 2_000;
+/** How long before a call's `tool_call` stamp a file it saved can still be dated: a file's mtime can run
+ *  up to a millisecond behind the clock the event was stamped from (Linux's coarse filesystem clock). */
+export const CALL_START_SLACK_MS = 2;
 
 /** Folders a fetch or a build fills, on top of the file picker's own list. */
 export const TURN_OUTPUT_SKIP_DIRS: ReadonlySet<string> = new Set([...HIDDEN_DIRS, "Pods", "DerivedData", "build"]);
@@ -71,24 +77,27 @@ function absolute(path: string, cwd: string | null, home: string): string | null
   return cwd ? resolve(cwd, expanded) : null;
 }
 
-/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `output` from
- *  what its tools printed (a `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
-function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; output: Set<string> } {
+/** `directoriesNamedIn(text)`, absolute. */
+function directoriesIn(text: string, cwd: string | null, home: string): string[] {
+  return directoriesNamedIn(text).flatMap((dir) => absolute(dir, cwd, home) ?? []);
+}
+
+/** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `said` from its
+ *  replies alone, each with when a reply first named it, `output` from what its tools printed (a
+ *  `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
+function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Map<string, number>; output: Set<string> } {
   const input = new Set<string>();
+  const said = new Map<string, number>();
   const output = new Set<string>();
   for (const e of events) {
-    const text = e.type === "tool_call" ? JSON.stringify(e.payload.input ?? null)
-      : e.type === "assistant_text" ? e.payload.text
-        : e.type === "tool_result" ? (typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null))
-          : null;
-    if (!text) continue;
-    const into = e.type === "tool_result" ? output : input;
-    for (const dir of directoriesNamedIn(text)) {
-      const path = absolute(dir, cwd, home);
-      if (path) into.add(path);
+    if (e.type === "tool_call") for (const dir of directoriesIn(JSON.stringify(e.payload.input ?? null), cwd, home)) input.add(dir);
+    else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.set(dir, Math.min(said.get(dir) ?? e.ts, e.ts)); }
+    else if (e.type === "tool_result") {
+      const text = typeof e.payload.content === "string" ? e.payload.content : JSON.stringify(e.payload.content ?? null);
+      for (const dir of directoriesIn(text, cwd, home)) output.add(dir);
     }
   }
-  return { input, output };
+  return { input, said, output };
 }
 
 /** `path` resolved through symlinks (`/tmp` is `/private/tmp`) and off the Data volume's name; as
@@ -111,8 +120,8 @@ async function canonicalRealPaths(paths: Iterable<string>): Promise<Map<string, 
   return out;
 }
 
-/** Every file a turn's own tool inputs name (`screencapture -x /tmp/x/1.png`), resolved. */
-export async function filesNamedBy(events: readonly SessionEvent[], { cwd, home }: { cwd: string | null; home: string }): Promise<Set<string>> {
+/** Every file a turn's tool inputs name, absolute but not yet resolved. */
+function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: string): string[] {
   const named: string[] = [];
   for (const e of events) {
     if (e.type !== "tool_call") continue;
@@ -121,7 +130,7 @@ export async function filesNamedBy(events: readonly SessionEvent[], { cwd, home 
       if (path) named.push(path);
     }
   }
-  return new Set((await canonicalRealPaths(named)).values());
+  return named;
 }
 
 /**
@@ -155,50 +164,231 @@ export async function turnSearchRoots(
 
 export type OtherTurn = { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[] };
 
-/** What other sessions' turns could have written to: `named` holds their cwd, their space's folder and
- *  every folder their tool inputs and replies named; `printed` the folders only their tools' output showed. */
-export type Reach = { named: string[]; printed: string[] };
+/** When one tool call that could have written a file ran (`to` is Infinity while it is still running),
+ *  whether it was a git checkout, whether it was a tool Realm cannot say writes or not, and the files and
+ *  folders its input named, as written. */
+export type WriteSpan = { from: number; to: number; checkout: boolean; unknown: boolean; files: string[]; dirs: string[] };
 
-/** The `Reach` of every turn in `turns`. Each folder is resolved once however many turns name it. The
- *  disk and the home themselves say nothing about whose a file is. */
-export async function otherTurnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
-  const named = new Set<string>();
-  const printed = new Set<string>();
-  for (const turn of turns) {
-    for (const own of [turn.cwd, turn.spaceFolder]) if (own) named.add(resolve(expandHome(own, home)));
-    const { input, output } = foldersNamed(turn.events, turn.cwd, home);
-    for (const dir of input) named.add(dir);
-    for (const dir of output) printed.add(dir);
-  }
-  const real = await canonicalRealPaths([...named, ...printed]);
-  const h = realSync(home);
-  const resolved = (dirs: Set<string>) => [...new Set([...dirs].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
-  return { named: resolved(named), printed: resolved(printed) };
+/** ACP's kinds for a call that writes, and for one that only looks: what an agent whose tool names are
+ *  sentences says instead. */
+const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "execute", "move"]);
+const LOOK_KINDS: ReadonlySet<string> = new Set(["read", "search", "think", "fetch", "switch_mode"]);
+
+/** Codex's image tool, which saves the picture it draws. */
+const IMAGE_TOOL = "image_generation";
+
+/** Tools outside Realm's own that only look, on top of `READ_TOOL_NAMES`. */
+const LOOK_TOOL_NAMES: ReadonlySet<string> = new Set(["WebSearch", "WebFetch", "TodoWrite", "ToolSearch"]);
+
+/** Realm's own tools that can leave a file on disk, by the name its gateway lists them under: a saved
+ *  simulator screenshot, a download, a memory file, a command typed into a terminal, and a click in a
+ *  Mac app or Realm's own window (Save, Export, the pane's Screenshot button). The browser and computer
+ *  screenshots only hand the picture to the model. */
+const REALM_FILE_WRITERS: ReadonlySet<string> = new Set([
+  "realm-simulator__simulator_screenshot", "realm-browser__browser_download", "realm-memory__memory_save",
+  "realm-memory__memory_write_file", "realm-terminal__terminal_write", "realm-computer__computer_act",
+  "realm-computer__computer_do", "realm-app__app_act",
+]);
+
+/** A Realm tool's gateway name inside the name an engine reports: Claude's
+ *  `mcp__realm__realm-browser__browser_download`, Codex's `realm.realm-browser__browser_download`. */
+const REALM_TOOL = /(?:^|__|\.)(realm-[\w-]+__\w+)$/;
+
+/** Programs that only look at a file or list a folder. */
+const LOOK_PROGRAMS: ReadonlySet<string> = new Set([
+  "file", "ls", "cat", "head", "tail", "stat", "open", "mdls", "identify", "wc", "du", "less", "more", "grep", "rg",
+  "ffprobe", "mediainfo", "exiftool", "sips", "find",
+]);
+
+/** What `open` can be handed that runs rather than shows: Finder opens a `.command`, `.sh` or `.tool`
+ *  file in Terminal, which runs it, and an `.app` is a program. */
+const OPEN_RUNS = /\.(?:command|sh|tool|app)\/?$/i;
+
+/** Whether a shell command is made only of programs that look (`file x.png`, `ls | head`, `cd d && stat x`),
+ *  with no redirect to a file, no command substitution, and no flag that makes a looker write or run
+ *  something (a `sips` edit, an `exiftool` tag write, `find -exec`, `rg --pre`, `less -o`, `open` of a
+ *  script): a looker that names a picture is a looker. Anything else keeps the command a possible writer. */
+export function onlyLooks(command: string): boolean {
+  const unredirected = command.replace(/\b\d?>&\d\b/g, "");
+  if (/[<>`]|\$\(/.test(unredirected)) return false;
+  const parts = unredirected.split(/&&|\|\||[;&|\n]/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((part) => {
+    const [program, ...words] = part.split(/\s+/);
+    const args = words.map((word) => word.replace(/^["']|["']$/g, ""));
+    if (program === "cd") return true;
+    if (!LOOK_PROGRAMS.has(program!)) return false;
+    if (program === "sips") return args.includes("-g") || args.includes("--getProperty");
+    if (program === "exiftool") return !args.some((a) => a.includes("=") || /^-(?:overwrite_original\w*|o|w[+!]?|tagsfromfile|geotag)$/i.test(a));
+    if (program === "find") return !args.some((a) => /^-(?:exec|execdir|delete|ok|okdir|fls|fprint\w*)$/.test(a));
+    if (program === "rg") return !args.some((a) => /^--pre(?:=|$)/.test(a));
+    if (program === "less") return !args.some((a) => /^-\w*o|^--log-file/i.test(a));
+    if (program === "open") return !args.some((a) => OPEN_RUNS.test(a));
+    return true;
+  });
 }
 
 /**
- * Media the sweep found that this turn may call its own. A file under the turn's own cwd or space
- * folder is kept, and so is one the turn's own tool input named (`namedFiles`). One it reached only
- * through a folder it NAMED is kept only when no other session's turn alongside it (`reach`, asked for
- * only then) named a folder holding it as closely: a turn that named the screenshots' own folder made
- * them, not one that listed a parent. A tie is dropped, since two sessions in one folder cannot tell
- * their renders apart and a missing card is better than another space's pictures. A folder another
- * turn only printed (an `ls` or `find` of it) takes the file only when it is closer than this turn's.
+ * What a tool call can do to a file on disk: write one, only look, or something Realm cannot say (a
+ * tool from another MCP server, a sub-agent, an ACP call of kind `other`). `kind` is ACP's word for
+ * the call.
+ */
+export function toolEffect(name: string, kind: string | undefined, input: unknown): "writes" | "looks" | "unknown" {
+  const realm = REALM_TOOL.exec(name)?.[1];
+  if (realm !== undefined) {
+    if (realm === "realm-simulator__simulator_screenshot") return (input as { save?: unknown } | null)?.save === true ? "writes" : "looks";
+    if (REALM_FILE_WRITERS.has(realm)) return "writes";
+    return realm in REALM_TOOL_CLASSES ? "looks" : "unknown";
+  }
+  const tool = bareToolName(name);
+  const shell = SHELL_TOOL_NAMES.has(tool) || kind === "execute";
+  if (shell && onlyLooks(shellCommandOf(input as Record<string, unknown>))) return "looks";
+  if (kind) return WRITE_KINDS.has(kind) ? "writes" : LOOK_KINDS.has(kind) ? "looks" : "unknown";
+  if (EDIT_TOOL_NAMES.has(tool) || shell || tool === IMAGE_TOOL) return "writes";
+  return READ_TOOL_NAMES.has(tool) || LOOK_TOOL_NAMES.has(tool) ? "looks" : "unknown";
+}
+
+/** A git command, in command position, that puts tracked files in the working tree. `git merge-base`,
+ *  `git stash list`, `git restore --staged` and an `echo git pull` change nothing on disk. */
+const CHECKOUT = /(?:^|[;&|(\n]|\b(?:then|do))\s*git\s+(?:(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--[\w-]+)\s+)*(?:worktree\s+add|checkout|switch|clone|pull|merge|rebase|cherry-pick|reset\s+--hard|restore(?![^;&|\n]*--staged)|stash(?!\s+(?:list|show|drop|clear)))(?![\w-])|\bgh\s+pr\s+checkout\b/;
+
+/**
+ * The calls in `events` that wrote a file or might have (every call `toolEffect` does not say only
+ * looks), as spans, errored or not. A call reported again under the same id (Codex's image tool, once
+ * as it starts and once with its path) runs from the first. A call still running (or never finished)
+ * runs to Infinity from its start: wrongly giving a peer a file only leaves it off a card, where
+ * wrongly taking it puts it on the wrong one.
+ */
+export function writeSpans(events: readonly SessionEvent[]): WriteSpan[] {
+  const open = new Map<string, Omit<WriteSpan, "to">>();
+  const spans: WriteSpan[] = [];
+  for (const e of events) {
+    if (e.type === "tool_call") {
+      const effect = toolEffect(e.payload.name, e.payload.kind, e.payload.input);
+      if (effect === "looks" || open.has(e.payload.toolUseId)) continue;
+      const input = JSON.stringify(e.payload.input ?? null);
+      const shell = SHELL_TOOL_NAMES.has(bareToolName(e.payload.name)) || e.payload.kind === "execute";
+      open.set(e.payload.toolUseId, {
+        from: e.ts, checkout: shell && CHECKOUT.test(shellCommandOf(e.payload.input)), unknown: effect === "unknown",
+        files: filesNamedIn(input), dirs: directoriesNamedIn(input),
+      });
+    } else if (e.type === "tool_result") {
+      const call = open.get(e.payload.toolUseId);
+      if (!call) continue;
+      open.delete(e.payload.toolUseId);
+      spans.push({ ...call, to: e.ts });
+    }
+  }
+  for (const call of open.values()) spans.push({ ...call, to: Infinity });
+  return spans;
+}
+
+/** A folder a turn's replies named, and when they first named it. */
+export type SaidFolder = { dir: string; at: number };
+
+/** One turn, resolved: its cwd and space folder (`own`), the folders its replies named (`said`), every
+ *  folder it named (`named`, the others included), the files its tool inputs named, and its writes, with
+ *  the files and folders each call named resolved too. */
+export type TurnReach = { own: string[]; said: SaidFolder[]; named: string[]; files: string[]; writes: WriteSpan[] };
+
+/** What a set of turns could have written to: each turn's own `TurnReach`, and `printed`, the folders
+ *  only their tools' output showed. */
+export type Reach = { turns: TurnReach[]; printed: string[] };
+
+/** The `Reach` of every turn in `turns`. Each path is resolved once however many turns name it. The
+ *  disk and the home themselves say nothing about whose a file is. */
+export async function turnsReach(turns: readonly OtherTurn[], home: string): Promise<Reach> {
+  const read = turns.map((turn) => {
+    const own = [turn.cwd, turn.spaceFolder].flatMap((folder) => (folder ? [resolve(expandHome(folder, home))] : []));
+    const writes = writeSpans(turn.events).map((span) => ({
+      ...span,
+      files: span.files.flatMap((file) => absolute(file, turn.cwd, home) ?? []),
+      dirs: span.dirs.flatMap((dir) => absolute(dir, turn.cwd, home) ?? []),
+    }));
+    return { own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) };
+  });
+  const real = await canonicalRealPaths(read.flatMap((t) => [
+    ...t.own, ...t.input, ...t.output, ...t.files, ...t.writes.flatMap((span) => [...span.files, ...span.dirs]),
+  ]));
+  const h = realSync(home);
+  const resolved = (paths: Iterable<string>) => [...new Set([...paths].map((dir) => real.get(dir)!))].filter((path) => !within(h, path));
+  const resolvedSaid = (said: Map<string, number>) => {
+    const first = new Map<string, number>();
+    for (const [dir, at] of said) { const path = real.get(dir)!; first.set(path, Math.min(first.get(path) ?? at, at)); }
+    return [...first].filter(([dir]) => !within(h, dir)).map(([dir, at]) => ({ dir, at }));
+  };
+  return {
+    turns: read.map((t) => ({
+      own: resolved(t.own), said: resolvedSaid(t.said), named: resolved([...t.own, ...t.input]), files: t.files.map((file) => real.get(file)!),
+      writes: t.writes.map((span) => ({ ...span, files: span.files.map((file) => real.get(file)!), dirs: resolved(span.dirs) })),
+    })),
+    printed: resolved(read.flatMap((t) => [...t.output])),
+  };
+}
+
+/**
+ * Media the sweep found that this turn (`mine`) may call its own.
+ *
+ * A turn is writing a file when one of its write-capable calls was running at the file's mtime and
+ * reaches it: by naming the file itself, closest of all, or through a folder that call named, the
+ * turn's own cwd or space folder, or a folder its replies named before the mtime. A turn whose only way
+ * to the file is such a reply can tie a writer reaching it through a call or its own folder, never beat
+ * it: a reply can name a folder another session writes into. The mtime is rounded down, since event
+ * times are whole milliseconds, and the only slack is CALL_START_SLACK_MS before a call's start (#1307):
+ * sessions side by side nearly always have something running within a second of each other. For this
+ * turn only its finished calls count. A call that did not reach the file (a test run elsewhere, a Read
+ * of it after the fact) makes no turn its
+ * writer, so a turn that only looked (a Read, an `ls`, a `file x.png`) never takes a file a writer
+ * reaches, however closely it named it.
+ *
+ * When some turn reaching the file was writing it, only the writers are in the running, the closest
+ * wins, and two as close is a tie, which is on no card: a picture on another session's card is worse
+ * than one on none. When none was, every turn reaching it ranks by the folders it named and the files
+ * it named (each at the file's own folder), and so does a folder another turn only printed (an `ls` or
+ * `find` of it) when it is the closer; but a turn none of whose own calls reaching the file
+ * (`mine.writes`, unfinished ones too) was running then keeps a file outside its own folders only when
+ * no turn alongside was running anything. When another turn reaches the file, a turn running a tool
+ * Realm cannot say writes or not (`unknown`) at that moment, that did not name the file, leaves it on
+ * no card; a turn no other reaches keeps it. And a file written while a turn reaching it ran a git
+ * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
  */
 export async function keepOwnMedia(
-  files: readonly MadeFile[], roots: readonly SweepRoot[], namedFiles: ReadonlySet<string>, reach: () => Promise<Reach>,
+  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>,
 ): Promise<MadeFile[]> {
+  if (files.length === 0) return [];
+  const ownWrites = mine.writes.filter((s) => s.to !== Infinity);
   const closest = (path: string, dirs: readonly string[]) =>
     Math.max(-1, ...dirs.filter((dir) => within(path, dir)).map((dir) => dir.length));
-  const own = roots.filter((r) => r.own).map((r) => r.path);
-  const unsure = files.filter((f) => closest(f.path, own) < 0 && !namedFiles.has(f.path));
-  if (unsure.length === 0) return [...files];
-  const named = roots.filter((r) => !r.own).map((r) => r.path);
+  const mineAt = roots.map((r) => r.path);
+  const ownAt = roots.filter((r) => r.own).map((r) => r.path);
   const theirs = await reach();
-  const lost = new Set(unsure.filter((f) => {
-    const mine = closest(f.path, named);
-    return mine <= closest(f.path, theirs.named) || mine < closest(f.path, theirs.printed);
-  }).map((f) => f.path));
+  const lost = new Set<string>();
+  for (const f of files) {
+    const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
+    const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from - CALL_START_SLACK_MS <= mtime && mtime <= s.to));
+    const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly SaidFolder[]) => {
+      const calls = running(spans);
+      if (calls.some((s) => s.files.includes(f.path))) return { writes: Infinity, byReplyOnly: false };
+      if (calls.length === 0) return { writes: -1, byReplyOnly: false };
+      const reached = closest(f.path, [...own, ...calls.flatMap((s) => s.dirs)]);
+      const told = closest(f.path, said.filter((s) => s.at < mtime!).map((s) => s.dir));
+      return { writes: Math.max(reached, told), byReplyOnly: reached < 0 && told >= 0 };
+    };
+    const looking = (dirs: readonly string[], named: readonly string[]) =>
+      (named.includes(f.path) ? Math.max(closest(f.path, dirs), dirname(f.path).length) : closest(f.path, dirs));
+    const me = { looks: looking(mineAt, mine.files), ...writing(ownWrites, ownAt, mine.said), spans: ownWrites };
+    const reaching = theirs.turns.map((t) => ({ looks: looking(t.named, t.files), ...writing(t.writes, t.own, t.said), spans: t.writes }))
+      .filter((t) => t.looks >= 0);
+    const checkedOut = [me, ...reaching].some((t) => running(t.spans).some((s) => s.checkout));
+    const unsure = reaching.length > 0 && [me, ...reaching].some((t) => running(t.spans).some((s) => s.unknown && !s.files.includes(f.path)));
+    const writers = [me, ...reaching].filter((t) => t.writes >= 0);
+    const unclaimedIsMine = writing(mine.writes, ownAt, mine.said).writes >= 0 || closest(f.path, ownAt) >= 0 || !theirs.turns.some((t) => running(t.writes).length > 0);
+    const outranked = me.byReplyOnly && writers.some((t) => !t.byReplyOnly);
+    const candidates = writers.length > 0 ? writers.filter((t) => t !== me || !outranked) : unclaimedIsMine ? [me, ...reaching] : [];
+    const rank = (t: typeof me) => (writers.length > 0 ? t.writes : t.looks);
+    const printedCloser = writers.length === 0 && me.looks < closest(f.path, theirs.printed);
+    const asClose = printedCloser || candidates.some((t) => t !== me && rank(t) >= rank(me));
+    if (checkedOut || unsure || !candidates.includes(me) || asClose) lost.add(f.path);
+  }
   return files.filter((f) => !lost.has(f.path));
 }
 

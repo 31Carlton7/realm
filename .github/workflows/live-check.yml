@@ -59,6 +59,7 @@ on:
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
+          - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - schedule-mode-live.mjs
@@ -69,6 +70,7 @@ on:
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
+          - skipped-claude-live.mjs
           - subagent-tables-live.mjs
           - viewer-ground-live.mjs
 

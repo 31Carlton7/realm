@@ -326,6 +326,8 @@
 /* A heading inside the folded diagnostic is a sub-heading, not a peer of the rows around it. */
 .memory-sub { font-size: var(--t-small); color: var(--ink-2); }
 .settings-note code, .settings-hint code, .settings-row-desc code { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); }
+/* A path in a hint has no spaces to break at, and a long one (an nvm bin) would run out of its card. */
+.settings-hint code { overflow-wrap: anywhere; }
 /* The foot note: separated by air and a rule above it rather than by a tinted box, which at the
    bottom of a page reads as a banner nobody put there on purpose. */
 .settings-note-foot { margin-top: 20px; padding-top: 14px; border-top: var(--hairline-w) solid var(--line); }
