@@ -20,8 +20,8 @@ import { attachEdgeBlur } from "./edge-blur";
 export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y", holdEnd?: () => boolean): { start: boolean; end: boolean } {
   const [edges, setEdges] = useState({ start: false, end: false });
   /* While `holdEnd` answers yes, the far end stays as it was, and it catches up on the first render
-     after. The transcript holds it while a card folds: the scroller stands short of its end only
-     until the fold's clamp brings it back, and an end opened for that builds the edge blur. */
+     after. The transcript holds it while a card folds: the turn closing under the card runs the column
+     past the scroller for a moment, and an end opened for that moment builds the edge blur. */
   const hold = useRef(holdEnd);
   const held = useRef(false);
   const shownEnd = useRef(false);
