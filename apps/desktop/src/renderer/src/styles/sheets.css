@@ -68,6 +68,9 @@
   font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   --fill: var(--fill-2); background: var(--fill); color: var(--ink); box-shadow: var(--shadow-control); }
+/* A plain button rests on --fill-2, so under the pointer it takes the next rung. At rest specificity,
+   so every variant and every button that sets its own fill keeps its own hover. */
+.btn:where(:hover:not(:disabled)) { --fill: var(--fill-3); }
 .btn > svg { flex: none; }
 /* The file manager's own icon (FileManagerMark.tsx), beside words on a quiet button too. */
 .fm-mark { flex: none; }

@@ -62,6 +62,7 @@ on:
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
+          - plain-button-live.mjs
           - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs

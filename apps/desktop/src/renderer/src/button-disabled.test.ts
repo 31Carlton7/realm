@@ -32,6 +32,35 @@ function drawnContrast(ink: string, ground: string, alpha: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+const bodyOf = (selector: string) =>
+  RULES.filter((r) => r.selectors.includes(selector)).map((r) => r.body.replace(/\s+/g, " ").trim()).join(" ");
+
+/* An ordinary disabled button steps down to --fill-1 with its hairline and goes unpainted. The Review
+   with… body is the one that keeps its shape when it cannot run, because the chevron on it still
+   works (design.md). THE MUTANTS: the body left on the ordinary disabled fill and edge, and the
+   painted surface dropped from it. */
+describe("a disabled Review with… body keeps its fill and its curve", () => {
+  it("an ordinary disabled button is still the quieter, unpainted one", () => {
+    expect(bodyOf(".btn:not(.ghost, .icon):disabled")).toContain("--fill: var(--fill-1)");
+    expect(bodyOf(":root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled)")).toContain("paint(rl-squircle)");
+  });
+
+  it("the body stays on the resting fill, painted on its curve, and only its words grey", () => {
+    const body = bodyOf(".cr-review-with > .cr-review-run:disabled");
+    expect(body).toContain("opacity: 1");
+    expect(body).toContain("--fill: var(--fill-2)");
+    expect(body).toContain("box-shadow: var(--shadow-control)");
+    const painted = bodyOf(":root[data-squircle] .cr-review-with > .cr-review-run:disabled");
+    expect(painted).toContain("background: paint(rl-squircle)");
+    expect(painted).toContain("--sq-fill: var(--fill)");
+    expect(painted).toContain("--sq-radius-top: var(--btn-r)");
+    expect(painted).toContain("--sq-radius-bottom: var(--btn-r)");
+    expect(painted).toContain("--sq-ring: var(--control-ring)");
+    expect(painted).toContain("box-shadow: var(--control-drop)");
+    expect(bodyOf(".cr-review-run:disabled > *")).toContain("opacity: var(--cr-run-dim, .45)");
+  });
+});
+
 describe("a disabled primary keeps its label", () => {
   it("is dimmed once, not twice", () => {
     /* MN-03: the faint label AND the 45% every disabled button takes, so "Create" on an empty New
