@@ -17,7 +17,7 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diff-summary-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-width: 0;
   font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
-.diff-summary-meta > * + *::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
+.diff-summary-meta > :where(:not(:first-child))::before { content: "·"; margin-right: 6px; color: var(--ink-3); }
 /* The pill's own shape sets it apart, and a dot drawn inside it would be its first character. */
 .diff-summary-meta > .diff-counts::before { content: none; }
 .diff-meta-branch { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-family: var(--font-mono); }
