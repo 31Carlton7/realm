@@ -243,16 +243,17 @@ const STEP_PROBE = `(() => {
   const tick = () => { if (!q.on || window.__step !== q) return; q.frame++; window.__stepSample(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return true; })()`;
 const stepStop = () => ev(`(() => { const q = window.__step; q.on = false; return q.frames; })()`);
-/** The step the column takes as the row unmounts: from the last frame the row is there to the next
- *  three. The last line moving up, or the line under the row moving down, is the wrong way: the fold
- *  only ever moves them the other way. */
+/** The steps the column takes as the row unmounts, frame to frame from the last frame the row is there
+ *  through the next three. The last line moving up, or the line under the row moving down, is the
+ *  wrong way: the fold only ever moves them the other way. `line` is the largest step up (negative),
+ *  `under` the largest step down. */
 function unmountStep(frames) {
   const at = frames.findLastIndex((f) => f.row);
   if (at < 0 || at === frames.length - 1) return null;
-  const was = frames[at], after = frames.slice(at + 1, at + 4);
-  const d = (key) => after.filter((f) => f[key] !== null && was[key] !== null).map((f) => Math.round((f[key] - was[key]) * 10) / 10);
-  return { frame: was.frame, rowHeight: was.rowHeight, line: Math.min(0, ...d("line")), under: Math.max(0, ...d("under")), scrollTop: d("scrollTop"),
-    underIs: was.underIs, around: frames.slice(Math.max(0, at - 2), at + 4) };
+  const span = frames.slice(at, at + 4);
+  const steps = (key) => span.slice(1).map((f, i) => (f[key] === null || span[i][key] === null ? 0 : Math.round((f[key] - span[i][key]) * 10) / 10));
+  return { frame: span[0].frame, rowHeight: span[0].rowHeight, line: Math.min(0, ...steps("line")), under: Math.max(0, ...steps("under")),
+    lineSteps: steps("line"), underSteps: steps("under"), scrollSteps: steps("scrollTop"), underIs: span[0].underIs, around: frames.slice(Math.max(0, at - 2), at + 4) };
 }
 const probeStop = () => ev(`(() => { const q = window.__leave; q.on = false; return q.frames.filter((f) => f.leaving.length > 0); })()`);
 /** Frames where a leaving card painted past the top of the next line (half a pixel of rounding allowed). */
