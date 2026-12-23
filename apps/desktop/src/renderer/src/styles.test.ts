@@ -7434,6 +7434,15 @@ describe("selectors Chrome restyles the whole window for", () => {
     });
     expect(selectors.filter((s) => s.includes(":has(") && s.includes("::placeholder"))).toEqual([]);
   });
+
+  /* THE mutant: `.cr-review-run:disabled[aria-busy="true"] > *`. Chrome cannot name what a trailing `*`
+     matches, so any element whose `aria-busy` changes has everything inside it restyled; choosing a
+     sort in a Library of 2,000 files restyled every tile, half a second and more. */
+  it("no aria-busy rule ends in a bare *", () => {
+    const selectors = RULES.flatMap((r) => r.selectors);
+    expect(selectors.some((s) => s.includes("[aria-busy"))).toBe(true);
+    expect(selectors.filter((s) => /\[aria-busy.*[\s>+~]\*$/.test(s))).toEqual([]);
+  });
 });
 
 describe("the approval card", () => {
