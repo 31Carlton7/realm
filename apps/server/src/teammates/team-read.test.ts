@@ -90,14 +90,14 @@ describe("teammate_sessions", () => {
   it("lists the task sessions a teammate started, newest first, with the PR each one opened", async () => {
     const { spaceId, make } = await boot();
     const captain = make("Captain", { lead: true, permissionMode: "bypassPermissions" });
-    expect(text(app.team.teammateSessions({ sessionId: captain.homeSessionId!, spaceId }, { to: "captain" }))).toBe("@captain has started no task sessions.");
+    expect(text(await app.team.teammateSessions({ sessionId: captain.homeSessionId!, spaceId }, { to: "captain" }))).toBe("@captain has started no task sessions.");
     await app.team.message(captain.id, "please open the pr");
-    await waitFor(() => {
-      const [task] = app.team.sessions(captain.id);
+    await waitFor(async () => {
+      const [task] = await app.team.sessions(captain.id);
       return task?.state === "idle" && task.outcome?.kind === "pr";
     }, { timeout: 10_000 });
-    const [task] = app.team.sessions(captain.id);
-    const listed = text(app.team.teammateSessions({ sessionId: captain.homeSessionId!, spaceId }, { to: "lead" }));
+    const [task] = await app.team.sessions(captain.id);
+    const listed = text(await app.team.teammateSessions({ sessionId: captain.homeSessionId!, spaceId }, { to: "lead" }));
     expect(listed).toContain(`@captain's task sessions (1), newest first.`);
     expect(listed).toContain(`- "${task!.title}" (${task!.id}) · idle · last active `);
     expect(listed).toContain(" · PR #42 https://github.com/acme/app/pull/42");

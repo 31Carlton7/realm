@@ -11,6 +11,10 @@ const likeGh = (text: string): boolean => {
   const lower = text.replace(/[A-Z]/g, (c) => c.toLowerCase());
   return lower.includes("gh pr ") || lower.includes("gh release create");
 };
+/** How many of a session's calls, or of its results, `outcomes` reads between two turns of the event loop. */
+export const SLICE_ROWS = 256;
+/** Lets the server answer whatever came in while `outcomes` read. */
+const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** A teammate as stored: everything but the derived state, which the service reads off its sessions. */
 export type TeammateRow = {
@@ -238,6 +242,8 @@ export class TeammatesStore {
    *  event seq then. Seqs are never reused, so a new event or a rewind both change the newest, and
    *  the events up to it stay as they were. */
   private remembered = new Map<string, { status: SessionStatus; lastSeq: number; outcome: SessionOutcome | null }>();
+  /** The reads under way, so two calls asking for one session at once share its read. */
+  private reading = new Map<string, { status: SessionStatus; lastSeq: number; done: Promise<SessionOutcome | null> }>();
 
   /**
    * What each of these finished sessions produced, by id: the error its last turn ended on for one
@@ -248,19 +254,16 @@ export class TeammatesStore {
    *
    * A session's outcome is remembered until its status or its log changes, so asking again costs a
    * lookup, and a call that never got an answer is searched for once, not on every refresh.
+   *
+   * A first read of a large home takes seconds, so it goes `SLICE_ROWS` events at a time and lets the
+   * server answer other requests in between.
    */
-  outcomes(sessions: readonly { id: string; status: SessionStatus }[]): Map<string, SessionOutcome> {
+  async outcomes(sessions: readonly { id: string; status: SessionStatus }[]): Promise<Map<string, SessionOutcome>> {
     const out = new Map<string, SessionOutcome>();
     if (sessions.length === 0) return out;
-    const newest = this.db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session_id = ?");
     for (const s of sessions) {
-      const lastSeq = (newest.get(s.id) as { seq: number }).seq;
-      let kept = this.remembered.get(s.id);
-      if (kept?.status !== s.status || kept.lastSeq !== lastSeq) {
-        kept = { status: s.status, lastSeq, outcome: this.outcome(s.id, s.status) };
-        this.remembered.set(s.id, kept);
-      }
-      if (kept.outcome) out.set(s.id, kept.outcome);
+      const outcome = await this.outcomeOf(s.id, s.status);
+      if (outcome) out.set(s.id, outcome);
     }
     // Forget the sessions that were deleted since.
     const gone = this.db.prepare("SELECT value AS id FROM json_each(?) WHERE value NOT IN (SELECT id FROM sessions)")
@@ -269,36 +272,79 @@ export class TeammatesStore {
     return out;
   }
 
-  private outcome(sessionId: string, status: SessionStatus): SessionOutcome | null {
+  private newestSeq(sessionId: string): number {
+    return (this.db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session_id = ?").get(sessionId) as { seq: number }).seq;
+  }
+
+  private async outcomeOf(sessionId: string, status: SessionStatus): Promise<SessionOutcome | null> {
+    const lastSeq = this.newestSeq(sessionId);
+    const kept = this.remembered.get(sessionId);
+    if (kept?.status === status && kept.lastSeq === lastSeq) return kept.outcome;
+    const under = this.reading.get(sessionId);
+    if (under?.status === status && under.lastSeq === lastSeq) return under.done;
+    const read = { status, lastSeq, done: this.outcome(sessionId, status, lastSeq) };
+    this.reading.set(sessionId, read);
+    try {
+      // Kept under the newest seq the read started from, and read no further than it: a session that
+      // got events, was rewound or was deleted while the read waited has another newest by then, so
+      // it is read again next time.
+      const outcome = await read.done;
+      this.remembered.set(sessionId, { status, lastSeq, outcome });
+      return outcome;
+    } finally {
+      if (this.reading.get(sessionId) === read) this.reading.delete(sessionId);
+    }
+  }
+
+  /** The outcome from the session's events up to `lastSeq`. */
+  private async outcome(sessionId: string, status: SessionStatus, lastSeq: number): Promise<SessionOutcome | null> {
     if (status === "error") {
-      const e = this.db.prepare(`SELECT ${PAYLOAD} AS payload_json FROM session_events WHERE session_id = ? AND type = 'error' ORDER BY seq DESC LIMIT 1`)
-        .get(sessionId) as { payload_json: string } | undefined;
+      const e = this.db.prepare(`SELECT ${PAYLOAD} AS payload_json FROM session_events WHERE session_id = ? AND type = 'error' AND seq <= ? ORDER BY seq DESC LIMIT 1`)
+        .get(sessionId, lastSeq) as { payload_json: string } | undefined;
       const message = e ? (JSON.parse(e.payload_json) as { message?: string }).message ?? "" : "";
       return { kind: "failed", reason: failureReason(message) };
     }
     // A text call is matched in SQL. A compressed one is matched on its `event_tool_names` name first,
     // so a call that is not a shell is never inflated, and a shell's is inflated once, here.
-    const calls = (this.db.prepare(`SELECT ev.seq, ev.payload_json FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
-      WHERE ev.session_id = ? AND ev.type = 'tool_call' AND CASE WHEN typeof(ev.payload_json) = 'blob' THEN tn.tool IS NULL OR ${SHELL_NAME_SQL}
+    const callsIn = this.db.prepare(`SELECT ev.seq, ev.payload_json FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+      WHERE ev.session_id = ? AND ev.type = 'tool_call' AND ev.seq > ? AND ev.seq <= ? AND CASE WHEN typeof(ev.payload_json) = 'blob' THEN tn.tool IS NULL OR ${SHELL_NAME_SQL}
         ELSE ev.payload_json LIKE '%gh pr %' OR ev.payload_json LIKE '%gh release create%' END
-      ORDER BY ev.seq`).all(sessionId) as { seq: number; payload_json: StoredPayload }[])
-      .flatMap((c) => {
-        if (typeof c.payload_json === "string") return [{ seq: c.seq, text: c.payload_json }];
+      ORDER BY ev.seq`);
+    const calls: { seq: number; text: string }[] = [];
+    for await (const [from, to] of this.slices(sessionId, "tool_call", 0, lastSeq)) {
+      for (const c of callsIn.all(sessionId, from, to) as { seq: number; payload_json: StoredPayload }[]) {
+        if (typeof c.payload_json === "string") { calls.push({ seq: c.seq, text: c.payload_json }); continue; }
         // One that does not inflate is skipped, as `realm_event_payload` skips it.
         let text: string;
-        try { text = decodePayload(c.payload_json); } catch { return []; }
-        return likeGh(text) ? [{ seq: c.seq, text }] : [];
-      });
+        try { text = decodePayload(c.payload_json); } catch { continue; }
+        if (likeGh(text)) calls.push({ seq: c.seq, text });
+      }
+    }
     if (calls.length === 0) return null;
     const answer = this.db.prepare(`SELECT seq, ${PAYLOAD} AS payload_json FROM session_events
-      WHERE session_id = ? AND type = 'tool_result' AND seq > ? AND json_extract(${PAYLOAD}, '$.toolUseId') = ? ORDER BY seq LIMIT 1`);
+      WHERE session_id = ? AND type = 'tool_result' AND seq > ? AND seq <= ? AND json_extract(${PAYLOAD}, '$.toolUseId') = ? ORDER BY seq LIMIT 1`);
     const events: (OutcomeEvent & { seq: number })[] = [];
     for (const c of calls) {
       const call = JSON.parse(c.text) as Extract<OutcomeEvent, { type: "tool_call" }>["payload"];
       events.push({ seq: c.seq, type: "tool_call", payload: call });
-      const r = answer.get(sessionId, c.seq, call.toolUseId) as { seq: number; payload_json: string } | undefined;
-      if (r) events.push({ seq: r.seq, type: "tool_result", payload: JSON.parse(r.payload_json) });
+      for await (const [from, to] of this.slices(sessionId, "tool_result", c.seq, lastSeq)) {
+        const r = answer.get(sessionId, from, to, call.toolUseId) as { seq: number; payload_json: string } | undefined;
+        if (r) { events.push({ seq: r.seq, type: "tool_result", payload: JSON.parse(r.payload_json) }); break; }
+      }
     }
     return sessionOutcome(events.sort((a, b) => a.seq - b.seq));
+  }
+
+  /** The session's events of `type` after `after` and up to `upTo`, as seq ranges of at most `SLICE_ROWS`
+   *  events each, with a turn of the event loop before each. */
+  private async *slices(sessionId: string, type: string, after: number, upTo: number): AsyncGenerator<[number, number]> {
+    const end = this.db.prepare(`SELECT seq FROM session_events WHERE session_id = ? AND type = ? AND seq > ? AND seq <= ?
+      ORDER BY seq LIMIT 1 OFFSET ${SLICE_ROWS - 1}`);
+    for (let from = after; from < upTo;) {
+      await breathe();
+      const to = (end.get(sessionId, type, from, upTo) as { seq: number } | undefined)?.seq ?? upTo;
+      yield [from, to];
+      from = to;
+    }
   }
 }

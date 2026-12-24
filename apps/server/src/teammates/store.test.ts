@@ -8,7 +8,7 @@ import { migrations } from "../db/migrations";
 import { encodePayload, payloadSql, registerPayloadFunction } from "../store/event-payload";
 import { deflateEveryPayload } from "../store/event-payload.test-fakes";
 import { SchedulesStore } from "../store/schedules";
-import { TeammatesStore } from "./store";
+import { SLICE_ROWS, TeammatesStore } from "./store";
 
 /** Found by its own text, never by number: at merge it goes last, after whatever lands beside it. */
 const TEAMMATES_AT = migrations.findIndex((m) => m.includes("ALTER TABLE team_roles ADD COLUMN handle TEXT"));
@@ -171,7 +171,7 @@ describe("the teammates store", () => {
     db.close();
   });
 
-  it("reads what each finished session produced off its gh commands, and a failure off its last error", () => {
+  it("reads what each finished session produced off its gh commands, and a failure off its last error", async () => {
     const { db, store } = fresh();
     db.exec("INSERT INTO environments (id, space_id, path, branch, kind, created_at, updated_at) VALUES ('e', 's', '/tmp/s', 'main', 'checkout', 1, 1)");
     const session = (id: string, status: string) => db.prepare(`INSERT INTO sessions (id, space_id, project_id, agent_kind, model, effort, permission_mode, status,
@@ -189,7 +189,7 @@ describe("the teammates store", () => {
     bash("broke", "u3", "gh pr create --fill", "https://github.com/a/b/pull/12");
     event("broke", "error", { message: "Notarization keychain item missing\nmore" });
     bash("quiet", "u4", "ls", "https://github.com/a/b/pull/7");
-    const out = store.outcomes([{ id: "opened", status: "idle" }, { id: "merged", status: "ended" }, { id: "broke", status: "error" }, { id: "quiet", status: "idle" }]);
+    const out = await store.outcomes([{ id: "opened", status: "idle" }, { id: "merged", status: "ended" }, { id: "broke", status: "error" }, { id: "quiet", status: "idle" }]);
     // THE MUTANTS: a compressed log skipped; an errored session credited with its PR; a URL any command printed taken as a PR.
     expect(out.get("opened")).toEqual({ kind: "pr", number: 269, url: "https://github.com/a/b/pull/269", merged: false });
     expect(out.get("merged")).toEqual({ kind: "pr", number: 264, url: null, merged: true });
@@ -308,13 +308,13 @@ describe("a teammate's session outcomes", () => {
   }
   const statusOf = (db: DatabaseSync, id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: SessionStatus }).status;
 
-  it("reads the same outcome as reading every result did, from plain and compressed logs", () => {
+  it("reads the same outcome as reading every result did, from plain and compressed logs", async () => {
     for (const deflated of [false, true]) {
       const { db, store, all } = histories();
       // Every row compressed, with no `event_tool_names` row for the calls that were text.
       if (deflated) deflateEveryPayload(db);
       const before = outcomesBefore(db, all);
-      expect(Object.fromEntries(store.outcomes(all))).toEqual(Object.fromEntries(before));
+      expect(Object.fromEntries(await store.outcomes(all))).toEqual(Object.fromEntries(before));
       expect(Object.fromEntries(before)).toEqual({
         late: { kind: "pr", number: 11, url: "https://github.com/a/b/pull/11", merged: false },
         crossed: { kind: "pr", number: 21, url: "https://github.com/a/b/pull/21", merged: false },
@@ -329,21 +329,21 @@ describe("a teammate's session outcomes", () => {
     }
   });
 
-  it("takes a call's first answer where a second for the same call says otherwise", () => {
+  it("takes a call's first answer where a second for the same call says otherwise", async () => {
     const { db, store, session, call, result } = home();
     session("retried", "idle"); call("retried", "q-1", "gh pr create --fill"); result("retried", "q-1", "HTTP 502", true); result("retried", "q-1", pr(5));
     const s = [{ id: "retried", status: "idle" as const }];
     // The one place the two disagree: reading every result let the later one win.
     expect(outcomesBefore(db, s).get("retried")).toEqual({ kind: "pr", number: 5, url: "https://github.com/a/b/pull/5", merged: false });
-    expect(store.outcomes(s).has("retried")).toBe(false);
+    expect((await store.outcomes(s)).has("retried")).toBe(false);
     db.close();
   });
 
-  it("inflates only the gh calls and what lies between each and its answer", () => {
+  it("inflates only the gh calls and what lies between each and its answer", async () => {
     const { db, store, all } = histories();
     const inflated: string[] = [];
     inflations.on = inflated;
-    store.outcomes(all);
+    await store.outcomes(all);
     // A filler result is inflated only on the way from a gh call to its answer (or to the end, for
     // one never answered), and a filler call only when it is a shell's (an even one).
     // THE MUTANTS: matching every result by id; reading every compressed call's name off its payload.
@@ -352,44 +352,127 @@ describe("a teammate's session outcomes", () => {
     expect(inflated.filter((e) => e.startsWith("result late-f"))).toHaveLength(40);
     // THE MUTANT: nothing remembered.
     inflated.length = 0;
-    store.outcomes(all);
+    await store.outcomes(all);
     expect(inflated).toEqual([]);
     inflations.on = null;
     db.close();
   });
 
-  it("reads a session again once it has new events or another status, and forgets a deleted one", () => {
+  it("reads a session again once it has new events or another status, and forgets a deleted one", async () => {
     const { db, store, session, call, result, event } = home();
     session("s1", "idle"); call("s1", "a-1", "gh pr create --fill"); result("s1", "a-1", pr(1));
     session("s2", "idle"); call("s2", "b-1", "gh pr create --fill"); result("s2", "b-1", pr(2));
-    const ask = () => Object.fromEntries([...store.outcomes([{ id: "s1", status: statusOf(db, "s1") }, { id: "s2", status: statusOf(db, "s2") }])].map(([k, v]) => [k, v.kind === "pr" ? v.number : v.kind]));
-    expect(ask()).toEqual({ s1: 1, s2: 2 });
+    const ask = async () => Object.fromEntries([...await store.outcomes([{ id: "s1", status: statusOf(db, "s1") }, { id: "s2", status: statusOf(db, "s2") }])].map(([k, v]) => [k, v.kind === "pr" ? v.number : v.kind]));
+    expect(await ask()).toEqual({ s1: 1, s2: 2 });
     // Another message, and a second pull request.
     event("s1", "user_message", { text: "one more" } as object); call("s1", "a-2", "gh pr create --fill"); result("s1", "a-2", pr(3));
-    expect(ask()).toEqual({ s1: 3, s2: 2 });
+    expect(await ask()).toEqual({ s1: 3, s2: 2 });
     db.prepare("UPDATE sessions SET status = 'error' WHERE id = 's2'").run();
-    expect(ask()).toEqual({ s1: 3, s2: "failed" });
+    expect(await ask()).toEqual({ s1: 3, s2: "failed" });
     // A rewind back past the second pull request.
     db.prepare("DELETE FROM session_events WHERE session_id = 's1' AND seq > (SELECT seq FROM session_events WHERE session_id = 's1' AND type = 'tool_result' ORDER BY seq LIMIT 1)").run();
-    expect(ask()).toEqual({ s1: 1, s2: "failed" });
+    expect(await ask()).toEqual({ s1: 1, s2: "failed" });
     const remembered = (store as unknown as { remembered: Map<string, unknown> }).remembered;
     expect([...remembered.keys()].sort()).toEqual(["s1", "s2"]);
     db.prepare("DELETE FROM sessions WHERE id = 's2'").run();
-    store.outcomes([{ id: "s1", status: "idle" }]);
+    await store.outcomes([{ id: "s1", status: "idle" }]);
     expect([...remembered.keys()]).toEqual(["s1"]);
     db.close();
   });
 
-  it("keeps an archived teammate's outcomes, and drops them with its sessions", () => {
+  /** A session whose gh calls and answers lie several reads apart: one answered far later, one never. */
+  function long() {
+    const h = home();
+    const { session, call, result, filler } = h;
+    session("long", "idle");
+    filler(SLICE_ROWS + 40, "long"); call("long", "g-1", "gh pr create --fill"); filler(SLICE_ROWS * 2, "long"); result("long", "g-1", pr(7));
+    call("long", "g-2", "gh pr view 7"); filler(SLICE_ROWS, "long");
+    return { ...h, s: [{ id: "long", status: "idle" as const }] };
+  }
+  /** Settles `read`, counting the turns of the event loop that went by meanwhile and running `at` on each. */
+  async function turnsDuring<T>(read: Promise<T>, at: (turn: number) => void = () => {}): Promise<{ turns: number; value: T }> {
+    let done = false;
+    const settled = read.finally(() => { done = true; });
+    settled.catch(() => {});
+    let turns = 0;
+    while (!done) {
+      await new Promise((r) => setImmediate(r));
+      if (!done) at(++turns);
+    }
+    return { turns, value: await settled };
+  }
+
+  it("lets other work run between the slices of a long read, with the same outcome", async () => {
+    const { db, store, s } = long();
+    const { turns, value } = await turnsDuring(store.outcomes(s));
+    expect(Object.fromEntries(value)).toEqual(Object.fromEntries(outcomesBefore(db, s)));
+    expect(value.get("long")).toMatchObject({ number: 7 });
+    // Calls go by in 3 slices and the results after g-1 in 3 more, then those after g-2 in 2.
+    // THE MUTANTS: no turn given back; a session read in one go; an answer sought in one go.
+    expect(turns).toBeGreaterThanOrEqual(8);
+    db.close();
+  });
+
+  it("shares one read between two calls for the same sessions at once", async () => {
+    const once: string[] = [];
+    const a = histories();
+    inflations.on = once;
+    await a.store.outcomes(a.all);
+    a.db.close();
+    const both: string[] = [];
+    const b = histories();
+    inflations.on = both;
+    const [x, y] = await Promise.all([b.store.outcomes(b.all), b.store.outcomes(b.all)]);
+    inflations.on = null;
+    expect(Object.fromEntries(y)).toEqual(Object.fromEntries(x));
+    // THE MUTANT: each call reading for itself.
+    expect(both.sort()).toEqual(once.sort());
+    b.db.close();
+  });
+
+  it("reads again a session that changed while its read waited", async () => {
+    const changes: [string, (h: ReturnType<typeof long>) => void, number | string | null][] = [
+      ["another PR", (h) => { h.call("long", "g-3", "gh pr create --fill"); h.result("long", "g-3", pr(8)); }, 8],
+      ["a rewind", (h) => h.db.prepare("DELETE FROM session_events WHERE session_id = 'long' AND seq >= (SELECT seq FROM session_events WHERE session_id = 'long' AND type = 'tool_call' AND payload_json LIKE '%g-1%')").run(), null],
+      ["an error", (h) => { h.db.prepare("UPDATE sessions SET status = 'error' WHERE id = 'long'").run(); h.event("long", "error", { message: "Turn failed" } as object); }, "failed"],
+    ];
+    for (const [what, change, then] of changes) {
+      const h = long();
+      await turnsDuring(h.store.outcomes(h.s), (turn) => { if (turn === 2) change(h); });
+      const again = await h.store.outcomes([{ id: "long", status: statusOf(h.db, "long") }]);
+      const got = again.get("long");
+      expect([what, got ? (got.kind === "pr" ? got.number : got.kind) : null]).toEqual([what, then]);
+      h.db.close();
+    }
+  });
+
+  it("forgets a session deleted while its read waited", async () => {
+    const h = long();
+    await turnsDuring(h.store.outcomes(h.s), (turn) => {
+      if (turn === 2) h.db.exec("DELETE FROM session_events WHERE session_id = 'long'; DELETE FROM sessions WHERE id = 'long'");
+    });
+    expect((h.store as unknown as { remembered: Map<string, unknown> }).remembered.has("long")).toBe(false);
+    h.db.close();
+  });
+
+  it("stops a read when the database closes under it, keeping nothing", async () => {
+    const { db, store, s } = long();
+    const { value } = await turnsDuring(store.outcomes(s), (turn) => { if (turn === 2) db.close(); }).then((x) => ({ value: x.value }), (e: unknown) => ({ value: e }));
+    expect(value).toBeInstanceOf(Error);
+    const inside = store as unknown as { remembered: Map<string, unknown>; reading: Map<string, unknown> };
+    expect(inside.remembered.size + inside.reading.size).toBe(0);
+  });
+
+  it("keeps an archived teammate's outcomes, and drops them with its sessions", async () => {
     const { db, store, mate, session, call, result } = home();
     session("s1", "idle"); call("s1", "a-1", "gh pr create --fill"); result("s1", "a-1", pr(1));
     const s = [{ id: "s1", status: "idle" as const }];
-    expect(store.outcomes(s).get("s1")).toMatchObject({ number: 1 });
+    expect((await store.outcomes(s)).get("s1")).toMatchObject({ number: 1 });
     // Archiving a teammate keeps its sessions, and its Computer tab can still list them.
     store.update(mate.id, { archived: true });
-    expect(store.outcomes(s).get("s1")).toMatchObject({ number: 1 });
+    expect((await store.outcomes(s)).get("s1")).toMatchObject({ number: 1 });
     db.prepare("DELETE FROM sessions WHERE teammate_id = ?").run(mate.id);
-    expect(store.outcomes([{ id: "other", status: "idle" }]).size).toBe(0);
+    expect((await store.outcomes([{ id: "other", status: "idle" }])).size).toBe(0);
     expect((store as unknown as { remembered: Map<string, unknown> }).remembered.has("s1")).toBe(false);
     db.close();
   });
