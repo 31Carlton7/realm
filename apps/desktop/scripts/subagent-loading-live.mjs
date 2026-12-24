@@ -123,7 +123,7 @@ const recordFrames = (ms) => ev(`(() => { window.__svFrames = []; const t0 = per
   const tick = () => { const t = performance.now() - t0; const v = ${VIEW}; const wrap = v?.querySelector('.subagent-view-body > .transcript-wrap');
     const last = wrap ? [...wrap.querySelectorAll('.transcript-col > *')].filter((e) => !e.classList.contains('subagent-view-return')).at(-1) : null;
     const anim = wrap?.getAnimations().find((a) => a.animationName === 'rl-page-in');
-    window.__svFrames.push({ t: Math.round(t), log: !!wrap, o: wrap ? Number(getComputedStyle(wrap).opacity).toFixed(3) : null, tr: wrap ? getComputedStyle(wrap).translate : null,
+    window.__svFrames.push({ t: Math.round(t), log: !!wrap, name: wrap ? getComputedStyle(wrap).animationName : null, o: wrap ? Number(getComputedStyle(wrap).opacity).toFixed(3) : null, tr: wrap ? getComputedStyle(wrap).translate : null,
       anim: anim ? anim.playState : null, last: last ? Math.round(last.getBoundingClientRect().top) : null,
       loader: v?.querySelector('.subagent-view-loading') ? 1 : 0 });
     if (t < ${ms}) requestAnimationFrame(tick); };
@@ -191,6 +191,8 @@ try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await ev(`(() => { const h = document.documentElement; h.removeAttribute('data-window-inactive');
     new MutationObserver(() => h.hasAttribute('data-window-inactive') && h.removeAttribute('data-window-inactive')).observe(h, { attributes: true }); return true; })()`);
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  row("the window does not ask for reduced motion", null, await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`));
   await look(api, "dark");
 
   const [space] = await api.call("spaces.list", {});
@@ -233,7 +235,7 @@ try {
       const arrived = frames.filter((f) => f.log);
       const risen = arrived.filter((f) => f.anim === null);
       row(`${key}: the log opens with the page's rise and fade (rl-page-in), with no loader over it`, arrived.some((f) => f.anim === "running" && Number(f.o) < 0.9) && arrived.every((f) => f.loader === 0),
-        arrived.slice(0, 14).map((f) => ({ t: f.t, o: f.o, tr: f.tr, anim: f.anim, last: f.last })));
+        arrived.slice(0, 14).map((f) => ({ t: f.t, o: f.o, tr: f.tr, name: f.name, anim: f.anim, last: f.last })));
       row(`${key}: once risen, its newest message does not move`, risen.length > 0 && new Set(risen.map((f) => f.last)).size === 1, { tops: [...new Set(risen.map((f) => f.last))], frames: risen.length });
       const loading = seen.filter((s) => s.t < 1500);
       const loaded = seen.filter((s) => s.log);
@@ -282,8 +284,13 @@ try {
   }
 
   if (PARTS.has("harness")) {
-    await until(async () => (await api.call("sessions.get", { id: lead }))?.status !== "running", 60_000, "the lead's turn over").catch(() => null);
-    await api.call("sessions.send", { id: lead, text: "Restart the stalled agents.", attachments: [], mentions: [] });
+    // A lead of its own: the first one's turn waits on its sub-agents, one of which waits on a
+    // permission this check never answers.
+    const other = (await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: "Agents work", permissionMode: "default" })).session.id;
+    await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("Agents work"))`), 20_000, "the second session's row");
+    await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Agents work")).click(); return true; })()`);
+    await sleep(800);
+    await api.call("sessions.send", { id: other, text: "Restart the stalled agents.", attachments: [], mentions: [] });
     await until(() => ev(`[...document.querySelectorAll('.composer-overstrip .active-agent')].some((r) => r.textContent.includes('Teams rule engine'))`), 30_000, "the agent on the row");
     await ev(`(() => { [...document.querySelectorAll('.composer-overstrip .active-agent')].find((r) => r.textContent.includes('Teams rule engine')).click(); return true; })()`);
     await until(() => ev(`${VIEW}?.querySelector('.subagent-view-title')?.textContent === 'Teams rule engine'`), 10_000, "the harness viewer");
