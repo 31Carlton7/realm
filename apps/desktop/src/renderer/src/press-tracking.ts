@@ -80,7 +80,7 @@ export function installPressTracking(doc: Document): () => void {
   win.addEventListener("blur", keyEnd);
   return () => {
     end();
-    if (keyed) keyed.removeAttribute("data-pressed");
+    keyed?.removeAttribute("data-pressed");
     doc.removeEventListener("keydown", keyDown);
     doc.removeEventListener("keyup", keyEnd);
     doc.removeEventListener("focusout", keyEnd);
