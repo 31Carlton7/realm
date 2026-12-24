@@ -1,0 +1,286 @@
+[
+  {
+    "name": "slow-dark-wide: while it loads the loader is in the middle of the body",
+    "pass": false,
+    "observed": {
+      "from": null,
+      "centre": null,
+      "view": null
+    }
+  },
+  {
+    "name": "slow-dark-wide: no closing row while there is no log",
+    "pass": false,
+    "observed": {
+      "rows": 23
+    }
+  },
+  {
+    "name": "slow-dark-wide: Stop is in reach in the head while it loads, not clipped",
+    "pass": false,
+    "observed": {
+      "x": 1411,
+      "y": 81,
+      "w": 28,
+      "h": 28,
+      "where": "row",
+      "insetRight": 0
+    }
+  },
+  {
+    "name": "slow-dark-wide: the log arrives and the loader goes",
+    "pass": true,
+    "observed": {
+      "from": 1541
+    }
+  },
+  {
+    "name": "slow-dark-wide: it lands at its newest message and nothing moves once it has risen",
+    "pass": true,
+    "observed": {
+      "fromBottom": 0,
+      "lastTops": [
+        221
+      ]
+    }
+  },
+  {
+    "name": "slow-dark-wide: the arrival's frames (opacity, translate, newest message's top)",
+    "pass": false,
+    "observed": [
+      {
+        "t": 1541,
+        "o": "0.999",
+        "tr": "none",
+        "last": 221,
+        "fromBottom": 0
+      },
+      {
+        "t": 1909,
+        "o": "0.999",
+        "tr": "none",
+        "last": 221,
+        "fromBottom": 0
+      },
+      {
+        "t": 2184,
+        "o": "0.999",
+        "tr": "none",
+        "last": 221,
+        "fromBottom": 0
+      },
+      {
+        "t": 2439,
+        "o": "0.999",
+        "tr": "none",
+        "last": 221,
+        "fromBottom": 0
+      }
+    ]
+  },
+  {
+    "name": "slow-dark-wide: the closing row sits inside the log, inset from the panel's edges",
+    "pass": true,
+    "observed": {
+      "x": 914,
+      "y": 498,
+      "w": 497,
+      "h": 28,
+      "insetLeft": 28,
+      "insetRight": 28,
+      "inLog": true
+    }
+  },
+  {
+    "name": "slow-dark-narrow: while it loads the loader is in the middle of the body",
+    "pass": false,
+    "observed": {
+      "from": null,
+      "centre": null,
+      "view": null
+    }
+  },
+  {
+    "name": "slow-dark-narrow: no closing row while there is no log",
+    "pass": false,
+    "observed": {
+      "rows": 70
+    }
+  },
+  {
+    "name": "slow-dark-narrow: Stop is in reach in the head while it loads, not clipped",
+    "pass": false,
+    "observed": {
+      "x": 1411,
+      "y": 81,
+      "w": 28,
+      "h": 28,
+      "where": "row",
+      "insetRight": 0
+    }
+  },
+  {
+    "name": "slow-dark-narrow: the log arrives and the loader goes",
+    "pass": true,
+    "observed": {
+      "from": 1532
+    }
+  },
+  {
+    "name": "slow-dark-narrow: it lands at its newest message and nothing moves once it has risen",
+    "pass": true,
+    "observed": {
+      "fromBottom": 0,
+      "lastTops": [
+        257
+      ]
+    }
+  },
+  {
+    "name": "slow-dark-narrow: the closing row sits inside the log, inset from the panel's edges",
+    "pass": true,
+    "observed": {
+      "x": 1147,
+      "y": 542,
+      "w": 264,
+      "h": 28,
+      "insetLeft": 28,
+      "insetRight": 28,
+      "inLog": true
+    }
+  },
+  {
+    "name": "slow-light-wide: while it loads the loader is in the middle of the body",
+    "pass": false,
+    "observed": {
+      "from": null,
+      "centre": null,
+      "view": null
+    }
+  },
+  {
+    "name": "slow-light-wide: no closing row while there is no log",
+    "pass": false,
+    "observed": {
+      "rows": 56
+    }
+  },
+  {
+    "name": "slow-light-wide: Stop is in reach in the head while it loads, not clipped",
+    "pass": false,
+    "observed": {
+      "x": 1411,
+      "y": 81,
+      "w": 28,
+      "h": 28,
+      "where": "row",
+      "insetRight": 0
+    }
+  },
+  {
+    "name": "slow-light-wide: the log arrives and the loader goes",
+    "pass": true,
+    "observed": {
+      "from": 1682
+    }
+  },
+  {
+    "name": "slow-light-wide: it lands at its newest message and nothing moves once it has risen",
+    "pass": true,
+    "observed": {
+      "fromBottom": 0,
+      "lastTops": [
+        221
+      ]
+    }
+  },
+  {
+    "name": "slow-light-wide: the closing row sits inside the log, inset from the panel's edges",
+    "pass": true,
+    "observed": {
+      "x": 914,
+      "y": 498,
+      "w": 497,
+      "h": 28,
+      "insetLeft": 28,
+      "insetRight": 28,
+      "inLog": true
+    }
+  },
+  {
+    "name": "slow-light-narrow: while it loads the loader is in the middle of the body",
+    "pass": false,
+    "observed": {
+      "from": null,
+      "centre": null,
+      "view": null
+    }
+  },
+  {
+    "name": "slow-light-narrow: no closing row while there is no log",
+    "pass": false,
+    "observed": {
+      "rows": 54
+    }
+  },
+  {
+    "name": "slow-light-narrow: Stop is in reach in the head while it loads, not clipped",
+    "pass": false,
+    "observed": {
+      "x": 1411,
+      "y": 81,
+      "w": 28,
+      "h": 28,
+      "where": "row",
+      "insetRight": 0
+    }
+  },
+  {
+    "name": "slow-light-narrow: the log arrives and the loader goes",
+    "pass": true,
+    "observed": {
+      "from": 1510
+    }
+  },
+  {
+    "name": "slow-light-narrow: it lands at its newest message and nothing moves once it has risen",
+    "pass": true,
+    "observed": {
+      "fromBottom": 0,
+      "lastTops": [
+        257
+      ]
+    }
+  },
+  {
+    "name": "slow-light-narrow: the closing row sits inside the log, inset from the panel's edges",
+    "pass": true,
+    "observed": {
+      "x": 1147,
+      "y": 542,
+      "w": 264,
+      "h": 28,
+      "insetLeft": 28,
+      "insetRight": 28,
+      "inLog": true
+    }
+  },
+  {
+    "name": "quick: a log read at once never shows the loader",
+    "pass": true,
+    "observed": {
+      "peak": 0,
+      "logFrom": 0
+    }
+  },
+  {
+    "name": "failed-dark-wide: a failed read says so with Try again, and no loader or closing row",
+    "pass": false,
+    "observed": null
+  },
+  {
+    "name": "the check ran to its end",
+    "pass": false,
+    "observed": "Error: TypeError: Cannot read properties of undefined (reading 'click')\n    at <anonymous>:1:144\n    at <anonymous>:1:169\n    at Object.eval (file:///Users/runner/work/realm/realm/apps/desktop/scripts/lib/live-app.mjs:353:37)\n    at async file:///Users/runner/work/realm/realm/apps/desktop/scripts/subagent-loading-live.mjs:252:7"
+  }
+]
