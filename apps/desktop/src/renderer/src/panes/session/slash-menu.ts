@@ -1,7 +1,7 @@
 import type { Skill } from "@realm/contracts";
 import type { IconName } from "@realm/ui";
 import { filterSlashCommands, slashLitRow, type SlashCommand } from "./slash-commands";
-import { skillSource, slashSkillGroups, type SlashSkillEntry } from "./slash-skills";
+import { slashSkillGroups, type SlashSkillEntry } from "./slash-skills";
 
 /**
  * The `/` list's layout, in one place for both prompters (the Composer's popover and Terminal view's
@@ -161,6 +161,3 @@ export function buildSlashMenu({ view, query, index, recentIds, commands, contro
 /** Whether a row opens something in place or beside it, which its chevron and → say. */
 export const slashRowOpens = (row: SlashRow | undefined): boolean =>
   !!row && (row.kind === "view" || (row.kind === "control" && (!!row.control.options || !!row.control.opens)));
-
-/** The source a skill came from, for its tooltip: "Claude skills", "Realm skills". */
-export const slashSkillSourceLabel = (skill: Skill): string => skillSource(skill.origin).label;
