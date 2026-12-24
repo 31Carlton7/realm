@@ -82,6 +82,6 @@ const EMOJI_JOINER = String.raw`(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-
 /** Text with no invisible formatting characters, line breaks allowed: a prompt a card quotes. */
 export const NO_FORMAT_CHARS = new RegExp(String.raw`^(?:[^\p{Cf}]|${EMOJI_JOINER})*$`, "u");
 
-/** One line, no control or invisible formatting characters: a name ends up in a card title and the sidebar. */
-export const PLAIN_LINE = new RegExp(String.raw`^(?:[^\p{Cc}\p{Cf}]|${EMOJI_JOINER})*$`, "u");
+/** One line (no line or paragraph separators either), no control or invisible formatting characters: a name ends up in a card title and the sidebar. */
+export const PLAIN_LINE = new RegExp(String.raw`^(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|${EMOJI_JOINER})*$`, "u");
 export const PLAIN_LINE_MESSAGE = "one line, no control or invisible formatting characters";

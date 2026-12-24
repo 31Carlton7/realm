@@ -9,6 +9,7 @@ import { askCard, refuseUnlessPersonTurn } from "../mcp/agent-gate";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { RpcServer } from "../rpc/server";
 import type { WorkspaceToolGroup } from "./agent-tools";
+import { PLAIN_LINE, PLAIN_LINE_MESSAGE } from "./write-scope";
 
 /**
  * `space_list`, `space_switch` and `space_create`: the spaces of the caller's profile, moving the
@@ -62,9 +63,10 @@ const SpaceSwitchArgs = z.object({
 export const SPACE_CREATE_PER_TURN = 3;
 
 const SpaceCreateArgs = z.object({
-  name: z.string().trim().min(1).max(120),
+  // A name is shown in later cards, some of them shown always: no text that reads differently there.
+  name: z.string().trim().min(1).max(120).regex(PLAIN_LINE, PLAIN_LINE_MESSAGE),
   folder: z.string().trim().min(1).optional(),
-  icon: z.string().refine((i) => (SPACE_ICONS as readonly string[]).includes(i) || /^emoji:.+/.test(i), { message: "one of the space icon names, or emoji:<emoji>" }).optional(),
+  icon: z.string().refine((i) => (SPACE_ICONS as readonly string[]).includes(i) || (/^emoji:.+/.test(i) && PLAIN_LINE.test(i)), { message: "one of the space icon names, or emoji:<emoji> with no invisible formatting characters" }).optional(),
   color: HexColorSchema.optional(),
   switchTo: z.boolean().default(false),
 }).strict();

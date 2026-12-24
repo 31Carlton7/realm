@@ -69,7 +69,7 @@ const UpdateArgs = z.object({
 }).strict().refine((a) => a.title !== undefined || a.archived !== undefined, { message: "give title, archived, or both" });
 const SetModelArgs = z.object({
   sessionId: z.string().min(1).optional(),
-  model: z.string().trim().min(1).max(120).optional(),
+  model: z.string().trim().min(1).max(120).regex(PLAIN_LINE, PLAIN_LINE_MESSAGE).optional(),
   effort: z.enum([...EFFORT_LEVELS, "default"]).optional(),
   fastMode: z.boolean().optional(),
 }).strict().refine((a) => a.model !== undefined || a.effort !== undefined || a.fastMode !== undefined, { message: "give model, effort, fastMode, or any of them" });

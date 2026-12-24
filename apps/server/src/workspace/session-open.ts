@@ -10,7 +10,7 @@ import type { ItemsStore } from "../store/items";
 import type { SendMessage } from "../sessions/service";
 import type { WorkspaceToolGroup } from "./agent-tools";
 import { askCard, refuseUnlessPersonTurn } from "../mcp/agent-gate";
-import { NO_FORMAT_CHARS, sandboxLoosens } from "./write-scope";
+import { NO_FORMAT_CHARS, PLAIN_LINE, PLAIN_LINE_MESSAGE, sandboxLoosens } from "./write-scope";
 
 /**
  * `session_open`: a new session the USER will work in, put on screen beside the agent that asked.
@@ -78,7 +78,7 @@ const SessionOpenArgs = z.object({
   // Quoted in the card's title, so no character that reorders or hides what the card shows.
   prompt: z.string().trim().min(1).max(PROMPT_MAX).regex(NO_FORMAT_CHARS, "no invisible formatting characters (bidi controls, zero-width or tag characters)").optional(),
   beside: z.enum(["right", "below"]).default("right"),
-  model: z.string().trim().min(1).max(120).optional(),
+  model: z.string().trim().min(1).max(120).regex(PLAIN_LINE, PLAIN_LINE_MESSAGE).optional(),
   agent: AgentKindSchema.optional(),
   spaceId: z.string().min(1).optional(),
   projectId: z.string().min(1).optional(),

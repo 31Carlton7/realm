@@ -456,6 +456,12 @@ describe("what a card shows, and whose session it is", () => {
     expect((await ask(ids.caller.id, "space_update", { name: sneaky.bidi })).content).toContain("no control or invisible formatting characters");
     expect((await ask(ids.caller.id, "space_update", { icon: "emoji:\u{1F600}\u202E" })).content).toContain("no invisible formatting characters");
     expect((await ask(ids.caller.id, "session_open", { prompt: `Summarise the notes${sneaky.bidi}` })).content).toContain("no invisible formatting characters");
+    expect((await ask(ids.caller.id, "session_open", { model: "Opus\u202E" })).content).toContain("no control or invisible formatting characters");
+    expect((await ask(ids.caller.id, "session_set_model", { model: "Opus\u202E" })).content).toContain("no control or invisible formatting characters");
+    expect((await ask(ids.caller.id, "session_update", { sessionId: target.id, title: "Two\u2028lines" })).content).toContain("no control or invisible formatting characters");
+    // A space made with a name like that would show it in later cards, session_move's always-shown one among them.
+    expect((await ask(ids.caller.id, "space_create", { name: sneaky.bidi })).content).toContain("no control or invisible formatting characters");
+    expect(ids.spaces.list(ids.realm.profileId).map((s) => s.name)).toEqual(expect.not.arrayContaining([sneaky.bidi]));
     expect(ids.items.findByRefId(target.id)?.title).toBe("Plain");
     expect(ids.spaces.get(ids.realm.id)).toMatchObject({ name: "Realm", icon: "folder" });
     expect(app.sessions.list(ids.realm.id).some((x) => x.dispatchedBy?.kind === "session_open")).toBe(false);
