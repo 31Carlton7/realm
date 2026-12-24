@@ -1,4 +1,4 @@
-import { DrivenBySchema } from "./app-drive";
+import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
@@ -2407,7 +2407,7 @@ export const Methods = {
    *  draft has no element chips — so a message that never touched a browser pane puts exactly the
    *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
    *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), drivenBy: DrivenBySchema.optional() })
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
   /** Drop one message off the queue before its turn comes. `queuedId` rather than an index: the queue
    *  drains on its own as turns settle, so an index the prompter read a moment ago may already name a

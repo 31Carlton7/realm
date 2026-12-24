@@ -31,7 +31,13 @@ export class AppDriveLedger {
 }
 
 /** Who a window message is from: the person, or the agent driving the window. */
-export type WindowSender = Pick<SendMessage, "byPerson" | "from" | "note">;
+export type WindowSender = Pick<SendMessage, "byPerson" | "from" | "windowDrive">;
+
+/** What the agent is told under a message another session's agent typed into its prompter. Added at
+ *  the wire (`SessionService.resolveMentions`) from `windowDrive`, not kept on the message, so an edit
+ *  to a queued message never says it twice. */
+export const windowDriveNote = (title: string): string =>
+  `\n\n[Realm] The person did not send this. The agent in another session, "${title}", typed it into this session's prompter while driving Realm's window.`;
 
 /**
  * The sender fields for a message the window sent. `drivenBy` is the window's own word; `principal`
@@ -47,8 +53,5 @@ export function windowSender(
   // Any claim at all, even one naming no session, means not the person.
   if (driver === null) return { byPerson: true };
   const title = d.titleOf(driver) ?? "an agent";
-  return {
-    from: { sessionId: driver, title },
-    note: `\n\n[Realm] The person did not send this. The agent in another session, "${title}", typed it into this session's prompter while driving Realm's window.`,
-  };
+  return { from: { sessionId: driver, title }, windowDrive: true };
 }

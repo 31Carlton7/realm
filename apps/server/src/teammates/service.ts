@@ -363,7 +363,7 @@ export class TeammatesService {
   }
 
   /** The person's message: a turn in its home session, made now when it has none. */
-  async message(id: string, text: string, sender: Pick<SendMessage, "byPerson" | "from" | "note"> = { byPerson: true }): Promise<{ sessionId: string }> {
+  async message(id: string, text: string, sender: Pick<SendMessage, "byPerson" | "from" | "windowDrive"> = { byPerson: true }): Promise<{ sessionId: string }> {
     const sessionId = this.ensureHome(id);
     await this.d.sessions.send(sessionId, { text, attachments: [], ...sender });
     return { sessionId };

@@ -15,6 +15,8 @@ afterEach(async () => { for (const a of apps.splice(0)) await a.close().catch(()
 
 const HOST_SCRIPT = [
   { on: "go", emit: [{ kind: "text" as const, text: "ran on the host" }, { kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
+  // Long enough a turn that the test can read whose turn it is while it runs: a closed turn is no one's.
+  { on: "[relay]", emit: [{ kind: "echo" as const }, { kind: "text" as const, text: "still working on it", paceMs: 60 }] },
 ];
 
 /** The other computer: a realm-server on its own home with a remote listener, as `realm serve --listen` boots one. */
@@ -105,17 +107,56 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
     const kinds = (events: StoredSessionEvent[]) => events.map((e) => e.event.type);
     expect(kinds(macEvents())).toEqual(kinds(host.sessions.events(remoteId, 0, 1000)));
 
-    // A message that is not the person's — here another session's — must not arrive on the host as the
-    // person's: it would start a person turn there that the Mac never gave.
+    // Messages that are not the person's must not arrive on the host as the person's: they would start
+    // a person turn there that the Mac never gave. Only an agent's window drive tells the host's agent it
+    // was typed into the prompter; a schedule's run or a delegation brief Realm wrote must not.
     const second = macEvents().filter((e) => e.event.type === "permission_request").at(-1)!.event.payload as { requestId: string };
     await c.call("sessions.respondPermission", { id: session.id, requestId: second.requestId, decision: "allow" });
     await waitFor(() => mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
-    await mac.sessions.send(session.id, { text: "go, said another session", attachments: [], from: { sessionId: profile.id, title: "Driver" } });
-    const said = () => host.sessions.events(remoteId, 0, 1000).map((e) => e.event)
-      .flatMap((e) => (e.type === "user_message" && e.payload.text === "go, said another session" ? [e.payload] : []))[0];
-    await waitFor(() => said() !== undefined, { timeout: 10_000 });
-    expect(said()!.from?.sessionId).toBe(profile.id);
-    expect(host.sessions.personStartedTurn(remoteId)).toBe(false);
+    const onHost = (text: string) => {
+      const events = host.sessions.events(remoteId, 0, 1000).map((e) => e.event);
+      const message = events.flatMap((e) => (e.type === "user_message" && e.payload.text === text ? [e.payload] : []))[0];
+      const echo = events.flatMap((e) => (e.type === "assistant_text" && String((e.payload as { text?: string }).text ?? "").startsWith(`echo: ${text}`) ? [String((e.payload as { text: string }).text)] : []))[0];
+      return message && echo ? { message, echo } : undefined;
+    };
+    /** Send from the Mac, and read on the host, while its turn runs, whether that turn is the person's. */
+    const relay = async (text: string, msg: Partial<Parameters<typeof mac.sessions.send>[1]>) => {
+      text = `[relay] ${text}`;
+      await mac.sessions.send(session.id, { text, attachments: [], ...msg });
+      let person: boolean | undefined;
+      await waitFor(() => {
+        if (onHost(text) === undefined || host.sessions.get(remoteId).status !== "running") return false;
+        person = host.sessions.personStartedTurn(remoteId);
+        return true;
+      }, { timeout: 10_000 });
+      await waitFor(() => host.sessions.get(remoteId).status === "idle", { timeout: 10_000 });
+      return { ...onHost(text)!, person: person! };
+    };
+    const windowNote = "typed it into this session's prompter while driving Realm's window";
+
+    const scheduled = await relay("the nightly check", { scheduled: { task: "Nightly", note: "" } });
+    expect(scheduled.person).toBe(false);
+    expect(scheduled.message.scheduled?.task).toBe("Nightly");
+    expect(scheduled.message.from).toBeUndefined();
+    expect(scheduled.echo).not.toContain(windowNote);
+
+    const brief = await relay("a delegation brief", {});
+    expect(brief.person).toBe(false);
+    expect(brief.message.from).toBeUndefined();
+    expect(brief.echo).not.toContain(windowNote);
+
+    const peer = await relay("another session's note", { from: { sessionId: profile.id, title: "Planner" } });
+    expect(peer.person).toBe(false);
+    expect(peer.message.from).toEqual({ sessionId: profile.id, title: "Planner" });
+    expect(peer.echo).not.toContain(windowNote);
+
+    const driven = await relay("typed by a driving agent", { from: { sessionId: profile.id, title: "Driver" }, windowDrive: true });
+    expect(driven.person).toBe(false);
+    expect(driven.message.from).toEqual({ sessionId: profile.id, title: "Driver" });
+    expect(driven.echo).toContain(`"Driver", ${windowNote}`);
+
+    // And the person's own message is still the person's over there.
+    expect((await relay("the person's own", { byPerson: true })).person).toBe(true);
   } finally {
     c.close();
   }

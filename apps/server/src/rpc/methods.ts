@@ -106,6 +106,7 @@ import { remoteSecretBox } from "../remote/secret";
 import { NotFoundError, RpcError } from "../store/rows";
 import { AppDriveLedger, windowSender } from "../app-ui/drive-ledger";
 import type { Hosts } from "../hosts/hosts";
+import { relayedSender } from "../hosts/router";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -1371,7 +1372,9 @@ export function registerMethods(d: Deps): void {
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
   reg("sessions.send", async (p, ctx) => {
     const message = { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements,
-      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, ...senderOf(p.drivenBy, ctx), tabRefs: p.tabs };
+      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, tabRefs: p.tabs,
+      // `relayed`: the Mac forwarding a message that is not the person's to the session it hosts here.
+      ...(p.relayed ? relayedSender(p.relayed) : senderOf(p.drivenBy, ctx)) };
     if (p.afterGroupId) await d.sessions.sendAfterGroup(p.id, p.afterGroupId, message, p.deliveryId);
     else await d.sessions.send(p.id, message, p.delivery, { forwardMentions: true });
     return { ok: true as const };

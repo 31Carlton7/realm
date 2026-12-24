@@ -113,10 +113,18 @@ describe("a message an agent typed into another session through Realm's window",
     await host.call("sessions.send", { id: target, text: "later", attachments: [], delivery: "queue" });
     const [queued] = app!.sessions.queuedPrompts(target);
     expect(app!.sessions.queuedFor(target)[0]!.msg.byPerson).toBe(true);
-    await host.call("sessions.editQueued", { id: target, queuedId: queued!.id, text: "slow work", drivenBy: driver.id });
+    await host.call("sessions.editQueued", { id: target, queuedId: queued!.id, text: "the agent's words", drivenBy: driver.id });
     const msg = app!.sessions.queuedFor(target)[0]!.msg;
     expect(msg.byPerson).toBeUndefined();
     expect(msg.from).toEqual({ sessionId: driver.id, title: app!.sessions.get(driver.id).title });
+
+    // Edited again by the agent, it still tells the target's agent once that it was typed for it,
+    // not once per edit. (The fake echoes what reached it: text, note and all.)
+    await host.call("sessions.editQueued", { id: target, queuedId: queued!.id, text: "the agent's words, again", drivenBy: driver.id });
+    const echoed = () => app!.sessions.events(target, 0, 500).map((e) => e.event)
+      .flatMap((e: SessionEvent) => (e.type === "assistant_text" && e.payload.text.startsWith("echo: the agent's words, again") ? [e.payload.text] : []))[0];
+    await waitFor(() => echoed() !== undefined, { timeout: 10_000 });
+    expect(echoed()!.split("typed it into this session's prompter while driving Realm's window").length - 1).toBe(1);
     host.close();
   });
 

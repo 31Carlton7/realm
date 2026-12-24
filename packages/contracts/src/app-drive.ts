@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { IdSchema } from "./ids";
 
 /**
@@ -28,3 +29,20 @@ export const APP_DRIVE_ACT_MAX_MS = 120_000;
 
 /** The driving session, on a window RPC that would otherwise be the person's. */
 export const DrivenBySchema = IdSchema;
+
+/**
+ * A message that is not the person's, as the Mac forwards it to the computer that runs a hosted
+ * session (`sessions.send`'s `relayed`). That computer stamps what arrives as the person's unless told
+ * otherwise, so this says otherwise — for every message Realm or an agent wrote (schedules, goal
+ * continuations, delegation, teammates' notes, another session's), not only an agent's window drive.
+ * The fields are the transcript's marks for who wrote it; `from.sessionId` is the Mac's id. Like
+ * `drivenBy`, it can only take a message away from the person, never give one to them.
+ */
+export const RelayedSenderSchema = z.object({
+  from: z.object({ sessionId: z.string().max(200), title: z.string().max(500), teammateId: z.string().max(200).optional() }).optional(),
+  goal: z.enum(["continuation", "budget"]).optional(),
+  scheduled: z.object({ task: z.string().max(500), note: z.string().max(20_000), scheduleId: z.string().max(200).optional() }).optional(),
+  /** An agent typed it into the prompter while driving the Mac's window; only with `from`. */
+  windowDrive: z.literal(true).optional(),
+});
+export type RelayedSender = z.infer<typeof RelayedSenderSchema>;
