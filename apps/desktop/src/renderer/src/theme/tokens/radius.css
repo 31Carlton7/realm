@@ -23,6 +23,8 @@
   --sq-lg: calc(var(--r-lg) * 1.6);
   --sq-xl: calc(var(--r-xl) * 1.6);
   --sq-frame: calc(var(--r-frame) * var(--frame-extent));
+  /* The machine's screen keeps the painter's curve at the window's radius: panes/machine/fit.ts clips its canvas to it. */
+  --sq-screen: calc(var(--r-frame) * 1.6);
   /* The side panel floats (the owner, 12-24): a gap round it, on the frame's colour, as beside the
      sidebar. `--pane-nest` picks its corners by the window's: 0 gives every corner the window's
      radius, 1 takes the gap off the two beside the window's edge, so they sit concentric in it. */

@@ -11,7 +11,9 @@ import { fakeBrowserBridges } from "../panes/browser/browser-bridges.test-fakes"
 /* The owner, 12-22: the machine tab in the side panel was see-through over a wallpaper, beside a
    Documents pane and a session that stand on the canvas. A session lays its wall opaque on the canvas,
    so every tab of the side panel takes the canvas there, and with no wall paints nothing, which is the
-   panes' sheet the session shows. Driven by the item kinds, so a kind added tomorrow is held to it. */
+   panes' sheet the session shows. Driven by the item kinds, so a kind added tomorrow is held to it.
+   The owner, 12-24: beside the panes the panel floats, a sheet of its own on the canvas, solid with or
+   without a wallpaper, in the frame's colour round it. Its tabs still paint nothing of their own then. */
 
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const GROUNDS = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((m) => {
@@ -25,13 +27,13 @@ function groundsOn(el: Element): string[] {
   return GROUNDS.filter((r) => r.selectors.some(matches)).flatMap((r) => r.values).filter((v) => !/^(none|transparent)$/.test(v));
 }
 
-/** Every ground painted from the tab's slot up to the side panel, nearest first. */
+/** Every ground painted from the tab's slot up to the floating panel's sheet, nearest first. */
 function groundsUnderTab(): { el: string; values: string[] }[] {
-  const panel = document.querySelector(".view-panel");
+  const panel = document.querySelector(".view-panel .panel-body");
   const slot = panel?.querySelector(".pane-slot:not([hidden])");
   if (!panel || !slot) throw new Error("the side panel shows no tab");
   const out: { el: string; values: string[] }[] = [];
-  for (let el: Element | null = slot; el && el !== panel.parentElement; el = el.parentElement) {
+  for (let el: Element | null = slot; el && el !== panel; el = el.parentElement) {
     const values = groundsOn(el);
     if (values.length) out.push({ el: el.className, values });
   }
@@ -62,6 +64,16 @@ async function mountTab(kind: string, background: string) {
 const KINDS = ItemKindSchema.options.filter((k) => !k.endsWith("-page"));
 
 describe("every tab of the side panel stands on the session's ground (12-22)", () => {
+  it("floating beside the panes, the panel's sheet is the canvas, wallpaper or none (12-24)", async () => {
+    // THE MUTANTS: the sheet left see-through, so the frame's colour in the gap shows through it; the
+    // canvas only over a wallpaper.
+    for (const background of ["off", "sky-and-cliffs"]) {
+      await mountTab("documents", background);
+      expect(groundsOn(document.querySelector(".view-panel .panel-body")!), background).toEqual(["var(--canvas)"]);
+      cleanup();
+    }
+  });
+
   for (const kind of KINDS) {
     it(`a ${kind} tab takes the canvas over a wallpaper, as the session beside it does`, async () => {
       // THE MUTANTS: the panel's canvas rule deleted, or scoped to one kind's pane; the attribute
@@ -72,7 +84,7 @@ describe("every tab of the side panel stands on the session's ground (12-22)", (
       for (const g of grounds) expect(g.values, `${kind}: ${g.el}`).toEqual(["var(--canvas)"]);
     });
 
-    it(`a ${kind} tab paints nothing with no wallpaper, so it shows the panes' sheet the session shows`, async () => {
+    it(`a ${kind} tab paints nothing with no wallpaper, so it shows the panel's own sheet`, async () => {
       // THE MUTANT: the canvas on every side panel whatever the background, a ground denser than the
       // session's at any pane translucency below its end.
       await mountTab(kind, "off");

@@ -25,13 +25,15 @@ function groundsOn(el: Element): string[] {
   return GROUNDS.filter((r) => r.selectors.some(matches)).flatMap((r) => r.values).filter((v) => !/^(none|transparent)$/.test(v));
 }
 
-/** Every ground painted from the slot showing `itemId` up to its pane, nearest first. */
+/** Every ground painted from the slot showing `itemId` up to its pane, nearest first. In the side
+ *  panel, up to its sheet, which is the canvas whatever the wallpaper (12-24). */
 function groundsUnder(itemId: string, where: ".view-main" | ".view-panel"): string[][] {
   const pane = [...document.querySelectorAll(`${where} .panel`)].find((p) => p.querySelector(".pane-slot:not([hidden])") && (p as HTMLElement).dataset.item === itemId);
   const slot = pane?.querySelector(".pane-slot:not([hidden])");
   if (!pane || !slot) throw new Error(`${itemId} is not on screen in ${where}`);
   const out: string[][] = [];
-  for (let el: Element | null = slot; el && el !== pane.parentElement; el = el.parentElement) {
+  const end = where === ".view-panel" ? pane.querySelector(".panel-body") : pane.parentElement;
+  for (let el: Element | null = slot; el && el !== end; el = el.parentElement) {
     const values = groundsOn(el);
     if (values.length) out.push(values);
   }

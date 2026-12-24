@@ -5803,7 +5803,7 @@ describe("the machine pane's screen", () => {
        so its raised shadow follows the same silhouette. */
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain("corner-shape: superellipse(var(--sq-k))");
-    expect(screen).toContain("border-radius: calc(var(--r-frame) * 1.6);");
+    expect(screen).toContain("border-radius: var(--sq-screen);");
     expect(RULES.filter((r) => r.selectors.includes(":root[data-squircle] .machine-screen"))).toEqual([]);
 
     // The picture keeps its square edge, on both paths a frame can arrive by.
@@ -5819,6 +5819,7 @@ describe("the machine pane's screen", () => {
        drifting. A drift is not a crash: it is a picture whose corner is a degree off the ground's,
        which nobody notices and everybody feels. */
     expect(tokensCss).toContain("--r-frame: 16px;");
+    expect(tokensCss).toContain("--sq-screen: calc(var(--r-frame) * 1.6);");
     expect(SCREEN_RADIUS).toBe(16 * 1.6);
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);

@@ -15,7 +15,7 @@
      the app's one measure for "this surface is a card on a page rather than the page". All four corners
      are the 16 pt rung on the painter's curve, which `fit.ts` clips the picture to, the top two included. */
   margin: var(--sidebar-inset);
-  border-radius: calc(var(--r-frame) * 1.6); corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--sq-screen); corner-shape: superellipse(var(--sq-k));
   box-shadow: var(--shadow-raised);
   /* The guard that lets the corner exist at all. The canvas is centred in the CONTENT box, so this
      keeps the picture clear of the curve — a smoothed corner reaches in from the outer edge,
