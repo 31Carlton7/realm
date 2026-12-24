@@ -179,6 +179,9 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   if (wrap) finding.observe(wrap, { attributes: true, attributeFilter: ["data-finding"] });
 
   const onScroll = () => {
+    // A scroll reported at a width the observer has not seen yet is the layout's: scroll anchoring keeps
+    // a line inside the row, not the row. The observer puts the row back next.
+    if (scroller.clientWidth !== width) return;
     if (!moving()) rest = place();
     else if (scroller.scrollTop !== written) scrolledAway = true;
   };

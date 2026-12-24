@@ -81,6 +81,22 @@ function resize(stage: ReturnType<typeof stageChat>, width: number) {
   stage.chat.width = width;
   for (const fire of observers) fire();
 }
+/**
+ * A new width laid out the way Chromium's scroll anchoring does it: the 12 px line inside the row at the
+ * view's top stays put rather than the row's top, and the scroll that makes is reported before the
+ * observers run. Lines rewrap, so coming back to a width does not undo it.
+ */
+function resizeAnchored(stage: ReturnType<typeof stageChat>, width: number) {
+  const row = stage.rows.find((r) => r.getBoundingClientRect().bottom > 0)!;
+  const before = row.getBoundingClientRect();
+  const line = Math.floor(-before.top / 12) * 12;
+  stage.chat.width = width;
+  const after = row.getBoundingClientRect();
+  const moved = Math.floor((line / before.height) * after.height / 12) * 12;
+  stage.chat.top += after.top + moved - (before.top + line);
+  stage.scroller.dispatchEvent(new Event("scroll"));
+  for (const fire of observers) fire();
+}
 /** Waits out the settle, then runs frames until the catch-up has none left to ask for. */
 function settle() {
   vi.advanceTimersByTime(250);
@@ -146,6 +162,29 @@ describe("skipping far rows while the chat's width moves", () => {
     // And narrower, released there.
     for (let w = 792; w >= 600; w -= 8) resize(stage, w);
     settle();
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
+  it("takes the browser's scroll anchoring at a new width as the layout's, not the reader's, in a drag and in a window resize", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    // The view's top well inside a row, where lines rewrap.
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    scrollTo(stage, 20000 + stage.at(reader) + 150);
+    const before = stage.at(reader);
+    press(stage);
+    for (const w of [770, 720, 650, 600, 680, 760, 800]) resizeAnchored(stage, w);
+    expect(stage.at(reader)).toBe(before);
+    release();
+    settle();
+    expect(stage.at(reader)).toBe(before);
+    // A window resize whose first frame is already a long way from the width at rest.
+    for (let w = 640; w >= 520; w -= 8) resizeAnchored(stage, w);
+    for (let w = 528; w <= 800; w += 8) resizeAnchored(stage, w);
+    settle();
+    expect(stage.skipped()).toBe(0);
     expect(stage.at(reader)).toBe(before);
     stop();
   });
