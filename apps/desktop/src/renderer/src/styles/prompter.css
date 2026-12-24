@@ -1073,9 +1073,11 @@
 .delegation-wait-button:hover { background: var(--fill-2); }
 
 /* Narrow, the title keeps its count and gives up "Waiting on", and the time goes before the tally does,
-   as on the stack's folded line; past that the count ends in an ellipsis. */
+   as on the stack's folded line. The pill may take the open tray's width, and only past that does the
+   count end in an ellipsis. */
 @container (max-width: 440px) {
   .delegation-wait-lead, .delegation-wait-elapsed { display: none; }
+  .delegation-wait:not([data-expanded]) { max-width: 100%; }
 }
 
 .delegation-wait-members {

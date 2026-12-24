@@ -5945,6 +5945,7 @@ describe("what stacks over the prompter, and its drop state", () => {
     const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
     expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
     expect(narrow).toMatch(/\.delegation-wait-elapsed\b[^{]*\{\s*display: none/);
+    expect(narrow).toMatch(/\.delegation-wait:not\(\[data-expanded\]\) \{\s*max-width: 100%/);
     // The stack's folded line and its open head are one line too. Narrow, the head's time leaves the
     // layout rather than going invisible in it, which kept its width and pushed Fold off the sheet with
     // both tabs up; and "needs you" stays whole while the count's words give way.
