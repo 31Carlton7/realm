@@ -757,8 +757,8 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     });
 
     it("holds a chat that overflows only by the card, to the px", () => {
-      // THE MUTANT: the line drawn with the card counted, so this chat, 5px short of the pane once the
-      // card has gone, scrolls up and back down as the card folds.
+      // THE MUTANT: the line drawn with the card counted, so this chat, exactly the pane's height once
+      // the card has gone, scrolls up and back down as the card folds.
       height = 844;
       const { settle } = mount();
       fireEvent.click(option("Allow"));
