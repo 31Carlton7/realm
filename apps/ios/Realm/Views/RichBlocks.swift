@@ -116,47 +116,117 @@ struct MathBlockView: View {
 }
 
 /// Prose holding inline TeX: each expression a picture set on the sentence's baseline, in the
-/// sentence's ink, once drawn — the TeX as written until then.
+/// sentence's ink, once drawn — the TeX as written until then. One wider than the column is shrunk to it;
+/// one that would shrink past `floor` is set on a line of its own at full size, scrolled sideways as
+/// display TeX is, and the sentence picks up after it.
 struct MathProseText: View {
     let text: AttributedString
     let style: Font.TextStyle
     @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
     @State private var drawn = 0
+    /// The column the prose is set in: an expression wider than it is shrunk to it.
+    @State private var width: CGFloat = 0
+
+    /// The smallest an inline expression is drawn against the text around it. Smaller, its sub- and
+    /// superscripts fall well under the size the reader chose, which is the size they can read.
+    static let floor: CGFloat = 0.75
 
     private var size: CGFloat { bodySize * RealmType.baseSize(style) / RealmType.baseSize(.body) }
+
+    private enum Piece {
+        case prose(Text)
+        case formula(UIImage)
+    }
 
     var body: some View {
         // Read so each expression that lands redraws the line; the pictures come from the cache.
         let _ = drawn
-        composed
-            .accessibilityLabel(String(text.characters))
-            .task(id: text) {
-                for run in text.runs {
-                    guard let tex = run[InlineMathAttribute.self] else { continue }
-                    if BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)) != nil { continue }
-                    _ = await BlockDrawer.shared.math(tex, display: false, size: size)
-                    if Task.isCancelled { return }
-                    drawn += 1
+        // Measured across the column, not the text: a Text is as wide as its longest line, so its own
+        // width would hold a shrunk formula small. Without minWidth an overlong picture widens the frame.
+        VStack(alignment: .leading, spacing: Spacing.four) {
+            ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                switch piece {
+                case .prose(let line):
+                    line
+                case .formula(let image):
+                    ScrollView(.horizontal) {
+                        Image(uiImage: image)
+                            .foregroundStyle(Palette.ink)
+                            .fixedSize()
+                    }
+                    .scrollIndicators(.hidden)
                 }
             }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // Read as the sentence it is, TeX as written and links kept, however its pictures are set.
+        .accessibilityRepresentation { Text(text) }
+        .task(id: text) {
+            for run in text.runs {
+                guard let tex = run[InlineMathAttribute.self] else { continue }
+                if BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)) != nil { continue }
+                _ = await BlockDrawer.shared.math(tex, display: false, size: size)
+                if Task.isCancelled { return }
+                drawn += 1
+            }
+        }
     }
 
-    private var composed: Text {
-        var line = Text(verbatim: "")
-        for run in text.runs {
-            let piece: Text
-            if let tex = run[InlineMathAttribute.self] {
-                if let drawing = BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)), let image = drawing.image {
-                    piece = Text(Image(uiImage: image)).baselineOffset(-drawing.depth)
-                } else {
-                    piece = Text(AttributedString(text[run.range])).foregroundStyle(Palette.ink2)
-                }
-            } else {
-                piece = Text(AttributedString(text[run.range]))
-            }
-            line = Text("\(line)\(piece)")
+    /// The paragraph as runs of prose, broken only around an expression too wide to shrink. Grouped by
+    /// the expression, not by run: a find's tint splits one expression into several runs.
+    private var pieces: [Piece] {
+        let runs = Array(text.runs[InlineMathAttribute.self])
+        let drawn: [(image: UIImage, depth: CGFloat)?] = runs.map { tex, _ in
+            guard let tex, let drawing = BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)),
+                  let image = drawing.image else { return nil }
+            return (image, drawing.depth)
         }
-        return line
+        let breaks = drawn.map { drawing in
+            guard let drawing, width > 0 else { return false }
+            return width / drawing.image.size.width < Self.floor
+        }
+        var pieces: [Piece] = []
+        var line: Text?
+        for (index, (tex, range)) in runs.enumerated() {
+            let piece: Text
+            if breaks[index], let drawing = drawn[index] {
+                if let line { pieces.append(.prose(line)) }
+                line = nil
+                pieces.append(.formula(drawing.image))
+                continue
+            } else if let drawing = drawn[index] {
+                let fitted = Self.fitted(drawing.image, depth: drawing.depth, within: width)
+                piece = Text(Image(uiImage: fitted.image)).baselineOffset(-fitted.depth)
+            } else if tex != nil {
+                piece = Text(AttributedString(text[range])).foregroundStyle(Palette.ink2)
+            } else {
+                var words = AttributedString(text[range])
+                // The space or line break on either side of a broken-out formula would leave a gap.
+                if index > 0, breaks[index - 1] {
+                    while let first = words.characters.first, first.isWhitespace { words.characters.removeFirst() }
+                }
+                if index + 1 < runs.count, breaks[index + 1] {
+                    while let last = words.characters.last, last.isWhitespace { words.characters.removeLast() }
+                }
+                if words.characters.isEmpty { continue }
+                piece = Text(words)
+            }
+            line = line.map { Text("\($0)\(piece)") } ?? piece
+        }
+        if let line { pieces.append(.prose(line)) }
+        return pieces
+    }
+
+    /// An expression no wider than the column it is set in. A picture in a line of text cannot wrap, and
+    /// past the column's edge it is clipped where nothing scrolls to it, so a longer one is shrunk to the
+    /// column, its depth with it. The pixels stay as drawn; only the points they cover change.
+    static func fitted(_ image: UIImage, depth: CGFloat, within width: CGFloat) -> (image: UIImage, depth: CGFloat) {
+        guard width > 0, image.size.width > width, let cgImage = image.cgImage else { return (image, depth) }
+        let factor = width / image.size.width
+        let shrunk = UIImage(cgImage: cgImage, scale: image.scale / factor, orientation: image.imageOrientation)
+            .withRenderingMode(image.renderingMode)
+        return (shrunk, depth * factor)
     }
 }
 
