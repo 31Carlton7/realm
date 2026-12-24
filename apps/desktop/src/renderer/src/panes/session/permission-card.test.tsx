@@ -1022,6 +1022,58 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).toHaveAttribute("data-fold-overflows");
     });
 
+    it("ends the card's fade once its foot is in the room the pane keeps under its rows for the prompter", () => {
+      // THE MUTANT: the scroller's padding left out, so a card behind the prompter but above the
+      // pane's foot keeps fading there.
+      cardFoot(view - 20);
+      height = 1200;
+      mount();
+      document.querySelector<HTMLElement>(".transcript")!.style.paddingBottom = "60px";
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+    });
+
+    it("lets the card fade while its foot stays above the room kept for the prompter", () => {
+      // THE MUTANT: the room kept for the prompter counted twice, or the check made against the pane's foot.
+      cardFoot(view - 65);
+      height = 1200;
+      mount();
+      document.querySelector<HTMLElement>(".transcript")!.style.paddingBottom = "60px";
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("ends the fade when the answer arrives after the hold was taken and pushes the card behind the prompter", () => {
+      // THE MUTANT: the card checked only on the frame the hold starts, so a Deny's answer that lands
+      // after it never ends the fade.
+      cardFoot(view - 100);
+      height = 1200;
+      mount();
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+      cardFoot(view + 85);
+      grows(1285);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+    });
+
+    it("keeps fading a card whose foot is under the prompter's line by no more than a pixel", () => {
+      // THE MUTANT: the pixel of tolerance taken away, so a foot a half pixel past the line, which
+      // is rounding, ends the fade.
+      cardFoot(view + 0.5);
+      height = 1200;
+      mount();
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
     it("holds the closing line added under the card until the card has gone", async () => {
       // THE MUTANT: only the working line held, so the session's closing line is drawn behind the
       // prompter while the card folds.
