@@ -28,6 +28,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { awayGate, electronBinary, noCalendarHelper, quietEnv, reapPort, claimPorts, STUB_MACHINE_NAME } from "./lib/live-app.mjs";
 
@@ -260,15 +261,7 @@ async function main() {
   fs.writeFileSync(doc, "# Release notes\n\n- Arc-style app icon, and eight more in Settings\n- One type ladder\n- Icons at the weight of their text\n");
 
   const c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding").catch(async (e) => {
-    console.log("page text:", JSON.stringify(await evalIn(c, `document.body.innerText.slice(0, 400)`)));
-    await shoot(c, "onboarding-timeout");
-    throw e;
-  });
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
   const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
   await api.ready;
   const [space] = await api.call("spaces.list", {});
