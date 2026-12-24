@@ -1044,6 +1044,9 @@
 .delegation-wait-head .spinner { color: var(--accent); }
 .delegation-wait-head strong {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--t-weight-medium);
   color: var(--ink);
 }
@@ -1068,6 +1071,12 @@
   white-space: nowrap;
 }
 .delegation-wait-button:hover { background: var(--fill-2); }
+
+/* Narrow, the title keeps its count and gives up "Waiting on", and the time goes before the tally does,
+   as on the stack's folded line; past that the count ends in an ellipsis. */
+@container (max-width: 440px) {
+  .delegation-wait-lead, .delegation-wait-elapsed { display: none; }
+}
 
 .delegation-wait-members {
   max-height: min(240px, 25cqh);
