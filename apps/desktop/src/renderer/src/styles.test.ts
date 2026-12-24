@@ -33,7 +33,7 @@ const tokensCss = readTokens();
 const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
-    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
+    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "running-tray", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
@@ -1929,6 +1929,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The `team` glyph a teammate's token in a reply is masked with (teammate-mentions.ts), written on
       // the root from the glyph `Icon` draws, because a Pro build draws a different one.
       "--msg-token-team",
+      // The Running tray's size (RunningTray.tsx): the person's width and list height, held to the
+      // range in script, the sidebar's width less its inset while docked, measured off the column, the
+      // room left above a prompter, and the docked tray's height the sidebar's list scrolls clear of.
+      "--tray-w", "--tray-h", "--tray-dock-w", "--tray-room", "--tray-dock-h",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);

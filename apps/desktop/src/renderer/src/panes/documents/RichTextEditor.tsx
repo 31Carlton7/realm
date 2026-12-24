@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Icon } from "@realm/ui";
 import { documentImageSrc } from "@realm/contracts";
@@ -13,6 +14,17 @@ import { altFromFileName, relativePicturePath } from "./insert-markdown";
 import { recallCaret, rememberCaret, useScrollMemory } from "../scroll-memory";
 import { useTableTools } from "../../components/table-tools";
 import { TableCard, TableWords } from "./table-card";
+
+/** h1 to h3 carry .md-heading, so media.css can key the rule for what follows one on a class. Chrome
+ *  runs a sibling rule it cannot key on every insertion anywhere in the window, and with a bare `*`
+ *  after it that restyles the whole transcript column; a tag or an `:is()` does not key it. */
+const HeadingClass = Extension.create({
+  name: "headingClass",
+  addGlobalAttributes: () => [{
+    types: ["heading"],
+    attributes: { mdHeading: { default: null, parseHTML: () => null, renderHTML: (attrs) => (attrs.level <= 3 ? { class: "md-heading" } : {}) } },
+  }],
+});
 
 /**
  * The WYSIWYG half of the docs editor (Plan 17 W2). Markdown in, markdown out; the file on disk stays
@@ -54,7 +66,7 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     // The same code block the schema has (`docSchema`), with a view that draws the block fences an
     // agent writes — a chart, a diagram, a comparison — rather than showing their source. Tables are
     // drawn as the transcript's (`TableCard`).
-    extensions: [StarterKit.configure({ codeBlock: false }), UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, MathInline, MathBlock, BareUrls, TaskItems],
+    extensions: [StarterKit.configure({ codeBlock: false }), HeadingClass, UiCodeBlock, DocumentImage.configure({ inline: true, resolveSrc: (src) => documentImageSrc(src, path, root) }), TABLE_EXTENSIONS[0].configure({ View: TableCard }), ...TABLE_EXTENSIONS.slice(1), TableWords, RawBlock, MathInline, MathBlock, BareUrls, TaskItems],
     editorProps: {
       attributes: { class: "documents-rich-surface", "aria-label": "Rich text editor" },
       handleDOMEvents: {

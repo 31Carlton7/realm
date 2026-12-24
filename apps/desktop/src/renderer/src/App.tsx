@@ -25,6 +25,7 @@ import { ActivitySheet } from "./components/ActivitySheet";
 import { WhatsNewBridge, WhatsNewSheet } from "./components/WhatsNewSheet";
 import { CommandPalette } from "./components/CommandPalette";
 import { Toasts } from "./components/Toasts";
+import { RunningTray } from "./components/running/RunningTray";
 import { ApprovalStack } from "./components/ApprovalStack";
 import { AppPickerBridge } from "./app-pick/AppPicker";
 import { QuickChat } from "./components/QuickChat";
@@ -113,6 +114,7 @@ export function AppShell() {
       {/* After the panes: see WindowLead on why document order is what keeps its buttons clickable. */}
       {!firstRun && !readySpace && <WindowLead folded={folded} />}
       {!firstRun && !readySpace && <SidePaneToggle />}
+      {!firstRun && !readySpace && <RunningTray />}
     </div>
   );
 }

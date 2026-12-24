@@ -509,7 +509,7 @@
    still has an edge. Each mark is cut where the next one overlaps it, a gap that holds on any ground
    the toggle stands on, hovered or not; the count's rounded end is the same circle the cut is made for. */
 .msg-sources-stack { display: inline-flex; align-items: center; }
-.msg-sources-stack > * + * { margin-left: -3px; }
+.msg-sources-stack > :where(:not(:first-child)) { margin-left: -3px; }
 .msg-sources-stack > :not(:last-child) { mask: radial-gradient(circle at 21px 50%, transparent 9.5px, #000 10px); }
 .msg-source-mark { position: relative; display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px;
   overflow: hidden; border-radius: var(--r-pill); corner-shape: round; background: var(--fill-3); font-size: var(--t-micro); line-height: 1;
@@ -2124,9 +2124,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.delegation-group-members > * + *,
+.delegation-group-members > :where(:not(:first-child)),
 .delegation-group-retry { position: relative; margin-top: 1px; }
-.delegation-group-members > * + *::before,
+.delegation-group-members > :where(:not(:first-child))::before,
 .delegation-group-retry::before {
   content: "";
   position: absolute;
