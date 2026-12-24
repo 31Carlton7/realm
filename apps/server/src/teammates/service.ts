@@ -12,7 +12,7 @@ import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import { refuseUnlessPersonTurn } from "../mcp/agent-gate";
 import type { RpcServer } from "../rpc/server";
 import { modelNameOf } from "../sessions/handover";
-import type { SessionService } from "../sessions/service";
+import type { SendMessage, SessionService } from "../sessions/service";
 import { childPermissionMode, modeLabel, rank } from "../delegation/dispatch";
 import type { DelegationEngine, ActiveRun } from "../delegation/engine";
 import type { ScheduleService } from "../schedules/service";
@@ -363,9 +363,9 @@ export class TeammatesService {
   }
 
   /** The person's message: a turn in its home session, made now when it has none. */
-  async message(id: string, text: string): Promise<{ sessionId: string }> {
+  async message(id: string, text: string, sender: Pick<SendMessage, "byPerson" | "from" | "windowDrive"> = { byPerson: true }): Promise<{ sessionId: string }> {
     const sessionId = this.ensureHome(id);
-    await this.d.sessions.send(sessionId, { text, attachments: [], byPerson: true });
+    await this.d.sessions.send(sessionId, { text, attachments: [], ...sender });
     return { sessionId };
   }
 

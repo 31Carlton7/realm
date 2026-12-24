@@ -22,6 +22,14 @@
  *   wide-standin the same at 1440px, with the column widened past the prompter's own width by a
  *               stylesheet stand-in
  *   terminal    the same chat in Terminal view with its Compact prompter
+ *   pane-beside a long chat waiting on sub-agents, with Documents open in its side pane
+ *   agents-beside the same chat, with its side pane on Sub-agents
+ *
+ * LIVE_PARTS, comma separated: `classic` or `overlay` boots the app with that kind of scroll bar
+ * (`-AppleShowScrollBars Always` or `WhenScrolling`, this process only; a CI Mac with neither draws
+ * classic bars), and `edges` shoots only bottom, narrow, pane-beside and agents-beside, each with a
+ * crop of the prompter and the lines above it.
+ * Every row records whether the root says overlay bars and the scroller's gutter.
  *
  * For each shot it records the text column's left and right edges against the prompter card's, the y
  * where the dissolve and the edge blur start (the scroller's bottom less its `--dissolve-bottom`)
@@ -40,11 +48,14 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { openSideTool } from "./lib/side-tools.mjs";
 
 const js = (v) => JSON.stringify(v);
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-transcript-fade-live");
 fs.mkdirSync(OUT, { recursive: true });
 const HEAD = (() => { try { return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim(); } catch { return null; } })();
+const PARTS = new Set((process.env.LIVE_PARTS ?? "").split(",").map((p) => p.trim()).filter(Boolean));
+const BARS = PARTS.has("classic") ? "Always" : PARTS.has("overlay") ? "WhenScrolling" : null, EDGES = PARTS.has("edges");
 const rows = [];
 const row = (name, observed) => {
   rows.push({ name, observed });
@@ -104,8 +115,9 @@ const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui
 
 const app = await launchLiveApp({
   name: "transcript-fade", inspect: true, timeoutMs: 60_000,
-  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
-  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+    ...(BARS ? ["-AppleShowScrollBars", BARS] : [])],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1" },
 });
 console.log("PORTS", js(app.ports));
 const { page, main } = app;
@@ -149,6 +161,7 @@ const measure = () => ev(`(() => {
   const s = box(sc);
   const dissolve = cs ? parseFloat(cs.getPropertyValue('--dissolve-bottom')) || 0 : 0;
   const c = box(card), k = box(col);
+  const prose = box([...(col?.querySelectorAll('.msg-assistant') ?? [])].filter((e) => e.checkVisibility()).at(-1));
   const last = [...(sc?.querySelectorAll('.msg-assistant-row, .t-assistant, .t-text') ?? [])].filter((e) => e.checkVisibility()).at(-1);
   const ask = box(sc?.querySelector('.transcript-col > .pending-request'));
   const floating = ['.composer-status', '.prompter-stack', '.new-msgs-pill'].map((q) => [q, box(pane.querySelector(q))]).filter(([, b]) => b);
@@ -156,6 +169,10 @@ const measure = () => ev(`(() => {
     windowWidth: innerWidth, paneWidth: r1(pane.getBoundingClientRect().width), view: card?.closest('.terminal-prompter') ? 'terminal' : 'chat',
     column: k, card: c, prompterTop: box(prompter)?.top ?? null,
     edges: k && c ? { left: r1(c.left - k.left), right: r1(c.right - k.right) } : null,
+    prose, proseEdges: prose && c ? { left: r1(c.left - prose.left), right: r1(c.right - prose.right) } : null,
+    overlayBars: document.documentElement.hasAttribute('data-overlay-scrollbars'),
+    gutter: sc ? sc.offsetWidth - sc.clientWidth : null, scrollable: sc ? sc.scrollHeight > sc.clientHeight : null,
+    scrollerBox: box(sc), agentsBeside: pane.hasAttribute('data-agents-beside'),
     scroller: s && { top: s.top, bottom: s.bottom }, dissolveBottom: dissolve, dissolveStart: s ? r1(s.bottom - dissolve) : null,
     dissolveVsCard: s && c ? r1(s.bottom - dissolve - c.top) : null,
     mask: cs ? cs.maskImage !== 'none' : null, edgeBlur: cs ? cs.filter !== 'none' : null,
@@ -177,6 +194,13 @@ async function shot(look, state) {
   const { data } = await page.send("Page.captureScreenshot", { format: "png" });
   fs.writeFileSync(path.join(OUT, file), Buffer.from(data, "base64"));
   const m = await measure();
+  if (EDGES && m.card && m.column) {
+    const left = Math.max(0, Math.min(m.card.left, m.column.left) - 40), right = Math.min(m.windowWidth, Math.max(m.card.right, m.column.right) + 40);
+    const top = Math.max(0, m.card.top - 220);
+    const clip = { x: left, y: top, width: right - left, height: Math.min(H, m.card.bottom + 12) - top, scale: 1 };
+    const { data: crop } = await page.send("Page.captureScreenshot", { format: "png", clip });
+    fs.writeFileSync(path.join(OUT, `${look}-${state}-crop.png`), Buffer.from(crop, "base64"));
+  }
   await ground(false);
   row(`${look} ${state}`, { file, ...m });
   return m;
@@ -237,6 +261,7 @@ try {
     work: await session("Suite run", ["TF long", "TF work"], { wait: false }),
     askShort: await session("Staging migration", ["TF short", "TF ask"], { wait: false }),
     askLong: await session("Migration notes", ["TF long", "TF long", "TF ask"], { wait: false }),
+    beside: await session("Launch checklist", ["TF long", "TF long", "TF lead"], { mode: "bypassPermissions" }),
   };
   await until(async () => (await api.call("sessions.get", { id: S.work })).status === "running", 30_000, "the suite run working");
   for (const id of [S.askShort, S.askLong]) await until(async () => (await api.call("sessions.get", { id })).status === "waiting_permission", 30_000, "the card asks");
@@ -248,66 +273,73 @@ try {
     await sleep(1200);
     const look = `${mode}-${theme}`;
 
-    await open("Flaky clock tests");
-    await until(() => ev(`!!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])')`), 15_000, "the wall").catch(() => {});
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "nothing");
-
-    await open("Suite run");
-    await until(() => ev(`!!${PANE}?.querySelector('.composer-status')`), 10_000, "the Working pill").catch(() => {});
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "working");
-
-    await open("Release prep");
-    const TRAY = `${PANE}?.querySelector('.prompter-stack')`;
-    await until(() => ev(`!!${TRAY}`), 20_000, "the tray").catch(() => {});
-    await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
-    await scrollTo("end");
-    await sleep(600);
-    await shot(look, "tray-folded");
-    await ev(`(() => { const t = ${TRAY}; if (t && !t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
-    await until(() => ev(`!!${TRAY}?.hasAttribute('data-open')`), 5_000, "the tray open").catch(() => {});
-    await sleep(700);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "tray-open");
-    await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
-
-    await open("Sync changelog");
-    await scrollTo(0.35);
-    await sleep(500);
-    await api.call("sessions.send", { id: S.news, text: "TF short", attachments: [], mentions: [] });
-    await idle(S.news);
-    await until(() => ev(`!!${PANE}?.querySelector('.new-msgs-pill')`), 8_000, "the New messages pill").catch(() => {});
-    await sleep(500);
-    await shot(look, "new");
-
-    for (const [title, state] of [["Staging migration", "ask-short"], ["Migration notes", "ask-long"]]) {
-      await open(title);
-      await until(() => ev(`!!${PANE}?.querySelector('.transcript-col > .pending-request:not([data-leaving])')`), 10_000, "the permission card").catch(() => {});
+    if (!EDGES) {
+      await open("Flaky clock tests");
+      await until(() => ev(`!!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])')`), 15_000, "the wall").catch(() => {});
       await scrollTo("end");
+      await sleep(400);
+      await shot(look, "nothing");
+
+      await open("Suite run");
+      await until(() => ev(`!!${PANE}?.querySelector('.composer-status')`), 10_000, "the Working pill").catch(() => {});
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "working");
+
+      await open("Release prep");
+      const TRAY = `${PANE}?.querySelector('.prompter-stack')`;
+      await until(() => ev(`!!${TRAY}`), 20_000, "the tray").catch(() => {});
+      await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+      await scrollTo("end");
+      await sleep(600);
+      await shot(look, "tray-folded");
+      await ev(`(() => { const t = ${TRAY}; if (t && !t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+      await until(() => ev(`!!${TRAY}?.hasAttribute('data-open')`), 5_000, "the tray open").catch(() => {});
       await sleep(700);
-      await shot(look, state);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "tray-open");
+      await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+
+      await open("Sync changelog");
+      await scrollTo(0.35);
+      await sleep(500);
+      await api.call("sessions.send", { id: S.news, text: "TF short", attachments: [], mentions: [] });
+      await idle(S.news);
+      await until(() => ev(`!!${PANE}?.querySelector('.new-msgs-pill')`), 8_000, "the New messages pill").catch(() => {});
+      await sleep(500);
+      await shot(look, "new");
+
+      for (const [title, state] of [["Staging migration", "ask-short"], ["Migration notes", "ask-long"]]) {
+        await open(title);
+        await until(() => ev(`!!${PANE}?.querySelector('.transcript-col > .pending-request:not([data-leaving])')`), 10_000, "the permission card").catch(() => {});
+        await scrollTo("end");
+        await sleep(700);
+        await shot(look, state);
+      }
     }
 
     await open("Release notes draft");
-    await scrollTo(0.5);
-    await sleep(500);
-    const mid = await shot(look, "mid");
-    await corners(look, mid);
+    await until(() => ev(`!!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])')`), 15_000, "the wall").catch(() => {});
+    if (!EDGES) {
+      await scrollTo(0.5);
+      await sleep(500);
+      const mid = await shot(look, "mid");
+      await corners(look, mid);
+    }
     await scrollTo("end");
     await sleep(500);
     await shot(look, "bottom");
 
-    await ev(`(() => { const st = document.createElement('style'); st.id = 'tf-wide';
-      st.textContent = '.session-pane .transcript-col { width: 1000px; max-width: calc(100% - 40px); }'; document.head.append(st); return true; })()`);
-    await sleep(600);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "wide-standin");
-    await ev(`(() => { document.getElementById('tf-wide')?.remove(); return true; })()`);
+    if (!EDGES) {
+      await ev(`(() => { const st = document.createElement('style'); st.id = 'tf-wide';
+        st.textContent = '.session-pane .transcript-col { width: 1000px; max-width: calc(100% - 40px); }'; document.head.append(st); return true; })()`);
+      await sleep(600);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "wide-standin");
+      await ev(`(() => { document.getElementById('tf-wide')?.remove(); return true; })()`);
+    }
 
     await emulate(NARROW);
     await sleep(800);
@@ -317,24 +349,56 @@ try {
     await emulate();
     await sleep(800);
 
-    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${WIDE}, ${H})`);
-    await emulate(WIDE);
-    await sleep(800);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "wide-window");
-    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
-    await emulate();
-    await sleep(800);
+    if (!EDGES) {
+      await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${WIDE}, ${H})`);
+      await emulate(WIDE);
+      await sleep(800);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "wide-window");
+      await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+      await emulate();
+      await sleep(800);
 
-    await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalPrompter("compact"); await s.setSessionView(${js(S.long)}, "terminal"); return true; })()`);
-    await until(() => ev(`!!${PANE}?.querySelector('.terminal-prompter')`), 10_000, "Terminal view").catch(() => {});
-    await sleep(900);
+      await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalPrompter("compact"); await s.setSessionView(${js(S.long)}, "terminal"); return true; })()`);
+      await until(() => ev(`!!${PANE}?.querySelector('.terminal-prompter')`), 10_000, "Terminal view").catch(() => {});
+      await sleep(900);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "terminal");
+      await ev(`(async () => { await ${STORE}.getState().setSessionView(${js(S.long)}, "chat"); return true; })()`);
+      await sleep(600);
+    }
+  }
+
+  // Last, as the side pane it opens stays with the window for every chat after it.
+  for (const [mode, theme] of [["dark", "rosepine"], ["light", "one"]]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 10_000, `${mode} ${theme}`);
+    await sleep(1200);
+    const look = `${mode}-${theme}`;
+    await open("Launch checklist");
+    const sideTitles = () => ev(`[...(document.querySelectorAll('.panehost .panel[data-tabbed] .pane-tab .pane-tab-title'))].map((e) => e.textContent)`);
+    if (!(await sideTitles()).some((t) => /agent/i.test(t))) {
+      await openSideTool(page, null, "Documents");
+      await sleep(800);
+      await openSideTool(page, null, "Agents");
+      await until(async () => (await sideTitles()).length >= 2, 15_000, "two side tabs");
+    }
+    const tab = (re) => ev(`(() => { const t = [...(document.querySelectorAll('.panehost .panel[data-tabbed] .pane-tab'))]
+      .find((e) => ${re}.test(e.querySelector('.pane-tab-title')?.textContent ?? '')); t?.querySelector('.pane-tab-label')?.click(); return !!t; })()`);
+    await tab("/^(?!.*agent)/i");
+    await until(() => ev(`!${PANE}?.hasAttribute('data-agents-beside')`), 10_000, "Documents in front").catch(() => {});
+    await sleep(800);
     await scrollTo("end");
     await sleep(400);
-    await shot(look, "terminal");
-    await ev(`(async () => { await ${STORE}.getState().setSessionView(${js(S.long)}, "chat"); return true; })()`);
-    await sleep(600);
+    await shot(look, "pane-beside");
+    await tab("/agent/i");
+    await until(() => ev(`!!${PANE}?.hasAttribute('data-agents-beside')`), 10_000, "Sub-agents beside").catch(() => {});
+    await sleep(800);
+    await scrollTo("end");
+    await sleep(400);
+    await shot(look, "agents-beside");
   }
 
   // Made last, so it sits at the top of the list and pushes no earlier chat under Show all.

@@ -325,7 +325,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     onRelease: (queuedId) => run(() => releaseQueuedPrompt(id, queuedId)),
     onDrop: (queuedId) => run(() => dequeuePrompt(id, queuedId)),
     onBeginEdit: (queuedId) => beginQueuedEdit(id, queuedId).catch(() => false),
-    onSaveEdit: (queuedId, text) => run(() => saveQueuedEdit(id, queuedId, text)),
+    onSaveEdit: (queuedId, text, drivenBy) => run(() => saveQueuedEdit(id, queuedId, text, drivenBy)),
     onCancelEdit: (queuedId) => run(() => cancelQueuedEdit(id, queuedId)),
     onMove: (queuedId, before) => run(() => moveQueuedPrompt(id, queuedId, before)),
   }), [id, run, releaseQueuedPrompt, dequeuePrompt, beginQueuedEdit, saveQueuedEdit, cancelQueuedEdit, moveQueuedPrompt]);
