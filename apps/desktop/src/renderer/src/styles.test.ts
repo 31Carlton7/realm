@@ -4834,7 +4834,7 @@ describe("§6 do-NOT-animate list", () => {
       expect(held).toContain("animation-delay: var(--dur-press)");
       expect(held).toContain("transition-delay: var(--dur-press)");
     }
-    // The rows a short chat adds under the folding card are hidden, and come in on the working line's fade.
+    // The rows added under the folding card are hidden, and come in on the working line's fade.
     expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
     expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
     expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");

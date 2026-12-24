@@ -767,32 +767,46 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(top).toBe(244);
     });
 
-    it("follows the rows added under the card in a chat taller than the pane without it", () => {
-      // THE MUTANT: the hold kept for a long chat, whose working line sits under the prompter until
-      // the fold ends.
-      height = 845;
+    it("holds a long chat still when a Deny's answer lands above the folding card", () => {
+      // THE MUTANT: a long chat chases its new end with the card still counted, so its rows step up
+      // by the answer (about 85px) and then slide down the card's height as it folds.
+      height = 1200;
       const { settle } = mount();
-      fireEvent.click(option("Allow"));
-      settle([]);
-      grows(906);
+      expect(top).toBe(600);
+      fireEvent.click(option("Deny"));
+      grows(1285);
       expect(wrapper()).toHaveAttribute("data-leaving");
-      expect(top).toBe(306);
+      expect(top).toBe(600);
+      settle([]);
+      grows(1345);
+      expect(top).toBe(600);
     });
 
-    it("follows a turn that ends while the card folds, in a long chat", () => {
-      // THE MUTANT: the hold kept for a long chat, so the working line and then the closing line wait
-      // under the prompter for the fold to end.
+    it("holds a turn that ends while the card folds, in a long chat", () => {
+      // THE MUTANT: a long chat follows the working line and then the closing line, so its rows step
+      // up by each and slide back down as the card folds.
       height = 1200;
       const { settle } = mount();
       expect(top).toBe(600);
       fireEvent.click(option("Allow"));
       settle([]);
       grows(1230);
-      expect(top).toBe(630);
+      expect(top).toBe(600);
       settle([], "idle");
       grows(1290);
       expect(wrapper()).toHaveAttribute("data-leaving");
-      expect(top).toBe(690);
+      expect(top).toBe(600);
+    });
+
+    it("follows a long chat's growth past where its end will be once the card has gone", () => {
+      // THE MUTANT: the hold kept for any growth while a card folds, so a reply longer than the card
+      // grows out of sight under the prompter.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1600);
+      expect(top).toBe(1000);
     });
 
     it("follows a long chat under Reduce motion, where the card goes on the press", () => {
@@ -846,16 +860,31 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(line()).toHaveAttribute("data-under-card", "shown");
     });
 
-    it("leaves the rows under the card alone in a long chat, which follows them", () => {
-      // THE MUTANT: the line hidden whenever a card folds, so a long chat that has scrolled to it
-      // shows a gap where it should be.
+    it("hides the working line added under the card in a long chat too, until it fits", () => {
+      // THE MUTANT: the line drawn as it arrives, past the pane's end, behind the prompter until the
+      // fold brings the end up to it.
       height = 1200;
       const { settle } = mount();
       fireEvent.click(option("Deny"));
       settle([]);
       grows(1260);
       expect(wrapper()).toHaveAttribute("data-leaving");
-      expect(top).toBe(660);
+      expect(top).toBe(600);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      grows(1200);
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(top).toBe(600);
+    });
+
+    it("leaves the rows under the card alone in a long chat that has had to follow them", () => {
+      // THE MUTANT: the line hidden whenever a card folds, so a long chat that has scrolled to it
+      // shows a gap where it should be.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      settle([]);
+      grows(1600);
+      expect(top).toBe(1000);
       expect(line()).not.toHaveAttribute("data-under-card");
     });
 
