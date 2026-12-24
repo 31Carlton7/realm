@@ -312,10 +312,12 @@ async function main() {
   const [space] = await api.call("spaces.list", {});
   // No project on purpose: most spaces have none, and a saved download must still land, in
   // `<space folder>/downloads`, as the agent's do.
-  const { session: fakeSession } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE });
-  const row = `document.querySelector('.sb-row[data-session=${JSON.stringify(fakeSession.id)}]')`;
-  await until(() => evalIn(c, `!!${row}`), 20_000, "session row");
-  await evalIn(c, `${row}.click(), true`);
+  const { session: fakeSession, itemId } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE });
+  // Opened through the store rather than its sidebar row, which a fresh window may not draw in time.
+  const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  await until(() => evalIn(c, `!!${STORE}`), 15_000, "the store");
+  await evalIn(c, `(async () => { await ${STORE}.getState().openItem(${JSON.stringify(itemId)}); return true; })()`);
   await until(() => evalIn(c, `[...document.querySelectorAll('.panel-title')].some((t) => t.textContent === ${JSON.stringify(TITLE)})`), 10_000, "session pane");
   // A browser BESIDE the session, as a new tab of its side pane — the way a person opens one to look
   // at something while the session works.
