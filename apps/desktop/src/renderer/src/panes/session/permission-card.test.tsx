@@ -826,12 +826,17 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     });
 
     const line = () => document.querySelector<HTMLElement>(".transcript-col > .msg-working");
+    /** Stages where the folding card's foot paints, against the scroller's foot (the prompter's top here). */
+    const cardFoot = (bottom: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return { bottom: this.matches(".pending-request") ? bottom : this.matches(".transcript") ? view : 0 } as DOMRect;
+    });
     const col = () => document.querySelector<HTMLElement>(".transcript-col");
 
     it("hides the working line added under the card in a short chat until it fits, and holds the scroll at 0", () => {
       // THE MUTANTS: the line drawn as it arrives, past the pane's end, behind the prompter for the
       // frames the fold takes to give its room back; or the card, pushed past the pane with it, left
       // to finish its fade there.
+      cardFoot(660);
       const { settle } = mount();
       fireEvent.click(option("Deny"));
       height = 660;
@@ -990,12 +995,10 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).not.toHaveAttribute("data-fold-overflows");
     });
 
-    it("lets the card fade in a long Allow, where it stays in the pane and only the line under it runs past", () => {
+    it("lets the card fade in a long Allow, where it stays above the prompter and only the line under it runs past", () => {
       // THE MUTANT: the fade ended whenever a row is held, so a long chat's card vanishes where a short
       // chat's fades.
-      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-        return { bottom: this.matches(".transcript-col") ? 60 : 0 } as DOMRect;
-      });
+      cardFoot(view);
       height = 1200;
       const { settle } = mount();
       fireEvent.click(option("Allow"));
@@ -1009,6 +1012,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
 
     it("ends the card's fade in a long Deny, whose answer pushes the card itself past the pane", () => {
       // THE MUTANT: the card left to fade past the pane's end, behind the prompter.
+      cardFoot(view + 85);
       height = 1200;
       mount();
       fireEvent.click(option("Deny"));
