@@ -1156,6 +1156,10 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
    does, with the small rise and fade. */
 .subagent-view-loading { flex: 1; display: grid; place-items: center; color: var(--ink-3); --wait-show: var(--wait-page); }
 .subagent-view-body[data-arriving] > .transcript-wrap { animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
+/* Under Reduce motion nothing rises, and the log keeps its fade: its arriving is the state change. */
+@media (prefers-reduced-motion: reduce) {
+  .subagent-view-body[data-arriving] > .transcript-wrap { animation: rl-fade-in var(--dur-base) var(--ease-fade) !important; }
+}
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
