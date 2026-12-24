@@ -122,6 +122,8 @@ function rpc(port, token) {
   };
 }
 
+/** One part of the run, from LIVE_ONLY, or from the parts input of live-check.yml. */
+const only = process.env.LIVE_ONLY ?? process.env.LIVE_PARTS;
 const FRONT = process.env.LIVE_FRONT === "1";
 const CMD_PORT = Number(process.env.LIVE_CMD_PORT ?? 9452);
 
@@ -145,6 +147,7 @@ const WRAPPER = [
   "  if (cmd === 'key?') return String(w.isFocused());",
   // The capture runs HERE, so Screen Recording is judged against this app (see the header).
   "  if (cmd === 'capture') { const [file, rect] = arg.split('|'); const r = spawnSync('screencapture', ['-x', ...(rect ? ['-R', rect] : []), file], { encoding: 'utf8' }); return JSON.stringify({ status: r.status, err: r.stderr }); }",
+  "  if (cmd === 'menu-icons') return JSON.stringify(lastMenu.menu.items.map((i) => ({ label: i.label, submenu: !!i.submenu, icon: i.icon && typeof i.icon === 'object' ? !i.icon.isEmpty() : false })));",
   "  if (cmd === 'menu-close') { lastMenu?.menu.closePopup(lastMenu.win); lastMenu = null; }",
   "  if (cmd === 'ql') w.previewFile(arg);",
   "  if (cmd === 'ql-close') w.closeFilePreview();",
@@ -223,6 +226,29 @@ async function openSettingsApp(c) {
   await until(() => evalIn(c, `!!document.querySelector('.app-icon-grid')`), 10000, "app icon grid");
 }
 
+/** The two menus whose rows open a submenu, in both faces: each such row must carry a drawn icon. */
+async function submenuIcons(c, b) {
+  for (const mode of ["dark", "light"]) {
+    await openSettingsApp(c);
+    await evalIn(c, `document.querySelector('input[name="settings-theme"][value=${JSON.stringify(mode)}]').click(); true`);
+    await sleep(600);
+    await evalIn(c, `[...document.querySelectorAll('.sidebar button, .sidebar [role=button], .sidebar a')].find((e) => e.textContent.trim() === "Port the importer")?.click(); true`);
+    await sleep(900);
+    for (const [name, control, submenuRow] of [["space", "Space menu", "Group sessions by"], ["team", "Team options", "Edit teammate"]]) {
+      if (FRONT) { await tell("raise"); await sleep(400); }
+      await until(() => evalIn(c, `!!document.querySelector('[aria-label="${control}"]')`), 10000, control);
+      await evalIn(c, `document.querySelector('[aria-label="${control}"]').click(); true`);
+      await sleep(900);
+      const rows = JSON.parse(await ask("menu-icons"));
+      const row = rows.find((r) => r.label.startsWith(submenuRow));
+      check(`${mode} ${name} menu: "${submenuRow}" is a submenu row with an icon`, !!row?.submenu && row.icon, rows);
+      await capture(`03-${name}-menu-${mode}`, around(b, 0));
+      await tell("menu-close");
+      await sleep(500);
+    }
+  }
+}
+
 async function main() {
   if (FRONT) awayGate("LIVE_FRONT=1 captures native material, menus, Quick Look and Share with screencapture");
   fs.rmSync(shots, { recursive: true, force: true });
@@ -268,7 +294,12 @@ async function main() {
   }
   await evalIn(c, `document.querySelector('input[name="settings-theme"][value="dark"]').click(); true`);
   await sleep(400);
-  if (process.env.LIVE_ONLY === "material") { api.close(); c.close(); return; }
+  if (only === "material") { api.close(); c.close(); return; }
+  if (only === "submenus") {
+    await api.call("teammates.create", { spaceId: space.id, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
+    await submenuIcons(c, b);
+    api.close(); c.close(); return;
+  }
 
   // 2. The menu bar: Realm's own menus, frontmost.
   if (FRONT) { await tell("raise"); await sleep(400); }
