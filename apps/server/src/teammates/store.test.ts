@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { teammateIconFromSeed } from "@realm/contracts";
+import { failureReason, sessionOutcome, teammateIconFromSeed, type OutcomeEvent, type SessionOutcome, type SessionStatus } from "@realm/contracts";
 import { openDatabase } from "../db/database";
 import { migrations } from "../db/migrations";
-import { encodePayload, registerPayloadFunction } from "../store/event-payload";
+import { encodePayload, payloadSql, registerPayloadFunction } from "../store/event-payload";
+import { deflateEveryPayload } from "../store/event-payload.test-fakes";
 import { SchedulesStore } from "../store/schedules";
 import { TeammatesStore } from "./store";
 
@@ -194,6 +195,187 @@ describe("the teammates store", () => {
     expect(out.get("merged")).toEqual({ kind: "pr", number: 264, url: null, merged: true });
     expect(out.get("broke")).toEqual({ kind: "failed", reason: "Notarization keychain item missing" });
     expect(out.has("quiet")).toBe(false);
+    db.close();
+  });
+});
+
+const PAYLOAD = payloadSql("payload_json");
+
+/** Every payload inflated while `on` is a list, as `call <id>` or `result <id>`. */
+const inflations = vi.hoisted(() => ({ on: null as string[] | null }));
+vi.mock("node:zlib", async (original) => {
+  const zlib = await original<typeof import("node:zlib")>();
+  return {
+    ...zlib,
+    inflateRawSync: (...args: Parameters<typeof zlib.inflateRawSync>) => {
+      const out = zlib.inflateRawSync(...args);
+      if (inflations.on) {
+        const p = JSON.parse(out.toString("utf8")) as { toolUseId?: string; name?: string };
+        inflations.on.push(`${p.name ? "call" : "result"} ${p.toolUseId ?? ""}`);
+      }
+      return out;
+    },
+  };
+});
+
+describe("a teammate's session outcomes", () => {
+  /** `outcomes` as it was before it sought each call's answer: every result of every session matched by id. */
+  function outcomesBefore(db: DatabaseSync, sessions: readonly { id: string; status: SessionStatus }[]): Map<string, SessionOutcome> {
+    const out = new Map<string, SessionOutcome>();
+    const ids = sessions.map((s) => s.id);
+    const marks = ids.map(() => "?").join(", ");
+    const calls = db.prepare(`SELECT seq, session_id, type, ${PAYLOAD} AS payload_json FROM session_events
+      WHERE session_id IN (${marks}) AND type = 'tool_call' AND (${PAYLOAD} LIKE '%gh pr %' OR ${PAYLOAD} LIKE '%gh release create%')
+      ORDER BY seq`).all(...ids) as { seq: number; session_id: string; type: "tool_call"; payload_json: string }[];
+    const callIds = calls.map((c) => (JSON.parse(c.payload_json) as { toolUseId: string }).toolUseId);
+    const results = callIds.length === 0 ? [] : db.prepare(`SELECT seq, session_id, type, ${PAYLOAD} AS payload_json FROM session_events
+      WHERE session_id IN (${marks}) AND type = 'tool_result' AND json_extract(${PAYLOAD}, '$.toolUseId') IN (${callIds.map(() => "?").join(", ")})
+      ORDER BY seq`).all(...ids, ...callIds) as { seq: number; session_id: string; type: "tool_result"; payload_json: string }[];
+    const bySession = new Map<string, OutcomeEvent[]>();
+    for (const r of [...calls, ...results].sort((a, b) => a.seq - b.seq)) {
+      bySession.set(r.session_id, [...(bySession.get(r.session_id) ?? []), { type: r.type, payload: JSON.parse(r.payload_json) } as OutcomeEvent]);
+    }
+    const lastError = db.prepare(`SELECT ${PAYLOAD} AS payload_json FROM session_events WHERE session_id = ? AND type = 'error' ORDER BY seq DESC LIMIT 1`);
+    for (const s of sessions) {
+      if (s.status === "error") {
+        const e = lastError.get(s.id) as { payload_json: string } | undefined;
+        const message = e ? (JSON.parse(e.payload_json) as { message?: string }).message ?? "" : "";
+        out.set(s.id, { kind: "failed", reason: failureReason(message) });
+        continue;
+      }
+      const o = sessionOutcome(bySession.get(s.id) ?? []);
+      if (o) out.set(s.id, o);
+    }
+    return out;
+  }
+
+  /** A home with a teammate. Compressed tool calls get their `event_tool_names` row, as every writer gives them. */
+  function home() {
+    const db = openDatabase(join(tempDir("realm-teammate-outcomes-"), "realm.db"));
+    db.exec(`INSERT INTO profiles (id, name, icon, color, sort_order, created_at, updated_at) VALUES ('p', 'P', 'x', '#000', 0, 1, 1);
+      INSERT INTO spaces (id, profile_id, name, icon, sort_order, folder_path, created_at, updated_at) VALUES ('s', 'p', 'S', 'f', 0, '/tmp/s', 1, 1);
+      INSERT INTO environments (id, space_id, path, branch, kind, created_at, updated_at) VALUES ('e', 's', '/tmp/s', 'main', 'checkout', 1, 1);`);
+    const store = new TeammatesStore(db);
+    const mate = store.create({ spaceId: "s", name: "A", handle: "a", brief: "", icon: { shape: "circle", color: "blue" }, agentKind: "claude",
+      model: null, effort: null, permissionMode: "default", folder: null, lead: false, group: null });
+    const session = (id: string, status: SessionStatus) => db.prepare(`INSERT INTO sessions (id, space_id, project_id, agent_kind, model, effort, permission_mode, status,
+        provider_session_id, title, last_event_seq, environment_id, teammate_id, created_at, updated_at) VALUES (?, 's', NULL, 'claude', NULL, NULL, 'default', ?, NULL, ?, 0, 'e', ?, 1, 1)`)
+      .run(id, status, id, mate.id);
+    const event = (id: string, type: string, payload: { name?: string }) => {
+      const stored = encodePayload(JSON.stringify(payload));
+      const seq = Number(db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, 1, ?, ?)").run(id, type, stored).lastInsertRowid);
+      if (type === "tool_call" && typeof stored !== "string") db.prepare("INSERT INTO event_tool_names (seq, tool) VALUES (?, ?)").run(seq, payload.name!);
+    };
+    const call = (id: string, use: string, command: string, name = "Bash") =>
+      event(id, "tool_call", { toolUseId: use, name, input: { command }, parentToolUseId: null } as { name: string });
+    const result = (id: string, use: string, content: string, isError = false) => event(id, "tool_result", { toolUseId: use, content, isError } as object);
+    const filler = (n: number, at: string) => {
+      for (let i = 0; i < n; i++) {
+        const big = i % 3 === 0;
+        event(at, "tool_call", { toolUseId: `${at}-f${i}`, name: i % 2 ? "Edit" : "Bash", input: { command: big ? "cat <<EOF\n" + "y".repeat(3000) : "ls" } } as { name: string });
+        result(at, `${at}-f${i}`, big ? "z".repeat(4000) : "ok");
+      }
+    };
+    return { db, store, session, event, call, result, filler };
+  }
+
+  const pr = (n: number) => `Creating pull request\nhttps://github.com/a/b/pull/${n}\n`;
+
+  /** One session for each way a log can go. */
+  function histories() {
+    const h = home();
+    const { session, call, result, filler, event } = h;
+    session("late", "idle"); call("late", "late-1", "gh pr create --fill"); filler(120, "late"); result("late", "late-1", pr(11));
+    session("crossed", "idle"); call("crossed", "c-1", "gh pr create -t one"); call("crossed", "c-2", "gh pr create -t two");
+    result("crossed", "c-2", pr(22)); result("crossed", "c-1", pr(21));
+    session("failed", "idle"); call("failed", "x-1", "gh pr create --fill"); result("failed", "x-1", pr(31), true);
+    session("nolink", "idle"); call("nolink", "n-1", "gh pr create --fill"); result("nolink", "n-1", "a pull request already exists");
+    session("two", "ended"); call("two", "t-1", "gh pr create -t first"); result("two", "t-1", pr(41)); filler(10, "two");
+    call("two", "t-2", "gh pr create -t second"); result("two", "t-2", pr(42));
+    session("unanswered", "idle"); call("unanswered", "u-1", "gh pr create --fill"); filler(30, "unanswered");
+    session("twice", "idle"); call("twice", "d-1", "gh pr create --fill"); result("twice", "d-1", pr(51)); result("twice", "d-1", pr(51));
+    session("release", "idle"); call("release", "r-1", "gh pr merge 61 --squash"); result("release", "r-1", "");
+    call("release", "r-2", "gh release create v3.0.11 --notes x" + " ".repeat(2100)); result("release", "r-2", "https://github.com/a/b/releases/tag/v3.0.11");
+    session("broke", "error"); call("broke", "b-1", "gh pr create --fill"); result("broke", "b-1", pr(71));
+    event("broke", "error", { message: "Turn failed\nwith more" } as object);
+    session("merged", "idle"); call("merged", "m-1", "gh pr merge https://github.com/a/b/pull/81 --squash" + " ".repeat(2100)); result("merged", "m-1", "");
+    session("mcp", "idle"); call("mcp", "p-1", "gh pr create --fill" + " ".repeat(2100), "mcp__realm__Bash"); result("mcp", "p-1", pr(91));
+    session("wrote", "idle"); call("wrote", "w-1", "gh pr create --fill", "Write"); result("wrote", "w-1", pr(99));
+    session("quiet", "idle"); filler(20, "quiet");
+    const all = ["late", "crossed", "failed", "nolink", "two", "unanswered", "twice", "release", "broke", "merged", "mcp", "wrote", "quiet"]
+      .map((id) => ({ id, status: (db0(h.db, id)) }));
+    return { ...h, all };
+  }
+  const db0 = (db: DatabaseSync, id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: SessionStatus }).status;
+
+  it("reads the same outcome as reading every result did, from plain and compressed logs", () => {
+    for (const deflated of [false, true]) {
+      const { db, store, all } = histories();
+      // Every row compressed, with no `event_tool_names` row for the calls that were text.
+      if (deflated) deflateEveryPayload(db);
+      const before = outcomesBefore(db, all);
+      expect(Object.fromEntries(store.outcomes(all))).toEqual(Object.fromEntries(before));
+      expect(Object.fromEntries(before)).toEqual({
+        late: { kind: "pr", number: 11, url: "https://github.com/a/b/pull/11", merged: false },
+        crossed: { kind: "pr", number: 21, url: "https://github.com/a/b/pull/21", merged: false },
+        two: { kind: "pr", number: 42, url: "https://github.com/a/b/pull/42", merged: false },
+        twice: { kind: "pr", number: 51, url: "https://github.com/a/b/pull/51", merged: false },
+        release: { kind: "release", tag: "v3.0.11" },
+        broke: { kind: "failed", reason: "Turn failed" },
+        merged: { kind: "pr", number: 81, url: "https://github.com/a/b/pull/81", merged: true },
+        mcp: { kind: "pr", number: 91, url: "https://github.com/a/b/pull/91", merged: false },
+      });
+      db.close();
+    }
+  });
+
+  it("takes a call's first answer where a second for the same call says otherwise", () => {
+    const { db, store, session, call, result } = home();
+    session("retried", "idle"); call("retried", "q-1", "gh pr create --fill"); result("retried", "q-1", "HTTP 502", true); result("retried", "q-1", pr(5));
+    const s = [{ id: "retried", status: "idle" as const }];
+    // The one place the two disagree: reading every result let the later one win.
+    expect(outcomesBefore(db, s).get("retried")).toEqual({ kind: "pr", number: 5, url: "https://github.com/a/b/pull/5", merged: false });
+    expect(store.outcomes(s).has("retried")).toBe(false);
+    db.close();
+  });
+
+  it("inflates only the gh calls and what lies between each and its answer", () => {
+    const { db, store, all } = histories();
+    const inflated = inflations.on = [];
+    store.outcomes(all);
+    // A filler result is inflated only on the way from a gh call to its answer (or to the end, for
+    // one never answered), and a filler call only when it is a shell's (an even one).
+    // THE MUTANTS: matching every result by id; reading every compressed call's name off its payload.
+    const strays = inflated.filter((e) => /-f\d+$/.test(e) && !/^result (late|unanswered)-/.test(e) && !/^call \w+-f\d*[02468]$/.test(e));
+    expect(strays).toEqual([]);
+    expect(inflated.filter((e) => e.startsWith("result late-f"))).toHaveLength(40);
+    // THE MUTANT: nothing remembered.
+    inflated.length = 0;
+    store.outcomes(all);
+    expect(inflated).toEqual([]);
+    inflations.on = null;
+    db.close();
+  });
+
+  it("reads a session again once it has new events or another status, and forgets a deleted one", () => {
+    const { db, store, session, call, result, event } = home();
+    session("s1", "idle"); call("s1", "a-1", "gh pr create --fill"); result("s1", "a-1", pr(1));
+    session("s2", "idle"); call("s2", "b-1", "gh pr create --fill"); result("s2", "b-1", pr(2));
+    const ask = () => Object.fromEntries([...store.outcomes([{ id: "s1", status: db0(db, "s1") }, { id: "s2", status: db0(db, "s2") }])].map(([k, v]) => [k, v.kind === "pr" ? v.number : v.kind]));
+    expect(ask()).toEqual({ s1: 1, s2: 2 });
+    // Another message, and a second pull request.
+    event("s1", "user_message", { text: "one more" } as object); call("s1", "a-2", "gh pr create --fill"); result("s1", "a-2", pr(3));
+    expect(ask()).toEqual({ s1: 3, s2: 2 });
+    db.prepare("UPDATE sessions SET status = 'error' WHERE id = 's2'").run();
+    expect(ask()).toEqual({ s1: 3, s2: "failed" });
+    // A rewind back past the second pull request.
+    db.prepare("DELETE FROM session_events WHERE session_id = 's1' AND seq > (SELECT seq FROM session_events WHERE session_id = 's1' AND type = 'tool_result' ORDER BY seq LIMIT 1)").run();
+    expect(ask()).toEqual({ s1: 1, s2: "failed" });
+    const remembered = (store as unknown as { remembered: Map<string, unknown> }).remembered;
+    expect([...remembered.keys()].sort()).toEqual(["s1", "s2"]);
+    db.prepare("DELETE FROM sessions WHERE id = 's2'").run();
+    store.outcomes([{ id: "s1", status: "idle" }]);
+    expect([...remembered.keys()]).toEqual(["s1"]);
     db.close();
   });
 });
