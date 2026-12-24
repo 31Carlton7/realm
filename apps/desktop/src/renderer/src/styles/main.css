@@ -452,11 +452,17 @@ button.panel-title:hover { background: var(--fill-2); }
   /* Clear: the page stands on the panes' own sheet, which `.main` paints under it at Pane
      translucency, so a page reads on the same ground as a session at every slider value (the owner,
      11-17). The panes it covers are hidden below, not painted over. */
-  background: none; outline: none;
-  animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
+  background: none; outline: none; }
 /* A rise and a fade, not a slide: the page replaces what was there rather than arriving from a
-   direction, and a horizontal move would imply it came from the sidebar it is not part of. */
+   direction, and a horizontal move would imply it came from the sidebar it is not part of. It is the
+   page's content that settles in, on every page and every section of one (page-entrance.ts replays it
+   on a section), while the bar, the wallpaper and the column of sections hold still. */
+.page-overlay .page-wall-host > .page { animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
 @keyframes rl-page-in { from { translate: 0 6px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+/* Under Reduce motion nothing travels, and the fade stays because it is the change of page. */
+@media (prefers-reduced-motion: reduce) {
+  .page-overlay .page-wall-host > .page { animation: rl-fade-in var(--dur-fast) var(--ease-fade) !important; }
+}
 /* One bar, carrying what the overlay IS. The hairline is earned here — the page's own scroller
    genuinely passes under it. */
 /* No rule under it. The bar holds the page's own name — chrome FOR the page, not a section beside it —

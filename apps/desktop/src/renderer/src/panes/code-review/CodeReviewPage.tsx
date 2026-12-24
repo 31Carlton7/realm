@@ -2,6 +2,7 @@ import { Icon } from "@realm/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GH_LOGIN_COMMAND, prKey, type GhStatus, type PrDetail, type PrPlace, type PrRef, type PrSummary } from "@realm/contracts";
 import { PageRail } from "../../components/page-nav";
+import { usePageSection } from "../../components/page-entrance";
 import { EmptyState } from "../../components/EmptyState";
 import { useApp } from "../../state/store";
 import type { PaneProps } from "../registry";
@@ -73,6 +74,7 @@ function Ready({ login, profileId, vantage, onLost }: { login: string | null; pr
   const [pins, setPinsHere] = useState<PrSummary[]>(pageHeld.pins[profileId] ?? []);
   const setPins = useCallback((next: PrSummary[]) => { pageHeld.pins[profileId] = next; setPinsHere(next); }, [profileId]);
   const [places, setPlaces] = useState<PrPlace[]>([]);
+  usePageSection(selected ? prKey(selected) : "");
   const signIn = useSignIn(vantage);
 
   useEffect(() => {
