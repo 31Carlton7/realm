@@ -1,5 +1,5 @@
 import {
-  appendDelta, bareToolName, goalTurnLabel, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
+  appendDelta, bareToolName, documentKindFor, goalTurnLabel, mimeForPath, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
   type AskCard, type AskQuestion, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
@@ -114,6 +114,12 @@ const MOVE_STEP_LABEL: Record<MoveStep, string> = {
 
 /** What a projector needs of the session's space's Team to say who a `team_message` went to. */
 export type TeamMember = { id: string; handle: string; lead: boolean };
+
+
+/** A file a turn made, as a phone opens it: by the desktop's kind for it, and its mime type. */
+export function madeFile(path: string, size: number): { path: string; size: number; kind: string; mime: string } {
+  return { path, size, kind: documentKindFor(path), mime: mimeForPath(path) };
+}
 
 /** Who asks, as the desktop's card names them: the agent, or a server by the name the person gave it. */
 const askerOf = (card: AskCard): string => (card.asker.kind === "server" ? `${card.asker.name}'s MCP server` : card.asker.name);
@@ -279,13 +285,16 @@ export class SessionProjector {
         const more = totalFiles > 3 ? ", …" : "";
         return put({ key: `c:${ev.payload.checkpointId}`, seq, kind: "notice", text: `Changed ${totalFiles} ${totalFiles === 1 ? "file" : "files"}: ${names}${more}`, checkpointId: ev.payload.checkpointId });
       }
-      // The media a turn left behind (screenshots, renders, downloads), one notice per turn. The files
-      // stay on the Mac: the row names them, and `session.file` previews one.
-      case "files_made": {
+      // The files a turn left, one notice per turn. The files stay on the Mac: the row names them, and
+      // `session.file` previews one. `files_made` (its media) lands first; `turn_deliverables`, what the
+      // desktop's "Made in this turn" draws, the written documents among them, replaces it under the
+      // same key. A turn whose deliverables came to nothing keeps the media row it had.
+      case "files_made": case "turn_deliverables": {
         const { files, totalFiles } = ev.payload;
+        if (files.length === 0) return [];
         const names = files.slice(0, 3).map((f) => f.path.split("/").pop()).join(", ");
         const more = totalFiles > 3 ? ", …" : "";
-        return put({ key: `m:${ev.payload.settledAt}`, seq, kind: "notice", text: `Made ${totalFiles} ${totalFiles === 1 ? "file" : "files"}: ${names}${more}`, files: files.map((f) => ({ path: f.path, size: f.size })) });
+        return put({ key: `m:${ev.payload.settledAt}`, seq, kind: "notice", text: `Made ${totalFiles} ${totalFiles === 1 ? "file" : "files"}: ${names}${more}`, files: files.map((f) => madeFile(f.path, f.size)) });
       }
       // Forward only, as the desktop's prompter has it: a hint written for an earlier turn can land
       // after a newer one, and the newer one wins. It is no row; `session.hint` carries it.
@@ -294,7 +303,7 @@ export class SessionProjector {
         return [];
       // Carried elsewhere, or not drawn on the phone: status travels as `session.status`; usage, init,
       // feedback and the account's rate limits are desktop detail, and so is the summary.
-      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit": case "turn_deliverables":
+      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit":
         return [];
       default: {
         const unhandled: never = ev;

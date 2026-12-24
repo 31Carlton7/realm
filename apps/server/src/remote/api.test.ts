@@ -1266,9 +1266,9 @@ describe("session.info", () => {
     const { files } = await info(rig([], log).rpc);
     // THE MUTANTS: oldest first, a file named twice, or the key sent along to the phone.
     expect(files).toEqual([
-      { path: "/w/shot.png", name: "shot.png", size: 4_096, sent: false, at: 300 },
-      { path: "/w/brief.pdf", name: "brief.pdf", size: null, sent: true, at: 200 },
-      { path: "/w/notes.md", name: "notes.md", size: 10, sent: false, at: 100 },
+      { path: "/w/shot.png", name: "shot.png", size: 4_096, sent: false, at: 300, kind: "preview", mime: "image/png" },
+      { path: "/w/brief.pdf", name: "brief.pdf", size: null, sent: true, at: 200, kind: "pdf", mime: "application/pdf" },
+      { path: "/w/notes.md", name: "notes.md", size: 10, sent: false, at: 100, kind: "doc", mime: "text/markdown" },
     ]);
   });
 

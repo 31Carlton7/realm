@@ -294,8 +294,9 @@ export const RowSchema = z.discriminatedUnion("kind", [
     ...rowBase, kind: z.literal("notice"), text: z.string(),
     /** A turn's changes: `session.changes` opens them by this. */
     checkpointId: z.string().optional(),
-    /** A turn's files made, which `session.file` previews: each by its path on the Mac. */
-    files: z.array(z.object({ path: z.string(), size: z.number() })).optional(),
+    /** A turn's files made, which `session.file` previews: each by its path on the Mac, with the
+     *  desktop's `documentKindFor` and its mime type, which decide how it opens. */
+    files: z.array(z.object({ path: z.string(), size: z.number(), kind: z.string(), mime: z.string() })).optional(),
     /** A notice about moving the session: `moving` while it goes (the same row then says how it
      *  ended), `moved` once it runs in the new place, `failed` when it stayed where it was. */
     move: z.enum(["moving", "moved", "failed"]).optional(),
@@ -418,6 +419,9 @@ export const SessionInfoSchema = z.object({
     size: z.number().nullable(),
     sent: z.boolean(),
     at: z.number(),
+    /** The desktop's `documentKindFor`, and the mime type: how it opens. */
+    kind: z.string(),
+    mime: z.string(),
   })).optional(),
 });
 export type SessionInfo = z.infer<typeof SessionInfoSchema>;

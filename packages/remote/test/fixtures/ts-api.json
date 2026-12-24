@@ -1628,15 +1628,21 @@
           "files": [
             {
               "path": "/Users/me/Desktop/Deck/slide.png",
-              "size": 1024
+              "size": 1024,
+              "kind": "preview",
+              "mime": "image/png"
             },
             {
               "path": "/Users/me/Desktop/Deck/notes.md",
-              "size": 1024
+              "size": 1024,
+              "kind": "doc",
+              "mime": "text/markdown"
             },
             {
               "path": "/Users/me/Desktop/Deck/walkthrough.mp4",
-              "size": 1024
+              "size": 1024,
+              "kind": "video",
+              "mime": "video/mp4"
             }
           ]
         },
@@ -4250,22 +4256,28 @@
       "files": [
         {
           "path": "/Users/me/Desktop/Deck/slide.png",
-          "name": "slide.png",
           "size": 1024,
+          "kind": "preview",
+          "mime": "image/png",
+          "name": "slide.png",
           "sent": false,
           "at": 1790000040000
         },
         {
           "path": "/Users/me/Desktop/Deck/notes.md",
-          "name": "notes.md",
           "size": 1024,
+          "kind": "doc",
+          "mime": "text/markdown",
+          "name": "notes.md",
           "sent": false,
           "at": 1790000040000
         },
         {
           "path": "/Users/me/Desktop/Deck/walkthrough.mp4",
-          "name": "walkthrough.mp4",
           "size": 1024,
+          "kind": "video",
+          "mime": "video/mp4",
+          "name": "walkthrough.mp4",
           "sent": false,
           "at": 1790000040000
         },
@@ -4274,14 +4286,18 @@
           "name": "IMG_0042.jpg",
           "size": null,
           "sent": true,
-          "at": 1790000000000
+          "at": 1790000000000,
+          "kind": "preview",
+          "mime": "image/jpeg"
         },
         {
           "path": "/Users/me/Realm/tmp/attachments/8c1d2e3f4a5b-brief.pdf",
           "name": "brief.pdf",
           "size": null,
           "sent": true,
-          "at": 1790000000000
+          "at": 1790000000000,
+          "kind": "pdf",
+          "mime": "application/pdf"
         }
       ]
     },
