@@ -33,7 +33,7 @@ function groundsUnderTab(): { el: string; values: string[] }[] {
   const slot = panel?.querySelector(".pane-slot:not([hidden])");
   if (!panel || !slot) throw new Error("the side panel shows no tab");
   const out: { el: string; values: string[] }[] = [];
-  for (let el: Element | null = slot; el && el !== panel; el = el.parentElement) {
+  for (let el: Element | null = slot; el && el !== panel.parentElement; el = el.parentElement) {
     const values = groundsOn(el);
     if (values.length) out.push({ el: el.className, values });
   }
@@ -69,7 +69,7 @@ describe("every tab of the side panel stands on the session's ground (12-22)", (
     // canvas only over a wallpaper.
     for (const background of ["off", "sky-and-cliffs"]) {
       await mountTab("documents", background);
-      expect(groundsOn(document.querySelector(".view-panel .panel-body")!), background).toEqual(["var(--canvas)"]);
+      expect([...new Set(groundsOn(document.querySelector(".view-panel .panel-body")!))], background).toEqual(["var(--canvas)"]);
       cleanup();
     }
   });
@@ -81,14 +81,13 @@ describe("every tab of the side panel stands on the session's ground (12-22)", (
       await mountTab(kind, "sky-and-cliffs");
       const grounds = groundsUnderTab();
       expect(grounds.length, `${kind}: nothing under the tab, so the desktop shows through it`).toBeGreaterThan(0);
-      for (const g of grounds) expect(g.values, `${kind}: ${g.el}`).toEqual(["var(--canvas)"]);
+      for (const g of grounds) expect([...new Set(g.values)], `${kind}: ${g.el}`).toEqual(["var(--canvas)"]);
     });
 
-    it(`a ${kind} tab paints nothing with no wallpaper, so it shows the panel's own sheet`, async () => {
-      // THE MUTANT: the canvas on every side panel whatever the background, a ground denser than the
-      // session's at any pane translucency below its end.
+    it(`a ${kind} tab paints nothing of its own with no wallpaper, so it shows the panel's own sheet`, async () => {
+      // THE MUTANT: a ground on the tab whatever the background, over the sheet's.
       await mountTab(kind, "off");
-      expect(groundsUnderTab()).toEqual([]);
+      expect(groundsUnderTab()).toEqual([{ el: "panel-body", values: ["var(--canvas)"] }]);
     });
   }
 });

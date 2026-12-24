@@ -25,15 +25,13 @@ function groundsOn(el: Element): string[] {
   return GROUNDS.filter((r) => r.selectors.some(matches)).flatMap((r) => r.values).filter((v) => !/^(none|transparent)$/.test(v));
 }
 
-/** Every ground painted from the slot showing `itemId` up to its pane, nearest first. In the side
- *  panel, up to its sheet, which is the canvas whatever the wallpaper (12-24). */
+/** Every ground painted from the slot showing `itemId` up to its pane, nearest first. */
 function groundsUnder(itemId: string, where: ".view-main" | ".view-panel"): string[][] {
   const pane = [...document.querySelectorAll(`${where} .panel`)].find((p) => p.querySelector(".pane-slot:not([hidden])") && (p as HTMLElement).dataset.item === itemId);
   const slot = pane?.querySelector(".pane-slot:not([hidden])");
   if (!pane || !slot) throw new Error(`${itemId} is not on screen in ${where}`);
   const out: string[][] = [];
-  const end = where === ".view-panel" ? pane.querySelector(".panel-body") : pane.parentElement;
-  for (let el: Element | null = slot; el && el !== end; el = el.parentElement) {
+  for (let el: Element | null = slot; el && el !== pane.parentElement; el = el.parentElement) {
     const values = groundsOn(el);
     if (values.length) out.push(values);
   }
@@ -108,17 +106,24 @@ describe("every pane of the split stands on the session's ground (12-22)", () =>
 
 describe("the ground follows the wallpaper while a pane is open (12-22)", () => {
   // THE MUTANT: `pref` dropped from the memo's dependencies, so the ground is the one the pane mounted with.
-  for (const place of ["main", "panel"] as const) {
-    const where = place === "main" ? ".view-main" : ".view-panel";
-    it(`a machine ${place === "main" ? "pane" : "tab"} takes the canvas when the wallpaper comes on, and gives it up when it goes`, async () => {
-      const { store, id } = await mount("machine", "off", place);
-      expect(groundsUnder(id, where)).toEqual([]);
-      await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
-      expect(groundsUnder(id, where)).toEqual([["var(--canvas)"]]);
-      await act(async () => { await store.getState().setBackground("off"); });
-      expect(groundsUnder(id, where)).toEqual([]);
-    });
-  }
+  it("a machine pane takes the canvas when the wallpaper comes on, and gives it up when it goes", async () => {
+    const { store, id } = await mount("machine", "off");
+    expect(groundsUnder(id, ".view-main")).toEqual([]);
+    await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
+    expect(groundsUnder(id, ".view-main")).toEqual([["var(--canvas)"]]);
+    await act(async () => { await store.getState().setBackground("off"); });
+    expect(groundsUnder(id, ".view-main")).toEqual([]);
+  });
+
+  it("the side panel knows the wallpaper came on and went, though its floating sheet is the canvas either way (12-24)", async () => {
+    const { store } = await mount("machine", "off", "panel");
+    const over = () => document.querySelector(".view-panel")!.hasAttribute("data-over-wall");
+    expect(over()).toBe(false);
+    await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
+    expect(over()).toBe(true);
+    await act(async () => { await store.getState().setBackground("off"); });
+    expect(over()).toBe(false);
+  });
 });
 
 describe("the divider beside the session stands on the canvas over a wallpaper (12-22)", () => {
