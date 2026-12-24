@@ -236,7 +236,8 @@ export class SessionService {
   private written = new Set<string>();
   private preparing = new Map<string, Promise<unknown>>();
   private wakeAfterPrepare = new Map<string, boolean>();
-  private deferredTurns = new Map<string, { work: DeferredDelivery; failed: boolean }>();
+  /** `steered`: the person sent into this turn, so an interrupt that ends it is theirs, not a Stop. */
+  private deferredTurns = new Map<string, { work: DeferredDelivery; failed: boolean; steered?: boolean }>();
   private preparingFollowUps = new Map<string, Promise<void>>();
   private reapTimer: ReturnType<typeof setInterval> | null = null;
   /**
@@ -662,10 +663,20 @@ export class SessionService {
     await this.reserveTurn(id, async () => {
       await this.switching.get(id)?.catch(() => {});
       if (!prepared) msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
-      // A durable delivery is a turn of its own. Also queue during the gap before the adapter
-      // reports running, when it is too soon to tell the adapter to steer the turn it just received.
+      // Queue during the gap before the adapter reports running, when it is too soon to tell the
+      // adapter to steer the turn it just received.
+      //
+      // A steer someone asked for — Send now, the budget's call for a report, a person's send under
+      // "Sends now" — is never put back behind a turn the agent started for itself. A reports turn
+      // and Claude's own wake on a finished background task can each run for most of an hour, and a
+      // Send now re-queued behind one is a button that does nothing. `steer` interrupts both as it
+      // does any turn, and the settle keeps a reports delivery the agent has read from being offered
+      // again. Another session's message under "Sends now" still queues: nobody asked to cut short a
+      // turn that is not theirs.
       if (this.turnActive(id)) {
-        if (mode === "queue" || msg.goal || this.deferredTurns.has(id) || this.nativeTaskTurnActive(id) || !this.statusActive(id)) {
+        const ownTurn = this.deferredTurns.has(id) || this.nativeTaskTurnActive(id);
+        const asked = mode === "steer" && (delivery === "steer" || msg.byPerson === true);
+        if (mode === "queue" || msg.goal || (ownTurn && !asked) || !this.statusActive(id)) {
           this.enqueue(id, msg);
           this.tellMessage(id, msg, true);
           return;
@@ -925,7 +936,11 @@ export class SessionService {
    */
   private async steer(id: string, msg: SendMessage): Promise<void> {
     const handle = this.live.get(id)?.handle;
-    if (handle && steerInterrupts(this.get(id).agentKind)) await this.interruptAndSettle(id, handle);
+    if (handle && steerInterrupts(this.get(id).agentKind)) {
+      const delivery = this.deferredTurns.get(id);
+      if (delivery) delivery.steered = true;
+      await this.interruptAndSettle(id, handle);
+    }
     await this.deliver(id, msg, { checkpoint: false });
   }
 
@@ -3331,8 +3346,12 @@ export class SessionService {
     const work = turnClosed ? delivery?.work : undefined;
     let storedSettle: StoredSessionEvent | undefined;
     if (work && ev.type === "status") {
+      // A turn the person steered out of was delivered if the agent answered it — a reply or a tool
+      // call proves the agent read it. Interrupted before either, it is offered for retry like a Stop.
+      const answered = (seenReply?.finalText ?? null) !== null || (seenReply?.toolCalls ?? 0) > 0;
+      const read = ev.payload.interrupted !== true || (delivery?.steered === true && answered);
       storedSettle = this.persist(id, ev, () => this.d.deferred!.settle(work,
-        ev.payload.status === "idle" && ev.payload.interrupted !== true && !delivery?.failed));
+        ev.payload.status === "idle" && read && !delivery?.failed));
       this.deferredTurns.delete(id);
     }
     // BEFORE the status update below, so the hook sees the row's PREVIOUS status — a settle is a

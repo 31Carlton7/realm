@@ -176,9 +176,11 @@ it("keeps a completion from taking a turn an ordinary send reserved before readi
   expect(report).toBeGreaterThan(settled);
 });
 
-it("keeps a user steer out of a report turn reserved before its checkpoint", async () => {
+/* A steer that arrives while a report turn is being prepared waits for the report to reach the
+ * agent, then takes the turn — it is never merged into the report's turn, and never parked behind it. */
+it("sends a user steer after a report turn reserved before its checkpoint", async () => {
   const { server, lead } = await boot([...children, { on: reports, emit: [pause] }]);
-  const { childId } = await add(server, lead);
+  const { childId, groupId } = await add(server, lead);
   let finishCheckpoint!: (value: null) => void;
   const checkpoint = vi.spyOn(CheckpointService.prototype, "captureTurn").mockImplementationOnce(() =>
     new Promise((resolve) => { finishCheckpoint = resolve; }));
@@ -187,11 +189,31 @@ it("keeps a user steer out of a report turn reserved before its checkpoint", asy
   const send = server.rpc.call("sessions.send", { id: lead, text: "User steer", delivery: "steer" });
   finishCheckpoint(null);
   await send;
-  await waitFor(() => server.sessions.get(lead).status === "waiting_permission");
-  expect(prompts(server, lead).map((p) => p.delegation?.kind)).toEqual(["reports"]);
-  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["User steer"]);
-  await permit(server, lead);
   await waitFor(() => prompts(server, lead).at(-1)?.text === "User steer");
+  expect(prompts(server, lead).map((p) => p.delegation?.kind ?? p.text)).toEqual(["reports", "User steer"]);
+  expect(await queued(server, lead)).toEqual([]);
+  // Stopped before the agent showed it had read them, the reports are offered again, as after a Stop.
+  expect(new DeferredDelegation(server.db).get(lead, groupId)?.status).toBe("retry");
+});
+
+/* The reported bug: a lead reading its agents' reports for most of an hour, and Send now on a
+ * queued message put it straight back in the queue. */
+it("sends a queued message now during a report turn, and keeps the report delivered", async () => {
+  const long = { kind: "tool", name: "Bash", input: { command: "sleep 3600" }, holdMs: 60_000, result: "ok" } as const;
+  const { server, lead } = await boot([...children, { on: reports, emit: [long] }, { on: "Look at this first", emit: [{ kind: "text", text: "Looking" }] }]);
+  const { childId, groupId } = await add(server, lead);
+  await permit(server, childId);
+  await waitFor(() => events(server, lead).some((e) => e.type === "tool_call" && e.payload.input && (e.payload.input as { command?: string }).command === "sleep 3600"));
+  await server.rpc.call("sessions.send", { id: lead, text: "Look at this first" });
+  const [waiting] = await queued(server, lead);
+  expect(waiting?.text).toBe("Look at this first");
+
+  await server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: waiting!.id });
+
+  await waitFor(() => prompts(server, lead).at(-1)?.text === "Look at this first");
+  expect(await queued(server, lead)).toEqual([]);
+  expect(new DeferredDelegation(server.db).get(lead, groupId)?.status).toBe("delivered");
+  expect(prompts(server, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
 });
 
 it("reports a child that was waiting at a plan when Realm restarted as finished, with the plan", async () => {
@@ -421,30 +443,33 @@ it("lets a recorded Claude task wake settle before the reserved report and its f
   } finally {
     finishCheckpoint?.(null);
   }
-  await server.sessions.send(lead, { text: "User message during native wake", attachments: [] }, "steer");
-  expect(interrupt).not.toHaveBeenCalled();
+  // The person's steer stops Claude's own wake, as it stops any turn, rather than waiting it out.
+  const steering = server.sessions.send(lead, { text: "User message during native wake", attachments: [], byPerson: true }, "steer");
+  await waitFor(() => interrupt.mock.calls.length === 1);
   expect(sent.map(wireText)).toEqual(["Launch", expect.stringMatching(/^Ordinary chat/)]);
-  expect((await groups(server, lead))[0]?.status).toBe("ready");
   expect(events(server, lead)).toContainEqual(expect.objectContaining({ type: "background_task", payload: expect.objectContaining({
     taskId: "afdbbdc3dc8394a04", outcome: "completed", outputFile: expect.stringMatching(/afdbbdc3dc8394a04\.output$/),
   }) }));
-
   frames.push(claudeResult);
+  await steering;
   await waitFor(() => sent.length === 3);
-  expect(sent[2]).toMatchObject({
-    isSynthetic: true, origin: { kind: "task-notification" }, priority: "later", client_composed: true,
-  });
-  expect(wireText(sent[2]!)).toContain("Alpha result");
-  expect((await groups(server, lead))[0]?.status).toBe("delivering");
-  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["User message during native wake", "After the report"]);
+  expect(wireText(sent[2]!)).toMatch(/^User message during native wake/);
+  expect(sent[2]?.origin).toBeUndefined();
+  expect((await groups(server, lead))[0]?.status).toBe("ready");
+  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["After the report"]);
 
   frames.push(claudeResult);
   await waitFor(() => sent.length === 4);
-  expect(wireText(sent[3]!)).toBe("After the report");
-  expect(sent[3]?.origin).toBeUndefined();
+  expect(sent[3]).toMatchObject({
+    isSynthetic: true, origin: { kind: "task-notification" }, priority: "later", client_composed: true,
+  });
+  expect(wireText(sent[3]!)).toContain("Alpha result");
+  expect((await groups(server, lead))[0]?.status).toBe("delivering");
+
   frames.push(claudeResult);
   await waitFor(() => sent.length === 5);
-  expect(wireText(sent[4]!)).toBe("User message during native wake");
+  expect(wireText(sent[4]!)).toBe("After the report");
+  expect(sent[4]?.origin).toBeUndefined();
   expect(prompts(server, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
 });
 
