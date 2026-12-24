@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.0.12 - 2026-12-24
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- On a Mac with a lot of history, Realm could stop responding for several seconds at a time. Switching sessions, opening a diff and loading a teammate all waited until it came back. The cause was a teammate's list of past sessions: every time it loaded, Realm read everything those sessions had ever stored. Realm now remembers the answer, so only the first load after you open the app can still take a few seconds.
+
 ## v3.0.11 - 2026-12-23
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
