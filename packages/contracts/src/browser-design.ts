@@ -45,8 +45,9 @@ export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "li
 export type DesignEdit = { prop: (typeof DESIGN_EDIT_PROPS)[number] | "text"; value: string };
 /** What the page's Ask box shows while an agent applies an edit to the selection. */
 export type DesignPending = { file: string; model: string; elapsed: string; said: string };
-/** What the user did in the page's Ask box. */
-export type DesignAsk = { action: "apply" | "prompter"; prompt: string } | { action: "stop" };
+/** What was done in the page's Ask box. `drivenBy` is set by main, never read from the page: the
+ *  session whose agent was acting on the pane when the box was submitted (`APP_DRIVE_GLOBAL`). */
+export type DesignAsk = { action: "apply" | "prompter"; prompt: string; drivenBy?: string } | { action: "stop" };
 
 export const DesignPromptSchema = z.string().trim().min(1).max(32_768);
 export const DesignDirectionSchema = z.enum(["undo", "redo"]);

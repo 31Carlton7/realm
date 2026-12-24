@@ -134,9 +134,12 @@ describe("every act names the session it is for, so main draws that session's ow
     expect(calls.bridge.find((b) => b.op === "appAct")!.params.actor).toEqual(actor);
   });
 
-  it("sends no actor for a session the store no longer has", async () => {
+  it("sends no actor for a session the store no longer has, but still names it as the driver", async () => {
     const { calls, call } = setup({ actorOf: () => null });
     await call("app_act", { action: CLICK });
-    expect(Object.keys(calls.bridge.find((b) => b.op === "appAct")!.params)).toEqual(["action"]);
+    // The driver is what the window's sends are attributed to, so it goes even when the cursor is unnamed.
+    const params = calls.bridge.find((b) => b.op === "appAct")!.params;
+    expect(Object.keys(params)).toEqual(["action", "driver"]);
+    expect(params.driver).toBe(SESSION);
   });
 });

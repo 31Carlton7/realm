@@ -106,6 +106,7 @@ import { SignInTickets } from "./browsers/signin";
 import { SignInFlow } from "./browsers/signin-flow";
 import { AgentSignInService } from "./agents/signin-service";
 import { createAppUiProvider } from "./app-ui/agent-tools";
+import { AppDriveLedger } from "./app-ui/drive-ledger";
 import { createMachineAgentProvider } from "./machines/agent-tools";
 import { createSimulatorAgentProvider } from "./simulators/agent-tools";
 import { MachineAllowlist } from "./machines/allowlist";
@@ -1783,7 +1784,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      `realm-computer`'s reasoning — that one reaches every app on the Mac, this one reaches the
      window the user answers questions in. The refusal that makes it survivable lives in main, where
      the live DOM is (`app-drive.ts`). */
-  mcpGateway.registerProvider(createAppUiProvider({ mcp, bridge: browserBridge, broker: browserBroker, actorOf }));
+  const appDrives = new AppDriveLedger();
+  mcpGateway.registerProvider(createAppUiProvider({ mcp, bridge: browserBridge, broker: browserBroker, actorOf, ledger: appDrives }));
   // Plan 22 W2: the `realm-docs` provider — search/list/open/progress over the space's own folder.
   // One extractor for the process: PDF text is memoized across every session's searches.
   const extractor = new TextExtractor();
@@ -2142,6 +2144,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
     prWatcher,
+    appDrives,
     memoryLearning: memoryLearner,
     summaries,
     /* A drain was accepted: watch for quiescence and close once it holds. The watcher owns the clock

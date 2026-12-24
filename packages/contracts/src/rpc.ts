@@ -1,3 +1,4 @@
+import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
@@ -954,7 +955,7 @@ export const Methods = {
   "browsers.update": { params: z.object({ browserId: IdSchema, url: z.string().optional(), title: z.string().optional(), favicon: z.string().optional(),
     failed: z.boolean().optional() }), result: z.object({ ok: z.literal(true) }) },
   "browsers.designAsk": {
-    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, prompt: DesignPromptSchema }),
+    params: z.object({ browserId: IdSchema, sessionId: IdSchema, element: DesignElementSchema, prompt: DesignPromptSchema, drivenBy: DrivenBySchema.optional() }),
     result: z.object({ ok: z.literal(true) }),
   },
   "browsers.designVersions": { params: z.object({ sessionId: IdSchema }), result: z.array(DesignVersionSchema) },
@@ -1915,7 +1916,7 @@ export const Methods = {
   "teammates.home": { params: z.object({ id: IdSchema }), result: z.object({ sessionId: IdSchema }) },
   /** The person's message to a teammate: a turn in its home session (made now when it has none),
    *  queued behind a live turn. */
-  "teammates.message": { params: z.object({ id: IdSchema, text: z.string().trim().min(1).max(20_000) }), result: z.object({ sessionId: IdSchema }) },
+  "teammates.message": { params: z.object({ id: IdSchema, text: z.string().trim().min(1).max(20_000), drivenBy: DrivenBySchema.optional() }), result: z.object({ sessionId: IdSchema }) },
   /** The Undo on a `team_set_access` line: puts the teammate back on `from`, when it is still on `to`.
    *  The person's alone, like `teams.access.set`. */
   "teammates.undoAccess": { params: z.object({ id: IdSchema, from: TeammatePermissionModeSchema, to: TeammatePermissionModeSchema }), result: TeammateSchema },
@@ -2406,7 +2407,7 @@ export const Methods = {
    *  draft has no element chips — so a message that never touched a browser pane puts exactly the
    *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
    *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional() })
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
   /** Drop one message off the queue before its turn comes. `queuedId` rather than an index: the queue
    *  drains on its own as turns settle, so an index the prompter read a moment ago may already name a
@@ -2439,7 +2440,7 @@ export const Methods = {
    * `edited: false` — the prompter then puts the text in the draft rather than losing it. Element
    * chips and named things whose `@[…]` token the edit removed are dropped from what is delivered.
    */
-  "sessions.editQueued": { params: z.object({ id: IdSchema, queuedId: z.string().min(1), text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).optional() })
+  "sessions.editQueued": { params: z.object({ id: IdSchema, queuedId: z.string().min(1), text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).optional(), drivenBy: DrivenBySchema.optional() })
     .refine((p) => p.text.length > 0 || (p.attachments?.length ?? 1) > 0, { message: "a message needs text or at least one attachment" }), result: z.object({ edited: z.boolean() }) },
   /**
    * Move one queued message to a new place in the queue: in front of `before`, or to the end when

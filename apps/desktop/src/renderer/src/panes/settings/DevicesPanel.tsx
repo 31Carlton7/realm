@@ -94,7 +94,9 @@ export function DevicesPanel({ onOpenSetting }: { onOpenSetting: (id: string) =>
             </div>
             <div className="device-actions">
               <button type="button" className="btn" disabled={answering !== null} onClick={() => answer(waiting, false)}>Cancel</button>
-              <button type="button" className="btn primary" disabled={answering !== null} onClick={() => answer(waiting, true)}>Pair</button>
+              {/* data-no-agent: a phone paired here answers for the person, so an agent driving the window
+                  must not be able to accept one it paired itself. */}
+              <button type="button" className="btn primary" disabled={answering !== null} onClick={() => answer(waiting, true)} data-no-agent="phone pairing">Pair</button>
             </div>
           </li>
         )}
@@ -249,7 +251,7 @@ function PairSheet({ pairing, request, live, offline, starting, answering, onClo
       <Sheet title={`Pair ${request.name}?`} onClose={onClose} width={SHEET_WIDTH}
         footer={<>
           <button type="button" className="btn" disabled={answering !== null} onClick={() => onAnswer(false)}>Cancel</button>
-          <button type="button" className="btn primary" disabled={answering !== null} onClick={() => onAnswer(true)}>
+          <button type="button" className="btn primary" disabled={answering !== null} onClick={() => onAnswer(true)} data-no-agent="phone pairing">
             {answering === true && <Spinner size={12} />}
             {answering === true ? "Pairing…" : "Pair"}
           </button>

@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BrowserAction } from "@realm/contracts";
-import { AppDriveHost, PICKING_REFUSAL } from "./app-drive";
+import { APP_DRIVE_GLOBAL, type BrowserAction } from "@realm/contracts";
+import { AppDriveHost, PICKING_REFUSAL, UNMARKED_REFUSAL } from "./app-drive";
 import { cursorColour } from "./agent-cursor";
 
 const CLICK: BrowserAction = { kind: "click", ref: 4, button: "left", clickCount: 1, modifiers: [] };
 const SCROLL: BrowserAction = { kind: "scroll", deltaX: 0, deltaY: 40 };
+
+type Send = (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+const isMark = (method: string, params?: Record<string, unknown>) => method === "Runtime.evaluate" && String(params?.expression ?? "").includes(APP_DRIVE_GLOBAL);
+/** Realm's renderer taking main's drive marks (`APP_DRIVE_GLOBAL`), with every other command passed to
+ *  `send`. The marks are not passed on, so each suite below sees only the act it is about. */
+const renderer = (send: Send): Send => async (method, params) => (isMark(method, params) ? { result: { value: true } } : send(method, params));
 
 /**
  * The app drive standing down while the person picks a part of the window (app-pick.ts). Everything
@@ -18,7 +24,7 @@ describe("AppDriveHost while the person is picking", () => {
     const sent: string[] = [];
     const drive = new AppDriveHost({
       picking: () => picking,
-      attach: () => ({ send: async (method: string) => { sent.push(method); return {}; } }),
+      attach: () => ({ send: renderer(async (method: string) => { sent.push(method); return {}; }) }),
     });
     return { drive, sent };
   };
@@ -51,10 +57,10 @@ describe("AppDriveHost and a key with no ref", () => {
   const host = (focusedIn: string | null) => {
     const sent: string[] = [];
     const drive = new AppDriveHost({
-      attach: () => ({ send: async (method: string) => {
+      attach: () => ({ send: renderer(async (method: string) => {
         sent.push(method);
         return method === "Runtime.evaluate" ? { result: { value: focusedIn } } : {};
-      } }),
+      }) }),
     });
     return { drive, sent };
   };
@@ -81,10 +87,10 @@ describe("AppDriveHost draws each session's own cursor", () => {
   const host = () => {
     const scripts: string[] = [];
     const drive = new AppDriveHost({
-      attach: () => ({ send: async (method: string, params?: Record<string, unknown>) => {
+      attach: () => ({ send: renderer(async (method: string, params?: Record<string, unknown>) => {
         if (method === "Runtime.evaluate" && typeof params?.expression === "string" && params.expression.includes("__realmAgents")) scripts.push(params.expression);
         return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
-      } }),
+      }) }),
     });
     return { drive, scripts };
   };
@@ -147,11 +153,11 @@ describe("AppDriveHost turns", () => {
     let release: (() => void) | null = null;
     let held = false;
     const drive = new AppDriveHost({
-      attach: () => ({ send: async (method: string) => {
+      attach: () => ({ send: renderer(async (method: string) => {
         sent.push({ method, at: Date.now() });
         if (method.startsWith("Input.") && !held) { held = true; await new Promise<void>((r) => { release = r; }); }
         return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
-      } }),
+      }) }),
     });
     return { drive, sent, release: () => release?.() };
   };
@@ -209,11 +215,11 @@ describe("AppDriveHost turns", () => {
     let stall: (() => void) | null = null;
     const sent: string[] = [];
     const drive = new AppDriveHost({
-      attach: () => ({ send: async (method: string) => {
+      attach: () => ({ send: renderer(async (method: string) => {
         sent.push(method);
         if (sent.length === 1) await new Promise<void>((r) => { stall = r; });
         return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
-      } }),
+      }) }),
     });
     const act = drive.act(SCROLL, undefined, Date.now() + 1000);
     await vi.advanceTimersByTimeAsync(1001);
@@ -229,6 +235,77 @@ describe("the deadline main hands an app act", () => {
     // an act behind one that opened a modal waits for good. Read as text: importing main starts Electron.
     const main = readFileSync(join(__dirname, "index.ts"), "utf8");
     const route = main.split("\n").find((line) => line.includes('op === "appAct"'))!;
-    expect(route).toMatch(/appDriveHost\.act\(.*, deadline\);$/);
+    expect(route).toMatch(/appDriveHost\.act\(.*, deadline, .*\.driver\);$/);
+  });
+});
+
+/**
+ * The window is told which session is driving it around every act, so a message it sends because of
+ * that act is the agent's and not the person's (`APP_DRIVE_GLOBAL`). Input over CDP is `isTrusted`
+ * in the page, so this mark is the only thing that tells the two apart.
+ */
+describe("AppDriveHost marks the window as driven", () => {
+  const host = (acknowledges: boolean) => {
+    const log: string[] = [];
+    const tokens: string[] = [];
+    const drive = new AppDriveHost({
+      attach: () => ({ send: async (method: string, params?: Record<string, unknown>) => {
+        if (isMark(method, params)) {
+          const expr = String(params!.expression);
+          const begun = /begin\(("[^"]*"), ("[^"]*")\)/.exec(expr);
+          const ended = /end\(("[^"]*")\)/.exec(expr);
+          log.push(begun ? `begin ${begun[1]}` : "end");
+          tokens.push((begun?.[2] ?? ended?.[1])!);
+          return { result: { value: acknowledges } };
+        }
+        log.push(method);
+        return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
+      } }),
+    });
+    return { drive, log, tokens };
+  };
+
+  it("ends only its own mark: the end names the token the begin did, and every act has its own", async () => {
+    // THE MUTANT: an end that clears whatever is marked. An act whose deadline handed the window on
+    // ends late and unmarks the next act, whose Enter is then the person's.
+    const { drive, tokens } = host(true);
+    await drive.act(SCROLL, undefined, undefined, "s-a");
+    await drive.act(SCROLL, undefined, undefined, "s-b");
+    expect(tokens).toHaveLength(4);
+    expect(tokens[0]).toBe(tokens[1]);
+    expect(tokens[2]).toBe(tokens[3]);
+    expect(tokens[0]).not.toBe(tokens[2]);
+  });
+
+  it("names the driving session before any input and ends the mark after the act", async () => {
+    // THE MUTANT: mark after `performAct`, or not at all. The Enter the act dispatched has then already
+    // reached the prompter, and the window sent it as the person's.
+    const { drive, log } = host(true);
+    expect((await drive.act({ kind: "key", key: "Enter" } as BrowserAction, { sessionId: "s-actor" }, undefined, "s-driver")).ok).toBe(true);
+    expect(log[0]).toBe('begin "s-driver"');
+    expect(log.at(-1)).toBe("end");
+    const firstInput = log.findIndex((l) => l.startsWith("Input."));
+    expect(firstInput).toBeGreaterThan(0);
+  });
+
+  it("refuses to act on a window that did not take the mark, and sends it no input", async () => {
+    // THE MUTANT: act anyway. A window still loading has no lease, so the act's Enter is the person's.
+    const { drive, log } = host(false);
+    expect(await drive.act({ kind: "key", key: "Enter" } as BrowserAction, undefined, undefined, "s-driver")).toEqual({ ok: false, error: UNMARKED_REFUSAL });
+    expect(log.filter((l) => l.startsWith("Input."))).toEqual([]);
+  });
+
+  it("ends the mark even when the act fails part-way", async () => {
+    // THE MUTANT: end only on success. The renderer then takes the person's own keys for the agent's.
+    const log: string[] = [];
+    const drive = new AppDriveHost({
+      attach: () => ({ send: async (method: string, params?: Record<string, unknown>) => {
+        if (isMark(method, params)) { log.push(String(params!.expression).includes(".end(") ? "end" : "begin"); return { result: { value: true } }; }
+        if (method.startsWith("Input.")) throw new Error("renderer gone");
+        return method === "Page.getLayoutMetrics" ? { cssVisualViewport: { clientWidth: 800, clientHeight: 600, pageX: 0, pageY: 0 } } : {};
+      } }),
+    });
+    await drive.act(SCROLL, undefined, undefined, "s-driver").catch(() => {});
+    expect(log).toEqual(["begin", "end"]);
   });
 });
