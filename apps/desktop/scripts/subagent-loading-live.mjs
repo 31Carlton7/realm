@@ -172,6 +172,11 @@ try {
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  // Reloaded past onboarding, as the ground check does: a session made before it never lists.
+  await page.send("Page.reload", {});
+  await sleep(1000);
+  await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await ev(`(() => { const h = document.documentElement; h.removeAttribute('data-window-inactive');
     new MutationObserver(() => h.hasAttribute('data-window-inactive') && h.removeAttribute('data-window-inactive')).observe(h, { attributes: true }); return true; })()`);
   await look(api, "dark");
