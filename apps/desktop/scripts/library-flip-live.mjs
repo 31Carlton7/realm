@@ -1,19 +1,20 @@
 /**
- * Live check for the Library's reorder (FLIP) in the built app: that a sort change moves the items for
- * the whole of `--dur-move`, that a tile arriving from off screen fades in its own slot rather than
- * streaking in, what each change costs per frame with about 2,000 items, and that Reduce motion starts
- * nothing.
+ * Live check for the Library's reorder (FLIP) in the built app: that a small move glides its tiles for
+ * the whole of `--dur-move`, that a change which replaces the page (a full sort of 2,000 files, a
+ * filter) is a cut that starts nothing, that no tile streaks in from off screen, what each change costs
+ * per frame with about 2,000 items, and that Reduce motion starts nothing.
  *
  *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> node apps/desktop/scripts/library-flip-live.mjs
  *
  * Boots the built app quietly on a scratch home with the scripted agent and seeds 2,000 made-up files
  * (stub names only) into one session's index. It opens the Library and runs four changes:
- *   - sort Name, from Modified;
- *   - sort Modified, from Name (the same move the other way);
- *   - filter to Documents (the list is replaced, nothing travels);
- *   - a small move: a search that leaves seven tiles, then sort Kind.
- * For each, in One light and Rosé Pine dark, it holds the items 60 ms in and shoots them at 60, 120
- * and 200 ms, noting the animations running then. Each change is then timed untouched three times
+ *   - sort Name, from Modified (fewer than half the tiles on screen stay: a cut);
+ *   - sort Modified, from Name (the same move the other way: a cut);
+ *   - filter to Documents (the list is replaced: a cut);
+ *   - a small move: a search that leaves seven tiles, then sort Kind (the tiles glide).
+ * For each, in One light and Rosé Pine dark, it holds any animation 60 ms in and shoots at 60, 120
+ * and 200 ms, noting the animations running then; for a cut there is nothing to hold, so each shot is
+ * the new page. Each change is then timed untouched three times
  * (rAF intervals from the click until 400 ms after the list changed, the long animation frames in
  * them). It records a clip of sorting both ways at real speed, and sorts once under
  * prefers-reduced-motion: reduce, counting the animations started.
@@ -221,18 +222,19 @@ const round = (x) => (x === null ? null : Math.round(x * 10) / 10);
 const LONG = 50;
 
 /**
- * The four changes. `ready` puts the list where the change starts from (untimed); `go` makes the
+ * The four changes; `cut` is whether #1332's rule (fewer than half the tiles on screen after were on
+ * screen before) cuts to the new page. `ready` puts the list where the change starts from (untimed); `go` makes the
  * change with the probe armed; `back` undoes whatever `ready` set that the next change must not see.
  */
 const ACTIONS = [
-  { name: "sort-name", label: "Sort Name, from Modified", moves: true,
+  { name: "sort-name", label: "Sort Name, from Modified", cut: true,
     ready: async () => { await loadAll(); }, go: () => pick("Sort", "Name", true), back: async () => {} },
-  { name: "sort-modified", label: "Sort Modified, from Name", moves: true,
+  { name: "sort-modified", label: "Sort Modified, from Name", cut: true,
     ready: async () => { await loadAll(); }, go: () => pick("Sort", "Modified", true), back: async () => {} },
-  { name: "filter", label: "Filter to Documents", moves: false,
+  { name: "filter", label: "Filter to Documents", cut: true,
     ready: async () => { await loadAll(); }, go: () => pick("Filter", "Documents", true),
     back: async () => { await pick("Filter", "All kinds", false); await until(async () => (await entries()) > 20, 10_000, "every kind back"); await sleep(600); } },
-  { name: "small-move", label: "Seven tiles, sort Kind", moves: true,
+  { name: "small-move", label: "Seven tiles, sort Kind", cut: false,
     ready: async () => { await typeSearch("atlas 00"); await until(async () => (await entries()) <= 10, 10_000, "the search's few tiles"); await sleep(600); },
     go: () => pick("Sort", "Kind", true),
     back: async () => { await pick("Sort", "Modified", false); await sleep(400); await typeSearch(""); await until(async () => (await entries()) > 20, 10_000, "the whole list back"); await sleep(600); } },
@@ -297,6 +299,7 @@ try {
         // A held animation is moved to each later mark rather than let run, since a shot takes longer
         // than 60 ms. With nothing running (a cut) there is nothing to hold, so each shot is the new list.
         const animated = await ev(`window.__flip.anims.length > 0`);
+        const after = await firstIds();
         const held = [];
         for (const ms of SHOTS) {
           const h = !animated ? null
@@ -315,7 +318,7 @@ try {
         const report = await ev(`window.__flip.report()`);
         const travels = report.anims.filter((a) => a.move);
         results.midMove.push({
-          mode, face, action: action.name, loaded, started: report.anims.length, travelling: travels.length, fading: report.anims.length - travels.length,
+          mode, face, action: action.name, loaded, newPage: after !== before, started: report.anims.length, travelling: travels.length, fading: report.anims.length - travels.length,
           durations: [...new Set(report.anims.map((a) => a.duration))], furthest: round(Math.max(0, ...travels.map((a) => Math.abs(a.dy)))), held,
         });
         save();
@@ -323,12 +326,13 @@ try {
       }
     }
     const mm = results.midMove;
-    const moving = mm.filter((m) => ACTIONS.find((a) => a.name === m.action).moves);
-    row("every sort has its tiles mid-move at 60, 120 and 200 ms", moving.every((m) => m.held.every((h) => h.running > 0)), moving.map((m) => ({ mode: m.mode, action: m.action, running: m.held.map((h) => h.running) })));
-    row(`every tile animation runs for --dur-move, ${expected} ms`, moving.every((m) => m.durations.length === 1 && m.durations[0] === expected), moving.map((m) => ({ action: m.action, durations: m.durations })));
-    row(`no tile travels further than the list's height and its own (${round(reach)} px): one from off screen fades in its slot`, moving.every((m) => m.furthest <= reach), mm.map((m) => ({ mode: m.mode, action: m.action, travelling: m.travelling, fading: m.fading, furthest: m.furthest })));
-    row("the seven tiles of the small move travel", mm.filter((m) => m.action === "small-move").every((m) => m.travelling > 0), mm.filter((m) => m.action === "small-move").map((m) => ({ mode: m.mode, travelling: m.travelling, fading: m.fading })));
-    row("a filter is a cut: nothing travels", mm.filter((m) => m.action === "filter").every((m) => m.travelling === 0), mm.filter((m) => m.action === "filter").map((m) => ({ mode: m.mode, started: m.started })));
+    const glides = mm.filter((m) => !ACTIONS.find((a) => a.name === m.action).cut);
+    const cuts = mm.filter((m) => ACTIONS.find((a) => a.name === m.action).cut);
+    row("the small move has its tiles mid-move at 60, 120 and 200 ms", glides.length > 0 && glides.every((m) => m.held.every((h) => h.running > 0)), glides.map((m) => ({ mode: m.mode, action: m.action, running: m.held.map((h) => h.running) })));
+    row(`every tile animation of the small move runs for --dur-move, ${expected} ms`, glides.length > 0 && glides.every((m) => m.durations.length === 1 && m.durations[0] === expected), glides.map((m) => ({ action: m.action, durations: m.durations })));
+    row("the seven tiles of the small move travel", glides.length > 0 && glides.every((m) => m.travelling > 0), glides.map((m) => ({ mode: m.mode, travelling: m.travelling, fading: m.fading })));
+    row("a full sort and a filter are cuts: no animation starts and every shot is the new page", cuts.length > 0 && cuts.every((m) => m.started === 0 && m.newPage && m.held.every((h) => h.running === 0)), cuts.map((m) => ({ mode: m.mode, action: m.action, newPage: m.newPage, started: m.started, running: m.held.map((h) => h.running) })));
+    row(`no tile travels further than the list's height and its own (${round(reach)} px)`, glides.length > 0 && mm.every((m) => m.furthest <= reach), mm.map((m) => ({ mode: m.mode, action: m.action, travelling: m.travelling, fading: m.fading, furthest: m.furthest })));
   }
 
   // 2. Each change untouched, timed, in dark.
@@ -364,8 +368,10 @@ try {
         await action.back();
       }
     }
-    const sorts = results.runs.filter((r) => ACTIONS.find((a) => a.name === r.action).moves);
-    row(`every timed sort started its animations at ${expected} ms`, sorts.every((r) => r.started > 0 && r.durations.every((d) => d === expected)), sorts.map((r) => ({ action: r.action, started: r.started, durations: r.durations })));
+    const glides = results.runs.filter((r) => !ACTIONS.find((a) => a.name === r.action).cut);
+    const cuts = results.runs.filter((r) => ACTIONS.find((a) => a.name === r.action).cut);
+    row(`every timed small move started its animations at ${expected} ms`, glides.length > 0 && glides.every((r) => r.started > 0 && r.durations.every((d) => d === expected)), glides.map((r) => ({ action: r.action, started: r.started, durations: r.durations })));
+    row("every timed full sort and filter was a cut that started nothing", cuts.length > 0 && cuts.every((r) => r.started === 0), cuts.map((r) => ({ action: r.action, started: r.started })));
   }
 
   // Blank frames: each sort both ways and the small move in each look, then one sort under Reduce
