@@ -27,7 +27,11 @@
  * where the dissolve and the edge blur start (the scroller's bottom less its `--dissolve-bottom`)
  * against the card's top, the top of what floats over the card, and a waiting permission card's box (<out>/results.json). In the mid
  * chat it also takes the card's two top corners at 4x, with the reply passing under them.
- * Logs rows rather than asserting, so the same script runs on a build from before the change.
+ * Logs rows rather than asserting, so the same script runs on a build from before the change. One row
+ * does assert, and fails on such a build: in a long chat, eight lines typed into the prompter (past its
+ * resting height, so it grows) are traced, and no style pass in that time may reach as many elements as half the column
+ * holds. The prompter's height is read by the scroller's padding and nothing in the rows, so a pass that
+ * size means the rows were restyled for it.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -156,7 +160,7 @@ const measure = () => ev(`(() => {
     dissolveVsCard: s && c ? r1(s.bottom - dissolve - c.top) : null,
     mask: cs ? cs.maskImage !== 'none' : null, edgeBlur: cs ? cs.filter !== 'none' : null,
     tuck: pane.querySelector('.transcript-wrap') ? getComputedStyle(pane.querySelector('.transcript-wrap')).getPropertyValue('--transcript-tuck').trim() || null : null,
-    colVar: pane.style.getPropertyValue('--transcript-col-w') || null,
+    colVar: pane.querySelector('.composer-dock')?.style.getPropertyValue('--transcript-col-w') || null,
     floating: Object.fromEntries(floating),
     ask, askVsCard: ask && c ? { left: r1(ask.left - c.left), right: r1(ask.right - c.right), gap: r1(c.top - ask.bottom) } : null,
     lastLineBottom: last ? r1(last.getBoundingClientRect().bottom) : null,
@@ -332,6 +336,39 @@ try {
     await ev(`(async () => { await ${STORE}.getState().setSessionView(${js(S.long)}, "chat"); return true; })()`);
     await sleep(600);
   }
+
+  // Made last, so it sits at the top of the list and pushes no earlier chat under Show all.
+  await session("Prompter height", Array(12).fill("TF long"));
+  await open("Prompter height");
+  await scrollTo("end");
+  const EDITOR = `${PANE}?.querySelector('.composer-dock .composer [contenteditable="true"]')`;
+  await ev(`${EDITOR}?.focus()`);
+  await sleep(800);
+  const columnElements = await ev(`${PANE}?.querySelector('.transcript-col')?.querySelectorAll('*').length ?? 0`);
+  const dockBefore = await ev(`${PANE}?.querySelector('.composer-dock')?.offsetHeight ?? null`);
+  const trace = [];
+  page.on("Tracing.dataCollected", (p) => trace.push(...p.value));
+  const traced = new Promise((res) => page.on("Tracing.tracingComplete", res));
+  await page.send("Tracing.start", { traceConfig: { recordMode: "recordAsMuchAsPossible", includedCategories: ["devtools.timeline", "blink.user_timing"], excludedCategories: ["*"] }, transferMode: "ReportEvents" });
+  await ev(`performance.mark('tf-grow')`);
+  for (let i = 1; i <= 8; i++) {
+    await page.send("Input.insertText", { text: `line ${i} of a longer note` });
+    for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    await sleep(200);
+  }
+  await sleep(500);
+  const dockAfter = await ev(`${PANE}?.querySelector('.composer-dock')?.offsetHeight ?? null`);
+  await page.send("Tracing.end");
+  await traced;
+  const mark = trace.find((e) => e.name === "tf-grow" && e.cat?.includes("user_timing"));
+  const passes = trace.filter((e) => mark && e.pid === mark.pid && e.tid === mark.tid && e.name === "UpdateLayoutTree" && e.ph === "X" && e.ts >= mark.ts);
+  const largest = Math.max(0, ...passes.map((e) => e.args?.elementCount ?? 0));
+  const grown = dockBefore !== null && dockAfter > dockBefore;
+  row("prompter growth restyles no rows", { pass: !!mark && grown && columnElements > 500 && largest < columnElements / 2,
+    columnElements, dockBefore, dockAfter, stylePasses: passes.length, largestPass: largest });
+  if (!rows.at(-1).observed.pass) process.exitCode = 1;
+  for (const [type, key, code, vk, modifiers] of [["rawKeyDown", "a", "KeyA", 65, 4], ["keyUp", "a", "KeyA", 65, 4], ["rawKeyDown", "Backspace", "Backspace", 8, 0], ["keyUp", "Backspace", "Backspace", 8, 0]])
+    await page.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers });
   console.log(`DONE ${rows.length} rows`);
 } catch (err) {
   row("the check ran to the end", { error: String(err?.stack ?? err) });
