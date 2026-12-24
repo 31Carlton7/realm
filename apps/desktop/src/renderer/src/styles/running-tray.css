@@ -135,17 +135,28 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
-/* The resize grip, on the corner that faces the window's middle; docked, it sets the height alone. */
-.running-tray-resize { position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs); touch-action: none; }
+/* The resize grip, on the corner that faces the window's middle; docked, it sets the height alone.
+   Its dots sit inside the card's curve: a superellipse(0.94) corner of 20px reaches about 6px in at 45°,
+   so the nearest dot is centred 6.5px in from the side and 10px from the end, clear of the curve by
+   over 1.5px. 6.5px also keeps the far column 2px short of a folded space's count, which starts 14px in. */
+.running-tray-resize {
+  position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs); touch-action: none;
+  --tray-dots-x: 6.5px; --tray-dots-y: 10px;
+}
 .running-tray[data-place="br"] .running-tray-resize { inset-inline-start: -2px; inset-block-start: -2px; cursor: nwse-resize; }
 .running-tray[data-place="bl"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: nesw-resize; }
 .running-tray[data-place="tr"] .running-tray-resize { inset-inline-start: -2px; inset-block-end: -2px; cursor: nesw-resize; }
 .running-tray[data-place="tl"] .running-tray-resize { inset-inline-end: -2px; inset-block-end: -2px; cursor: nwse-resize; }
 .running-tray[data-place="dock"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: ns-resize; }
 .running-tray-resize::before {
-  content: ""; position: absolute; inset: 5px; opacity: 0;
+  content: ""; position: absolute; width: 8px; height: 8px; opacity: 0;
   background: radial-gradient(circle, var(--ink-3) 1px, transparent 1.25px) 0 0 / 4px 4px;
 }
+.running-tray[data-place="br"] .running-tray-resize::before { inset-inline-start: var(--tray-dots-x); inset-block-start: var(--tray-dots-y); }
+.running-tray[data-place="bl"] .running-tray-resize::before { inset-inline-end: var(--tray-dots-x); inset-block-start: var(--tray-dots-y); }
+.running-tray[data-place="tr"] .running-tray-resize::before { inset-inline-start: var(--tray-dots-x); inset-block-end: var(--tray-dots-y); }
+.running-tray[data-place="tl"] .running-tray-resize::before { inset-inline-end: var(--tray-dots-x); inset-block-end: var(--tray-dots-y); }
+.running-tray[data-place="dock"] .running-tray-resize::before { inset-inline-end: var(--tray-dots-x); inset-block-start: var(--tray-dots-y); }
 .running-tray:hover .running-tray-resize::before, .running-tray-resize:focus-visible::before, .running-tray-resize[data-dragging]::before { opacity: 1; }
 
 /* Where a held tray can land: drawn only while it is held, the one under the pointer filled in. */
