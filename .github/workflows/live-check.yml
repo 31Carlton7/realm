@@ -70,6 +70,7 @@ on:
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - settings-set-live.mjs
+          - show-all-refresh-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
           - space-first-visit-live.mjs
