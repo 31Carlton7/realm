@@ -125,7 +125,7 @@ const shot = async (name) => {
   return `${name}.png`;
 };
 
-/** Sample the viewer for `ms`, capturing at each of `at` (ms after the start); `then` runs at `thenAt`. */
+/** Sample the viewer for `ms`, capturing at each of `at` (ms after the start); `hooks.run` runs at `hooks.at`. */
 const watch = async (key, ms, at = [], hooks = {}) => {
   const t0 = Date.now();
   const seen = [];
@@ -133,7 +133,7 @@ const watch = async (key, ms, at = [], hooks = {}) => {
   let fired = false;
   while (Date.now() - t0 < ms) {
     const t = Date.now() - t0;
-    if (hooks.thenAt !== undefined && !fired && t >= hooks.thenAt) { fired = true; await hooks.then(); }
+    if (hooks.at !== undefined && !fired && t >= hooks.at) { fired = true; await hooks.run(); }
     const s = await probe();
     seen.push({ t, ...s });
     if (due.length && t >= due[0]) { const d = due.shift(); seen.at(-1).shot = await shot(`${key}-${String(d).padStart(4, "0")}ms`); }
@@ -205,7 +205,7 @@ try {
       await reopen({ hold: true });
       const first = key === "slow-dark-wide";
       const seen = await watch(key, 2600, first ? [0, 100, 300, 600, 1200, 1520, 1560, 1600, 1680, 1800, 2400] : [1200, 2400],
-        { thenAt: 1500, then: () => ev(`(() => { window.__svRelease?.(); return true; })()`) });
+        { at: 1500, run: () => ev(`(() => { window.__svRelease?.(); return true; })()`) });
       const loading = seen.filter((s) => s.t < 1500);
       const loaded = seen.filter((s) => s.log);
       const shown = loading.find((s) => s.loader !== null && Number(s.loader) > 0.05);
