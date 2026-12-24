@@ -462,6 +462,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const ready = state?.ready === true;
   /** The view is what is on screen in the host: a page that loaded and has something to show. */
   const showsPage = hasUrl && ready && loadError === null;
+  /** A page is on its way into a pane with nothing on it: loading, or main has not said yet. A load
+   *  that stopped says `loading: false`, and leaves no loader behind. */
+  const awaitingPage = hasUrl && !ready && loadError === null && state?.loading !== false;
   const recent = useRecentVisits(item.spaceId, blank && visible && !incognito);
   const { actions, driving } = useAgentWatch(store, browserId);
   const toast = useToast(store);
@@ -1081,7 +1084,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             two below are the only things that can be drawn in this rectangle at all. */}
         {blank && <NewTabPage itemId={item.id} incognito={incognito} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
-        {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
+        {awaitingPage && <BrowserConnecting />}
         {still && <img className="browser-still" src={still} alt="" />}
       </div>
       {devtools.open && (

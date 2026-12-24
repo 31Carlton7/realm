@@ -440,9 +440,6 @@ describe("§6 motion ladder", () => {
     // The model picker's effects (10-model-picker) are loops with tempos of their own, and two fades
     // timed to how long a level takes to settle.
     for (const period of [".32s", ".6s", ".64s", ".7s", ".9s", "1.1s", "1.2s", "1.3s", "1.5s", "1.6s", "2.4s", "2.6s", "3.2s", "420ms", "520ms"]) bare.delete(period);
-    // Nor is a threshold: 600ms is how long a browser pane's first page has to keep a person waiting
-    // before its spinner comes up at all — a page that answers sooner never shows one.
-    bare.delete("600ms");
     // Zero is not a rung either: it is the absence of a duration, written where a hover or a press
     // has to land on the frame the pointer did (the Press rule).
     bare.delete("0s");
@@ -4486,10 +4483,10 @@ describe("the browser pane's mark", () => {
     expect(paused).toContain(":root[data-quiet] .reach-mark[data-busy] .reach-mark-glint");
   });
 
-  it("under reduced motion is simply drawn, and the first page's mark goes", () => {
+  it("under reduced motion is simply drawn", () => {
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
     expect(reduced).toContain(".reach-mark[data-busy] .reach-mark-shape { opacity: 1; }");
-    expect(reduced).toContain(".reach-mark-glint, .browser-connecting { display: none; }");
+    expect(reduced).toContain(".reach-mark-glint { display: none; }");
   });
 
   it("first run's focus ring stays off the prompter's own textarea", () => {
@@ -4505,6 +4502,28 @@ describe("the browser pane's mark", () => {
     }
   });
 });
+
+/* The owner's ask (12-24): a page on its way into an empty pane shows the loader beside working
+   teammates, in the middle of the pane. THE mutants: the old 12% lift back, a hold as long as the
+   loader's elsewhere, the accent instead of the quiet ink, or the loader hidden under Reduce motion. */
+describe("the web pane's loading grid", () => {
+  it("sits in the true middle of the page's rectangle, in the quiet ink, after the page's shorter wait", () => {
+    const body = bodiesFor(".browser-connecting").join(" ");
+    expect(body).toContain("inset: 0");
+    expect(body).toContain("place-items: center");
+    expect(body).not.toMatch(/padding/);
+    expect(body).toContain("color: var(--ink-3)");
+    expect(body).toContain("--wait-show: var(--wait-page)");
+    expect(tokensCss).toMatch(/--wait-page: 200ms;/);
+    expect(bodiesFor('.spinner[data-size="32"]').join(" ")).toContain("--orbit-size: 32px");
+  });
+
+  it("keeps the loader's still pattern under Reduce motion rather than going", () => {
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
+    expect(reduced).not.toMatch(/browser-connecting/);
+  });
+});
+
 
 describe("light mode", () => {
   const tokens = readTokens();

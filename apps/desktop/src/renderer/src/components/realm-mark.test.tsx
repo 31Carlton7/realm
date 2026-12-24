@@ -2,13 +2,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { BrowserConnecting, BrowserErrorPage } from "../panes/browser/BrowserErrorPage";
+import { BrowserErrorPage } from "../panes/browser/BrowserErrorPage";
 import { REALM_MARK_PATH, REALM_MARK_VIEWBOX } from "./RealmMark";
 
 const here = dirname(new URL(import.meta.url).pathname);
 const flatSvg = readFileSync(join(here, "../../../../../../resources/icon-src/mark-flat.svg"), "utf8");
 /** The spiral the browser pane used to wear: Realm's old hexagon wound in on itself. */
 const OLD_SPIRAL = "M18.99 20.48";
+/** An error page while its Reload is on its way: the mark busy. */
+const BusyErrorPage = () => <BrowserErrorPage error={{ code: -102, name: "ERR_CONNECTION_REFUSED", url: "http://localhost:3000/" }} busy onReload={() => {}} />;
 
 describe("Realm's flat mark in the window", () => {
   /* A copy, because a glyph inside a component cannot fetch its geometry — and a copy that drifts from
@@ -32,7 +34,7 @@ describe("Realm's flat mark in the window", () => {
   });
 
   it("clips its glint to the mark's own shape, the doorway cut out, and says busy while a page loads", () => {
-    const { container } = render(<BrowserConnecting />);
+    const { container } = render(<BusyErrorPage />);
     const mark = container.querySelector("svg.reach-mark")!;
     expect(mark).toHaveAttribute("data-busy");
     const clip = mark.querySelector("clipPath")!;
@@ -46,7 +48,7 @@ describe("Realm's flat mark in the window", () => {
   });
 
   it("sweeps a shimmer, not a wipe: the band's middle is the shine, between the accent on both sides", () => {
-    const { container } = render(<BrowserConnecting />);
+    const { container } = render(<BusyErrorPage />);
     const band = container.querySelector("svg.reach-mark linearGradient")!;
     const rect = container.querySelector("rect.reach-mark-glint")!;
     expect(rect.getAttribute("fill")).toBe(`url(#${band.id})`);

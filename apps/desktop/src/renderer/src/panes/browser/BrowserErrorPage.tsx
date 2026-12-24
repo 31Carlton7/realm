@@ -2,6 +2,7 @@ import { describeLoadError, type BrowserLoadError } from "@realm/contracts";
 import { Suspense, useId, useRef } from "react";
 import { REALM_MARK_ASPECT, REALM_MARK_PATH, REALM_MARK_VIEWBOX } from "../../components/RealmMark";
 import { useDissolve } from "../../components/ScrollFades";
+import { Spinner } from "../../components/Spinner";
 import { lazyComponent } from "../../lazy-component";
 import { offersRunner } from "./runner/runner";
 
@@ -98,15 +99,16 @@ function runnerSeed(url: string): string {
 }
 
 /**
- * The first page on its way, in a pane with nothing to show yet: the mark, quietly, and only once the
- * wait has gone on long enough to notice (the stylesheet holds it back) — a page that answers at once
- * never shows it. Decoration on top of the toolbar's Stop, which already says a load is in flight, so
- * it is hidden from assistive tech, and under reduced motion it goes rather than freezing.
+ * A page on its way into a pane with nothing to show yet: the loader beside working teammates, in the
+ * middle of the page's rectangle, once the wait has gone on long enough to notice (the stylesheet
+ * holds it back), so a page that answers at once never shows it. The toolbar's Stop already says a
+ * load is in flight, so it is hidden from assistive tech; under reduced motion it is the loader's
+ * still pattern.
  */
 export function BrowserConnecting() {
   return (
     <div className="browser-connecting" aria-hidden="true">
-      <ReachMark busy size={32} />
+      <Spinner size={32} />
     </div>
   );
 }
