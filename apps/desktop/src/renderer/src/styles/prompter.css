@@ -1343,8 +1343,9 @@
   /* Taken out rather than hidden: a hidden time still took its width, and with both tabs it pushed Fold
      past the sheet's edge. */
   .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { display: none; }
+  .prompter-stack-head { gap: var(--sp-1); }
   .prompter-stack-head .prompter-stack-fold { margin-left: auto; }
-  .prompter-stack-seg .seg-opt { padding: 0 var(--sp-2); }
+  .prompter-stack-seg .seg-opt { gap: var(--sp-1); padding: 0 var(--sp-1-5); }
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
   /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
   .prompter-stack-line .prompter-stack-roll { flex: none; }

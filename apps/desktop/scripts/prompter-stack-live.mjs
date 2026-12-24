@@ -191,7 +191,7 @@ const oneLine = (where) => ev(`(() => { const s = [...document.querySelectorAll(
   for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
     const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
   const fold = box.querySelector(".prompter-stack-fold, .prompter-stack-end > svg, .prompter-stack-end"); const f = fold?.getBoundingClientRect();
-  return { text: box.textContent, height: Math.round(r.height), wrapped: out, over: box.scrollWidth > box.clientWidth + 1,
+  return { text: box.textContent, height: Math.round(r.height), wrapped: out, over: box.scrollWidth > box.clientWidth + 1, overPx: box.scrollWidth - box.clientWidth,
     foldInside: !!f && f.width > 0 && f.right <= r.right + 1 && f.left >= r.left - 1 }; })()`);
 
 const MIXES = {
