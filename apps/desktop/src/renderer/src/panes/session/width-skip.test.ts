@@ -189,6 +189,23 @@ describe("skipping far rows while the chat's width moves", () => {
     stop();
   });
 
+  it("follows the reader's own scroll between two width changes of a drag, at a width already seen", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    press(stage);
+    resizeAnchored(stage, 700);
+    scrollTo(stage, stage.scroller.scrollTop - 900);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const there = stage.at(reader);
+    for (const w of [660, 620, 700]) resizeAnchored(stage, w);
+    expect(stage.at(reader)).toBe(there);
+    release();
+    settle();
+    expect(stage.at(reader)).toBe(there);
+    stop();
+  });
+
   it("leaves a reader at the end to the transcript's own stick: it writes no offset for them", () => {
     const stage = stageChat(LONG);
     const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
