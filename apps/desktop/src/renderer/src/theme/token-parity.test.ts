@@ -46,11 +46,13 @@ const app = rulesFor(readTokens());
 const approved = rulesFor(readTokenFixture());
 
 /** Where the app leaves the fixture on purpose. The approved buttons write white on the light accent,
- *  and white on the fixture's #3a83f7 is 3.6:1, so the app's light fill is deeper. The window's frame
- *  wears the prompter's lift rather than the fixture's stronger one (the owner, 12-04). Controls and
- *  the selected tab are flat, with no bevel (the owner, 12-05). */
-const flat = { "--shadow-frame": "var(--shadow-raised)", "--shadow-tab": "none", "--shadow-control": "none", "--shadow-control-fill": "none" };
+ *  and white on the fixture's #3a83f7 is 3.6:1, so the app's light fill is deeper. Controls and the
+ *  selected tab are flat, with no bevel (the owner, 12-05). */
+const flat = { "--shadow-tab": "none", "--shadow-control": "none", "--shadow-control-fill": "none" };
 const departures: Record<Mode, Tokens> = { light: { "--accent-fill": "#216adc", ...flat }, dark: flat };
+/** The window's frame has a lift of its own, lighter than the fixture's and with no lit top (the
+ *  owner, 12-04 and 12-24). `frame-lift.test.ts` holds it. */
+const own = new Set(["--shadow-frame"]);
 
 describe("Realm 3.0 desktop tokens", () => {
   it.each(["light", "dark"] as const)("matches the approved %s palette and scales", (mode) => {
@@ -63,6 +65,7 @@ describe("Realm 3.0 desktop tokens", () => {
       "--t-display": "--w-title",
     };
     for (const [name, value] of Object.entries(expected)) {
+      if (own.has(name)) continue;
       if (name.startsWith("--t-")) {
         // The renderer keeps size and leading separate for independent font preferences.
         const weight = actual[weights[name] ?? "--w-body"];

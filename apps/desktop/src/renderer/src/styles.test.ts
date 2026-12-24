@@ -2617,6 +2617,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
+    for (const rim of [".workspace-frame::before", ".workspace-frame::after"]) {
+      expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
+    }
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
