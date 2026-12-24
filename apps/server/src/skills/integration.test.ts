@@ -228,7 +228,7 @@ describe("picked elements at send", () => {
     await waitFor(() => claude.sent.length === 1);
     expect(claude.sent[0]!.text.startsWith('mac look at @[button "Sign in"]')).toBe(true);
     expect(claude.sent[0]!.text).toContain("selector: #submit");
-    expect(claude.sent[0]!.skill).toEqual({ id: "mac", name: "mac-skill", path: realpathSync(join(home, "skills", "mac", "SKILL.md")) });
+    expect(claude.sent[0]!.skills).toEqual([{ id: "mac", name: "mac-skill", path: realpathSync(join(home, "skills", "mac", "SKILL.md")) }]);
     c.close();
   });
 });
@@ -249,22 +249,26 @@ describe("@-mention resolution at send (W4)", () => {
     expect(claude.sent[0]).toEqual({
       text: "use mac to list reminders",
       attachments: [],
-      skill: { id: "mac", name: "mac-skill", path: realpathSync(join(home, "skills", "mac", "SKILL.md")) },
+      skills: [{ id: "mac", name: "mac-skill", path: realpathSync(join(home, "skills", "mac", "SKILL.md")) }],
     });
     const evs = (await c.call("sessions.events", { id: session.id })).result;
     expect(evs.find((e: Any) => e.event.type === "user_message").event.payload.text).toBe("use @mac to list reminders");
     c.close();
   });
 
-  it("with several mentions the FIRST resolves and every declared token still loses its @", async () => {
+  it("with several mentions every one resolves, in TEXT order, and every declared token loses its @", async () => {
     const { c, sp, home, claude } = await boot();
     skill(join(home, "skills"), "aa");
     skill(join(home, "skills"), "bb");
+    skill(join(home, "skills"), "cc");
+    await c.call("skills.setEnabled", { spaceId: sp.id, id: "cc", enabled: false });
     const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "claude" })).result;
-    await send(c, session.id, "@bb first, then @aa please", ["bb", "aa"]);
+    // Two picked one after another, one mid-sentence, one repeated, and one that is off: the `/` list
+    // makes all of these shapes, and each skill that holds up must reach the agent exactly once.
+    await send(c, session.id, "@bb @aa make this nicer, @cc then @bb again", ["bb", "aa", "cc"]);
     await waitFor(() => claude.sent.length === 1);
-    expect(claude.sent[0]!.text).toBe("bb first, then aa please");
-    expect(claude.sent[0]!.skill?.id).toBe("bb"); // first in TEXT order, not alphabetical
+    expect(claude.sent[0]!.text).toBe("bb aa make this nicer, cc then bb again");
+    expect(claude.sent[0]!.skills?.map((k) => k.id)).toEqual(["bb", "aa"]); // TEXT order, not alphabetical
     c.close();
   });
 

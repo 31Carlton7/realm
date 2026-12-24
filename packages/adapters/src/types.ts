@@ -142,7 +142,9 @@ export type StartOptions = {
  */
 export type SkillMention = { id: string; name: string; path: string };
 
-export type UserMessage = { text: string; attachments: { path: string; mime: string }[]; skill?: SkillMention };
+/** `skills` are the message's resolved mentions in the order the text names them; absent when there
+ *  are none. Several are handed over together: the `/` list puts one after another in a sentence. */
+export type UserMessage = { text: string; attachments: { path: string; mime: string }[]; skills?: SkillMention[] };
 export type PermissionDecision = "allow" | "allow_always" | "deny";
 
 export interface AgentHandle {

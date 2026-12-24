@@ -1408,13 +1408,13 @@ export class SessionService {
    * mention loses its `@` here (the id stays in place, keeping the sentence readable), whether or not
    * it still resolves — a skill disabled or deleted between typing and sending degrades to plain text.
    *
-   * The FIRST declared mention that still holds up becomes the message's resolved skill; the rest stay
-   * as de-@'d text (`turn/start` takes one skill item sanely, and `/realm:a /realm:b` is one command
-   * plus literal text — a second resolution would silently not happen, which is the failure this plan
-   * bans). "Holds up" means all of: it actually appears as a token in the text (the declared list is a
-   * claim, not an instruction), the skill is currently enabled and valid in the session's space, the
-   * agent has an injection route at all, and THIS live session was started with the library — a
-   * `/realm:` prepend into a session that never loaded the plugin invokes nothing.
+   * Every declared mention that still holds up is handed over as one of the message's skills, in the
+   * order the text names them (each adapter maps the list to its own wire: Codex takes one native item
+   * each, Claude dispatches the first and names the rest). "Holds up" means all of: it actually
+   * appears as a token in the text (the declared list is a claim, not an instruction), the skill is
+   * currently enabled and valid in the session's space, the agent has an injection route at all, and
+   * THIS live session was started with the library — a `/realm:` prepend into a session that never
+   * loaded the plugin invokes nothing.
    */
   private resolveMentions(id: string, msg: SendMessage): UserMessage {
     const declared = [...new Set(msg.mentions ?? [])].filter((m) => SkillIdSchema.safeParse(m).success);
@@ -1438,7 +1438,7 @@ export class SessionService {
       + (msg.tabs?.context ?? "") + (msg.note ?? "") + (msg.windowDrive && msg.from ? windowDriveNote(msg.from.title) : "");
     const attachments = [...msg.attachments, ...files.attach, ...(msg.tabs?.images ?? [])];
     if (tokens.length === 0) return { text: msg.text + context, attachments };
-    let skill: SkillMention | undefined;
+    const skills: SkillMention[] = [];
     if (AGENT_SKILL_SUPPORT[s.agentKind] === "injected" && this.live.get(id)?.skillsInjected) {
       for (const t of tokens) {
         const k = library.find((x) => x.id === t.id && x.enabled && x.valid);
@@ -1446,14 +1446,14 @@ export class SessionService {
         // discovered by resolved path, and silently ignores one it cannot place (proven live — a
         // `/var/...` path for a skill it knew as `/private/var/...` invoked nothing). realpath of the
         // library file is exactly what the staged symlink resolves to, so the two always agree.
-        if (k) { skill = { id: k.id, name: k.name, path: this.canonical(k.path) }; break; }
+        if (k && !skills.some((x) => x.id === k.id)) skills.push({ id: k.id, name: k.name, path: this.canonical(k.path) });
       }
     }
-    // @Mac when it could not be invoked natively — switched off in this space, an agent with no way
-    // to be handed skills, or another skill took the message's one slot — is handed over by its
-    // instructions for this session instead, and the space's switch is left as it was.
-    const macNote = macCalled && skill?.id !== MAC_SKILL_ID && mac ? macSkillContext(this.canonical(mac.path)) : "";
-    return { text: stripMentionAts(msg.text, tokens) + context + macNote, attachments, ...(skill ? { skill } : {}) };
+    // @Mac when it could not be invoked natively — switched off in this space, or an agent with no way
+    // to be handed skills — is handed over by its instructions for this session instead, and the
+    // space's switch is left as it was.
+    const macNote = macCalled && !skills.some((k) => k.id === MAC_SKILL_ID) && mac ? macSkillContext(this.canonical(mac.path)) : "";
+    return { text: stripMentionAts(msg.text, tokens) + context + macNote, attachments, ...(skills.length > 0 ? { skills } : {}) };
   }
 
   /**

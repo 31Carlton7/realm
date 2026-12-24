@@ -850,11 +850,11 @@ export class CodexAdapter implements AgentAdapter {
       const text = files.length ? (m.text ? `${m.text}\n\n${fileList}` : fileList) : m.text;
       return [
         ...(text ? [{ type: "text", text, text_elements: [] }] : []),
-        // A resolved @-mention (W4) rides as Codex's NATIVE skill input item, beside the text — the
+        // Each resolved @-mention (W4) rides as Codex's NATIVE skill input item, beside the text — the
         // app-server `UserInput` union has a `skill` variant, which beats munging `$name` into the
-        // text. `name` is the frontmatter name (what skills/list reports); `path` is the library
-        // SKILL.md the staged extra root symlinks back to.
-        ...(m.skill ? [{ type: "skill", name: m.skill.name, path: m.skill.path }] : []),
+        // text, and takes as many of them as the message names. `name` is the frontmatter name (what
+        // skills/list reports); `path` is the library SKILL.md the staged extra root symlinks back to.
+        ...(m.skills ?? []).map((k) => ({ type: "skill", name: k.name, path: k.path })),
         ...images.map((a) => ({ type: "localImage", path: a.path })),
       ];
     };

@@ -348,6 +348,11 @@ input.sb-space-name { flex: 1; }
 .rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: normal; }
 .rail-space[data-drag-over] { box-shadow: var(--shadow-drop-top); }
+/* A space with a session at work: the column's working mark on a disc of the rail's ground at the
+   tile's foot, cut out of the tile as the count is, in the ink rather than a state's colour — work in
+   progress asks nothing of you. */
+.rail-working { position: absolute; right: 1px; bottom: 1px; display: grid; place-items: center; width: 16px; height: 16px;
+  border-radius: var(--r-pill); corner-shape: round; color: var(--ink); background: var(--page); box-shadow: var(--shadow-badge-cutout); }
 /* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
    rail's ground so it reads off the picture under it. */
 .rail-you-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: var(--r-pill); corner-shape: round;

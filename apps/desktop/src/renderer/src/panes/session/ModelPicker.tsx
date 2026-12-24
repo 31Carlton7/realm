@@ -1,7 +1,7 @@
 import { OnboardingAgentMark } from "../../components/OnboardingGlyph";
 import { AGENT_META, AGENT_SETUP, accountName, formatContext, type Account, type AgentKind, type AgentSignIn, type ModelInfo } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { ScrollFades } from "../../components/ScrollFades";
 import { AccountSignInSteps, signInLive } from "../../components/AccountSignIn";
 import { ListRow } from "../../components/ListRow";
@@ -141,7 +141,7 @@ function useChipSwap(ref: RefObject<HTMLButtonElement | null>, label: string) {
  * - **Open until you leave it.** A pick changes the model and leaves the card to set its level and its
  *   speed in the same visit; a click outside, the chip again, or Escape put the picker away.
  */
-export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false }: {
+export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows, info, onToggleFavorite, onPick, switchAgent, account, overflow, fast, eggs = false, onPlace, showAgentName = false, openRef }: {
   kind: AgentKind;
   model: string | null;
   /** What names the chip while no model is pinned: the probe's marked default, and the model the
@@ -170,9 +170,17 @@ export function ModelPicker({ kind, model, agentProbe, ran = null, effort, rows,
   /** Told whether the open picker sits above the chip, and `false` once it has gone. */
   onPlace?: (above: boolean) => void;
   showAgentName?: boolean;
+  /** Filled with a way to open the picker from elsewhere: the `/` list's Model row opens this same
+   *  panel, on its chip, rather than a second one. */
+  openRef?: MutableRefObject<(() => void) | null>;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!openRef) return;
+    openRef.current = () => setOpen(true);
+    return () => { openRef.current = null; };
+  }, [openRef]);
   const closePicker = useRef<(() => void) | null>(null);
   const label = chipLabel(kind, model, rows, agentProbe, ran);
   // The tooltip spells the whole thing out, the vendor's word included, for anyone who needs it.

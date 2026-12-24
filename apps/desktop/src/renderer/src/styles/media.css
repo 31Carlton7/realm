@@ -212,10 +212,10 @@ span.media-viewer-from { align-self: center; }
 .viewer-md .documents-rich { position: relative; height: auto; }
 .viewer-md .documents-rich-scroll { overflow: visible; }
 .viewer-md .documents-rich-surface { padding: 0; }
-.viewer-md .documents-rich-surface > * + * { margin-top: 0.85em; }
+.viewer-md .documents-rich-surface > :where(:not(:first-child)) { margin-top: 0.85em; }
 .viewer-md .documents-rich-surface h1 { margin-bottom: var(--sp-1); }
 .viewer-md .documents-rich-surface :is(h2, h3) { margin-top: 1.6em; }
-.viewer-md .documents-rich-surface :is(h1, h2, h3) + * { margin-top: 0.5em; }
+.viewer-md .documents-rich-surface .md-heading + * { margin-top: 0.5em; }
 /* The front-matter's one line, over the title: the fields a reader may skip, on one row that ends in
    an ellipsis, all of it in the tooltip. */
 .viewer-md-meta { margin: 0 0 var(--sp-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

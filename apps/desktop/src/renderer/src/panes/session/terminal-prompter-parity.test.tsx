@@ -56,17 +56,76 @@ it("sends an attachment alone, as Chat view does", async () => {
   expect(onSend).toHaveBeenCalledWith("");
 });
 
-it("lists skills ahead of the / commands, as Chat view does, and an exact command still takes Enter", async () => {
-  const plan = vi.fn();
+it("opens a bare / on the same menu as Chat view, and an exact command still takes Enter", async () => {
+  const plan = vi.fn(), onPermission = vi.fn();
   const commands: SlashCommand[] = [{ id: "plan", label: "Plan", hint: "Plan before changing anything", icon: "plan", run: plan }];
-  const { field, type } = await mount({ slashCommands: commands, allSkills: [skillRow("planner")] });
+  const { field, type } = await mount({ slashCommands: commands, allSkills: [skillRow("planner")], onPermission });
   type("/");
-  const list = screen.getByRole("listbox", { name: "Skills and commands" });
-  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["❯@plannerdoes planner", "/planPlan before changing anything"]);
+  const list = screen.getByRole("listbox", { name: "Skills, settings and commands" });
+  expect(within(list).getAllByRole("option").map((o) => o.textContent)).toEqual(["❯@plannerdoes planner", "All skills ›", "Permission modeAsk each time ›", "All commands ›"]);
+  // → opens a level, ← steps back out of it.
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowRight" });
+  expect(within(screen.getByRole("listbox", { name: "Permission mode" })).getByRole("option", { selected: true }).textContent).toContain("Ask each time");
+  fireEvent.keyDown(field, { key: "ArrowLeft" });
+  fireEvent.keyDown(field, { key: "ArrowUp" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(within(screen.getByRole("listbox", { name: "All commands" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["‹ All commands", "❯/planPlan before changing anything"]);
+  // Full access asks twice here, as the chip does.
+  type("");
+  type("/");
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "Enter" });
+  const full = () => within(screen.getByRole("listbox", { name: "Permission mode" })).getAllByRole("option").at(-1)!;
+  fireEvent.click(full());
+  expect(onPermission).not.toHaveBeenCalled();
+  expect(full().textContent).toContain("Choose again to confirm");
+  fireEvent.click(full());
+  expect(onPermission).toHaveBeenCalledWith("bypassPermissions");
   type("/plan");
   expect(within(screen.getByRole("listbox")).getByRole("option", { selected: true }).textContent).toContain("/plan");
   fireEvent.keyDown(field, { key: "Enter" });
   expect(plan).toHaveBeenCalledWith("");
+});
+
+it("opens / at the start of any word with only skills, as Chat view does, and never inside a word", async () => {
+  const plan = vi.fn(), onToggleSkill = vi.fn();
+  const commands: SlashCommand[] = [{ id: "plan", label: "Plan", hint: "Plan before changing anything", icon: "plan", run: plan }];
+  const { field, type, store, onSend } = await mount({ slashCommands: commands, allSkills: [skillRow("design-review"), skillRow("polish"), skillRow("deslop", { enabled: false })], onToggleSkill });
+  const names = () => within(screen.getByRole("listbox")).getAllByRole("option").map((o) => o.textContent);
+  for (const text of ["apple/banana", "look in src/renderer", "and/or", "1/2", "see https://x", "open /Users"]) {
+    type(text);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  }
+  // Mid-sentence: skills and All skills, no settings and no commands.
+  type("fix this /");
+  expect(screen.getByRole("listbox", { name: "Skills" })).toBeTruthy();
+  // Unlit, so Enter on `list files in /` still sends.
+  expect(names()).toEqual(["@design-reviewdoes design-review", "@polishdoes polish", "All skills ›"]);
+  type("fix this /pol");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("fix this @polish ");
+  // Right away, another — one that is off is switched on as it is picked.
+  type("fix this @polish /desl");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("fix this @polish @deslop ");
+  expect(onToggleSkill).toHaveBeenCalledWith("deslop", true);
+  // A token in the middle of the text: only it is replaced.
+  type("ok /design then go", 9);
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("ok @design-review then go");
+  // A line break after the token is kept.
+  type("- fix /pol\n- then ship", 10);
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(store.getState().drafts.se1).toBe("- fix @polish \n- then ship");
+  // A command's name mid-sentence is not on the list, and Enter sends it as text.
+  type("then /plan");
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(plan).not.toHaveBeenCalled();
+  expect(onSend).toHaveBeenCalledWith("then /plan");
 });
 
 it("lists / commands under the prompt, steps them with the arrows, runs the pick and closes on Escape", async () => {
