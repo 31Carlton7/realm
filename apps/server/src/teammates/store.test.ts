@@ -413,6 +413,20 @@ describe("a teammate's session outcomes", () => {
     db.close();
   });
 
+  it("reads fewer rows at a time while each read is slow", async () => {
+    const { db, store, s } = long();
+    // A disk where every slice takes 20 ms, twice what one should.
+    let at = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => (at += 20));
+    const { turns, value } = await turnsDuring(store.outcomes(s));
+    clock.mockRestore();
+    expect(value.get("long")).toMatchObject({ number: 7 });
+    // 1066 calls, and 769 results sought through: at 4 rows a slice, hundreds of turns where 256 rows took 8.
+    // THE MUTANT: a slice that never shrinks.
+    expect(turns).toBeGreaterThan(300);
+    db.close();
+  });
+
   it("shares one read between two calls for the same sessions at once", async () => {
     const once: string[] = [];
     const a = histories();

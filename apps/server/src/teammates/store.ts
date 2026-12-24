@@ -11,8 +11,12 @@ const likeGh = (text: string): boolean => {
   const lower = text.replace(/[A-Z]/g, (c) => c.toLowerCase());
   return lower.includes("gh pr ") || lower.includes("gh release create");
 };
-/** How many of a session's calls, or of its results, `outcomes` reads between two turns of the event loop. */
+/** The most of a session's calls, or of its results, `outcomes` reads between two turns of the event loop. */
 export const SLICE_ROWS = 256;
+/** How long one of those reads aims to take. Off a cold disk a row can take milliseconds, so the reads
+ *  get shorter until they fit, and longer again once they are quick. */
+const SLICE_MS = 10;
+const MIN_SLICE_ROWS = 4;
 /** Lets the server answer whatever came in while `outcomes` read. */
 const breathe = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -244,6 +248,8 @@ export class TeammatesStore {
   private remembered = new Map<string, { status: SessionStatus; lastSeq: number; outcome: SessionOutcome | null }>();
   /** The reads under way, so two calls asking for one session at once share its read. */
   private reading = new Map<string, { status: SessionStatus; lastSeq: number; done: Promise<SessionOutcome | null> }>();
+  /** How many events the next slice of a read covers, from how long the last one took. */
+  private sliceRows = SLICE_ROWS;
 
   /**
    * What each of these finished sessions produced, by id: the error its last turn ended on for one
@@ -335,15 +341,18 @@ export class TeammatesStore {
     return sessionOutcome(events.sort((a, b) => a.seq - b.seq));
   }
 
-  /** The session's events of `type` after `after` and up to `upTo`, as seq ranges of at most `SLICE_ROWS`
-   *  events each, with a turn of the event loop before each. */
+  /** The session's events of `type` after `after` and up to `upTo`, as seq ranges of `sliceRows` events
+   *  each, with a turn of the event loop before each. */
   private async *slices(sessionId: string, type: string, after: number, upTo: number): AsyncGenerator<[number, number]> {
     const end = this.db.prepare(`SELECT seq FROM session_events WHERE session_id = ? AND type = ? AND seq > ? AND seq <= ?
-      ORDER BY seq LIMIT 1 OFFSET ${SLICE_ROWS - 1}`);
+      ORDER BY seq LIMIT 1 OFFSET ?`);
     for (let from = after; from < upTo;) {
       await breathe();
-      const to = (end.get(sessionId, type, from, upTo) as { seq: number } | undefined)?.seq ?? upTo;
+      const started = performance.now();
+      const to = (end.get(sessionId, type, from, upTo, this.sliceRows - 1) as { seq: number } | undefined)?.seq ?? upTo;
       yield [from, to];
+      const took = performance.now() - started;
+      this.sliceRows = Math.max(MIN_SLICE_ROWS, Math.min(SLICE_ROWS, this.sliceRows * 2, Math.round(this.sliceRows * SLICE_MS / took)));
       from = to;
     }
   }
