@@ -313,8 +313,9 @@ async function main() {
   // No project on purpose: most spaces have none, and a saved download must still land, in
   // `<space folder>/downloads`, as the agent's do.
   const { session: fakeSession } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE });
-  await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${JSON.stringify(TITLE)}))`), 20_000, "session row");
-  await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${JSON.stringify(TITLE)})).click(); return true; })()`);
+  const row = `document.querySelector('.sb-row[data-session=${JSON.stringify(fakeSession.id)}]')`;
+  await until(() => evalIn(c, `!!${row}`), 20_000, "session row");
+  await evalIn(c, `${row}.click(), true`);
   await until(() => evalIn(c, `[...document.querySelectorAll('.panel-title')].some((t) => t.textContent === ${JSON.stringify(TITLE)})`), 10_000, "session pane");
   // A browser BESIDE the session, as a new tab of its side pane — the way a person opens one to look
   // at something while the session works.
