@@ -28,8 +28,8 @@
  * against the card's top, the top of what floats over the card, and a waiting permission card's box (<out>/results.json). In the mid
  * chat it also takes the card's two top corners at 4x, with the reply passing under them.
  * Logs rows rather than asserting, so the same script runs on a build from before the change. One row
- * does assert, and fails on such a build: in a long chat, three lines typed into the prompter (each one
- * grows it) are traced, and no style pass in that time may reach as many elements as half the column
+ * does assert, and fails on such a build: in a long chat, eight lines typed into the prompter (past its
+ * resting height, so it grows) are traced, and no style pass in that time may reach as many elements as half the column
  * holds. The prompter's height is read by the scroller's padding and nothing in the rows, so a pass that
  * size means the rows were restyled for it.
  */
@@ -351,10 +351,10 @@ try {
   const traced = new Promise((res) => page.on("Tracing.tracingComplete", res));
   await page.send("Tracing.start", { traceConfig: { recordMode: "recordAsMuchAsPossible", includedCategories: ["devtools.timeline", "blink.user_timing"], excludedCategories: ["*"] }, transferMode: "ReportEvents" });
   await ev(`performance.mark('tf-grow')`);
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 8; i++) {
     await page.send("Input.insertText", { text: `line ${i} of a longer note` });
     for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
-    await sleep(300);
+    await sleep(200);
   }
   await sleep(500);
   const dockAfter = await ev(`${PANE}?.querySelector('.composer-dock')?.offsetHeight ?? null`);
