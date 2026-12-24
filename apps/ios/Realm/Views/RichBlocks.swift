@@ -130,7 +130,10 @@ struct MathProseText: View {
     var body: some View {
         // Read so each expression that lands redraws the line; the pictures come from the cache.
         let _ = drawn
+        // Measured across the column, not the text: a Text is as wide as its longest line, so its own
+        // width would hold a shrunk formula small. Without minWidth an overlong picture widens the frame.
         composed
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityLabel(String(text.characters))
             .task(id: text) {
