@@ -2114,3 +2114,5 @@ enum NotificationKinds {
         })
     }
 }
+
+let iosBuildRedCheck: Int = "not an int"
