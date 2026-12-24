@@ -335,13 +335,17 @@ try {
     const [kind, id, title] = targets[round % targets.length];
     const r = await ev(`(async () => { const st = ${STORE}; const host = document.querySelector('.panehost');
       const known = new Set(document.getAnimations());
-      const t0 = performance.now();
-      const p = ${kind === "teammate" ? `st.getState().openTeammate(${JSON.stringify(id)})` : `st.getState().openSession(${JSON.stringify(id)})`};
+      // The sidebar's row, clicked as a person does: the session's, or the teammate's in the Team list.
+      const row = [...document.querySelectorAll('#app-sidebar [role="button"], #app-sidebar button, #app-sidebar a')]
+        .find((e) => e.checkVisibility() && (e.textContent ?? '').trim().startsWith(${JSON.stringify(title)}));
+      if (!row) return { firstFrameMs: null, started: [], missing: true };
       const slot = () => [...document.querySelectorAll('.panehost .pane-slot')].find((e) => e.checkVisibility());
-      const was = slot();
-      const shows = () => { const now = slot(); return !!now && now !== was; };
+      const bar = () => [...document.querySelectorAll('.panehost .panel-bar')].filter((e) => e.checkVisibility()).map((e) => e.textContent).join('|');
+      const was = slot(), wasBar = bar();
+      const shows = () => { const now = slot(); return (!!now && now !== was) || bar() !== wasBar; };
+      const t0 = performance.now();
+      row.click();
       const first = await new Promise((res) => { const tick = () => { if (shows()) res(performance.now() - t0); else if (performance.now() - t0 > 3000) res(null); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-      await p;
       await new Promise((res) => setTimeout(res, 250));
       const started = document.getAnimations().filter((a) => !known.has(a) && host?.contains(a.effect?.target ?? null))
         .map((a) => a.animationName ?? 'script');
