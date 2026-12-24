@@ -401,8 +401,8 @@ try {
         const fold = afterPress.filter((s) => s.t <= gone);
         const rise = (key) => {
           const ys = fold.map((s) => s[key]).filter((y) => y !== null);
-          let low = -Infinity, up = 0, at = null;
-          fold.forEach((s) => { if (s[key] === null) return; if (low - s[key] > up) { up = low - s[key]; at = Math.round(s.t - press); } low = Math.max(low, s[key]); });
+          let deepest = -Infinity, up = 0, at = null;
+          fold.forEach((s) => { if (s[key] === null) return; if (deepest - s[key] > up) { up = deepest - s[key]; at = Math.round(s.t - press); } deepest = Math.max(deepest, s[key]); });
           return { upMax: Math.round(up * 10) / 10, upAtMs: at, travel: ys.length ? Math.round((ys.at(-1) - ys[0]) * 10) / 10 : null, frames: ys.length };
         };
         const prompt = rise("prompt"), line = rise("line");

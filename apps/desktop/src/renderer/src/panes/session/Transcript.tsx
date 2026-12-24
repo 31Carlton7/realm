@@ -768,8 +768,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const stick = (el: HTMLElement) => {
     // A card folding out gives back its height, and the rows the turn adds meanwhile (a Deny's answer
     // above the card, the working line and closing line under it) grow the column by less than that:
-    // chased now, the rows step up and then slide back down as the card folds, about 85px up and 300px
-    // down in a long chat. Held, the clamp follows the fold to the bottom, so they only ease down.
+    // chased now, the rows step up and then slide back down as the card folds. Held, the clamp follows
+    // the fold to the bottom, so they only ease down.
     // Only growth past where the end will be once the card has gone is followed: that much the fold
     // cannot give back.
     // Held, a row added under the card runs past the pane while the card still stands, and would be
