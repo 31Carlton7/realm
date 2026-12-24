@@ -235,10 +235,10 @@ async function submenuIcons(c, b) {
     await sleep(600);
     await evalIn(c, `[...document.querySelectorAll('.sidebar button, .sidebar [role=button], .sidebar a')].find((e) => e.textContent.trim() === "Port the importer")?.click(); true`);
     await sleep(900);
-    for (const [name, control, submenuRow] of [["space", "Space menu", "Group sessions by"], ["team", "Team options", "Edit teammate"]]) {
+    for (const [name, control, submenuRow] of [["space", ".sb-space-more", "Group sessions by"], ["team", '[aria-label="Team options"]', "Edit teammate"]]) {
       if (FRONT) { await tell("raise"); await sleep(400); }
-      await until(() => evalIn(c, `!!document.querySelector('[aria-label="${control}"]')`), 10000, control);
-      await evalIn(c, `document.querySelector('[aria-label="${control}"]').click(); true`);
+      await until(() => evalIn(c, `!!document.querySelector(${JSON.stringify(control)})`), 10000, control);
+      await evalIn(c, `document.querySelector(${JSON.stringify(control)}).click(); true`);
       await sleep(900);
       const rows = JSON.parse(await ask("menu-icons"));
       const row = rows.find((r) => r.label.startsWith(submenuRow));
@@ -278,6 +278,11 @@ async function main() {
   // 1. The window's material, in both faces, with whatever is on the desktop behind it. Through the
   //    REAL Theme control: it is what tells main the appearance (main/appearance.ts), and a mode
   //    stamped on the page alone would leave the material on the Mac's appearance — the grey bug.
+  if (only === "submenus") {
+    await api.call("teammates.create", { spaceId: space.id, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
+    await submenuIcons(c, b);
+    api.close(); c.close(); return;
+  }
   await openSettingsApp(c);
   for (const mode of ["dark", "light"]) {
     await evalIn(c, `document.querySelector('input[name="settings-theme"][value=${JSON.stringify(mode)}]').click(); true`);
@@ -292,11 +297,6 @@ async function main() {
   await evalIn(c, `document.querySelector('input[name="settings-theme"][value="dark"]').click(); true`);
   await sleep(400);
   if (only === "material") { api.close(); c.close(); return; }
-  if (only === "submenus") {
-    await api.call("teammates.create", { spaceId: space.id, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
-    await submenuIcons(c, b);
-    api.close(); c.close(); return;
-  }
 
   // 2. The menu bar: Realm's own menus, frontmost.
   if (FRONT) { await tell("raise"); await sleep(400); }
@@ -304,7 +304,7 @@ async function main() {
 
   // 3. A native menu, from a real control.
   if (FRONT) { await tell("raise"); await sleep(400); }
-  await evalIn(c, `document.querySelector('[aria-label="Space menu"]')?.click(); true`);
+  await evalIn(c, `document.querySelector('.sb-space-more')?.click(); true`);
   await sleep(900);
   await capture("03-native-menu", around(b, 0));
   await tell("menu-close");
