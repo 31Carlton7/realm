@@ -356,4 +356,15 @@ describe("where it is worn", () => {
     expect(src).toMatch(/useEdgeBlur\(ref, useDissolve\(ref\b/);
     expect(src).toMatch(/<div className="transcript" ref=\{ref\}/);
   });
+
+  /* THE mutant: the registration dropped or inherited. Each time an end opens or closes, every
+     element of the chat under the transcript would be restyled. An initial value would stop
+     `var(--edge-blur, none)` falling back where no blur is named. */
+  it("on that element alone, so naming it does not restyle what is inside", () => {
+    const css = readFileSync(join(__dirname, "../styles/session.css"), "utf8");
+    const rule = css.match(/@property\s+--edge-blur\s*\{([^}]*)\}/)?.[1];
+    expect(rule, "--edge-blur needs an @property").toBeDefined();
+    expect(rule).toMatch(/inherits:\s*false/);
+    expect(rule).not.toMatch(/initial-value/);
+  });
 });

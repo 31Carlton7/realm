@@ -767,9 +767,13 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // A card folding out gives back its height, and the turn closing under it (the reply's actions,
     // the closing line) grows the column by less than that: chased now, a short chat scrolls up and
     // back down as the card folds. Held, the clamp follows the fold to the bottom.
+    // A chat taller than the pane without the card has no up-and-back to avoid: its end is past the
+    // fold either way, so it follows every row added under the card. Held there, those rows sat under
+    // the prompter until the fold ended. The card is left out of that height: a chat that overflows
+    // only because the card is open is a short one.
     let folding = 0;
     colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
-    if (folding === 0 || el.scrollHeight - el.clientHeight - el.scrollTop > folding) el.scrollTop = el.scrollHeight;
+    if (folding === 0 || el.scrollHeight - folding > el.clientHeight) el.scrollTop = el.scrollHeight;
     pin({ top: el.scrollTop, atEnd: true });
   };
 
