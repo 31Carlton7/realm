@@ -1148,6 +1148,13 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view-return > .msg-working + .subagent-ghost { margin-left: 0; }
 .subagent-view-return > .composer-send[data-state="stop"],
 .subagent-view-return > .composer-send[data-state="stop"]:hover { width: var(--h-sm); height: var(--h-sm); margin-left: auto; background: var(--ink); color: var(--canvas); }
+.subagent-view-head-actions > .composer-send[data-state="stop"],
+.subagent-view-head-actions > .composer-send[data-state="stop"]:hover { width: var(--h-sm); height: var(--h-sm); background: var(--ink); color: var(--canvas); }
+/* Its log on its way: the web pane's loader (BrowserConnecting) in the middle of the body, on the same
+   short hold, so a log that answers at once never shows it. When the log comes, it opens as a page
+   does, with the small rise and fade. */
+.subagent-view-loading { flex: 1; display: grid; place-items: center; color: var(--ink-3); --wait-show: var(--wait-page); }
+.subagent-view-body[data-arriving] > .transcript-wrap { animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
 .subagent-view-section { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: var(--t-meta); font-weight: var(--t-weight-semibold); color: var(--ink-2); }
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

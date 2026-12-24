@@ -1,8 +1,9 @@
 import { AGENT_META, sessionModeOf, type AgentKind, type DelegatedChild, type Environment, type Session, type SessionStatus, type Teammate } from "@realm/contracts";
 import { Icon, TeammateIcon } from "@realm/ui";
 import { writtenGoal } from "@realm/view";
-import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { EmptyState } from "../../components/EmptyState";
+import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
 import { useScrollMemory } from "../scroll-memory";
 import type { FileLinkContext } from "../session/file-links";
@@ -139,8 +140,10 @@ export function useAskedFor(goal: string | null, blocks: readonly Block[] | unde
     : null), [want, first, files, env, kind, model, title, teammate]);
 }
 
-function Frame({ leadId, title, state, elapsed, context, actions, foot, children, onKeyDownCapture }: {
-  leadId: string; title: string; state: SubagentState; elapsed: number; context: string; actions?: ReactNode; foot?: ReactNode; children: ReactNode;
+function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving, children, onKeyDownCapture }: {
+  leadId: string; title: string; state: SubagentState; elapsed: number; context: string; actions?: ReactNode; foot?: ReactNode;
+  /** The log was waited for: it opens with the page's rise when it comes. */
+  arriving?: boolean; children: ReactNode;
   onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
   const showSubagent = useApp((s) => s.showSubagent);
@@ -159,7 +162,7 @@ function Frame({ leadId, title, state, elapsed, context, actions, foot, children
         <span className="visually-hidden">{context}</span>
         <span className="subagent-view-head-actions">{actions}</span>
       </header>
-      <div className="subagent-view-body"><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
+      <div className="subagent-view-body" data-arriving={arriving || undefined}><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
       {foot}
     </section>
   );
@@ -234,9 +237,17 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
   // A child nobody has opened has no transcript in this window yet; the viewer is what reads it, and
-  // from then on its events stream into it as they would into a pane.
+  // from then on its events stream into it as they would into a pane. A read that fails says so in
+  // the body, with Try again, rather than leaving the loader up.
   const loaded = transcript !== undefined;
-  useEffect(() => { if (!loaded) run(() => openSession(id)); }, [loaded, id, openSession, run]);
+  const [waited] = useState(!loaded);
+  const [readFailed, setReadFailed] = useState(false);
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    if (loaded) return;
+    setReadFailed(false);
+    openSession(id).catch((e: unknown) => { console.error(e); setReadFailed(true); });
+  }, [loaded, id, openSession, reads]);
   useTranscriptHold(id);
   const state = subagentState(child, live, inFlight);
   const ticking = isLive(state);
@@ -252,18 +263,20 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const mode = sessionModeOf(child.session.permissionMode);
   const working = status === "running" ? runLabelFor(transcript?.run?.startedAt ?? 0, mode, false, undefined, transcript?.run?.runLabelPool).present : null;
   const stoppable = state === "working" || state === "waiting";
+  // Stop sits at the end of the log's closing row; until there is a log, in the head beside Open.
+  const stop = stoppable ? <StopButton id={id} title={title} /> : null;
   const afterMessages = <>
     {report && <Result id={id} text={report} failed={state === "failed" || state === "timeout"} />}
-    <BackToLead leadId={tabLeadId} working={working} stop={stoppable ? <StopButton id={id} title={title} /> : null} />
+    <BackToLead leadId={tabLeadId} working={working} stop={stop} />
   </>;
   const openChild = useOpenChild();
   return (
-    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture}
+    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture} arriving={waited}
       context={[`${from.model} on ${AGENT_META[kind].label}`, whereLabel(env)?.text].filter(Boolean).join(" · ")}
-      actions={<button type="button" className="subagent-ghost subagent-ghost-icon subagent-view-open"
+      actions={<>{!transcript && stop}<button type="button" className="subagent-ghost subagent-ghost-icon subagent-view-open"
         aria-label="Open as session" title="Open as its own session" onClick={() => openChild(id)}>
         <Icon name="external" size={16} />
-      </button>}
+      </button></>}
       foot={<ChildFoot leadId={leadId} child={child} title={title} />}>
       {transcript
         ? <Transcript transcript={transcript} sessionStatus={status} visible focused={false} cwd={child.session.cwd || null}
@@ -271,7 +284,12 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
           afterMessages={afterMessages} workingLine={false} collectedReport={report}
           onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
           onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))} />
-        : afterMessages}
+        : readFailed
+          ? <EmptyState icon="alert" title="Couldn't read its log"
+            actions={<button type="button" className="btn" onClick={() => setReads((n) => n + 1)}>Try again</button>}>
+            Its transcript didn't load.
+          </EmptyState>
+          : <div className="subagent-view-loading" role="status" aria-label="Reading its log"><Spinner size={32} /></div>}
     </Frame>
   );
 }
@@ -279,7 +297,7 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
 /**
  * A line to the child, on the session prompter's dock and card. The draft is the store's, per
  * sub-agent, so it outlives a sibling being shown and the tab going. The field says, once its run has
- * ended, that the lead may never read the reply. Stop is on the log's closing row; it asks nothing
+ * ended, that the lead may never read the reply. Stop is on the log's closing row (in the head until the log is read); it asks nothing
  * first — a stopped sub-agent keeps its transcript and its lead is told a person stopped it.
  */
 function ChildFoot({ leadId, child, title }: { leadId: string; child: DelegatedChild; title: string }) {
