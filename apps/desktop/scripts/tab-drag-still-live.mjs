@@ -112,8 +112,10 @@ try {
     return { viewShown: shown, still };
   };
   const mouse = (type, p, extra = {}) => page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, ...extra });
-  const tabAt = (title) => page.eval(`(() => {
-    const t = [...document.querySelectorAll(".pane-tab")].find((t) => t.textContent.includes(${JSON.stringify(title)}));
+  /** The page's tab, or with `other` the first other tab in the same strip, wherever the drags left them. */
+  const tabAt = (other = false) => page.eval(`(() => {
+    const page = [...document.querySelectorAll(".pane-tab")].find((t) => t.textContent.includes("Fieldnote"));
+    const t = ${other} ? [...(page?.parentElement?.querySelectorAll(":scope > .pane-tab") ?? [])].find((x) => x !== page) : page;
     const r = t?.querySelector(".pane-tab-label").getBoundingClientRect();
     return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
 
@@ -130,7 +132,7 @@ try {
   await until(async () => (await state()).viewShown, 20_000, "page view on screen");
   await openSideTool(page, null, "New tab");
   await until(async () => !(await state()).viewShown, 10_000, "second tab chosen");
-  const fieldnote = await until(() => tabAt("Fieldnote"), 10_000, "the page's tab");
+  const fieldnote = await until(() => tabAt(), 10_000, "the page's tab");
   await mouse("mousePressed", fieldnote, { button: "left", buttons: 1, clickCount: 1 });
   await mouse("mouseReleased", fieldnote, { button: "left", buttons: 0, clickCount: 1 });
   await until(async () => (await state()).viewShown, 10_000, "page shown again");
@@ -158,8 +160,8 @@ try {
       await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
       await sleep(800);
       await shot(`${mode}-1-before-drag`);
-      const from = await tabAt("Fieldnote");
-      const to = await tabAt("New tab");
+      const from = await tabAt();
+      const to = await until(() => tabAt(true), 5_000, "the tab beside it");
       const intercepted = new Promise((res) => page.on("Input.dragIntercepted", res));
       await mouse("mouseMoved", from);
       await mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
