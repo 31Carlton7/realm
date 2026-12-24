@@ -1630,12 +1630,15 @@ final class AppModel {
         return try await api.pullRequest(id: sessionId)
     }
 
-    /// What the phone may see of a file a turn made, asked of the Mac once while it is kept.
+    /// What the phone may see of a file a turn made or a message took. A picture's is asked of the Mac
+    /// once while it is kept: its tile draws from it, and a sent one is swept from the Mac after a day.
+    /// A text's is asked each time, because a later turn may have edited the document an earlier one wrote.
     func preview(_ path: String, in sessionId: String) async throws -> FilePreview {
         let key = Self.previewKey(path, sessionId)
         if let kept = previews[key] { return kept }
         guard let api, isConnected else { throw ChannelError.notConnected }
         let preview = try await api.file(id: sessionId, path: path)
+        guard case .image = preview.preview else { return preview }
         previews[key] = preview
         previewOrder.removeAll { $0 == key }
         previewOrder.append(key)
@@ -1643,8 +1646,8 @@ final class AppModel {
         return preview
     }
 
-    /// A file's preview from wherever it is read. A session's made files stay as they were made, and are
-    /// kept; a folder's can change on the Mac, so they are asked for each time.
+    /// A file's preview from wherever it is read: a session's as `preview(_:in:)` keeps it; a folder's is
+    /// asked for each time.
     func preview(_ path: String, in source: FileSource) async throws -> FilePreview {
         if case .session(let id) = source { return try await preview(path, in: id) }
         guard let api, isConnected else { throw ChannelError.notConnected }
@@ -1682,25 +1685,29 @@ final class AppModel {
     func wholeFile(_ path: String, name: String, in source: FileSource, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let destination = Self.wholeFile(path, name: name, in: source)
         let manager = FileManager.default
-        if case .session = source, manager.fileExists(atPath: destination.path) { return destination }
+        let session = if case .session = source { true } else { false }
+        let held = manager.fileExists(atPath: destination.path)
+        // Away from the Mac, a session's file is what this phone already has of it.
+        if session, held, !isConnected { return destination }
         // A sent video's tile and the gallery both ask for it; two fetches would write one partial file.
         if let fetching = wholeFetches[destination] {
             try await fetching.value
             return destination
         }
         guard let api, isConnected else { throw ChannelError.notConnected }
-        var changed: Date?
-        switch source {
-        case .session:
-            break
-        case .space, .library:
-            // A folder's file can change on the Mac: a read past its end says when it last did, for no bytes.
-            let modifiedAt = try await api.fileData(source, path: path, from: Self.pastAnyEnd).modifiedAt
-            changed = modifiedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
-            let kept = try? manager.attributesOfItem(atPath: destination.path)[.modificationDate] as? Date
-            if let changed, let kept, abs(kept.timeIntervalSince(changed)) < 1 { return destination }
-            try? manager.removeItem(at: destination)
+        // Any file can change on the Mac, a session's too (a later turn edits what an earlier one wrote): a
+        // read past its end says when it last did, for no bytes. A file a message took is swept from the
+        // Mac after a day, and this phone's copy is then the only one.
+        let modifiedAt: Double?
+        do {
+            modifiedAt = try await api.fileData(source, path: path, from: Self.pastAnyEnd).modifiedAt
+        } catch ChannelError.rpc(let refusal) where refusal.code == "NOT_FOUND" && session && held {
+            return destination
         }
+        let changed = modifiedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        let kept = try? manager.attributesOfItem(atPath: destination.path)[.modificationDate] as? Date
+        if let changed, let kept, abs(kept.timeIntervalSince(changed)) < 1 { return destination }
+        try? manager.removeItem(at: destination)
         let fetch = Task {
             try await FileFetch.fetch(to: destination, progress: progress) { from in
                 try await api.fileData(source, path: path, from: from)
