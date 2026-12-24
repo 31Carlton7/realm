@@ -462,6 +462,10 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const ready = state?.ready === true;
   /** The view is what is on screen in the host: a page that loaded and has something to show. */
   const showsPage = hasUrl && ready && loadError === null;
+  /** A page is on its way into a pane with nothing on it: loading, or main has not said yet, or the
+   *  tab's address has not been read yet (a relaunch). A load that stopped says `loading: false`, and
+   *  leaves no loader behind. */
+  const awaitingPage = (hasUrl || initialUrl === null) && !ready && loadError === null && state?.loading !== false;
   const recent = useRecentVisits(item.spaceId, blank && visible && !incognito);
   const { actions, driving } = useAgentWatch(store, browserId);
   const toast = useToast(store);
@@ -818,6 +822,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const { host } = getBrowserBridges();
     switch (choice.kind) {
       case "open-incognito": await store?.getState().openInIncognito(url); return;
+      case "open-external": if (!(await host.openExternal(browserId))) toast.say("Only web pages can open in another browser.", "alert"); return;
       case "find": find.show(); return;
       case "print": await host.print(browserId); return;
       case "zoom": await host.zoom(browserId, choice.step); return;
@@ -1085,7 +1090,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             two below are the only things that can be drawn in this rectangle at all. */}
         {blank && <NewTabPage itemId={item.id} incognito={incognito} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
-        {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
+        {awaitingPage && <BrowserConnecting />}
         {still && <img className="browser-still" src={still} alt="" />}
       </div>
       {devtools.open && (

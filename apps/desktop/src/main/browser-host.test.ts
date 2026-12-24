@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FAVICON_MAX_BYTES, isFaviconDataUrl, type BrowserLoadError } from "@realm/contracts";
 import {
   ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, HIDDEN_KEEP_MAX_MS, HiddenViews, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
-  isCloseShortcut, isFindShortcut, nextZoomFactor, LINK_BUBBLE_MIN_CAP, LINK_HIDE_MS, LINK_SHOW_MS, LinkStatus, linkBubbleMaxWidth, linkBubbleRect, linkSide, linkSkinFrom, linkText, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
+  externalBrowserUrl, isCloseShortcut, isFindShortcut, nextZoomFactor, LINK_BUBBLE_MIN_CAP, LINK_HIDE_MS, LINK_SHOW_MS, LinkStatus, linkBubbleMaxWidth, linkBubbleRect, linkSide, linkSkinFrom, linkText, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
   type DeviceMetrics,
   type BrowserViewState, type FindResult, type ViewHandle, type KeepReason, type ViewHooks, type WindowKeyboard,
 } from "./browser-host";
@@ -2329,6 +2329,24 @@ describe("print", () => {
     expect(views.get("b2")!.calls).toContain("print");
     expect(views.get("b1")!.calls).not.toContain("print");
     expect(() => host.print("nope")).not.toThrow();
+  });
+});
+
+describe("Open in <browser>", () => {
+  it("hands the Mac's browser only http and https", () => {
+    expect(externalBrowserUrl("https://example.com/a?b=1#c")).toBe("https://example.com/a?b=1#c");
+    expect(externalBrowserUrl("http://localhost:3000/")).toBe("http://localhost:3000/");
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi", "about:blank", "realm-media://x/y.png", "chrome://settings", "devtools://devtools", "", "not a url"]) {
+      expect(externalBrowserUrl(url), url).toBeNull();
+    }
+  });
+
+  it("reads the address from the view, so a page that moved in place opens where it is now", () => {
+    const { host, views } = makeHost();
+    host.create("b1", "https://a.example/", null, P);
+    views.get("b1")!.nav.url = "https://a.example/#/inbox"; // a pushState or hash change: no load
+    expect(host.pageUrl("b1")).toBe("https://a.example/#/inbox");
+    expect(host.pageUrl("nope")).toBeNull();
   });
 });
 

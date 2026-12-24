@@ -1629,7 +1629,10 @@ state change.
   name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one
   dragged along the strip opens its place as it goes, its neighbours sliding aside as Chrome's do,
   rather than an accent bar marking a gap that is not there yet. A page's tab spins while it loads,
-  and a right-click is the tab's own menu. The agents still working
+  and a right-click is the tab's own menu. A page on its way into a pane with nothing on it shows the
+  loader in the middle of the page's rectangle, after a shorter wait than the loader's elsewhere,
+  because a bare pane already reads as stuck (the owner, 12-24); a page already on screen stays up
+  through a reload or a link, and is never covered by it. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
 - An incognito tab is said by its mark and one word, never by a colour or a theme. What it keeps is
