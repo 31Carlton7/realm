@@ -1237,7 +1237,7 @@ export class SessionService {
   }
 
   private broadcastQueue(id: string): void {
-    this.d.rpc.broadcast("session.queue", { sessionId: id, queued: this.wireQueue(id), move: this.pendingMove(id), turn: this.turnOn.get(id) ?? null, handoff: this.noteWriting.has(id) });
+    this.d.rpc.broadcast("session.queue", { sessionId: id, queued: this.wireQueue(id), move: this.pendingMove(id), turn: this.turnOn.get(id) ?? null, ...(this.noteWriting.has(id) ? { handoff: true } : {}) });
   }
 
   /** Whether a switch's hand-off note is still being written, which is what the queue waits on. */

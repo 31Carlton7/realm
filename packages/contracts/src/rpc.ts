@@ -2458,7 +2458,7 @@ export const Methods = {
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
   /** `handoff`: a switch of agents is still writing its hand-off note, so what is queued waits for it
-   *  rather than for a turn's end. */
+   *  rather than for a turn's end. Present only then; absent is false. */
   "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional(), handoff: z.boolean().optional() }) },
   "sessions.interrupt": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and

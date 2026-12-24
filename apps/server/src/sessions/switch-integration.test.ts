@@ -142,7 +142,9 @@ describe("sessions.switchAgent", () => {
     expect(second.starts).toHaveLength(0);
     release("## The ask\n\nA WRITTEN NOTE");
     await waitFor(() => second.starts.length === 1);
-    expect((await c.call("sessions.queued", { id: session.id })).result).toMatchObject({ queued: [], handoff: false });
+    const after = (await c.call("sessions.queued", { id: session.id })).result;
+    expect(after.queued).toEqual([]);
+    expect(after.handoff).toBeUndefined();
     expect(second.starts[0]!.systemContext).toContain("A WRITTEN NOTE");
     expect(second.starts[0]!.systemContext).toContain(`saved at ${path}`);
     expect(readFileSync(path, "utf8")).toContain("A WRITTEN NOTE");
@@ -230,7 +232,9 @@ describe("sessions.switchAgent", () => {
     await waitFor(() => second.starts.length === 1);
     expect(aborted).toBe(true);
     expect(second.starts[0]!.systemContext).toContain("first answer");
-    expect((await c.call("sessions.queued", { id: session.id })).result).toMatchObject({ queued: [], handoff: false });
+    const after = (await c.call("sessions.queued", { id: session.id })).result;
+    expect(after.queued).toEqual([]);
+    expect(after.handoff).toBeUndefined();
     const path = join(handoffsRoot(home), session.id, "handoff-1.md");
     expect(readFileSync(path, "utf8")).toContain("No summary was written");
     c.close();
