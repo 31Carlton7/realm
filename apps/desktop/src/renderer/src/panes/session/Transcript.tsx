@@ -766,23 +766,23 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   };
   /** Follow the content down, and record that this is where the reader chose to be. */
   const stick = (el: HTMLElement) => {
-    // A card folding out gives back its height, and the turn closing under it (the reply's actions,
-    // the closing line) grows the column by less than that: chased now, a short chat scrolls up and
-    // back down as the card folds. Held, the clamp follows the fold to the bottom.
-    // A chat taller than the pane without the card has no up-and-back to avoid: its end is past the
-    // fold either way, so it follows every row added under the card. Held there, those rows sat under
-    // the prompter until the fold ended. The card is left out of that height: a chat that overflows
-    // only because the card is open is a short one.
-    // Held in a short chat, a row added under the card runs past the pane while the card still
-    // stands, and was drawn behind the prompter for a few frames with the scroll at 0. It is kept
-    // hidden until it fits, and fades in then (`holdUnder`).
+    // A card folding out gives back its height, and the rows the turn adds meanwhile (a Deny's answer
+    // above the card, the working line and closing line under it) grow the column by less than that:
+    // chased now, the rows step up and then slide back down as the card folds, about 85px up and 300px
+    // down in a long chat. Held, the clamp follows the fold to the bottom, so they only ease down.
+    // Only growth past where the end will be once the card has gone is followed: that much the fold
+    // cannot give back.
+    // Held, a row added under the card runs past the pane while the card still stands, and would be
+    // drawn behind the prompter until the fold reached it. It is kept hidden until it fits, and fades
+    // in then (`holdUnder`).
     let folding = 0;
     colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
-    if (folding === 0 || el.scrollHeight - folding > el.clientHeight) el.scrollTop = el.scrollHeight;
-    holdUnder(folding > 0 && el.scrollHeight > el.clientHeight && el.scrollHeight - folding <= el.clientHeight);
+    const held = folding > 0 && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
+    if (!held) el.scrollTop = el.scrollHeight;
+    holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight);
     pin({ top: el.scrollTop, atEnd: true });
   };
-  /* The rows a short chat adds under a folding card, hidden (`data-under-card="held"`) while they would
+  /* The rows added under a folding card, hidden (`data-under-card="held"`) while they would
      be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
      they fit or the card has gone. A row already under the card when it was answered was seen there,
      and is left alone. The card itself, pushed down by the reply drawn above it (a Deny's answer), ends
