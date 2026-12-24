@@ -990,6 +990,34 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).not.toHaveAttribute("data-fold-overflows");
     });
 
+    it("lets the card fade in a long Allow, where it stays in the pane and only the line under it runs past", () => {
+      // THE MUTANT: the fade ended whenever a row is held, so a long chat's card vanishes where a short
+      // chat's fades.
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        return { bottom: this.matches(".transcript-col") ? 60 : 0 } as DOMRect;
+      });
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("ends the card's fade in a long Deny, whose answer pushes the card itself past the pane", () => {
+      // THE MUTANT: the card left to fade past the pane's end, behind the prompter.
+      height = 1200;
+      mount();
+      fireEvent.click(option("Deny"));
+      grows(1285);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(col()).toHaveAttribute("data-fold-overflows");
+    });
+
     it("holds the closing line added under the card until the card has gone", async () => {
       // THE MUTANT: only the working line held, so the session's closing line is drawn behind the
       // prompter while the card folds.

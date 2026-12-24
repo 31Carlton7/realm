@@ -783,22 +783,26 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
     const held = folding > 0 && !colRef.current?.querySelector(ASKING_ROWS) && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
     if (!held) el.scrollTop = el.scrollHeight;
-    holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight);
+    holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight, el.scrollHeight - el.scrollTop - el.clientHeight);
     pin({ top: el.scrollTop, atEnd: true });
   };
   /* The rows added under a folding card, hidden (`data-under-card="held"`) while they would
      be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
      they fit or the card has gone. A row already under the card when it was answered was seen there,
-     and is left alone. The card itself, pushed down by the reply drawn above it (a Deny's answer), ends
-     its fade there and then (`data-fold-overflows`): mid-fade, it was drawn behind the prompter too.
+     and is left alone. The card itself, pushed past the pane by the reply drawn above it (a Deny's
+     answer), ends its fade there and then (`data-fold-overflows`): mid-fade, it was drawn behind the
+     prompter too. A card still in the pane, with only the held rows past it, fades as it does anywhere.
      Marked on the elements themselves: it changes on the frames the fold runs, and a render per frame
      would be the whole transcript's. */
   const heldUnder = useRef(false);
   const seenUnder = useRef(new WeakSet<Element>());
-  const holdUnder = (hide: boolean) => {
+  const holdUnder = (hide: boolean, past = 0) => {
     const col = colRef.current;
     if (!col || (!hide && !heldUnder.current)) return;
-    if (hide !== heldUnder.current) col.toggleAttribute("data-fold-overflows", hide);
+    // How far the end runs past the pane, less the rows under the lowest folding card: how far that card does.
+    const card = [...col.querySelectorAll(LEAVING_ROWS)].at(-1);
+    const under = card ? col.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom : 0;
+    col.toggleAttribute("data-fold-overflows", hide && past - under > 1);
     heldUnder.current = hide;
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });

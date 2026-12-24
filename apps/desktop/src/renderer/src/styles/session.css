@@ -1887,8 +1887,8 @@ button.edit-file:hover { background: var(--fill-2); }
 .transcript-col > .pending-request[data-leaving][data-chosen], .transcript-col > .pending-request[data-leaving][data-chosen] > .permission-card { animation-delay: var(--dur-press); transition-delay: var(--dur-press); }
 @keyframes rl-request-fold { from { height: var(--leave-h); } to { height: 0; padding-top: 0; } }
 /* The rows added under a folding card (Transcript's `holdUnder`): hidden while they would
-   be drawn behind the prompter, and in on the working line's own fade once they fit. The card, pushed
-   past the pane with them, ends its fade at once. */
+   be drawn behind the prompter, and in on the working line's own fade once they fit. The card, when it
+   is pushed past the pane itself, ends its fade at once. */
 .transcript-col > [data-under-card="held"] { opacity: 0; animation: none; }
 .transcript-col > [data-under-card="shown"] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 .transcript-col[data-fold-overflows] > .pending-request[data-leaving] { transition: none; }
