@@ -7,7 +7,7 @@ import { askCard, refuseUnlessPersonTurn, type AgentWriteGateDeps, type AgentWri
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { RpcServer } from "../rpc/server";
 import type { WorkspaceToolGroup } from "./agent-tools";
-import { PLAIN_LINE, callerSpace, refuseIfDelegated, spaceInProfile, type WriteScopeDeps } from "./write-scope";
+import { PLAIN_LINE, PLAIN_LINE_MESSAGE, callerSpace, refuseIfDelegated, spaceInProfile, type WriteScopeDeps } from "./write-scope";
 
 /**
  * `space_update` and `space_skills_set`: a space's name, icon and colour, as its settings sheet
@@ -43,8 +43,8 @@ const SPACE_ID = { spaceId: { type: "string", description: "a space of this prof
 
 const UpdateArgs = z.object({
   spaceId: z.string().min(1).optional(),
-  name: z.string().trim().min(1).max(120).regex(PLAIN_LINE, "one line, no control characters").optional(),
-  icon: z.string().refine((i) => (SPACE_ICONS as readonly string[]).includes(i) || /^emoji:\S{1,16}$/u.test(i), { message: "one of the space icon names, or emoji:<emoji>" }).optional(),
+  name: z.string().trim().min(1).max(120).regex(PLAIN_LINE, PLAIN_LINE_MESSAGE).optional(),
+  icon: z.string().refine((i) => (SPACE_ICONS as readonly string[]).includes(i) || (/^emoji:\S{1,16}$/u.test(i) && PLAIN_LINE.test(i)), { message: "one of the space icon names, or emoji:<emoji> with no invisible formatting characters" }).optional(),
   color: HexColorSchema.optional(),
 }).strict().refine((a) => a.name !== undefined || a.icon !== undefined || a.color !== undefined, { message: "give name, icon, color, or any of them" });
 const SkillsArgs = z.object({

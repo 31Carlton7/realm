@@ -69,5 +69,19 @@ export function sandboxLoosens(sandbox: { prefsFor(spaceId: string): { prefs: Ex
   return `refused: "${to.name}" gives its agents more reach than "${from.name}" (${what}), so an agent may not carry work there. Ask the person to do it from the sidebar.`;
 }
 
-/** No line breaks or other control characters: a name ends up in a card title and the sidebar. */
-export const PLAIN_LINE = /^[^\p{Cc}]*$/u;
+/**
+ * A zero-width joiner between two emoji, as in 👩🏽‍💻 or 🏳️‍🌈: the one format character (`\p{Cf}`)
+ * ordinary text needs. It joins glyphs and has no direction, so it cannot make a card read
+ * differently from what it does. Every other format character is refused: the bidi controls (U+202E
+ * and kin) reorder what the card shows, and the zero-width and tag characters hide text in it. The
+ * tags are what spell England's, Scotland's and Wales's flags, which go with them; they are also the
+ * usual way to smuggle invisible words to a model, so they stay out.
+ */
+const EMOJI_JOINER = String.raw`(?<=\p{Extended_Pictographic}[\u{FE0F}\u{1F3FB}-\u{1F3FF}]?)\u{200D}(?=\p{Extended_Pictographic})`;
+
+/** Text with no invisible formatting characters, line breaks allowed: a prompt a card quotes. */
+export const NO_FORMAT_CHARS = new RegExp(String.raw`^(?:[^\p{Cf}]|${EMOJI_JOINER})*$`, "u");
+
+/** One line, no control or invisible formatting characters: a name ends up in a card title and the sidebar. */
+export const PLAIN_LINE = new RegExp(String.raw`^(?:[^\p{Cc}\p{Cf}]|${EMOJI_JOINER})*$`, "u");
+export const PLAIN_LINE_MESSAGE = "one line, no control or invisible formatting characters";

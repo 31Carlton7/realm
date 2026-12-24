@@ -422,4 +422,32 @@ describe("what a card shows, and whose session it is", () => {
     expect(cards(ids.caller.id).at(-1)).toMatchObject({ toolName: "session_set_model", title: `Session "Grid work" in the space "Infragrid": fast mode on` });
     expect(app.sessions.get(there.id).fastMode).toBe(false);
   });
+
+  it("refuses the characters that reorder or hide what a card shows, and keeps emoji joined with a zero-width joiner", { timeout: 40_000 }, async () => {
+    const ids = await boot();
+    const target = session(ids.realm.id, "default", "claude", "Plain");
+    const sneaky = {
+      bidi: "Rename it\u202E evitcA",        // RIGHT-TO-LEFT OVERRIDE: the card would read backwards from here
+      isolate: "Tidy \u2066up\u2069",        // LEFT-TO-RIGHT ISOLATE ... POP DIRECTIONAL ISOLATE
+      zeroWidth: "Notes\u200Bdelete all",     // ZERO WIDTH SPACE
+      lonelyJoiner: "a\u200Db",              // a joiner between letters joins nothing
+      tags: "Flag \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", // tag characters: invisible text
+    };
+    for (const title of Object.values(sneaky))
+      expect((await ask(ids.caller.id, "session_update", { sessionId: target.id, title })).content).toContain("no control or invisible formatting characters");
+    expect((await ask(ids.caller.id, "space_update", { name: sneaky.bidi })).content).toContain("no control or invisible formatting characters");
+    expect((await ask(ids.caller.id, "space_update", { icon: "emoji:\u{1F600}\u202E" })).content).toContain("no invisible formatting characters");
+    expect((await ask(ids.caller.id, "session_open", { prompt: `Summarise the notes${sneaky.bidi}` })).content).toContain("no invisible formatting characters");
+    expect(ids.items.findByRefId(target.id)?.title).toBe("Plain");
+    expect(ids.spaces.get(ids.realm.id)).toMatchObject({ name: "Realm", icon: "folder" });
+    expect(app.sessions.list(ids.realm.id).some((x) => x.dispatchedBy?.kind === "session_open")).toBe(false);
+    expect(cards(ids.caller.id)).toEqual([]);
+
+    // Emoji that a joiner builds are ordinary text: a coder with a skin tone, a rainbow flag, a family.
+    const coder = "\u{1F469}\u{1F3FD}\u200D\u{1F4BB} Pairing", flag = "\u{1F3F3}\uFE0F\u200D\u{1F308} Pride \u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect((await ask(ids.caller.id, "session_update", { sessionId: target.id, title: coder })).isError).toBe(false);
+    expect(ids.items.findByRefId(target.id)?.title).toBe(coder);
+    expect((await ask(ids.caller.id, "space_update", { name: flag, icon: "emoji:\u{1F469}\u200D\u{1F4BB}" })).isError).toBe(false);
+    expect(ids.spaces.get(ids.realm.id)).toMatchObject({ name: flag, icon: "emoji:\u{1F469}\u200D\u{1F4BB}" });
+  });
 });

@@ -8,7 +8,7 @@ import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { ModelResolution } from "../delegation/models";
 import type { RpcServer } from "../rpc/server";
 import type { WorkspaceToolGroup } from "./agent-tools";
-import { PLAIN_LINE, callerSpace, refuseIfDelegated, sandboxLoosens, sessionInProfile, spaceInProfile, type WriteScopeDeps } from "./write-scope";
+import { PLAIN_LINE, PLAIN_LINE_MESSAGE, callerSpace, refuseIfDelegated, sandboxLoosens, sessionInProfile, spaceInProfile, type WriteScopeDeps } from "./write-scope";
 
 /**
  * `session_move`, `session_update` and `session_set_model`: what the sidebar's "Move to space…",
@@ -63,7 +63,7 @@ const SESSION_ID = { sessionId: { type: "string", description: "the session's id
 const MoveArgs = z.object({ sessionId: z.string().min(1), spaceId: z.string().min(1) }).strict();
 const UpdateArgs = z.object({
   sessionId: z.string().min(1).optional(),
-  title: z.string().trim().min(1).max(200).regex(PLAIN_LINE, "one line, no control characters").optional(),
+  title: z.string().trim().min(1).max(200).regex(PLAIN_LINE, PLAIN_LINE_MESSAGE).optional(),
   archived: z.boolean().optional(),
 }).strict().refine((a) => a.title !== undefined || a.archived !== undefined, { message: "give title, archived, or both" });
 const SetModelArgs = z.object({
