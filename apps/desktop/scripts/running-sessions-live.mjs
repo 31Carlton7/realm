@@ -244,7 +244,7 @@ const SHOWN = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].f
  *  lays its fill (a border box at 0 radius under `paint(rl-squircle)`). */
 const cornerOf = (sel) => page.eval(`(() => { const el = ${SHOWN(sel)}; if (!el) return null; const cs = getComputedStyle(el), r = el.getBoundingClientRect();
   return { radius: cs.borderTopLeftRadius, shape: cs.getPropertyValue('corner-top-left-shape') || cs.getPropertyValue('corner-shape'),
-    painted: /paint\(/.test(cs.backgroundImage) || /paint\(/.test(cs.getPropertyValue('--sq-paint')), painter: cs.getPropertyValue('--sq-radius-top').trim() || null,
+    painted: cs.backgroundImage.includes('paint('), painter: cs.getPropertyValue('--sq-radius-top').trim() || null,
     box: { x: r.x, y: r.y, w: r.width, h: r.height } }; })()`);
 /** A 40pt square over one corner of a box ("tl", "tr", "bl", "br"), reaching 6pt past its edges. */
 const cornerClip = (b, c) => ({ x: Math.round(c[1] === "l" ? b.x - 6 : b.x + b.w - 34), y: Math.round(c[0] === "t" ? b.y - 6 : b.y + b.h - 34), width: 40, height: 40 });
@@ -283,14 +283,17 @@ const captureRefs = async (pref) => {
   return { composer, popover };
 };
 /** The tray's corner (or the drop targets'), beside the prompter's and the menu's, in both themes. */
-const cornerSheets = async (state, sel, c, after = async () => {}) => {
+const cornerSheets = async (state, sel, c = "tl", after = async () => {}) => {
   for (const pref of ["dark", "light"]) {
     await theme(pref);
     if (!refs[pref]) { await page.eval(`document.activeElement?.blur()`); await captureRefs(pref); await after(); }
     await sleep(500);
-    const own = await Promise.all((Array.isArray(sel) ? sel : [sel]).map(async (s, n) => {
-      const b = await cornerOf(s); return b ? { label: Array.isArray(c) ? c[n][1] : "tray", png: await capture(cornerClip(b.box, Array.isArray(c) ? c[n][0] : c)) } : null; }));
-    await closeUps(`corners-${state}-${pref}`, [...own.filter(Boolean), ...refs[pref]]);
+    const own = [];
+    for (const [s, corner, label] of Array.isArray(sel) ? sel : [[sel, c, "tray"]]) {
+      const b = await cornerOf(s);
+      if (b) own.push({ label, png: await capture(cornerClip(b.box, corner)) });
+    }
+    await closeUps(`corners-${state}-${pref}`, [...own, ...refs[pref]]);
   }
   await theme("dark");
 };
@@ -325,7 +328,7 @@ const GRIP = `(() => {
   const overlap = (b) => { const w = Math.max(0, Math.min(gb.right, b.right) - Math.max(gb.left, b.left)), h = Math.max(0, Math.min(gb.bottom, b.bottom) - Math.max(gb.top, b.top));
     return w > 0 && h > 0 ? Math.round(w) + 'x' + Math.round(h) : 0; };
   const own = getComputedStyle(t), shape = own.getPropertyValue('corner-top-left-shape') || own.getPropertyValue('corner-shape');
-  const curve = near(outline(tb, parseFloat(own.borderTopLeftRadius), shape.includes('superellipse') ? 2 ** parseFloat(/superellipse\(([\d.]+)\)/.exec(shape)[1]) : 2)) - 1.25;
+  const curve = near(outline(tb, parseFloat(own.borderTopLeftRadius), shape.includes('superellipse') ? 2 ** parseFloat(/superellipse\\(([\\d.]+)\\)/.exec(shape)[1]) : 2)) - 1.25;
   const shown = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
   // The neighbour of each kind nearest the grip's corner.
   const nearest = (sel) => [...t.querySelectorAll(sel)].filter(shown).map((el) => [el, el.getBoundingClientRect()])
@@ -498,7 +501,7 @@ try {
   for (let k = 1; k <= 8; k++) await mouse("mouseMoved", { x: headAt.x - k * 20, y: headAt.y - k * 70 }, 1);
   const targets = await page.eval(`[...document.querySelectorAll('.running-tray-target')].map((t) => !!t.dataset.on)`);
   // Held: one target outlined and the one under the pointer filled, each cut at a corner.
-  await cornerSheets("drop", [".running-tray-target:not([data-on])", ".running-tray-target[data-on]"], [["tl", "drop"], ["tl", "drop, under the pointer"]]);
+  await cornerSheets("drop", [[".running-tray-target:not([data-on])", "tl", "drop"], [".running-tray-target[data-on]", "tl", "drop, under the pointer"]]);
   await mouse("mouseReleased", { x: headAt.x - 160, y: headAt.y - 560 });
   // Waited for rather than slept on: on a loaded machine the drop's glide can outlast a fixed pause.
   const dropped = await until(async () => { const t = await tray(); return t?.place === "tr" && !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)) ? t : null; }, 5_000, "the dropped tray").catch(async () => tray());
