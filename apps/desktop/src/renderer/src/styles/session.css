@@ -365,9 +365,11 @@
 .msg-token-app { width: 14px; height: 14px; }
 /* A teammate a reply names keeps its `@` in the text, see-through under the mark, as the prompter's chip
    does (`.chip-sigil`), so a copy or a Quote still says "@review". The token's nowrap holds the sigil
-   and the name on one line. The fill goes and the colour stays, so the mark keeps the token's ink. */
+   and the name on one line. The fill goes and the colour stays, so the mark keeps the token's ink. The
+   mark is the `team` glyph as a mask on one box over the `@`, which `teammate-mentions.ts` sets on the root. */
 .msg-token-sigil { position: relative; -webkit-text-fill-color: transparent; }
-.msg-token-sigil > .msg-token-mark { position: absolute; left: 1px; top: 50%; translate: 0 -50%; margin-right: 0; }
+.msg-token-sigil::before { content: ""; position: absolute; left: 1px; top: 50%; translate: 0 -50%; width: 12px; height: 12px;
+  background: currentColor; mask: var(--msg-token-team) center / 12px no-repeat; }
 /* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
    the theme states none. */
 .msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
