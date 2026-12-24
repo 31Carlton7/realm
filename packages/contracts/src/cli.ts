@@ -214,6 +214,14 @@ export function isNewerVersion(installed: string | null | undefined, latest: str
 }
 
 /**
+ * The oldest `claude` the Agent SDK will run a session on. The SDK sends MCP servers inside the
+ * `initialize` request and ends the session when the reply has no `mcp_servers_applied`, which
+ * 2.1.326 was the first to send (SDK 0.3.355; 2.1.325 refused, checked Dec 22 2026). Every Realm
+ * session passes MCP servers, so an older CLI on PATH fails every turn.
+ */
+export const CLAUDE_MIN_VERSION = "2.1.326";
+
+/**
  * How the installed binary got onto the machine, as far as its resolved path can prove.
  *
  * `unknown` is the honest majority answer — a downloaded binary, a vendor install script, or a
@@ -354,6 +362,10 @@ export type CliStatus = {
   /** Claude only: the copy Realm runs is the one it carries (the Agent SDK's), which is on no PATH,
    *  so no `claude` command a person could type reaches it. */
   bundled?: boolean;
+  /** Claude only: the `claude` on PATH that Realm passed over for its own copy because it is older
+   *  than CLAUDE_MIN_VERSION, with the command that updates it (null when Realm cannot tell how it
+   *  was installed). Absent whenever nothing was passed over. */
+  skipped?: { binPath: string; version: string; command: string | null };
   provenance: InstallProvenance;
   /** Newest published version, null when the CLI is absent, has no channel, or the lookup failed. */
   latest: string | null;

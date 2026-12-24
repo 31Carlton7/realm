@@ -12,6 +12,8 @@
  *   - `initialize`'s `models` is what `supportedModels()` reads, and it is the real CLI's shape: ALIASES
  *     (`default`, `opus[1m]`, `sonnet`, `haiku`) resolving to model ids, Opus 5.5 listed only under
  *     its 1M variant, Haiku stating nothing about fast mode and taking no effort at all;
+ *   - `initialize` answers `mcp_servers_applied: true` when it was sent MCP servers, as 2.1.355 does;
+ *     the servers themselves are never started;
  *   - a subtype it does not know is refused with the CLI's own error, never left unanswered;
  *   - `system/init` opens the first turn, not the process: in streaming input mode the CLI says who
  *     it is only once there is a message to answer.
@@ -82,6 +84,7 @@ function control(id, request) {
         commands: [{ name: "compact", description: "Clear conversation history but keep a summary", argumentHint: "" }],
         agents: [], output_style: "default", available_output_styles: ["default"], models: MODELS,
         account: { email: "owner@example.com", subscriptionType: "max", tokenSource: "claude.ai" }, pid: process.pid,
+        ...(request.mcpServers ? { mcp_servers_applied: true } : {}),
       });
       return;
     case "set_model": model = request.model ?? "default"; answer(id, {}); return;

@@ -278,6 +278,10 @@
    read with no definition anywhere is the silent failure the bridge test exists to catch. Inherited,
    so a strip's wrapper can still set a shallower one for the scroller inside it. */
 @property --fade-w { syntax: "<length>"; inherits: true; initial-value: 28px; }
+/* Not inherited: edge-blur.ts writes the blur on the one element that wears it, so naming or dropping
+   it restyles that element and not the whole chat inside it. No initial value, so an element that
+   has none still falls back to `none`. */
+@property --edge-blur { syntax: "*"; inherits: false; }
 
 [data-dissolve] {
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top),
@@ -365,9 +369,11 @@
 .msg-token-app { width: 14px; height: 14px; }
 /* A teammate a reply names keeps its `@` in the text, see-through under the mark, as the prompter's chip
    does (`.chip-sigil`), so a copy or a Quote still says "@review". The token's nowrap holds the sigil
-   and the name on one line. The fill goes and the colour stays, so the mark keeps the token's ink. */
+   and the name on one line. The fill goes and the colour stays, so the mark keeps the token's ink. The
+   mark is the `team` glyph as a mask on one box over the `@`, which `teammate-mentions.ts` sets on the root. */
 .msg-token-sigil { position: relative; -webkit-text-fill-color: transparent; }
-.msg-token-sigil > .msg-token-mark { position: absolute; left: 1px; top: 50%; translate: 0 -50%; margin-right: 0; }
+.msg-token-sigil::before { content: ""; position: absolute; left: 1px; top: 50%; translate: 0 -50%; width: 12px; height: 12px;
+  background: currentColor; mask: var(--msg-token-team) center / 12px no-repeat; }
 /* A skill takes its theme's skill colour, as the composer's `.ch-mention` does, and the accent where
    the theme states none. */
 .msg-token[data-kind="mention"] { color: var(--skill-ink, var(--accent-ink)); }
@@ -1241,7 +1247,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .msg-transcript-summary { margin: 6px 0 0; font-size: var(--t-meta); font-style: italic; line-height: var(--t-meta-line);
   color: var(--ink-2); font-variant-numeric: tabular-nums;
   animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
-.new-msgs-pill { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta);
+.new-msgs-pill { position: absolute; left: 50%; bottom: calc(10px + var(--transcript-tuck, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: var(--r-pill); corner-shape: round; font-size: var(--t-meta);
   background: var(--accent-fill); color: var(--on-accent); box-shadow: var(--shadow-control-fill); }
 
 /* ── The scroll track (ScrollTrack.tsx) ───────────────────────────────────
@@ -1258,7 +1264,7 @@ button.edit-file:hover { background: var(--fill-2); }
    turn the reader SAVED is the one colour the track holds: the accent, the reader's own mark, as a
    selection is — a step under it at rest, so it reads beside the lit tick rather than over it. */
 .scroll-track { --track-x: clamp(3px, (100cqw - var(--prompter-w)) / 2 - 40px, 14px); --tick: var(--line-strong);
-  position: absolute; z-index: var(--z-local-floating); left: 0; top: var(--fade-top-h); bottom: var(--fade-top-h);
+  position: absolute; z-index: var(--z-local-floating); left: 0; top: var(--fade-top-h); bottom: calc(var(--fade-top-h) + var(--transcript-tuck, 0px));
   width: calc(var(--track-x) + 13px); pointer-events: none; }
 /* A rung heavier on the light face, for the divider's reason: black on near-white loses more of
    itself than white on near-black. On `--mark-strong` a resting tick measured 1.16:1 on the light
@@ -1858,6 +1864,35 @@ button.edit-file:hover { background: var(--fill-2); }
 .permission-submit { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: var(--t-weight-medium); }
 .permission-submit kbd { opacity: .7; }
 
+/* Motion, on the approval stack's rungs and curves (approvals.css): a permission card rises where it
+   sits in the column, and leaves as the corner's card does. Answered here, the option pressed holds
+   for a press, then the card fades and sinks while its row folds to nothing on the stack's move rung,
+   so the column glides into its room instead of jumping when it unmounts; answered anywhere else, it leaves the
+   same way without the hold. Transcript keeps a leaving card mounted (`data-leaving`) and PendingRequest
+   measures where the fold starts (`--leave-h`). Where the column has its 8px gap, the gap rides inside
+   the row as padding, so the fold takes it too. The session pane's column has no gap, so there the row
+   carries neither: a margin with no gap to cancel would leave a folded row 8px short of no row at all,
+   and the column would step back by that much as it unmounts. Under Reduce motion the app's
+   `animation: none` drops the fold and the sink, and the card only fades. */
+.transcript-col > .pending-request[data-kind="permission"] { margin-top: -8px; padding-top: 8px; }
+.session-pane .transcript-col > .pending-request[data-kind="permission"] { margin-top: 0; padding-top: 0; }
+.transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
+.transcript-col > .pending-request[data-leaving] { overflow: clip; opacity: 0; pointer-events: none;
+  animation: rl-request-fold var(--dur-move) var(--spring-smooth) both;
+  transition: opacity var(--dur-exit) var(--ease-fade); }
+/* The sink is the card's, inside its row: the row's clip stays where the row is, so the card is never
+   drawn over the line after it as it goes. */
+.transcript-col > .pending-request[data-leaving] > .permission-card { translate: 0 calc(16px * var(--travel)); transition: translate var(--dur-exit) var(--ease-out); }
+.transcript-col > .pending-request[data-leaving][data-chosen], .transcript-col > .pending-request[data-leaving][data-chosen] > .permission-card { animation-delay: var(--dur-press); transition-delay: var(--dur-press); }
+@keyframes rl-request-fold { from { height: var(--leave-h); } to { height: 0; padding-top: 0; } }
+/* The option answered with, held down while its card leaves: the press's own fill. */
+.permission-option[data-chosen] { background: var(--fill-3); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
+  .transcript-col > .pending-request[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
+  .transcript-col > .pending-request[data-leaving][data-chosen] { transition: opacity var(--dur-exit) var(--ease-fade) var(--dur-press) !important; }
+}
+
 /* AskUserQuestion (QuestionCard): the same card shell as a permission, but read as a QUESTION — the
    question itself is the heading rather than "Allow <Tool>?", and the options are the agent's own
    labels rather than Allow/Deny. Rows are taller than a permission's because each may carry a
@@ -2233,13 +2268,15 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 
 .session-pane .transcript-wrap[data-delegation-review] { overflow: hidden; }
-.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 0; scrollbar-gutter: stable both-edges; }
+/* `--transcript-tuck` (prompter.css) is the run of the scroller that passes under the docked prompter:
+   padding there, and scroll padding, so nothing comes to rest or is scrolled into view behind it. */
+.session-pane .transcript { position: absolute; inset: 0; padding: 36px 0 var(--transcript-tuck, 0px); scroll-padding-block-end: var(--transcript-tuck, 0px); scrollbar-gutter: stable both-edges; }
 .session-pane .transcript::after { content: ""; display: block; height: 72px; }
 .session-pane .transcript-wrap[data-delegation-review]:not([data-delegation-waiting]) .transcript { --fade-top-h: 40px; }
 .session-pane[data-agents-beside] .transcript::after { display: none; }
 .session-pane .transcript-wrap[data-delegation-review] .transcript { padding-top: 28px; }
 .session-pane[data-agents-beside] { overflow: hidden; }
-.session-pane[data-agents-beside] .transcript { padding: 24px 28px 0; scrollbar-gutter: auto; }
+.session-pane[data-agents-beside] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); scrollbar-gutter: auto; }
 .session-pane[data-agents-beside] .transcript[data-dissolve] { scrollbar-width: none; }
 .session-pane[data-agents-beside] .transcript-col { max-width: 100%; }
 .session-pane[data-agents-beside] .transcript .msg-user { max-width: 340px; padding-inline: 14px; }
@@ -2285,7 +2322,9 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 }
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
-.session-pane .msg-actions[data-turn-footer] { height: 32px; margin: 8px 0 0 -6px; }
+/* The footer grows when a narrow column wraps its timing, so the wrapped lines push the next card
+   down instead of landing on its top edge. The run's length wraps between its words; the time never. */
+.session-pane .msg-actions[data-turn-footer] { min-height: 32px; margin: 8px 0 0 -6px; }
 /* The hover row takes the room the message already leaves under its last line, and reserves only the
    rest: the last block's own margin and the row's gap go, and the row stands in their place. */
 .session-pane .msg-actions[data-hover] { margin: calc(-1 * var(--msg-row-gap, 0px)) 0 0 -6px; }
@@ -2313,6 +2352,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   color: var(--ink-2); font-variant-numeric: tabular-nums;
 }
 .session-pane .msg-footer-timing .msg-timing-separator { color: var(--ink-3); }
+.session-pane .msg-footer-timing .msg-run-at { white-space: nowrap; }
 
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin: 0 0 14px; }
 .session-pane .transcript-wrap[data-delegation-review] .msg-assistant-row { --msg-row-gap: 0px; }
@@ -2390,8 +2430,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .edit-counts { gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; }
 
 @container (max-width: 520px) {
-  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
-  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px 0; }
+  .session-pane .transcript, .session-pane .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); }
+  .session-pane[data-agents-beside] .transcript-wrap[data-delegation-review] .transcript { padding: 24px 28px var(--transcript-tuck, 0px); }
   .session-pane .transcript-col { max-width: 100%; }
   .session-pane .transcript-col .msg-user { max-width: min(340px, 100%); padding-inline: 14px; }
   .session-pane .transcript-wrap[data-delegation-review] .msg-assistant p { margin-bottom: 12px; }

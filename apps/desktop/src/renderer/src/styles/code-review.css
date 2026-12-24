@@ -74,9 +74,13 @@
 .cr-level { color: var(--ink-2); }
 .cr-review[data-state="running"] .cr-level, .cr-note-by .cr-level { color: var(--ink-3); }
 .cr-review-fast { display: inline-block; margin-left: 4px; vertical-align: -1px; color: var(--ink-2); }
-.cr-review-with > .cr-review-run:disabled { opacity: 1; }
-.cr-review-run:disabled > * { opacity: .45; }
-.cr-review-run:disabled[aria-busy="true"] > * { opacity: .7; }
+/* …so it is not drawn as a disabled button, which steps down to --fill-1 with a hairline and goes
+   unpainted: it keeps the resting fill and the painted curve (controls.css), and only its words grey. */
+.cr-review-with > .cr-review-run:disabled { opacity: 1; --fill: var(--fill-2); box-shadow: var(--shadow-control); }
+/* Running is said on the button and read by its contents: an `aria-busy` rule ending in `*` has Chrome
+   restyle everything inside whatever element turns busy, the Library's whole grid among them. */
+.cr-review-run:disabled > * { opacity: var(--cr-run-dim, .45); }
+.cr-review-run:disabled[aria-busy="true"] { --cr-run-dim: .7; }
 /* The chevron: a disc inset from the body's end, on its curve (the disc's radius and the inset add up
    to the body's), whose hit reaches the seam and the body's edges and no further. */
 .cr-review-more { position: absolute; top: 3px; right: 3px; width: 24px; --btn-h: 24px; color: var(--ink-3); }

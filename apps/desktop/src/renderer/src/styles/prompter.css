@@ -7,7 +7,9 @@
    (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
    is a mask on the scroller), but the dock keeps its layer: the transcript passes UNDER the
    prompter, never over it, and that is a fact about the two elements rather than about the fade. */
-.composer-dock { --composer-gap: 0px; position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), 100% - 48px);
+/* Width: the text column's, measured into `--transcript-col-w` (Composer.tsx), so the card's edges are
+   the prose's; never wider than `--prompter-w`, so a column a setting widens keeps the card at its own. */
+.composer-dock { --composer-gap: 0px; position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px));
   margin: 8px auto max(12px, env(safe-area-inset-bottom));
   transition: transform var(--dur-move) var(--ease-in-out-strong); }
 .composer-dock[data-layout="lifted"] {
@@ -30,6 +32,7 @@
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) {
   --composer-dock-inset: 10px;
   --composer-dock-height: 0px;
+  --composer-stack-height: 0px;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
   position: absolute;
@@ -42,8 +45,13 @@
   z-index: var(--z-local-floating);
   margin: 0;
 }
+/* The transcript is sharp down to the card's top edge and dissolves behind the card, so it runs on
+   past what floats over the card (the pills, the tray) and ends a fade's depth below the card's top
+   (the owner, 12-21: "blur right behind it"). `--transcript-tuck` hands back what now sits under the
+   dock as padding, so the last line still comes to rest where it did, clear of all of it. */
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap {
-  margin-block-end: calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px);
+  --transcript-tuck: calc(var(--composer-stack-height) + var(--fade-h, 68px) + 8px);
+  margin-block-end: max(0px, calc(var(--composer-dock-height) - var(--composer-stack-height) + var(--composer-dock-inset) - var(--fade-h, 68px)));
 }
 /* `:root:root` here and below is weight: these have to outrank the card's own rules further down. */
 :root:root .session-pane .composer-dock[data-layout="lifted"] {
@@ -465,6 +473,10 @@
    (`--fold-from`, AttachmentRow). Only with travel: under Reduce motion the square fades alone. */
 .composer-files[data-folding] { animation: rl-attach-row-out var(--dur-exit) var(--ease-out) forwards; }
 @keyframes rl-attach-row-out { from { height: var(--fold-from); } to { height: 0; padding-top: 0; } }
+/* The square that takes the row with it shrinks into the row's top on the same rung, so the folding
+   row never cuts it flat while it is still nearly opaque. */
+.composer-attach-item[data-leaving][data-fold] > .attach-tile { animation-name: rl-attach-fold; transform-origin: top; }
+@keyframes rl-attach-fold { to { opacity: 0; transform: scale(0); } }
 @media (prefers-reduced-motion: reduce) {
   .composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }
   .composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }

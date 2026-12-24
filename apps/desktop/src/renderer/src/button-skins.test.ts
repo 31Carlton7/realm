@@ -88,6 +88,18 @@ describe("the .btn port of redesigns/tokens.css", () => {
     expect(bodyOf(".sp-btn.ghost:hover:not(:disabled)")).not.toContain("box-shadow");
   });
 
+  /* A plain button rests on --fill-2, so its hover is the next rung and its press the one past that.
+     THE MUTANTS: the hover rule gone (rest and hover read the same, as they did after #918), the
+     hover written above rest specificity (a checked `.files-root` lost its accent under the pointer),
+     and a button bare at rest pressing two rungs past its hover. */
+  it("a plain button lightens a rung under the pointer and a rung past that when pressed", () => {
+    expect(bodyOf(".btn:where(:hover:not(:disabled))")).toBe("--fill: var(--fill-3);");
+    expect(bodyOf(".btn:is([data-pressed], :active:focus-visible):not(:disabled)")).toBe("--fill: var(--line-strong);");
+    const barePress = bodyOf(".btn:is(.ghost, .files-root, .new-space-cancel):is([data-pressed], :active:focus-visible):not(:disabled)");
+    expect(barePress).toBe("--fill: var(--fill-3);");
+    expect(bodyOf(".ghost-chip:is([data-pressed], :active:focus-visible):not([data-static])")).toBe("--fill: var(--fill-3);");
+  });
+
   it("an icon button is flat in every state, and only its fill answers", () => {
     expect(bodyOf(".btn.icon:not(.primary, .danger, .ghost)")).toContain("box-shadow: none");
     expect(bodyOf(".btn.icon:not(.primary, .danger, .ghost):hover:not(:disabled)")).toBe("--fill: var(--fill-3);");

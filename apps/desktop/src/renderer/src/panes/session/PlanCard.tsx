@@ -70,7 +70,7 @@ export function PlanCard({ text, steps, onExpand, onImplementWith, enter = false
   return (
     <div className="plan-card" role="group" aria-label="Plan" data-enter={enter || undefined}>
       <div className="plan-head">
-        <Icon name="plan" size={14} /><span>Plan</span>
+        <Icon name="plan" size={14} /><span className="plan-title">Plan</span>
         <div className="plan-actions">
           <button type="button" className="icon-btn" aria-label={copied ? "Plan copied" : "Copy plan"}
             title={copied ? "Copied" : "Copy plan"}
@@ -91,7 +91,7 @@ export function PlanCard({ text, steps, onExpand, onImplementWith, enter = false
           {onImplementWith && (
             <button type="button" className="btn-quiet plan-implement-with" data-no-agent="sub-agent launch" title="Hand this plan to sub-agents on other models"
               onClick={() => onImplementWith(markdown)}>
-              <Icon name="agents" size={12} />Implement with…
+              <Icon name="agents" size={12} /><span className="plan-implement-label">Implement with…</span>
             </button>
           )}
         </div>

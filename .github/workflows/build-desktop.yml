@@ -22,6 +22,12 @@
 # runners are free for a public repository and run twenty at once. A break only the Mac shows is caught
 # on main instead, or on a release branch before it ships.
 #
+# Runs by hand can be narrowed with the scope input, to get one thing without queueing for the rest:
+#   - everything (the default): all of the above.
+#   - package-only: the macOS build and its installers, with no tests and no Linux or Windows jobs.
+#   - linux-tests: the Linux shards alone, for mutant runs.
+# Only a run by hand reads it. Every other run is `everything`, and so is a run by hand that leaves it empty.
+#
 # Runners: each job runs on the repository variable RUNNER_MACOS, RUNNER_LINUX or RUNNER_WINDOWS when it
 # is set, and on GitHub's own runner when it is not, so moving to other machines needs no edit here.
 # Vitest runs one worker fewer than the runner has cores, its default: on the Mac's three, a third
@@ -33,9 +39,19 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      scope:
+        description: What to run
+        type: choice
+        default: everything
+        options:
+          - everything
+          - package-only
+          - linux-tests
 
 concurrency:
-  group: build-desktop-${{ github.ref }}
+  # A narrower run by hand has a group of its own, so it does not cancel the full run on the same ref.
+  group: build-desktop-${{ github.ref }}${{ inputs.scope != 'everything' && inputs.scope || '' }}
   cancel-in-progress: true
 
 env:
@@ -49,6 +65,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       desktop: ${{ steps.changes.outputs.desktop }}
+      scope: ${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'everything' }}
     steps:
       # The whole history without file contents (blobless), so the pull request's merge base is here to
       # diff against; contents are fetched only for the files checked out.
@@ -65,6 +82,7 @@ jobs:
 
   lint:
     name: Lint
+    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'everything' || inputs.scope == ''
     runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -78,7 +96,7 @@ jobs:
   typecheck:
     name: Typecheck
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.desktop == 'true' && needs.changes.outputs.scope == 'everything'
     runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -97,7 +115,7 @@ jobs:
   test-linux:
     name: Test (Linux ${{ matrix.shard }}/6)
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.desktop == 'true' && (needs.changes.outputs.scope == 'everything' || needs.changes.outputs.scope == 'linux-tests')
     runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
@@ -114,7 +132,7 @@ jobs:
   test:
     name: Test (macOS ${{ matrix.shard }}/4)
     needs: changes
-    if: needs.changes.outputs.desktop == 'true' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/'))
+    if: needs.changes.outputs.desktop == 'true' && needs.changes.outputs.scope == 'everything' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/'))
     runs-on: ${{ vars.RUNNER_MACOS || 'macos-latest' }}
     timeout-minutes: 30
     # Four shards and Build (macOS) are five Mac jobs, as many as GitHub runs at once for an account on any
@@ -133,7 +151,7 @@ jobs:
   test-informational:
     name: Test (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }}, informational)
     needs: changes
-    if: needs.changes.outputs.desktop == 'true' && github.event_name != 'pull_request'
+    if: needs.changes.outputs.desktop == 'true' && needs.changes.outputs.scope == 'everything' && github.event_name != 'pull_request'
     runs-on: ${{ matrix.runner }}
     # Information only: a failure here does not fail the run.
     continue-on-error: true
@@ -158,7 +176,7 @@ jobs:
   build:
     name: Build (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.desktop == 'true' && (needs.changes.outputs.scope == 'everything' || needs.changes.outputs.scope == 'package-only')
     runs-on: ${{ matrix.os == 'macOS' && (vars.RUNNER_MACOS || 'macos-latest') || matrix.os == 'Linux' && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_WINDOWS || 'windows-latest') }}
     timeout-minutes: 30
     # The runner and the dist script are worked out from the OS rather than listed with `include`: an
@@ -169,6 +187,8 @@ jobs:
         os: [macOS, Linux, Windows]
         exclude:
           - os: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/')) && 'none' || 'macOS' }}
+          - os: ${{ needs.changes.outputs.scope == 'package-only' && 'Linux' || 'none' }}
+          - os: ${{ needs.changes.outputs.scope == 'package-only' && 'Windows' || 'none' }}
     env:
       INSTALLERS: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
     steps:

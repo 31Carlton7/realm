@@ -8,6 +8,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import { Spinner } from "../../components/Spinner";
 import { ScrollFades, useEdgeBlur, useScrollEdges } from "../../components/ScrollFades";
+import { ms } from "../../components/edge-blur";
 import { useFileDrop } from "../../components/use-file-drop";
 import { useItemDrop } from "../../components/use-item-drop";
 import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey } from "../../state/store";
@@ -200,9 +201,13 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   const disclosure = useRef<HTMLLIElement>(null);
   const [expanded, setExpanded] = useState(false);
   const { visible, hidden } = useOneRow(row, disclosure, attachments, expanded);
-  /* Squares on their way out, each with the place it stood in: the file is gone from `attachments`. */
-  const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number }[]>([]);
+  /* Squares on their way out, each with the place it stood in and whether it takes the row with it:
+     the file is gone from `attachments`. */
+  const [leaving, setLeaving] = useState<readonly { file: PickedAttachment; at: number; fold: boolean }[]>([]);
   const places = useRef(new Map<string, DOMRect>());
+  /* The row's reopening, kept so a second fold within its run can stop it: it sits above the CSS fold
+     and would hold the row open, then snap it shut when it ended. */
+  const reopening = useRef<Animation | undefined>(undefined);
   /* A file arrives the first time a row draws it; coming back to a session with files waiting draws
      them where they are. */
   const arriving = useRef(new Set<string>()).current;
@@ -226,7 +231,7 @@ function AttachmentRow({ kind, attachments, onRemove }: {
       // Along its row only: a square the row wrapped onto the next line is simply there.
       if (travel > 0 && before && before.top === box.top && before.left !== box.left && typeof tile.animate === "function") {
         tile.animate([{ transform: `translateX(${before.left - box.left}px)` }, { transform: "none" }],
-          { duration: parseFloat(style.getPropertyValue("--dur-move")), easing: style.getPropertyValue("--spring-smooth") });
+          { duration: ms(style.getPropertyValue("--dur-move")), easing: style.getPropertyValue("--spring-smooth") });
       }
     }
     places.current = now;
@@ -235,40 +240,55 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   /* A square leaves the way it came, faster, and the row closes over it once it has gone. The file
      leaves the draft at once, so a Send during the exit cannot carry it: only its square stays
      behind, in its old place, until the exit has played. The last square takes the row with it: the
-     row folds away on the square's exit rung, so the words below rise with it rather than jump.
-     Under Reduce motion `--travel` is 0 and the square only fades. */
+     row folds away on the square's exit rung, so the words below rise with it rather than jump, and
+     the square shrinks into the row's top as it folds rather than being cut flat by its foot. Under
+     Reduce motion `--travel` is 0 and the square only fades. */
   const remove = (path: string) => {
     const list = row.current;
     const tile = list?.querySelector<HTMLElement>(`.attach-tile[data-path="${CSS.escape(path)}"]`);
     const at = attachments.findIndex((a) => a.path === path);
     onRemove(path);
     if (!list || !tile || at === -1 || typeof tile.getAnimations !== "function") return;
-    setLeaving((was) => [...was, { file: attachments[at]!, at }]);
+    const fold = attachments.length === 1 && parseFloat(getComputedStyle(list).getPropertyValue("--travel")) > 0;
+    setLeaving((was) => [...was, { file: attachments[at]!, at, fold }]);
     const gone = () => setLeaving((was) => was.filter((l) => l.file.path !== path));
-    if (attachments.length === 1 && parseFloat(getComputedStyle(list).getPropertyValue("--travel")) > 0) {
+    if (fold) {
+      reopening.current?.cancel();
       list.style.setProperty("--fold-from", `${list.getBoundingClientRect().height}px`);
       list.setAttribute("data-folding", "");
     }
+    /* Each animation is waited for on its own: a fold stopped by a file attached again is cancelled,
+       and that must not end the square's exit with it. */
     requestAnimationFrame(() => {
-      void Promise.all([...tile.getAnimations(), ...list.getAnimations()].map((a) => a.finished)).catch(() => {}).finally(gone);
+      void Promise.all([...tile.getAnimations(), ...list.getAnimations()].map((a) => a.finished.catch(() => {}))).finally(gone);
     });
   };
 
-  const drawn: { file: PickedAttachment; index: number; gone: boolean }[] = attachments.map((file, index) => ({ file, index, gone: false }));
+  const drawn: { file: PickedAttachment; index: number; gone: boolean; fold: boolean }[] = attachments.map((file, index) => ({ file, index, gone: false, fold: false }));
   for (const l of leaving) {
-    if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true });
+    if (!attachments.some((a) => a.path === l.file.path)) drawn.splice(Math.min(l.at, drawn.length), 0, { file: l.file, index: l.at, gone: true, fold: l.fold });
   }
-  /* A file attached again while the row folds away stops the fold; a row that has folded away opens
-     closed, with only the files new to the window arriving. */
-  useLayoutEffect(() => { if (attachments.length > 0) row.current?.removeAttribute("data-folding"); }, [attachments]);
+  /* A file attached while the row folds away stops the fold, and the row opens again from the height
+     it had reached, on the arriving square's rung, while the leaving square finishes its exit. A row
+     that has folded away opens closed, with only the files new to the window arriving. */
+  useLayoutEffect(() => {
+    const list = row.current;
+    if (!list || attachments.length === 0 || !list.hasAttribute("data-folding")) return;
+    const style = getComputedStyle(list);
+    const from = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
+    list.removeAttribute("data-folding");
+    const to = { height: `${list.getBoundingClientRect().height}px`, paddingTop: style.paddingTop };
+    if (typeof list.animate !== "function") return;
+    reopening.current = list.animate([from, to], { duration: ms(style.getPropertyValue("--dur-enter")), easing: style.getPropertyValue("--spring-smooth") });
+  }, [attachments]);
   useEffect(() => { if (drawn.length === 0) { setExpanded(false); arriving.clear(); } }, [drawn.length, arriving]);
   if (drawn.length === 0) return null;
 
   return (
     <>
       <ul ref={row} className="composer-attachments composer-files" data-expanded={expanded || undefined} aria-label="Attachments">
-        {drawn.map(({ file: a, index, gone }) => (
-          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} inert={gone}>
+        {drawn.map(({ file: a, index, gone, fold }) => (
+          <li key={a.path} className="composer-attach-item" data-overflow={(!gone && index >= visible) || undefined} data-enter={arriving.has(a.path) || undefined} data-leaving={gone || undefined} data-fold={(gone && fold) || undefined} inert={gone}>
             <AttachmentTile path={a.path} mime={a.mime} name={a.name} disposition={attachmentDisposition(kind, a.mime)}
               detail={`${isDirectoryMime(a.mime) ? "Folder" : formatAttachmentSize(a.size)} · ${attachmentNote(kind, a.mime)}`}
               onRemove={() => remove(a.path)} siblings={attachments} preview={gone || index < visible} />
@@ -1458,13 +1478,31 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const dock = dockRef.current;
     const pane = firstSessionScroll.current?.parentElement;
     if (!lifted || !dock || !pane?.classList.contains("session-pane") || typeof ResizeObserver === "undefined") return;
-    const reserveTranscriptSpace = () => pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+    /* The card is watched as well as the dock: it can shrink by exactly what the tray grows, leaving
+       the dock's height alone. The column is measured rather than restated in CSS because its width
+       depends on the scroller's gutters, which the stylesheet cannot read. */
+    const card = dock.querySelector<HTMLElement>(":scope > .composer");
+    let column: Element | null = null;
+    const observer = new ResizeObserver(() => reserveTranscriptSpace());
+    const reserveTranscriptSpace = () => {
+      pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+      pane.style.setProperty("--composer-stack-height", `${card?.offsetTop ?? 0}px`);
+      const col = pane.querySelector(":scope > .transcript-wrap > .transcript > .transcript-col");
+      if (col !== column) {
+        if (column) observer.unobserve(column);
+        if (col) observer.observe(col);
+        column = col;
+      }
+      const width = col?.getBoundingClientRect().width ?? 0;
+      if (width > 0) pane.style.setProperty("--transcript-col-w", `${width}px`);
+      else pane.style.removeProperty("--transcript-col-w");
+    };
     reserveTranscriptSpace();
-    const observer = new ResizeObserver(reserveTranscriptSpace);
     observer.observe(dock);
+    if (card) observer.observe(card);
     return () => {
       observer.disconnect();
-      pane.style.removeProperty("--composer-dock-height");
+      for (const name of ["--composer-dock-height", "--composer-stack-height", "--transcript-col-w"]) pane.style.removeProperty(name);
     };
   }, [lifted]);
 
@@ -1537,7 +1575,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       <div className="composer" data-mode={mode} data-dropping={drop.dropping || itemDrop.dropping || undefined} data-listening={dictate.live ? true : undefined} {...bothDrops}>
         {compact && <LimitRow limits={planLimits} />}
         {compact && queue}
-        <AttachmentRow kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
+        {/* Keyed by session: a prompter turned to another session in place starts a fresh row, so a
+            square still leaving from the last session is not drawn in this one. */}
+        <AttachmentRow key={session.id} kind={kind} attachments={attachments} onRemove={onRemoveAttachment} />
         <DraftTabRow tabs={tabs} onRemove={onRemoveTab ?? (() => {})} />
         <SessionRefRow refs={sessionRefs} onRemove={onRemoveSessionRef ?? (() => {})} />
         {/* A mention whose skill vanished after typing (W4): warning tone, same row language as the

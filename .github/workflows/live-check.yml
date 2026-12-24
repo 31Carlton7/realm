@@ -8,6 +8,7 @@
 # the runner alone, because the Dock tile it photographs is only on the screen.
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
+#   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
 name: Live check
 
 on:
@@ -32,6 +33,7 @@ on:
           - cloud-cli-disconnect-live.mjs
           - cloud-disconnect-live.mjs
           - close-tab-live.mjs
+          - code-review-button-live.mjs
           - cloud-machines-live.mjs
           - doc-readonly-strip-live.mjs
           - docs-home-first-grid-live.mjs
@@ -47,6 +49,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - incognito-live.mjs
+          - library-flip-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
@@ -55,10 +58,13 @@ on:
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
+          - open-turn-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
+          - plain-button-live.mjs
+          - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - schedule-mode-live.mjs
@@ -69,8 +75,16 @@ on:
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
+          - skipped-claude-live.mjs
           - subagent-tables-live.mjs
+          - transcript-fade-live.mjs
+          - tray-settle-live.mjs
           - viewer-ground-live.mjs
+      parts:
+        description: For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -86,6 +100,7 @@ jobs:
     timeout-minutes: 15
     env:
       SCRIPT: ${{ inputs.script }}
+      PARTS: ${{ inputs.parts }}
       OUT: ${{ github.workspace }}/live-out
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +130,8 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$OUT"
+          # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
+          if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
           node "apps/desktop/scripts/$SCRIPT" 2>&1 | tee "$OUT/console.txt"
 
       - uses: actions/upload-artifact@v4
