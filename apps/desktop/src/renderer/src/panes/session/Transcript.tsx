@@ -60,6 +60,8 @@ import { isPermissionCard } from "./PendingRequest";
 const permKey = (requestId: string) => `perm:${requestId}`;
 /** Answered cards still folding out of the column. */
 const LEAVING_ROWS = ":scope > .pending-request[data-leaving]";
+/** Cards still asking for an answer. */
+const ASKING_ROWS = ":scope > .pending-request:not([data-leaving])";
 /** The rows drawn after one: the working line, the closing line. */
 const UNDER_LEAVING = `${LEAVING_ROWS} ~ :not(.pending-request)`;
 
@@ -776,26 +778,32 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // Held, a row added under the card runs past the pane while the card still stands, and would be
     // drawn behind the prompter until the fold reached it. It is kept hidden until it fits, and fades
     // in then (`holdUnder`).
+    // A card that still asks is never held below the pane: one arriving while the last one folds is
+    // followed to at once.
     let folding = 0;
     colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
-    const held = folding > 0 && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
+    const held = folding > 0 && !colRef.current?.querySelector(ASKING_ROWS) && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
     if (!held) el.scrollTop = el.scrollHeight;
-    holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight);
+    holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight, el);
     pin({ top: el.scrollTop, atEnd: true });
   };
   /* The rows added under a folding card, hidden (`data-under-card="held"`) while they would
      be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
      they fit or the card has gone. A row already under the card when it was answered was seen there,
-     and is left alone. The card itself, pushed down by the reply drawn above it (a Deny's answer), ends
-     its fade there and then (`data-fold-overflows`): mid-fade, it was drawn behind the prompter too.
+     and is left alone. The card itself, pushed behind the prompter by the reply drawn above it (a
+     Deny's answer), ends its fade there and then (`data-fold-overflows`). A card still above the
+     prompter, with only the held rows past it, fades as it does anywhere.
      Marked on the elements themselves: it changes on the frames the fold runs, and a render per frame
      would be the whole transcript's. */
   const heldUnder = useRef(false);
   const seenUnder = useRef(new WeakSet<Element>());
-  const holdUnder = (hide: boolean) => {
+  const holdUnder = (hide: boolean, scroller?: HTMLElement) => {
     const col = colRef.current;
     if (!col || (!hide && !heldUnder.current)) return;
-    if (hide !== heldUnder.current) col.toggleAttribute("data-fold-overflows", hide);
+    // The prompter's top is the scroller's foot, less the room the scroller keeps under its rows for it.
+    const card = hide ? [...col.querySelectorAll(LEAVING_ROWS)].at(-1) : undefined;
+    col.toggleAttribute("data-fold-overflows", !!card && !!scroller && card.getBoundingClientRect().bottom - 1
+      > scroller.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0));
     heldUnder.current = hide;
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });

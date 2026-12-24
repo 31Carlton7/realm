@@ -144,7 +144,8 @@ export function ComputerPane({ item }: PaneProps) {
           ))}
           {doneCount > DONE_SHOWN && (
             <button type="button" className="tm-more" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-              {showAll ? "Show fewer" : <>Show all <span className="item-count">{doneCount}</span></>}
+              {/* The teammate's own list stops at 20, so the count waits for the full one. */}
+              {showAll ? "Show fewer" : <>Show all{sessions && <> <span className="item-count">{doneCount}</span></>}</>}
             </button>
           )}
         </>
