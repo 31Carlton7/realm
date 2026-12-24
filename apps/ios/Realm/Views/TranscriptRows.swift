@@ -1189,7 +1189,9 @@ struct MadeFilesRow: View {
     let files: [MadeFile]
     let sessionId: String
     let summary: String
+    @Environment(AppModel.self) private var model
     @State private var previewing: MadeFile?
+    @State private var gallery: GalleryShown?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1200,7 +1202,13 @@ struct MadeFilesRow: View {
                 HStack(spacing: Spacing.eight) {
                     ForEach(files, id: \.path) { file in
                         Button {
-                            previewing = file
+                            // A document reads as the Library reads it; a picture, a PDF or a film opens
+                            // in the gallery beside the turn's others.
+                            if let opening = file.opening {
+                                openFile(opening, among: files.compactMap(\.opening), from: .session(sessionId), model: model, gallery: &gallery)
+                            } else {
+                                previewing = file
+                            }
                         } label: {
                             FileTile(file: file, sessionId: sessionId)
                         }
@@ -1212,6 +1220,9 @@ struct MadeFilesRow: View {
         }
         .sheet(item: $previewing) { file in
             FilePreviewSheet(path: file.path, name: file.name, sessionId: sessionId, size: file.size)
+        }
+        .fullScreenCover(item: $gallery) { shown in
+            AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
         }
     }
 }

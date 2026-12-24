@@ -456,7 +456,10 @@ Question {
   latest plan), and the latest plan's steps.
 
 A **notice** may lead somewhere. A turn's changes carry `checkpointId`, which `session.changes`
-opens. A turn's files made carry `files`, each of which `session.file` previews.
+opens. A turn's files made carry `files`, each of which `session.file` previews, with the desktop's
+`documentKindFor` as `kind` and its `mime`, which decide whether it reads as text or opens in the
+gallery. A turn's `files_made` (its media) makes the row first; its `turn_deliverables`, what the
+desktop's "Made in this turn" draws, the documents it wrote among them, replaces it under the same key.
 
 A **move** is one notice, keyed `mv:<moveId>`. While it goes it carries `move: "moving"` and the step
 it has reached, as the desktop's progress row names it ("Moving · Setting up the checkout"); the same
@@ -1270,7 +1273,7 @@ phone read, and what bounds it:
   `workspace.ship`, with no force-push, so a rejected push stays rejected.
 - **`session.pr`**: what `gh` on the Mac can read of the branch's pull request, as the Code Review page
   reads it. Nothing is posted.
-- **`session.file`**: a preview of one file that session's `files_made` listed, that one of its
+- **`session.file`**: a preview of one file that session's `files_made` or `turn_deliverables` listed, that one of its
   `user_message`s was sent with, or that a message waiting in its queue carries, by the exact path
   listed, or a refusal (`FORBIDDEN`). A path that is now a link, or not a file, is refused, and so is
   a file that exists to hold a secret (a key, an `.env`), whatever sent it. Its `name` is its user

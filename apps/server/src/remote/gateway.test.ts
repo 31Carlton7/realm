@@ -63,6 +63,11 @@ const fake = () => new FakeAdapter({ script: [
     { kind: "tool", name: "Edit", apply: true, input: { file_path: "a.txt", old_string: "one", new_string: "one, then two" }, result: "ok" },
     { kind: "tool", name: "Write", apply: true, input: { file_path: "notes/new.md", content: "# New\n\nhello\n" }, result: "created" },
   ] },
+  // A document written into a space's folder that is no git repository: no checkpoint, so the turn's
+  // files are all a phone has to open it by.
+  { on: "write the report", emit: [
+    { kind: "tool", name: "Write", apply: true, input: { file_path: "report.md", content: "# Report\n\nAll green.\n" }, result: "created" },
+  ] },
 ] });
 
 function git(cwd: string, ...args: string[]): string {
@@ -605,6 +610,34 @@ describe("Plan 28: a paired phone, in process", () => {
     }
     phone.close();
   });
+
+  it("lists and previews a document a turn wrote, as the desktop's Made in this turn does (#1346)", async () => {
+    const r = await boot();
+    const [profile] = await r.mac.call("profiles.list", {});
+    const plain = await r.mac.call("spaces.create", { profileId: profile!.id, name: "Notes" });
+    writeFileSync(join(plain.folderPath, "beside.md"), "not the turn's\n");
+    const { session } = await r.mac.call("sessions.create", { spaceId: plain.id, agentKind: "fake" });
+    const phone = await pairPhone(r);
+    await phone.call("session.open", { id: session.id });
+    const made = phone.waitFor("session.rows", (p) => rowsOf(p, session.id)?.find((row) => row.kind === "notice" && row.files?.length), 15_000);
+    await phone.call("session.send", { id: session.id, text: "write the report" });
+    // THE mutant: rows drop `turn_deliverables`, as they did; a Write makes no `files_made`, so the phone
+    // never hears of the file.
+    const row = await made;
+    const files = row.kind === "notice" ? row.files! : [];
+    expect(files).toEqual([expect.objectContaining({ path: expect.stringMatching(/\/report\.md$/), size: 21, kind: "doc", mime: "text/markdown" })]);
+    const path = files[0]!.path;
+    expect(await phone.call("session.file", { id: session.id, path })).toMatchObject({ name: "report.md", preview: { kind: "text", text: "# Report\n\nAll green.\n" } });
+    expect(await phone.call("session.fileData", { id: session.id, path, from: 0 })).toMatchObject({ data: Buffer.from("# Report\n\nAll green.\n").toString("base64"), next: null });
+    const info = MobileCalls["session.info"].result.parse(await phone.call("session.info", { id: session.id }));
+    expect(info.files).toEqual([expect.objectContaining({ path, name: "report.md", size: 21, sent: false, kind: "doc", mime: "text/markdown" })]);
+    // The file beside it in the same folder is not the turn's, and stays the Mac's.
+    await expect(phone.call("session.file", { id: session.id, path: join(dirname(path), "beside.md") })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // Nor does another session reach it through this one's turn.
+    const other = await newSession(r);
+    await expect(phone.call("session.file", { id: other, path })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    phone.close();
+  }, 20_000);
 
   it("sends a file a session made whole, a piece at a time, and nothing it did not make", async () => {
     const r = await boot();

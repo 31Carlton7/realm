@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import {
   AGENT_META, AGENT_SKILL_SUPPORT, parsePrRef, AgentKindSchema, DEFAULT_PERMISSION_MODE_KEY, defaultAccountId, documentKindFor, hasAccounts, isSecretPath, keepLiveRefs, LIBRARY_QUERY_MAX, MAC_SKILL_ID, mentionIds, mimeForPath, MID_TURN_MODE_KEY, MODEL_CATALOG_KEY, MODEL_EFFORTS_KEY, parseSpaceIcon, PERMISSION_MODES, readEffortSupport,
   nextFireOf, resolveMidTurnMode, runnableCommands, SEARCH_GROUP_LIMIT_MAX, SELECTABLE_AGENT_KINDS, TEAMMATE_CLOCK_PROMPT, TeammateIconSchema, withStreamed, type AgentKind, type DelegatedChild, type IconAsset, type Item, type Machine, type MethodParams, type MethodResult, type ModelInfo,
-  type Goal, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
+  type Goal, type PendingMove, type QueuedPrompt, type Schedule, type Session, type SessionEventOf, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
 } from "@realm/contracts";
 import { givenAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
 import {
@@ -23,7 +23,9 @@ import { memoryCreate, memoryFile, memoryList, memoryOverview, MemoryRefused, me
 import { agentOptions, changesFor, ChoiceRefused, probeList, sessionModelLabel, type InitFacts, type OptionsInput, type ProbeRow } from "./options";
 import { fileData, filePreview, PreviewRefused, sipsDownscale, type Downscale } from "./preview";
 import { BROWSER_FRAME_EVERY_MS, browserPane, openPanes, paneOrder, terminalOutput, terminalPane } from "./panes";
-import { pendingMove, phoneTabCard, queuedMessage, SessionProjector, tilde } from "./rows";
+import { madeFile, pendingMove, phoneTabCard, queuedMessage, SessionProjector, tilde } from "./rows";
+
+type MadeEvent = StoredSessionEvent & { event: SessionEventOf<"files_made" | "turn_deliverables"> };
 import { RpcCallError, type RpcPort } from "./rpc-port";
 import { FRAME_MAX_BYTES, FRAME_QUALITY, frameSide, jpegSize, machineScreen, phoneMayWatch, SCREEN_DEADLINE_MS, screenFrame, screenOrder, simulatorScreen } from "./screens";
 import { checkUploads, saveUploads, UploadRefused, type Upload } from "./uploads";
@@ -1082,18 +1084,20 @@ export class MobileApi {
     const s = await rpc.call("sessions.get", { id });
     const [env, summary, made, sent] = await Promise.all([
       rpc.call("environments.get", { id: s.environmentId }), rpc.call("usage.summary", { from: s.createdAt, to: Date.now(), spaceId: s.spaceId }),
-      this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "user_message"),
+      this.madeEvents(rpc, id), this.eventsOf(rpc, id, "user_message"),
     ]);
     const totals = summary.sessions.find((r) => r.id === id)?.totals;
     const inputTokens = totals ? totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens : 0;
     const measured = totals !== undefined && totals.unmeasuredSessions === 0 && (totals.costUsd > 0 || inputTokens + totals.outputTokens > 0);
     const files: NonNullable<MobileResult<"session.info">["files"]> = [];
     for (const ev of made) {
-      if (ev.event.type === "files_made") for (const f of ev.event.payload.files) files.push({ path: f.path, name: basename(f.path), size: f.size, sent: false, at: ev.event.ts });
+      for (const f of ev.event.payload.files) files.push({ ...madeFile(f.path, f.size), name: basename(f.path), sent: false, at: ev.event.ts });
     }
     for (const ev of sent) {
       if (ev.event.type !== "user_message") continue;
-      for (const a of ev.event.payload.attachments) files.push({ path: a.path, name: givenAttachmentName(a.path, tempAttachmentDir(this.o.realmHome)), size: null, sent: true, at: ev.event.ts });
+      for (const a of ev.event.payload.attachments) {
+        files.push({ path: a.path, name: givenAttachmentName(a.path, tempAttachmentDir(this.o.realmHome)), size: null, sent: true, at: ev.event.ts, kind: documentKindFor(a.path), mime: a.mime });
+      }
     }
     const newest = new Map<string, (typeof files)[number]>();
     for (const f of files.sort((a, b) => b.at - a.at)) {
@@ -1206,7 +1210,13 @@ export class MobileApi {
   }
 
   /** Every event of one kind the session has, oldest first. */
-  private async eventsOf(rpc: RpcPort, id: string, type: "turn_changes" | "files_made" | "user_message" | "init"): Promise<StoredSessionEvent[]> {
+  /** Every `files_made` and `turn_deliverables` of a session: the files its turns made. */
+  private async madeEvents(rpc: RpcPort, id: string): Promise<MadeEvent[]> {
+    const [media, deliverables] = await Promise.all([this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "turn_deliverables")]);
+    return [...media, ...deliverables].filter((ev): ev is MadeEvent => ev.event.type === "files_made" || ev.event.type === "turn_deliverables");
+  }
+
+  private async eventsOf(rpc: RpcPort, id: string, type: "turn_changes" | "files_made" | "turn_deliverables" | "user_message" | "init"): Promise<StoredSessionEvent[]> {
     const out: StoredSessionEvent[] = [];
     for (let after = 0; ;) {
       const page = await rpc.call("sessions.events", { id, afterSeq: after, limit: HISTORY_PAGE, types: [type] });
@@ -1351,13 +1361,14 @@ export class MobileApi {
     return { ...await this.read(() => fileData(path, from)), name: givenAttachmentName(path, tempAttachmentDir(this.o.realmHome)) };
   }
 
-  /** Refuses a path no `files_made` or `user_message` of the session listed, nor its queue holds. */
+  /** Refuses a path no `files_made`, `turn_deliverables` or `user_message` of the session listed, nor
+   *  its queue holds: what the desktop's transcript of this session offers to open, and nothing else. */
   private async mayRead(rpc: RpcPort, id: string, path: string): Promise<void> {
     const [made, sent, { queued }] = await Promise.all([
-      this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "user_message"), rpc.call("sessions.queued", { id }),
+      this.madeEvents(rpc, id), this.eventsOf(rpc, id, "user_message"), rpc.call("sessions.queued", { id }),
     ]);
     const listed = new Set<string>();
-    for (const ev of made) if (ev.event.type === "files_made") for (const f of ev.event.payload.files) listed.add(f.path);
+    for (const ev of made) for (const f of ev.event.payload.files) listed.add(f.path);
     for (const ev of sent) if (ev.event.type === "user_message") for (const a of ev.event.payload.attachments) listed.add(a.path);
     for (const q of queued) for (const a of q.attachments) listed.add(a.path);
     if (!listed.has(path)) throw new MobileError("FORBIDDEN", "That file is not one this session made or was sent.");
