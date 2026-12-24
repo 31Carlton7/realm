@@ -4,8 +4,12 @@
  * only the rows near the reader. A long chat otherwise lays out and paints every row at every width.
  *
  * Once the width has settled, the skipped rows are laid out at the new width a few at a time, nearest
- * the reader first, with the reader's place held: the end for a reader at the end, else the row at the
- * top of the view. Then nothing is left on any row.
+ * the reader first. Then nothing is left on any row.
+ *
+ * The reader's place is held from before the width first moved until the last row is laid out: the end
+ * for a reader at the end, else the row at the top of the view, kept the same distance from the view's
+ * top. So once the width is back where it was, every row is exactly where it was. The place is taken
+ * again only when the reader scrolls themselves.
  */
 
 /** How long the width stays still before it counts as settled. */
@@ -17,6 +21,7 @@ const FRAME_BUDGET_MS = 6;
 const BATCH = 6;
 
 type Skipped = { row: HTMLElement; distance: number };
+type Place = { end: true } | { end: false; row: Element; at: number };
 
 export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement, wrap: HTMLElement | null): () => void {
   let width = scroller.clientWidth;
@@ -24,6 +29,11 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   let holding = false;
   let settle: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
+  /** Where the reader was when the view last scrolled with the width still: what a width change holds. */
+  let rest: Place | null = null;
+  /** The place held while the width moves and the rows catch up. */
+  let held: Place | null = null;
+  let readerScrolled = false;
 
   const unskip = (row: HTMLElement) => {
     row.style.removeProperty("content-visibility");
@@ -51,15 +61,28 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     skipped = [...skipped, ...found.map(({ row, distance }) => ({ row, distance }))];
   };
 
-  /** The reader's place: how far from the end, or which row is at the top of the view and where. */
-  const place = () => {
-    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 4) return { end: true as const };
+  /** The reader's place: at the end, or which row is at the top of the view and how far below the top. */
+  const place = (): Place | null => {
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 4) return { end: true };
     const top = scroller.getBoundingClientRect().top;
-    for (const row of col.children) {
-      const r = row.getBoundingClientRect();
-      if (r.bottom > top) return { end: false as const, row, at: r.top };
+    const rows = col.children;
+    // The first row whose bottom is below the view's top. Rows are in order, so halve the search.
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows[mid]!.getBoundingClientRect().bottom > top) hi = mid; else lo = mid + 1;
     }
-    return null;
+    const row = rows[lo];
+    return row ? { end: false, row, at: row.getBoundingClientRect().top - top } : null;
+  };
+
+  const moving = () => holding || skipped.length > 0;
+
+  /** Put the held place back after a layout. */
+  const hold = () => {
+    if (readerScrolled || !held || (!held.end && !held.row.isConnected)) { readerScrolled = false; held = place(); return; }
+    if (held.end) scroller.scrollTop = scroller.scrollHeight;
+    else scroller.scrollTop += held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at;
   };
 
   const catchUp = () => {
@@ -70,13 +93,11 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
       frame = 0;
       const t0 = performance.now();
       while (skipped.length && performance.now() - t0 < FRAME_BUDGET_MS) {
-        const held = place();
         for (const { row } of skipped.splice(0, BATCH)) unskip(row);
-        if (held?.end) scroller.scrollTop = scroller.scrollHeight;
-        else if (held) scroller.scrollTop += held.row.getBoundingClientRect().top - held.at;
-        else void col.offsetHeight;
+        hold();
       }
       if (skipped.length) frame = requestAnimationFrame(step);
+      else { held = null; rest = place(); }
     };
     frame = requestAnimationFrame(step);
   };
@@ -86,18 +107,35 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     settle = setTimeout(() => { if (!holding) catchUp(); }, SETTLE_MS);
   };
 
+  /** The first width change of a move holds the place the reader had before it. */
+  const begin = () => {
+    if (!moving()) held = rest && (rest.end || rest.row.isConnected) ? rest : place();
+  };
+
   const ro = new ResizeObserver(() => {
     if (scroller.clientWidth === width) return;
     width = scroller.clientWidth;
+    begin();
     if (frame || skipped.length === 0) start();
+    // With nothing skipped, the layout is the browser's own, and so is keeping the place.
+    if (skipped.length) hold(); else held = null;
     moved();
   });
   ro.observe(scroller);
 
+  const onScroll = () => { if (!moving()) rest = place(); };
+  const onReader = () => { if (moving()) readerScrolled = true; };
+  scroller.addEventListener("scroll", onScroll, { passive: true });
+  for (const type of ["wheel", "touchmove", "keydown"]) scroller.addEventListener(type, onReader, { passive: true });
+
   const onDown = (e: PointerEvent) => {
-    if (!(e.target instanceof Element) || !e.target.closest(".resize-handle")) return;
+    if (!(e.target instanceof Element)) return;
+    if (e.target === scroller) onReader();
+    if (!e.target.closest(".resize-handle")) return;
+    if (!moving()) held = place();
     holding = true;
     start();
+    if (!skipped.length) held = null;
   };
   const onUp = () => {
     if (!holding) return;
@@ -115,6 +153,8 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     document.removeEventListener("pointerdown", onDown, true);
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.removeEventListener(type, onUp, true);
     window.removeEventListener("blur", onUp);
+    scroller.removeEventListener("scroll", onScroll);
+    for (const type of ["wheel", "touchmove", "keydown"]) scroller.removeEventListener(type, onReader);
     for (const { row } of skipped) unskip(row);
     skipped = [];
   };
