@@ -3,25 +3,31 @@
  * LIVE_OUT=<folder> node apps/desktop/scripts/running-sessions-live.mjs)
  *
  * Boots the BUILT app quietly on a scratch home (`launchLiveApp`) with the scripted fake engine, and
- * keeps sessions working in two spaces with held Bash calls. Nothing is billed: the one sub-agent is
+ * keeps sessions working in three spaces with held Bash calls: Realm, the space on screen, and Site
+ * and Wiki, the two the tray lists. Nothing is billed: the one sub-agent is
  * started through Realm's real `agent_start`, pinned to `agentKind: "fake"`, and the run aborts the
  * moment any session that is not the fake engine is seen at work. Pointer clicks and keys go through
  * CDP's input events, so the tray's own pointer and key handlers are what is exercised. Then:
  *
- *   - the pill appears as work starts, counts it, and stands clear of the prompter's send button;
- *   - a click opens it on spaces, two sessions each, the rest in "+N more in <space>";
+ *   - work in the space on screen alone draws no tray: the sidebar shows it;
+ *   - the pill appears as work starts in another space, counts only the other spaces' work, and stands
+ *     clear of the prompter's send button;
+ *   - a click opens it on the other spaces only, two sessions each, the rest in "+N more in <space>";
  *   - a space folds; a space moves down from the keyboard, and the live region says where;
  *   - the head's arrow keys move it to the bottom-left corner and then dock it in the sidebar, at the
  *     sidebar's width with the row extras gone; a drag with the pointer shows the snap targets and lands
  *     in the corner it is let go over;
  *   - the grip's arrow keys resize it;
- *   - after a reload it comes back where it was, at its size, with its order and folded space;
+ *   - after a reload it comes back where it was, at its size, with its order and folded space, and
+ *     with no clock on turns whose start the reloaded window did not hear;
  *   - beside a browser view, whose native view would paint over it, it slides along the foot clear of
  *     the view; with views across every pane it stands in at the dock; with the sidebar folded too,
  *     the view under it gives up the strip it stands in (`toastReserve`), measured off main's bounds;
+ *   - with an approval card waiting in the bottom-right, moving the tray into that corner from the
+ *     keyboard and with a drag places the card above it again, never under it;
  *   - Stop on a row interrupts that session and nothing else; a turn that ends takes its row; with
  *     nothing at work the tray is gone and gives the strip back; and the rail's tiles wear the working
- *     mark throughout.
+ *     mark throughout, the space on screen's included.
  *
  * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, the tray
  * beside a browser (the page's capture with the view's own drawn at its bounds, since a page capture
@@ -61,6 +67,8 @@ const SCRIPT = [
     { kind: "text", text: "Started a sub-agent." },
   ] },
   held("RS sub-agent works", "pnpm lint"),
+  // Stops on a command, in Wiki, so its approval card waits in the bottom-right corner.
+  { on: "RS ask", emit: [{ kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm db:migrate" }, result: "ok" }] },
   // Ends on its own a short while in, so a row is seen to leave as its turn settles.
   { on: "RS deps", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm up" }, result: "ok", holdMs: 150_000 }, { kind: "text", text: "Bumped." }] },
 ];
@@ -127,6 +135,9 @@ const TRAY = `(() => {
  *  a check that measured that one would compare the tray against nothing. */
 const BOXES = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].map((el) => el.getBoundingClientRect())
   .filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }))`;
+/** The approval stack's box, or null while no card is up. */
+const CARDS = `(() => { const s = document.querySelector('section.ap'); if (!s) return null; const r = s.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && getComputedStyle(s).visibility !== 'hidden' ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null; })()`;
 /** Which rail tiles wear the working mark, by their accessible name. */
 const RAIL = `[...document.querySelectorAll('.rail-space')].map((b) => ({ name: b.getAttribute('aria-label'), working: !!b.querySelector('.rail-working') }))`;
 /** The centre of the first element matching a selector, or of the button with this accessible name. */
@@ -239,29 +250,33 @@ try {
   await api.call("settings.set", { key: "notifications.sound", value: false });
   const realm = (await api.call("spaces.list", {}))[0];
   const site = await api.call("spaces.create", { profileId: realm.profileId, name: "Site", icon: "globe", color: "#2fb36d" });
+  const wiki = await api.call("spaces.create", { profileId: realm.profileId, name: "Wiki", icon: "book", color: "#b36d2f" });
   const make = async (spaceId, title) => (await api.call("sessions.create", { spaceId, agentKind: "fake", title })).session.id;
   const send = (id, text) => api.call("sessions.send", { id, text, attachments: [] });
 
   row("no tray while nothing is at work", (await tray()) === null, null);
   const ship = await make(realm.id, "Ship the Running tray");
-  const lead = await make(realm.id, "Review the tray PR");
+  const lead = await make(site.id, "Review the tray PR");
   const tests = await make(realm.id, "Write the tray tests");
-  const notes = await make(realm.id, "Tidy the design notes");
+  const notes = await make(wiki.id, "Tidy the design notes");
   const docs = await make(site.id, "Fix the docs build");
   const deps = await make(site.id, "Bump the site deps");
   // Opened first, so its prompter is the one under the tray's corner.
   await page.eval(`window.__liveStore.getState().revealSession(${JSON.stringify(ship)}, ${JSON.stringify(realm.id)}).then(() => true)`);
   await send(ship, "RS tray");
-  const pill = await until(async () => tray(), 20_000, "the pill");
-  row("the pill appears as work starts, in the bottom-right corner, closed", pill.place === "br" && !pill.open && pill.title === "Running 1 session", pill);
+  await until(async () => status[ship] === "running", 20_000, "Realm's own turn");
+  await sleep(1_000);
+  row("work in the space on screen alone draws no tray: the sidebar already shows it", (await tray()) === null, status);
   await send(lead, "RS lead");
   await until(async () => opened !== null, 30_000, "the sub-agent");
   const child = opened;
+  const pill = await until(async () => tray(), 20_000, "the pill");
+  row("the pill appears as another space starts work, in the bottom-right corner, closed", pill.place === "br" && !pill.open && pill.title === "Running 1 session", pill);
   for (const [id, text] of [[tests, "RS tests"], [notes, "RS notes"], [docs, "RS docs"], [deps, "RS deps"]]) await send(id, text);
   await until(async () => [ship, tests, notes, docs, deps, child].every((id) => status[id] === "running") && status[lead] === "idle", 30_000, "six at work, the lead resting");
   await guard("with everything at work");
-  const counted = await until(async () => { const t = await tray(); return t?.title === "Running 6 sessions" ? t : null; }, 10_000, "the count");
-  row("the pill counts the sessions and spaces at work, sub-agents on their leads", /^2 spaces · longest \d+s$/.test(counted.meta ?? ""), counted);
+  const counted = await until(async () => { const t = await tray(); return t?.title === "Running 4 sessions" ? t : null; }, 10_000, "the count");
+  row("the pill counts the other spaces' sessions and spaces at work, sub-agents on their leads", /^2 spaces · longest \d+s$/.test(counted.meta ?? ""), counted);
   // The send button in the tray's corner: the one inside a prompter on screen whose right end is
   // nearest it. A send outside every shown prompter belongs to a pane that is laid out but not shown.
   const clear = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
@@ -280,18 +295,20 @@ try {
   // Open with a real click on the head.
   await click(await page.eval(centreOf(`document.querySelector('.running-tray-head')`)));
   const open = await until(async () => { const t = await tray(); return t?.open && t.spaces.length ? t : null; }, 5_000, "the open tray");
-  const realmSec = open.spaces.find((x) => x.name === "Realm"), siteSec = open.spaces.find((x) => x.name === "Site");
-  row("a click opens it on its spaces, longest at work first", open.spaces.map((x) => x.name).join("|") === "Realm|Site", open.spaces.map((x) => x.name));
-  row("two sessions a space, the rest in one row, and no count while its rows are listed", realmSec?.rows.length === 2 && realmSec.more === "+2 more in Realm" && realmSec.count === undefined && siteSec?.rows.length === 2 && siteSec.more === null, open.spaces);
+  const siteSec = open.spaces.find((x) => x.name === "Site"), wikiSec = open.spaces.find((x) => x.name === "Wiki");
+  row("a click opens it on the other spaces only, longest at work first: Realm, on screen, is left out",
+    open.spaces.map((x) => x.name).join("|") === "Site|Wiki" && !JSON.stringify(open).includes("Ship the Running tray") && !JSON.stringify(open).includes("Write the tray tests"),
+    open.spaces.map((x) => x.name));
+  row("two sessions a space, the rest in one row, and no count while its rows are listed", siteSec?.rows.length === 2 && siteSec.more === "+1 more in Site" && siteSec.count === undefined && wikiSec?.rows.length === 1 && wikiSec.more === null, open.spaces);
   row("the sub-agent is a count on its lead, and the lead has no Stop of its own",
-    realmSec?.rows.some((r) => r.title === "Review the tray PR" && r.why === "1 sub-agent" && !r.stop) && !JSON.stringify(open).includes("Audit the rail"), realmSec?.rows);
-  row("each row carries a live clock", open.spaces.flatMap((x) => x.rows).every((r) => /^\d+(s|m)$/.test(r.time ?? "")), open.spaces.flatMap((x) => x.rows.map((r) => r.time)));
+    siteSec?.rows.some((r) => r.title === "Review the tray PR" && r.why === "1 sub-agent" && !r.stop) && !JSON.stringify(open).includes("Audit the rail"), siteSec?.rows);
+  row("each row whose turn it saw start carries a live clock", open.spaces.flatMap((x) => x.rows).every((r) => /^\d+(s|m)$/.test(r.time ?? "")), open.spaces.flatMap((x) => x.rows.map((r) => r.time)));
   const docks = await page.eval(BOXES(".composer-dock"));
   const sendOpen = await sendNow();
   row("open at the foot, it grows upward and clears the whole prompter", open.box.y + open.box.h <= H && sendOpen !== null && clear(open.box, sendOpen)
     && docks.length > 0 && docks.every((d) => clear(open.box, d)), { tray: open.box, send: sendOpen, prompters: docks });
   const rail = await page.eval(RAIL);
-  row("both working spaces' rail tiles wear the mark", rail.length === 2 && rail.every((t) => t.working), rail);
+  row("every working space's rail tile wears the mark, the one on screen too", rail.length === 3 && rail.every((t) => t.working), rail);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, cornerClip((await tray()).box)); }
   await theme("dark");
 
@@ -299,16 +316,16 @@ try {
   await click(await page.eval(centreOf(byName("Collapse Site"))));
   const folded = await tray();
   const siteFolded = folded.spaces.find((x) => x.name === "Site");
-  row("a space folds to its head and count", siteFolded?.folded && siteFolded.rows.length === 0 && siteFolded.count === "2", siteFolded);
+  row("a space folds to its head and count", siteFolded?.folded && siteFolded.rows.length === 0 && siteFolded.count === "3", siteFolded);
   await click(await page.eval(centreOf(byName("Expand Site"))));
   row("and opens again", (await tray()).spaces.find((x) => x.name === "Site")?.rows.length === 2, null);
 
-  // Reorder from the keyboard: Realm down one.
-  await focus(byName("Reorder Realm"));
+  // Reorder from the keyboard: Site down one.
+  await focus(byName("Reorder Site"));
   await key("ArrowDown");
   const moved = await tray();
-  row("↓ on a space's grip moves it down, and the live region says where", moved.spaces.map((x) => x.name).join("|") === "Site|Realm" && moved.said === "Realm moved to 2 of 2"
-    && await page.eval(`document.activeElement?.getAttribute('aria-label') === 'Reorder Realm'`), { order: moved.spaces.map((x) => x.name), said: moved.said });
+  row("↓ on a space's grip moves it down, and the live region says where", moved.spaces.map((x) => x.name).join("|") === "Wiki|Site" && moved.said === "Site moved to 2 of 2"
+    && await page.eval(`document.activeElement?.getAttribute('aria-label') === 'Reorder Site'`), { order: moved.spaces.map((x) => x.name), said: moved.said });
 
   // A drag with the pointer: the targets show while held, and it lands where it is let go.
   const headAt = await page.eval(centreOf(`document.querySelector('.running-tray-head')`));
@@ -352,7 +369,7 @@ try {
   await page.eval(`window.__liveStore.getState().toggleSidebar().then(() => true)`);
   await sleep(500);
 
-  // Fold Site, then reload: it comes back docked, at its height, Site first and folded.
+  // Fold Site, then reload: it comes back docked, at its height, Site second and folded.
   await click(await page.eval(centreOf(byName("Collapse Site"))));
   await page.send("Page.reload", {});
   await sleep(1500);
@@ -361,8 +378,13 @@ try {
   await click(await page.eval(centreOf(`document.querySelector('.running-tray-head')`)));
   const reopened = await tray();
   row("after a reload it comes back docked, at its size, with its order and folded space", back.place === "dock" && parseFloat(reopened.listMax) === after
-    && reopened.spaces.map((x) => `${x.name}${x.folded ? "(folded)" : ""}`).join("|") === "Site(folded)|Realm",
+    && reopened.spaces.map((x) => `${x.name}${x.folded ? "(folded)" : ""}`).join("|") === "Wiki|Site(folded)",
     { place: back.place, listMax: reopened.listMax, spaces: reopened.spaces.map((x) => [x.name, x.folded]) });
+  // The reloaded window read these turns already under way: it never heard them start, so it guesses no time.
+  const reRows = reopened.spaces.flatMap((x) => x.rows);
+  row("after the reload, turns whose start it did not hear show no clock, and the head no longest",
+    reRows.length > 0 && reRows.every((r) => r.time === undefined && !/ for /.test(r.label ?? "")) && reopened.meta === "2 spaces",
+    { meta: reopened.meta, rows: reRows.map((r) => [r.title, r.time ?? null, r.label]) });
 
   // A browser beside the session: its native view paints over the page, so the tray steps off it.
   await focus(`document.querySelector('.running-tray-head')`);
@@ -402,14 +424,72 @@ try {
   row("with the session back beside the view, it is back in its corner and the reserve is let go",
     (await viewRects()).every((v) => clear(backIn.box, v)) && (await page.eval(`window.__liveStore.getState().toastReserve`)) === null, backIn.box);
 
+  // An approval card waiting in the bottom-right, and the tray moved into that corner: the card is placed
+  // again above it, from the keyboard and with a drag. Before, only a resize or an arrival moved the card.
+  await focus(`document.querySelector('.running-tray-head')`);
+  await key("ArrowUp");
+  await key("ArrowLeft");
+  await page.eval(`document.activeElement?.blur()`);
+  const away = await until(async () => { const t = await tray(); return t?.place === "tl" ? t : null; }, 5_000, "the tray in the top-left");
+  const asker = (await api.call("sessions.create", { spaceId: wiki.id, agentKind: "fake", permissionMode: "default", title: "Migrate the wiki" })).session.id;
+  await send(asker, "RS ask");
+  await until(async () => status[asker] === "waiting_permission", 30_000, "the request");
+  const cardAlone = await until(async () => page.eval(CARDS), 10_000, "the approval card");
+  await sleep(400);
+  const cardBefore = await page.eval(CARDS);
+  // Where it stands depends on the prompter and the browser view still open on the right; the checks
+  // below ask that the tray then lands on this very spot.
+  row("the approval card waits in the corner the tray left", away.place === "tl" && cardBefore !== null && clear(away.box, cardBefore),
+    { card: cardBefore, alone: cardAlone, tray: away.box });
+  /** Waits for the tray and the card to come to rest, then reads both. */
+  const settled = async (place) => until(async () => {
+    const t = await tray();
+    if (t?.place !== place || (await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`))) return null;
+    await sleep(250);
+    const again = await tray(), card = await page.eval(CARDS);
+    return card && JSON.stringify(again.box) === JSON.stringify(t.box) ? { tray: again, card } : null;
+  }, 5_000, `the tray at ${place}`).catch(async () => ({ tray: await tray(), card: await page.eval(CARDS) }));
+  await focus(`document.querySelector('.running-tray-head')`);
+  await key("ArrowRight");
+  await key("ArrowDown");
+  await page.eval(`document.activeElement?.blur()`);
+  const byKeys = await settled("br");
+  // The tray lands on the spot the card was waiting in, so the card had to move for the two to be clear.
+  row("moved into the card's corner from the keyboard, the card stands above the tray, not under it",
+    byKeys.tray.place === "br" && !clear(byKeys.tray.box, cardBefore) && clear(byKeys.tray.box, byKeys.card) && byKeys.card.y + byKeys.card.h <= byKeys.tray.box.y,
+    { tray: byKeys.tray.box, card: byKeys.card, cardBefore });
+  {
+    const x = Math.max(0, Math.min(byKeys.card.x, byKeys.tray.box.x) - 40), y = Math.max(0, byKeys.card.y - 40);
+    await composite("approval-above-tray-dark", { x, y, width: Math.min(W - x, Math.max(byKeys.card.x + byKeys.card.w, byKeys.tray.box.x + byKeys.tray.box.w) - x + 40), height: H - y });
+  }
+  // Away to the top-left by keys, then back into the corner with the pointer.
+  await focus(`document.querySelector('.running-tray-head')`);
+  await key("ArrowUp");
+  await key("ArrowLeft");
+  await page.eval(`document.activeElement?.blur()`);
+  const cardBack = (await settled("tl")).card;
+  const from = await page.eval(centreOf(`document.querySelector('.running-tray-head')`));
+  await mouse("mouseMoved", from); await mouse("mousePressed", from, 1);
+  const to = { x: W - 60, y: H - 30 };
+  for (let k = 1; k <= 10; k++) await mouse("mouseMoved", { x: from.x + (to.x - from.x) * k / 10, y: from.y + (to.y - from.y) * k / 10 }, 1);
+  await mouse("mouseReleased", to);
+  const byDrag = await settled("br");
+  row("dragged into the card's corner, the card stands above the tray once the glide lands",
+    byDrag.tray.place === "br" && cardBack !== null && !clear(byDrag.tray.box, cardBack) && clear(byDrag.tray.box, byDrag.card) && byDrag.card.y + byDrag.card.h <= byDrag.tray.box.y,
+    { tray: byDrag.tray.box, card: byDrag.card, cardBack });
+  const reqId = (await api.call("sessions.events", { id: asker, afterSeq: 0, limit: 2_000 })).find((e) => e.event.type === "permission_request").event.payload.requestId;
+  await api.call("sessions.respondPermission", { id: asker, requestId: reqId, decision: "deny" });
+  await until(async () => (await page.eval(CARDS)) === null, 10_000, "the card to go");
+  await guard("after the approval");
+
   // Stop with the pointer on one row: that session alone stops.
-  const stopAt = await page.eval(`(() => { const row = [...document.querySelectorAll('.running-tray-row')].find((r) => r.querySelector('.running-tray-title')?.textContent === 'Ship the Running tray');
+  const stopAt = await page.eval(`(() => { const row = [...document.querySelectorAll('.running-tray-row')].find((r) => r.querySelector('.running-tray-title')?.textContent === 'Tidy the design notes');
     const r = row.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   await mouse("mouseMoved", stopAt);
-  await click(await page.eval(centreOf(byName("Stop Ship the Running tray"))));
-  await until(async () => status[ship] === "idle", 20_000, "the stopped turn to settle");
+  await click(await page.eval(centreOf(byName("Stop Tidy the design notes"))));
+  await until(async () => status[notes] === "idle", 20_000, "the stopped turn to settle");
   await sleep(500);
-  row("Stop interrupts its row's session only", [tests, notes, docs, deps, child].every((id) => status[id] === "running"), status);
+  row("Stop interrupts its row's session only", [ship, tests, docs, deps, child].every((id) => status[id] === "running"), status);
   await guard("after Stop");
 
   // Reduce motion: the tray carries no glide.
@@ -420,11 +500,11 @@ try {
 
   // The deps bump ends on its own: its row goes.
   await until(async () => status[deps] === "idle", 180_000, "the deps turn to end");
-  const left = await until(async () => { const t = await tray(); return t && t.title === "Running 4 sessions" ? t : null; }, 10_000, "four left");
+  const left = await until(async () => { const t = await tray(); return t && t.title === "Running 2 sessions" ? t : null; }, 10_000, "two left");
   row("a turn that ends takes its row away", !JSON.stringify(left).includes("Bump the site deps"), left.title);
 
-  for (const id of [tests, notes, docs, child]) await api.call("sessions.interrupt", { id });
-  await until(async () => [tests, notes, docs, child].every((id) => status[id] !== "running"), 30_000, "every turn to settle");
+  for (const id of [ship, tests, docs, child]) await api.call("sessions.interrupt", { id });
+  await until(async () => [ship, tests, docs, child].every((id) => status[id] !== "running"), 30_000, "every turn to settle");
   await until(async () => (await tray()) === null, 10_000, "the tray to go");
   row("with nothing at work the tray is gone, holding no strip of a view", (await tray()) === null && (await page.eval(`window.__liveStore.getState().toastReserve`)) === null, null);
   const railAfter = await page.eval(RAIL);
