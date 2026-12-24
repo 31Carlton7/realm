@@ -8,7 +8,9 @@
  * real mouse events drag across the saturation and brightness field and along the hue track. Each drag
  * must be saved once, on release, to the server (read back over its own socket) and show on the rail's
  * tile. A run of Shift+arrows on the hue track is one save once the keys rest. Reopened, a drag then
- * Escape puts back the colour the picker opened on. The picker is captured in dark and light.
+ * Escape puts back the colour the picker opened on. The picker repeats none of the row's presets. A very
+ * light colour typed in gives the rail's tile a dark glyph, and a preset gives it back its white one.
+ * The picker is captured in dark and light.
  *
  * Captures and results.json go to LIVE_OUT_DIR / LIVE_OUT.
  */
@@ -111,6 +113,8 @@ const saves = () => ev(`(window.__colourSaves ?? []).length`);
 const stored = async (id) => (await api.call("spaces.list", {})).find((s) => s.id === id)?.color;
 const tileColour = () => ev(`(() => { const t = document.querySelector('.rail-btn.rail-space[aria-pressed="true"] .space-tile-mark');
   const m = t && getComputedStyle(t).backgroundColor.match(/\\d+/g); return m ? "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("") : null; })()`);
+const glyphColour = () => ev(`(() => { const t = document.querySelector('.rail-btn.rail-space[aria-pressed="true"] .space-tile-mark svg');
+  const m = t && getComputedStyle(t).color.match(/\\d+/g); return m ? "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("") : null; })()`);
 const hexShown = () => ev(`document.querySelector('.colour-picker .cp-hex input')?.value ?? null`);
 const pickerOpen = () => ev(`!!document.querySelector('.colour-picker:not(.leave)')`);
 
@@ -139,6 +143,8 @@ try {
   row("the picker opens from the custom dot with two labelled sliders", a11y.length === 2 && a11y.every((s) => s.name && s.text && s.focusable), a11y);
   const focused = await ev(`document.activeElement?.getAttribute('aria-label') ?? null`);
   row("the keyboard lands in the picker's field once it is placed", focused === "Saturation and brightness", { focused });
+  const inPicker = await ev(`({ swatches: document.querySelectorAll('.colour-picker .sf-sw').length, inRow: document.querySelectorAll('[role="radiogroup"] .sf-sw').length })`);
+  row("the picker is the field, the hue track and the hex, with the presets left to the row", inPicker.swatches === 0 && inPicker.inRow === 10, inPicker);
   await shot("1-picker-open-dark.png");
 
   await drag(".colour-picker .cp-field", [0.2, 0.2], [0.85, 0.15]);
@@ -210,6 +216,27 @@ try {
   await sleep(400);
   const afterToggle = await stored(space.id);
   row("pressing the dot again keeps a pending run of keys", afterToggle === shown && shown !== kept, { shown, stored: afterToggle });
+
+  // A very light colour hides a white glyph: the tile's glyph goes dark, and a preset brings white back.
+  await click(".sf-sw-custom");
+  await until(pickerOpen, 5_000, "the colour picker for a light colour");
+  await sleep(300);
+  await click(".colour-picker .cp-hex input");
+  await ev(`(() => { const i = document.querySelector('.colour-picker .cp-hex input'); i.select(); return true; })()`);
+  await page.send("Input.insertText", { text: "#fff7c2" });
+  await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await mouse("mousePressed", W - 40, H - 40, { buttons: 1, clickCount: 1 });
+  await mouse("mouseReleased", W - 40, H - 40, { buttons: 0, clickCount: 1 });
+  await until(async () => (await stored(space.id)) === "#fff7c2" && !(await pickerOpen()), 3_000, "the light colour saved");
+  await sleep(300);
+  const light = { stored: await stored(space.id), glyph: await glyphColour() };
+  await shot("6-light-colour-dark-glyph.png");
+  await click('[role="radiogroup"] .sf-sw');
+  await until(async () => (await stored(space.id)) !== "#fff7c2", 3_000, "a preset saved");
+  await sleep(300);
+  const preset = { stored: await stored(space.id), glyph: await glyphColour() };
+  row("a very light colour gives the tile a dark glyph, a preset a white one", light.glyph === "#1c1c1e" && preset.glyph === "#ffffff", { light, preset });
 
   await ev(`(() => { document.documentElement.setAttribute('data-mode', 'light'); return true; })()`);
   await sleep(300);
