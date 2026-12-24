@@ -149,7 +149,8 @@
 /* The gap's colour, from the rim down: the title row above it is the window's, as beside the sidebar. */
 .panehost[data-panel="beside"] > .view-panel { background: linear-gradient(var(--chrome-ground) 0 0) 0 var(--frame-top) / 100% 100% no-repeat; }
 .panehost[data-panel="beside"] > .view-panel > .panel > .panel-body {
-  margin: var(--pane-gap) var(--pane-gap) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
+  /* Less the frame's own 1 pt where it already stands: the rim's line above, its side, and the divider. */
+  margin: calc(var(--pane-gap) - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
   border: var(--frame-border) solid var(--line-strong); background: var(--canvas); background-clip: padding-box;
   border-radius: var(--pane-corner) var(--pane-corner-edge) var(--pane-corner-edge) var(--pane-corner);
   corner-shape: var(--corner-frame); overflow: clip; box-shadow: var(--shadow-frame);

@@ -135,7 +135,7 @@ const panelFacts = () => ev(`(() => {
   const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"));
   const cs = getComputedStyle(${BODY});
   return {
-    gap: { top: +(body.y - f.y - top).toFixed(2), right: +(f.right - body.right).toFixed(2), bottom: +(f.bottom - body.bottom).toFixed(2), left: e ? +(body.x - e.right).toFixed(2) : null },
+    gap: { top: +(body.y - f.y - top).toFixed(2), right: +(f.right - body.right).toFixed(2), bottom: +(f.bottom - body.bottom).toFixed(2), left: e ? +(body.x - e.left).toFixed(2) : null },
     radius: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius], cornerShape: cs.getPropertyValue("corner-shape"),
     viewRadius: getComputedStyle(${BODY}).getPropertyValue("--pane-view-radius"),
     divider: e ? { width: e.width, hit: [after.left, after.right], cursor: getComputedStyle(edge).cursor } : null,
@@ -225,9 +225,13 @@ try {
             console.log(`${tag} top-right corner from the pixels ${js(corner)}`);
             if (AFTER) {
               const want = ver.nest === 0 ? 16 : 8;
-              row(`${tag}: the gap is 8 pt on top, right and bottom, and to the chat`, facts && [facts.gap.top, facts.gap.right, facts.gap.bottom].every((g) => Math.abs(g - 8) <= 0.5) && Math.abs(facts.gap.left - 8) <= 1.5, facts?.gap);
+              row(`${tag}: the gap is 8 pt on top, right and bottom, and to the chat`, !!facts && Object.values(facts.gap).every((g) => Math.abs(g - 8) <= 0.5), facts?.gap);
               row(`${tag}: the divider keeps its hit area and cursor`, facts?.divider?.cursor === "col-resize" && facts.divider.hit.join() === "-3px,-3px", facts?.divider);
-              row(`${tag}: the top right corner reads ${want} pt on the Mac's curve (extent ${(want * 1.71).toFixed(1)} pt)`, Math.abs(corner.extentPt - want * 1.71) <= 2, corner);
+              // superellipse(1.89) is |x|^3.7 + |y|^3.7 = 1 over the extent, so the curve crosses the
+              // diagonal 1 - 2^(-1/3.7) of the extent in from the box's corner. The first pixel off the
+              // gap is antialiased, so it reads up to a device pixel or two early.
+              const diagonal = want * 1.71 * (1 - 2 ** (-1 / 2 ** 1.89));
+              row(`${tag}: the top right corner reads ${want} pt on the Mac's curve (diagonal ${diagonal.toFixed(2)} pt)`, Math.abs(corner.diagonalPt - diagonal) <= 1, { ...corner, diagonal });
             }
           }
         }
