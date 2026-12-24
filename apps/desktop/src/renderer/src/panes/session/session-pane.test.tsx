@@ -891,12 +891,27 @@ describe("the prompter's / commands", () => {
     expect(labels()).toEqual(["deploy", "lint", "notes", "All skills", "Model", "Permission mode", "Workspace", "All commands"]);
     expect(within(screen.getByRole("group", { name: "Skills" })).getAllByRole("option")).toHaveLength(4);
     expect(lit()).toBe("slash-skill-deploy");
-    // A setting says the value in force; the skill row's tooltip says what it does and where it is from.
+    // A setting says the value in force. A skill says what it does on its row's second line, never in a
+    // tooltip, which hung under the row and hid the skill and "All skills" below it.
     expect(document.getElementById("slash-control-permission")).toHaveAccessibleName("Permission mode, Ask each time");
-    expect(document.getElementById("slash-skill-deploy")).toHaveAttribute("title", "does deploy (Realm skills)");
+    const deploy = document.getElementById("slash-skill-deploy")!;
+    expect(deploy).not.toHaveAttribute("title");
+    expect(deploy).toHaveAttribute("data-lines", "many");
+    expect(deploy.querySelector(".slash-skill-text .mention-row-desc")).toHaveTextContent("does deploy");
     fireEvent.keyDown(box(), { key: "ArrowDown" });
     fireEvent.keyDown(box(), { key: "Enter" });
     expect(box()).toHaveValue("@lint ");
+  });
+
+  it("draws a skill row one way in the bare menu and in a typed list", async () => {
+    // The menu showed plain names and the typed list monospace ids with the line beside them.
+    await mountSkills([skillRow("deploy"), skillRow("notes")]);
+    const look = () => { const r = document.getElementById("slash-skill-deploy")!; return r.querySelector(".slash-skill-text")?.innerHTML ?? r.innerHTML; };
+    type("/");
+    const bare = look();
+    type("/dep");
+    expect(look()).toBe(bare);
+    expect(bare).toContain("does deploy");
   });
 
   it("leads with the skills last sent in this space", async () => {
@@ -905,6 +920,19 @@ describe("the prompter's / commands", () => {
       await mountSkills([skillRow("deploy"), skillRow("notes"), skillRow("zebra", { enabled: false })]);
       type("/");
       expect(labels().slice(0, 3)).toEqual(["zebra", "deploy", "notes"]);
+    } finally { localStorage.removeItem("realm.recentSkills:s1"); }
+  });
+
+  it("remembers a skill sent with punctuation after it, as the agent receives it", async () => {
+    // `@notes,` reaches the agent as the notes skill, so it is the skill used last.
+    try {
+      const { api } = await mountSkills([skillRow("deploy"), skillRow("notes")]);
+      const sent: string[] = []; api.sendMessage = async (_id, text) => { sent.push(text); };
+      type("use @notes, then stop");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await waitFor(() => expect(sent).toEqual(["use @notes, then stop"]));
+      type("/");
+      expect(labels().slice(0, 2)).toEqual(["notes", "deploy"]);
     } finally { localStorage.removeItem("realm.recentSkills:s1"); }
   });
 

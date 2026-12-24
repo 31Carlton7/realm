@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, type AgentKind, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
+import { AGENT_META, type AgentKind, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, scanMentions, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -787,8 +787,9 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     })),
   ];
   const send = (text: string, afterGroupId?: string) => {
-    // The skills a message names lead the next bare `/`, in this space.
-    const named = [...text.matchAll(/(?:^|\s)@([^\s@]+)/g)].map((m) => m[1]!).filter((sid) => allSkills.some((k) => k.id === sid));
+    // The skills a message names lead the next bare `/`, in this space. Read by the same scanner the
+    // server resolves mentions with, so `@lint,` counts here exactly when it reaches the agent.
+    const named = scanMentions(text, allSkills.map((k) => k.id)).map((t) => t.id);
     if (named.length > 0) { rememberSkillUse(session.spaceId, named.reverse()); setRecentSkills(recentSkillIds(session.spaceId)); }
     if (afterGroupId || pendingPrompt || status === "running" || status === "waiting_permission") {
       run(() => sendMessage(id, text, afterGroupId));
