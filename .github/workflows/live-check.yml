@@ -70,6 +70,7 @@ on:
           - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-stack-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
