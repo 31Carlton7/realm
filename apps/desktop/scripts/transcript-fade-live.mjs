@@ -27,8 +27,8 @@
  *
  * LIVE_PARTS, comma separated: `classic` or `overlay` boots the app with that kind of scroll bar
  * (`-AppleShowScrollBars Always` or `WhenScrolling`, this process only; a CI Mac with neither draws
- * classic bars), and `edges` shoots only bottom, narrow,
- * pane-beside and agents-beside, each with a crop of the prompter and the lines above it.
+ * classic bars), and `edges` shoots only bottom, narrow, pane-beside and agents-beside, each with a
+ * crop of the prompter and the lines above it.
  * Every row records whether the root says overlay bars and the scroller's gutter.
  *
  * For each shot it records the text column's left and right edges against the prompter card's, the y
@@ -270,71 +270,71 @@ try {
     const look = `${mode}-${theme}`;
 
     if (!EDGES) {
-    await open("Flaky clock tests");
-    await until(() => ev(`!!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])')`), 15_000, "the wall").catch(() => {});
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "nothing");
-
-    await open("Suite run");
-    await until(() => ev(`!!${PANE}?.querySelector('.composer-status')`), 10_000, "the Working pill").catch(() => {});
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "working");
-
-    await open("Release prep");
-    const TRAY = `${PANE}?.querySelector('.prompter-stack')`;
-    await until(() => ev(`!!${TRAY}`), 20_000, "the tray").catch(() => {});
-    await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
-    await scrollTo("end");
-    await sleep(600);
-    await shot(look, "tray-folded");
-    await ev(`(() => { const t = ${TRAY}; if (t && !t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
-    await until(() => ev(`!!${TRAY}?.hasAttribute('data-open')`), 5_000, "the tray open").catch(() => {});
-    await sleep(700);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "tray-open");
-    await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
-
-    await open("Sync changelog");
-    await scrollTo(0.35);
-    await sleep(500);
-    await api.call("sessions.send", { id: S.news, text: "TF short", attachments: [], mentions: [] });
-    await idle(S.news);
-    await until(() => ev(`!!${PANE}?.querySelector('.new-msgs-pill')`), 8_000, "the New messages pill").catch(() => {});
-    await sleep(500);
-    await shot(look, "new");
-
-    for (const [title, state] of [["Staging migration", "ask-short"], ["Migration notes", "ask-long"]]) {
-      await open(title);
-      await until(() => ev(`!!${PANE}?.querySelector('.transcript-col > .pending-request:not([data-leaving])')`), 10_000, "the permission card").catch(() => {});
+      await open("Flaky clock tests");
+      await until(() => ev(`!!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])')`), 15_000, "the wall").catch(() => {});
       await scrollTo("end");
+      await sleep(400);
+      await shot(look, "nothing");
+
+      await open("Suite run");
+      await until(() => ev(`!!${PANE}?.querySelector('.composer-status')`), 10_000, "the Working pill").catch(() => {});
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "working");
+
+      await open("Release prep");
+      const TRAY = `${PANE}?.querySelector('.prompter-stack')`;
+      await until(() => ev(`!!${TRAY}`), 20_000, "the tray").catch(() => {});
+      await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+      await scrollTo("end");
+      await sleep(600);
+      await shot(look, "tray-folded");
+      await ev(`(() => { const t = ${TRAY}; if (t && !t.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+      await until(() => ev(`!!${TRAY}?.hasAttribute('data-open')`), 5_000, "the tray open").catch(() => {});
       await sleep(700);
-      await shot(look, state);
-    }
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "tray-open");
+      await ev(`(() => { const t = ${TRAY}; if (t?.hasAttribute('data-open')) t.querySelector('.prompter-stack-line')?.click(); return true; })()`);
+
+      await open("Sync changelog");
+      await scrollTo(0.35);
+      await sleep(500);
+      await api.call("sessions.send", { id: S.news, text: "TF short", attachments: [], mentions: [] });
+      await idle(S.news);
+      await until(() => ev(`!!${PANE}?.querySelector('.new-msgs-pill')`), 8_000, "the New messages pill").catch(() => {});
+      await sleep(500);
+      await shot(look, "new");
+
+      for (const [title, state] of [["Staging migration", "ask-short"], ["Migration notes", "ask-long"]]) {
+        await open(title);
+        await until(() => ev(`!!${PANE}?.querySelector('.transcript-col > .pending-request:not([data-leaving])')`), 10_000, "the permission card").catch(() => {});
+        await scrollTo("end");
+        await sleep(700);
+        await shot(look, state);
+      }
     }
 
     await open("Release notes draft");
     await until(() => ev(`!!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])')`), 15_000, "the wall").catch(() => {});
     if (!EDGES) {
-    await scrollTo(0.5);
-    await sleep(500);
-    const mid = await shot(look, "mid");
-    await corners(look, mid);
+      await scrollTo(0.5);
+      await sleep(500);
+      const mid = await shot(look, "mid");
+      await corners(look, mid);
     }
     await scrollTo("end");
     await sleep(500);
     await shot(look, "bottom");
 
     if (!EDGES) {
-    await ev(`(() => { const st = document.createElement('style'); st.id = 'tf-wide';
-      st.textContent = '.session-pane .transcript-col { width: 1000px; max-width: calc(100% - 40px); }'; document.head.append(st); return true; })()`);
-    await sleep(600);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "wide-standin");
-    await ev(`(() => { document.getElementById('tf-wide')?.remove(); return true; })()`);
+      await ev(`(() => { const st = document.createElement('style'); st.id = 'tf-wide';
+        st.textContent = '.session-pane .transcript-col { width: 1000px; max-width: calc(100% - 40px); }'; document.head.append(st); return true; })()`);
+      await sleep(600);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "wide-standin");
+      await ev(`(() => { document.getElementById('tf-wide')?.remove(); return true; })()`);
     }
 
     await emulate(NARROW);
@@ -346,26 +346,25 @@ try {
     await sleep(800);
 
     if (!EDGES) {
-    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${WIDE}, ${H})`);
-    await emulate(WIDE);
-    await sleep(800);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "wide-window");
-    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
-    await emulate();
-    await sleep(800);
+      await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${WIDE}, ${H})`);
+      await emulate(WIDE);
+      await sleep(800);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "wide-window");
+      await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+      await emulate();
+      await sleep(800);
 
-    await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalPrompter("compact"); await s.setSessionView(${js(S.long)}, "terminal"); return true; })()`);
-    await until(() => ev(`!!${PANE}?.querySelector('.terminal-prompter')`), 10_000, "Terminal view").catch(() => {});
-    await sleep(900);
-    await scrollTo("end");
-    await sleep(400);
-    await shot(look, "terminal");
-    await ev(`(async () => { await ${STORE}.getState().setSessionView(${js(S.long)}, "chat"); return true; })()`);
-    await sleep(600);
+      await ev(`(async () => { const s = ${STORE}.getState(); await s.setTerminalPrompter("compact"); await s.setSessionView(${js(S.long)}, "terminal"); return true; })()`);
+      await until(() => ev(`!!${PANE}?.querySelector('.terminal-prompter')`), 10_000, "Terminal view").catch(() => {});
+      await sleep(900);
+      await scrollTo("end");
+      await sleep(400);
+      await shot(look, "terminal");
+      await ev(`(async () => { await ${STORE}.getState().setSessionView(${js(S.long)}, "chat"); return true; })()`);
+      await sleep(600);
     }
-
   }
 
   // Last, as the side pane it opens stays with the window for every chat after it.
