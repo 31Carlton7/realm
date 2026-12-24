@@ -1478,13 +1478,31 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     const dock = dockRef.current;
     const pane = firstSessionScroll.current?.parentElement;
     if (!lifted || !dock || !pane?.classList.contains("session-pane") || typeof ResizeObserver === "undefined") return;
-    const reserveTranscriptSpace = () => pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+    /* The card is watched as well as the dock: it can shrink by exactly what the tray grows, leaving
+       the dock's height alone. The column is measured rather than restated in CSS because its width
+       depends on the scroller's gutters, which the stylesheet cannot read. */
+    const card = dock.querySelector<HTMLElement>(":scope > .composer");
+    let column: Element | null = null;
+    const observer = new ResizeObserver(() => reserveTranscriptSpace());
+    const reserveTranscriptSpace = () => {
+      pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+      pane.style.setProperty("--composer-stack-height", `${card?.offsetTop ?? 0}px`);
+      const col = pane.querySelector(":scope > .transcript-wrap > .transcript > .transcript-col");
+      if (col !== column) {
+        if (column) observer.unobserve(column);
+        if (col) observer.observe(col);
+        column = col;
+      }
+      const width = col?.getBoundingClientRect().width ?? 0;
+      if (width > 0) pane.style.setProperty("--transcript-col-w", `${width}px`);
+      else pane.style.removeProperty("--transcript-col-w");
+    };
     reserveTranscriptSpace();
-    const observer = new ResizeObserver(reserveTranscriptSpace);
     observer.observe(dock);
+    if (card) observer.observe(card);
     return () => {
       observer.disconnect();
-      pane.style.removeProperty("--composer-dock-height");
+      for (const name of ["--composer-dock-height", "--composer-stack-height", "--transcript-col-w"]) pane.style.removeProperty(name);
     };
   }, [lifted]);
 
