@@ -5951,6 +5951,7 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("white-space: nowrap");
     expect(bodiesFor(".prompter-stack-head").join(" ")).toContain("white-space: nowrap");
     expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
+    expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{\s*padding: 0 var\(--sp-2\)/);
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
   });
