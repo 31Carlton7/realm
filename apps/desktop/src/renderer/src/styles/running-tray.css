@@ -135,13 +135,19 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
-/* The resize grip, on the corner that faces the window's middle; docked, it sets the height alone. */
-.running-tray-resize { position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs); touch-action: none; }
-.running-tray[data-place="br"] .running-tray-resize { inset-inline-start: -2px; inset-block-start: -2px; cursor: nwse-resize; }
-.running-tray[data-place="bl"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: nesw-resize; }
-.running-tray[data-place="tr"] .running-tray-resize { inset-inline-start: -2px; inset-block-end: -2px; cursor: nesw-resize; }
-.running-tray[data-place="tl"] .running-tray-resize { inset-inline-end: -2px; inset-block-end: -2px; cursor: nwse-resize; }
-.running-tray[data-place="dock"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: ns-resize; }
+/* The resize grip, inside the corner that faces the window's middle; docked, it sets the height alone.
+   Its dots stay inside the card's curve: on the card's corner (--r-panel, 20) the curve's 45° point is
+   r(1 - 1/√2), about 6px, in from each edge. Set in by the card's own padding (--sp-1), the nearest dot's
+   centre is 11px in from each edge, so its edge clears the curve by about 6px along the diagonal. */
+.running-tray-resize {
+  position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs); touch-action: none;
+  --tray-grip-in: var(--sp-1);
+}
+.running-tray[data-place="br"] .running-tray-resize { inset-inline-start: var(--tray-grip-in); inset-block-start: var(--tray-grip-in); cursor: nwse-resize; }
+.running-tray[data-place="bl"] .running-tray-resize { inset-inline-end: var(--tray-grip-in); inset-block-start: var(--tray-grip-in); cursor: nesw-resize; }
+.running-tray[data-place="tr"] .running-tray-resize { inset-inline-start: var(--tray-grip-in); inset-block-end: var(--tray-grip-in); cursor: nesw-resize; }
+.running-tray[data-place="tl"] .running-tray-resize { inset-inline-end: var(--tray-grip-in); inset-block-end: var(--tray-grip-in); cursor: nwse-resize; }
+.running-tray[data-place="dock"] .running-tray-resize { inset-inline-end: var(--tray-grip-in); inset-block-start: var(--tray-grip-in); cursor: ns-resize; }
 .running-tray-resize::before {
   content: ""; position: absolute; inset: 5px; opacity: 0;
   background: radial-gradient(circle, var(--ink-3) 1px, transparent 1.25px) 0 0 / 4px 4px;

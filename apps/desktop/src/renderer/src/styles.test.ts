@@ -7565,3 +7565,35 @@ describe("a turn's shelf", () => {
     expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
   });
 });
+
+describe("the Running tray's resize grip", () => {
+  it("keeps its dots inside the card's curve in every corner and the dock", () => {
+    // THE MUTANTS: the grip back on the corner at -2px (its dots half outside the card), one place left
+    // there, or the dots' field moved out toward the edge.
+    const tokenPx = (name: string): number => {
+      const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+      const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+      return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
+    };
+    const grip = bodiesFor(".running-tray-resize").join(" ");
+    const gripIn = tokenPx(/--tray-grip-in:\s*var\((--[\w-]+)\)/.exec(grip)?.[1] ?? "--none");
+    const field = Number(/inset:\s*([\d.]+)px/.exec(bodiesFor(".running-tray-resize::before").join(" "))?.[1]);
+    const sides = { br: ["inline-start", "block-start"], bl: ["inline-end", "block-start"], tr: ["inline-start", "block-end"],
+      tl: ["inline-end", "block-end"], dock: ["inline-end", "block-start"] };
+    for (const [place, [inline, block]] of Object.entries(sides)) {
+      const body = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize`).join(" ");
+      expect(body, place).toContain(`inset-${inline}: var(--tray-grip-in)`);
+      expect(body, place).toContain(`inset-${block}: var(--tray-grip-in)`);
+    }
+    // The open card's corner: its radius, and the curve Chromium draws it on, superellipse(K) being the
+    // curve |x|^n + |y|^n = 1 with n = 2^K. Its 45° point sits r(1 - 2^(-1/n)) in from each edge.
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
+    const r = tokenPx("--r-panel");
+    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    const curve = r * (1 - 2 ** (-1 / n));
+    // The dots are 1.25px discs centred in 4px cells, so the nearest one's centre is 2px into the field.
+    const centre = gripIn + field + 2;
+    const clearance = Math.SQRT2 * (centre - 1.25 / Math.SQRT2 - curve);
+    expect(clearance).toBeGreaterThanOrEqual(2);
+  });
+});

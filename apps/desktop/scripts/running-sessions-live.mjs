@@ -29,7 +29,8 @@
  *     nothing at work the tray is gone and gives the strip back; and the rail's tiles wear the working
  *     mark throughout, the space on screen's included.
  *
- * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, the tray
+ * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, a 48px crop
+ * of the resize grip's corner, hovered, in each corner and the dock, dark and light, the tray
  * beside a browser (the page's capture with the view's own drawn at its bounds, since a page capture
  * has no native view in it), and a report (results.json, run.log) to LIVE_OUT (default: a temp folder).
  */
@@ -228,6 +229,33 @@ const composite = async (name, clip) => {
   say(`saved ${file}`);
 };
 const theme = (pref) => page.eval(`window.__liveStore.getState().setThemePref(${JSON.stringify(pref)}).then(() => true)`);
+/** Where the resize grip's dots stand against the card's curve, in the corner the grip is on: the
+ *  nearest dot's centre in from each edge, and how far its edge clears a circle of the card's radius
+ *  along the diagonal (the curve Chromium draws is that circle or a hair tighter). */
+const GRIP = `(() => {
+  const t = document.querySelector('section.running-tray'), g = t?.querySelector('.running-tray-resize');
+  if (!g) return null;
+  const tb = t.getBoundingClientRect(), gb = g.getBoundingClientRect();
+  const r = parseFloat(getComputedStyle(t).borderTopLeftRadius), dots = getComputedStyle(g, '::before');
+  const left = gb.x + gb.width / 2 < tb.x + tb.width / 2, top = gb.y + gb.height / 2 < tb.y + tb.height / 2;
+  const field = parseFloat(dots.left);
+  const inX = left ? gb.x - tb.x + field + 2 : tb.right - gb.right + field + 2;
+  const inY = top ? gb.y - tb.y + field + 2 : tb.bottom - gb.bottom + field + 2;
+  const clearance = r - Math.hypot(r - inX, r - inY) - 1.25;
+  return { place: t.dataset.place, corner: (top ? 't' : 'b') + (left ? 'l' : 'r'), radius: r, dot: [inX, inY], clearance: Math.round(clearance * 100) / 100,
+    shown: dots.opacity === '1',
+    clip: { x: Math.round(left ? tb.x - 8 : tb.right - 40), y: Math.round(top ? tb.y - 8 : tb.bottom - 40), width: 48, height: 48 } };
+})()`;
+/** The grip's corner, the pointer resting on the card so its dots show, in both themes. */
+const gripShots = async (place) => {
+  await until(async () => !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)), 5_000, "the tray at rest");
+  const at = await page.eval(centreOf(`document.querySelector('.running-tray-head')`));
+  await mouse("mouseMoved", at);
+  const g = await page.eval(GRIP);
+  row(`at ${place}, the grip's dots show inside the card's curve, clear of its edge`, g?.place === place && g.shown && g.clearance >= 2, g);
+  for (const pref of ["dark", "light"]) { await theme(pref); await mouse("mouseMoved", at); await shot(`grip-${place}-${pref}`, g.clip); }
+  await theme("dark");
+};
 
 /** The guard the brief asks for: nothing but the fake engine may ever be at work here. */
 const realEngine = () => page.eval(`(() => { const st = window.__liveStore?.getState(); if (!st) return [];
@@ -318,6 +346,7 @@ try {
   row("every working space's rail tile wears the mark, the one on screen too", rail.length === 3 && rail.every((t) => t.working), rail);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, cornerClip((await tray()).box)); }
   await theme("dark");
+  await gripShots("br");
 
   // Fold a space, and fold it back.
   await click(await page.eval(centreOf(byName("Collapse Site"))));
@@ -343,6 +372,7 @@ try {
   // Waited for rather than slept on: on a loaded machine the drop's glide can outlast a fixed pause.
   const dropped = await until(async () => { const t = await tray(); return t?.place === "tr" && !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)) ? t : null; }, 5_000, "the dropped tray").catch(async () => tray());
   row("held, the snap targets show with the one under the pointer filled; let go, it lands there", targets.length === 5 && targets.filter(Boolean).length === 1 && dropped.place === "tr", { targets, place: dropped.place });
+  await gripShots("tr");
 
   // Back to the foot from the keyboard, then into the sidebar.
   await focus(`document.querySelector('.running-tray-head')`);
@@ -350,6 +380,9 @@ try {
   await key("ArrowLeft");
   const bl = await tray();
   row("the head's arrows move it between corners", bl.place === "bl", bl.place);
+  await page.eval(`document.activeElement?.blur()`);
+  await gripShots("bl");
+  await focus(`document.querySelector('.running-tray-head')`);
   await key("ArrowLeft");
   const docked = await until(async () => { const t = await tray(); return t?.place === "dock" ? t : null; }, 5_000, "the docked tray").catch(async () => tray());
   const sb = await page.eval(`(() => { const r = document.getElementById('app-sidebar').getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), bottom: Math.round(r.bottom) }; })()`);
@@ -360,6 +393,7 @@ try {
   await page.eval(`document.activeElement?.blur()`);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`docked-sidebar-${pref}`, await dockClip((await tray()).box)); }
   await theme("dark");
+  await gripShots("dock");
 
   // Resize from the grip's keys: docked, Up grows the list's height.
   const before = parseFloat(docked.listMax);
@@ -438,6 +472,7 @@ try {
   await key("ArrowLeft");
   await page.eval(`document.activeElement?.blur()`);
   const away = await until(async () => { const t = await tray(); return t?.place === "tl" ? t : null; }, 5_000, "the tray in the top-left");
+  await gripShots("tl");
   const asker = (await api.call("sessions.create", { spaceId: wiki.id, agentKind: "fake", permissionMode: "default", title: "Migrate the wiki" })).session.id;
   await send(asker, "RS ask");
   await until(async () => status[asker] === "waiting_permission", 30_000, "the request");
