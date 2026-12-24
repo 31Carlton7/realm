@@ -1,4 +1,4 @@
-import { SPACE_COLORS, isRunTerminal, type Checkpoint, type Environment, type Run, type RunAttemptOutcome, type RunState, type Ship, type Teammate } from "@realm/contracts";
+import { isRunTerminal, type Checkpoint, type Environment, type Run, type RunAttemptOutcome, type RunState, type Ship, type Teammate } from "@realm/contracts";
 import { Icon, TeammateIcon, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { spaceIsPlainFolder, useApp, type SpacePageTab } from "../../state/store";
@@ -9,6 +9,7 @@ import { TeamAccessRow } from "../../components/sidebar/TeamAccess";
 import { ComputerApps } from "../../components/sidebar/ComputerApps";
 import { teammateLastMoved } from "../../components/sidebar/TeamSection";
 import { IconPicker } from "../../components/IconPicker";
+import { ColourChoice } from "../../components/ColourPicker";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
@@ -21,8 +22,6 @@ import { SpaceConnections } from "./SpaceConnections";
 import { SpaceSkills } from "./SpaceSkills";
 import { ScriptsPanel } from "../../components/settings/ScriptsPanel";
 import { SandboxPanel } from "../../components/settings/SandboxPanel";
-
-const HEX = /^#[0-9a-f]{6}$/i;
 
 const KIND_LABEL = { primary: "Space folder", checkout: "Linked checkout", worktree: "Worktree" } as const;
 
@@ -146,13 +145,10 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
   const deleteSpace = useApp((s) => s.deleteSpace);
   const run = useApp((s) => s.run);
   const [name, setName] = useState(space?.name ?? "");
-  const [hex, setHex] = useState(space?.color ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => { if (space) setHex(space.color); }, [space?.color]);
   if (!space) return null;
 
   const commitName = () => { const n = name.trim(); if (n && n !== space.name) run(() => updateSpace({ id: space.id, name: n })); else setName(space.name); };
-  const commitHex = (v: string) => { const h = v.trim().toLowerCase(); setHex(h); if (HEX.test(h) && h !== space.color) run(() => updateSpace({ id: space.id, color: h })); };
   return (
     <>
       <header className="page-head sf-head sf-hero">
@@ -176,15 +172,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
         </label>
         <div className="sf-row sf-set">
           <div className="txt"><div className="lbl">Icon and colour</div></div>
-          <div className="sf-swatches" role="radiogroup" aria-label="Color">
-            {SPACE_COLORS.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={space.color === c} aria-label={`Color ${c}`} className={`sf-sw${space.color === c ? " on" : ""}`}
-                style={{ background: c }} onClick={() => commitHex(c)} />
-            ))}
-          </div>
-          <span className="sf-field sm" style={{ width: 96 }}>
-            <input aria-label="Custom color" value={hex} onChange={(e) => commitHex(e.target.value)} placeholder="#rrggbb" spellCheck={false} />
-          </span>
+          <ColourChoice value={space.color} onCommit={(color) => run(() => updateSpace({ id: space.id, color }))} />
           <IconPicker icon={space.icon} profileId={space.profileId} buttonClass="sf-btn secondary icon" iconOnly onPick={(ic) => run(() => updateSpace({ id: space.id, icon: ic }))} />
         </div>
         <label className="sf-row sf-set">

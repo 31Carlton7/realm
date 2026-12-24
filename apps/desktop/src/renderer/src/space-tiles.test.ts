@@ -47,6 +47,25 @@ describe("space tiles", () => {
     expect(own.filter((file) => !OWN.has(file))).toEqual([]);
   });
 
+  it("set their glyph's colour from the tile's colour", () => {
+    // THE MUTANT: a tile filled with the colour and the glyph left white, which a very light colour
+    // hides (Carlton on #1222). Every element that takes a colour as its fill in a tile's class sets
+    // its colour with `tileGlyph` in the same style.
+    const fills = /className="(?:space-tile-mark|panel-crumb-icon|sf-tile|onboarding-space-tile)[^"]*"[^>]*style=\{\{[^}]*\}\}|style = \{[^;]*backgroundColor: color[^;]*;/g;
+    const found: string[] = [];
+    const bare: string[] = [];
+    for (const [name, src] of files) {
+      for (const m of src.matchAll(fills)) {
+        if (!/background(?:Color)?:/.test(m[0])) continue;
+        const at = `${name.replace("./", "")}:${src.slice(0, m.index).split("\n").length}`;
+        found.push(at);
+        if (!/color: tileGlyph\(/.test(m[0])) bare.push(at);
+      }
+    }
+    expect(found.length, "the scan found too few tiles to mean anything").toBeGreaterThanOrEqual(4);
+    expect(bare).toEqual([]);
+  });
+
   it("leave the icon picker's 44px .space-tile class to the picker", () => {
     // THE MUTANT: a small tile wearing `.space-tile` again, which takes the picker's corner, fill and
     // transition (space-fields.css).

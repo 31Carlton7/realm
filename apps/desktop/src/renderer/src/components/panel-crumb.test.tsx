@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { spaceColor } from "@realm/ui";
+import { tileGlyph } from "@realm/ui";
 import { Main } from "../App";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, iconAsset, item, session, space } from "../state/store.test-fakes";
@@ -37,7 +37,9 @@ describe("a session's breadcrumb", () => {
     expect(crumb.nextElementSibling).toHaveTextContent("›");
     expect(crumb.nextElementSibling!.nextElementSibling).toHaveAccessibleName("Rename Wants a yes");
     // THE MUTANT: the space in the chrome's ink — the colour would mark nothing in the window.
-    expect(crumb.querySelector<HTMLElement>(".panel-crumb-icon")!.style.color).toBe(rgb(spaceColor("#3ddc97", "light")));
+    const tile = crumb.querySelector<HTMLElement>(".panel-crumb-icon")!;
+    expect(tile.style.backgroundColor).toBe(rgb("#3ddc97"));
+    expect(tile.style.color).toBe(rgb(tileGlyph("#3ddc97")));
     // The crumb stands where the kind's glyph stood; there is not a second icon beside it.
     expect(bar.querySelector(".panel-icon")).toBeNull();
   });
