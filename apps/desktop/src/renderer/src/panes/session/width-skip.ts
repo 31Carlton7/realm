@@ -78,9 +78,16 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
 
   const moving = () => holding || skipped.length > 0;
 
-  /** Put the held place back after a layout. */
+  /** Takes the reader's place afresh when they have scrolled, or the held row has gone. */
+  const retake = () => {
+    if (!readerScrolled && held && (held.end || held.row.isConnected)) return false;
+    readerScrolled = false;
+    held = place();
+    return true;
+  };
+  /** Puts the held place back after a layout. */
   const hold = () => {
-    if (readerScrolled || !held || (!held.end && !held.row.isConnected)) { readerScrolled = false; held = place(); return; }
+    if (!held) return;
     if (held.end) scroller.scrollTop = scroller.scrollHeight;
     else scroller.scrollTop += held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at;
   };
@@ -93,6 +100,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
       frame = 0;
       const t0 = performance.now();
       while (skipped.length && performance.now() - t0 < FRAME_BUDGET_MS) {
+        retake();
         for (const { row } of skipped.splice(0, BATCH)) unskip(row);
         hold();
       }
@@ -118,7 +126,8 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     begin();
     if (frame || skipped.length === 0) start();
     // With nothing skipped, the layout is the browser's own, and so is keeping the place.
-    if (skipped.length) hold(); else held = null;
+    if (!skipped.length) held = null;
+    else if (!retake()) hold();
     moved();
   });
   ro.observe(scroller);

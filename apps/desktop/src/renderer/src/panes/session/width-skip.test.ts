@@ -1,0 +1,258 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { skipRowsWhileWidthMoves } from "./width-skip";
+
+/**
+ * jsdom lays nothing out, so this stages a chat that does: each row's height follows the width
+ * (`words * 1000 / width`), a skipped row keeps the height written on it, and the scroller clamps its
+ * offset the way a browser does. There is no scroll anchoring here, so every row the reader keeps is
+ * kept by width-skip itself.
+ */
+function stageChat(words: number[], { view = 600, width = 800 } = {}) {
+  const scroller = document.createElement("div");
+  const col = document.createElement("div");
+  const handle = document.createElement("div");
+  handle.className = "resize-handle";
+  scroller.append(col);
+  document.body.append(scroller, handle);
+  /** `writes` counts the offsets written to the scroller. */
+  const chat = { width, top: 0, writes: 0 };
+  const rows = words.map((w) => {
+    const row = document.createElement("div");
+    row.dataset.words = String(w);
+    col.append(row);
+    return row;
+  });
+  const heightOf = (row: HTMLElement) => {
+    if (row.style.getPropertyValue("content-visibility") === "auto") {
+      return Number(/auto (\d+(\.\d+)?)px/.exec(row.style.getPropertyValue("contain-intrinsic-block-size"))![1]);
+    }
+    return Math.round((Number(row.dataset.words) * 1000) / chat.width);
+  };
+  const total = () => rows.reduce((sum, row) => sum + heightOf(row), 0);
+  const clamp = () => { chat.top = Math.max(0, Math.min(chat.top, total() - view)); };
+  Object.defineProperties(scroller, {
+    clientWidth: { get: () => chat.width },
+    clientHeight: { get: () => view },
+    scrollHeight: { get: () => total() },
+    scrollTop: { get: () => { clamp(); return chat.top; }, set: (v: number) => { chat.writes++; chat.top = v; clamp(); } },
+  });
+  scroller.getBoundingClientRect = () => new DOMRect(0, 0, chat.width, view);
+  for (const row of rows) {
+    row.getBoundingClientRect = () => {
+      clamp();
+      let y = -chat.top;
+      for (const other of rows) {
+        if (other === row) break;
+        y += heightOf(other);
+      }
+      return new DOMRect(0, y, chat.width, heightOf(row));
+    };
+  }
+  /** Where a row's top is in the view. */
+  const at = (i: number) => rows[i]!.getBoundingClientRect().top;
+  const skipped = () => rows.filter((r) => r.style.getPropertyValue("content-visibility")).length;
+  return { scroller, col, handle, rows, chat, at, skipped };
+}
+
+let observers: Array<() => void> = [];
+let frames: Array<FrameRequestCallback> = [];
+
+beforeEach(() => {
+  observers = [];
+  frames = [];
+  vi.useFakeTimers();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private cb: () => void) { observers.push(() => this.cb()); }
+    observe() {}
+    disconnect() {}
+  });
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; });
+  vi.stubGlobal("cancelAnimationFrame", () => { frames = []; });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+/** A new width, laid out, then the observers. */
+function resize(stage: ReturnType<typeof stageChat>, width: number) {
+  stage.chat.width = width;
+  for (const fire of observers) fire();
+}
+/** Waits out the settle, then runs frames until the catch-up has none left to ask for. */
+function settle() {
+  vi.advanceTimersByTime(250);
+  for (let n = 0; frames.length && n < 1000; n++) {
+    const run = frames;
+    frames = [];
+    for (const cb of run) cb(performance.now());
+  }
+}
+const scrollTo = (stage: ReturnType<typeof stageChat>, top: number) => {
+  stage.scroller.scrollTop = top;
+  stage.scroller.dispatchEvent(new Event("scroll"));
+};
+const press = (stage: ReturnType<typeof stageChat>) => stage.handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+const release = () => window.dispatchEvent(new MouseEvent("pointerup"));
+
+/** 200 rows of mixed length: tall enough that most of them are skipped. */
+const LONG = Array.from({ length: 200 }, (_, i) => 200 + ((i * 37) % 300));
+
+describe("skipping far rows while the chat's width moves", () => {
+  it("skips the far rows during a drag and none once it has settled", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    press(stage);
+    resize(stage, 700);
+    expect(stage.skipped()).toBeGreaterThan(150);
+    release();
+    settle();
+    expect(stage.skipped()).toBe(0);
+    stop();
+  });
+
+  it("keeps a scrolled-up reader's row exactly where it was over many drag widths, and after release at another width", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    press(stage);
+    for (const w of [780, 740, 690, 640, 600, 650, 720, 790, 840, 760, 610]) {
+      resize(stage, w);
+      expect(stage.at(reader)).toBe(before);
+    }
+    release();
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
+  it("keeps the row a scrolled-up reader had before a window resize began, not the one after its first width", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    for (let w = 792; w >= 520; w -= 8) resize(stage, w);
+    for (let w = 528; w <= 800; w += 8) resize(stage, w);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    // And narrower, released there.
+    for (let w = 792; w >= 600; w -= 8) resize(stage, w);
+    settle();
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
+  it("keeps a reader at the end at the end through many widths and the catch-up", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 1e9);
+    press(stage);
+    for (const w of [780, 700, 620, 700, 780, 840, 650]) {
+      resize(stage, w);
+      expect(stage.scroller.scrollHeight - stage.scroller.scrollTop - stage.scroller.clientHeight).toBe(0);
+    }
+    release();
+    settle();
+    expect(stage.scroller.scrollHeight - stage.scroller.scrollTop - stage.scroller.clientHeight).toBe(0);
+    stop();
+  });
+
+  it("holds the reader's row on every frame of the catch-up, not only at its end", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    press(stage);
+    resize(stage, 600);
+    release();
+    vi.advanceTimersByTime(250);
+    // A frame's budget runs out on the clock, so let each frame lay out only one batch.
+    const now = vi.spyOn(performance, "now");
+    let t = 0;
+    now.mockImplementation(() => (t += 4));
+    let seen = 0;
+    while (frames.length) {
+      const run = frames;
+      frames = [];
+      for (const cb of run) cb(t);
+      seen++;
+      expect(stage.at(reader)).toBe(before);
+    }
+    expect(seen).toBeGreaterThan(5);
+    expect(stage.skipped()).toBe(0);
+    stop();
+  });
+
+  it("follows the reader who scrolls during the catch-up, and holds their new place at the next resize", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    press(stage);
+    resize(stage, 600);
+    release();
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    expect(stage.skipped()).toBeGreaterThan(0);
+    stage.scroller.dispatchEvent(new WheelEvent("wheel"));
+    scrollTo(stage, stage.scroller.scrollTop - 3000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const there = stage.at(reader);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(there);
+    // A window resize next, with no scroll in between: the place it holds is the one the catch-up ended on.
+    for (let w = 592; w >= 500; w -= 8) resize(stage, w);
+    settle();
+    expect(stage.at(reader)).toBe(there);
+    stop();
+  });
+
+  it("leaves a short chat's offset to the browser: nothing skipped, nothing written", () => {
+    const stage = stageChat([200, 300, 250]);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 100);
+    stage.chat.writes = 0;
+    press(stage);
+    resize(stage, 700);
+    resize(stage, 600);
+    release();
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.chat.writes).toBe(0);
+    stop();
+  });
+
+  it("skips nothing while Find is open", () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-finding", "");
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap);
+    press(stage);
+    resize(stage, 600);
+    expect(stage.skipped()).toBe(0);
+    release();
+    stop();
+  });
+
+  it("clears every skipped row when it is torn down mid-drag", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    press(stage);
+    resize(stage, 600);
+    expect(stage.skipped()).toBeGreaterThan(0);
+    stop();
+    expect(stage.skipped()).toBe(0);
+  });
+});
