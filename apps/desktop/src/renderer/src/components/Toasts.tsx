@@ -102,7 +102,8 @@ export function Toasts() {
     const place = () => {
       const win = { width: window.innerWidth, height: window.innerHeight };
       const width = Math.min(WIDTH, win.width - 2 * MARGIN);
-      const lift = pageOverlay ? [] : docks.map(rectOf);
+      // A page covers the prompters behind it, but not what floats over it, as the Running tray does.
+      const lift = docks.filter((d) => !pageOverlay || !d.matches(".composer-dock")).map(rectOf);
       const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height: fannedHeight, margin: MARGIN, avoid: browserRects, lift });
       const next = placed ?? { left: win.width - MARGIN - width, bottom: MARGIN, width };
       setSpot((cur) => (cur && cur.left === next.left && cur.bottom === next.bottom && cur.width === next.width ? cur : next));
@@ -137,6 +138,9 @@ export function Toasts() {
     return () => { window.removeEventListener("resize", place); document.removeEventListener(LIFT_MOVED, place); ro?.disconnect(); mo.disconnect(); };
   }, [toasts.length, fannedHeight, browserRects, pageOverlay, setReserve]);
   useEffect(() => () => setReserve(null), [setReserve]);
+  // The approvals stand above the stack, which moves without resizing when what it stands above moves;
+  // said once the new spot is on the element, so they measure where it is now.
+  useLayoutEffect(() => { if (spot) document.dispatchEvent(new Event(LIFT_MOVED)); }, [spot]);
 
   const style: CSSProperties = spot
     ? { left: spot.left, bottom: spot.bottom, width: spot.width, height: expanded ? fannedHeight : frontHeight }

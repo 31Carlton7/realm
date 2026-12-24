@@ -6855,6 +6855,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (prev === state) return;
         set({ connectionState: state });
         if (state !== "connected") return;
+        // A turn that started while the socket was down was never heard to start, and one held from
+        // before may since have ended and another begun: the Running clocks start over, unknown.
+        set({ sessionTurnSince: {} });
         // The socket was down: change events were lost, so refetch what they would have delivered.
         get().run(() => Promise.all([get().refreshSpaces(), get().refreshItems(), get().refreshSessions(), get().refreshAllSessions()]));
         // openSession fetches events after each transcript's lastSeq — exactly the missed tail.

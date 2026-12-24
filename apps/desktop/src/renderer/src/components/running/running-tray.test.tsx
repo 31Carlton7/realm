@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { sessionEvent } from "@realm/contracts";
 import { RunningTray } from "./RunningTray";
 import { ApprovalStack } from "../ApprovalStack";
+import { Toasts } from "../Toasts";
 import { placeByKey, shownPlace, slideClear } from "./tray-model";
 import { nextRunningTick, runningFor } from "../sidebar/model";
 import { SETTING_RUNNING_TRAY, StoreContext, createAppStore } from "../../state/store";
@@ -22,7 +23,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
  *  sub-agent "Probe" at work) and Homework ("Schema", "Docs" and "Lint" working, "Ask" waiting on a
  *  command). School (p2) holds Lectures, where "Notes" works. Every turn was under way when the window
  *  read the list, so the window heard none of them start. */
-async function mount(settings: Record<string, unknown> = {}, { approvals = false } = {}) {
+async function mount(settings: Record<string, unknown> = {}, { approvals = false, toasts = false } = {}) {
   const api = fakeApi({
     settings,
     profiles: [profile("p1", "Work"), profile("p2", "School")],
@@ -53,7 +54,7 @@ async function mount(settings: Record<string, unknown> = {}, { approvals = false
   await store.getState().boot();
   await store.getState().refreshAllItems();
   await store.getState().openItem("i-here");
-  render(<StoreContext.Provider value={store}><RunningTray />{approvals && <ApprovalStack />}</StoreContext.Provider>);
+  render(<StoreContext.Provider value={store}><RunningTray />{approvals && <ApprovalStack />}{toasts && <Toasts />}</StoreContext.Provider>);
   await screen.findByRole("region", { name: "Running sessions" });
   return { api, store };
 }
@@ -62,6 +63,24 @@ const head = () => within(tray()).getByRole("button", { name: /^Running \d+ sess
 const openTray = () => { if (head().getAttribute("aria-expanded") !== "true") fireEvent.click(head()); };
 const spacesShown = () => [...tray().querySelectorAll(".running-tray-space")].map((el) => el.getAttribute("aria-label"));
 const titles = (name: string) => [...within(tray()).getByRole("group", { name }).querySelectorAll(".running-tray-title")].map((el) => el.textContent);
+/** jsdom lays nothing out: the tray, the toasts and the cards are given boxes from the edges they are
+ *  held by, and the heights a pill, a one-line toast and a card have. */
+const LAYOUT = { trayWidth: 300, tray: 36, toast: 42, cards: 120 };
+function fakeLayout() {
+  const px = (v: string) => (v ? parseFloat(v) : null);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const kind = this.matches(".running-tray") ? "tray" : this.matches("section.toasts") ? "toast" : this.matches("section.ap") ? "cards" : null;
+    if (!kind) return new DOMRect(0, 0, 0, 0);
+    const height = LAYOUT[kind];
+    const width = kind === "tray" ? LAYOUT.trayWidth : px(this.style.width) ?? 0;
+    const left = px(this.style.left), right = px(this.style.right), top = px(this.style.top), bottom = px(this.style.bottom);
+    return new DOMRect(left ?? window.innerWidth - (right ?? 0) - width, top ?? window.innerHeight - (bottom ?? 0) - height, width, height);
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.matches(".ap") ? LAYOUT.cards : this.matches(".toast-body") ? LAYOUT.toast : 0;
+  });
+}
+const overlap = (a: DOMRect, b: DOMRect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 const stored = (api: { data: { settings: Record<string, unknown> } }) => api.data.settings[SETTING_RUNNING_TRAY] as Record<string, unknown>;
 
 describe("the Running tray", () => {
@@ -155,6 +174,17 @@ describe("the Running tray", () => {
     expect(store.getState().sessionTurnSince.build).toBeUndefined();
   });
 
+  it("forgets the turns it heard start once the socket comes back, which may have ended and begun again", async () => {
+    // THE MUTANT: a start held across a reconnect, so a turn begun while the socket was down wears the
+    // last one's clock.
+    const { store } = await mount();
+    act(() => { store.getState().applySessionStatus("build", "idle"); store.getState().applySessionStatus("build", "running"); });
+    expect(store.getState().sessionTurnSince.build).toBeDefined();
+    act(() => { store.getState().applyConnectionState("reconnecting"); store.getState().applyConnectionState("connected"); });
+    expect(store.getState().sessionTurnSince.build).toBeUndefined();
+    await waitFor(() => expect(head()).toHaveAccessibleName("Running 5 sessions, 2 spaces"));
+  });
+
   it("stops only its own row's turn, and opens a row's session in its space", async () => {
     // THE MUTANT: Stop interrupts the session on screen rather than the row's.
     const { api, store } = await mount();
@@ -200,34 +230,37 @@ describe("the Running tray", () => {
 
   it("moves the approval cards clear of the tray when the tray moves into their corner", async () => {
     // THE MUTANT: the stack re-placed only when something resizes or arrives, so the tray moved by the
-    // keyboard into the bottom-right sits under the card waiting there. jsdom lays nothing out, so the
-    // tray's box is read off the edges it is held by, and the stack is given a card's height.
-    const TRAY = { width: 300, height: 36 };
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      if (!this.matches(".running-tray")) return new DOMRect(0, 0, 0, 0);
-      const px = (v: string) => (v ? parseFloat(v) : null);
-      const left = px(this.style.left), right = px(this.style.right), top = px(this.style.top), bottom = px(this.style.bottom);
-      const x = left ?? window.innerWidth - (right ?? 0) - TRAY.width;
-      const y = top ?? window.innerHeight - (bottom ?? 0) - TRAY.height;
-      return new DOMRect(x, y, TRAY.width, TRAY.height);
-    });
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".ap") ? 120 : 0; });
+    // keyboard into the bottom-right sits under the card waiting there.
+    fakeLayout();
     await mount({ [SETTING_RUNNING_TRAY]: { place: "tl" } }, { approvals: true });
     const cards = await screen.findByRole("region", { name: "Waiting on you" });
     await within(cards).findByRole("group", { name: /Run a command/ });
-    const box = (el: HTMLElement) => {
-      const height = 120, bottom = parseFloat(el.style.bottom), left = parseFloat(el.style.left);
-      return { x: left, y: window.innerHeight - bottom - height, width: parseFloat(el.style.width), height };
-    };
-    const overlap = (a: DOMRect | ReturnType<typeof box>, b: ReturnType<typeof box>) =>
-      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     expect(cards.style.bottom).toBe("16px");
     fireEvent.keyDown(head(), { key: "ArrowDown" });
     fireEvent.keyDown(head(), { key: "ArrowRight" });
     expect(tray()).toHaveAttribute("data-place", "br");
-    await waitFor(() => expect(overlap(tray().getBoundingClientRect(), box(cards))).toBe(false));
+    await waitFor(() => expect(overlap(tray().getBoundingClientRect(), cards.getBoundingClientRect())).toBe(false));
     // Standing on the tray, not pushed anywhere else: its foot is the tray's top plus the margin.
-    expect(cards.style.bottom).toBe(`${16 + TRAY.height + 16}px`);
+    expect(cards.style.bottom).toBe(`${16 + LAYOUT.tray + 16}px`);
+  });
+
+  it("keeps the approval cards clear of the toasts the tray's move pushed up, and the toasts clear of it on a page", async () => {
+    // THE MUTANTS: the cards measure the toasts before the toasts have moved over the tray, and land
+    // on them; or a page drops the tray from what the toasts stand above, with the rest of the docks.
+    fakeLayout();
+    const { store } = await mount({ [SETTING_RUNNING_TRAY]: { place: "tl" } }, { approvals: true, toasts: true });
+    const cards = await screen.findByRole("region", { name: "Waiting on you" });
+    await within(cards).findByRole("group", { name: /Run a command/ });
+    act(() => { store.getState().toast({ text: "Saved", life: 60_000 }); });
+    const notices = await screen.findByRole("region", { name: "Notices" });
+    fireEvent.keyDown(head(), { key: "ArrowDown" });
+    fireEvent.keyDown(head(), { key: "ArrowRight" });
+    await waitFor(() => expect(notices.style.bottom).toBe(`${16 + LAYOUT.tray + 16}px`));
+    await waitFor(() => expect(overlap(notices.getBoundingClientRect(), cards.getBoundingClientRect())).toBe(false));
+    expect(overlap(tray().getBoundingClientRect(), cards.getBoundingClientRect())).toBe(false);
+    act(() => { store.setState({ pageOverlay: { kind: "settings", refId: "settings", spaceId: "s0" } as never }); });
+    await waitFor(() => expect(overlap(tray().getBoundingClientRect(), notices.getBoundingClientRect())).toBe(false));
+    expect(notices.style.bottom).toBe(`${16 + LAYOUT.tray + 16}px`);
   });
 
   it("stands in the bottom-left corner while the sidebar is folded, and keeps the dock to go back to", async () => {
