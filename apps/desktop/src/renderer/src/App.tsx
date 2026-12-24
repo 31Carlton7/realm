@@ -468,7 +468,7 @@ export function subscribeSessionEvents(store: StoreApi<AppState>): () => void {
   const offs = [
     rpc().on("session.event", (ev) => store.getState().applySessionEvent(ev)),
     rpc().on("session.status", ({ sessionId, status }) => store.getState().applySessionStatus(sessionId, status)),
-    rpc().on("session.queue", ({ sessionId, queued, move, turn }) => store.getState().applySessionQueue(sessionId, queued, move, turn ?? null)),
+    rpc().on("session.queue", ({ sessionId, queued, move, turn, handoff }) => store.getState().applySessionQueue(sessionId, queued, move, turn ?? null, handoff ?? false)),
   ];
   return () => { for (const off of offs) off(); };
 }

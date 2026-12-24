@@ -49,8 +49,13 @@ const LEAVE_MS = 180;
 /** The drag's own type, so the prompter's file and item drops (which read theirs) let it pass. */
 const DRAG_TYPE = "application/x-realm-queued";
 
-/** When the queue goes, in the words its head uses: one message, or the order several go in. */
-export function queueWhen(ordinaryCount: number, running: boolean): string {
+/** What a message queued after a switch of agents waits on, until the switch's hand-off note lands. */
+export const HANDOFF_WAIT = "Waiting for the hand-off note…";
+
+/** When the queue goes, in the words its head uses: one message, or the order several go in. After a
+ *  switch, first of all the hand-off note, which the new agent must have before anything goes. */
+export function queueWhen(ordinaryCount: number, running: boolean, handoff = false): string {
+  if (handoff) return "waits for the hand-off note";
   return ordinaryCount <= 1
     ? (running ? "sends when this turn ends" : "sends when the next turn ends")
     : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
@@ -135,8 +140,10 @@ function QueuedFiles({ files }: { files: QueuedPrompt["attachments"] }) {
  * A message is edited in place, as plain text: an element chip shows as its `@[label]` token, and
  * taking the token out drops the chip (the server's `keepLiveChips`), exactly as in the prompter.
  */
-export function ComposerQueue({ kind, queued, running, submitKey, actions, run = null, pendingMove = null, variant = "card" }: {
+export function ComposerQueue({ kind, queued, running, submitKey, actions, run = null, pendingMove = null, handoff = false, variant = "card" }: {
   kind: AgentKind; queued: QueuedPrompt[]; running: boolean; submitKey: SubmitKey; actions: QueueActions;
+  /** A switch of agents is still writing its hand-off note, which is what the queue waits on now. */
+  handoff?: boolean;
   run?: SessionRun | null;
   /** "stack": the Queued tab of the prompter's stack, which says how many and in what order in its own
    *  head, so the list has no head and no fold, and each well says its place. */
@@ -182,9 +189,9 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   const stack = variant === "stack";
   const folded = !stack && n >= QUEUE_FOLD_AT && !unfolded && !editing;
   const heldCount = queued.filter((q) => q.held).length + (editing && !queued.find((q) => q.id === editing.id)?.held ? 1 : 0);
-  const when = queueWhen(ordinaryCount, running);
+  const when = queueWhen(ordinaryCount, running, handoff);
   const lone = n === 1 && !pendingMove;
-  const loneWhen = running ? "Sends when this turn ends" : "Sends when the next turn ends";
+  const loneWhen = handoff ? HANDOFF_WAIT : running ? "Sends when this turn ends" : "Sends when the next turn ends";
 
   const begin = async (q: QueuedPrompt) => {
     if (await actions.onBeginEdit(q.id)) setEditing({ id: q.id, text: q.text, was: q.text });

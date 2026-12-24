@@ -413,6 +413,17 @@ describe("what the queue says it is", () => {
     expect(when()).toBe("Sends when the next turn ends");
   });
 
+  it("says a message sent after a switch waits for the hand-off note, and drops it once the note lands", async () => {
+    // THE MUTANT: the queue saying "next turn" while it is the switch's note it waits on.
+    const { store } = await mount([prompt("q1", "next")]);
+    act(() => store.setState({ sessionStatus: { se1: "idle" } }));
+    act(() => store.getState().applySessionQueue("se1", [prompt("q1", "next")], null, null, true));
+    expect(when()).toBe("Waiting for the hand-off note…");
+    expect(document.querySelector(".prompter-stack-line")?.textContent).toContain("Waiting for the hand-off note…");
+    act(() => store.getState().applySessionQueue("se1", [prompt("q1", "next")], null, null, false));
+    expect(when()).toBe("Sends when the next turn ends");
+  });
+
   it("two messages: counts them and says they go in order", async () => {
     await mount([prompt("q1", "first"), prompt("q2", "second")]);
     expect(head()).toContain("2 queued");

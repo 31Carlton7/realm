@@ -455,7 +455,7 @@ export type Api = TeammatesApi & {
   /** `sessions.moveQueued` — put a queued message in front of `before`, or last when it is null. */
   moveQueuedPrompt(id: string, queuedId: string, before: string | null): Promise<void>;
   /** `sessions.queued` — the messages waiting behind the turn, and any move waiting or under way. */
-  sessionQueue(id: string): Promise<{ queued: QueuedPrompt[]; move: PendingMove | null; turn?: QueueTurn | null }>;
+  sessionQueue(id: string): Promise<{ queued: QueuedPrompt[]; move: PendingMove | null; turn?: QueueTurn | null; handoff?: boolean }>;
   /** `limits.get` — every provider's plan quota as last reported. */
   planLimits(): Promise<PlanLimits[]>;
   recordFeedback(id: string, messageId: string, rating: Rating | null): Promise<void>;
@@ -1499,6 +1499,9 @@ export type AppState = TeammatesSlice & {
    *  the server's queue `move` with no step yet, from `session.queue` and `sessions.queued`. The
    *  prompter's queue says so and can call it off. Dropped once the move starts, ends or is cancelled. */
   pendingMoves: Record<string, MoveTarget>;
+  /** Sessions whose switch of agents is still writing its hand-off note: what is queued waits for the
+   *  note, not a turn's end, and the prompter's queue says so. The server's queue `handoff`. */
+  handoffWaits: Record<string, true>;
   /** The turns the reader saved in each session, as their prompts' event seqs, from `sessions.saved`
    *  and kept current by `session.saved`. A session not read yet holds nothing here. */
   savedTurns: Record<string, number[]>;
@@ -2490,7 +2493,7 @@ export type AppState = TeammatesSlice & {
   applySessionStatus(sessionId: string, status: SessionStatus): void;
   /** `turn` left out keeps what the session's last read said: a reorder shown before the server
    *  answers knows nothing about the turn. */
-  applySessionQueue(sessionId: string, queued: QueuedPrompt[], move?: PendingMove | null, turn?: QueueTurn | null): void;
+  applySessionQueue(sessionId: string, queued: QueuedPrompt[], move?: PendingMove | null, turn?: QueueTurn | null, handoff?: boolean): void;
   applyPlanLimits(limits: PlanLimits[]): void;
   refreshPlanLimits(): Promise<void>;
   refreshSessionQueue(sessionId: string): Promise<void>;
@@ -5447,7 +5450,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundOriginal: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, handoffWaits: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundOriginal: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -7366,7 +7369,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       applyPlanLimits(limits) { set({ planLimits: limits }); },
       async refreshPlanLimits() { set({ planLimits: await api.planLimits() }); },
-      applySessionQueue(sessionId, queued, move = null, turn) {
+      applySessionQueue(sessionId, queued, move = null, turn, handoff) {
         // An empty queue drops its key rather than storing `[]`: the prompter asks "is anything
         // waiting", and one shape for "no" is fewer than two.
         const rest = { ...get().sessionQueues };
@@ -7378,11 +7381,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (turn !== undefined) delete queueTurns[sessionId];
         if (turn && queued.length > 0) queueTurns[sessionId] = turn;
         if (queued.length === 0) delete queueTurns[sessionId];
-        set({ sessionQueues: rest, pendingMoves, queueTurns });
+        // Absent (a local reorder) leaves it as it was; only the server knows when the note lands.
+        let handoffWaits = get().handoffWaits;
+        if (handoff === true && !handoffWaits[sessionId]) handoffWaits = { ...handoffWaits, [sessionId]: true };
+        if (handoff === false && handoffWaits[sessionId]) { const { [sessionId]: _done, ...others } = handoffWaits; handoffWaits = others; }
+        set({ sessionQueues: rest, pendingMoves, queueTurns, handoffWaits });
       },
       async refreshSessionQueue(sessionId) {
-        const { queued, move, turn = null } = await api.sessionQueue(sessionId);
-        get().applySessionQueue(sessionId, queued, move, turn);
+        const { queued, move, turn = null, handoff = false } = await api.sessionQueue(sessionId);
+        get().applySessionQueue(sessionId, queued, move, turn, handoff);
       },
       async refreshSavedTurns(sessionId) {
         get().applySavedTurns(sessionId, await api.savedTurns(sessionId));

@@ -277,6 +277,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const appStore = useAppStore();
   const dictation = useMemo(() => (capabilities().dictation ? desktopDictation(() => appStore.getState().voicePrefs.microphone) : null), [appStore]);
   const queued = useApp((s) => s.sessionQueues[id]);
+  const handoffWait = useApp((s) => s.handoffWaits[id] === true);
   const queueTurn = useApp((s) => s.queueTurns[id] ?? null);
   const midTurnMode = useApp((s) => s.midTurnMode);
   // This session's own agent's row. A warning about the Claude account means nothing in a Cursor
@@ -934,6 +935,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onNewWorktree={checkoutGit === "repo" ? () => run(() => moveSessionToNewWorktree(id)) : undefined}
             workspacePending={checkoutGit === "unknown"}
             onMoveSession={teammate ? undefined : (to) => openSheet({ kind: "move-session", sessionId: id, to })}
+            handoffWait={handoffWait}
             pendingMove={pendingMoveTo === null ? null : { to: pendingMoveTo, onCancel: () => run(() => cancelSessionMove(id)) }}
             otherSpaces={otherSpaces} onMoveToSpace={(spaceId) => run(() => moveSessionToSpace(id, spaceId))}
             connectors={connectors} onConnectorsOpened={() => run(() => refreshConnectors(session.spaceId))}
