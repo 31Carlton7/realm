@@ -97,9 +97,8 @@ try {
       const m = await ev(`(() => { const r = ${ROW(p.pane)}; const mid = (e) => { const b = e.getBoundingClientRect(); return Math.round((b.y + b.height / 2) * 10) / 10; };
         const box = (e) => { const b = e.getBoundingClientRect(); return { y: Math.round(b.y * 10) / 10, h: Math.round(b.height * 10) / 10 }; };
         const lbl = r.querySelector(".lbl"), btn = r.querySelector(".icon-picker-trigger"), dots = [...r.querySelectorAll(".sf-sw")];
-        const cs = getComputedStyle(btn);
         return { label: mid(lbl), dots: dots.map(mid), button: mid(btn), row: box(r), labelBox: box(lbl), buttonBox: box(btn),
-          buttonAlignSelf: cs.alignSelf, buttonDisplay: cs.display }; })()`);
+          buttonAlignSelf: getComputedStyle(btn).alignSelf }; })()`);
       const off = [...m.dots, m.button].map((y) => Math.abs(y - m.label));
       row(`${look.name} ${p.name}: the label, ${m.dots.length} dots and the icon button share one middle (within 1 px)`,
         m.dots.length > 0 && off.every((d) => d <= 1), { ...m, maxOff: Math.max(...off) });
