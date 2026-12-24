@@ -27,6 +27,32 @@ protocol OpenableFile {
 extension DocumentRow: OpenableFile {}
 extension LibraryFile: OpenableFile {}
 
+/// A file a session's turn made or was sent, as it opens: read, or in the gallery, as the Library
+/// opens the same file.
+struct SessionOpening: OpenableFile {
+    let path: String
+    let name: String
+    let kind: String
+    let mime: String
+
+    /// Nil where the Mac did not say what the file is, and the file opens in the preview sheet.
+    init?(path: String, name: String, kind: String?, mime: String?) {
+        guard let kind, let mime else { return nil }
+        self.path = path
+        self.name = name
+        self.kind = kind
+        self.mime = mime
+    }
+}
+
+extension MadeFile {
+    var opening: SessionOpening? { SessionOpening(path: path, name: name, kind: kind, mime: mime) }
+}
+
+extension SessionFile {
+    var opening: SessionOpening? { SessionOpening(path: path, name: name, kind: kind, mime: mime) }
+}
+
 extension OpenableFile {
     var opening: FileOpening { FileOpening(kind: kind, mime: mime) }
 

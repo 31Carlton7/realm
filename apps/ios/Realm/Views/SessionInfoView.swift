@@ -12,6 +12,7 @@ struct SessionInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var previewing: SessionFile?
+    @State private var gallery: GalleryShown?
     @State private var moveShown = false
     @State private var expandedSubagents: Set<String> = []
     @State private var openPane: PaneOpening?
@@ -73,7 +74,7 @@ struct SessionInfoSheet: View {
                     Section(head: "Files") {
                         ForEach(files) { file in
                             Button {
-                                previewing = file
+                                open(file, among: files)
                             } label: {
                                 SessionFileRow(file: file)
                             }
@@ -120,6 +121,9 @@ struct SessionInfoSheet: View {
         .sheet(item: $previewing) { file in
             FilePreviewSheet(path: file.path, name: file.name, sessionId: sessionId, size: file.size)
         }
+        .fullScreenCover(item: $gallery) { shown in
+            AttachmentGallery(pages: shown.pages, source: shown.source, page: shown.page)
+        }
         .paneViewers(sessionId: sessionId, opening: $openPane)
         .sheet(isPresented: $moveShown) {
             MoveSheet(sessionId: sessionId)
@@ -136,6 +140,17 @@ struct SessionInfoSheet: View {
             async let panes: Void = model.loadPanes(sessionId)
             _ = await (info, subagents, moves, screens, panes)
         }
+    }
+
+    /// A file opens as it does from the transcript: the gallery over this sheet, or a document read on
+    /// the session's own stack, with the sheet put away first so it is not left over the reader.
+    private func open(_ file: SessionFile, among files: [SessionFile]) {
+        guard let opening = file.opening else {
+            previewing = file
+            return
+        }
+        if opening.opening != .gallery { dismiss() }
+        openFile(opening, among: files.compactMap(\.opening), from: .session(sessionId), model: model, gallery: &gallery)
     }
 }
 

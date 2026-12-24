@@ -701,10 +701,16 @@ public struct PendingPlan: Codable, Sendable, Hashable {
 public struct MadeFile: Codable, Sendable, Hashable {
     public let path: String
     public let size: Double
+    /// The desktop's `documentKindFor` and the mime type, which decide how it opens; nil from a Mac
+    /// that does not say.
+    public let kind: String?
+    public let mime: String?
 
-    public init(path: String, size: Double) {
+    public init(path: String, size: Double, kind: String? = nil, mime: String? = nil) {
         self.path = path
         self.size = size
+        self.kind = kind
+        self.mime = mime
     }
 
     /// The file's own name, the last part of its path.
@@ -1483,15 +1489,21 @@ public struct SessionFile: Codable, Sendable, Hashable, Identifiable {
     public let size: Double?
     public let sent: Bool
     public let at: Millis
+    /// The desktop's `documentKindFor` and the mime type, which decide how it opens; nil from a Mac
+    /// that does not say.
+    public let kind: String?
+    public let mime: String?
 
     public var id: String { path }
 
-    public init(path: String, name: String, size: Double?, sent: Bool, at: Millis) {
+    public init(path: String, name: String, size: Double?, sent: Bool, at: Millis, kind: String? = nil, mime: String? = nil) {
         self.path = path
         self.name = name
         self.size = size
         self.sent = sent
         self.at = at
+        self.kind = kind
+        self.mime = mime
     }
 }
 
