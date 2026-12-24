@@ -3,7 +3,7 @@ import { Fragment, type RefObject } from "react";
 import { ListRow } from "../../components/ListRow";
 import { Popover, usePopover } from "../../components/Popover";
 import { pickerMaxHeight, usePickerScroller } from "./MentionPicker";
-import { slashRowOpens, slashSkillSourceLabel, type SlashMenu, type SlashRow } from "./slash-menu";
+import { slashRowOpens, type SlashMenu, type SlashRow } from "./slash-menu";
 
 export { slashSkillOptionId } from "./slash-menu";
 
@@ -40,9 +40,6 @@ export function SlashPicker({ menu, activeIndex, anchorRef, onPick, onHover, onC
   const popover = usePopover({ anchorRef, placement: "up", onClose, onEscape, onPlace, withinPane: true });
   const active = Math.min(activeIndex, menu.rows.length - 1);
   const { list, hoverRow } = usePickerScroller(active, onHover);
-  // The bare `/` menu is names alone, Claude Desktop's density; a list being searched keeps each
-  // row's line, because that is what a typed word is matched against.
-  const terse = menu.view === "root" && menu.sections.some((s) => s.key === "session" || s.key === "more");
   let flat = -1;
   const row = (r: SlashRow) => {
     flat += 1;
@@ -57,15 +54,17 @@ export function SlashPicker({ menu, activeIndex, anchorRef, onPick, onHover, onC
     const chevron = slashRowOpens(r) && <Icon name="chevronRight" size={12} className="slash-row-chevron" />;
     switch (r.kind) {
       case "skill": {
+        // One look in every view, bare or searched: the name in the interface face, and what the
+        // skill does as the row's second line. Never a tooltip, which would cover the rows under it.
         const s = r.skill;
-        const source = slashSkillSourceLabel(s);
         return (
-          <ListRow key={r.dom} {...common} className="mention-row slash-row slash-skill-row" data-off={s.enabled ? undefined : ""}
-            title={`${s.description} (${source})`}
+          <ListRow key={r.dom} {...common} multiline={!!s.description} className="mention-row slash-row slash-skill-row" data-off={s.enabled ? undefined : ""}
             aria-label={`${s.id}, skill${s.enabled ? "" : ", off in this space; choosing it turns it on"}. ${s.description}`}>
             <span className="mention-row-mark"><Icon name="sparkles" size={14} /></span>
-            <span className="mention-row-id" data-id={s.id}>{skillName(s.id)}</span>
-            {!terse && <span className="mention-row-desc">{s.description}</span>}
+            <span className="slash-skill-text">
+              <span className="mention-row-id" data-id={s.id}>{skillName(s.id)}</span>
+              {s.description && <span className="mention-row-desc">{s.description}</span>}
+            </span>
             {!s.enabled && <span className="slash-skill-off">Off</span>}
           </ListRow>
         );
@@ -119,7 +118,7 @@ export function SlashPicker({ menu, activeIndex, anchorRef, onPick, onHover, onC
   };
   return (
     <Popover state={popover} enter={false} id="slash-list" className="mention-picker slash-picker" role="listbox"
-      data-view={menu.view} data-terse={terse || undefined} aria-label={menu.label} style={{ maxHeight: pickerMaxHeight(popover.room) }}>
+      data-view={menu.view} aria-label={menu.label} style={{ maxHeight: pickerMaxHeight(popover.room) }}>
       <div ref={list} className="mention-list" role="presentation">
         {menu.sections.map((s, n) => (
           <Fragment key={s.key}>

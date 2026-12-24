@@ -11,14 +11,14 @@
  * made up. It checks, in the real window:
  *
  *   1. A bare `/` is the menu: the skills on in the space, All skills, Model, Permission mode and
- *      Workspace with their values, then All commands; a skill row's tooltip says what it does and
- *      where it comes from.
+ *      Workspace with their values, then All commands; a skill row says what it does on its second
+ *      line, under its name, with no tooltip over the rows below.
  *   2. → opens All skills (every skill, on or off), Escape steps back to the menu; All commands lists
  *      the commands.
  *   3. Model opens the model picker on its chip; Permission mode opens its rungs, and a pick there
  *      sets the chip.
  *   4. Typing narrows skills by name, by description and with letters skipped; a description-only
- *      match opens unlit, so Enter sends.
+ *      match opens unlit, so Enter sends. A skill row looks the same there as in the bare menu.
  *   5. Enter on a skill that is off puts `@<id> ` in the draft and turns it on for the space; once a
  *      message naming it is sent, a bare `/` leads with it.
  *   6. A command typed in full still takes Enter.
@@ -142,7 +142,13 @@ try {
       heads: [...el.querySelectorAll('.mention-head')].map((h) => h.textContent),
       rows: [...el.querySelectorAll('[role=option]')].map((r) => ({ dom: r.id, text: text(r), value: r.querySelector('.slash-row-value')?.textContent ?? null, title: r.getAttribute('title') })),
       commands: [...el.querySelectorAll('.slash-row:not(.slash-skill-row) .mention-row-id')].map((n) => n.textContent),
-      skills: [...el.querySelectorAll('.slash-skill-row')].map((r) => ({ id: r.querySelector('.mention-row-id').dataset.id, shown: r.querySelector('.mention-row-id').textContent, off: r.hasAttribute('data-off'), name: r.getAttribute('aria-label') })),
+      skills: [...el.querySelectorAll('.slash-skill-row')].map((r) => {
+        const n = r.querySelector('.mention-row-id'), d = r.querySelector('.mention-row-desc');
+        const box = (e) => { const b = e?.getBoundingClientRect(); return b ? { top: b.top, bottom: b.bottom, left: b.left } : null; };
+        return { id: n.dataset.id, shown: n.textContent, off: r.hasAttribute('data-off'), name: r.getAttribute('aria-label'), title: r.getAttribute('title'),
+          desc: d?.textContent ?? null, nameBox: box(n), descBox: box(d), row: box(r),
+          look: (({ fontFamily, fontSize, fontWeight }) => ({ fontFamily, fontSize, fontWeight }))(getComputedStyle(n)), descInk: d ? getComputedStyle(d).color : null };
+      }),
       active: __live.input().getAttribute('aria-activedescendant'),
     }; })()`);
   const rectOf = (sel) => page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; })()`);
@@ -179,13 +185,17 @@ try {
     && settings.every((r) => r.dom === "slash-control-compact" || !!r.value), settings);
   check("the menu ends with All commands", bare.rows.at(-1)?.dom === "slash-view-commands", bare.rows.at(-1));
   check("a bare / lights the first skill", bare.active === bare.rows[0].dom, bare.active);
-  check("a skill row's tooltip says what it does and where it comes from", bare.rows[0].title === "Draw a system as a simple box diagram (Realm skills)", bare.rows[0].title);
-  // The app's own tooltip, as a person sees it under the pointer.
+  const s0 = bare.skills[0];
+  check("a skill row says what it does on its second line", s0.desc === "Draw a system as a simple box diagram" && s0.title === null, { desc: s0.desc, title: s0.title });
+  check("…under its name, inside its own row", s0.descBox.top >= s0.nameBox.bottom - 1 && s0.descBox.left === s0.nameBox.left && s0.descBox.bottom <= s0.row.bottom, s0);
+  const ink2 = await page.eval(`(() => { const p = document.createElement('span'); p.style.color = 'var(--ink-2)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; })()`);
+  check("…in the secondary ink", s0.descInk === ink2, { desc: s0.descInk, ink2 });
+  // Under the pointer nothing floats over the rows below: no tooltip at all.
   const r0 = await rectOf(`#${bare.rows[0].dom.replace(/\./g, "\\.")}`);
   for (const dx of [10, 30]) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r0.x + dx, y: r0.y + r0.height / 2 });
   await sleep(500);
   const tip = await page.eval(`document.querySelector('.tooltip')?.textContent ?? null`);
-  check("hovering a skill shows its description and source", tip?.includes("Draw a system as a simple box diagram"), tip);
+  check("hovering a skill shows no tooltip over the rows below", !tip, tip);
   await both("bare");
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 });
   // Typed afresh, so the keyboard starts from the lit first row rather than where the pointer was.
@@ -238,6 +248,9 @@ try {
   const byName = await until(async () => { const l = await list(); return l?.skills.length === 1 ? l : null; }, 10_000, "/harb");
   check("/harb narrows to harbor-plans", byName.skills[0].id === "claude.harbor-plans" && byName.commands.length === 0, byName);
   check("the row shows the name without its source's prefix", byName.skills[0].shown === "harbor-plans", byName.skills[0]);
+  // One look: a skill's name is set the same in a typed list as in the bare menu, its line under it.
+  check("a typed list draws a skill row as the bare menu does", JSON.stringify(byName.skills[0].look) === JSON.stringify(s0.look)
+    && byName.skills[0].descBox.top >= byName.skills[0].nameBox.bottom - 1, { typed: byName.skills[0].look, bare: s0.look });
   await type("/contrast");
   const byDesc = await until(async () => { const l = await list(); return l?.skills.length ? l : null; }, 10_000, "/contrast");
   check("/contrast finds a skill by its description", byDesc.skills.map((s) => s.id).join(",") === "codex.lantern-audit", byDesc.skills);

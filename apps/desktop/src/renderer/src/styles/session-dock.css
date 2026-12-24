@@ -203,9 +203,9 @@
 .slash-picker .slash-skill-group + .slash-skill-group { margin-top: var(--sp-1); }
 /* The bare `/` menu (slash-menu.ts): skills, the session's settings, then the way to every command,
    the three parts ruled apart as a menu's sections are. A row that opens a level ends in a chevron;
-   a setting says its value before it, in the secondary ink, as a submenu row does. In the menu a
-   skill is its name in the interface face, the same as the settings under it, because there its row
-   reads as one more thing to choose, not as an identifier to match against what was typed. */
+   a setting says its value before it, in the secondary ink, as a submenu row does. A skill is its
+   name in the interface face, the same as the settings under it, because its row reads as one more
+   thing to choose, not as an identifier to match against what was typed. */
 .slash-section[data-rule] { margin-top: var(--sp-1); padding-top: var(--sp-1); border-top: var(--hairline-w) solid var(--line); }
 .slash-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slash-row-value { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-small); color: var(--ink-2); }
@@ -213,8 +213,13 @@
 .slash-more-row .slash-row-label { color: var(--ink-2); }
 .slash-more-row[data-active] .slash-row-label { color: var(--ink); }
 .slash-back-row .slash-row-label { font-weight: var(--t-weight-medium); }
-.slash-picker[data-terse] .slash-skill-row .mention-row-id { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* A skill row, in the menu and in a searched list alike: its name in the interface face over what it
+   does in the secondary ink, the machine menu's two-line grammar. The mark centres on both lines. */
+.slash-skill-row[data-lines="many"] { padding-block: 6px; }
+.slash-skill-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.slash-skill-row .mention-row-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: inherit; font-size: inherit; font-weight: inherit; }
+.slash-skill-row .mention-row-desc { flex: none; font-size: var(--t-small); line-height: var(--t-small-line); }
 .slash-skill-off { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 /* Past the cap the list stops and says why, on the heads' left edge, in ink a person reads. */
 .slash-skill-more { margin: 0; padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
