@@ -11,9 +11,14 @@
  *   Deny   the fake adapter answers a denial with "Okay, I won't run that." and goes on to the next step,
  *          a Read that does not ask and holds Running 3000 ms, then a short closing text.
  *
- * Four scenarios, each in its own session, one app launch, One light only: short chat Allow, short chat
- * Deny, long chat Allow, long chat Deny. Boots the BUILT app hidden on a scratch HOME and home, fake
- * engine standing in for every agent (nothing billed), focus emulated, free ports, stub names.
+ * Scenarios, each in its own session, one app launch, One light unless named: short chat Allow, short
+ * chat Deny, long chat Allow, long chat Deny, a long chat whose turn ends while the card folds (the Bash
+ * call answers at once and the closing line follows), a long chat Deny under Reduce motion, a long chat
+ * scrolled up mid-chat before the press (the card answered off screen), and a long chat Deny filmed in
+ * One light and in Rose Pine dark. Only the short chats and the two filmed Denies run the screencast,
+ * which slows the frames it films. LIVE_PARTS names the scenarios to run; unset runs them all. Boots the BUILT app hidden
+ * on a scratch HOME and home, fake engine standing in for every agent (nothing billed), focus
+ * emulated, free ports, stub names.
  *
  * Per scenario it writes, under LIVE_OUT_DIR:
  *   <tag>-<scenario>.probe.json   per-frame samples from 300 ms before the press to 1200 ms after the
@@ -21,9 +26,12 @@
  *   frames/<tag>-<scenario>/      the screencast's frames and events.json (frames[].t)
  * Every time is epoch ms (performance.timeOrigin + performance.now() in the page, Date.now() in node),
  * the clock the screencast's frame timestamps are on, so the probe lines up with the clip.
- * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold. A short
- * chat has a second: that no edge blur filter was built, and the blur did not switch on, until the card
- * was gone.
+ * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold (for the
+ * turn that ends mid-fold, that it did end then). A short chat has a second: that no edge blur filter
+ * was built, and the blur did not switch on, until the card was gone. A long chat following its end has
+ * another: that no row in the column paints more than 1px below the prompter card's top in any frame
+ * from the press until the card is gone and the turn has closed. A short chat reports the same measure
+ * without a pass or fail, and the scrolled-up chat's row is that its scrollTop does not move.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -70,6 +78,11 @@ const scriptFile = path.join(scriptDir, "fake-script.json");
 fs.writeFileSync(scriptFile, js([
   { on: "OT notes", emit: [{ kind: "text", text: "Here is a first pass at the 2.4 notes, grouped by what a user will notice first.\n\n**Faster sync.** Large projects now open in under a second." }] },
   { on: "OT long", emit: [{ kind: "text", text: LONG }] },
+  // Allowed, the command answers at once and the closing line follows, so the turn ends inside the fold.
+  { on: "OT close", emit: [
+    { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm format" }, result: "Formatted 2 files." },
+    { kind: "text", text: "Formatted." },
+  ] },
   // Allowed: the command runs for HOLD ms, then its result and a closing line.
   { on: "OT allow", emit: [
     { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm lint --fix" }, holdMs: HOLD, result: "Fixed 3 files." },
@@ -115,8 +128,9 @@ async function emulate() {
     new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
 }
 
-/** A film: every frame the window paints between start() and stop(), with the events that drove it. */
-function film(name) {
+/** A film: every frame the window paints between start() and stop(), with the events that drove it.
+ *  A quiet one records no frames: the screencast slows the frames it films. */
+function film(name, quiet = false) {
   const dir = path.join(OUT, "frames", `${TAG}-${name}`);
   fs.mkdirSync(dir, { recursive: true });
   const frames = [];
@@ -130,11 +144,11 @@ function film(name) {
     page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
   });
   return {
-    async start() { await ground(); await stub(); on = true; await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }); await sleep(200); },
+    async start() { await ground(); await stub(); if (quiet) return; on = true; await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }); await sleep(200); },
     mark(what, t = Date.now()) { events.push({ what, t }); },
     async stop() {
       await sleep(300);
-      await page.send("Page.stopScreencast");
+      if (!quiet) await page.send("Page.stopScreencast");
       on = false;
       await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
       fs.writeFileSync(path.join(dir, "events.json"), js({ frames, events }, null, 2));
@@ -199,7 +213,13 @@ const PROBE = `(() => {
     const cardEl = rowEl?.querySelector('.permission-card');
     const rb = rowEl?.getBoundingClientRect(), cb = cardEl?.getBoundingClientRect();
     const tools = sc ? [...sc.querySelectorAll('.tool-card[data-tool-use-id]')] : [];
+    // How far the lowest row in the column paints below the prompter card's top.
+    const prompter = sc?.closest('.session-pane')?.querySelector('.composer-dock > .composer')?.getBoundingClientRect().top ?? null;
+    let lowest = null, lowestCls = null;
+    for (const el of sc?.querySelector('.transcript-col')?.children ?? []) { const b = el.getBoundingClientRect();
+      if (b.height > 0 && (lowest === null || b.bottom > lowest)) { lowest = b.bottom; lowestCls = String(el.className).slice(0, 60); } }
     const s = { frame: p.frame, from, t: now(),
+      under: prompter === null || lowest === null ? null : r1(lowest - prompter), lowestCls,
       card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving') } : null,
       line: lastLine(findReply()),
       blur: !!sc?.style.getPropertyValue('--edge-blur'), scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
@@ -269,11 +289,27 @@ try {
   const SCENARIOS = [
     { name: "short-allow", chat: "short", answer: "Allow", text: "OT allow" },
     { name: "short-deny", chat: "short", answer: "Deny", text: "OT deny" },
-    { name: "long-allow", chat: "long", answer: "Allow", text: "OT allow" },
-    { name: "long-deny", chat: "long", answer: "Deny", text: "OT deny" },
+    { name: "long-allow", chat: "long", answer: "Allow", text: "OT allow", quiet: true },
+    { name: "long-deny", chat: "long", answer: "Deny", text: "OT deny", quiet: true },
+    { name: "long-close", chat: "long", answer: "Allow", text: "OT close", closes: true, quiet: true },
+    { name: "long-deny-reduce", chat: "long", answer: "Deny", text: "OT deny", reduce: true, quiet: true },
+    { name: "long-up", chat: "long", answer: "Deny", text: "OT deny", up: true, quiet: true },
+    // Filmed, for the frames: the screencast slows them, so the rows above are run without it.
+    { name: "long-deny-film", chat: "long", answer: "Deny", text: "OT deny" },
+    { name: "long-deny-dark", chat: "long", answer: "Deny", text: "OT deny", dark: true },
   ];
-  for (const sc of SCENARIOS) {
+  const PARTS = process.env.LIVE_PARTS?.split(",").map((s) => s.trim());
+  const look = async (mode, motion) => {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(mode === "light" ? "one" : "rosepine")}`), 10_000, mode);
+    await ev(`window.realm.motion.set(${js(motion)})`);
+    await until(() => ev(`matchMedia("(prefers-reduced-motion: reduce)").matches === ${motion === "on"}`), 10_000, `motion ${motion}`);
+    await sleep(500);
+  };
+  const SCROLLER = `document.querySelector('.pane-slot:not([hidden]) .transcript')`;
+  for (const sc of SCENARIOS.filter((s) => !PARTS || PARTS.includes(s.name))) {
     try {
+      await look(sc.dark ? "dark" : "light", sc.reduce ? "on" : "off");
       const title = `Open turn ${sc.name}`;
       const id = await front(title, sc.chat === "short" ? "OT notes" : "OT long");
       if (sc.chat === "long") {
@@ -282,31 +318,36 @@ try {
         await sleep(400);
       }
       await pointerAway();
-      const f = film(sc.name);
+      const f = film(sc.name, sc.quiet);
       await f.start();
       f.mark("ask");
       await ask(id, sc.text);
       await arrived();
       f.mark("arrived");
       await sleep(900);
+      // Scrolled up mid-chat: the card is answered off screen, by its button, and the reader stays put.
+      const upTop = sc.up ? await ev(`(() => { const s = ${SCROLLER}; s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) / 2); return s.scrollTop; })()`) : null;
+      if (sc.up) await sleep(600);
       await stub();
       const started = await ev(PROBE);
       const statuses = pollStatus(id);
       await sleep(300);
       f.mark("press (node, before the click)");
-      await clickAt(await until(() => optionAt(sc.answer), 5_000, `the ${sc.answer} option`));
+      if (sc.up) await until(() => ev(`(() => { const b = [...(${CARD}?.querySelectorAll('.permission-option') ?? [])].find((b) => b.getAttribute('aria-label') === ${js(sc.answer)}); b?.click(); return !!b; })()`), 5_000, `the ${sc.answer} option`);
+      else await clickAt(await until(() => optionAt(sc.answer), 5_000, `the ${sc.answer} option`));
       await until(() => ev(`!document.querySelector('.transcript-col > .pending-request')`), 5_000, "the card gone");
       const goneSeen = Date.now();
-      await sleep(1300);
+      // Sampled on until the turn has closed and its last rows have been drawn.
+      await settled(id);
+      await sleep(600);
       const probe = await probeStop();
       const status = await statuses();
-      await settled(id);
       await f.stop();
 
       const press = probe.press ?? probe.pointerdown;
       const afterPress = probe.frames.filter((s) => press !== null && s.t >= press);
       const gone = afterPress.find((s) => s.card === null)?.t ?? null;
-      const frames = probe.frames.filter((s) => press !== null && gone !== null && s.t >= press - 300 && s.t <= gone + 1200);
+      const frames = probe.frames.filter((s) => press !== null && gone !== null && s.t >= press - 300);
       f.mark("press (page click)", press);
       f.mark("gone (first painted frame with no card)", gone);
       // Open from the press until the card is gone: every status the server reported in that span is
@@ -324,8 +365,24 @@ try {
         reply: started.reply, press, pointerdown: probe.pointerdown, gone, goneSeenByNode: goneSeen, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null,
         statusOpen, closedInFold, blurAtPress, blurOnInFold, buildsInFold, builds: probe.builds, statuses: status, frames, allFrames: probe.frames.length,
       }, null, 2));
-      row(`${sc.name}: the turn stays open from the press until the card is gone`, press !== null && gone !== null && statusOpen && !closedInFold,
-        { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply });
+      const turn = { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply };
+      if (sc.closes) row(`${sc.name}: the turn closes while the card folds`, press !== null && gone !== null && closedInFold, turn);
+      else row(`${sc.name}: the turn stays open from the press until the card is gone`, press !== null && gone !== null && statusOpen && !closedInFold, turn);
+      // Every painted frame from the press until the turn has closed: the lowest row against the prompter.
+      const measured = afterPress.filter((s) => s.under !== null);
+      const under = measured.filter((s) => s.under > 1);
+      const worst = measured.reduce((m, s) => (m === null || s.under > m.under ? s : m), null);
+      const underSeen = { frames: measured.length, underFrames: under.length, underMax: worst?.under ?? null, worstRow: worst?.lowestCls ?? null,
+        worstMsAfterPress: worst && press !== null ? Math.round(worst.t - press) : null, cardAtWorst: worst?.card?.rowHeight ?? null,
+        underAtPress: afterPress[0]?.under ?? null, scrollTop: [afterPress[0]?.scrollTop ?? null, afterPress.at(-1)?.scrollTop ?? null] };
+      if (sc.up) {
+        const tops = afterPress.map((s) => s.scrollTop);
+        const moved = tops.length ? Math.max(...tops.map((t) => Math.abs(t - tops[0]))) : null;
+        row(`${sc.name}: a reader scrolled up mid-chat is not moved`, press !== null && tops.length > 0 && upTop !== null && Math.abs(tops[0] - upTop) <= 1 && moved <= 0.5,
+          { upTop, scrollTop: [tops[0] ?? null, tops.at(-1) ?? null], movedMax: moved, frames: tops.length });
+      } else if (sc.chat === "long") row(`${sc.name}: no row under the prompter in any frame, within 1px`, press !== null && gone !== null && measured.length > 0 && under.length === 0, underSeen);
+      else { rows.push({ name: `${sc.name}: rows under the prompter (reported, no pass or fail)`, pass: null, observed: underSeen });
+        console.log(`NOTE ${sc.name}: rows under the prompter ${js(underSeen)}`); }
       if (sc.chat === "short") row(`${sc.name}: no edge blur is built or switched on while the card folds`, press !== null && gone !== null && !blurOnInFold && buildsInFold === 0,
         { blurAtPress, blurOnInFold, buildsInFold });
     } catch (err) {

@@ -4,6 +4,7 @@ import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
 import { EXIT_MS, FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
+import type { SessionStatus } from "@realm/contracts";
 import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
 
 /** Every time a scroller's edge blur is told which ends are open, so a test can see one switch on. */
@@ -420,11 +421,11 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     ({ blocks: [], run: null, pendingPermissions, usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null });
   const mount = (onDecide: (id: string, d: string) => unknown = () => {}, face: "chat" | "terminal" = "chat") => {
     const decided: string[] = [];
-    const draw = (pending: PendingPermission[]) => <Transcript transcript={model(pending)} sessionStatus={pending.length ? "waiting_permission" : "running"} face={face}
+    const draw = (pending: PendingPermission[], status: SessionStatus = pending.length ? "waiting_permission" : "running") => <Transcript transcript={model(pending)} sessionStatus={status} face={face}
       onDecide={(id, d) => { decided.push(`${id}:${d}`); return onDecide(id, d); }} />;
     const view = render(draw([]));
     view.rerender(draw([ask]));
-    return { decided, settle: (pending: PendingPermission[]) => view.rerender(draw(pending)) };
+    return { decided, settle: (pending: PendingPermission[], status?: SessionStatus) => view.rerender(draw(pending, status)) };
   };
   const wrapper = () => document.querySelector<HTMLElement>(".transcript-col > .pending-request");
   const option = (name: string) => within(wrapper()!).getByRole("button", { name, hidden: true });
@@ -753,6 +754,72 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       settle([]);
       grows(1000);
       expect(top).toBe(400);
+    });
+
+    it("holds a chat that overflows only by the card, to the px", () => {
+      // THE MUTANT: the line drawn with the card counted, so this chat, exactly the pane's height once
+      // the card has gone, scrolls up and back down as the card folds.
+      height = 844;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(905);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(244);
+    });
+
+    it("follows the rows added under the card in a chat taller than the pane without it", () => {
+      // THE MUTANT: the hold kept for a long chat, whose working line sits under the prompter until
+      // the fold ends.
+      height = 845;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(906);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(306);
+    });
+
+    it("follows a turn that ends while the card folds, in a long chat", () => {
+      // THE MUTANT: the hold kept for a long chat, so the working line and then the closing line wait
+      // under the prompter for the fold to end.
+      height = 1200;
+      const { settle } = mount();
+      expect(top).toBe(600);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1230);
+      expect(top).toBe(630);
+      settle([], "idle");
+      grows(1290);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(690);
+    });
+
+    it("follows a long chat under Reduce motion, where the card leaves on its fade", () => {
+      // THE MUTANT: the hold kept for a long chat while the card fades, with no fold to give the room back.
+      vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(660);
+    });
+
+    it("leaves a reader who has scrolled up where they are", () => {
+      // THE MUTANT: a long chat followed whether or not the reader is at its end, pulling them down.
+      height = 1200;
+      const { settle } = mount();
+      const el = document.querySelector<HTMLElement>(".transcript")!;
+      top = 100;
+      fireEvent.scroll(el);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(100);
     });
 
     it("follows the bottom again once the card has gone, a new card included", async () => {
