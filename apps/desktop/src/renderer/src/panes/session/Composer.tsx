@@ -1539,29 +1539,38 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (!lifted || !dock || !pane?.classList.contains("session-pane") || typeof ResizeObserver === "undefined") return;
     /* The card is watched as well as the dock: it can shrink by exactly what the tray grows, leaving
        the dock's height alone. The column is measured rather than restated in CSS because its width
-       depends on the scroller's gutters, which the stylesheet cannot read. */
+       depends on the scroller's gutters, which the stylesheet cannot read.
+       Each value is written on its one reader, not on the pane: written there it was inherited by every
+       row, and each change of the dock's height restyled the whole transcript. The heights go on the
+       wrap, whose rule turns them into its margin and `--transcript-tuck` (registered, not inherited,
+       in prompter.css), and the width on the dock. */
     const card = dock.querySelector<HTMLElement>(":scope > .composer");
+    let wrap: HTMLElement | null = null;
     let column: Element | null = null;
+    const clear = (el: HTMLElement | null) => { el?.style.removeProperty("--composer-dock-height"); el?.style.removeProperty("--composer-stack-height"); };
     const observer = new ResizeObserver(() => reserveTranscriptSpace());
     const reserveTranscriptSpace = () => {
-      pane.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
-      pane.style.setProperty("--composer-stack-height", `${card?.offsetTop ?? 0}px`);
-      const col = pane.querySelector(":scope > .transcript-wrap > .transcript > .transcript-col");
+      const nextWrap = pane.querySelector<HTMLElement>(":scope > .transcript-wrap");
+      if (nextWrap !== wrap) { clear(wrap); wrap = nextWrap; }
+      wrap?.style.setProperty("--composer-dock-height", `${dock.offsetHeight}px`);
+      wrap?.style.setProperty("--composer-stack-height", `${card?.offsetTop ?? 0}px`);
+      const col = wrap?.querySelector(":scope > .transcript > .transcript-col") ?? null;
       if (col !== column) {
         if (column) observer.unobserve(column);
         if (col) observer.observe(col);
         column = col;
       }
       const width = col?.getBoundingClientRect().width ?? 0;
-      if (width > 0) pane.style.setProperty("--transcript-col-w", `${width}px`);
-      else pane.style.removeProperty("--transcript-col-w");
+      if (width > 0) dock.style.setProperty("--transcript-col-w", `${width}px`);
+      else dock.style.removeProperty("--transcript-col-w");
     };
     reserveTranscriptSpace();
     observer.observe(dock);
     if (card) observer.observe(card);
     return () => {
       observer.disconnect();
-      for (const name of ["--composer-dock-height", "--composer-stack-height", "--transcript-col-w"]) pane.style.removeProperty(name);
+      clear(wrap);
+      dock.style.removeProperty("--transcript-col-w");
     };
   }, [lifted]);
 

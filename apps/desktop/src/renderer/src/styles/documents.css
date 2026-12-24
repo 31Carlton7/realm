@@ -361,7 +361,7 @@ span.documents-name:hover { background: none; }
 .documents-rich .tiptap, .documents-rich-surface { outline: none; padding: 28px 40px; }
 /* Soft line breaks are preserved as real newlines in the model, so they must render as breaks. */
 .documents-rich-surface { white-space: pre-wrap; font-family: var(--font-content); line-height: calc(var(--t-read-line) + 1em * var(--lh-shift)); font-size: var(--t-read); }
-.documents-rich-surface > * + * { margin-top: 0.7em; }
+.documents-rich-surface > :where(:not(:first-child)) { margin-top: 0.7em; }
 /* The markers, which the base reset takes off every list: a numbered step read as an indented
    paragraph with nothing to say it was the first of two. */
 .documents-rich-surface ul { list-style: disc; }
@@ -631,7 +631,7 @@ span.documents-name:hover { background: none; }
 
 /* ── The document column (31-documents-pane .doc) ──────────────────────────── */
 .documents-rich-surface { max-width: 680px; caret-color: var(--accent); }
-.documents-rich-surface > * + * { margin-top: 0; }
+.documents-rich-surface > :where(:not(:first-child)) { margin-top: 0; }
 .documents-rich-surface > * { margin-bottom: var(--sp-4); }
 .documents-rich-surface > :first-child { margin-top: 0; }
 .documents-rich-surface :is(h1, h2, h3, h4, h5, h6) { color: var(--ink); text-wrap: balance; }
