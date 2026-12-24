@@ -48,6 +48,7 @@ on:
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
+          - icon-row-live.mjs
           - incognito-live.mjs
           - library-flip-live.mjs
           - markdown-math-live.mjs
