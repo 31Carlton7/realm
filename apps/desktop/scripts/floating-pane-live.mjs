@@ -17,7 +17,7 @@
  * runner (`GITHUB_ACTIONS=true`) the window is shown and `screencapture -l` takes it as composited,
  * native view and all, at the runner's scale: crops of the page's corners come from that.
  *
- * LIVE_TAG=before only prints. Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
+ * On a build without the change (no `--pane-nest`, or LIVE_TAG=before) it only prints. Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -30,8 +30,8 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-floating-pane-live");
-const TAG = process.env.LIVE_TAG ?? "after";
-const AFTER = TAG !== "before";
+let TAG = process.env.LIVE_TAG ?? "after";
+let AFTER = TAG !== "before";
 // GITHUB_ACTIONS, not CI: plenty of local tools export CI=true, and that would put a window on the screen of whoever ran this.
 const onCi = process.env.GITHUB_ACTIONS === "true";
 fs.mkdirSync(OUT, { recursive: true });
@@ -156,6 +156,8 @@ try {
   await ev(`(async () => { try { await window.realm?.motion?.set?.("off"); } catch {} return true; })()`);
   // The window's material is not in a CDP capture; the theme's page stands in for it.
   await ev(`(() => { const st = document.createElement("style"); st.id = "ground"; st.textContent = "html { background: var(--page) !important; }"; document.head.append(st); return true; })()`);
+  if (!(await ev(`getComputedStyle(document.documentElement).getPropertyValue("--pane-nest").trim()`))) { TAG = "before"; AFTER = false; }
+  console.log(`tag ${TAG}`);
   const sessionId = await ev(`(() => { const s = ${S}; return s.items.find((i) => i.kind === "session")?.refId ?? null; })()`);
 
   // ── The four tabs ──
