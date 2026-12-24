@@ -276,7 +276,7 @@ describe("a teammate's session outcomes", () => {
         result(at, `${at}-f${i}`, big ? "z".repeat(4000) : "ok");
       }
     };
-    return { db, store, session, event, call, result, filler };
+    return { db, store, mate, session, event, call, result, filler };
   }
 
   const pr = (n: number) => `Creating pull request\nhttps://github.com/a/b/pull/${n}\n`;
@@ -303,10 +303,10 @@ describe("a teammate's session outcomes", () => {
     session("wrote", "idle"); call("wrote", "w-1", "gh pr create --fill", "Write"); result("wrote", "w-1", pr(99));
     session("quiet", "idle"); filler(20, "quiet");
     const all = ["late", "crossed", "failed", "nolink", "two", "unanswered", "twice", "release", "broke", "merged", "mcp", "wrote", "quiet"]
-      .map((id) => ({ id, status: (db0(h.db, id)) }));
+      .map((id) => ({ id, status: statusOf(h.db, id) }));
     return { ...h, all };
   }
-  const db0 = (db: DatabaseSync, id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: SessionStatus }).status;
+  const statusOf = (db: DatabaseSync, id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: SessionStatus }).status;
 
   it("reads the same outcome as reading every result did, from plain and compressed logs", () => {
     for (const deflated of [false, true]) {
@@ -362,7 +362,7 @@ describe("a teammate's session outcomes", () => {
     const { db, store, session, call, result, event } = home();
     session("s1", "idle"); call("s1", "a-1", "gh pr create --fill"); result("s1", "a-1", pr(1));
     session("s2", "idle"); call("s2", "b-1", "gh pr create --fill"); result("s2", "b-1", pr(2));
-    const ask = () => Object.fromEntries([...store.outcomes([{ id: "s1", status: db0(db, "s1") }, { id: "s2", status: db0(db, "s2") }])].map(([k, v]) => [k, v.kind === "pr" ? v.number : v.kind]));
+    const ask = () => Object.fromEntries([...store.outcomes([{ id: "s1", status: statusOf(db, "s1") }, { id: "s2", status: statusOf(db, "s2") }])].map(([k, v]) => [k, v.kind === "pr" ? v.number : v.kind]));
     expect(ask()).toEqual({ s1: 1, s2: 2 });
     // Another message, and a second pull request.
     event("s1", "user_message", { text: "one more" } as object); call("s1", "a-2", "gh pr create --fill"); result("s1", "a-2", pr(3));
@@ -377,6 +377,20 @@ describe("a teammate's session outcomes", () => {
     db.prepare("DELETE FROM sessions WHERE id = 's2'").run();
     store.outcomes([{ id: "s1", status: "idle" }]);
     expect([...remembered.keys()]).toEqual(["s1"]);
+    db.close();
+  });
+
+  it("keeps an archived teammate's outcomes, and drops them with its sessions", () => {
+    const { db, store, mate, session, call, result } = home();
+    session("s1", "idle"); call("s1", "a-1", "gh pr create --fill"); result("s1", "a-1", pr(1));
+    const s = [{ id: "s1", status: "idle" as const }];
+    expect(store.outcomes(s).get("s1")).toMatchObject({ number: 1 });
+    // Archiving a teammate keeps its sessions, and its Computer tab can still list them.
+    store.update(mate.id, { archived: true });
+    expect(store.outcomes(s).get("s1")).toMatchObject({ number: 1 });
+    db.prepare("DELETE FROM sessions WHERE teammate_id = ?").run(mate.id);
+    expect(store.outcomes([{ id: "other", status: "idle" }]).size).toBe(0);
+    expect((store as unknown as { remembered: Map<string, unknown> }).remembered.has("s1")).toBe(false);
     db.close();
   });
 });
