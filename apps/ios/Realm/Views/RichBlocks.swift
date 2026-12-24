@@ -122,6 +122,8 @@ struct MathProseText: View {
     let style: Font.TextStyle
     @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
     @State private var drawn = 0
+    /// The column the prose is set in: an expression wider than it is shrunk to it.
+    @State private var width: CGFloat = 0
 
     private var size: CGFloat { bodySize * RealmType.baseSize(style) / RealmType.baseSize(.body) }
 
@@ -129,6 +131,7 @@ struct MathProseText: View {
         // Read so each expression that lands redraws the line; the pictures come from the cache.
         let _ = drawn
         composed
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityLabel(String(text.characters))
             .task(id: text) {
                 for run in text.runs {
@@ -147,7 +150,8 @@ struct MathProseText: View {
             let piece: Text
             if let tex = run[InlineMathAttribute.self] {
                 if let drawing = BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)), let image = drawing.image {
-                    piece = Text(Image(uiImage: image)).baselineOffset(-drawing.depth)
+                    let fitted = Self.fitted(image, depth: drawing.depth, within: width)
+                    piece = Text(Image(uiImage: fitted.image)).baselineOffset(-fitted.depth)
                 } else {
                     piece = Text(AttributedString(text[run.range])).foregroundStyle(Palette.ink2)
                 }
@@ -157,6 +161,17 @@ struct MathProseText: View {
             line = Text("\(line)\(piece)")
         }
         return line
+    }
+
+    /// An expression no wider than the column it is set in. A picture in a line of text cannot wrap, and
+    /// past the column's edge it is clipped where nothing scrolls to it, so a longer one is shrunk to the
+    /// column, its depth with it. The pixels stay as drawn; only the points they cover change.
+    static func fitted(_ image: UIImage, depth: CGFloat, within width: CGFloat) -> (image: UIImage, depth: CGFloat) {
+        guard width > 0, image.size.width > width, let cgImage = image.cgImage else { return (image, depth) }
+        let factor = width / image.size.width
+        let shrunk = UIImage(cgImage: cgImage, scale: image.scale / factor, orientation: image.imageOrientation)
+            .withRenderingMode(image.renderingMode)
+        return (shrunk, depth * factor)
     }
 }
 
