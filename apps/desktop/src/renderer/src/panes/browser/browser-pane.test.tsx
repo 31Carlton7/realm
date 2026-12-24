@@ -1099,7 +1099,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // Anchored at the button's bottom-left (the mocked rect: x 10, bottom 440), like the trail menu.
     expect(f.calls).toContain("menu:10,440");
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 3)).toEqual(["Open in incognito tab", "—", "Find in page…"]);
+    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 4)).toEqual(["Open in incognito tab", "Open in default browser", "—", "Find in page…"]);
     // Dismissed: nothing ran.
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });

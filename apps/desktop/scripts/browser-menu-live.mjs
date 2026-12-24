@@ -46,6 +46,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
@@ -303,12 +304,7 @@ async function main() {
   };
 
   // ── Onboarding makes the space. Its first session runs a REAL engine, so nothing is typed there. ──
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
 
   api = rpc(SERVER_PORT, await daemonToken(home));
