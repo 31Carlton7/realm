@@ -17,11 +17,11 @@ const RunnerGame = lazyComponent(() => import("./runner/RunnerGame").then((m) =>
  * ink — at the label's tempo, so Realm waits the same way everywhere. It fades up once as it arrives.
  * Under reduced motion it is simply drawn.
  */
-export function ReachMark({ busy, size = 44 }: { busy: boolean; size?: number }) {
+export function ReachMark({ busy }: { busy: boolean }) {
   // useId's own characters are not all safe inside url(#…).
   const id = `reach-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
   return (
-    <svg className="reach-mark" data-busy={busy || undefined} width={size} height={Math.round(size * REALM_MARK_ASPECT)}
+    <svg className="reach-mark" data-busy={busy || undefined} width={44} height={Math.round(44 * REALM_MARK_ASPECT)}
       viewBox={REALM_MARK_VIEWBOX} aria-hidden="true">
       <defs>
         <clipPath id={`${id}-shape`}><path clipRule="evenodd" d={REALM_MARK_PATH} /></clipPath>
