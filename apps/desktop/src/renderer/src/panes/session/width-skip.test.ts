@@ -296,6 +296,27 @@ describe("skipping far rows while the chat's width moves", () => {
     stop();
   });
 
+  it("puts a reader near the end back on their row once the width is back, after a wider chat clamped the offset", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, stage.scroller.scrollHeight - stage.scroller.clientHeight - 300);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    press(stage);
+    for (const w of [900, 1000, 1100, 1000, 900, 800]) {
+      const top = stage.scroller.scrollTop;
+      resize(stage, w);
+      // The browser's clamp reports its own scroll, at whatever offset the hold left.
+      if (stage.scroller.scrollTop !== top || w > 800) stage.scroller.dispatchEvent(new Event("scroll"));
+    }
+    expect(stage.at(reader)).toBe(before);
+    release();
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
   it("leaves a short chat's offset to the browser: nothing skipped, nothing written", () => {
     const stage = stageChat([200, 300, 250]);
     const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);

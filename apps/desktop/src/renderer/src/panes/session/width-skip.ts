@@ -48,13 +48,17 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     row.style.removeProperty("contain-intrinsic-block-size");
   };
 
+  /** Text selected in the chat: copied from the rows' text, so every row must be laid out. */
+  const selected = () => {
+    const selection = getSelection();
+    return !!selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(col);
+  };
+
   const start = () => {
     cancelAnimationFrame(frame);
     frame = 0;
-    // Find scrolls to matches by their place, and a selection is copied from the rows' text: both want
-    // every row laid out.
-    const selection = getSelection();
-    if (wrap?.hasAttribute("data-finding") || (selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(col))) return;
+    // Find scrolls to matches by their place: it wants every row laid out too.
+    if (wrap?.hasAttribute("data-finding") || selected()) return;
     const view = scroller.getBoundingClientRect();
     const margin = view.height * NEAR_VIEWS;
     const already = new Set(skipped.map((s) => s.row));
@@ -178,17 +182,12 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     if (!moving()) rest = place();
     else if (scroller.scrollTop !== written) scrolledAway = true;
   };
-  // Text selected once rows are skipped would be copied from rows that are not laid out.
-  const onSelect = () => {
-    const selection = getSelection();
-    if (moving() && selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(col)) finish();
-  };
+  const onSelect = () => { if (moving() && selected()) finish(); };
   document.addEventListener("selectionchange", onSelect);
   scroller.addEventListener("scroll", onScroll, { passive: true });
 
   const onDown = (e: PointerEvent) => {
-    if (!(e.target instanceof Element)) return;
-    if (!e.target.closest(".resize-handle")) return;
+    if (!(e.target instanceof Element) || !e.target.closest(".resize-handle")) return;
     if (!moving()) { held = place(); written = scroller.scrollTop; }
     holding = true;
     start();
