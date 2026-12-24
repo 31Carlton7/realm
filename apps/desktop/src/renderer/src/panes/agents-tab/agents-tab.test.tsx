@@ -669,12 +669,12 @@ describe("a lead with more sub-agents than a page", () => {
     expect(api.calls.filter((c) => c.startsWith("listDelegatedChildren:se1"))).toEqual(["listDelegatedChildren:se1"]);
   });
 
-  it("a viewer opened on a session that is not the lead's settles on the overview after one read", async () => {
+  it("a viewer opened on a session that is not the lead's says it is gone after one read", async () => {
     const { api, store } = await mount({ children: MANY, idle: true, transcripts: { se1: [] } });
     await card(/^Task 25\./);
     store.getState().showSubagent("se1", "01ARZ3NDEKTSV4RRFFQ69G5TMX");
     await waitFor(() => expect(api.calls).toContain("getDelegatedChild:se1:01ARZ3NDEKTSV4RRFFQ69G5TMX"));
-    expect(await card(/^Task 25\./)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "This sub-agent is gone" })).toBeInTheDocument();
     expect(api.calls.filter((c) => c === "getDelegatedChild:se1:01ARZ3NDEKTSV4RRFFQ69G5TMX")).toHaveLength(1);
   });
 
