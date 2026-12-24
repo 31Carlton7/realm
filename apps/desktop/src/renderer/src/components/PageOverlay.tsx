@@ -1,9 +1,9 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PaneFor } from "../panes/registry";
 import { PAGE_LABEL, pageItemOf } from "../state/page-item";
 import { InPageOverlay } from "./page-nav";
-import { PageEntranceProvider, replayEntrance } from "./page-entrance";
+import { PageEntranceProvider, replayEntrance, startNow } from "./page-entrance";
 import { useApp } from "../state/store";
 
 /**
@@ -40,6 +40,13 @@ export function PageOverlay() {
     const shown = body.current?.querySelector<HTMLElement>(":scope > .page-wall-host > .page");
     if (shown) replayEntrance(shown);
   }, []);
+  // A page that replaces another mounts and plays its entrance from the stylesheet; its clock starts at
+  // the click too, for the reason `replayEntrance` gives. A page whose code is still loading has no
+  // `.page` yet, and plays its entrance as it arrives.
+  useLayoutEffect(() => {
+    const shown = body.current?.querySelector<HTMLElement>(":scope > .page-wall-host > .page");
+    if (shown) startNow(shown);
+  }, [page?.kind]);
 
   /* Escape goes back to where you were, and nothing else does from the keyboard. Registered while the
      overlay is up, so it cannot answer for a sheet opened over it: a sheet mounts later and its own

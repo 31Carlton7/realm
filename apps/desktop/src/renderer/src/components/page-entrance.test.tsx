@@ -6,7 +6,7 @@ import "../panes";
 import { Main } from "../App";
 import { PageOverlay } from "./PageOverlay";
 import { PageNavProvider } from "./page-nav";
-import { replayEntrance } from "./page-entrance";
+import { replayEntrance, startNow } from "./page-entrance";
 import { Sidebar } from "./sidebar/Sidebar";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, session, teammate } from "../state/store.test-fakes";
@@ -137,5 +137,25 @@ describe("under Reduce motion", () => {
     replayEntrance(el);
     expect(set).toHaveBeenCalledWith("animation-name", "none", "important");
     expect(el.style.animationName).toBe("");
+  });
+});
+
+describe("an entrance's clock", () => {
+  it("starts at the frame of the click, so a section slow to draw is never later than a cut", () => {
+    // THE mutant: the start left to the first frame the section is drawn in, which on a long frame
+    // showed the new section at opacity 0 and kept it there past when the cut would have shown it.
+    const el = document.createElement("div");
+    const running = { startTime: null as number | null };
+    Object.assign(el, { getAnimations: () => [running] });
+    Object.defineProperty(document, "timeline", { configurable: true, value: { currentTime: 1234 } });
+    try {
+      startNow(el);
+      expect(running.startTime).toBe(1234);
+      running.startTime = null;
+      replayEntrance(el);
+      expect(running.startTime).toBe(1234);
+    } finally {
+      Reflect.deleteProperty(document, "timeline");
+    }
   });
 });

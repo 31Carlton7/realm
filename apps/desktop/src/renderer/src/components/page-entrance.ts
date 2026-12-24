@@ -20,11 +20,24 @@ export const PageEntranceProvider = ReplayContext.Provider;
  * quickly never queue. The name is cleared with `!important` because Reduce motion's fade is an
  * `!important` rule, and read back so the clear is styled before it is undone: in one style pass the
  * two cancel out and nothing restarts.
+ *
+ * The entrance is then started from this frame. Left to itself it starts once the new section has
+ * been drawn, and a section that takes a long frame to draw (Settings' Appearance, measured at 100 to
+ * 300 ms on CI) showed its first frame at opacity 0 and arrived later than the cut did. Started here,
+ * a slow section spends the entrance drawing and lands no later than it would have without one.
  */
 export function replayEntrance(el: HTMLElement): void {
   el.style.setProperty("animation-name", "none", "important");
   void getComputedStyle(el).animationName;
   el.style.removeProperty("animation-name");
+  startNow(el);
+}
+
+/** Starts the animations on `el` from the current frame rather than from when they are first drawn. */
+export function startNow(el: HTMLElement): void {
+  const now = document.timeline?.currentTime ?? null;
+  if (now === null) return;
+  for (const a of el.getAnimations?.() ?? []) a.startTime = now;
 }
 
 /** Replays the page's entrance whenever `section` changes. Outside a page overlay it does nothing. */
