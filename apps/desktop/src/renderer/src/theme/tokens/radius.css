@@ -9,14 +9,27 @@
   --r-xl: 28px;
   --r-pill: 999px;
   --r-circle: 50%;
+  /* The window's corner, the Mac's own (macOS 27.3, measured 12-24): 16 pt, its smoothing drawn as a
+     superellipse(1.89) over 1.71 times the radius, 0.27 px off the system's mask at 2x.
+     A superellipse keeps its shape at any size, so a corner nested inside it is the same curve over a
+     smaller radius. The sidebar's corner, the panes' and the floating side panel's all read it. */
   --r-frame: 16px;
+  --frame-extent: 1.71;
+  --corner-frame: superellipse(1.89);
 
   --sq-k: 1.78;
   --sq-sm: calc(var(--r-sm) * 1.6);
   --sq-md: calc(var(--r-md) * 1.6);
   --sq-lg: calc(var(--r-lg) * 1.6);
   --sq-xl: calc(var(--r-xl) * 1.6);
-  --sq-frame: calc(var(--r-frame) * 1.6);
+  --sq-frame: calc(var(--r-frame) * var(--frame-extent));
+  /* The side panel floats (the owner, 12-24): a gap round it, on the frame's colour, as beside the
+     sidebar. `--pane-nest` picks its corners by the window's: 0 gives every corner the window's
+     radius, 1 takes the gap off the two beside the window's edge, so they sit concentric in it. */
+  --pane-gap: 8px;
+  --pane-nest: 1;
+  --pane-corner: var(--sq-frame);
+  --pane-corner-edge: calc((var(--r-frame) - var(--pane-gap) * var(--pane-nest)) * var(--frame-extent));
 
   /* Fits for Chromium borders and backdrop clips. The painter uses the radius itself. */
   --corner-sm: superellipse(0.94);

@@ -352,6 +352,26 @@ export function PaneHost(p: PaneHostProps) {
     if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
     if (place.kind === "beside" && !move && !sessionHeld && column.current) restWidth.current = column.current.offsetWidth;
   });
+  /* Beside the panes the panel floats on the frame's colour, so the frame's rim ends where the main
+     panes do (sidebar.css, `--rim-end`). Written on the two boxes that draw the rim and the panes'
+     ground; the property is not inherited, so a drag restyles those two and nothing inside them. */
+  const floating = place.kind === "beside" && !!shownMain;
+  useLayoutEffect(() => {
+    const frame = host.current?.closest<HTMLElement>(".workspace-frame");
+    const ground = host.current?.closest<HTMLElement>(".main");
+    const mainEl = mainBox.current;
+    if (!frame || !ground) return;
+    const boxes = [frame, ground];
+    if (!floating || !mainEl) { for (const b of boxes) b.style.removeProperty("--rim-end"); return; }
+    const measure = () => {
+      const end = mainEl.getBoundingClientRect().right;
+      for (const b of boxes) b.style.setProperty("--rim-end", `${Math.max(0, b.getBoundingClientRect().right - end)}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(mainEl); ro.observe(frame);
+    return () => { ro.disconnect(); for (const b of boxes) b.style.removeProperty("--rim-end"); };
+  }, [floating]);
   const besideStyle: CSSProperties | undefined = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;

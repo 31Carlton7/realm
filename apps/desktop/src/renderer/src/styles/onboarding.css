@@ -93,7 +93,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-frame {
   position: absolute; left: 52px; top: 40px; right: 0; bottom: 0; display: flex; overflow: hidden;
   border: var(--ob-frame-line) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: var(--corner-frame);
   background: var(--page); box-shadow: var(--shadow-frame);
 }
 
@@ -487,7 +487,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   border: var(--ob-frame-line) solid var(--line-strong);
   border-bottom: 0;
   border-radius: var(--sq-frame) var(--sq-frame) 0 0;
-  corner-shape: superellipse(var(--sq-k));
+  corner-shape: var(--corner-frame);
   background: var(--ob-frame-face);
   box-shadow: var(--shadow-frame);
 }
@@ -502,7 +502,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   border-inline-start: 0;
   background: var(--canvas);
   border-top-right-radius: var(--ob-inner-frame-radius);
-  corner-shape: superellipse(var(--sq-k));
+  corner-shape: var(--corner-frame);
   overflow: hidden;
 }
 .onboarding-ready-shell .panel[data-first-leaf] > .panel-bar { display: none; }

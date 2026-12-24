@@ -549,6 +549,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
        transition while the pane holds its own width, so the pane moves without resizing and no
        observer hears it (PaneHost's `data-panel-move`). */
     const column = el.closest(".view-panel");
+    let radius = 0;
     const sync = () => {
       if (!created || disposed) return;
       const box = el.getBoundingClientRect();
@@ -575,6 +576,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           dragging: flags.dragging, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
         visibleRef.current && !otherSpaceRef.current);
+      // The floating side panel's corner (sidebar.css), which the native view draws over otherwise.
+      const corner = parseFloat(getComputedStyle(el).getPropertyValue("--pane-view-radius")) || 0;
+      if (corner !== radius) { radius = corner; host.setRadius?.(browserId, corner); }
       /* W2's no-overlay registration: the rect the native view paints (or will paint). A drag KEEPS
          the rect, because the view returns to exactly this rect and a surface placed "over" it
          during the blink would be covered the moment it comes back. A page overlay does NOT:

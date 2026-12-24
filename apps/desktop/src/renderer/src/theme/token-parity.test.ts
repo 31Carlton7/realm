@@ -51,8 +51,9 @@ const approved = rulesFor(readTokenFixture());
 const flat = { "--shadow-tab": "none", "--shadow-control": "none", "--shadow-control-fill": "none" };
 const departures: Record<Mode, Tokens> = { light: { "--accent-fill": "#216adc", ...flat }, dark: flat };
 /** The window's frame has a lift of its own, lighter than the fixture's and with no lit top (the
- *  owner, 12-04 and 12-24). `frame-lift.test.ts` holds it. */
-const own = new Set(["--shadow-frame"]);
+ *  owner, 12-04 and 12-24), and the Mac's own corner rather than the fixture's 60% curve (12-24).
+ *  `frame-lift.test.ts` and `frame-corner.test.ts` hold them. */
+const own = new Set(["--shadow-frame", "--sq-frame"]);
 
 describe("Realm 3.0 desktop tokens", () => {
   it.each(["light", "dark"] as const)("matches the approved %s palette and scales", (mode) => {

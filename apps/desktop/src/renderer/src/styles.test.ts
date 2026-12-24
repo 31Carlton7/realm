@@ -2280,7 +2280,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(rim).toContain("inset: var(--frame-top) 0 0");
     expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
     expect(rim).toContain("border-radius: var(--sq-frame) var(--sq-frame) 0 0");
-    expect(rim).toContain("corner-shape: superellipse(var(--sq-k))");
+    expect(rim).toContain("corner-shape: var(--corner-frame)");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
@@ -5803,7 +5803,7 @@ describe("the machine pane's screen", () => {
        so its raised shadow follows the same silhouette. */
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain("corner-shape: superellipse(var(--sq-k))");
-    expect(screen).toMatch(/border-radius: var\(--sq-frame\);/);
+    expect(screen).toContain("border-radius: calc(var(--r-frame) * 1.6);");
     expect(RULES.filter((r) => r.selectors.includes(":root[data-squircle] .machine-screen"))).toEqual([]);
 
     // The picture keeps its square edge, on both paths a frame can arrive by.
@@ -5819,7 +5819,6 @@ describe("the machine pane's screen", () => {
        drifting. A drift is not a crash: it is a picture whose corner is a degree off the ground's,
        which nobody notices and everybody feels. */
     expect(tokensCss).toContain("--r-frame: 16px;");
-    expect(tokensCss).toContain("--sq-frame: calc(var(--r-frame) * 1.6);");
     expect(SCREEN_RADIUS).toBe(16 * 1.6);
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);

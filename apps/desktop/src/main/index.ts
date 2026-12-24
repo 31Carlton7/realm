@@ -1379,6 +1379,7 @@ ipcMain.handle("browser:history-menu", (e, id: string, dir: "back" | "forward", 
 ipcMain.handle("browser:set-allowlist", (e, id: string, allowlist: string[] | null) => { paneFor(String(id), e.sender)?.host.setAllowlist(String(id), allowlist); });
 // Bounds are a fact about the SENDER's layout: only its own view is moved, never another window's.
 ipcMain.on("browser:set-bounds", (e, id: string, rect: ViewRect, dpr: number, visible: boolean, shown?: unknown) => { senderPane(e.sender)?.host.setBounds(String(id), rect, dpr, visible, typeof shown === "boolean" ? shown : visible); });
+ipcMain.on("browser:set-radius", (e, id: string, radius: unknown) => { senderPane(e.sender)?.host.setRadius(String(id), Number(radius) || 0); });
 ipcMain.on("browser:link-skin", (e, skin: unknown) => { senderPane(e.sender)?.linkSkin(skin); });
 
 

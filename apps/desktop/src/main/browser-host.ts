@@ -676,6 +676,8 @@ export type ViewHandle = {
   isAudible(): boolean;
   /** Chromium's background throttling for this page (`ThrottlingHolds` decides). */
   setBackgroundThrottling?(throttled: boolean): void;
+  /** Round the view's corners (`WebContentsView.setBorderRadius`), in points, all four alike. */
+  setBorderRadius?(radius: number): void;
   /** The page's renderer process, or null once the page has gone. */
   getOSProcessId(): number | null;
   /** Closes the view's popups with it. */
@@ -961,6 +963,8 @@ export class BrowserPaneHost {
   private retained = new Map<string, number>();
   /** Views given up for memory (`discard`), by browser id, until a pane, an op or an agent wants them. */
   private discarded = new Map<string, Discarded>();
+  private radii = new Map<string, number>();
+  private rounded = new WeakMap<ViewHandle, number>();
   /** Pages made for new tabs, by the name `openTab` gave them, until a browser claims one. */
   private opened = new Map<string, { page: OpenedPage; partition: string; opener: string; url: string; focus: boolean; expires: ReturnType<typeof setTimeout> }>();
   /** …and claimed ones, by browser id, until that browser's view is made or it closes unseen. */
@@ -1430,6 +1434,13 @@ export class BrowserPaneHost {
     else if (v.shown || v.hiddenSince === null) { v.shown = false; v.hiddenSince = this.now(); hiddenNow(v.throttle); }
   }
 
+  /** The corner the pane rounds this view to, in points (`--pane-view-radius`). It outlives the view,
+   *  so a page brought back keeps its pane's corners. */
+  setRadius(id: string, radius: number): void {
+    if (radius > 0) this.radii.set(id, radius); else this.radii.delete(id);
+    this.place(id);
+  }
+
   /** Show the page at a device preset's width, or (null) fit the pane again. In memory, per view. */
   setDevice(id: string, preset: DevicePresetId | null): void {
     if (!this.live(id)) return;
@@ -1449,6 +1460,8 @@ export class BrowserPaneHost {
     const v = this.views.get(id); if (!v || !v.host) return;
     const fit = v.device ? deviceFit(v.host, v.device) : null;
     v.handle.setBounds(fit?.view ?? v.host);
+    const radius = fit ? 0 : this.radii.get(id) ?? 0;
+    if (this.rounded.get(v.handle) !== radius) { this.rounded.set(v.handle, radius); v.handle.setBorderRadius?.(radius); }
     const key = fit ? JSON.stringify(fit.metrics) : null;
     if (key === v.emulated) return;
     v.emulated = key;
@@ -1542,6 +1555,7 @@ export class BrowserPaneHost {
    *  unmounting `retain`s instead, or a space switch would throw the page away. */
   destroy(id: string): void {
     this.discarded.delete(id);
+    this.radii.delete(id);
     this.openedBy.delete(id);
     const claimed = this.claimed.get(id);
     if (claimed) closePage(claimed.page);

@@ -2358,6 +2358,38 @@ describe("deviceFit", () => {
   });
 });
 
+describe("BrowserPaneHost — the floating panel's corner", () => {
+  /* The side panel is rounded (sidebar.css) and the native view draws over it, so the view is cut to
+     the panel's corner too. THE mutants: the radius never reaching the view; sent on every frame; a
+     device's box, which stands inside the pane, cut to the pane's corner. */
+  const setup = () => {
+    const h = makeHost(1);
+    h.host.create("b1", "https://example.com", null, P);
+    h.host.setBounds("b1", { x: 900, y: 80, width: 600, height: 840 }, 1, true);
+    const radii: number[] = [];
+    h.views.get("b1")!.handle.setBorderRadius = (r) => radii.push(r);
+    return { ...h, radii };
+  };
+
+  it("cuts the view to the panel's corner once, and not again while it holds", () => {
+    const { host, radii } = setup();
+    host.setRadius("b1", 15.4);
+    host.setBounds("b1", { x: 880, y: 80, width: 620, height: 840 }, 1, true);
+    host.setBounds("b1", { x: 860, y: 80, width: 640, height: 840 }, 1, true);
+    expect(radii).toEqual([15.4]);
+    host.setRadius("b1", 0);
+    expect(radii).toEqual([15.4, 0]);
+  });
+
+  it("leaves a device's box square, and rounds the view again when it fits the pane", () => {
+    const { host, radii } = setup();
+    host.setRadius("b1", 15.4);
+    host.setDevice("b1", "phone");
+    host.setDevice("b1", null);
+    expect(radii).toEqual([15.4, 0, 15.4]);
+  });
+});
+
 describe("BrowserPaneHost — device size", () => {
   const setup = () => {
     const h = makeHost(1);

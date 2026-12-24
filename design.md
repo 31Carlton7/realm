@@ -798,7 +798,11 @@ Every corner sits on one ladder of five rungs and a pill:
 - `--r-pill`: a switch, a status pill, send, avatars, dots. A true capsule.
 
 `--r-frame`, 16, is the one corner off the ladder: the window frame's two top corners, where the
-card's rung read as too round at window scale. A corner written as a number is the failure. Five
+card's rung read as too round at window scale. It is the Mac's own window corner, curve and all
+(the owner, 12-24), not the ladder's 60 %: the sidebar, the panes and the floating side panel take
+`--corner-frame` with it, so a sheet's corner beside the window's reads as the same corner. The side
+panel floats on the frame's colour with a gap round it, as the sidebar does, and its corners beside
+the window's edge nest inside the window's (16 less the gap). A corner written as a number is the failure. Five
 rungs are few enough to remember and to check in review, and menus sit high on the ladder because
 the owner asked for fewer radii and higher ones, menus most of all (12-01).
 

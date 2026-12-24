@@ -638,6 +638,8 @@ contextBridge.exposeInMainWorld("realm", {
      *  mount settle aside — the clock the idle discard runs on. */
     setBounds: (id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean, shown?: boolean): void =>
       ipcRenderer.send("browser:set-bounds", id, rect, dpr, visible, shown ?? visible),
+    /** The corner the pane rounds the view to, in points; sent only when it changes. */
+    setRadius: (id: string, radius: number): void => ipcRenderer.send("browser:set-radius", id, radius),
     onState: (cb: (s: BrowserViewState) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, s: BrowserViewState) => cb(s);
       ipcRenderer.on("realm:browser-state", handler);
