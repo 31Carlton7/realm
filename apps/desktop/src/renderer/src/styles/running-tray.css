@@ -2,7 +2,8 @@
    spaces, floating over the window. Its anatomy is the sub-agent bar's (`.delegation-wait`, prompter.css):
    a 36px head of the accent spinner, a medium title, the quiet count and a chevron, and 40px rows. It
    floats over whatever is under it, so it stands on the opaque canvas with the floating lift, as a menu
-   or a toast does, rather than the bar's see-through fill.
+   or a toast does, rather than the bar's see-through fill. Folded it is one 44px line, a tall field's
+   height, on a tall field's corner; open it is a card on the card's corner.
    Where it stands is written by the component (left/right/top/bottom); this says its shape. At the
    window's foot and in the sidebar the head keeps its place and the list grows upward. */
 .running-tray {
@@ -10,7 +11,7 @@
   display: flex; flex-direction: column; min-width: 0; max-width: calc(100vw - 2 * var(--sp-4));
   width: fit-content; padding: var(--sp-1) var(--sp-1-5);
   color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
-  border-radius: var(--r-pill); corner-shape: round;
+  border-radius: var(--r-md); corner-shape: var(--corner-md);
   --ink-2: var(--ink-2-base); --ink-3: var(--ink-3-base);
   /* Too tall to stand clear of a prompter, it is held to the room left above it (RunningTray edgesAt). */
   max-height: var(--tray-room, none);
@@ -23,9 +24,8 @@
 .running-tray .spinner { margin-inline: var(--sp-0-5); }
 .running-tray[data-at-foot] { flex-direction: column-reverse; }
 .running-tray[data-open] { width: var(--tray-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
-/* Docked, it takes the sidebar's width, open or not, and the card's corner: a capsule as wide as the
-   column reads as a field. */
-.running-tray[data-place="dock"] { width: var(--tray-dock-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
+/* Docked, it takes the sidebar's width, open or not. */
+.running-tray[data-place="dock"] { width: var(--tray-dock-w); }
 @media (prefers-reduced-motion: no-preference) {
   /* The glide a drop or a drag ends on (glideFrom): transform only, on the move token's spring. */
   .running-tray:not([data-dragging]) { transition: transform var(--dur-move) var(--spring-smooth); }
@@ -33,14 +33,13 @@
 
 .running-tray-head {
   display: flex; flex: none; align-items: center; gap: var(--sp-2); min-width: 0; height: 36px;
-  padding: 0 var(--sp-1) 0 var(--sp-3); border: 0; border-radius: var(--r-pill); corner-shape: round;
+  padding: 0 var(--sp-1) 0 var(--sp-3); border: 0; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: none; color: var(--ink-2); text-align: start; cursor: grab; touch-action: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
 }
 .running-tray[data-dragging] .running-tray-head { cursor: grabbing; }
-/* On the card, the head's corner is the card's less the padding beside it, so its focus ring follows the
-   card's curve rather than drawing a capsule inside it. */
-.running-tray:is([data-open], [data-place="dock"]) .running-tray-head { border-radius: var(--r-md); corner-shape: var(--corner-md); }
+/* The head's corner is the tray's less the padding round it, so its focus ring follows the tray's curve. */
+.running-tray[data-open] .running-tray-head { border-radius: var(--r-md); corner-shape: var(--corner-md); }
 .running-tray-head:focus-visible { outline: var(--outline-focus); }
 .running-tray-head .spinner { flex: none; color: var(--accent); }
 .running-tray-head strong { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; }
@@ -165,7 +164,7 @@
 /* Where a held tray can land: drawn only while it is held, the one under the pointer filled in. */
 .running-tray-target {
   position: fixed; z-index: var(--z-running-tray); width: 120px; height: 44px; pointer-events: none;
-  border: 1.5px dashed var(--line-strong); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
+  border: 1.5px dashed var(--line-strong); border-radius: var(--r-md); corner-shape: var(--corner-md);
 }
 .running-tray-target[data-on] { border-style: solid; border-color: var(--accent); background: var(--accent-tint); }
 

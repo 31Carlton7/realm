@@ -7620,15 +7620,23 @@ describe("the Running tray", () => {
 
   it("puts every corner on a rung its box can take, concentric with the card", () => {
     // THE MUTANTS: a row, a space, "+N more" or Stop back on its --sq-* radius, which clamps on a box
-    // shorter than twice it, or the head's capsule back on the open card.
+    // shorter than twice it; the folded tray, its head or a snap target back on a capsule.
     const parts = [[".running-tray-row", "md", 40], [".running-tray-space", "md", tokenPx("--h-md")],
       [".running-tray-more", "md", tokenPx("--h-md")], [".running-tray-stop", "sm", tokenPx("--h-sm")]] as const;
     for (const [sel, rung, height] of parts) {
       expect(bodiesFor(sel).join(" "), sel).toContain(`border-radius: var(--r-${rung}); corner-shape: var(--corner-${rung})`);
       expect(2 * tokenPx(`--r-${rung}`), sel).toBeLessThanOrEqual(height);
     }
-    expect(bodiesFor('.running-tray:is([data-open], [data-place="dock"]) .running-tray-head').join(" "))
-      .toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
+    // Folded, the tray is one 36px head and the padding above and below it: a tall field, on its corner.
+    const folded = 36 + 2 * tokenPx("--sp-1");
+    expect(folded).toBe(tokenPx("--h-lg"));
+    for (const sel of [".running-tray", ".running-tray-target"])
+      expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
+    // The head's corner is the tray's less the padding round it, folded and open.
+    expect(bodiesFor(".running-tray-head").join(" ")).toContain("border-radius: var(--r-sm); corner-shape: var(--corner-sm)");
+    expect(tokenPx("--r-md") - tokenPx("--sp-1")).toBe(tokenPx("--r-sm"));
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
+    expect(bodiesFor(".running-tray[data-open] .running-tray-head").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
     expect(tokenPx("--r-panel") - tokenPx("--sp-1-5")).toBe(tokenPx("--r-md"));
   });
 
