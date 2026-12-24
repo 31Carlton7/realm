@@ -227,7 +227,7 @@ export class FakeAdapter implements AgentAdapter {
             if (disposed) return;
             if (interrupted) break;
             q.push(sessionEvent("status", { status: "running" }));
-            if (decision === "deny") { q.push(sessionEvent("assistant_text", { messageId: newId(), text: "Okay, I won't run that." })); continue; }
+            if (decision === "deny") { q.push(sessionEvent("tool_result", { toolUseId, content: "User denied", isError: true })); q.push(sessionEvent("assistant_text", { messageId: newId(), text: "Okay, I won't run that." })); continue; }
           }
           if (st.holdMs !== undefined) {
             const until = Date.now() + st.holdMs;

@@ -3,8 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
-import { FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
+import { EXIT_MS, FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
 import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
+
+/** Every time a scroller's edge blur is told which ends are open, so a test can see one switch on. */
+const blurSets = vi.hoisted(() => [] as { el: HTMLElement; start: boolean; end: boolean }[]);
+vi.mock("../../components/edge-blur", async (load) => {
+  const real = await load<typeof import("../../components/edge-blur")>();
+  return { ...real, attachEdgeBlur: (el: HTMLElement) => {
+    const blur = real.attachEdgeBlur(el);
+    return { ...blur, set: (start: boolean, end: boolean) => { blurSets.push({ el, start, end }); blur.set(start, end); } };
+  } };
+});
 
 /**
  * The card's option list, and the one tool whose "always" is not the session's.
@@ -419,6 +429,10 @@ describe("a permission card in the transcript, arriving and leaving", () => {
   const wrapper = () => document.querySelector<HTMLElement>(".transcript-col > .pending-request");
   const option = (name: string) => within(wrapper()!).getByRole("button", { name, hidden: true });
   const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  // A leaving card goes on its own timer, read against Date.now(). These tests drive both clocks
+  // together, to the ms, rather than waiting on a runner's real ones.
+  const fakeClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 
   it("arrives as a permission card, on the column's entrance", () => {
     // THE MUTANT: the wrapper not marked as a permission's, so the arrive rule never reaches it.
@@ -472,12 +486,15 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     expect(wrapper()).toHaveAttribute("data-leaving");
     cleanup();
     const reduce = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+    fakeClock();
     try {
       mount();
       fireEvent.click(option("Allow"));
-      await pause(300);
+      tick(HOLD_MS + EXIT_MS - 1);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
       expect(wrapper()).toBeNull();
-    } finally { reduce.mockRestore(); }
+    } finally { vi.useRealTimers(); reduce.mockRestore(); }
   });
 
   it("goes when its fold ends, not on the fold's clock, which runs a frame or more ahead of it", async () => {
@@ -501,13 +518,35 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     }
   });
 
-  it("still goes when no fold ends: a hidden window draws no frames", async () => {
+  it("still goes when no fold ends: a hidden window draws no frames", () => {
     // THE MUTANT: the timer taken away with the fold's end in its place, so a card whose fold never
     // runs stays in the column for good.
-    mount();
-    fireEvent.click(option("Allow"));
-    await pause(HOLD_MS + FOLD_MS + LATE_MS + 60);
-    expect(wrapper()).toBeNull();
+    fakeClock();
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      tick(HOLD_MS + FOLD_MS + LATE_MS - 1);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
+      expect(wrapper()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("still goes when its timer fires before Date.now() reaches the card's time", () => {
+    // THE MUTANT: a timer that finds no card due keeps the rows it had, so no new timer is set and the
+    // card stays. Node's timers run on a clock of their own and can fire a ms ahead of Date.now().
+    fakeClock();
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      vi.setSystemTime(Date.now() - 5);
+      tick(HOLD_MS + FOLD_MS + LATE_MS);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(4);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
+      expect(wrapper()).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   it("folds from the height it stands at as it starts to leave", () => {
@@ -520,6 +559,52 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       fireEvent.click(option("Allow"));
       expect(wrapper()!.style.getPropertyValue("--leave-h")).toBe("305px");
     } finally { height.mockRestore(); }
+  });
+
+  it("keeps the foot fade shut while its row folds, and opens it once the fold has ended", async () => {
+    // THE MUTANT: the foot end read from the scroll alone. In a short chat the column runs 52px past
+    // the scroller for a moment as the turn closes under the folding card, with the scroll at 0: the
+    // foot opened for that moment and the edge blur was built for it, inside the fold.
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: ResizeObserverCallback) { observers.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pending-request") ? 300 : 0;
+    });
+    try {
+      const fold = (el: Element) => fireEvent(el, Object.assign(new Event("animationend", { bubbles: true }), { animationName: "rl-request-fold" }));
+      const { settle } = mount();
+      const scroller = document.querySelector<HTMLElement>(".transcript")!;
+      let content = 500;
+      Object.defineProperties(scroller, {
+        scrollHeight: { configurable: true, get: () => content },
+        clientHeight: { configurable: true, value: 500 },
+        clientWidth: { configurable: true, value: 800 },
+        scrollTop: { configurable: true, get: () => 0, set: () => {} },
+      });
+      const grows = (to: number) => { content = to; act(() => { for (const cb of [...observers]) cb([], null as never); }); };
+      grows(500);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      blurSets.length = 0;
+      grows(552);
+      expect(scroller.dataset.dissolve).not.toContain("end");
+      expect(blurSets.filter((s) => s.el === scroller && s.end)).toEqual([]);
+      await pause(HOLD_MS + FOLD_MS + 60);
+      const row = wrapper()!;
+      expect(row).toHaveAttribute("data-leaving");
+      fold(row);
+      expect(wrapper()).toBeNull();
+      // The column still runs past the scroller once the card has gone, so the foot opens now.
+      await waitFor(() => expect(scroller.dataset.dissolve).toContain("end"));
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("leaves the same way when it is answered elsewhere, without a held option", async () => {

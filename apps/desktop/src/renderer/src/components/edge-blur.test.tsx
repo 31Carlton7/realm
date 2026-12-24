@@ -353,7 +353,7 @@ describe("where it is worn", () => {
 
   it("on the transcript's scroller, from the dissolve's own ends", () => {
     const src = readFileSync(join(__dirname, "../panes/session/Transcript.tsx"), "utf8");
-    expect(src).toMatch(/useEdgeBlur\(ref, useDissolve\(ref\)\)/);
+    expect(src).toMatch(/useEdgeBlur\(ref, useDissolve\(ref\b/);
     expect(src).toMatch(/<div className="transcript" ref=\{ref\}/);
   });
 });

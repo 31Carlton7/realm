@@ -662,7 +662,9 @@ describe("§6 motion table", () => {
   it("a press is a fill one rung past hover, never a change of size", () => {
     for (const r of RULES.filter((r) => r.selectors.some((s) => s.includes(":active"))))
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\bscale\b/);
-    for (const sel of [".btn:is([data-pressed], :active:focus-visible):not(:disabled)", ".ghost-chip:is([data-pressed], :active:focus-visible):not([data-static])"])
+    // A plain button hovers on --fill-3, so it presses on the rung past it; a bare one hovers on --fill-2.
+    expect(bodiesFor(".btn:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--line-strong)");
+    for (const sel of [".btn:is(.ghost, .files-root, .new-space-cancel):is([data-pressed], :active:focus-visible):not(:disabled)", ".ghost-chip:is([data-pressed], :active:focus-visible):not([data-static])"])
       expect(bodiesFor(sel).join(" "), sel).toContain("--fill: var(--fill-3)");
     expect(bodiesFor(".icon-btn:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("background: var(--fill-3)");
     expect(bodiesFor(".btn.primary:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--accent-fill-press)");

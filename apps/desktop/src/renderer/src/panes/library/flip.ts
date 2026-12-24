@@ -6,10 +6,13 @@ import { ms } from "../../components/edge-blur";
  * to its new one. Places are measured in the scroller's content, so a scroll between the two readings
  * moves nothing.
  *
- * An item that was not there before, or that arrives from off screen, fades in where it lands: a tile
- * starting thousands of px away would streak across an empty grid. Under Reduce motion nothing travels or
- * fades: the new order is a cut. The duration and the spring are the motion tokens' (`--dur-move`,
- * `--spring-smooth`), read off the root, so a moment drawn in script spends the same numbers as CSS.
+ * An item that was not there before, or that arrives from off screen, fades in where it lands, as long
+ * as at least half of what is on screen after was on screen before: a tile starting thousands of px away
+ * would streak across an empty grid. When fewer than half were, the page has been replaced and the new
+ * order is a cut, since fading nearly every tile in at once leaves the grid empty. Under Reduce motion
+ * nothing travels or fades: the new order is a cut. The duration and the spring are the motion tokens'
+ * (`--dur-move`, `--spring-smooth`), read off the root, so a moment drawn in script spends the same
+ * numbers as CSS.
  */
 export type FlipPlaces = Map<string, { x: number; y: number }>;
 
@@ -34,18 +37,24 @@ export function flipPlay(scroller: HTMLElement, before: FlipPlaces): void {
   const box = scroller.getBoundingClientRect();
   const now = flipPlaces(scroller);
   const seen = { top: scroller.scrollTop, bottom: scroller.scrollTop + box.height };
-  for (const el of scroller.querySelectorAll<HTMLElement>(ITEM)) {
-    if (typeof el.animate !== "function") return;
-    const id = el.dataset.entry!;
-    const to = now.get(id)!;
-    /* Only what is on screen after: a page of sixty tiles below the fold has nothing to show. */
-    const from = before.get(id);
-    const onScreen = (y: number) => y + el.offsetHeight > seen.top && y < seen.bottom;
-    if (!onScreen(to.y)) continue;
-    if (!from || !onScreen(from.y)) {
+  const items = [...scroller.querySelectorAll<HTMLElement>(ITEM)];
+  if (items.some((el) => typeof el.animate !== "function")) return;
+  const onScreen = (el: HTMLElement, y: number) => y + el.offsetHeight > seen.top && y < seen.bottom;
+  /* Only what is on screen after: a page of sixty tiles below the fold has nothing to show. */
+  const shown = items.filter((el) => onScreen(el, now.get(el.dataset.entry!)!.y));
+  const stayed = new Set(shown.filter((el) => {
+    const from = before.get(el.dataset.entry!);
+    return from !== undefined && onScreen(el, from.y);
+  }));
+  /* Fewer than half were on screen before: the page is new, so cut to it. */
+  if (stayed.size * 2 < shown.length) return;
+  for (const el of shown) {
+    const to = now.get(el.dataset.entry!)!;
+    if (!stayed.has(el)) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: "ease-out" });
       continue;
     }
+    const from = before.get(el.dataset.entry!)!;
     const dx = from.x - to.x, dy = from.y - to.y;
     if (dx === 0 && dy === 0) continue;
     el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration, easing });

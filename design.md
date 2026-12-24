@@ -1102,7 +1102,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A press is a fill, not a size. AppKit buttons darken on the mouse-down frame and never shrink;
   the shrink is a touch idiom, where a finger hides the control and scale is the only feedback left
   to see. Pressed is one rung past hover on the ladder, or for a filled control the accent fill's
-  press step — darker under a white label, brighter under a dark one.
+  press step — darker under a white label, brighter under a dark one. Past `--fill-3` the next step
+  is `--line-strong`, where a plain button (resting on `--fill-2`, hovering on `--fill-3`) presses.
 - A press TRACKS the pointer: drag off a held button and it lets go at once, drag back and it lights
   again, which is how a person sees that releasing out there will not click. Chromium drops `:active`
   for good when a held pointer leaves, so the press is marked up (`press-tracking.ts`), not inferred.
