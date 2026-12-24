@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuInput } from "./browser-menu";
 
 const input = (over: Partial<BrowserMenuInput> = {}): BrowserMenuInput => ({
-  zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false,
+  zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null,
   hasPage: true, current: "Sign in", device: null, ...over,
 });
 
@@ -15,7 +15,7 @@ describe("browserMenuItems", () => {
   it("lists the browser's controls in the order a browser's menu does — and no cookie import", () => {
     const labels = rows(browserMenuItems(input())).map((r) => r.label ?? "—");
     expect(labels).toEqual([
-      "Open in incognito tab", "—", "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—",
+      "Open in incognito tab", "Open in default browser", "—", "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—",
       "Take a screenshot", "Pin elements to send together", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings",
     ]);
     // Plan 26 D3: importing another browser's cookies or passwords would hand every agent the user's
@@ -34,8 +34,16 @@ describe("browserMenuItems", () => {
     expect(all.length).toBeGreaterThan(10);
     for (const id of all) expect(parseBrowserMenuChoice(id), id).not.toBeNull();
     expect(all.map((id) => parseBrowserMenuChoice(id)!.kind)).toEqual(expect.arrayContaining([
-      "open-incognito", "find", "print", "zoom", "device", "screenshot", "annotate", "save-download", "show-download", "history", "clear-data", "share-signin", "settings",
+      "open-incognito", "open-external", "find", "print", "zoom", "device", "screenshot", "annotate", "save-download", "show-download", "history", "clear-data", "share-signin", "settings",
     ]));
+  });
+
+  it("names the Mac's default browser when main knows it, and needs a page to open", () => {
+    expect(byLabel(browserMenuItems(input({ defaultBrowser: "Google Chrome" })), "Open in Google Chrome")).toMatchObject({ id: "open-external", enabled: true });
+    expect(byLabel(browserMenuItems(input({ hasPage: false })), "Open in default browser").enabled).toBe(false);
+    // Offered in an incognito tab too: it is the user's own press, and main writes no history for it.
+    expect(ids(browserMenuItems(input({ incognito: true })))).toContain("open-external");
+    expect(parseBrowserMenuChoice("open-external")).toEqual({ kind: "open-external" });
   });
 
   it("offers to share this site's sign-in with each OTHER profile — the profile is what the row answers with", () => {

@@ -229,7 +229,7 @@ async function main() {
   };
   const stubs = await mainEval(`(() => {
     const { Menu, dialog, shell, BrowserWindow } = require("electron");
-    const L = globalThis.__live = { menus: [], prints: 0, dialogs: [], dialogAnswer: 1, revealed: [], stops: [] };
+    const L = globalThis.__live = { menus: [], prints: 0, dialogs: [], dialogAnswer: 1, revealed: [], stops: [], opened: [] };
     Menu.prototype.popup = function (opts) { L.menus.push({ menu: this, opts: opts || {} }); };
     const fakeBox = async (...args) => {
       const o = args.length > 1 ? args[1] : args[0];
@@ -238,9 +238,10 @@ async function main() {
     };
     dialog.showMessageBox = fakeBox;
     shell.showItemInFolder = (p) => { L.revealed.push(p); };
+    shell.openExternal = async (url) => { L.opened.push(url); };
     const win = BrowserWindow.getAllWindows()[0];
     win.setContentSize(1500, 920);
-    return { menu: Menu.prototype.popup.toString().includes("L.menus"), dialog: dialog.showMessageBox === fakeBox, shell: shell.showItemInFolder.toString().includes("L.revealed") };
+    return { menu: Menu.prototype.popup.toString().includes("L.menus"), dialog: dialog.showMessageBox === fakeBox, shell: shell.showItemInFolder.toString().includes("L.revealed") && shell.openExternal.toString().includes("L.opened") };
   })()`);
   check("main's OS pieces are stood in for, so nothing waits on a person", stubs.menu && stubs.dialog && stubs.shell, stubs);
 
@@ -535,6 +536,19 @@ async function main() {
   await clickRow(["History", "Fixture"]);
   const wentBack = await until(async () => { const v = await view(); return v?.url === `${SITE}/` ? v : null; }, 10_000, "history step").catch(() => view());
   check("choosing a page goes there", wentBack?.url === `${SITE}/`, wentBack?.url);
+
+  // ── 8b. Open in <the Mac's browser> ───────────────────────────────────────────────────────────
+  // Moved in place first (no load, no new entry), so the address main hands on is the view's own
+  // and not the one the pane last loaded. openExternal is stubbed above: nothing opens on screen.
+  await inView(`history.replaceState(null, "", "/#moved"); true`);
+  const xMenu = await openMenu();
+  const xRow = xMenu.rows.find((r) => (r.label ?? "").startsWith("Open in ") && r.label !== "Open in incognito tab");
+  note("Open in", xRow?.label);
+  check("the menu offers the page in the Mac's own browser, by name or as the default", !!xRow?.enabled, xRow);
+  if (xRow) await clickRow([xRow.label]); else await dismissMenu();
+  const opened = await until(async () => { const o = await mainEval(`globalThis.__live.opened.slice()`); return o.length > 0 ? o : null; }, 5_000, "openExternal").catch(() => []);
+  check("…and hands it the page's address as it is now, once", opened.length === 1 && opened[0] === `${SITE}/#moved`, opened);
+  await inView(`history.replaceState(null, "", "/"); true`);
 
   // ── 11. Suggestions under the address field ─────────────────────────────────────────────────
   /** Click into the address field for real — which selects what is in it — and type over it. */
