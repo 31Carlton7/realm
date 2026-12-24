@@ -57,11 +57,13 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const SITE = `http://127.0.0.1:${server.address().port}/`;
 
-const W = 1280, H = 760, S2 = 2;
+const S2 = 2;
+// The window asks for this; a runner's screen can be shorter, so what it got is read back below.
+let W = 1280, H = 760;
 const app = await launchLiveApp({
   name: "floating-pane", inspect: true, timeoutMs: 60_000,
   ...(onCi ? { visible: "the page's native view is only in a capture of the screen" } : {}),
-  env: { REALM_HTML_MENUS: "1", ...(onCi ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}) },
+  env: { REALM_HTML_MENUS: "1", REALM_FAKE_STANDS_IN: "claude", ...(onCi ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}) },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page, main } = app;
@@ -148,6 +150,8 @@ const setTab = async (id) => {
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`(() => { const w = ${WIN}; w.setContentSize(${W}, ${H}); ${onCi ? "w.center(); w.show(); w.moveTop();" : ""} return true; })()`);
+  ({ W, H } = await ev(`({ W: innerWidth, H: innerHeight })`));
+  console.log(`window ${W}x${H}`);
   await setupLiveSpace(page, "Realm");
   await page.send("Page.reload");
   await sleep(1000);
