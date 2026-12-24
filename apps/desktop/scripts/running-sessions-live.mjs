@@ -175,8 +175,12 @@ const key = async (k) => {
 };
 const focus = (sel) => page.eval(`(() => { const el = ${sel}; el?.focus(); return document.activeElement === el; })()`);
 const tray = () => page.eval(TRAY);
+/** The hero greets the Mac's account by name; no shot carries it. Hidden for the capture alone. */
+const anonymous = (on) => page.eval(`(() => { let s = document.getElementById('live-anon'); if (!s) { s = document.createElement('style'); s.id = 'live-anon';
+  s.textContent = '.hero-greeting { visibility: hidden !important; }'; document.head.append(s); } s.disabled = !${on}; return true; })()`);
 const shot = async (name, clip) => {
   await sleep(700);
+  await anonymous(true);
   // A CDP capture has none of the window's material behind its see-through grounds, so it is laid on
   // the theme's own page colour, as the window would show it over a plain desktop.
   const ground = await page.eval(`(() => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--page').trim();
@@ -188,6 +192,7 @@ const shot = async (name, clip) => {
   const file = path.join(OUT, `${name}.png`);
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
   await page.eval(`document.documentElement.style.background = ''`);
+  await anonymous(false);
   fs.writeFileSync(file, Buffer.from(data, "base64"));
   say(`saved ${file}`);
 };
@@ -203,7 +208,9 @@ const viewBounds = () => app.main.eval(`(() => { const w = require("electron").B
 /** The page's capture with the view's own drawn over it at its bounds, clipped like `shot`. */
 const composite = async (name, clip) => {
   await sleep(700);
+  await anonymous(true);
   const { data: pagePng } = await page.send("Page.captureScreenshot", { format: "png" });
+  await anonymous(false);
   const view = await app.main.eval(`(async () => { const w = require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable());
     const v = w.contentView.children.find((v) => v.webContents?.getURL() === ${JSON.stringify(pageUrl)});
     const b = v.getBounds(); const img = await v.webContents.capturePage();
