@@ -10,7 +10,8 @@
  * Rosé Pine, wide and at a 420px pane, with a queued row under the pointer. The rows are measured: no
  * fill in any state, a hairline between them, and "Needs you" in the theme's yellow, whose contrast on
  * the stack's fill is logged. LIVE_FILM=1 records fold, open, the tab switch and an agent newly asking.
- * LIVE_TAG=before runs the same states on a build without the stack.
+ * LIVE_TAG=before runs the same states on a build without the stack. LIVE_PARTS names the pane widths,
+ * comma separated: "wide" or a width in px (default wide,420).
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -24,6 +25,7 @@ const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-s
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
 const FILM = process.env.LIVE_FILM === "1";
+const WIDTHS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
 fs.mkdirSync(OUT, { recursive: true });
 
 const rows = [];
@@ -174,11 +176,22 @@ const contrastOf = (fg, bg) => ev(`(() => { const c = document.createElement("ca
   const L = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const a = L(px(${js(fg)})), b = L(px(${js(bg)})); return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; })()`);
 
-async function narrow(on) {
-  if (on) await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:420px !important;max-width:420px !important}"; document.head.append(s); return true; })()`);
-  else await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+async function narrow(px) {
+  await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+  if (px) await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${px}px !important;max-width:${px}px !important}"; document.head.append(s); return true; })()`);
   await sleep(600);
 }
+
+/* Every piece of text in the stack's line or head is one line inside the stack's box, and the fold control is
+   inside it too. `where` is the line or the open head. */
+const oneLine = (where) => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); const box = s?.querySelector(${js(where)});
+  if (!box || box.getBoundingClientRect().height === 0) return null; const r = box.getBoundingClientRect(); const out = [];
+  const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
+    const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
+  const fold = box.querySelector(".prompter-stack-fold, .prompter-stack-end > svg, .prompter-stack-end"); const f = fold?.getBoundingClientRect();
+  return { text: box.textContent, height: Math.round(r.height), wrapped: out, over: box.scrollWidth > box.clientWidth + 1,
+    foldInside: !!f && f.width > 0 && f.right <= r.right + 1 && f.left >= r.left - 1 }; })()`);
 
 const MIXES = {
   queued: { queued: 3 },
@@ -199,6 +212,10 @@ async function shootMix(t, width, mix) {
     } else row(`${tag}: folded by default`, !!s, s);
   }
   await crop(`${tag}-folded`);
+  if (width !== "wide") {
+    const l = await oneLine(".prompter-stack-line");
+    row(`${tag} folded: "${l?.text}" is one line, inside its box, chevron inside`, l && l.wrapped.length === 0 && !l.over && l.foldInside, l);
+  }
   if (BEFORE) {
     // The 3.0 trays have their own folds; what is drawn without a click is the before.
     return;
@@ -216,6 +233,10 @@ async function shootMix(t, width, mix) {
       const onFill = await contrastOf(m.you.color, m.fill);
       const onGround = await contrastOf(m.you.color, m.ground);
       row(`${tag} open on ${label}: "${m.you.text}" in --yellow (${m.yellow}); ${onFill}:1 on the stack's fill, ${onGround}:1 on --prompter-ground`, onFill >= (THEMES[t][0] === "light" ? 4.5 : 3) || onGround >= 4.5, { you: m.you, fill: m.fill, onFill, onGround });
+    }
+    if (width !== "wide") {
+      const h = await oneLine(".prompter-stack-head");
+      row(`${tag} open on ${label}: head "${h?.text}" is one line, inside its box, fold inside`, h && h.wrapped.length === 0 && !h.over && h.foldInside, h);
     }
     await crop(`${tag}-open-${label}`);
   }
@@ -310,18 +331,18 @@ try {
 
   for (const t of ["light", "rosepine"]) {
     await theme(t);
-    for (const width of ["wide", "narrow"]) {
-      await narrow(width === "narrow");
+    for (const width of WIDTHS) {
+      await narrow(width === "wide" ? 0 : Number(width));
       for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
-      if (width === "narrow" && !BEFORE) {
+      if (width !== "wide" && !BEFORE) {
         await seed(MIXES.many);
         const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
           return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
-        row(`${t} narrow: the folded line fits its width`, clip && !clip.over, clip);
-        row(`${t} narrow: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
+        row(`${t} ${width}: the folded line fits its width`, clip && !clip.over, clip);
+        row(`${t} ${width}: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
       }
     }
-    await narrow(false);
+    await narrow(0);
   }
   if (FILM && !BEFORE) {
     await theme("rosepine");
