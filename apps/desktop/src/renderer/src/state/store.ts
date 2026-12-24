@@ -1539,7 +1539,7 @@ export type AppState = TeammatesSlice & {
    * goes on once it is answered is still one turn, and its clock must not start again at the answer.
    * Stamped as a session starts working from rest, kept through `waiting_permission`, and dropped when
    * the turn settles. A session already working when the window read the list has no moment heard
-   * here, so it is seeded from its row's `updatedAt` — the server writes that as the status moves.
+   * here, and no entry: the Running tray shows no clock for it rather than a guess.
    */
   sessionTurnSince: Record<string, number>;
   /**
@@ -3669,11 +3669,11 @@ export function hasLeafIn(l: Layout, leafId: string): boolean {
 }
 
 /** Keep `turns` in step with a session row read from the server (`AppState.sessionTurnSince`): a
- *  working session keeps the moment its turn was heard to start, or takes its row's `updatedAt` when
- *  none was; a session at rest has no turn. */
-function turnSinceOf(turns: Record<string, number>, row: Pick<SessionListRow, "id" | "status" | "updatedAt">): void {
-  if (row.status === "running" || row.status === "waiting_permission") turns[row.id] ??= row.updatedAt;
-  else delete turns[row.id];
+ *  session at rest has no turn. A working one keeps the moment its turn was heard to start, and one
+ *  whose start this window never heard gets none — its row's `updatedAt` is when its status last moved,
+ *  which can be days before the turn on screen, so it would be a guess. */
+function turnSinceOf(turns: Record<string, number>, row: Pick<SessionListRow, "id" | "status">): void {
+  if (row.status !== "running" && row.status !== "waiting_permission") delete turns[row.id];
 }
 
 /** The one status a space's strip button wears, from all its sessions. Priority: a permission is a

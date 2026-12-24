@@ -34,19 +34,20 @@ const PLACE_WORDS: Record<TrayPlace, string> = {
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
- * Running: what is at work right now, in every space of the profile, as a tray floating over the
- * window. A pill in the bottom-right corner by default ("Running 3 sessions · 2 spaces · longest 4m");
- * open, a list grouped by space, at most two sessions a space. It snaps to the window's four corners
- * and to the foot of the sidebar, is resized from its inner corner, and its spaces fold and reorder.
+ * Running: what is at work right now in the profile's other spaces, as a tray floating over the
+ * window. The space on screen is left out: the sidebar already shows its sessions working. A pill in
+ * the bottom-right corner by default ("Running 3 sessions · 2 spaces · longest 4m"); open, a list
+ * grouped by space, at most two sessions a space. It snaps to the window's four corners and to the
+ * foot of the sidebar, is resized from its inner corner, and its spaces fold and reorder.
  * All of that is remembered (`ui.runningTray`, tray-model.ts). Drawn only while something works.
  *
- * Needs you lists what waits on an answer; this is the one place every working session is seen, so a
- * session at work in a space you are not looking at is found without going there.
+ * Needs you lists what waits on an answer; this is where a session at work in a space you are not
+ * looking at is found without going there.
  */
 export function RunningTray() {
   const state = useSidebarState();
   const turnSince = useApp((s) => s.sessionTurnSince);
-  const rows = useMemo(() => runningRows(state, turnSince), [state, turnSince]);
+  const rows = useMemo(() => runningRows(state, turnSince).filter((r) => r.spaceId !== state.activeSpaceId), [state, turnSince]);
   const [prefs, update] = useTrayPrefs();
   if (!prefs || rows.length === 0) return null;
   // Portalled for the reason the toasts are: placed in window coordinates, it is measured against the
@@ -86,7 +87,8 @@ function useTrayPrefs(): [TrayPrefs | null, (patch: Partial<TrayPrefs>) => void]
  */
 function useRunningClock(rows: readonly RunningRow[]): number {
   const [now, setNow] = useState(() => Date.now());
-  const sinces = rows.map((r) => r.since).join(",");
+  // Only the clocks it shows: a row whose turn began unheard has none.
+  const sinces = rows.flatMap((r) => (r.since === null ? [] : [r.since])).join(",");
   useEffect(() => {
     if (!sinces) return;
     const starts = sinces.split(",").map(Number);
@@ -437,12 +439,15 @@ function Tray({ rows, prefs, update, spaces }: {
   const shownIds = grouped.map((g) => g.spaceId);
   const spaceOf = (id: string) => spaces.find((sp) => sp.id === id);
   const usual = useUsualAgents(rows);
-  const longest = Math.max(...rows.map((r) => now - r.since));
+  // The longest of the clocks it knows; with none known, the head says no longest at all.
+  const known = rows.flatMap((r) => (r.since === null ? [] : [now - r.since]));
+  const longest = known.length > 0 ? Math.max(...known) : null;
   const title = `Running ${plural(rows.length, "session")}`;
-  const spacesWord = `${plural(shownIds.length, "space")} · `;
+  const spacesWord = plural(shownIds.length, "space");
 
   // The head's name in minutes, so it does not change under a screen reader every second.
-  const spoken = `${title}, ${plural(shownIds.length, "space")}, longest ${longest < 60_000 ? "under a minute" : runningFor(longest)}`;
+  const spoken = [title, spacesWord, longest === null ? "" : `longest ${longest < 60_000 ? "under a minute" : runningFor(longest)}`]
+    .filter(Boolean).join(", ");
 
   /* Reordering spaces: the sections that move slide from where they stood (FLIP, transform only); the
      one held follows the pointer. A move from the keyboard is a cut and keeps the keyboard on its grip. */
@@ -562,7 +567,10 @@ function Tray({ rows, prefs, update, spaces }: {
           <Spinner size={12} />
           <strong>{title}</strong>
           {/* Docked in the narrow column, the head keeps the clock alone. */}
-          <span className="running-tray-meta"><span className="running-tray-meta-words">{spacesWord}longest </span>{runningFor(longest)}</span>
+          <span className="running-tray-meta">
+            {longest === null ? <span className="running-tray-meta-words">{spacesWord}</span>
+              : <><span className="running-tray-meta-words">{spacesWord} · longest </span>{runningFor(longest)}</>}
+          </span>
           <span className="running-tray-chevron"><Icon name={chevron} size={16} /></span>
         </button>
         <span id="running-tray-hint" hidden>Arrow keys move the tray to a corner or the foot of the sidebar.</span>
@@ -668,13 +676,15 @@ function TrayRow({ row, spaceName, usual, now }: { row: RunningRow; spaceName: s
   const run = useApp((s) => s.run);
   const kind = row.session.agentKind;
   const agent = usual && kind !== usual ? AGENT_META[kind] : null;
-  const elapsed = runningFor(now - row.since);
+  // No clock for a turn whose start was not heard, rather than one guessed from elsewhere.
+  const elapsed = row.since === null ? null : runningFor(now - row.since);
   const agents = row.agentsWorking > 0 ? `${plural(row.agentsWorking, "sub-agent")} working` : "";
   const why = agents ? plural(row.agentsWorking, "sub-agent") : agent?.label ?? "";
   // The space and the agent are in the name whether or not the row shows them. Minutes, not seconds:
   // a name that changes every second is read out again every second.
   const label = [`${row.title} in ${spaceName}`, agent ? `on ${agent.label}` : "", agents,
-    `${row.working ? "working" : "waiting on its sub-agents"} for ${now - row.since < 60_000 ? "under a minute" : elapsed}`].filter(Boolean).join(", ");
+    `${row.working ? "working" : "waiting on its sub-agents"}${row.since === null ? "" : ` for ${now - row.since < 60_000 ? "under a minute" : elapsed}`}`,
+  ].filter(Boolean).join(", ");
   return (
     <li className="running-tray-row" data-session={row.session.id}>
       <button type="button" className="running-tray-open" aria-label={label}
@@ -682,7 +692,7 @@ function TrayRow({ row, spaceName, usual, now }: { row: RunningRow; spaceName: s
         <Spinner size={12} />
         <span className="running-tray-title" title={row.title}>{row.title}</span>
         {why && <span className="running-tray-why">{why}</span>}
-        <time className="running-tray-time" title={`Working for ${elapsed}`}>{elapsed}</time>
+        {elapsed !== null && <time className="running-tray-time" title={`Working for ${elapsed}`}>{elapsed}</time>}
       </button>
       {row.working && (
         <button type="button" className="running-tray-stop" aria-label={`Stop ${row.title}`} title="Stop this turn"

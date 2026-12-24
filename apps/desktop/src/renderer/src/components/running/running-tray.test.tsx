@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { sessionEvent } from "@realm/contracts";
 import { RunningTray } from "./RunningTray";
+import { ApprovalStack } from "../ApprovalStack";
 import { placeByKey, shownPlace, slideClear } from "./tray-model";
 import { nextRunningTick, runningFor } from "../sidebar/model";
 import { SETTING_RUNNING_TRAY, StoreContext, createAppStore } from "../../state/store";
@@ -14,23 +16,28 @@ import { fakeApi, item, profile, session, space } from "../../state/store.test-f
  */
 
 beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} }); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-/** Work (p1) holds Versed (on screen: "Build" working, "Lead" resting with a sub-agent "Probe" at work)
- *  and Homework ("Schema", "Docs" and "Lint" working). School (p2) holds Lectures, where "Notes" works. */
-async function mount(settings: Record<string, unknown> = {}) {
+/** Work (p1) holds Desk (on screen: "Here" working), Versed ("Build" working, "Lead" resting with a
+ *  sub-agent "Probe" at work) and Homework ("Schema", "Docs" and "Lint" working, "Ask" waiting on a
+ *  command). School (p2) holds Lectures, where "Notes" works. Every turn was under way when the window
+ *  read the list, so the window heard none of them start. */
+async function mount(settings: Record<string, unknown> = {}, { approvals = false } = {}) {
   const api = fakeApi({
     settings,
     profiles: [profile("p1", "Work"), profile("p2", "School")],
-    spaces: [space("s1", "p1", "Versed"), space("s2", "p1", "Homework"), space("s3", "p2", "Lectures")],
+    spaces: [space("s0", "p1", "Desk"), space("s1", "p1", "Versed"), space("s2", "p1", "Homework"), space("s3", "p2", "Lectures")],
     items: {
+      s0: [item("i-here", "s0", { kind: "session", refId: "here", title: "Here" })],
       s1: [item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" }), item("i-build", "s1", { kind: "session", refId: "build", title: "Build" }),
         item("i-probe", "s1", { kind: "session", refId: "probe", title: "Probe" })],
       s2: [item("i-schema", "s2", { kind: "session", refId: "schema", title: "Schema" }), item("i-docs", "s2", { kind: "session", refId: "docs", title: "Docs" }),
-        item("i-lint", "s2", { kind: "session", refId: "lint", title: "Lint" })],
+        item("i-lint", "s2", { kind: "session", refId: "lint", title: "Lint" }), item("i-ask", "s2", { kind: "session", refId: "ask", title: "Ask" })],
       s3: [item("i-notes", "s3", { kind: "session", refId: "notes", title: "Notes" })],
     },
     sessions: [
+      session("here", "s0", { title: "Here", status: "running", updatedAt: 100 }),
+      session("ask", "s2", { title: "Ask", status: "waiting_permission", updatedAt: 50 }),
       session("lead", "s1", { title: "Lead" }),
       session("probe", "s1", { title: "Probe", status: "running", updatedAt: 1_000, dispatchedBy: { kind: "agent_run", sessionId: "lead" } }),
       session("build", "s1", { title: "Build", status: "running", updatedAt: 3_000 }),
@@ -39,12 +46,14 @@ async function mount(settings: Record<string, unknown> = {}) {
       session("lint", "s2", { title: "Lint", status: "running", updatedAt: 2_600 }),
       session("notes", "s3", { title: "Notes", status: "running", updatedAt: 500 }),
     ],
+    sessionEvents: { ask: [{ seq: 1, sessionId: "ask", event: sessionEvent("permission_request", {
+      requestId: "r1", toolName: "Bash", input: { command: "pnpm test" }, title: "Allow Bash?", suggestions: [] }) }] },
   });
   const store = createAppStore(api);
   await store.getState().boot();
   await store.getState().refreshAllItems();
-  await store.getState().openItem("i-build");
-  render(<StoreContext.Provider value={store}><RunningTray /></StoreContext.Provider>);
+  await store.getState().openItem("i-here");
+  render(<StoreContext.Provider value={store}><RunningTray />{approvals && <ApprovalStack />}</StoreContext.Provider>);
   await screen.findByRole("region", { name: "Running sessions" });
   return { api, store };
 }
@@ -56,17 +65,43 @@ const titles = (name: string) => [...within(tray()).getByRole("group", { name })
 const stored = (api: { data: { settings: Record<string, unknown> } }) => api.data.settings[SETTING_RUNNING_TRAY] as Record<string, unknown>;
 
 describe("the Running tray", () => {
-  it("starts as a pill that counts the profile's work, and opens on a list grouped by space", async () => {
-    // THE MUTANTS: every profile counted (Notes in School), sub-agents counted as sessions, or the list
-    // drawn while the tray is a pill.
+  it("starts as a pill that counts the work in the profile's other spaces, and opens on a list grouped by space", async () => {
+    // THE MUTANTS: the space on screen listed again (Desk, whose sessions the sidebar shows), every
+    // profile counted (Notes in School), sub-agents counted as sessions, or the list drawn as a pill.
     await mount();
-    expect(head()).toHaveAccessibleName(/^Running 5 sessions, 2 spaces, longest/);
+    expect(head()).toHaveAccessibleName("Running 5 sessions, 2 spaces");
     expect(head()).toHaveAttribute("aria-expanded", "false");
     expect(tray().querySelector(".running-tray-space")).toBeNull();
     openTray();
     expect(spacesShown()).toEqual(["Versed", "Homework"]);
     expect(titles("Versed")).toEqual(["Lead", "Build"]);
+    expect(within(tray()).queryByText("Here")).toBeNull();
     expect(within(tray()).queryByText("Notes")).toBeNull();
+  });
+
+  it("leaves out the space on screen, and is gone when only that space is working", async () => {
+    // THE MUTANT: runningRows' rows go to the tray unfiltered, so Versed is in the tray and the sidebar.
+    const { store } = await mount();
+    await act(async () => { await store.getState().selectSpace("s1"); });
+    expect(head()).toHaveAccessibleName("Running 4 sessions, 2 spaces");
+    openTray();
+    expect(spacesShown()).toEqual(["Desk", "Homework"]);
+    act(() => { for (const id of ["here", "schema", "docs", "lint"]) store.getState().applySessionStatus(id, "idle"); });
+    expect(screen.queryByRole("region", { name: "Running sessions" })).toBeNull();
+  });
+
+  it("shows a clock only for a turn it heard start, and the longest of those alone", async () => {
+    // THE MUTANT: a turn already under way when the list was read takes its row's updatedAt as its
+    // start, and the head and the row say a time nobody measured.
+    const { store } = await mount();
+    openTray();
+    expect(tray().querySelector(".running-tray-time")).toBeNull();
+    expect(head()).not.toHaveTextContent("longest");
+    expect(within(tray()).getByRole("button", { name: /^Schema in Homework/ })).toHaveAccessibleName("Schema in Homework, working");
+    act(() => { store.getState().applySessionStatus("build", "idle"); store.getState().applySessionStatus("build", "running"); });
+    expect(head()).toHaveAccessibleName("Running 5 sessions, 2 spaces, longest under a minute");
+    expect([...tray().querySelectorAll(".running-tray-time")].map((t) => t.closest("li")?.getAttribute("data-session"))).toEqual(["build"]);
+    expect(within(tray()).getByRole("button", { name: /^Build in Versed/ })).toHaveAccessibleName("Build in Versed, working for under a minute");
   });
 
   it("shows two sessions a space, and folds the rest into a row that opens the space", async () => {
@@ -82,7 +117,7 @@ describe("the Running tray", () => {
     await mount();
     openTray();
     const lead = within(tray()).getByRole("button", { name: /^Lead in Versed/ });
-    expect(lead).toHaveAccessibleName(/1 sub-agent working, waiting on its sub-agents for/);
+    expect(lead).toHaveAccessibleName("Lead in Versed, 1 sub-agent working, waiting on its sub-agents");
     expect(lead).toHaveTextContent("1 sub-agent");
     expect(within(tray()).queryByText("Probe")).toBeNull();
   });
@@ -103,6 +138,7 @@ describe("the Running tray", () => {
     act(() => { store.getState().applySessionStatus("build", "running"); });
     expect(titles("Versed")).toEqual(["Lead", "Build"]);
     act(() => { for (const id of ["build", "schema", "docs", "lint", "probe"]) store.getState().applySessionStatus(id, "idle"); });
+    // Desk's "Here" works on, in the space on screen: the sidebar shows it, and the tray is gone.
     expect(screen.queryByRole("region", { name: "Running sessions" })).toBeNull();
   });
 
