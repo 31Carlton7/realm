@@ -1024,6 +1024,8 @@ describe("the documents home's Show all through a refresh", () => {
   const inert = globalThis.IntersectionObserver;
   beforeEach(() => {
     pagers.clear();
+    // A sort picked in one test stays the space's for the next until forgotten.
+    forgetHomeBrowses();
     globalThis.IntersectionObserver = class {
       constructor(private seen: IntersectionObserverCallback) {}
       observe() { pagers.add(this.seen); }
