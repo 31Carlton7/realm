@@ -1338,8 +1338,16 @@
   .stack-agent-time { grid-row: 1; grid-column: 3; }
   .stack-agent-open { grid-row: 1 / span 2; grid-column: 4; align-self: start; }
   .stack-agent-step { grid-row: 2; grid-column: 2 / span 2; }
-  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { visibility: hidden; }
+  /* Taken out rather than hidden: a hidden time still took its width, and with both tabs it pushed Fold
+     past the sheet's edge. */
+  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { display: none; }
+  .prompter-stack-head .prompter-stack-fold { margin-left: auto; }
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
+  /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
+  .prompter-stack-line .prompter-stack-roll { flex: none; }
+  .prompter-stack-line .prompter-stack-agents b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .prompter-stack-line { gap: var(--sp-1-5); }
+  .prompter-stack-line .prompter-stack-rule { margin: 0; }
   /* The time and the two marks go before "needs you" would: the head drops its time at this width
      too, and the words already name both kinds. */
   .prompter-stack-line .prompter-stack-time { display: none; }

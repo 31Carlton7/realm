@@ -5945,9 +5945,14 @@ describe("what stacks over the prompter, and its drop state", () => {
     const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
     expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
     expect(narrow).toMatch(/\.delegation-wait-elapsed\b[^{]*\{\s*display: none/);
-    // The stack's folded line and its open head are one line too.
+    // The stack's folded line and its open head are one line too. Narrow, the head's time leaves the
+    // layout rather than going invisible in it, which kept its width and pushed Fold off the sheet with
+    // both tabs up; and "needs you" stays whole while the count's words give way.
     expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("white-space: nowrap");
     expect(bodiesFor(".prompter-stack-head").join(" ")).toContain("white-space: nowrap");
+    expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {
