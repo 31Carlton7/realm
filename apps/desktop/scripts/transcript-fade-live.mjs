@@ -25,8 +25,9 @@
  *   pane-beside a long chat waiting on sub-agents, with Documents open in its side pane
  *   agents-beside the same chat, with its side pane on Sub-agents
  *
- * LIVE_PARTS, comma separated: `classic` boots the app with classic scroll bars
- * (`-AppleShowScrollBars Always`, this process only), and `edges` shoots only bottom, narrow,
+ * LIVE_PARTS, comma separated: `classic` or `overlay` boots the app with that kind of scroll bar
+ * (`-AppleShowScrollBars Always` or `WhenScrolling`, this process only; a CI Mac with neither draws
+ * classic bars), and `edges` shoots only bottom, narrow,
  * pane-beside and agents-beside, each with a crop of the prompter and the lines above it.
  * Every row records whether the root says overlay bars and the scroller's gutter.
  *
@@ -50,7 +51,7 @@ const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmp
 fs.mkdirSync(OUT, { recursive: true });
 const HEAD = (() => { try { return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim(); } catch { return null; } })();
 const PARTS = new Set((process.env.LIVE_PARTS ?? "").split(",").map((p) => p.trim()).filter(Boolean));
-const CLASSIC = PARTS.has("classic"), EDGES = PARTS.has("edges");
+const BARS = PARTS.has("classic") ? "Always" : PARTS.has("overlay") ? "WhenScrolling" : null, EDGES = PARTS.has("edges");
 const rows = [];
 const row = (name, observed) => {
   rows.push({ name, observed });
@@ -111,7 +112,7 @@ const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui
 const app = await launchLiveApp({
   name: "transcript-fade", inspect: true, timeoutMs: 60_000,
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
-    ...(CLASSIC ? ["-AppleShowScrollBars", "Always"] : [])],
+    ...(BARS ? ["-AppleShowScrollBars", BARS] : [])],
   env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1" },
 });
 console.log("PORTS", js(app.ports));
