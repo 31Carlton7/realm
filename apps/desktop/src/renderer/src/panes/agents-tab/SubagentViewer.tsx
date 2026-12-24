@@ -39,20 +39,23 @@ import { childTitle, isLive, sessionModelLabel, subagentElapsed, subagentState, 
  * Escape goes back to the overview. A request card in the transcript takes Escape as Deny, and a
  * person leaving a view they only looked at must never send one, so the viewer catches it first.
  */
-export function SubagentViewer({ leadId, shown }: { leadId: string; shown: ShownSubagent }) {
+export function SubagentViewer({ leadId, shown }: { leadId: string; shown: ShownSubagent | "pending" | "gone" }) {
   const showSubagent = useApp((s) => s.showSubagent);
   const onKeyDownCapture = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "Escape" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     e.preventDefault(); e.stopPropagation();
     showSubagent(leadId, null);
   };
+  if (shown === "pending" || shown === "gone") return <Lookup leadId={leadId} gone={shown === "gone"} onKeyDownCapture={onKeyDownCapture} />;
   return shown.kind === "harness"
     ? <HarnessView leadId={leadId} agentId={shown.id} onKeyDownCapture={onKeyDownCapture} />
     : <ChildView tabLeadId={leadId} leadId={shown.leadId} child={shown.child} onKeyDownCapture={onKeyDownCapture} />;
 }
 
 /** What the tab has been asked to show, resolved: a harness agent of the lead's, or a delegated
- *  child at any depth (`leadId` is the session that started it, which is whose runs say it is live). */
+ *  child at any depth (`leadId` is the session that started it, which is whose runs say it is live).
+ *  `pending` while the lead's list and transcript are still being read for it, as for a tab restored
+ *  at launch; `gone` once both have answered without it. */
 export type ShownSubagent = { kind: "harness"; id: string } | { kind: "child"; child: DelegatedChild; leadId: string };
 
 /** Find a delegated child by session id among a lead's children and theirs. */
@@ -146,24 +149,59 @@ function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving
   arriving?: boolean; children: ReactNode;
   onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
-  const showSubagent = useApp((s) => s.showSubagent);
   return (
     <section className="subagent-view" aria-label={`Sub-agent: ${title}`} onKeyDownCapture={onKeyDownCapture}>
       <header className="subagent-view-head">
-        <button type="button" className="subagent-ghost subagent-ghost-icon" aria-label="Back to sub-agents"
-          title="Back to sub-agents" onClick={() => showSubagent(leadId, null)}>
-          <Icon name="chevronLeft" size={16} />
-        </button>
-        <div className="subagent-view-crumbs">
-          <span className="subagent-view-parent">Sub-agents</span><Icon name="chevronRight" size={14} />
+        <BackCrumbs leadId={leadId}>
+          <Icon name="chevronRight" size={14} />
           <h2 className="subagent-view-title" title={`${title} · ${context}`}>{title}</h2>
-        </div>
+        </BackCrumbs>
         <SubagentStatusPill state={state} elapsed={elapsed} />
         <span className="visually-hidden">{context}</span>
         <span className="subagent-view-head-actions">{actions}</span>
       </header>
       <div className="subagent-view-body" data-arriving={arriving || undefined}><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
       {foot}
+    </section>
+  );
+}
+
+/** The way back to all of them: the chevron, and the "Sub-agents" crumb, which goes the same way. */
+function BackCrumbs({ leadId, children }: { leadId: string; children?: ReactNode }) {
+  const showSubagent = useApp((s) => s.showSubagent);
+  const back = () => showSubagent(leadId, null);
+  return (
+    <>
+      <button type="button" className="subagent-ghost subagent-ghost-icon" aria-label="Back to sub-agents"
+        title="Back to sub-agents" onClick={back}>
+        <Icon name="chevronLeft" size={16} />
+      </button>
+      <div className="subagent-view-crumbs">
+        <button type="button" className="subagent-ghost subagent-view-parent" onClick={back}>Sub-agents</button>
+        {children}
+      </div>
+    </>
+  );
+}
+
+/**
+ * A tab restored on a sub-agent the window has not found yet. Until the lead's list and transcript
+ * have answered, the head's way back over the loader, as the log's read shows it; once both have
+ * answered without it, a line saying it is gone, never a body that spins on.
+ */
+function Lookup({ leadId, gone, onKeyDownCapture }: { leadId: string; gone: boolean; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
+  const showSubagent = useApp((s) => s.showSubagent);
+  return (
+    <section className="subagent-view" aria-label="Sub-agent" onKeyDownCapture={onKeyDownCapture}>
+      <header className="subagent-view-head"><BackCrumbs leadId={leadId} /></header>
+      <div className="subagent-view-body">
+        {gone
+          ? <EmptyState icon="team" title="This sub-agent is gone"
+            actions={<button type="button" className="btn primary" onClick={() => showSubagent(leadId, null)}>Back to sub-agents</button>}>
+            It isn't in its session anymore.
+          </EmptyState>
+          : <div className="subagent-view-loading" role="status" aria-label="Finding this sub-agent"><Spinner size={32} /></div>}
+      </div>
     </section>
   );
 }
