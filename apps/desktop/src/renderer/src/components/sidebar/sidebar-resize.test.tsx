@@ -46,6 +46,10 @@ beforeEach(() => {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
   Element.prototype.hasPointerCapture = () => true;
+  // An attribute a drag leaked in an earlier test would otherwise be part of what the next one
+  // compares against.
+  for (const el of [document.documentElement, document.body])
+    for (const { name } of [...el.attributes]) el.removeAttribute(name);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
