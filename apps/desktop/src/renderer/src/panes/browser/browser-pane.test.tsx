@@ -425,6 +425,25 @@ describe("BrowserPane", () => {
       expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
     });
 
+    it("shows the grid while a relaunched tab's address is still being read", async () => {
+      // Measured on a relaunch: over two seconds with Reload over an empty pane before the row came.
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      f.bridges.server.get = () => new Promise(() => {});
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    });
+
+    it("draws no grid over a new tab, whose row has no address", async () => {
+      const f = fakeBridges({ url: "" });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".new-tab")).not.toBeNull();
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+    });
+
     it("never draws the grid over a page already showing: a reload keeps the page", async () => {
       const f = fakeBridges({ url: "http://localhost:3000/" });
       setBrowserBridgesForTests(f.bridges);
