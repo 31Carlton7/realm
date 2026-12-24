@@ -79,13 +79,14 @@ const STORE = `(() => { const el = document.querySelector('.app'); const k = Obj
   for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
 const VIEW = `document.querySelector('#side-panel .subagent-view')`;
 
-/** The store's read of a session, wrapped: `window.__svPlan[id]` holds it (`hold`) or fails it (`fail`
- *  times). `window.__svRelease()` lets a held read go. */
+/** The store's read of a session, wrapped: `window.__svPlan[id]` holds it (`hold`) or fails every read
+ *  while `failing` (other parts of the window read the same log, so a single failure can land on one of
+ *  theirs). `window.__svRelease()` lets a held read go. */
 const wrapRead = () => ev(`(() => { const s = ${STORE}; if (window.__svReal) return true;
   const real = s.getState().openSession; window.__svReal = real; window.__svPlan = {};
   s.setState({ openSession: async (id) => {
     const plan = window.__svPlan[id];
-    if (plan?.fail > 0) { plan.fail--; await new Promise((r) => setTimeout(r, 300)); throw new Error("The read failed (live check)"); }
+    if (plan?.failing) { await new Promise((r) => setTimeout(r, 300)); throw new Error("The read failed (live check)"); }
     if (plan?.hold) { await new Promise((r) => { window.__svRelease = r; }); plan.hold = false; }
     return real(id);
   } });
@@ -116,6 +117,17 @@ const probe = () => ev(`(() => { const v = ${VIEW}; if (!v) return null;
     row: ret ? { ...box(ret), insetLeft: Math.round(ret.getBoundingClientRect().left - vr.left), insetRight: Math.round(vr.right - ret.getBoundingClientRect().right), inLog: !!ret.closest('.transcript, .subagent-view-log') } : null,
     stop: stop ? { ...box(stop), where: stop.closest('.subagent-view-head') ? 'head' : stop.closest('.subagent-view-return') ? 'row' : 'other', insetRight: Math.round(vr.right - stop.getBoundingClientRect().right) } : null,
   }; })()`);
+
+/** Every frame for `ms` from now, in the page: the log's opacity and rise, and its newest message's top. */
+const recordFrames = (ms) => ev(`(() => { window.__svFrames = []; const t0 = performance.now();
+  const tick = () => { const t = performance.now() - t0; const v = ${VIEW}; const wrap = v?.querySelector('.subagent-view-body > .transcript-wrap');
+    const last = wrap ? [...wrap.querySelectorAll('.transcript-col > *')].filter((e) => !e.classList.contains('subagent-view-return')).at(-1) : null;
+    const anim = wrap?.getAnimations().find((a) => a.animationName === 'rl-page-in');
+    window.__svFrames.push({ t: Math.round(t), log: !!wrap, o: wrap ? Number(getComputedStyle(wrap).opacity).toFixed(3) : null, tr: wrap ? getComputedStyle(wrap).translate : null,
+      anim: anim ? anim.playState : null, last: last ? Math.round(last.getBoundingClientRect().top) : null,
+      loader: v?.querySelector('.subagent-view-loading') ? 1 : 0 });
+    if (t < ${ms}) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return true; })()`);
 
 const shot = async (name) => {
   const r = await ev(`(() => { const r = ${VIEW}?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null; })()`);
@@ -209,8 +221,20 @@ try {
       const key = `slow-${mode}-${tag}`;
       await reopen({ hold: true });
       const first = key === "slow-dark-wide";
-      const seen = await watch(key, 2600, first ? [0, 100, 300, 600, 1200, 1520, 1560, 1600, 1680, 1800, 2400] : [1200, 2400],
-        { at: 1500, run: () => ev(`(() => { window.__svRelease?.(); return true; })()`) });
+      const seen = await watch(key, 2600, first ? [0, 100, 300, 600, 1200, 2400] : [1200, 2400], { at: 1500, run: async () => {
+        await recordFrames(900);
+        await ev(`(() => { window.__svRelease?.(); return true; })()`);
+        // The arrival as pictures, back to back, for the frame sheet.
+        if (first) for (let i = 0; i < 8; i++) await shot(`${key}-arrival-${i}`);
+      } });
+      await sleep(400);
+      const frames = await ev(`window.__svFrames`);
+      samples[`${key}-frames`] = frames;
+      const arrived = frames.filter((f) => f.log);
+      const risen = arrived.filter((f) => f.anim === null);
+      row(`${key}: the log opens with the page's rise and fade (rl-page-in), with no loader over it`, arrived.some((f) => f.anim === "running" && Number(f.o) < 0.9) && arrived.every((f) => f.loader === 0),
+        arrived.slice(0, 14).map((f) => ({ t: f.t, o: f.o, tr: f.tr, anim: f.anim, last: f.last })));
+      row(`${key}: once risen, its newest message does not move`, risen.length > 0 && new Set(risen.map((f) => f.last)).size === 1, { tops: [...new Set(risen.map((f) => f.last))], frames: risen.length });
       const loading = seen.filter((s) => s.t < 1500);
       const loaded = seen.filter((s) => s.log);
       const shown = loading.find((s) => s.loader !== null && Number(s.loader) > 0.05);
@@ -224,8 +248,6 @@ try {
       const lastTops = new Set(settled.slice(-10).map((s) => s.lastTop));
       row(`${key}: it lands at its newest message and nothing moves once it has risen`, settled.length > 0 && settled.at(-1).fromBottom <= 2 && lastTops.size === 1,
         { fromBottom: settled.at(-1)?.fromBottom ?? null, lastTops: [...lastTops] });
-      if (first) row(`${key}: the arrival's frames (opacity, translate, newest message's top)`, loaded.some((s) => Number(s.logOpacity) < 0.9),
-        loaded.slice(0, 16).map((s) => ({ t: s.t, o: s.logOpacity, tr: s.logTranslate, last: s.lastTop, fromBottom: s.fromBottom })));
       row(`${key}: the closing row sits inside the log, inset from the panel's edges`, !!loaded.at(-1)?.row && loaded.at(-1).row.inLog && loaded.at(-1).row.insetLeft >= 12 && loaded.at(-1).row.insetRight >= 12, loaded.at(-1)?.row ?? null);
     }
     await look(api, "dark");
@@ -244,12 +266,12 @@ try {
       await look(api, mode);
       await panel(share);
       const key = `failed-${mode}-${tag}`;
-      await reopen({ fail: 1 });
+      await reopen({ failing: true });
       const failed = await until(async () => { const s = await probe(); return s?.failed ? s : null; }, 5_000, "the failure").catch(() => null);
       await sleep(400);
       await shot(`${key}-0-failed`);
       row(`${key}: a failed read says so with Try again, and no loader or closing row`, !!failed && failed.loader === null && failed.row === null, failed);
-      await ev(`(() => { [...${VIEW}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Try again').click(); return true; })()`);
+      await ev(`(() => { window.__svPlan[${js(child)}].failing = false; [...${VIEW}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Try again')?.click(); return true; })()`);
       const back = await until(async () => { const s = await probe(); return s?.log ? s : null; }, 8_000, "the log after Try again").catch(() => null);
       await sleep(600);
       await shot(`${key}-1-after-try-again`);
