@@ -402,17 +402,79 @@ describe("BrowserPane", () => {
       expect(host(container)).toHaveAttribute("data-page");
     });
 
-    it("shows the mark while the first page is on its way, and nothing once it is up", async () => {
+    it("shows the grid in the empty pane while the page is on its way, and nothing once it has painted", async () => {
+      /* The owner's ask (12-24): the teammates' loader in the middle of the pane, not a pane left bare.
+         THE mutant: the grid's condition reverted to the mark's, or dropped. */
       const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
       setBrowserBridgesForTests(f.bridges);
       const { container } = render(<BrowserPane item={browserItem()} visible />);
       await settle();
-      expect(container.querySelector(".browser-connecting .reach-mark[data-busy]")).not.toBeNull();
-      act(() => f.emit(state({ url: "http://localhost:3000/", ready: true })));
+      expect(container.querySelectorAll(".browser-view-host > .browser-connecting .spinner .spinner-cell")).toHaveLength(9);
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: true, loading: true })));
       expect(container.querySelector(".browser-connecting")).toBeNull();
     });
 
-    it("a first load that was stopped shows neither the mark nor an error page", async () => {
+    it("shows the grid before main has said anything about a restored tab's page", async () => {
+      /* A tab brought back with an address and no state yet is a page on its way, not an empty pane:
+         the toolbar shows Reload until main speaks, and the grid must not wait for a Stop. */
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      f.bridges.host.create = async () => {};
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+      expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    });
+
+    it("shows the grid while a relaunched tab's address is still being read", async () => {
+      // Measured on a relaunch: over two seconds with Reload over an empty pane before the row came.
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      f.bridges.server.get = () => new Promise(() => {});
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    });
+
+    it("draws no grid over a new tab, whose row has no address", async () => {
+      const f = fakeBridges({ url: "" });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".new-tab")).not.toBeNull();
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+    });
+
+    it("never draws the grid over a page already showing: a reload keeps the page", async () => {
+      const f = fakeBridges({ url: "http://localhost:3000/" });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: true, loading: true })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+      expect(host(container)).toHaveAttribute("data-page");
+    });
+
+    it("leaves no grid behind a load that will not paint: an error page, about:blank, a stop", async () => {
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".browser-connecting")).not.toBeNull();
+      // The error page wins, even while its Reload is on its way.
+      act(() => f.emit(state({ url: REFUSED.url, ready: false, loading: true, error: REFUSED })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+      expect(container.querySelector(".browser-error")).not.toBeNull();
+      // about:blank is never ready, and its load ends.
+      act(() => f.emit(state({ url: "about:blank", ready: false, loading: false, error: null })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: false, loading: true, error: null })));
+      expect(container.querySelector(".browser-connecting")).not.toBeNull();
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: false, loading: false })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+    });
+
+    it("a first load that was stopped shows neither the grid nor an error page", async () => {
       // Stopping is not failing: Chromium reports no error, and the pane must not invent one.
       const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
       setBrowserBridgesForTests(f.bridges);
