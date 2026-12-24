@@ -156,12 +156,12 @@ export class TeammatesService {
   }
 
   /** Every session it started, and the ones handed on from them, newest first. */
-  sessions(id: string): TeammateTaskSession[] {
+  async sessions(id: string): Promise<TeammateTaskSession[]> {
     const row = this.row(id);
     const all = this.tell(row.spaceId);
     const list = this.tasks(row, all);
     const status = new Map(all.map((s) => [s.id, s.status]));
-    const outcomes = this.d.store.outcomes(list.filter((s) => s.state === "idle").map((s) => ({ id: s.id, status: status.get(s.id)! })));
+    const outcomes = await this.d.store.outcomes(list.filter((s) => s.state === "idle").map((s) => ({ id: s.id, status: status.get(s.id)! })));
     return list.map((s) => ({ ...s, outcome: outcomes.get(s.id) ?? null }));
   }
 
@@ -795,11 +795,11 @@ export class TeammatesService {
   }
 
   /** `teammate_sessions`: the task sessions a teammate started, newest first, and what came of each one that stopped. */
-  teammateSessions(ctx: ProviderCallContext, raw: unknown): CallToolResult {
+  async teammateSessions(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeammateSessionsArgsSchema, raw); if ("error" in a) return a.error;
     const row = this.resolveAny(ctx.spaceId, a.value.to);
     if ("error" in row) return err(row.error);
-    const all = this.sessions(row.id);
+    const all = await this.sessions(row.id);
     if (all.length === 0) return ok(`@${row.handle} has started no task sessions.`);
     const limit = a.value.limit ?? 20;
     const shown = all.slice(0, limit);
