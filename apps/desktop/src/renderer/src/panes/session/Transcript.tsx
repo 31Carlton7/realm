@@ -799,10 +799,9 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const holdUnder = (hide: boolean, past = 0) => {
     const col = colRef.current;
     if (!col || (!hide && !heldUnder.current)) return;
-    // How far the end runs past the pane, less the rows under the lowest folding card: how far that card does.
-    const card = [...col.querySelectorAll(LEAVING_ROWS)].at(-1);
-    const under = card ? col.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom : 0;
-    col.toggleAttribute("data-fold-overflows", hide && past - under > 1);
+    // The lowest folding card runs past the pane by the end's overrun, less the rows under it.
+    const card = hide ? [...col.querySelectorAll(LEAVING_ROWS)].at(-1) : undefined;
+    col.toggleAttribute("data-fold-overflows", !!card && past - (col.getBoundingClientRect().bottom - card.getBoundingClientRect().bottom) > 1);
     heldUnder.current = hide;
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });
