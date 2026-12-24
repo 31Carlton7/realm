@@ -1053,6 +1053,13 @@ describe("the documents home's Show all through a refresh", () => {
       await new Promise((r) => setTimeout(r, held));
       return page;
     };
+    // The paths each Library facts lookup asks for.
+    const facts: number[] = [];
+    const browse = api.browseLibrary;
+    api.browseLibrary = async (q) => {
+      if (q.paths) facts.push(q.paths.length);
+      return browse(q);
+    };
     await namesIn("This session");
     fireEvent.click(screen.getByRole("button", { name: `Show all ${n}` }));
     while (keysIn().length < rows) {
@@ -1060,14 +1067,16 @@ describe("the documents home's Show all through a refresh", () => {
       await seeEnd();
       await waitFor(() => expect(keysIn().length).toBeGreaterThan(had));
     }
-    return { api, limits, slowDown: (ms: number) => { slow = ms; }, beat: () => act(() => store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 }))) };
+    return { api, limits, facts, slowDown: (ms: number) => { slow = ms; }, beat: () => act(() => store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 }))) };
   }
 
   it("keeps every row a list has paged in through a refresh, with the files that came and went meanwhile", async () => {
     // THE MUTANT: the refresh asking one page again, so a beat folds the list back to its first 100,
-    // or keeps rows past that page as they were, a file taken out of the Library still listed.
-    const { api, limits, beat } = await paged(330, 300);
+    // or keeps rows past that page as they were, a file taken out of the Library still listed. Or the
+    // facts for every row asked in one browse, past the 200 paths the contract takes, so it answers none.
+    const { api, limits, facts, beat } = await paged(330, 300);
     const held = keysIn();
+    facts.length = 0;
     api.data.artifacts.push(art("new1", "lead", "notes/new.md", 9000));
     api.data.artifacts = api.data.artifacts.filter((a) => a.id !== "s250");
     await beat();
@@ -1076,6 +1085,8 @@ describe("the documents home's Show all through a refresh", () => {
     expect(keysIn()).toEqual(["new1", ...held.filter((k) => k !== "s250")]);
     // Past 200 rows the refresh walks the index in reads the contract allows.
     expect(Math.max(...limits)).toBeLessThanOrEqual(200);
+    expect(facts.reduce((sum, n) => sum + n, 0)).toBeGreaterThanOrEqual(300);
+    expect(Math.max(...facts)).toBeLessThanOrEqual(200);
   });
 
   it("loses no row and lists none twice when a refresh comes back after a page asked before it", async () => {
@@ -1133,5 +1144,23 @@ describe("the documents home's Show all through a refresh", () => {
     // Each page is in the sort chosen within itself.
     const byName = (a: LibraryEntry, b: LibraryEntry) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     expect(keysIn().slice(100)).toEqual(files.slice(100, 200).sort(byName).map((a) => a.id));
+  });
+
+  it("oldest first, adds a page's rows below the ones shown, never above them", async () => {
+    // THE MUTANT: Modified taken as the index's own order whichever way it runs, so each page, older
+    // than the last, lands above the rows already shown.
+    const files = sessionFiles(300);
+    await mount({ artifacts: files });
+    await namesIn("This session");
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Oldest first" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 300" }));
+    await waitFor(() => expect(keysIn()).toHaveLength(100));
+    const first = keysIn();
+    expect(first).toEqual(files.slice(0, 100).map((a) => a.id).reverse());
+    await seeEnd();
+    await waitFor(() => expect(keysIn()).toHaveLength(200));
+    expect(keysIn().slice(0, 100)).toEqual(first);
+    expect(keysIn().slice(100)).toEqual(files.slice(100, 200).map((a) => a.id).reverse());
   });
 });
