@@ -4792,7 +4792,7 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".panel-body .pane-slot { animation: rl-fade-in");
   });
 
-  it("a transcript permission card arrives and leaves on the approval stack's rungs, and only fades under Reduce motion", () => {
+  it("a transcript permission card arrives and leaves on the approval stack's rungs, and draws no exit under Reduce motion", () => {
     // THE MUTANTS: the card cut out with no exit, a curve or rung of its own, a fold that leaves the
     // row's height to jump on unmount, or a reader on Reduce motion still shown the fold and the sink.
     const arrive = '.transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving])';
@@ -4805,7 +4805,6 @@ describe("§6 do-NOT-animate list", () => {
     expect(out).toContain("animation: rl-request-fold var(--dur-move) var(--spring-smooth) both");
     const hold = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/leaving-requests.ts"), "utf8");
     expect(Number(hold.match(/export const FOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-move"]);
-    expect(Number(hold.match(/export const EXIT_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-exit"]);
     expect(Number(hold.match(/export const HOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
     expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
     // The sink is the inner card's: on the row it would carry the row's clip down over the next line.
@@ -4829,12 +4828,16 @@ describe("§6 do-NOT-animate list", () => {
       expect(held).toContain("animation-delay: var(--dur-press)");
       expect(held).toContain("transition-delay: var(--dur-press)");
     }
-    // Under Reduce motion the app's `animation: none` takes the fold; what is left is the fade.
+    // The rows a short chat adds under the folding card are hidden, and come in on the working line's fade.
+    expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
+    expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
+    expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
+    // Under Reduce motion the app's `animation: none` takes the fold and the sink, and the card goes on
+    // the press (leaving-requests.ts), so no leaving card is drawn there at all.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
     expect(reduced).toContain("*, *::before, *::after { animation: none !important; transition: none !important; }");
     expect(reduced).toContain(`${arrive} { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }`);
-    expect(reduced).toContain(`${leave} { transition: opacity var(--dur-exit) var(--ease-fade) !important; }`);
-    expect(reduced).not.toMatch(/pending-request[^{]*\{[^}]*animation: rl-request-fold/);
+    expect(reduced).not.toMatch(/pending-request\[data-leaving\][^{]*\{/);
   });
 
   it("delays the Orbit reveal and holds the head and tail under Reduce Motion", () => {

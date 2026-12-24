@@ -2,9 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { prefersReducedMotion } from "../../reduced-motion";
 import type { PendingPermission } from "./transcript-model";
 
-/** A card's fade: `--dur-exit`, as the approval stack's (`ApprovalStack.tsx`). Under Reduce motion
- *  that is all there is, and it goes when the fade ends. */
-export const EXIT_MS = 140;
 /** How long the room a leaving card leaves takes to close: `--dur-move`, the rung the approval
  *  stack's cards move on, outlasting its fade. The card goes when its fold ends (`left`). */
 export const FOLD_MS = 320;
@@ -31,8 +28,10 @@ const sameIds = (a: readonly PendingPermission[], b: readonly PendingPermission[
  * beat; the answer itself is already on its way. One answered anywhere else (the corner stack,
  * another window, the CLI) drops out of `requests` and leaves the same way without the hold. Only
  * the requests `leaves` accepts get an exit; the rest are cut as before. A card goes when its fold
- * ends (`left`), or on a timer when no fold runs: under Reduce motion that is the fade's end. A send
- * that fails (`unchoose`) brings its card back, as the request is still waiting.
+ * ends (`left`), or on a timer when no fold runs. Under Reduce motion every card is cut on the press:
+ * with no fold, a fade held the card's full height until it ended, and the rows added under it in a
+ * short chat waited behind the prompter that long. A send that fails (`unchoose`) brings its card
+ * back, as the request is still waiting.
  */
 export function useLeavingRequests(requests: readonly PendingPermission[], leaves: (p: PendingPermission) => boolean) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(NO_IDS);
@@ -45,15 +44,15 @@ export function useLeavingRequests(requests: readonly PendingPermission[], leave
   const liveRows = rows.filter((r) => !r.leaving).map((r) => r.permission);
   if (!sameIds(liveRows, live)) {
     const ids = new Set(live.map(idOf));
-    const now = Date.now(), stays = prefersReducedMotion() ? EXIT_MS : FOLD_MS + LATE_MS;
+    const now = Date.now(), cut = prefersReducedMotion();
     const next: Row[] = [];
     for (const r of rows) {
       // A card whose send failed is still waiting, and comes back where it stood.
       if (ids.has(idOf(r.permission))) next.push({ ...r, leaving: false });
       else if (r.leaving) next.push(r);
-      else if (leaves(r.permission)) {
+      else if (!cut && leaves(r.permission)) {
         const pressed = chosen.has(idOf(r.permission));
-        next.push({ permission: r.permission, leaving: true, chosen: pressed, until: now + stays + (pressed ? HOLD_MS : 0) });
+        next.push({ permission: r.permission, leaving: true, chosen: pressed, until: now + FOLD_MS + LATE_MS + (pressed ? HOLD_MS : 0) });
       }
     }
     // A new request goes in after the live one before it, or ahead of the first live one.

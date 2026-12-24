@@ -1868,8 +1868,9 @@ button.edit-file:hover { background: var(--fill-2); }
    measures where the fold starts (`--leave-h`). Where the column has its 8px gap, the gap rides inside
    the row as padding, so the fold takes it too. The session pane's column has no gap, so there the row
    carries neither: a margin with no gap to cancel would leave a folded row 8px short of no row at all,
-   and the column would step back by that much as it unmounts. Under Reduce motion the app's
-   `animation: none` drops the fold and the sink, and the card only fades. */
+   and the column would step back by that much as it unmounts. Under Reduce motion the card goes on
+   the press (leaving-requests.ts): a fade kept its full height until it ended, and the rows added under
+   it waited behind the prompter for that long. */
 .transcript-col > .pending-request[data-kind="permission"] { margin-top: -8px; padding-top: 8px; }
 .session-pane .transcript-col > .pending-request[data-kind="permission"] { margin-top: 0; padding-top: 0; }
 .transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth); }
@@ -1881,12 +1882,14 @@ button.edit-file:hover { background: var(--fill-2); }
 .transcript-col > .pending-request[data-leaving] > .permission-card { translate: 0 calc(16px * var(--travel)); transition: translate var(--dur-exit) var(--ease-out); }
 .transcript-col > .pending-request[data-leaving][data-chosen], .transcript-col > .pending-request[data-leaving][data-chosen] > .permission-card { animation-delay: var(--dur-press); transition-delay: var(--dur-press); }
 @keyframes rl-request-fold { from { height: var(--leave-h); } to { height: 0; padding-top: 0; } }
+/* The rows a short chat adds under a folding card (Transcript's `holdUnder`): hidden while they would
+   be drawn behind the prompter, and in on the working line's own fade once they fit. */
+.transcript-col > [data-under-card="held"] { opacity: 0; animation: none; }
+.transcript-col > [data-under-card="shown"] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 /* The option answered with, held down while its card leaves: the press's own fill. */
 .permission-option[data-chosen] { background: var(--fill-3); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   .transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving]) { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }
-  .transcript-col > .pending-request[data-leaving] { transition: opacity var(--dur-exit) var(--ease-fade) !important; }
-  .transcript-col > .pending-request[data-leaving][data-chosen] { transition: opacity var(--dur-exit) var(--ease-fade) var(--dur-press) !important; }
 }
 
 /* AskUserQuestion (QuestionCard): the same card shell as a permission, but read as a QUESTION — the
