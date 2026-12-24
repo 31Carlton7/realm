@@ -6,9 +6,8 @@
  * Once the width has settled, the skipped rows are laid out at the new width a few at a time, nearest
  * the reader first. Then nothing is left on any row.
  *
- * The reader's place is held from before the width first moved until the last row is laid out: the end
- * for a reader at the end, else the row at the top of the view, kept the same distance from the view's
- * top. So once the width is back where it was, every row is exactly where it was. The place is taken
+ * A scrolled-up reader's place is held from before the width first moved until the last row is laid
+ * out: the row at the top of the view, kept the same distance from the view's top. So once the width is back where it was, every row is exactly where it was. The place is taken
  * again only when the reader scrolls themselves.
  */
 
@@ -23,7 +22,12 @@ const BATCH = 6;
 type Skipped = { row: HTMLElement; distance: number };
 type Place = { end: true } | { end: false; row: Element; at: number };
 
-export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement, wrap: HTMLElement | null): () => void {
+/**
+ * `atEnd` says whether the transcript is keeping its reader at the end. That reader's place is the
+ * transcript's own `stick` to keep, after every layout, including the catch-up's: it alone knows a
+ * folding permission card holds the end above the bottom.
+ */
+export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement, wrap: HTMLElement | null, atEnd: () => boolean): () => void {
   let width = scroller.clientWidth;
   let skipped: Skipped[] = [];
   let holding = false;
@@ -66,7 +70,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
 
   /** The reader's place: at the end, or which row is at the top of the view and how far below the top. */
   const place = (): Place | null => {
-    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 4) return { end: true };
+    if (atEnd()) return { end: true };
     const top = scroller.getBoundingClientRect().top;
     const rows = col.children;
     // The first row whose bottom is below the view's top. Rows are in order, so halve the search.
@@ -90,9 +94,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   };
   /** Puts the held place back after a layout. */
   const hold = () => {
-    if (!held) return;
-    if (held.end) scroller.scrollTop = scroller.scrollHeight;
-    else scroller.scrollTop += held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at;
+    if (held && !held.end) scroller.scrollTop += held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at;
   };
 
   const catchUp = () => {

@@ -103,7 +103,7 @@ const LONG = Array.from({ length: 200 }, (_, i) => 200 + ((i * 37) % 300));
 describe("skipping far rows while the chat's width moves", () => {
   it("skips the far rows during a drag and none once it has settled", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     press(stage);
     resize(stage, 700);
@@ -116,7 +116,7 @@ describe("skipping far rows while the chat's width moves", () => {
 
   it("keeps a scrolled-up reader's row exactly where it was over many drag widths, and after release at another width", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
@@ -134,7 +134,7 @@ describe("skipping far rows while the chat's width moves", () => {
 
   it("keeps the row a scrolled-up reader had before a window resize began, not the one after its first width", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
@@ -150,24 +150,24 @@ describe("skipping far rows while the chat's width moves", () => {
     stop();
   });
 
-  it("keeps a reader at the end at the end through many widths and the catch-up", () => {
+  it("leaves a reader at the end to the transcript's own stick: it writes no offset for them", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
     scrollTo(stage, 1e9);
+    stage.chat.writes = 0;
     press(stage);
-    for (const w of [780, 700, 620, 700, 780, 840, 650]) {
-      resize(stage, w);
-      expect(stage.scroller.scrollHeight - stage.scroller.scrollTop - stage.scroller.clientHeight).toBe(0);
-    }
+    for (const w of [780, 700, 620, 700, 780, 840, 650]) resize(stage, w);
+    expect(stage.skipped()).toBeGreaterThan(0);
     release();
     settle();
-    expect(stage.scroller.scrollHeight - stage.scroller.scrollTop - stage.scroller.clientHeight).toBe(0);
+    expect(stage.skipped()).toBe(0);
+    expect(stage.chat.writes).toBe(0);
     stop();
   });
 
   it("holds the reader's row on every frame of the catch-up, not only at its end", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
@@ -194,7 +194,7 @@ describe("skipping far rows while the chat's width moves", () => {
 
   it("follows the reader who scrolls during the catch-up, and holds their new place at the next resize", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     press(stage);
     resize(stage, 600);
@@ -220,7 +220,7 @@ describe("skipping far rows while the chat's width moves", () => {
 
   it("leaves a short chat's offset to the browser: nothing skipped, nothing written", () => {
     const stage = stageChat([200, 300, 250]);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 100);
     stage.chat.writes = 0;
     press(stage);
@@ -237,7 +237,7 @@ describe("skipping far rows while the chat's width moves", () => {
     const stage = stageChat(LONG);
     const wrap = document.createElement("div");
     wrap.setAttribute("data-finding", "");
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => false);
     press(stage);
     resize(stage, 600);
     expect(stage.skipped()).toBe(0);
@@ -248,7 +248,7 @@ describe("skipping far rows while the chat's width moves", () => {
   it("lays every row out at once, the reader's row held, when Find opens during the catch-up", async () => {
     const stage = stageChat(LONG);
     const wrap = document.createElement("div");
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => false);
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
@@ -265,7 +265,7 @@ describe("skipping far rows while the chat's width moves", () => {
   it("skips nothing while text in the chat is selected", () => {
     const stage = stageChat(LONG);
     stage.rows[3]!.textContent = "some words";
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     getSelection()!.selectAllChildren(stage.rows[3]!);
     press(stage);
     resize(stage, 600);
@@ -277,7 +277,7 @@ describe("skipping far rows while the chat's width moves", () => {
 
   it("waits while the pane is hidden, and catches up with the place held once it is shown again", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
@@ -301,7 +301,7 @@ describe("skipping far rows while the chat's width moves", () => {
 
   it("clears every skipped row when it is torn down mid-drag", () => {
     const stage = stageChat(LONG);
-    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
     scrollTo(stage, 20000);
     press(stage);
     resize(stage, 600);
