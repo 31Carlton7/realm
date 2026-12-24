@@ -283,8 +283,11 @@ export class TeammatesStore {
         ELSE ev.payload_json LIKE '%gh pr %' OR ev.payload_json LIKE '%gh release create%' END
       ORDER BY ev.seq`).all(sessionId) as { seq: number; payload_json: StoredPayload }[])
       .flatMap((c) => {
-        const text = decodePayload(c.payload_json);
-        return typeof c.payload_json === "string" || likeGh(text) ? [{ seq: c.seq, text }] : [];
+        if (typeof c.payload_json === "string") return [{ seq: c.seq, text: c.payload_json }];
+        // One that does not inflate is skipped, as `realm_event_payload` skips it.
+        let text: string;
+        try { text = decodePayload(c.payload_json); } catch { return []; }
+        return likeGh(text) ? [{ seq: c.seq, text }] : [];
       });
     if (calls.length === 0) return null;
     const answer = this.db.prepare(`SELECT seq, ${PAYLOAD} AS payload_json FROM session_events
