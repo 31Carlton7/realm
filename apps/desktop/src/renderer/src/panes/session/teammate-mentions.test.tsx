@@ -1,11 +1,13 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { iconSvg } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import { Markdown } from "./Markdown";
 import { Transcript } from "./Transcript";
 import type { Block, Transcript as TranscriptModel } from "./transcript-model";
 import { TeammateMentions, markTeammates, teammateHandles } from "./teammate-mentions";
+import { readStyles } from "../../test-utils/read-styles";
 
 afterEach(cleanup);
 
@@ -21,7 +23,7 @@ describe("a teammate named in a reply", () => {
   it("is its icon and its name, with the words round it left alone", () => {
     const { container } = render(<TeammateMentions.Provider value={handles}><Markdown text="Should I send both to @review? Or **@design-lead**'s chat." /></TeammateMentions.Provider>);
     const [first, second] = container.querySelectorAll(".msg-token[data-kind=teammate]");
-    expect(first!.querySelector("svg.msg-token-mark")).not.toBeNull();
+    expect(first!.querySelector(".msg-token-sigil")).not.toBeNull();
     expect([first!.textContent, second!.textContent]).toEqual(["@review", "@design-lead"]);
     expect(container.textContent!.trim()).toBe("Should I send both to @review? Or @design-lead's chat.");
   });
@@ -31,7 +33,21 @@ describe("a teammate named in a reply", () => {
     const token = container.querySelector("[data-teammate]")!;
     expect(token.textContent).toBe("@review");
     expect(token.querySelector(".msg-token-sigil")!.textContent).toBe("@");
-    expect(token.querySelector(".msg-token-sigil > svg.msg-token-mark")).not.toBeNull();
+  });
+
+  it("is three elements: the token, its sigil and its name", () => {
+    /* A long chat names teammates hundreds of times, and a return to it restyles and lays out every
+       element again. The mutant: the mark back as an SVG in the sigil, seven elements more each. */
+    const el = document.createElement("div");
+    el.innerHTML = markTeammates("<p>Ask @review.</p>", handles);
+    expect(el.querySelector("p")!.querySelectorAll("*").length).toBe(3);
+  });
+
+  it("wears the team glyph Icon draws, as the mask the stylesheet paints its sigil with", () => {
+    const mask = document.documentElement.style.getPropertyValue("--msg-token-team");
+    const svg = decodeURIComponent(/^url\("data:image\/svg\+xml,(.*)"\)$/.exec(mask)![1]!);
+    expect(svg).toBe(iconSvg("team", 12).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '));
+    expect(readStyles()).toContain("mask: var(--msg-token-team) center / 12px no-repeat");
   });
 
   it("hands back the HTML it was given when it names nobody", () => {
@@ -53,7 +69,7 @@ describe("a teammate named in a reply", () => {
     store.setState({ peekSession, teammates: { s1: [{ ...team[0], homeSessionId: "home1" }] } } as never);
     const { container } = render(<StoreContext.Provider value={store}><TeammateMentions.Provider value={handles}><Markdown text="Ask @review" /></TeammateMentions.Provider></StoreContext.Provider>);
     const token = container.querySelector("[data-teammate]")!;
-    fireEvent.click(token.querySelector("svg")!);
+    fireEvent.click(token.querySelector(".msg-token-sigil")!);
     fireEvent.keyDown(token, { key: "Enter" });
     expect(peekSession.mock.calls).toEqual([["home1"], ["home1"]]);
   });
