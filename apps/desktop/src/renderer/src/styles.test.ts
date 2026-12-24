@@ -7572,10 +7572,69 @@ describe("a turn's shelf", () => {
   });
 });
 
+describe("the Running tray's corners", () => {
+  const SQUIRCLE = (rung: string) => `border-radius: var(${rung}); corner-shape: superellipse(var(--sq-k))`;
+  const corner = (sel: string) => {
+    const body = bodiesFor(sel).join(" ");
+    return [/border-radius:\s*([^;]+)/.exec(body)?.[1]?.trim(), /corner-shape:\s*([^;]+)/.exec(body)?.[1]?.trim()];
+  };
+
+  it("draws the open card on the menus' rung and curve, as a popover is drawn", () => {
+    // THE MUTANT: `border-radius: var(--r-panel); corner-shape: var(--corner-lg)` back on the open card,
+    // the near-circle that read rounder than the card's own rows.
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain(SQUIRCLE("--sq-lg"));
+    expect(bodiesFor(".popover").join(" ")).toContain(SQUIRCLE("--sq-lg"));
+  });
+
+  it("holds its rows one gap in from the open card, on the same curve", () => {
+    // THE MUTANT: a row on `--sq-lg`, the card's own rung, so the card's corner pinches the row's.
+    for (const sel of [".running-tray-row", ".running-tray-space", ".running-tray-more"]) {
+      expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k))");
+    }
+    // The gap is the card's side padding: --sq-lg less 1.6 times it is --sq-md, 32 - 9.6 = 22.4.
+    expect(bodiesFor(".running-tray").join(" ")).toContain("padding: var(--sp-1) var(--sp-1-5)");
+    expect(tokensCss).toMatch(/--sp-1-5:\s*6px/);
+    expect(tokensCss).toMatch(/--sq-lg:\s*calc\(var\(--r-lg\) \* 1\.6\)/);
+    expect(tokensCss).toMatch(/--sq-md:\s*calc\(var\(--r-md\) \* 1\.6\)/);
+  });
+
+  it("docks with the corner of the state it is in, the open card's once open", () => {
+    // THE MUTANT: the dock rule declaring a corner of its own again, which outranks the open card's and
+    // leaves the docked card on another curve from the floating one.
+    expect(corner('.running-tray[data-place="dock"]')).toEqual([undefined, undefined]);
+    // The dock's width comes after the open card's, so a docked card is as wide as the column.
+    const open = RULES.findIndex((r) => r.selectors.includes(".running-tray[data-open]") && r.body.includes("width: var(--tray-w)"));
+    const dock = RULES.findIndex((r) => r.selectors.includes('.running-tray[data-place="dock"]') && r.body.includes("width: var(--tray-dock-w)"));
+    expect(open).toBeGreaterThan(-1);
+    expect(dock).toBeGreaterThan(open);
+  });
+
+  it("folds to the button rung on the squircle, which its 44px height holds twice", () => {
+    // THE MUTANT: `border-radius: var(--r-pill); corner-shape: round` back on the folded tray, the plain
+    // capsule; or `--sq-lg` there, which clamps to half the height and draws a lozenge.
+    expect(corner(".running-tray")).toEqual(["var(--sq-sm)", "superellipse(var(--sq-k))"]);
+    expect(corner(".running-tray-head")).toEqual(["var(--sq-sm)", "superellipse(var(--sq-k))"]);
+    expect(bodiesFor(".running-tray-head").join(" ")).toContain("height: 36px");
+  });
+
+  it("outlines a drop place in the folded tray's corner", () => {
+    // THE MUTANT: the dashed target back on `--r-panel` with `--corner-lg`.
+    expect(corner(".running-tray-target")).toEqual(["var(--sq-sm)", "superellipse(var(--sq-k))"]);
+  });
+
+  it("puts the small controls that light on the space tile's curve", () => {
+    // THE MUTANT: the fold's hover fill back on a plain round `--r-xs` beside the squircle tile it sits by.
+    for (const sel of [".running-tray-fold", ".running-tray-grip", ".running-tray-resize"]) {
+      expect(corner(sel), sel).toEqual(["var(--r-xs)", "superellipse(var(--sq-k))"]);
+    }
+  });
+});
+
 describe("the Running tray's resize grip", () => {
   it("keeps its press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
     // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
     // corner (inset 5px), or pushed in onto a folded space's count.
+    // THE MUTANT: --tray-dots-y back at 8px, where the nearest dot clears the 32px squircle by under 1.5px.
     const tokenPx = (name: string): number => {
       const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
       const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
@@ -7602,9 +7661,10 @@ describe("the Running tray's resize grip", () => {
     const near = [box + dotsX + step / 2, box + dotsY + step / 2] as const;
     const centres = [0, step].flatMap((dx) => [0, step].map((dy) => [near[0] + dx, near[1] + dy] as const));
     // The open card's corner, superellipse(K) being |x|^n + |y|^n = 1 with n = 2^K, then its straight sides.
-    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
-    const r = tokenPx("--r-panel");
-    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k))");
+    const [, rung, factor] = /--sq-lg:\s*calc\(var\((--[\w-]+)\) \* ([\d.]+)\)/.exec(tokensCss) ?? [];
+    const r = tokenPx(rung ?? "--none") * Number(factor);
+    const n = 2 ** Number(/--sq-k:\s*([\d.]+);/.exec(tokensCss)?.[1]);
     const curve = Array.from({ length: 2001 }, (_, i) => {
       const t = (i / 2000) * (Math.PI / 2);
       return [r - r * Math.cos(t) ** (2 / n), r - r * Math.sin(t) ** (2 / n)] as const;

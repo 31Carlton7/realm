@@ -4,13 +4,17 @@
    floats over whatever is under it, so it stands on the opaque canvas with the floating lift, as a menu
    or a toast does, rather than the bar's see-through fill.
    Where it stands is written by the component (left/right/top/bottom); this says its shape. At the
-   window's foot and in the sidebar the head keeps its place and the list grows upward. */
+   window's foot and in the sidebar the head keeps its place and the list grows upward.
+   Its corners are the menus' (menus.css `.popover`): a squircle radius on the signature curve, drawn by
+   Chromium's corner-shape so the floating lift falls from the same edge. Folded it is 44px tall, too
+   short for the card's rung (twice 32px), and a superellipse at half the height is a lozenge, so it
+   stands on the button rung, which fits, with its head on the same curve inside it. */
 .running-tray {
   position: fixed; z-index: var(--z-running-tray);
   display: flex; flex-direction: column; min-width: 0; max-width: calc(100vw - 2 * var(--sp-4));
   width: fit-content; padding: var(--sp-1) var(--sp-1-5);
   color: var(--ink); background: var(--canvas); box-shadow: var(--shadow-float);
-  border-radius: var(--r-pill); corner-shape: round;
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   --ink-2: var(--ink-2-base); --ink-3: var(--ink-3-base);
   /* Too tall to stand clear of a prompter, it is held to the room left above it (RunningTray edgesAt). */
   max-height: var(--tray-room, none);
@@ -22,10 +26,10 @@
 }
 .running-tray .spinner { margin-inline: var(--sp-0-5); }
 .running-tray[data-at-foot] { flex-direction: column-reverse; }
-.running-tray[data-open] { width: var(--tray-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
-/* Docked, it takes the sidebar's width, open or not, and the card's corner: a capsule as wide as the
-   column reads as a field. */
-.running-tray[data-place="dock"] { width: var(--tray-dock-w); border-radius: var(--r-panel); corner-shape: var(--corner-lg); }
+/* Open, it is a card on the menus' rung, its rows (--sq-md) one gap in from it: 32 less 1.6 times 6. */
+.running-tray[data-open] { width: var(--tray-w); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+/* Docked, it takes the sidebar's width, open or not, and the corner of the state it is in. */
+.running-tray[data-place="dock"] { width: var(--tray-dock-w); }
 @media (prefers-reduced-motion: no-preference) {
   /* The glide a drop or a drag ends on (glideFrom): transform only, on the move token's spring. */
   .running-tray:not([data-dragging]) { transition: transform var(--dur-move) var(--spring-smooth); }
@@ -33,7 +37,7 @@
 
 .running-tray-head {
   display: flex; flex: none; align-items: center; gap: var(--sp-2); min-width: 0; height: 36px;
-  padding: 0 var(--sp-1) 0 var(--sp-3); border: 0; border-radius: var(--r-pill); corner-shape: round;
+  padding: 0 var(--sp-1) 0 var(--sp-3); border: 0; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
   background: none; color: var(--ink-2); text-align: start; cursor: grab; touch-action: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
 }
@@ -61,7 +65,7 @@
 /* The space's tile is its grip: under the pointer or the keyboard the tile turns into the grip glyph. */
 .running-tray-grip {
   position: relative; flex: none; display: grid; place-items: center; width: var(--tray-lead); height: var(--tray-lead); padding: 0; border: 0;
-  border-radius: var(--r-xs); background: none; color: var(--ink-2); cursor: grab; touch-action: none;
+  border-radius: var(--r-xs); corner-shape: superellipse(var(--sq-k)); background: none; color: var(--ink-2); cursor: grab; touch-action: none;
 }
 .running-tray-grip > * { grid-area: 1 / 1; }
 .running-tray-grip-dots { display: grid; place-items: center; opacity: 0; }
@@ -77,7 +81,7 @@
 .running-tray-space-name:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .running-tray-fold {
   flex: none; display: grid; place-items: center; width: var(--h-xs); height: var(--h-xs); padding: 0; border: 0;
-  border-radius: var(--r-xs); background: none; color: var(--ink-3);
+  border-radius: var(--r-xs); corner-shape: superellipse(var(--sq-k)); background: none; color: var(--ink-3);
 }
 .running-tray-fold:hover { background: var(--fill-2); color: var(--ink-2); }
 .running-tray-space[data-folded] .running-tray-fold svg { rotate: -90deg; }
@@ -136,12 +140,14 @@
 }
 
 /* The resize grip, on the corner that faces the window's middle; docked, it sets the height alone.
-   Its dots sit inside the card's curve: a superellipse(0.94) corner of 20px reaches about 6px in at 45°,
-   so the nearest dot is centred 6.5px in from the side and 10px from the end, clear of the curve by
-   over 1.5px. 6.5px also keeps the far column 2px short of a folded space's count, which starts 14px in. */
+   Its dots sit inside the open card's curve: a superellipse(1.78) corner of 32px (--sq-lg) reaches about
+   5.9px in at 45°, so the nearest dot is centred 6.5px in from the side and 9.5px from the end, clear of
+   the curve by over 1.5px. 6.5px also keeps the far column 2px short of a folded space's count, which
+   starts 14px in. */
 .running-tray-resize {
-  position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs); touch-action: none;
-  --tray-dots-x: 6.5px; --tray-dots-y: 10px;
+  position: absolute; z-index: var(--z-local-control); width: 18px; height: 18px; border-radius: var(--r-xs);
+  corner-shape: superellipse(var(--sq-k)); touch-action: none;
+  --tray-dots-x: 6.5px; --tray-dots-y: 9.5px;
 }
 .running-tray[data-place="br"] .running-tray-resize { inset-inline-start: -2px; inset-block-start: -2px; cursor: nwse-resize; }
 .running-tray[data-place="bl"] .running-tray-resize { inset-inline-end: -2px; inset-block-start: -2px; cursor: nesw-resize; }
@@ -162,7 +168,7 @@
 /* Where a held tray can land: drawn only while it is held, the one under the pointer filled in. */
 .running-tray-target {
   position: fixed; z-index: var(--z-running-tray); width: 120px; height: 44px; pointer-events: none;
-  border: 1.5px dashed var(--line-strong); border-radius: var(--r-panel); corner-shape: var(--corner-lg);
+  border: 1.5px dashed var(--line-strong); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .running-tray-target[data-on] { border-style: solid; border-color: var(--accent); background: var(--accent-tint); }
 
