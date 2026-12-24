@@ -12,8 +12,8 @@
  *   - the pixel rows across the rim's top edge, at the sidebar, the session and whatever is on the right;
  *   - the pixel columns across the rim's left edge, beside the rail, and its right edge;
  *
- * and prints them, with the light line's width in points: the run of device rows (or columns) after the
- * rim's dark contact pixel that stand lighter than the ground under them. It also saves the top-left
+ * and prints them, with the rim line's width in points: the run of device rows (or columns) from the rim
+ * inward that stand off the ground under them. It also saves the top-left
  * corner and the viewer's top edge as crops, and shoots the sidebar's edge in dark at three frame
  * strengths (the prompter's lift, and the two proposed values) for the sheet.
  *
@@ -104,20 +104,14 @@ const line = (png, at) => ev(`(async () => {
   return out; })()`);
 
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-/** The edge across `px`, which runs from outside the rim (index 0) to the ground under it (`inside`):
- *  - `lightPx`, the light line: after the darkest pixel near the edge (the contact edge), the run of
- *    pixels standing at least 3 levels over the ground inside. Dark's measure.
- *  - `edgePx`, the whole edge: every pixel before `inside` that stands 3 levels past BOTH grounds, out
- *    and in, either way. Light's measure, where the rim's line is darker than the paper. */
+/** The edge across `px`, read from outside the rim in, with the rim's own first pixel at `edge` and
+ *  the ground under it at `inside`: the contact pixel just outside, and the line, the run of pixels
+ *  from the rim inward that stand 3 levels or more off that ground, lighter (dark) or darker (light). */
 function edgeOf(px, edge, inside) {
-  const out = lum(px[0]), ground = lum(px[inside]);
-  let dark = edge - 2;
-  for (let i = edge - 2; i <= edge + 1; i++) if (lum(px[i]) < lum(px[dark])) dark = i;
-  let lightPx = 0;
-  for (let i = dark + 1; i < inside && lum(px[i]) >= ground + 3; i++) lightPx++;
-  const lo = Math.min(out, ground) - 3, hi = Math.max(out, ground) + 3;
-  const edgePx = px.slice(1, inside).filter((p) => lum(p) < lo || lum(p) > hi).length;
-  return { lightPx, edgePx, lightPt: lightPx / DPR, edgePt: edgePx / DPR, contact: px[dark], ground: px[inside], outside: px[0] };
+  const ground = lum(px[inside]);
+  let linePx = 0;
+  for (let i = edge; i < inside && Math.abs(lum(px[i]) - ground) >= 3; i++) linePx++;
+  return { linePx, linePt: linePx / DPR, line: px[edge], contact: px[edge - 1], ground: px[inside] };
 }
 
 const fmt = (px) => px.map((p) => p.join(",")).join(" | ");
@@ -161,15 +155,10 @@ async function measure(look, view, extra = {}) {
   console.log(`  ${look.name} ${view} right y=${Math.round(y)} cols (outside in): ${fmt(rightPx)}`);
   await shoot(`${look.name}-${view}-corner.png`, { x: g.x - 6, y: g.rimTop - 6, width: 34, height: 34 });
   await shoot(`${look.name}-${view}-corner-right.png`, { x: g.x + g.width - 28, y: g.rimTop - 6, width: 34, height: 34 });
-  const pts = (v) => ({ light: v.lightPt, edge: v.edgePt });
+  const pts = (v) => v.linePt;
   const observed = { top: Object.fromEntries(Object.entries(top).map(([k, v]) => [k, pts(v)])), left: pts(left), right: pts(right), detail: { top, left, right } };
-  if (look.mode === "dark") {
-    row(`${look.name} ${view}: the light line is one point along the top wherever it runs, and down both sides`,
-      [...Object.values(top), left, right].every((v) => v.lightPx === DPR), observed);
-  } else {
-    row(`${look.name} ${view}: the edge along the top is as wide as the edge down the sides`,
-      Object.values(top).every((v) => v.edgePx === left.edgePx) && left.edgePx === right.edgePx, observed);
-  }
+  row(`${look.name} ${view}: the rim's line is one point along the top wherever it runs, and down both sides`,
+    [...Object.values(top), left, right].every((v) => v.linePx === DPR), observed);
   return { png, g };
 }
 
@@ -183,6 +172,9 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await ev(`(async () => { try { await window.realm?.motion?.set?.("off"); } catch {} return true; })()`);
+  // The window's material is not in a capture, so the panes' see-through ground comes out clear; the
+  // theme's page stands in for it, so every pixel read is a colour.
+  await ev(`(() => { const st = document.createElement("style"); st.textContent = "html { background: var(--page) !important; }"; document.head.append(st); return true; })()`);
 
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
