@@ -39,9 +39,10 @@ export const DrivenBySchema = IdSchema;
  * `drivenBy`, it can only take a message away from the person, never give one to them.
  */
 export const RelayedSenderSchema = z.object({
-  from: z.object({ sessionId: z.string().max(200), title: z.string().max(500), teammateId: z.string().max(200).optional() }).optional(),
+  // Uncapped, as the Mac's own titles and the message's text are: a cap here would refuse the whole send.
+  from: z.object({ sessionId: z.string(), title: z.string(), teammateId: z.string().optional() }).optional(),
   goal: z.enum(["continuation", "budget"]).optional(),
-  scheduled: z.object({ task: z.string().max(500), note: z.string().max(20_000), scheduleId: z.string().max(200).optional() }).optional(),
+  scheduled: z.object({ task: z.string(), note: z.string(), scheduleId: z.string().optional() }).optional(),
   /** An agent typed it into the prompter while driving the Mac's window; only with `from`. */
   windowDrive: z.literal(true).optional(),
 });
