@@ -297,8 +297,9 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
 /**
  * A line to the child, on the session prompter's dock and card. The draft is the store's, per
  * sub-agent, so it outlives a sibling being shown and the tab going. The field says, once its run has
- * ended, that the lead may never read the reply. Stop is on the log's closing row (in the head until the log is read); it asks nothing
- * first — a stopped sub-agent keeps its transcript and its lead is told a person stopped it.
+ * ended, that the lead may never read the reply. Stop is on the log's closing row, or in the head
+ * until the log is read; it asks nothing first — a stopped sub-agent keeps its transcript and its
+ * lead is told a person stopped it.
  */
 function ChildFoot({ leadId, child, title }: { leadId: string; child: DelegatedChild; title: string }) {
   const sendMessage = useApp((s) => s.sendMessage);
