@@ -169,7 +169,7 @@ async function launch() {
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, WRAPPER);
   // Quiet unless it is to take the screen: the plumbing run must not put a window in front of anyone.
-  const base = { REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1",
+  const base = { REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_LIVE_APP_TOKEN: "1",
     REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
     REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"), LIVE_CMD_PORT: String(CMD_PORT),
     LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") };
