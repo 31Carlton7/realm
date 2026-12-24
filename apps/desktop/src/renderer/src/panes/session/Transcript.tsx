@@ -785,13 +785,16 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /* The rows a short chat adds under a folding card, hidden (`data-under-card="held"`) while they would
      be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
      they fit or the card has gone. A row already under the card when it was answered was seen there,
-     and is left alone. Marked on the elements themselves: it changes on the frames the fold runs, and
-     a render per frame would be the whole transcript's. */
+     and is left alone. The card itself, pushed down by the reply drawn above it (a Deny's answer), ends
+     its fade there and then (`data-fold-overflows`): mid-fade, it was drawn behind the prompter too.
+     Marked on the elements themselves: it changes on the frames the fold runs, and a render per frame
+     would be the whole transcript's. */
   const heldUnder = useRef(false);
   const seenUnder = useRef(new WeakSet<Element>());
   const holdUnder = (hide: boolean) => {
     const col = colRef.current;
     if (!col || (!hide && !heldUnder.current)) return;
+    if (hide !== heldUnder.current) col.toggleAttribute("data-fold-overflows", hide);
     heldUnder.current = hide;
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });

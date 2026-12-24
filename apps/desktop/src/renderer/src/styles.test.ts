@@ -4832,6 +4832,10 @@ describe("§6 do-NOT-animate list", () => {
     expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
     expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
     expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
+    // The card pushed past the pane with them ends its fade there and then, keeping its fold.
+    const overflows = bodiesFor(".transcript-col[data-fold-overflows] > .pending-request[data-leaving]").join(" ");
+    expect(overflows).toContain("transition: none");
+    expect(overflows).not.toMatch(/animation/);
     // Under Reduce motion the app's `animation: none` takes the fold and the sink, and the card goes on
     // the press (leaving-requests.ts), so no leaving card is drawn there at all.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");

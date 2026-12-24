@@ -809,10 +809,12 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     });
 
     const line = () => document.querySelector<HTMLElement>(".transcript-col > .msg-working");
+    const col = () => document.querySelector<HTMLElement>(".transcript-col");
 
     it("hides the working line added under the card in a short chat until it fits, and holds the scroll at 0", () => {
-      // THE MUTANT: the line drawn as it arrives, past the pane's end, behind the prompter for the
-      // frames the fold takes to give its room back.
+      // THE MUTANTS: the line drawn as it arrives, past the pane's end, behind the prompter for the
+      // frames the fold takes to give its room back; or the card, pushed past the pane with it, left
+      // to finish its fade there.
       const { settle } = mount();
       fireEvent.click(option("Deny"));
       height = 660;
@@ -820,6 +822,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       grows(660);
       expect(wrapper()).toHaveAttribute("data-leaving");
       expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(col()).toHaveAttribute("data-fold-overflows");
       expect(top).toBe(0);
       grows(601);
       expect(line()).toHaveAttribute("data-under-card", "held");
@@ -827,6 +830,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       grows(600);
       expect(wrapper()).toHaveAttribute("data-leaving");
       expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
       expect(top).toBe(0);
     });
 

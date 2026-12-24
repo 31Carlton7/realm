@@ -28,7 +28,7 @@
  * Every time is epoch ms (performance.timeOrigin + performance.now() in the page, Date.now() in node),
  * the clock the screencast's frame timestamps are on, so the probe lines up with the clip.
  * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold (for the
- * turn that ends mid-fold, that it did end then). A short chat has a second: that no edge blur filter
+ * turn that ends mid-fold, that it did end then; under Reduce motion, that the card went on the press). A short chat has a second: that no edge blur filter
  * was built, and the blur did not switch on, until the card was gone. A long chat following its end has
  * another: that no row in the column paints more than 1px below the prompter card's top in any frame
  * from the press until the card is gone and the turn has closed. A short chat has the same row, with its
@@ -378,6 +378,8 @@ try {
       }, null, 2));
       const turn = { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply };
       if (sc.closes) row(`${sc.name}: the turn closes while the card folds`, press !== null && gone !== null && closedInFold, turn);
+      // Under Reduce motion the card goes on the press, so there is no fold for the turn to stay open through.
+      else if (sc.reduce) row(`${sc.name}: the card goes on the press, and the turn does not close with it`, press !== null && gone !== null && gone - press <= 100 && !closedInFold, turn);
       else row(`${sc.name}: the turn stays open from the press until the card is gone`, press !== null && gone !== null && statusOpen && !closedInFold, turn);
       // Every painted frame from the press until the turn has closed: the lowest row against the prompter.
       const measured = afterPress.filter((s) => s.under !== null);
