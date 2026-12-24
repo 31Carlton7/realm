@@ -101,7 +101,6 @@ button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: va
 .cp-hex { flex: 1; min-width: 0; }
 .cp-hex input { font-family: var(--font-mono); }
 .cp-hex input { letter-spacing: normal; }
-.cp-presets { display: flex; justify-content: space-between; }
 
 .sf-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }

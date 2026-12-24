@@ -32,8 +32,8 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 /**
  * A colour's row on a settings page: the preset dots, then one more dot that opens a picker for any
  * colour (#1213). The picker is a saturation and brightness field and a hue track, each dragged, clicked
- * or stepped with the arrows (Shift for ten), a swatch of the colour as it stands, its hex, and the
- * presets again. A drag is saved when it is let go and a run of arrow keys once the keys rest, so a
+ * or stepped with the arrows (Shift for ten), a swatch of the colour as it stands and its hex. The
+ * presets stay in the row and are not repeated in the picker. A drag is saved when it is let go and a run of arrow keys once the keys rest, so a
  * drag is one save rather than a save per frame; Escape puts back the colour the picker opened on.
  */
 export function ColourChoice({ value, onCommit, label = "Colour" }: { value: string; onCommit: (hex: string) => void; label?: string }) {
@@ -208,7 +208,6 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
     save(hsvToHex(hsvRef.current));
   };
 
-  const pick = (c: string) => { setTyped(null); setHsv(hexToHsv(c)); save(c); };
   const pure = hsvToHex({ h: hsv.h, s: 1, v: 1 });
 
   return (
@@ -231,12 +230,6 @@ function ColourPicker({ anchor, value, onCommit, onClose }: {
             onChange={(e) => typeHex(e.target.value)} onBlur={commitTyped}
             onKeyDown={(e) => { if (e.key === "Enter") commitTyped(); }} />
         </span>
-      </div>
-      <div className="cp-presets" role="group" aria-label="Presets">
-        {SPACE_COLORS.map((c) => (
-          <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={hex === c} className={`sf-sw${hex === c ? " on" : ""}`}
-            style={{ background: c }} onClick={() => pick(c)} />
-        ))}
       </div>
     </Popover>
   );
