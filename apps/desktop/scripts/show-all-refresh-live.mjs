@@ -11,8 +11,9 @@
  * burst of beats, each a file the session writes (an index row and the Write tool call that made it),
  * one of them in the same task as a page being asked for. A probe in the page reads every frame: the
  * row count never drops below what was loaded, every row loaded stays, no row is listed twice, and the
- * scroll moves by no more than one row. Then, on the Library side sorted by name, it pages in and checks
- * that no row already shown moved down. Last, one shot per theme (One light, Rosé Pine dark) at the end
+ * row in the middle of the view moves by no more than one row (new files join at the top, so scrollTop
+ * itself moves as the browser keeps the view anchored). Then, on the Library side sorted by name, it
+ * pages in and checks that no row already shown moved down. Last, one shot per theme (One light, Rosé Pine dark) at the end
  * of the refreshed list.
  *
  * Writes `<tag>.tsv` (the build's head sha, then one row per check) to LIVE_OUT_DIR and its shots to
@@ -177,13 +178,19 @@ try {
   /* The probe: every frame, the rows on screen against what was loaded before the burst. */
   const startProbe = () => ev(`(() => {
     const sc = ${SCROLL}; const first = ${IDS}; const h = sc.querySelector('.docs-home-side .li').getBoundingClientRect().height;
-    const p = window.__refreshProbe = { held: first.length, minRows: first.length, missing: [], twice: [], top: sc.scrollTop, maxShift: 0, rowHeight: h, frames: 0, on: true };
+    const mid = sc.getBoundingClientRect().top + sc.clientHeight / 2;
+    const at = (id) => sc.querySelector('.docs-home-side [data-entry="' + CSS.escape(id) + '"]');
+    const anchor = [...sc.querySelectorAll('.docs-home-side [data-entry]')].find((r) => r.getBoundingClientRect().bottom >= mid)?.dataset.entry;
+    const anchorTop = at(anchor).getBoundingClientRect().top;
+    const p = window.__refreshProbe = { held: first.length, minRows: first.length, missing: [], twice: [], top: sc.scrollTop, maxScroll: 0, maxShift: 0, anchorGone: false, rowHeight: h, frames: 0, on: true };
     const look = () => {
       const ids = ${IDS}; const seen = new Set(ids);
       p.frames++; p.minRows = Math.min(p.minRows, ids.length);
       for (const id of first) if (!seen.has(id) && !p.missing.includes(id)) p.missing.push(id);
       if (seen.size !== ids.length) for (const id of ids.filter((x, i) => ids.indexOf(x) !== i)) if (!p.twice.includes(id)) p.twice.push(id);
-      p.maxShift = Math.max(p.maxShift, Math.abs(${SCROLL}.scrollTop - p.top));
+      p.maxScroll = Math.max(p.maxScroll, Math.abs(sc.scrollTop - p.top));
+      const r = at(anchor);
+      if (r) p.maxShift = Math.max(p.maxShift, Math.abs(r.getBoundingClientRect().top - anchorTop)); else p.anchorGone = true;
       if (p.on) requestAnimationFrame(look);
     };
     requestAnimationFrame(look); return true; })()`);
@@ -197,7 +204,7 @@ try {
   row("through a burst of beats the row count never drops below what was loaded", still.minRows >= still.held, { held: still.held, minRows: still.minRows, frames: still.frames });
   row("every row loaded stays listed", still.missing.length === 0, { missing: still.missing });
   row("no row is listed twice", still.twice.length === 0, { twice: still.twice });
-  row("the scroll moves by no more than one row", still.maxShift <= still.rowHeight + 1, { maxShift: Math.round(still.maxShift), rowHeight: Math.round(still.rowHeight) });
+  row("the row in the middle of the view moves by no more than one row", !still.anchorGone && still.maxShift <= still.rowHeight + 1, { anchorGone: still.anchorGone, maxShift: Math.round(still.maxShift), rowHeight: Math.round(still.rowHeight), scrollTopMoved: Math.round(still.maxScroll) });
 
   // 3. A beat fired in the same task as a page being asked for: the end scrolled into view, then the beat.
   await startProbe();
