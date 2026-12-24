@@ -502,8 +502,18 @@ try {
     // Experiments: a part named e.g. "long-nofilter" runs with one suspect switched off.
     const css = [
       flags.includes("nofilter") ? ".transcript, .page-scroll > .page-content { filter: none !important; }" : "",
+      flags.includes("cv") ? ".transcript-col > * { content-visibility: auto; contain-intrinsic-size: auto 600px; }" : "",
     ].join("\n");
-    await page.eval(`(() => { let st = document.getElementById('live-experiment'); if (!st) { st = document.createElement('style'); st.id = 'live-experiment'; document.head.append(st); } st.textContent = ${"${js(css)}"}; return true; })()`);
+    if (flags.includes("nocursor")) {
+      // The cursor rule on :root only, so the attribute's change restyles one element, not every one.
+      await page.eval(`(() => { let n = 0; for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch { continue; }
+        const walk = (list) => { for (let i = list.length - 1; i >= 0; i--) { const r = list[i];
+          if (r.selectorText === ":root[data-panel-resizing] *") { const parent = r.parentRule ?? r.parentStyleSheet; parent.deleteRule(i);
+            parent.insertRule(":root[data-panel-resizing] { cursor: col-resize !important; user-select: none !important; }", i); n++; }
+          else if (r.cssRules) walk(r.cssRules); } };
+        walk(rules); } return n; })()`).then((n) => console.log("nocursor rules replaced", n));
+    }
+    await page.eval(`(() => { let st = document.getElementById('live-experiment'); if (!st) { st = document.createElement('style'); st.id = 'live-experiment'; document.head.append(st); } st.textContent = ${js(css)}; return true; })()`);
     current = await showChat(chatName);
     const out = results.parts[part] = { drags: [], resizes: [], folds: [] };
     const offset = await restOffset();
