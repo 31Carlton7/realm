@@ -460,6 +460,32 @@ describe("a teammate's session outcomes", () => {
     }
   });
 
+  it("gives a call made after the session changed its own read, not the one still waiting", async () => {
+    const changes: [string, (h: ReturnType<typeof long>) => void, number | string][] = [
+      ["another PR", (h) => { h.call("long", "g-3", "gh pr create --fill"); h.result("long", "g-3", pr(8)); }, 8],
+      ["an error", (h) => { h.db.prepare("UPDATE sessions SET status = 'error' WHERE id = 'long'").run(); h.event("long", "error", { message: "Turn failed" } as object); }, "failed"],
+    ];
+    const shown = (got: SessionOutcome | undefined) => got ? (got.kind === "pr" ? got.number : got.kind) : null;
+    for (const [what, change, then] of changes) {
+      const h = long();
+      const reading = (h.store as unknown as { reading: Map<string, unknown> }).reading;
+      let second: Promise<Map<string, SessionOutcome>> | undefined;
+      let underWay = false;
+      const first = await turnsDuring(h.store.outcomes(h.s), (turn) => {
+        if (turn !== 2) return;
+        underWay = reading.has("long");
+        change(h);
+        second = h.store.outcomes([{ id: "long", status: statusOf(h.db, "long") }]);
+      });
+      expect([what, underWay]).toEqual([what, true]);
+      // The first read stops at the newest event it started from, with the status it was given.
+      expect([what, shown(first.value.get("long"))]).toEqual([what, 7]);
+      // THE MUTANT: joining the read under way whatever the session's status and newest event.
+      expect([what, shown((await second!).get("long"))]).toEqual([what, then]);
+      h.db.close();
+    }
+  });
+
   it("forgets a session deleted while its read waited", async () => {
     const h = long();
     await turnsDuring(h.store.outcomes(h.s), (turn) => {
