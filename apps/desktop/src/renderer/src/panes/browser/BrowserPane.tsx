@@ -614,7 +614,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const onPress = (e: PointerEvent) => {
       const showing = shouldShowView({ paneVisible: visibleRef.current, pageOverlay: overlayRef.current || coveredRef.current,
         dragging: flags.dragging, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed });
-      pressStill = showing && created && e.button === 0 && (e.target as Element | null)?.closest?.("[draggable='true']")
+      pressStill = showing && created && e.button === 0 && e.target instanceof Element && e.target.closest("[draggable='true']")
         ? host.still(browserId).catch(() => null)
         : null;
     };
