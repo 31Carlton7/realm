@@ -176,7 +176,7 @@ try {
   const tabs = {};
   for (const id of await ev(`[...document.querySelectorAll("#side-panel .pane-tab")].map((t) => t.dataset.id)`)) {
     await setTab(id);
-    const kind = await ev(`(() => { const p = ${BODY}; if (p.querySelector(".xterm")) return "terminal";
+    const kind = await ev(`(() => { const p = ${BODY}.querySelector(".pane-slot:not([hidden])"); if (p.querySelector(".xterm")) return "terminal";
       if (p.querySelector(".new-tab")) return "tools"; if (p.querySelector(".browser-pane")) return "web"; return "doc"; })()`);
     tabs[kind] ??= id;
   }
