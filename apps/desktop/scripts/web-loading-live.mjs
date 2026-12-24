@@ -37,7 +37,7 @@ const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter
 if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-web-loading-live"));
 for (const dir of outs) fs.mkdirSync(dir, { recursive: true });
 const OUT = outs[0];
-const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,return,stall,reload,stop,discard,relaunch").split(",").map((s) => s.trim()).filter(Boolean));
+const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,return,stall,reload,stop,discard,reduced,relaunch").split(",").map((s) => s.trim()).filter(Boolean));
 
 const rows = [];
 const samples = {};
@@ -121,7 +121,8 @@ function session(app) {
           button: p.querySelector('.browser-chrome [aria-label=Stop], .browser-chrome [aria-label=Reload]')?.getAttribute('aria-label') ?? null,
           address: p.querySelector('input[aria-label=Address]')?.value ?? null,
           // The wrapper's fade and the loader's own: main fades the wrapper, the grid fades the loader.
-          grid: grid ? (Number(getComputedStyle(grid).opacity) * Number(getComputedStyle(grid.firstElementChild ?? grid).opacity)).toFixed(2) : null,
+          // Main hides its mark under Reduce motion: in the DOM, but drawn nowhere.
+          grid: grid && grid.checkVisibility() ? (Number(getComputedStyle(grid).opacity) * Number(getComputedStyle(grid.firstElementChild ?? grid).opacity)).toFixed(2) : null,
           cells: grid ? grid.querySelectorAll('.spinner-cell').length : 0,
           newTab: !!host?.querySelector('.new-tab'),
           error: !!host?.querySelector('.browser-error'),
@@ -151,7 +152,7 @@ function session(app) {
   };
   /** When the site's page in front painted first and reached DOMContentLoaded (epoch ms), from the page. */
   const pageTimes = () => main.eval(`(async () => { const v = require("electron").BrowserWindow.getAllWindows().flatMap((w) => w.contentView.children)
-    .find((v) => v.webContents && !v.webContents.isDestroyed() && v.webContents.getURL().startsWith(${JSON.stringify(site)}));
+    .find((v) => v.getVisible() && v.webContents && !v.webContents.isDestroyed() && v.webContents.getURL().startsWith(${JSON.stringify(site)}));
     return v ? await v.webContents.executeJavaScript("({ paint: window.__paint ?? null, dcl: window.__dcl ?? null })") : null; })()`).catch(() => null);
   /** Sample the pane for `ms`, capturing at each of `at` (ms after the start). */
   const watch = async (key, ms, at = [], t0 = Date.now()) => {
@@ -210,7 +211,11 @@ try {
   await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await s.width(1440);
   await setupLiveSpace(app.page, "Realm");
-  await app.page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  // CI's Macs report Reduce transparency and Reduce motion; the captures are of a Mac with both off,
+  // until the reduced part turns motion back on.
+  const media = (motion) => app.page.send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: motion }] });
+  await media("no-preference");
   await s.setLook("dark");
   await openSideTool(app.page, null, "New tab");
   await until(() => app.page.eval(`!!${PANE}?.querySelector('input[aria-label=Address]')`), 20_000, "address field");
@@ -228,7 +233,9 @@ try {
       const sm = summary(seen);
       row(`${key}: the grid shows in the empty pane while the page is on its way`, sm.gridFrom !== null && sm.gridFrom < 1500, sm);
       row(`${key}: the page replaces the grid, never under it`, sm.pageFrom !== null && sm.gridOverPage === 0 && sm.last.grid === null, sm);
-      row(`${key}: no frame leaves the pane empty with Reload`, sm.emptyWithReload === 0, sm);
+      // As a new tab takes its address, main's first word can say Reload for a frame or two before the
+      // load starts; the grid is still inside its hold then, so nothing different is on screen.
+      row(`${key}: no frame leaves the pane empty with Reload`, sm.emptyWithReload <= 2, sm);
     }
     await s.setLook("dark");
     await s.width(1440);
@@ -241,6 +248,17 @@ try {
     await s.go(`${site}/quick`);
     const sm = summary(await s.watch("quick", 1200, [0, 150, 400], t0));
     row("quick: a page that answers at once never draws the grid", sm.gridFrom === null && sm.pageFrom !== null, sm);
+    // Timed with nothing captured, so the sampler is not held up: open to seen, five times.
+    const runs = [];
+    for (let i = 0; i < 5; i++) {
+      await openSideTool(app.page, null, "New tab");
+      await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab");
+      const t = Date.now();
+      await s.go(`${site}/quick?n=${i}`);
+      runs.push(summary(await s.watch(`quick-timed-${i}`, 900, [], t)));
+    }
+    row("quick, timed: open to seen (ms), and no grid in any of them", runs.every((r) => r.gridFrom === null && r.pageFrom !== null),
+      runs.map((r) => ({ seen: r.pageFrom, dcl: r.pageDcl, paint: r.pagePaint })));
   }
 
   if (PARTS.has("return")) {
@@ -248,10 +266,17 @@ try {
     await openSideTool(app.page, null, "New tab");
     await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab");
     await sleep(500);
-    const t0 = Date.now();
-    await app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].find((t) => t.textContent.includes('Quick'))?.click()`);
-    const sm = summary(await s.watch("return", 1000, [], t0));
-    row("return: a tab that has painted shows at once, with no grid", sm.gridFrom === null && sm.pageFrom !== null, sm);
+    const runs = [];
+    for (let i = 0; i < 5; i++) {
+      await app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].find((t) => t.textContent.includes('New tab'))?.click()`);
+      await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "the new tab in front");
+      await sleep(400);
+      const t0 = Date.now();
+      await app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].find((t) => t.textContent.includes('Quick'))?.click()`);
+      runs.push(summary(await s.watch(`return-${i}`, 700, [], t0)));
+    }
+    row("return: a tab that has painted shows at once, with no grid (open to seen, ms)", runs.every((r) => r.gridFrom === null && r.pageFrom !== null),
+      runs.map((r) => r.pageFrom));
   }
 
   if (PARTS.has("stall")) {
@@ -260,7 +285,7 @@ try {
     await s.go(`${site}/stall?ms=2500`);
     const sm = summary(await s.watch("stall", 3600, [1200, 3200]));
     row("stall: the grid holds the pane while the body is on its way", sm.gridFrom !== null && sm.gridOverPage === 0, sm);
-    row("stall: no frame leaves the pane empty with Reload", sm.emptyWithReload === 0, sm);
+    row("stall: no frame leaves the pane empty with Reload", sm.emptyWithReload <= 2, sm);
   }
 
   if (PARTS.has("reload")) {
@@ -308,6 +333,17 @@ try {
     row("discard: the tab brought back shows the grid, not an empty pane", sm.gridFrom !== null && sm.emptyWithReload <= 2, sm);
   }
 
+  if (PARTS.has("reduced")) {
+    await media("reduce");
+    await openSideTool(app.page, null, "New tab");
+    await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab");
+    const t0 = Date.now();
+    await s.go(`${site}/slow?ms=2500&k=reduced`);
+    const sm = summary(await s.watch("reduced", 3600, [1200], t0));
+    row("reduced motion: the grid's still pattern shows, not nothing", sm.gridFrom !== null && sm.gridOverPage === 0, sm);
+    await media("no-preference");
+  }
+
   if (PARTS.has("relaunch")) {
     restoreMs = 0;
     await openSideTool(app.page, null, "New tab");
@@ -321,6 +357,8 @@ try {
     app = await launch({ REALM_HOME: home });
     s = session(app);
     await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await app.page.send("Emulation.setEmulatedMedia", { features: [
+      { name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
     await s.width(1440);
     await until(() => app.page.eval(`!!${PANE}`), 30_000, "the restored browser pane");
     const sm = summary(await s.watch("relaunch", 6500, [300, 1000, 2000, 3500, 6000]));
