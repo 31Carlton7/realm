@@ -2518,13 +2518,14 @@ export const Methods = {
    *  that produced them. Cross-space environments are refused (ENVIRONMENT_WRONG_SPACE). `cwd` follows,
    *  since it is derived from the environment row on every read. */
   "sessions.setEnvironment": { params: z.object({ id: IdSchema, environmentId: IdSchema }), result: SessionSchema },
-  /** Move an untouched session to another space (the sidebar's "Move to space…"). Server-guarded
-   *  exactly like setAgent/setEnvironment: rejected (SESSION_STARTED) once the session has any event.
-   *  Re-points environment_id at the destination space's primary checkout and clears project_id — a
-   *  project is space-scoped and the old one names nothing in the destination. Any open terminal panel
-   *  is torn down (its pty was rooted at the OLD cwd). The item is appended to the destination space's
-   *  list; the origin space drops it via items.changed the same way sessions.delete does. Moving to the
-   *  space a session is already in is a no-op, even once it has run. */
+  /** Move a session to another space (the sidebar's "Move to space…"), whether or not it has run
+   *  (`SessionService.moveToSpace`). One that has run takes its checkout with it, so its cwd and
+   *  transcript still agree; one that never ran lands on the destination's primary checkout. Either
+   *  way project_id is cleared — a project is space-scoped and the old one names nothing in the
+   *  destination. A terminal panel survives only when its cwd does. The item and its tabs are appended
+   *  to the destination space's list; the origin space drops them via items.changed the same way
+   *  sessions.delete does. Moving to the space a session is already in is a no-op. Agents reach this
+   *  through `session_move` (person's turn and an always-shown card), never through the CLI token. */
   "sessions.moveToSpace": { params: z.object({ id: IdSchema, spaceId: IdSchema }), result: SessionSchema },
   /** Keep a quick chat: the `unlisted` session gets its item in `spaceId`, moving there first
    *  (`sessions.moveToSpace`, with everything that carries) when it ran somewhere else. From then on

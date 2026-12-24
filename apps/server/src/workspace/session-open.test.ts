@@ -36,9 +36,13 @@ function setup(o: Opts = {}) {
       get: () => caller,
       create: (input) => { calls.created.push(input); return { session: session({ id: "sess-new", ...input, title: input.title || "New session" } as Partial<Session>), itemId: "i-new" }; },
       send: async (id, msg) => { calls.sent.push({ id, msg }); },
+      personStartedTurn: () => true,
     },
+    turnOrigin: () => "the person",
+    sandbox: { prefsFor: () => ({ prefs: { posture: "off", network: true } }) },
     items: { findByRefId: (refId) => (refId === ME ? { id: "i-me", spaceId: SPACE, kind: "session", title: "", sortOrder: 0, pinned: false, archived: false, refId, createdAt: 1, updatedAt: 1 } : null) },
     spaces: { get: () => ({ id: SPACE, profileId: PROFILE, name: "Live", icon: "", color: "#000000", sortOrder: 0, folderPath: "/s", groups: null, layout: null, activeItemId: null, createdAt: 1, updatedAt: 1 }) },
+    projects: { get: () => null },
     settings: { get: (key) => (key === viewSettingKey(PROFILE) ? view : null) },
     broker: {
       gate: async (_sid, toolKey, title, input) => {
