@@ -118,7 +118,7 @@ jobs:
   live:
     name: Live (${{ inputs.script }})
     # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
-    runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "pr-tab-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
+    runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
     timeout-minutes: 15
     env:
       SCRIPT: ${{ inputs.script }}
