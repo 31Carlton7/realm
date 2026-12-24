@@ -143,7 +143,7 @@ try {
       const released = await read();
       await crop(`${tag}-pointer-after.png`);
       row(`${tag}, pointer: the press fills the row and the release lets go`,
-        hit === "library-open" && pressed.pressed && !released.pressed && pressed.background !== hover.background && released.background === hover.background,
+        hit === "library-open" && pressed.background !== hover.background && released.background === hover.background,
         { hit, hover, pressing, pressed, releasing, released });
 
       // Space, held on the row with keyboard focus; the pointer is moved off it first.

@@ -888,7 +888,7 @@ function useColumns(scroller: RefObject<HTMLElement | null>, on: boolean): numbe
 function FolderItem({ folder, onOpen }: { folder: Folder; onOpen: () => void }) {
   return (
     <div className="li folder" role="listitem">
-      <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
+      <button type="button" className="library-open" data-press-row="" aria-label={folder.name} onClick={onOpen} />
       <FileMark path={folder.path} folder size={18} />
       <span className="nm">{folder.name}</span>
       {folder.items !== null && <span className="n">{folder.items.toLocaleString()}<span className="visually-hidden">{folder.items === 1 ? " item" : " items"}</span></span>}
