@@ -13,6 +13,11 @@ import { APP_DRIVE_ACT_MAX_MS, APP_DRIVE_GLOBAL } from "@realm/contracts";
  *   - an agent's send, however late it leaves, carries `drivenBy`;
  *   - the person's send after their own keypress, or with no agent ever having acted, does not.
  *
+ * A known edge, on the safe side: a send the person starts without first pressing a key or the pointer
+ * in this window (a flow begun from a global hotkey while another app had focus, say) is still credited
+ * to the last driving agent, however long ago it acted. That only takes a message away from the person,
+ * never gives one to them; `app-drive-lease.test.ts` pins it.
+ *
  * Only real input ends it: `isTrusted` is false for events a script makes, and Realm's own code is
  * the only script here, but a synthetic event is no evidence of a person either way.
  */
