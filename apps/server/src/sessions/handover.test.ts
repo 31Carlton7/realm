@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { sessionEvent, type Session, type StoredSessionEvent } from "@realm/contracts";
@@ -89,7 +89,11 @@ describe("HandoffNotes", () => {
     const done = await notes.reserve({ ...session, id: "s2" });
     await notes.write({ ...session, id: "s2" }, sides, "switched", done);
     const written = readFileSync(done, "utf8");
+    const quoting = join(handoffsRoot(home), "s3", "handoff-1.md");
+    mkdirSync(join(handoffsRoot(home), "s3"), { recursive: true });
+    writeFileSync(quoting, "# Notes\n\n## Last turns\n\nUser: why did it say The hand-off note for this switch is still being written.\n");
     await new HandoffNotes({ home, events: events() }).sweep();
+    expect(readFileSync(quoting, "utf8")).toContain("is still being written.");
     expect(readFileSync(quit, "utf8")).toContain("was not finished");
     expect(readFileSync(quit, "utf8")).not.toContain("still being written");
     expect(readFileSync(done, "utf8")).toBe(written);

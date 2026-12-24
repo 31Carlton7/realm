@@ -150,10 +150,13 @@ describe("sessions.switchAgent", () => {
   });
 
   /** A session on the fake agent, one turn in, with Claude able to write a note `generate` controls. */
-  async function heldNote(generate: (signal?: AbortSignal) => Promise<string>, timeoutMs?: number) {
+  async function heldNote(generate: (signal?: AbortSignal) => Promise<string>, timeoutMs?: number, before?: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<void>) {
     const home = tempDir("realm-switch-");
     if (!resolve(home).startsWith(resolve(tmpdir()))) throw new Error(`refusing to run against ${home}`);
-    const first = new RecordingFake({ script: [{ on: "go", emit: [{ kind: "text", text: "first answer" }] }] });
+    const first = new RecordingFake({ script: [
+      { on: "go", emit: [{ kind: "text", text: "first answer" }] },
+      { on: "wait", emit: [{ kind: "tool", name: "Bash", input: { command: "ls" }, needsPermission: true, result: "x" }] },
+    ] });
     const second = new RecordingFake({ script: [{ on: "next", emit: [{ kind: "text", text: "second answer" }] }] });
     const claude = Object.assign(new FakeAdapter({ script: [] }), {
       kind: "claude", probe: async () => ({ kind: "claude", available: true, version: "x", loggedIn: true, reason: null }),
@@ -166,9 +169,26 @@ describe("sessions.switchAgent", () => {
     const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
     await c.call("sessions.send", { id: session.id, text: "go" });
     await idle(c, session.id);
+    await before?.(c, session.id);
     await c.call("sessions.switchAgent", { sessionId: session.id, agentKind: "codex", model: "gpt-5.6" });
     return { home, c, session, second };
   }
+
+  it("leaves a queue Stop parked where it is when the note lands", async () => {
+    let release!: (notes: string) => void;
+    const { c, session, second } = await heldNote(() => new Promise<string>((r) => { release = r; }), undefined, async (c, id) => {
+      await c.call("sessions.send", { id, text: "wait" });
+      await waitFor(async () => (await c.call("sessions.get", { id })).result.status === "waiting_permission");
+      await c.call("sessions.send", { id, text: "parked", delivery: "queue" });
+      await c.call("sessions.interrupt", { id });
+      await idle(c, id);
+    });
+    release("## The ask\n\nA WRITTEN NOTE");
+    await new Promise((r) => setTimeout(r, 150));
+    expect(second.starts).toHaveLength(0);
+    expect((await c.call("sessions.queued", { id: session.id })).result.queued.map((q: Any) => q.text)).toEqual(["parked"]);
+    c.close();
+  });
 
   it("holds a queued message sent now during a switch for the hand-off note (`deliver`'s wait)", async () => {
     // Send-now on the waiting message skips the queue and `send`'s own gate: only `deliver` holds it.

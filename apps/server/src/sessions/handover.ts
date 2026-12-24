@@ -181,7 +181,10 @@ export class HandoffNotes {
   /** A reserved note whose `write` threw: it says so, rather than "still being written" for good. */
   async abandon(path: string): Promise<void> {
     const text = await readFile(path, "utf8").catch(() => null);
-    if (text?.includes(STILL_WRITING)) await writeFile(path, text.replace(STILL_WRITING, NOT_WRITTEN));
+    // The placeholder alone, so a written note that quotes the sentence is left as it is.
+    if (text && /^# [^\n]*\n\n$/.test(text.slice(0, -(STILL_WRITING.length + 1))) && text.endsWith(`${STILL_WRITING}\n`)) {
+      await writeFile(path, text.replace(STILL_WRITING, NOT_WRITTEN));
+    }
   }
 
   /** Run on start, before any switch can reserve a note: a note still "being written" is one the last

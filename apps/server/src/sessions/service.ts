@@ -333,6 +333,9 @@ export class SessionService {
   /** Sessions whose switch has answered but whose hand-off note is still being written. A message
    *  sent meanwhile is queued, where the prompter shows it waiting for the note, not held out of sight. */
   private noteWriting = new Set<string>();
+  /** Of those, the ones a message was queued on for the note, which its landing sends. A queue Stop
+   *  parked before the switch stays parked. */
+  private queuedForNote = new Set<string>();
   /** Moves asked for during a turn, run when it settles (`sessions.move` with `after-turn`). */
   private pendingMoves = new Map<string, Omit<MovePlan, "signal">>();
   /** The move under way per session, so `cancelMove` can stop it before it commits. */
@@ -653,13 +656,15 @@ export class SessionService {
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     // Sent after a switch answered but before its hand-off note landed: queued, so the prompter shows
     // it waiting for the note (`handoff` on the queue) instead of it vanishing until the note is done.
-    // Only the chip's send-now goes straight on, and `deliver` holds that one for the note.
-    if (this.noteWriting.has(id) && delivery !== "steer") {
+    // Only the chip's send-now goes straight on, and `deliver` holds that one for the note. Not behind
+    // a queue Stop parked: a message sent at idle goes ahead of that, so it waits in `deliver` instead.
+    if (this.noteWriting.has(id) && delivery !== "steer" && (!this.queued.has(id) || this.queuedForNote.has(id))) {
       msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
       this.enqueue(id, msg);
       this.tellMessage(id, msg, true);
-      // The note may have landed while the message was prepared, and its drain gone by.
-      this.wakeScheduler(id);
+      if (this.noteWriting.has(id)) this.queuedForNote.add(id);
+      // The note landed while the message was prepared, and its drain went by.
+      else this.wakeScheduler(id);
       return;
     }
     let prepared = false;
@@ -1718,7 +1723,13 @@ export class SessionService {
   async switchAgent(id: string, o: { agentKind: AgentKind; model?: string | null; effort?: string | null }): Promise<Session> {
     // A switch answered with its note still being written is a switch the person sees as done, so a
     // second one (back, after a wrong pick) waits for that note rather than being refused.
-    await this.switching.get(id)?.catch(() => {});
+    const prior = this.switching.get(id);
+    if (prior) {
+      await prior.catch(() => {});
+      // And for the message that note released, which is the new agent's turn: `refuseMidTurn` then
+      // sees it running, rather than this switch stopping the engine it is being sent to.
+      await this.preparing.get(id)?.catch(() => {});
+    }
     const s = this.get(id);
     if (!this.d.adapters[o.agentKind]) throw new RpcError("AGENT_UNAVAILABLE", `${o.agentKind} is not registered`);
     if (s.agentKind === o.agentKind || !this.d.events.hasAny(id)) {
@@ -1743,9 +1754,10 @@ export class SessionService {
     this.broadcastQueue(id);
     void noted.finally(() => {
       this.noteWriting.delete(id);
+      const drain = this.queuedForNote.delete(id);
       if (!this.d.sessions.get(id)) return;
       this.broadcastQueue(id);
-      this.wakeScheduler(id);
+      if (drain) this.wakeScheduler(id);
     }).catch(() => {});
     return this.get(id);
   }
