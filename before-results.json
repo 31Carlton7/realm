@@ -1,0 +1,1570 @@
+[
+  {
+    "name": "rosepine-dark session: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 2,
+        "right": 2
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              64,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          },
+          "right": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              30,
+              28,
+              41
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            12,
+            11,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            30,
+            28,
+            41
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "rosepine-dark viewer: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 0,
+        "right": 0
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              63,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 0,
+            "linePt": 0,
+            "line": [
+              30,
+              28,
+              41
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              30,
+              28,
+              41
+            ]
+          },
+          "right": {
+            "linePx": 0,
+            "linePt": 0,
+            "line": [
+              30,
+              28,
+              41
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              30,
+              28,
+              41
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            13,
+            12,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            30,
+            28,
+            41
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "rosepine-dark library: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 2,
+        "right": 2
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              63,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          },
+          "right": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            13,
+            12,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            25,
+            23,
+            36
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "rosepine-dark settings: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 2,
+        "right": 2
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              64,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          },
+          "right": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            12,
+            11,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            25,
+            23,
+            36
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "rosepine-dark pr-viewer: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 2,
+        "right": 2
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              63,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          },
+          "right": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            13,
+            12,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            25,
+            23,
+            36
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "rosepine-dark computer: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 2,
+        "right": 2
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              64,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              25,
+              23,
+              36
+            ]
+          },
+          "right": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              30,
+              28,
+              41
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            12,
+            11,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            30,
+            28,
+            41
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "rosepine-dark expanded: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 2,
+        "middle": 2,
+        "right": 2
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              65,
+              63,
+              78
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              35,
+              33,
+              46
+            ]
+          },
+          "middle": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              30,
+              28,
+              41
+            ]
+          },
+          "right": {
+            "linePx": 4,
+            "linePt": 2,
+            "line": [
+              57,
+              55,
+              69
+            ],
+            "contact": [
+              13,
+              12,
+              19
+            ],
+            "ground": [
+              30,
+              28,
+              41
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            13,
+            12,
+            18
+          ],
+          "ground": [
+            35,
+            33,
+            46
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            57,
+            55,
+            69
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            30,
+            28,
+            41
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light session: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": true,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 1,
+        "right": 1
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "right": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              250,
+              250,
+              250
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            222,
+            220,
+            220
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            250,
+            250,
+            250
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light viewer: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": false,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 0,
+        "right": 0
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 0,
+            "linePt": 0,
+            "line": [
+              250,
+              250,
+              250
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              250,
+              250,
+              250
+            ]
+          },
+          "right": {
+            "linePx": 0,
+            "linePt": 0,
+            "line": [
+              250,
+              250,
+              250
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              250,
+              250,
+              250
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            221,
+            219,
+            219
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            250,
+            250,
+            250
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light library: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": true,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 1,
+        "right": 1
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "right": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            221,
+            219,
+            219
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light settings: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": true,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 1,
+        "right": 1
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "right": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            222,
+            220,
+            220
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light pr-viewer: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": true,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 1,
+        "right": 1
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "right": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            221,
+            219,
+            219
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light computer: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": true,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 1,
+        "right": 1
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "right": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              250,
+              250,
+              250
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            222,
+            220,
+            220
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            250,
+            250,
+            250
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-light expanded: the rim's line is one point along the top wherever it runs, and down both sides",
+    "pass": true,
+    "observed": {
+      "top": {
+        "sidebar": 1,
+        "middle": 1,
+        "right": 1
+      },
+      "left": 1,
+      "right": 1,
+      "detail": {
+        "top": {
+          "sidebar": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              246,
+              244,
+              244
+            ]
+          },
+          "middle": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              250,
+              250,
+              250
+            ]
+          },
+          "right": {
+            "linePx": 2,
+            "linePt": 1,
+            "line": [
+              219,
+              218,
+              219
+            ],
+            "contact": [
+              227,
+              225,
+              225
+            ],
+            "ground": [
+              250,
+              250,
+              250
+            ]
+          }
+        },
+        "left": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            222,
+            220,
+            220
+          ],
+          "ground": [
+            246,
+            244,
+            244
+          ]
+        },
+        "right": {
+          "linePx": 2,
+          "linePt": 1,
+          "line": [
+            219,
+            218,
+            219
+          ],
+          "contact": [
+            0,
+            0,
+            0
+          ],
+          "ground": [
+            250,
+            250,
+            250
+          ]
+        }
+      }
+    }
+  }
+]
