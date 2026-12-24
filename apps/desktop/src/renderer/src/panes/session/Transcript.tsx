@@ -59,6 +59,8 @@ import { isPermissionCard } from "./PendingRequest";
 const permKey = (requestId: string) => `perm:${requestId}`;
 /** Answered cards still folding out of the column. */
 const LEAVING_ROWS = ":scope > .pending-request[data-leaving]";
+/** The rows drawn after one: the working line, the closing line. */
+const UNDER_LEAVING = `${LEAVING_ROWS} ~ :not(.pending-request)`;
 
 /**
  * How much of a long transcript is drawn: the newest WINDOW_BLOCKS blocks, and EARLIER_BLOCKS more
@@ -771,11 +773,37 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // fold either way, so it follows every row added under the card. Held there, those rows sat under
     // the prompter until the fold ended. The card is left out of that height: a chat that overflows
     // only because the card is open is a short one.
+    // Held in a short chat, a row added under the card runs past the pane while the card still
+    // stands, and was drawn behind the prompter for a few frames with the scroll at 0. It is kept
+    // hidden until it fits, and fades in then (`holdUnder`).
     let folding = 0;
     colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
     if (folding === 0 || el.scrollHeight - folding > el.clientHeight) el.scrollTop = el.scrollHeight;
+    holdUnder(folding > 0 && el.scrollHeight > el.clientHeight && el.scrollHeight - folding <= el.clientHeight);
     pin({ top: el.scrollTop, atEnd: true });
   };
+  /* The rows a short chat adds under a folding card, hidden (`data-under-card="held"`) while they would
+     be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
+     they fit or the card has gone. A row already under the card when it was answered was seen there,
+     and is left alone. The card itself, pushed down by the reply drawn above it (a Deny's answer), ends
+     its fade there and then (`data-fold-overflows`): mid-fade, it was drawn behind the prompter too.
+     Marked on the elements themselves: it changes on the frames the fold runs, and a render per frame
+     would be the whole transcript's. */
+  const heldUnder = useRef(false);
+  const seenUnder = useRef(new WeakSet<Element>());
+  const holdUnder = (hide: boolean) => {
+    const col = colRef.current;
+    if (!col || (!hide && !heldUnder.current)) return;
+    if (hide !== heldUnder.current) col.toggleAttribute("data-fold-overflows", hide);
+    heldUnder.current = hide;
+    if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
+    else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });
+  };
+  const leavingCount = requests.filter((r) => r.leaving).length;
+  useLayoutEffect(() => {
+    if (leavingCount === 0) { holdUnder(false); return; }
+    colRef.current?.querySelectorAll(UNDER_LEAVING).forEach((row) => seenUnder.current.add(row));
+  }, [leavingCount]);
 
   const hasLandingRoom = () => parseFloat(tailRef.current?.style.height ?? "") > 0;
   /* The scroller's width as the observer below last saw it. A browser reports the scroll a resize

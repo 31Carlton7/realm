@@ -15,8 +15,9 @@
  * chat Deny, long chat Allow, long chat Deny, a long chat whose turn ends while the card folds (the Bash
  * call answers at once and the closing line follows), a long chat Deny under Reduce motion, a long chat
  * scrolled up mid-chat before the press (the card answered off screen), and a long chat Deny filmed in
- * One light and in Rose Pine dark. Only the short chats and the two filmed Denies run the screencast,
- * which slows the frames it films. LIVE_PARTS names the scenarios to run; unset runs them all. Boots the BUILT app hidden
+ * One light and in Rose Pine dark. The short chats run Allow and Deny under Reduce motion too, and a
+ * Deny in Rose Pine dark. The motion-on short chats and the filmed Denies run the screencast, which
+ * slows the frames it films. LIVE_PARTS names the scenarios to run; unset runs them all. Boots the BUILT app hidden
  * on a scratch HOME and home, fake engine standing in for every agent (nothing billed), focus
  * emulated, free ports, stub names.
  *
@@ -27,11 +28,13 @@
  * Every time is epoch ms (performance.timeOrigin + performance.now() in the page, Date.now() in node),
  * the clock the screencast's frame timestamps are on, so the probe lines up with the clip.
  * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold (for the
- * turn that ends mid-fold, that it did end then). A short chat has a second: that no edge blur filter
+ * turn that ends mid-fold, that it did end then; under Reduce motion, that the card went on the press). A short chat has a second: that no edge blur filter
  * was built, and the blur did not switch on, until the card was gone. A long chat following its end has
  * another: that no row in the column paints more than 1px below the prompter card's top in any frame
- * from the press until the card is gone and the turn has closed. A short chat reports the same measure
- * without a pass or fail, and the scrolled-up chat's row is that its scrollTop does not move.
+ * from the press until the card is gone and the turn has closed. A short chat has the same row, with its
+ * scrollTop at 0 in every one of those frames too. A row drawn hidden (opacity 0 or visibility hidden)
+ * is not behind the prompter: it is left out of that measure and reported on its own (`hiddenUnder`).
+ * The scrolled-up chat's row is that its scrollTop does not move.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -215,11 +218,16 @@ const PROBE = `(() => {
     const tools = sc ? [...sc.querySelectorAll('.tool-card[data-tool-use-id]')] : [];
     // How far the lowest row in the column paints below the prompter card's top.
     const prompter = sc?.closest('.session-pane')?.querySelector('.composer-dock > .composer')?.getBoundingClientRect().top ?? null;
-    let lowest = null, lowestCls = null;
+    // A row drawn hidden is measured apart: it is past the prompter's top, but nothing of it shows there.
+    let lowest = null, lowestCls = null, hiddenLowest = null, hiddenCls = null;
     for (const el of sc?.querySelector('.transcript-col')?.children ?? []) { const b = el.getBoundingClientRect();
-      if (b.height > 0 && (lowest === null || b.bottom > lowest)) { lowest = b.bottom; lowestCls = String(el.className).slice(0, 60); } }
+      if (b.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.opacity === '0' || cs.visibility === 'hidden') { if (hiddenLowest === null || b.bottom > hiddenLowest) { hiddenLowest = b.bottom; hiddenCls = String(el.className).slice(0, 60); } }
+      else if (lowest === null || b.bottom > lowest) { lowest = b.bottom; lowestCls = String(el.className).slice(0, 60); } }
     const s = { frame: p.frame, from, t: now(),
       under: prompter === null || lowest === null ? null : r1(lowest - prompter), lowestCls,
+      hiddenUnder: prompter === null || hiddenLowest === null ? null : r1(hiddenLowest - prompter), hiddenCls,
       card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving') } : null,
       line: lastLine(findReply()),
       blur: !!sc?.style.getPropertyValue('--edge-blur'), scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
@@ -289,6 +297,9 @@ try {
   const SCENARIOS = [
     { name: "short-allow", chat: "short", answer: "Allow", text: "OT allow" },
     { name: "short-deny", chat: "short", answer: "Deny", text: "OT deny" },
+    { name: "short-allow-reduce", chat: "short", answer: "Allow", text: "OT allow", reduce: true, quiet: true },
+    { name: "short-deny-reduce", chat: "short", answer: "Deny", text: "OT deny", reduce: true, quiet: true },
+    { name: "short-deny-dark", chat: "short", answer: "Deny", text: "OT deny", dark: true },
     { name: "long-allow", chat: "long", answer: "Allow", text: "OT allow", quiet: true },
     { name: "long-deny", chat: "long", answer: "Deny", text: "OT deny", quiet: true },
     { name: "long-close", chat: "long", answer: "Allow", text: "OT close", closes: true, quiet: true },
@@ -367,6 +378,8 @@ try {
       }, null, 2));
       const turn = { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply };
       if (sc.closes) row(`${sc.name}: the turn closes while the card folds`, press !== null && gone !== null && closedInFold, turn);
+      // Under Reduce motion the card goes on the press, so there is no fold for the turn to stay open through.
+      else if (sc.reduce) row(`${sc.name}: the card goes on the press, and the turn does not close with it`, press !== null && gone !== null && gone - press <= 100 && !closedInFold, turn);
       else row(`${sc.name}: the turn stays open from the press until the card is gone`, press !== null && gone !== null && statusOpen && !closedInFold, turn);
       // Every painted frame from the press until the turn has closed: the lowest row against the prompter.
       const measured = afterPress.filter((s) => s.under !== null);
@@ -375,14 +388,22 @@ try {
       const underSeen = { frames: measured.length, underFrames: under.length, underMax: worst?.under ?? null, worstRow: worst?.lowestCls ?? null,
         worstMsAfterPress: worst && press !== null ? Math.round(worst.t - press) : null, cardAtWorst: worst?.card?.rowHeight ?? null,
         underAtPress: afterPress[0]?.under ?? null, scrollTop: [afterPress[0]?.scrollTop ?? null, afterPress.at(-1)?.scrollTop ?? null] };
+      // Rows held hidden past the prompter's top: not behind it, but said.
+      const hidden = afterPress.filter((s) => s.hiddenUnder !== null && s.hiddenUnder > 1);
+      underSeen.hiddenUnder = { frames: hidden.length, max: hidden.length ? Math.max(...hidden.map((s) => s.hiddenUnder)) : null, rows: [...new Set(hidden.map((s) => s.hiddenCls))] };
       if (sc.up) {
         const tops = afterPress.map((s) => s.scrollTop);
         const moved = tops.length ? Math.max(...tops.map((t) => Math.abs(t - tops[0]))) : null;
         row(`${sc.name}: a reader scrolled up mid-chat is not moved`, press !== null && tops.length > 0 && upTop !== null && Math.abs(tops[0] - upTop) <= 1 && moved <= 0.5,
           { upTop, scrollTop: [tops[0] ?? null, tops.at(-1) ?? null], movedMax: moved, frames: tops.length });
       } else if (sc.chat === "long") row(`${sc.name}: no row under the prompter in any frame, within 1px`, press !== null && gone !== null && measured.length > 0 && under.length === 0, underSeen);
-      else { rows.push({ name: `${sc.name}: rows under the prompter (reported, no pass or fail)`, pass: null, observed: underSeen });
-        console.log(`NOTE ${sc.name}: rows under the prompter ${js(underSeen)}`); }
+      else {
+        // A short chat is not scrolled to make room: its rows wait until they fit.
+        const scrolled = afterPress.filter((s) => s.scrollTop !== 0);
+        underSeen.scrolledFrames = scrolled.length;
+        row(`${sc.name}: no row under the prompter in any frame, within 1px, scroll at 0 in every frame`,
+          press !== null && gone !== null && measured.length > 0 && under.length === 0 && scrolled.length === 0, underSeen);
+      }
       if (sc.chat === "short") row(`${sc.name}: no edge blur is built or switched on while the card folds`, press !== null && gone !== null && !blurOnInFold && buildsInFold === 0,
         { blurAtPress, blurOnInFold, buildsInFold });
     } catch (err) {

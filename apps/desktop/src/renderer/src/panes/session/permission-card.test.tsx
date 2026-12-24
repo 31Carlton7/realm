@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
 import { Transcript } from "./Transcript";
-import { EXIT_MS, FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
+import { FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
 import type { SessionStatus } from "@realm/contracts";
 import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
 
@@ -479,23 +479,22 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     await waitFor(() => expect(wrapper()).toBeNull());
   });
 
-  it("stays until its room has folded shut, past its fade; under Reduce motion, only until the fade ends", async () => {
-    // THE MUTANT: unmounted when the fade ends, cutting the fold, so the column jumps the rest of the way.
+  it("stays until its room has folded shut, past its fade; under Reduce motion, goes on the press", async () => {
+    // THE MUTANTS: unmounted when the fade ends, cutting the fold, so the column jumps the rest of the
+    // way; or, under Reduce motion, kept at its full height while it fades, with the rows added under
+    // it waiting behind the prompter.
     mount();
     fireEvent.click(option("Allow"));
     await pause(300);
     expect(wrapper()).toHaveAttribute("data-leaving");
     cleanup();
     const reduce = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
-    fakeClock();
     try {
-      mount();
+      const { decided } = mount();
       fireEvent.click(option("Allow"));
-      tick(HOLD_MS + EXIT_MS - 1);
-      expect(wrapper()).toHaveAttribute("data-leaving");
-      tick(1);
+      expect(decided).toEqual(["r1:allow"]);
       expect(wrapper()).toBeNull();
-    } finally { vi.useRealTimers(); reduce.mockRestore(); }
+    } finally { reduce.mockRestore(); }
   });
 
   it("goes when its fold ends, not on the fold's clock, which runs a frame or more ahead of it", async () => {
@@ -796,16 +795,81 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(top).toBe(690);
     });
 
-    it("follows a long chat under Reduce motion, where the card leaves on its fade", () => {
-      // THE MUTANT: the hold kept for a long chat while the card fades, with no fold to give the room back.
+    it("follows a long chat under Reduce motion, where the card goes on the press", () => {
+      // THE MUTANT: the card kept while it fades, holding its height with no fold to give the room back.
       vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
       height = 1200;
       const { settle } = mount();
       fireEvent.click(option("Allow"));
+      expect(wrapper()).toBeNull();
+      height = 895;
+      settle([]);
+      grows(955);
+      expect(top).toBe(355);
+    });
+
+    const line = () => document.querySelector<HTMLElement>(".transcript-col > .msg-working");
+    const col = () => document.querySelector<HTMLElement>(".transcript-col");
+
+    it("hides the working line added under the card in a short chat until it fits, and holds the scroll at 0", () => {
+      // THE MUTANTS: the line drawn as it arrives, past the pane's end, behind the prompter for the
+      // frames the fold takes to give its room back; or the card, pushed past the pane with it, left
+      // to finish its fade there.
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+      expect(top).toBe(0);
+      grows(601);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(top).toBe(0);
+      grows(600);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+      expect(top).toBe(0);
+    });
+
+    it("shows a line still past the pane's end once the card has gone", async () => {
+      // THE MUTANT: the line released only when it fits, so one that never fits stays hidden for good.
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+    });
+
+    it("leaves the rows under the card alone in a long chat, which follows them", () => {
+      // THE MUTANT: the line hidden whenever a card folds, so a long chat that has scrolled to it
+      // shows a gap where it should be.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
       settle([]);
       grows(1260);
       expect(wrapper()).toHaveAttribute("data-leaving");
       expect(top).toBe(660);
+      expect(line()).not.toHaveAttribute("data-under-card");
+    });
+
+    it("draws the working line at once under Reduce motion, where the card goes on the press", () => {
+      // THE MUTANT: the card kept while it fades, so the line waits hidden (or behind the prompter).
+      vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 355;
+      settle([]);
+      grows(355);
+      expect(wrapper()).toBeNull();
+      expect(line()).not.toHaveAttribute("data-under-card");
+      expect(top).toBe(0);
     });
 
     it("leaves a reader who has scrolled up where they are", () => {
