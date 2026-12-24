@@ -39,6 +39,7 @@ on:
           - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
           - docs-tabs-viewer-live.mjs
+          - divider-drag-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
           - effort-sparks-live.mjs
