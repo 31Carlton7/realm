@@ -29,8 +29,9 @@
  *     nothing at work the tray is gone and gives the strip back; and the rail's tiles wear the working
  *     mark throughout, the space on screen's included.
  *
- * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, a 48px crop
- * of the resize grip's corner, hovered, in each corner and the dock, dark and light, the tray
+ * It saves the pill, the open tray in the bottom-right and the docked tray, dark and light, a 64px crop
+ * of the resize grip's corner, hovered, in each corner and the dock, dark and light, with a folded
+ * space's count or tile and, at the top, a working row's Stop beside it where those can be, the tray
  * beside a browser (the page's capture with the view's own drawn at its bounds, since a page capture
  * has no native view in it), and a report (results.json, run.log) to LIVE_OUT (default: a temp folder).
  */
@@ -229,32 +230,85 @@ const composite = async (name, clip) => {
   say(`saved ${file}`);
 };
 const theme = (pref) => page.eval(`window.__liveStore.getState().setThemePref(${JSON.stringify(pref)}).then(() => true)`);
-/** Where the resize grip's dots stand against the card's curve, in the corner the grip is on: the
- *  nearest dot's centre in from each edge, and how far its edge clears a circle of the card's radius
- *  along the diagonal (the curve Chromium draws is that circle or a hair tighter). */
+/** Where the resize grip stands in the corner it is on. Its press box against each neighbour it could
+ *  share a press with (a Stop, a folded space's count, a space's reorder tile), as the overlap's
+ *  width x height, 0 when clear; and its dots, each a 1.25px disc, against the card's own corner (a
+ *  superellipse from --corner-lg) and against the same neighbours, as the gap from the nearest dot's
+ *  edge, negative when one sits on it. A Stop is measured by its own squircle, the rest by their boxes. */
 const GRIP = `(() => {
   const t = document.querySelector('section.running-tray'), g = t?.querySelector('.running-tray-resize');
   if (!g) return null;
-  const tb = t.getBoundingClientRect(), gb = g.getBoundingClientRect();
-  const r = parseFloat(getComputedStyle(t).borderTopLeftRadius), dots = getComputedStyle(g, '::before');
+  const tb = t.getBoundingClientRect(), gb = g.getBoundingClientRect(), dots = getComputedStyle(g, '::before');
+  const root = getComputedStyle(document.documentElement);
+  // A corner's superellipse exponent from its token, written as superellipse(K) or as K alone.
+  const k = (name) => { const v = root.getPropertyValue(name); return 2 ** parseFloat(/superellipse\\(([\\d.]+)\\)/.exec(v)?.[1] ?? v); };
   const left = gb.x + gb.width / 2 < tb.x + tb.width / 2, top = gb.y + gb.height / 2 < tb.y + tb.height / 2;
-  const field = parseFloat(dots.left);
-  const inX = left ? gb.x - tb.x + field + 2 : tb.right - gb.right + field + 2;
-  const inY = top ? gb.y - tb.y + field + 2 : tb.bottom - gb.bottom + field + 2;
-  const clearance = r - Math.hypot(r - inX, r - inY) - 1.25;
-  return { place: t.dataset.place, corner: (top ? 't' : 'b') + (left ? 'l' : 'r'), radius: r, dot: [inX, inY], clearance: Math.round(clearance * 100) / 100,
-    shown: dots.opacity === '1',
-    clip: { x: Math.round(left ? tb.x - 8 : tb.right - 40), y: Math.round(top ? tb.y - 8 : tb.bottom - 40), width: 48, height: 48 } };
+  const fx = gb.x + parseFloat(dots.left), fy = gb.y + parseFloat(dots.top);
+  const centres = [[0, 0], [4, 0], [0, 4], [4, 4]].map(([dx, dy]) => [fx + 2 + dx, fy + 2 + dy]);
+  // A rect's outline with superellipse corners of radius r, as points.
+  const outline = (b, r, n) => {
+    r = Math.min(r, b.width / 2, b.height / 2);
+    const pts = [];
+    for (const [cx, cy, sx, sy] of [[b.left + r, b.top + r, -1, -1], [b.right - r, b.top + r, 1, -1], [b.left + r, b.bottom - r, -1, 1], [b.right - r, b.bottom - r, 1, 1]])
+      for (let i = 0; i <= 400; i++) { const a = (i / 400) * Math.PI / 2; pts.push([cx + sx * r * Math.cos(a) ** (2 / n), cy + sy * r * Math.sin(a) ** (2 / n)]); }
+    for (let i = 0; i <= 400; i++) { const f = i / 400;
+      pts.push([b.left + r + f * (b.width - 2 * r), b.top], [b.left + r + f * (b.width - 2 * r), b.bottom], [b.left, b.top + r + f * (b.height - 2 * r)], [b.right, b.top + r + f * (b.height - 2 * r)]); }
+    return pts;
+  };
+  const near = (pts) => Math.min(...centres.flatMap(([x, y]) => pts.map(([px, py]) => Math.hypot(px - x, py - y))));
+  const inside = (b) => centres.some(([x, y]) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom);
+  const gapTo = (b, r = 0, n = 2) => Math.round(((inside(b) ? -1 : 1) * near(outline(b, r, n)) - 1.25) * 100) / 100;
+  const overlap = (b) => { const w = Math.max(0, Math.min(gb.right, b.right) - Math.max(gb.left, b.left)), h = Math.max(0, Math.min(gb.bottom, b.bottom) - Math.max(gb.top, b.top));
+    return w > 0 && h > 0 ? Math.round(w) + 'x' + Math.round(h) : 0; };
+  const curve = near(outline(tb, parseFloat(getComputedStyle(t).borderTopLeftRadius), k('--corner-lg'))) - 1.25;
+  const shown = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+  // The neighbour of each kind nearest the grip's corner.
+  const nearest = (sel) => [...t.querySelectorAll(sel)].filter(shown).map((el) => [el, el.getBoundingClientRect()])
+    .sort(([, a], [, b]) => Math.hypot(a.x - gb.x, a.y - gb.y) - Math.hypot(b.x - gb.x, b.y - gb.y))[0] ?? [null, null];
+  const [stopEl, stop] = nearest('.running-tray-stop'), [, count] = nearest('.running-tray-space-count'), [, tile] = nearest('.running-tray-grip');
+  const stopR = stopEl ? parseFloat(getComputedStyle(stopEl).borderTopLeftRadius) : 0;
+  return { place: t.dataset.place, corner: (top ? 't' : 'b') + (left ? 'l' : 'r'), shown: dots.opacity === '1',
+    nearestDot: [Math.min(...centres.map(([x]) => left ? x - tb.left : tb.right - x)), Math.min(...centres.map(([, y]) => top ? y - tb.top : tb.bottom - y))]
+      .map((v) => Math.round(v * 100) / 100),
+    curve: Math.round(curve * 100) / 100,
+    box: { stop: stop ? overlap(stop) : null, count: count ? overlap(count) : null, tile: tile ? overlap(tile) : null },
+    dots: { stop: stop ? gapTo(stop, stopR, k('--sq-k')) : null, count: count ? gapTo(count) : null, tile: tile ? gapTo(tile) : null },
+    clip: { x: Math.round(left ? tb.x - 8 : tb.right - 56), y: Math.round(top ? tb.y - 8 : tb.bottom - 56), width: 64, height: 64 } };
 })()`;
-/** The grip's corner, the pointer resting on the card so its dots show, in both themes. */
+const atRest = () => until(async () => !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)), 5_000, "the tray at rest");
+const press = async (name) => { await click(await page.eval(centreOf(byName(name)))); await atRest(); };
+const reorder = async (name, k) => { await focus(byName(`Reorder ${name}`)); await key(k); await page.eval(`document.activeElement?.blur()`); await atRest(); };
+const HEAD = `document.querySelector('.running-tray-head')`;
+const LAST_ROW = `[...document.querySelectorAll('.running-tray-row')].at(-1)?.querySelector('.running-tray-title')`;
+/** The states each place's grip is seen in: as the run has it, and with whatever sits beside its corner
+ *  there: a folded space's count or tile (the first space at the foot, the last at the top), and at the
+ *  top a working row last, its Stop shown. Each leaves the tray as it found it. */
+const GRIP_STATES = {
+  br: [["open"]],
+  tr: [["open"], ["last-folded", () => press("Collapse Site"), () => press("Expand Site")],
+    ["stop-last", () => reorder("Wiki", "ArrowDown"), () => reorder("Wiki", "ArrowUp"), LAST_ROW]],
+  bl: [["open"], ["first-folded", () => press("Collapse Wiki"), () => press("Expand Wiki")]],
+  tl: [["open"], ["last-folded", () => press("Collapse Site"), () => press("Expand Site")],
+    ["stop-last", () => reorder("Wiki", "ArrowDown"), () => reorder("Wiki", "ArrowUp"), LAST_ROW]],
+  dock: [["open"], ["first-folded", () => press("Collapse Wiki"), () => press("Expand Wiki")]],
+};
+/** The grip's corner in each of its place's states, the pointer resting on the card so its dots show
+ *  (on the last row where its Stop is the point), in both themes. */
 const gripShots = async (place) => {
-  await until(async () => !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)), 5_000, "the tray at rest");
-  const at = await page.eval(centreOf(`document.querySelector('.running-tray-head')`));
-  await mouse("mouseMoved", at);
-  const g = await page.eval(GRIP);
-  row(`at ${place}, the grip's dots show inside the card's curve, clear of its edge`, g?.place === place && g.shown && g.clearance >= 2, g);
-  for (const pref of ["dark", "light"]) { await theme(pref); await mouse("mouseMoved", at); await shot(`grip-${place}-${pref}`, g.clip); }
-  await theme("dark");
+  await atRest();
+  for (const [state, enter, leave, hover = HEAD] of GRIP_STATES[place]) {
+    if (enter) await enter();
+    const at = await page.eval(centreOf(hover));
+    await mouse("mouseMoved", at);
+    await sleep(300);
+    const g = await page.eval(GRIP);
+    const gap = (v) => v === null || v >= 2;
+    row(`at ${place} (${state}), the grip's dots show inside the card's curve and clear of what is beside them`,
+      g?.place === place && g.shown && g.curve >= 1.5 && gap(g.dots.stop) && gap(g.dots.count) && gap(g.dots.tile), g);
+    for (const pref of ["dark", "light"]) { await theme(pref); await mouse("mouseMoved", at); await shot(`grip-${place}-${state}-${pref}`, g.clip); }
+    await theme("dark");
+    if (leave) await leave();
+  }
 };
 
 /** The guard the brief asks for: nothing but the fake engine may ever be at work here. */
