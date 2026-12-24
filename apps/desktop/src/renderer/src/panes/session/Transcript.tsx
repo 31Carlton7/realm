@@ -59,6 +59,8 @@ import { isPermissionCard } from "./PendingRequest";
 const permKey = (requestId: string) => `perm:${requestId}`;
 /** Answered cards still folding out of the column. */
 const LEAVING_ROWS = ":scope > .pending-request[data-leaving]";
+/** Cards still asking for an answer. */
+const ASKING_ROWS = ":scope > .pending-request:not([data-leaving])";
 /** The rows drawn after one: the working line, the closing line. */
 const UNDER_LEAVING = `${LEAVING_ROWS} ~ :not(.pending-request)`;
 
@@ -775,9 +777,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // Held, a row added under the card runs past the pane while the card still stands, and would be
     // drawn behind the prompter until the fold reached it. It is kept hidden until it fits, and fades
     // in then (`holdUnder`).
+    // A card that still asks is never held below the pane: one arriving while the last one folds is
+    // followed to at once.
     let folding = 0;
     colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
-    const held = folding > 0 && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
+    const held = folding > 0 && !colRef.current?.querySelector(ASKING_ROWS) && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
     if (!held) el.scrollTop = el.scrollHeight;
     holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight);
     pin({ top: el.scrollTop, atEnd: true });

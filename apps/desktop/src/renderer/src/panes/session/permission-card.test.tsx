@@ -417,8 +417,10 @@ describe("Claude's and Codex's command cards", () => {
 
 describe("a permission card in the transcript, arriving and leaving", () => {
   const ask: PendingPermission = { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" };
+  /** The session's written account, drawn as the closing line once the turn has ended. */
+  let summary: TranscriptModel["summary"] = null;
   const model = (pendingPermissions: PendingPermission[]): TranscriptModel =>
-    ({ blocks: [], run: null, pendingPermissions, usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary: null, promptHint: null });
+    ({ blocks: [], run: null, pendingPermissions, usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary, promptHint: null });
   const mount = (onDecide: (id: string, d: string) => unknown = () => {}, face: "chat" | "terminal" = "chat") => {
     const decided: string[] = [];
     const draw = (pending: PendingPermission[], status: SessionStatus = pending.length ? "waiting_permission" : "running") => <Transcript transcript={model(pending)} sessionStatus={status} face={face}
@@ -729,6 +731,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     afterEach(() => {
       vi.unstubAllGlobals();
       vi.restoreAllMocks();
+      summary = null;
       for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
     });
 
@@ -926,6 +929,82 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       settle([{ ...ask, requestId: "r2" }]);
       grows(900);
       expect(top).toBe(300);
+    });
+
+    it("holds the working line in a long Allow, and shows it once the card has gone", async () => {
+      // THE MUTANT: the line left held after the fold, a gap where it should be.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("holds a long chat up to where its end will be once the card has gone, to the px", () => {
+      // THE MUTANT: the boundary off by one either way, so the last pixel the fold gives back is
+      // chased, or the first it cannot give back is not.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1505);
+      expect(top).toBe(600);
+      grows(1506);
+      expect(top).toBe(906);
+    });
+
+    it("follows a second card that arrives while the first folds in a long chat", () => {
+      // THE MUTANT: the hold kept while a card still asks, so the new card is drawn past the pane's
+      // end, behind the prompter, until the old one has folded.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([{ ...ask, requestId: "r2" }]);
+      grows(1505);
+      const asking = document.querySelector<HTMLElement>(".transcript-col > .pending-request:not([data-leaving])");
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(asking).not.toBeNull();
+      expect(top).toBe(905);
+      expect(asking).not.toHaveAttribute("data-under-card");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("leaves nothing held once the card has gone when the turn is stopped during its fold", async () => {
+      // THE MUTANT: a row held when the turn ended mid-fold never shown again.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      settle([], "idle");
+      grows(1240);
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(document.querySelectorAll('[data-under-card="held"]').length).toBe(0);
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("holds the closing line added under the card until the card has gone", async () => {
+      // THE MUTANT: only the working line held, so the session's closing line is drawn behind the
+      // prompter while the card folds.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      summary = { text: "Listed the folder.", throughSeq: 1 };
+      settle([], "idle");
+      grows(1290);
+      const closing = () => document.querySelector<HTMLElement>(".transcript-col > .msg-transcript-summary");
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(closing()).toHaveAttribute("data-under-card", "held");
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(closing()).toHaveAttribute("data-under-card", "shown");
     });
   });
 
