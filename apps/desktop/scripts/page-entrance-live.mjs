@@ -19,8 +19,9 @@
  *   3. Quick picks: five Settings sections and four Library sections clicked 50 ms apart, counting the
  *      animations running on the page at each frame (never more than one) and where it ends.
  *   4. Reduce motion: a Library section under prefers-reduced-motion: reduce, sampled and shot.
- *   5. Session switch: twelve switches between two sessions and to a teammate's chat, each timed from
- *      the call to the first frame showing it, with any animation started in the panes noted.
+ *   5. Session switch: twenty-four switches between two sessions and a teammate's chat, each timed
+ *      from the call to the first frame showing another pane, with any animation started in the panes
+ *      noted. LIVE_PARTS=switch runs only this part; the default is frames,switch.
  *
  * The tag is "after" when the branch has page-entrance.ts and "before" otherwise; a "before" run
  * records without failing. Results go to results-<tag>.json beside the frames, in LIVE_OUT_DIR.
@@ -40,6 +41,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const HEAD = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const FRAMES = [0, 33, 67, 100, 150, 200];
 const W = 1440, H = 900;
+/** LIVE_PARTS: frames (the surfaces, quick picks and Reduce motion) and switch; both by default. */
+const PARTS = new Set((process.env.LIVE_PARTS ?? "frames,switch").split(",").map((p) => p.trim()));
 
 const results = { head: HEAD, tag: TAG, rows: [], samples: [], quick: [], reduced: null, switches: [] };
 const save = () => fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.stringify(results, null, 2));
@@ -245,7 +248,7 @@ try {
   const mate = await api.call("teammates.create", { spaceId: made.sid, agentKind: "fake", name: "Scout", handle: "scout", icon: { shape: "hexagon", color: "blue" }, brief: "Reads the docs." }).catch((e) => ({ error: String(e) }));
   row("a teammate was made", !mate?.error, { id: mate?.id, error: mate?.error });
 
-  for (const mode of ["dark", "light"]) {
+  for (const mode of PARTS.has("frames") ? ["dark", "light"] : []) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
     await sleep(600);
@@ -299,6 +302,7 @@ try {
   }
 
   // ── Reduce motion: a short fade, no travel ──
+  if (PARTS.has("frames")) {
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
   await open("openDestinationPage", ["library-page"]);
@@ -319,18 +323,21 @@ try {
   await uncaption();
   await ev(`window.__pe.release()`);
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+  }
 
   // ── Session and teammate chat switch: timed, and nothing settles in ──
   await ev(`(() => { ${STORE}.getState().closePageOverlay(); return true; })()`);
   await sleep(600);
   const targets = [["session", made.ids[0], "Alpha notes"], ["session", made.ids[1], "Beta notes"], ...(mate?.id ? [["teammate", mate.id, "Scout"]] : [])];
-  for (let round = 0; round < 12; round++) {
+  for (let round = 0; round < 24; round++) {
     const [kind, id, title] = targets[round % targets.length];
     const r = await ev(`(async () => { const st = ${STORE}; const host = document.querySelector('.panehost');
       const known = new Set(document.getAnimations());
       const t0 = performance.now();
       const p = ${kind === "teammate" ? `st.getState().openTeammate(${JSON.stringify(id)})` : `st.getState().openSession(${JSON.stringify(id)})`};
-      const shows = () => [...document.querySelectorAll('.panehost .panel')].some((pn) => pn.checkVisibility() && (pn.querySelector('.panel-bar')?.textContent ?? '').includes(${JSON.stringify(title)}));
+      const slot = () => [...document.querySelectorAll('.panehost .pane-slot')].find((e) => e.checkVisibility());
+      const was = slot();
+      const shows = () => { const now = slot(); return !!now && now !== was; };
       const first = await new Promise((res) => { const tick = () => { if (shows()) res(performance.now() - t0); else if (performance.now() - t0 > 3000) res(null); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
       await p;
       await new Promise((res) => setTimeout(res, 250));
