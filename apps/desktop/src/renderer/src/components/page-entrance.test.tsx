@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import "../panes";
 import { Main } from "../App";
@@ -106,7 +106,7 @@ describe("a switch of session or teammate chat", () => {
       await act(go);
       restarts.push(...seen.takeRecords().map((r) => r.oldValue ?? "").filter((v) => v.includes("animation-name")));
     }
-    expect(document.querySelector(".session-pane")).not.toBeNull();
+    expect(document.querySelector(".panehost")).not.toBeNull();
     expect(restarts).toEqual([]);
   });
 
@@ -133,8 +133,9 @@ describe("under Reduce motion", () => {
   it("restarts that fade too: the clear outranks its !important", () => {
     // Reduce motion's fade is `!important`, so a clear without it would lose and nothing would replay.
     const el = document.createElement("div");
-    const restarts = restartsDuring(el, () => replayEntrance(el));
-    expect(restarts).toEqual([expect.stringMatching(/animation-name: none !important/)]);
+    const set = vi.spyOn(el.style, "setProperty");
+    replayEntrance(el);
+    expect(set).toHaveBeenCalledWith("animation-name", "none", "important");
     expect(el.style.animationName).toBe("");
   });
 });
