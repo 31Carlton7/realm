@@ -1432,7 +1432,10 @@ free set, which is Stroke Rounded: Hugeicons publishes no free Standard.
   recognised at sidebar size, which a grey outline folder never was. A space with a picture of its
   own is that picture, edge to edge on the tile's curve with the picture edge and no colour under it:
   shrunk onto the colour tile, the colour read as a ring with no meaning (the owner, 12-04). A
-  generated icon is a glyph and keeps the colour tile.
+  generated icon is a glyph and keeps the colour tile. A colour lighter than every preset (a pale
+  one from the picker) hides a white glyph, so that tile's glyph is dark ink instead (`tileGlyph`).
+  The presets mark the line, measured by WCAG contrast rather than set by eye: white stays wherever
+  it reads as well as it does on the lightest preset, so the presets' tiles keep their white glyph.
 - A vendor's mark (Claude, Codex, an app) stays the vendor's own drawing. A logo is not ours to
   redraw.
 - A missing glyph fails the build. It never draws a folder in its place, which is how a fallback hid

@@ -1,5 +1,5 @@
 import { MCP_SECRET_STORAGE_NOTE, type McpServer, type Profile, type Skill, type Space } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
+import { Icon, tileGlyph, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useApp, type ProfilePageTab, type ProfileSkillsView, type ProfileUsage } from "../../state/store";
 import { Menu } from "../../components/Menu";
@@ -143,7 +143,7 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
     <>
       <header className="page-head sf-head sf-hero">
         {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
-        <span className="sf-tile" style={{ background: profile.color }}><SpaceIcon icon={profile.icon} size={24} solid /></span>
+        <span className="sf-tile" style={{ background: profile.color, color: tileGlyph(profile.color) }}><SpaceIcon icon={profile.icon} size={24} solid /></span>
         <div className="txt"><h1>{profile.name}</h1><div className="sf-lede">Profile · {mine.length === 1 ? "1 space" : `${mine.length} spaces`}</div></div>
       </header>
       <div className="sf-page">
