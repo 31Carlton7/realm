@@ -34,7 +34,8 @@
  * from the press until the card is gone and the turn has closed. A short chat has the same row, with its
  * scrollTop at 0 in every one of those frames too. A row drawn hidden (opacity 0 or visibility hidden)
  * is not behind the prompter: it is left out of that measure and reported on its own (`hiddenUnder`).
- * The scrolled-up chat's row is that its scrollTop does not move.
+ * The scrolled-up chat's row is that its scrollTop does not move. A long chat Deny has one more: that the
+ * prompt bubble and the reply's last line never rise more than 2px from the press until the card is gone.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -188,6 +189,8 @@ const PROBE = `(() => {
   const replies = [...(visible()?.querySelectorAll('.msg-assistant-row') ?? [])].filter((r) => !live || (r.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING));
   const reply = replies.at(-1) ?? null;
   const replyText = reply?.textContent?.slice(0, 80) ?? null;
+  // The prompt the card answers ("OT deny"), a row that stays on screen through the fold.
+  const asked = [...(visible()?.querySelectorAll('.msg-user') ?? [])].filter((r) => !live || (r.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1) ?? null;
   const q = window.__ot = { on: true, frame: 0, frames: [], press: null, pointerdown: null, reply: replyText, builds: [] };
   // An edge blur filter (re)built: buildEdgeBlur empties a <filter> and fills it again.
   new MutationObserver((records) => { if (q.on && records.some((r) => r.target.localName === 'filter')) q.builds.push(now()); })
@@ -229,7 +232,7 @@ const PROBE = `(() => {
       under: prompter === null || lowest === null ? null : r1(lowest - prompter), lowestCls,
       hiddenUnder: prompter === null || hiddenLowest === null ? null : r1(hiddenLowest - prompter), hiddenCls,
       card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving') } : null,
-      line: lastLine(findReply()),
+      line: lastLine(findReply()), prompt: asked?.isConnected ? r1(asked.getBoundingClientRect().bottom) : null,
       blur: !!sc?.style.getPropertyValue('--edge-blur'), scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
       working: !!sc?.querySelector('.msg-working'), tool: tools.at(-1)?.dataset.state ?? null,
       replies: sc?.querySelectorAll('.msg-assistant-row').length ?? 0, footers: sc?.querySelectorAll('.msg-run').length ?? 0 };
@@ -391,6 +394,22 @@ try {
       // Rows held hidden past the prompter's top: not behind it, but said.
       const hidden = afterPress.filter((s) => s.hiddenUnder !== null && s.hiddenUnder > 1);
       underSeen.hiddenUnder = { frames: hidden.length, max: hidden.length ? Math.max(...hidden.map((s) => s.hiddenUnder)) : null, rows: [...new Set(hidden.map((s) => s.hiddenCls))] };
+      // A long chat Deny: the rows on screen only ease, from the press until the card is gone. The prompt
+      // bubble and the reply's last line are tracked; a row that rises more than 2px from any lower point
+      // it reached since the press has stepped up.
+      if (sc.chat === "long" && sc.answer === "Deny" && !sc.up) {
+        const fold = afterPress.filter((s) => s.t <= gone);
+        const rise = (key) => {
+          const ys = fold.map((s) => s[key]).filter((y) => y !== null);
+          let low = -Infinity, up = 0, at = null;
+          fold.forEach((s) => { if (s[key] === null) return; if (low - s[key] > up) { up = low - s[key]; at = Math.round(s.t - press); } low = Math.max(low, s[key]); });
+          return { upMax: Math.round(up * 10) / 10, upAtMs: at, travel: ys.length ? Math.round((ys.at(-1) - ys[0]) * 10) / 10 : null, frames: ys.length };
+        };
+        const prompt = rise("prompt"), line = rise("line");
+        row(`${sc.name}: the rows only ease from the press until the card is gone, never up more than 2px`,
+          press !== null && gone !== null && prompt.frames > 0 && line.frames > 0 && prompt.upMax <= 2 && line.upMax <= 2,
+          { prompt, line, scrollTop: fold.map((s) => s.scrollTop).filter((_, i, a) => i === 0 || i === a.length - 1) });
+      }
       if (sc.up) {
         const tops = afterPress.map((s) => s.scrollTop);
         const moved = tops.length ? Math.max(...tops.map((t) => Math.abs(t - tops[0]))) : null;
