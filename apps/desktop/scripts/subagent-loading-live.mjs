@@ -1,0 +1,279 @@
+/**
+ * Live check: the sub-agent viewer while a sub-agent's log is read.
+ *
+ *   pnpm build && node apps/desktop/scripts/subagent-loading-live.mjs
+ *
+ * Boots the built app hidden on a scratch home and HOME, with the scripted agent standing in for
+ * Claude and Codex so no turn reaches an account. A lead fans out four sub-agents; one of them is then
+ * opened in the Agents tab with its log dropped from the window, so the viewer has to read it again.
+ * The read is the store's `openSession`, wrapped in the page: held until released, or failing once.
+ *
+ *   slow     the read held 1.5 s: the body shows the loader and no closing row, Stop is in reach, and
+ *            the log opens with the page's rise, at its newest message, with nothing moving after
+ *   quick    the read let through at once: no frame shows the loader
+ *   failed   the read fails: the body says so with Try again, and Try again reads it
+ *   harness  a harness agent of the lead's, and the closing row at the panel's narrowest
+ *
+ * Rosé Pine dark and One light, the side panel wide and at its narrowest. Every part samples the viewer
+ * every frame or two and captures it; rows go to results.json and samples to samples.json in
+ * LIVE_OUT_DIR. LIVE_PARTS picks parts.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-subagent-loading-live");
+fs.mkdirSync(OUT, { recursive: true });
+const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,failed,harness").split(",").map((s) => s.trim()).filter(Boolean));
+
+const rows = [];
+const samples = {};
+const write = () => {
+  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(rows, null, 2));
+  fs.writeFileSync(path.join(OUT, "samples.json"), JSON.stringify(samples, null, 2));
+};
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (pass === false) process.exitCode = 1;
+  console.log(`${pass === null ? "NOTE" : pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  write();
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const W = 1440, H = 900;
+const TITLE = "Theme work";
+const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.lowPower": false };
+const js = (v) => JSON.stringify(v);
+
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-svloading-home-"));
+const app = await launchLiveApp({
+  name: "svloading", inspect: true, timeoutMs: 60_000,
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex" },
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+});
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+const VIEW = `document.querySelector('#side-panel .subagent-view')`;
+
+/** The store's read of a session, wrapped: `window.__svPlan[id]` holds it (`hold`) or fails it (`fail`
+ *  times). `window.__svRelease()` lets a held read go. */
+const wrapRead = () => ev(`(() => { const s = ${STORE}; if (window.__svReal) return true;
+  const real = s.getState().openSession; window.__svReal = real; window.__svPlan = {};
+  s.setState({ openSession: async (id) => {
+    const plan = window.__svPlan[id];
+    if (plan?.fail > 0) { plan.fail--; await new Promise((r) => setTimeout(r, 300)); throw new Error("The read failed (live check)"); }
+    if (plan?.hold) { await new Promise((r) => { window.__svRelease = r; }); plan.hold = false; }
+    return real(id);
+  } });
+  return true; })()`);
+
+/** What the viewer shows right now. */
+const probe = () => ev(`(() => { const v = ${VIEW}; if (!v) return null;
+  const body = v.querySelector('.subagent-view-body');
+  const loader = v.querySelector('.subagent-view-loading .spinner');
+  const wrap = body?.querySelector(':scope > .transcript-wrap');
+  const scroller = wrap?.querySelector('.transcript');
+  const ret = v.querySelector('.subagent-view-return');
+  const stop = v.querySelector('button[data-state=stop]');
+  const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; };
+  const vr = v.getBoundingClientRect();
+  const last = scroller ? [...scroller.querySelectorAll('.transcript-col > *')].filter((e) => !e.classList.contains('subagent-view-return')).at(-1) : null;
+  return {
+    view: box(v),
+    loader: loader ? Number(getComputedStyle(loader).opacity).toFixed(2) : null,
+    loaderCentre: loader ? (() => { const r = loader.getBoundingClientRect(), b = body.getBoundingClientRect(); return { dx: Math.round(r.x + r.width / 2 - (b.x + b.width / 2)), dy: Math.round(r.y + r.height / 2 - (b.y + b.height / 2)) }; })() : null,
+    failed: !!v.querySelector('.empty-state') && /Try again/.test(v.textContent),
+    log: !!wrap,
+    arriving: body?.hasAttribute('data-arriving') ?? false,
+    logOpacity: wrap ? Number(getComputedStyle(wrap).opacity).toFixed(3) : null,
+    logTranslate: wrap ? getComputedStyle(wrap).translate : null,
+    fromBottom: scroller ? Math.round(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) : null,
+    lastTop: last ? Math.round(last.getBoundingClientRect().top) : null,
+    row: ret ? { ...box(ret), insetLeft: Math.round(ret.getBoundingClientRect().left - vr.left), insetRight: Math.round(vr.right - ret.getBoundingClientRect().right), inLog: !!ret.closest('.transcript, .subagent-view-log') } : null,
+    stop: stop ? { ...box(stop), where: stop.closest('.subagent-view-head') ? 'head' : stop.closest('.subagent-view-return') ? 'row' : 'other', insetRight: Math.round(vr.right - stop.getBoundingClientRect().right) } : null,
+  }; })()`);
+
+const shot = async (name) => {
+  const r = await ev(`(() => { const r = ${VIEW}?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null; })()`);
+  if (!r) return null;
+  // The panel's frame round the viewer, so its edges are in the picture.
+  await app.screenshot(path.join(OUT, `${name}.png`), { x: Math.max(0, r.x - 16), y: Math.max(0, r.y - 16), width: Math.min(W - Math.max(0, r.x - 16), r.width + 32), height: Math.min(H, r.height + 32) });
+  return `${name}.png`;
+};
+
+/** Sample the viewer for `ms`, capturing at each of `at` (ms after the start); `then` runs at `thenAt`. */
+const watch = async (key, ms, at = [], hooks = {}) => {
+  const t0 = Date.now();
+  const seen = [];
+  const due = [...at];
+  let fired = false;
+  while (Date.now() - t0 < ms) {
+    const t = Date.now() - t0;
+    if (hooks.thenAt !== undefined && !fired && t >= hooks.thenAt) { fired = true; await hooks.then(); }
+    const s = await probe();
+    seen.push({ t, ...s });
+    if (due.length && t >= due[0]) { const d = due.shift(); seen.at(-1).shot = await shot(`${key}-${String(d).padStart(4, "0")}ms`); }
+    await sleep(16);
+  }
+  samples[key] = seen;
+  write();
+  return seen;
+};
+
+async function look(api, mode) {
+  await api.call("settings.set", { key: "ui.theme", value: mode });
+  await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, `${mode} mode`);
+  await sleep(600);
+}
+const panel = async (share) => { await ev(`(() => { ${STORE}.getState().resizePanel(${share}, { commit: true }); return true; })()`); await sleep(700); };
+
+let lead = null;
+let child = null;
+/** Back to the list, the child's log dropped from the window, then the child opened again. */
+const reopen = async (plan) => {
+  await ev(`(() => { const s = ${STORE}; s.getState().showSubagent(${js(lead)}, null); return true; })()`);
+  await until(() => ev(`!${VIEW}`), 5_000, "the list");
+  await ev(`(() => { const s = ${STORE}; const t = { ...s.getState().transcripts }; delete t[${js(child)}]; s.setState({ transcripts: t });
+    window.__svPlan[${js(child)}] = ${js(plan)}; return true; })()`);
+  await sleep(200);
+  await ev(`(() => { ${STORE}.getState().showSubagent(${js(lead)}, ${js(child)}); return true; })()`);
+};
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // The largest window is the app's: a small helper window can come first.
+  await main.eval(`require("electron").BrowserWindow.getAllWindows().sort((a, b) => b.getBounds().width * b.getBounds().height - a.getBounds().width * a.getBounds().height)[0].setSize(${W}, ${H})`);
+  await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
+  await setupLiveSpace(page, "Atlas");
+  const api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await ev(`(() => { const h = document.documentElement; h.removeAttribute('data-window-inactive');
+    new MutationObserver(() => h.hasAttribute('data-window-inactive') && h.removeAttribute('data-window-inactive')).observe(h, { attributes: true }); return true; })()`);
+  await look(api, "dark");
+
+  const [space] = await api.call("spaces.list", {});
+  await api.call("agents.probe", { force: false });
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: TITLE, permissionMode: "default" });
+  lead = session.id;
+  await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(TITLE)}))`), 20_000, "the session's row");
+  await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(TITLE)})).click(); return true; })()`);
+  await sleep(800);
+  await ev(`(() => { for (const b of document.querySelectorAll('.panel-bar button[aria-label^="Close"]')) if (!b.closest('.panel').textContent.includes(${js(TITLE)})) b.click(); return true; })()`);
+  await sleep(500);
+
+  await api.call("sessions.send", { id: lead, text: "Orchestrate the theme work.", attachments: [], mentions: [] });
+  const kids = await until(async () => { const k = (await api.call("delegation.children", { sessionId: lead })).children; return k.length === 4 ? k : null; }, 30_000, "four children");
+  // The one held on a permission: it stays live, so Stop is offered, until this check answers it (never).
+  child = kids.find((k) => k.goal?.startsWith("Run the settings")).session.id;
+  await until(async () => (await api.call("sessions.get", { id: child }))?.status === "waiting_permission", 30_000, "the sub-agent waiting");
+  await until(() => ev(`document.querySelectorAll('.transcript .delegation-line .tool-row').length >= 4`), 15_000, "four lines");
+  await ev(`(() => { [...document.querySelectorAll('.transcript .delegation-line .tool-row')].find((b) => b.getAttribute('aria-label').includes('settings test suite')).click(); return true; })()`);
+  await until(() => ev(`!!${VIEW}`), 10_000, "the viewer in the side panel");
+  await sleep(800);
+  await wrapRead();
+
+  if (PARTS.has("slow")) {
+    for (const [mode, share, tag] of [["dark", 0.5, "wide"], ["dark", 0.05, "narrow"], ["light", 0.5, "wide"], ["light", 0.05, "narrow"]]) {
+      await look(api, mode);
+      await panel(share);
+      const key = `slow-${mode}-${tag}`;
+      await reopen({ hold: true });
+      const first = key === "slow-dark-wide";
+      const seen = await watch(key, 2600, first ? [0, 100, 300, 600, 1200, 1520, 1560, 1600, 1680, 1800, 2400] : [1200, 2400],
+        { thenAt: 1500, then: () => ev(`(() => { window.__svRelease?.(); return true; })()`) });
+      const loading = seen.filter((s) => s.t < 1500);
+      const loaded = seen.filter((s) => s.log);
+      const shown = loading.find((s) => s.loader !== null && Number(s.loader) > 0.05);
+      row(`${key}: while it loads the loader is in the middle of the body`, !!shown && Math.abs(shown.loaderCentre.dx) <= 2 && Math.abs(shown.loaderCentre.dy) <= 2,
+        { from: shown?.t ?? null, centre: shown?.loaderCentre ?? null, view: shown?.view ?? null });
+      row(`${key}: no closing row while there is no log`, loading.every((s) => s.row === null), { rows: loading.filter((s) => s.row).length });
+      const stops = loading.filter((s) => s.stop);
+      row(`${key}: Stop is in reach in the head while it loads, not clipped`, stops.length > 0 && stops.every((s) => s.stop.where === "head" && s.stop.insetRight >= 8), stops[0]?.stop ?? null);
+      row(`${key}: the log arrives and the loader goes`, loaded.length > 0 && loaded.every((s) => s.loader === null), { from: loaded[0]?.t ?? null });
+      const settled = loaded.filter((s) => s.logOpacity === "1.000" || s.logOpacity === "0.999");
+      const lastTops = new Set(settled.slice(-10).map((s) => s.lastTop));
+      row(`${key}: it lands at its newest message and nothing moves once it has risen`, settled.length > 0 && settled.at(-1).fromBottom <= 2 && lastTops.size === 1,
+        { fromBottom: settled.at(-1)?.fromBottom ?? null, lastTops: [...lastTops] });
+      if (first) row(`${key}: the arrival's frames (opacity, translate, newest message's top)`, loaded.some((s) => Number(s.logOpacity) < 0.9),
+        loaded.slice(0, 16).map((s) => ({ t: s.t, o: s.logOpacity, tr: s.logTranslate, last: s.lastTop, fromBottom: s.fromBottom })));
+      row(`${key}: the closing row sits inside the log, inset from the panel's edges`, !!loaded.at(-1)?.row && loaded.at(-1).row.inLog && loaded.at(-1).row.insetLeft >= 12 && loaded.at(-1).row.insetRight >= 12, loaded.at(-1)?.row ?? null);
+    }
+    await look(api, "dark");
+    await panel(0.5);
+  }
+
+  if (PARTS.has("quick")) {
+    await reopen({});
+    const seen = await watch("quick", 1200, [0, 150, 600]);
+    const peak = Math.max(0, ...seen.map((s) => Number(s.loader ?? 0)));
+    row("quick: a log read at once never shows the loader", peak <= 0.05 && seen.at(-1).log, { peak, logFrom: seen.find((s) => s.log)?.t ?? null });
+  }
+
+  if (PARTS.has("failed")) {
+    for (const [mode, share, tag] of [["dark", 0.5, "wide"], ["light", 0.05, "narrow"]]) {
+      await look(api, mode);
+      await panel(share);
+      const key = `failed-${mode}-${tag}`;
+      await reopen({ fail: 1 });
+      const failed = await until(async () => { const s = await probe(); return s?.failed ? s : null; }, 5_000, "the failure").catch(() => null);
+      await sleep(400);
+      await shot(`${key}-0-failed`);
+      row(`${key}: a failed read says so with Try again, and no loader or closing row`, !!failed && failed.loader === null && failed.row === null, failed);
+      await ev(`(() => { [...${VIEW}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Try again').click(); return true; })()`);
+      const back = await until(async () => { const s = await probe(); return s?.log ? s : null; }, 8_000, "the log after Try again").catch(() => null);
+      await sleep(600);
+      await shot(`${key}-1-after-try-again`);
+      row(`${key}: Try again reads it, and the log shows`, !!back && !back.failed, back);
+    }
+    await look(api, "dark");
+    await panel(0.5);
+  }
+
+  if (PARTS.has("harness")) {
+    await until(async () => (await api.call("sessions.get", { id: lead }))?.status !== "running", 60_000, "the lead's turn over").catch(() => null);
+    await api.call("sessions.send", { id: lead, text: "Restart the stalled agents.", attachments: [], mentions: [] });
+    await until(() => ev(`[...document.querySelectorAll('.composer-overstrip .active-agent')].some((r) => r.textContent.includes('Teams rule engine'))`), 30_000, "the agent on the row");
+    await ev(`(() => { [...document.querySelectorAll('.composer-overstrip .active-agent')].find((r) => r.textContent.includes('Teams rule engine')).click(); return true; })()`);
+    await until(() => ev(`${VIEW}?.querySelector('.subagent-view-title')?.textContent === 'Teams rule engine'`), 10_000, "the harness viewer");
+    for (const [mode, share, tag] of [["dark", 0.5, "wide"], ["dark", 0.05, "narrow"], ["light", 0.05, "narrow"]]) {
+      await look(api, mode);
+      await panel(share);
+      const s = await probe();
+      await shot(`harness-${mode}-${tag}`);
+      row(`harness-${mode}-${tag}: no loader, and its closing row inside the log, inset from the edges`, s.loader === null && !!s.row && s.row.inLog && s.row.insetLeft >= 12 && s.row.insetRight >= 12, s);
+    }
+  }
+  api.close();
+} catch (err) {
+  row("the check ran to its end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, "failure.png")).catch(() => {});
+} finally {
+  write();
+  await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+}
