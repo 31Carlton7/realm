@@ -30,8 +30,9 @@ import { openSideTool } from "./lib/side-tools.mjs";
 const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
 if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-divider-drag-live"));
 for (const dir of outs) fs.mkdirSync(dir, { recursive: true });
-const PARTS = (process.env.LIVE_PARTS ?? "plain,wall").split(",").map((s) => s.trim()).filter(Boolean);
+const PARTS = (process.env.LIVE_PARTS ?? "short,long,long-wall").split(",").map((s) => s.trim()).filter(Boolean);
 const RUNS = Number(process.env.LIVE_RUNS ?? 5);
+const DO = new Set((process.env.LIVE_DO ?? "drag,resize,profile,fold").split(","));
 const js = JSON.stringify;
 
 const results = { parts: {} };
@@ -72,14 +73,15 @@ const site = `http://127.0.0.1:${server.address().port}/`;
 const CODE = Array.from({ length: 14 }, (_, i) => `  const step${i} = await load(items[${i}], { retries: ${i % 3}, timeoutMs: ${1000 + i * 250} });`).join("\n");
 const TABLE = ["| Build | Cold start | Warm start | Memory |", "|---|---|---|---|", ...Array.from({ length: 6 }, (_, i) => `| 1.${i}.0 | ${900 - i * 40} ms | ${300 - i * 9} ms | ${410 + i * 12} MB |`)].join("\n");
 const block = (i) => `## Part ${i + 1}: the loader\n\n${words(80, i)}. ${words(60, i + 3)}.\n\n\`\`\`ts\nexport async function run${i}(items: Item[]) {\n${CODE}\n}\n\`\`\`\n\n${TABLE}\n\n${words(50, i + 5)}.`;
-const STEPS = Array.from({ length: 40 }, (_, i) => [
+const steps = (n) => Array.from({ length: n }, (_, i) => [
   { kind: "text", text: block(i) },
   { kind: "tool", name: "Bash", input: { command: `pnpm vitest run src/loader-${i}.test.ts` }, result: Array.from({ length: 12 }, (_, k) => ` ✓ loader ${i}.${k} (${k * 3} ms)`).join("\n") },
   { kind: "tool", name: "Read", input: { file_path: `/work/app/src/loader-${i}.ts` }, result: CODE },
 ]).flat();
 const scriptDir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-divider-drag-"));
 const scriptFile = path.join(scriptDir, "fake-script.json");
-fs.writeFileSync(scriptFile, js([{ on: "LONGCHAT", emit: STEPS }]));
+const CHATS = { short: { trigger: "SHORTCHAT", blocks: 3 }, long: { trigger: "LONGCHAT", blocks: 120 } };
+fs.writeFileSync(scriptFile, js(Object.values(CHATS).map((c) => ({ on: c.trigger, emit: steps(c.blocks) }))));
 
 function rpc(port, token) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
@@ -106,23 +108,26 @@ const stats = (xs) => ({ n: xs.length, median: q(xs, 0.5), p95: q(xs, 0.95), wor
 const PROBE = `(() => {
   if (window.__drag) return true;
   const st = window.__drag = { on: false, frames: [], loaf: [], frame: 0 };
-  const handleEl = () => { const pane = document.querySelector('.browser-pane'); const panel = pane?.closest('[data-panel]');
-    let h = panel?.previousElementSibling; while (h && !h.classList.contains('resize-handle')) h = h.previousElementSibling; return h; };
+  const handleEl = () => document.querySelector('.panel-edge');
   const sample = () => {
     if (!st.on) return;
     const h = st.handle, ph = st.holder;
     const hr = h.getBoundingClientRect(), pr = ph.getBoundingClientRect();
     const last = st.frames[st.frames.length - 1];
-    const row = { f: st.frame, t: performance.timeOrigin + performance.now(), handle: hr.right, holder: pr.left, holderW: pr.width };
+    const tr = document.querySelector('.transcript');
+    const row = { f: st.frame, t: performance.timeOrigin + performance.now(), handle: hr.right, holder: pr.left, holderW: pr.width, win: innerWidth,
+      bottom: tr ? Math.round(tr.scrollHeight - tr.scrollTop - tr.clientHeight) : null, chatW: tr ? tr.clientWidth : null };
     if (last && last.f === st.frame) st.frames[st.frames.length - 1] = row; else st.frames.push(row);
   };
-  const tick = () => { st.frame++; sample(); requestAnimationFrame(tick); };
+  st.ticks = [];
+  const tick = (t) => { st.frame++; if (st.on) st.ticks.push(performance.timeOrigin + t); sample(); requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   st.ro = new ResizeObserver(sample);
   st.arm = () => {
     st.handle = handleEl(); if (!st.handle) return false; st.holder = document.querySelector('.browser-pane .browser-view-host');
     if (!st.holder) return false;
-    st.ro.observe(st.handle.previousElementSibling); st.ro.observe(st.holder);
+    st.ro.disconnect();
+    st.ro.observe(document.querySelector('.transcript') ?? st.holder); st.ro.observe(st.holder);
     return true;
   };
   try {
@@ -141,7 +146,7 @@ const MAIN_PROBE = (url) => `(() => {
   for (const v of views) {
     if (v.__probed) continue; v.__probed = true;
     const set = v.setBounds.bind(v);
-    v.setBounds = (r) => { if (globalThis.__bounds.on) globalThis.__bounds.rows.push({ t: performance.timeOrigin + performance.now(), x: r.x, w: r.width }); return set(r); };
+    v.setBounds = (r) => { if (globalThis.__bounds.on) globalThis.__bounds.rows.push({ t: performance.timeOrigin + performance.now(), x: r.x, w: r.width, u: v.webContents.getURL() }); return set(r); };
   }
   return views.length;
 })()`;
@@ -256,36 +261,58 @@ const { page, main } = app;
 let api = null;
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(1600, 1000)`);
+  await main.eval(`require("electron").BrowserWindow.getAllWindows().sort((a, b) => b.getBounds().width * b.getBounds().height - a.getBounds().width * a.getBounds().height)[0].setSize(1600, 1000)`);
   await setupLiveSpace(page, "Realm");
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
   const space = (await api.call("spaces.list", {}))[0];
-  const made = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", permissionMode: "bypassPermissions", title: "Loader work" });
-  // The onboarding session runs a real engine: gone before anything is sent, so nothing can bill.
-  for (const s of await api.call("sessions.list", { spaceId: space.id })) if (s.agentKind !== "fake") await api.call("sessions.delete", { id: s.id });
   const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
     for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  const needed = [...new Set(PARTS.map((p) => p.split("-")[0]))];
+  const chats = {};
+  for (const name of needed) {
+    const made = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", permissionMode: "bypassPermissions", title: `Loader work ${name}` });
+    chats[name] = { id: made.session.id, itemId: made.itemId, url: `${site}?c=${name}` };
+  }
+  // The onboarding session runs a real engine: gone before anything is sent, so nothing can bill.
+  for (const s of await api.call("sessions.list", { spaceId: space.id })) if (s.agentKind !== "fake") await api.call("sessions.delete", { id: s.id });
   await until(() => page.eval(`!!${STORE} && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the normal shell");
-  await page.eval(`(async () => { await ${STORE}.getState().openItem(${js(made.itemId)}); return true; })()`);
-  await api.call("sessions.send", { id: made.session.id, text: "LONGCHAT" });
-  await until(async () => (await api.call("sessions.list", { spaceId: space.id })).find((s) => s.id === made.session.id)?.status === "idle"
-    && (await page.eval(`document.querySelectorAll('.panehost pre').length`)) > 30, 120_000, "the long chat drawn");
-  results.chat = await page.eval(`({ pre: document.querySelectorAll('.panehost pre').length, tables: document.querySelectorAll('.panehost table').length, chars: document.querySelector('.panehost')?.innerText.length })`);
-
-  await openSideTool(page, null, "New tab");
-  await until(() => page.eval("!!document.querySelector('.browser-pane input[aria-label=Address]')"), 20_000, "address field");
-  await page.eval(`(() => {
-    const field = document.querySelector('.browser-pane input[aria-label=Address]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${js(site)});
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-    field.closest("form").requestSubmit();
-  })()`);
-  await until(async () => (await main.eval(MAIN_PROBE(site))) > 0, 20_000, "the page's view");
-  await sleep(1500);
   await page.eval(PROBE);
-  await until(() => page.eval(`window.__drag.arm()`), 10_000, "the divider and the page placeholder");
+  results.chats = {};
 
+  /** Puts a chat on screen, at its end, with its own web page beside it. */
+  async function showChat(name) {
+    const chat = chats[name];
+    await page.eval(`(async () => { await ${STORE}.getState().openItem(${js(chat.itemId)}); return true; })()`);
+    if (!chat.sent) {
+      chat.sent = true;
+      await api.call("sessions.send", { id: chat.id, text: CHATS[name].trigger });
+      await until(async () => (await api.call("sessions.list", { spaceId: space.id })).find((s) => s.id === chat.id)?.status === "idle"
+        && (await page.eval(`document.querySelectorAll('.transcript pre').length`)) >= CHATS[name].blocks, 180_000, `the ${name} chat drawn`);
+      await sleep(800);
+      results.chats[name] = await page.eval(`({ pre: document.querySelectorAll('.transcript pre').length, tables: document.querySelectorAll('.transcript table').length, height: document.querySelector('.transcript')?.scrollHeight })`);
+    }
+    if (!chat.paged) {
+      chat.paged = true;
+      if (!(await page.eval(`!!document.querySelector('.browser-pane')`))) await openSideTool(page, null, "New tab");
+      else await openSideTool(page, null, "New tab");
+      await until(() => page.eval("!!document.querySelector('.browser-pane input[aria-label=Address]')"), 20_000, "address field");
+      await page.eval(`(() => {
+        const fields = [...document.querySelectorAll('.browser-pane input[aria-label=Address]')].filter((f) => f.offsetParent);
+        const field = fields[fields.length - 1];
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${js(chat.url)});
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.closest("form").requestSubmit();
+      })()`);
+      await until(async () => (await main.eval(MAIN_PROBE(chat.url))) > 0, 20_000, "the page's view");
+      await sleep(1500);
+    }
+    await page.eval(`(() => { const t = document.querySelector('.transcript'); t.scrollTop = t.scrollHeight; return true; })()`);
+    await sleep(500);
+    await until(() => page.eval(`window.__drag.arm()`), 10_000, "the divider and the page placeholder");
+    return chat;
+  }
+  let current = null;
   const handleCentre = () => page.eval(`(() => { const r = window.__drag.handle.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const mouse = (type, x, y) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: type === "mouseMoved" ? 0 : 1, pointerType: "mouse" });
 
@@ -322,7 +349,7 @@ try {
     await page.eval(`(window.__drag.on = false)`);
     await main.eval(`(globalThis.__bounds.on = false)`);
     const frames = await page.eval(`window.__drag.frames`);
-    const bounds = await main.eval(`globalThis.__bounds.rows`);
+    const bounds = (await main.eval(`globalThis.__bounds.rows`)).filter((b) => b.u === current.url);
     const loaf = await page.eval(`window.__drag.loaf`);
     return { input, frames, bounds, loaf };
   }
@@ -330,7 +357,7 @@ try {
   /** Main's view x for a placeholder x at rest: the yield math and zoom between them. */
   const restOffset = async () => {
     const f = await page.eval(`(() => { const r = window.__drag.holder.getBoundingClientRect(); return r.left; })()`);
-    const b = await main.eval(`(() => { const { BrowserWindow } = require("electron"); const v = BrowserWindow.getAllWindows().flatMap((w) => w.contentView.children).find((v) => v.__probed); return v.getBounds().x; })()`);
+    const b = await main.eval(`(() => { const { BrowserWindow } = require("electron"); const v = BrowserWindow.getAllWindows().flatMap((w) => w.contentView.children).find((v) => v.__probed && v.webContents.getURL() === ${js(current.url)}); return v.getBounds().x; })()`);
     return b - f;
   };
 
@@ -381,7 +408,7 @@ try {
       return { transitionMs: ms, tookMs: tEnd - t0, frames: frames.filter((t) => t <= tEnd).length, gaps, loaf };
     })()`);
     await main.eval(`(globalThis.__bounds.on = false)`);
-    const bounds = await main.eval(`globalThis.__bounds.rows`);
+    const bounds = (await main.eval(`globalThis.__bounds.rows`)).filter((b) => b.u === current.url);
     const inFold = r.gaps.slice(0, Math.max(1, r.frames - 1));
     const fn = new Map();
     for (const e of r.loaf) for (const s of e.scripts) { const k = `${s.inv} ${s.fn ?? ""}`; fn.set(k, (fn.get(k) ?? 0) + s.d); }
@@ -412,30 +439,108 @@ try {
     return { value, trace: summarizeTrace(events, site), renderer: summarizeProfile(rendererProfile), main: summarizeProfile(mainProfile) };
   }
 
+  /** The window shrunk by 560px and grown back, 8px a step at 60 steps a second, by main's setBounds. */
+  async function measuredResize() {
+    await main.eval(`(globalThis.__bounds.rows = [], globalThis.__bounds.on = true)`);
+    await page.eval(`(window.__drag.frames = [], window.__drag.ticks = [], window.__drag.loaf = [], window.__drag.on = true)`);
+    const before = await page.eval(`(() => { const t = document.querySelector('.transcript'); return { bottom: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), top: topRow() }; })()`);
+    const steps = await main.eval(`new Promise((res) => {
+      const w = require("electron").BrowserWindow.getAllWindows().sort((a, b) => b.getBounds().width * b.getBounds().height - a.getBounds().width * a.getBounds().height)[0];
+      const b = w.getBounds(); const t0 = performance.now(); const times = [];
+      const widths = [...Array.from({ length: 70 }, (_, i) => b.width - 8 * (i + 1)), ...Array.from({ length: 70 }, (_, i) => b.width - 560 + 8 * (i + 1))];
+      let k = 0;
+      const step = () => {
+        if (k >= widths.length) return res(times);
+        if (k === 35) globalThis.__mid = { asked: widths[k - 1], got: w.getBounds(), content: w.getContentBounds(), max: w.isMaximized(), full: w.isFullScreen(), resizable: w.isResizable() };
+        w.setBounds({ ...b, width: widths[k] }); times.push(performance.timeOrigin + performance.now()); k++;
+        setTimeout(step, Math.max(0, t0 + k * (1000 / 60) - performance.now()));
+      };
+      step();
+    })`);
+    console.log("resize mid", js(await main.eval(`globalThis.__mid`)));
+    const narrow = await page.eval(`(() => { const t = document.querySelector('.transcript'); return { bottom: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), top: topRow() }; })()`);
+    await sleep(1200);
+    await page.eval(`(window.__drag.on = false)`);
+    await main.eval(`(globalThis.__bounds.on = false)`);
+    const after = await page.eval(`(() => { const t = document.querySelector('.transcript'); return { bottom: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), top: topRow() }; })()`);
+    const frames = await page.eval(`window.__drag.frames`);
+    const ticks = await page.eval(`window.__drag.ticks`);
+    const loaf = await page.eval(`window.__drag.loaf`);
+    const bounds = (await main.eval(`globalThis.__bounds.rows`)).filter((b) => b.u === current.url);
+    return { steps, frames, ticks, loaf, bounds, before, narrow, after };
+  }
+
+  function reduceResize(r, offset) {
+    const t0 = r.steps[0], tLast = r.steps.at(-1);
+    const during = r.ticks.filter((t) => t >= t0 && t <= tLast);
+    const gaps = during.slice(1).map((t, i) => t - during[i]);
+    const laidOut = changes(r.frames, "win").filter((f) => f.t >= t0);
+    const lastChange = [...r.frames].reverse().find((f, i, a) => i + 1 < a.length && (f.win !== a[i + 1].win || Math.round(f.holder) !== Math.round(a[i + 1].holder) || f.chatW !== a[i + 1].chatW));
+    const lastBounds = r.bounds.at(-1)?.t ?? tLast;
+    const offEnd = r.frames.filter((f) => f.t >= t0 && f.bottom != null && f.bottom > 4);
+    return {
+      steps: r.steps.length, spanMs: Math.round(tLast - t0),
+      framesPerSec: +(during.length / ((tLast - t0) / 1000)).toFixed(1), layoutsPerSec: +(laidOut.length / ((tLast - t0) / 1000)).toFixed(1),
+      longestNoFrameMs: gaps.length ? Math.round(Math.max(...gaps)) : null,
+      settleMs: Math.round(Math.max(lastChange?.t ?? tLast, lastBounds) - tLast),
+      gapPx: stats(gapRows(r.frames.filter((f) => f.t >= t0), r.bounds, offset)),
+      longFrames: { n: r.loaf.length, worst: r.loaf.length ? Math.round(Math.max(...r.loaf.map((e) => e.d))) : 0 },
+      place: { before: r.before, narrow: r.narrow, after: r.after, framesOffEnd: offEnd.length, worstOffEndPx: offEnd.length ? Math.max(...offEnd.map((f) => f.bottom)) : 0 },
+    };
+  }
+  await page.eval(`(window.topRow = () => { const t = document.querySelector('.transcript'); const r = t.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 2, r.top + 12); return (el?.textContent ?? '').trim().slice(0, 60); }, true)`);
+
+  let wall = false;
   for (const part of PARTS) {
-    if (part === "wall") {
+    const [chatName, ...flags] = part.split("-");
+    if (flags.includes("wall") && !wall) {
+      wall = true;
       await page.eval(`(async () => { await ${STORE}.getState().setBackground("hubble"); return true; })()`);
       await sleep(1500);
     }
-    const out = results.parts[part] = { drags: [], folds: [] };
+    // Experiments: a part named e.g. "long-nofilter" runs with one suspect switched off.
+    const css = [
+      flags.includes("nofilter") ? ".transcript, .page-scroll > .page-content { filter: none !important; }" : "",
+    ].join("\n");
+    await page.eval(`(() => { let st = document.getElementById('live-experiment'); if (!st) { st = document.createElement('style'); st.id = 'live-experiment'; document.head.append(st); } st.textContent = ${"${js(css)}"}; return true; })()`);
+    current = await showChat(chatName);
+    const out = results.parts[part] = { drags: [], resizes: [], folds: [] };
     const offset = await restOffset();
     out.restOffset = offset;
-    await drag(); await sleep(600); // warm-up, not counted
-    for (let i = 0; i < RUNS; i++) { out.drags.push(reduceDrag(await measuredDrag(), offset)); await sleep(600); }
-    const p = await profiled(`${part}-drag`, measuredDrag);
-    out.tracedDrag = { ...reduceDrag(p.value, offset), trace: p.trace, renderer: p.renderer, main: p.main };
-    await sleep(600);
-    for (let i = 0; i < RUNS * 2; i++) { out.folds.push(await measuredFold()); await sleep(500); }
-    const f = await profiled(`${part}-fold`, async () => { const a = await measuredFold(); await sleep(300); const b = await measuredFold(); return [a, b]; });
-    out.tracedFold = { value: f.value, trace: f.trace, renderer: f.renderer, main: f.main };
+    const med = (xs, k) => q(xs.map(k).filter((v) => v != null), 0.5);
+    if (DO.has("drag")) {
+      await drag(); await sleep(600); // warm-up, not counted
+      for (let i = 0; i < RUNS; i++) { out.drags.push(reduceDrag(await measuredDrag(), offset)); await sleep(600); }
+      const d = out.drags;
+      console.log(`${part}: drag (median of ${d.length}) divider ${med(d, (r) => r.dividerMovesPerSec)}/s step ${med(d, (r) => r.dividerStepMs.median)} worst ${med(d, (r) => r.dividerStepMs.worst)} ms;`
+        + ` page ${med(d, (r) => r.pageBoundsPerSec)}/s; gap px median ${med(d, (r) => r.gapPx.median)} p95 ${med(d, (r) => r.gapPx.p95)} worst ${med(d, (r) => r.gapPx.worst)};`
+        + ` follow ms ${med(d, (r) => r.followMs.median)}; long frames ${med(d, (r) => r.longFrames.n)} (${med(d, (r) => r.longFrames.ms)} ms)`);
+    }
+    if (DO.has("resize")) {
+      for (let i = 0; i < RUNS; i++) { out.resizes.push(reduceResize(await measuredResize(), offset)); await sleep(600); }
+      const z = out.resizes;
+      console.log(`${part}: resize (median of ${z.length}) frames ${med(z, (r) => r.framesPerSec)}/s layouts ${med(z, (r) => r.layoutsPerSec)}/s longest no frame ${med(z, (r) => r.longestNoFrameMs)} ms settle ${med(z, (r) => r.settleMs)} ms`
+        + ` gap px median ${med(z, (r) => r.gapPx.median)} worst ${med(z, (r) => r.gapPx.worst)}; off the end in ${z.filter((r) => r.place.framesOffEnd > 0).length}/${z.length} runs, worst ${Math.max(...z.map((r) => r.place.worstOffEndPx))} px`);
+    }
+    if (DO.has("profile")) {
+      const p = await profiled(`${part}-drag`, measuredDrag);
+      out.tracedDrag = { ...reduceDrag(p.value, offset), trace: p.trace, renderer: p.renderer, main: p.main };
+      console.log(`${part}: traced drag window renderer JS inclusive top:`, js(out.tracedDrag.renderer.inclusive.slice(0, 15)));
+      await sleep(600);
+      const r = await profiled(`${part}-resize`, measuredResize);
+      out.tracedResize = { ...reduceResize(r.value, offset), trace: r.trace, renderer: r.renderer, main: r.main };
+      await sleep(600);
+    }
+    if (DO.has("fold")) {
+      for (let i = 0; i < RUNS * 2; i++) { out.folds.push(await measuredFold()); await sleep(500); }
+      console.log(`${part}: fold (median of ${out.folds.length}) fps ${q(out.folds.map((r) => r.fps), 0.5)} worst frame ${q(out.folds.map((r) => r.frameMs.worst), 0.5)} ms took ${q(out.folds.map((r) => r.tookMs), 0.5)} ms`);
+      if (DO.has("profile")) {
+        const f = await profiled(`${part}-fold`, async () => { const a = await measuredFold(); await sleep(300); const b = await measuredFold(); return [a, b]; });
+        out.tracedFold = { value: f.value, trace: f.trace, renderer: f.renderer, main: f.main };
+      }
+    }
     await app.screenshot(path.join(outs[0], `${part}.png`));
-    const d = out.drags;
-    const med = (k) => q(d.map(k).filter((v) => v != null), 0.5);
-    console.log(`${part}: drag (median of ${d.length}) divider ${med((r) => r.dividerMovesPerSec)}/s step ${med((r) => r.dividerStepMs.median)} worst ${med((r) => r.dividerStepMs.worst)} ms;`
-      + ` page ${med((r) => r.pageBoundsPerSec)}/s; gap px median ${med((r) => r.gapPx.median)} p95 ${med((r) => r.gapPx.p95)} worst ${med((r) => r.gapPx.worst)};`
-      + ` follow ms ${med((r) => r.followMs.median)}; long frames ${med((r) => r.longFrames.n)} (${med((r) => r.longFrames.ms)} ms)`);
-    console.log(`${part}: fold (median of ${out.folds.length}) fps ${q(out.folds.map((r) => r.fps), 0.5)} worst frame ${q(out.folds.map((r) => r.frameMs.worst), 0.5)} ms took ${q(out.folds.map((r) => r.tookMs), 0.5)} ms`);
-    console.log(`${part}: traced drag window renderer JS inclusive top:`, js(out.tracedDrag.renderer.inclusive.slice(0, 15)));
     write("results.json", results);
   }
   for (const dir of outs.slice(1)) for (const part of PARTS) if (fs.existsSync(path.join(outs[0], `${part}.png`))) fs.copyFileSync(path.join(outs[0], `${part}.png`), path.join(dir, `${part}.png`));
