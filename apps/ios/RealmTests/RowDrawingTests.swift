@@ -102,6 +102,31 @@ struct RowDrawingTests {
         #expect(error.contains("Out of credits") && error.contains("Top up"))
     }
 
+    /// A finished turn's answer draws its Copy under the words; a turn still going draws none, and
+    /// neither does an answer still being written. Each drawing goes to `DRAWING_DUMP` when it is set.
+    @Test func aFinishedAnswerDrawsItsCopy() throws {
+        let answer = Self.row(.assistant(text: "The retry logic lives in `src/queue.ts`.", streaming: false), key: "a1")
+        func drawn(_ replies: [String: String], dark: Bool = true) throws -> UIImage {
+            let column = VStack(alignment: .leading, spacing: Spacing.twenty) {
+                TranscriptRowView(row: Self.row(.user(text: "Where is the retry logic?"), key: "u1"), sessionId: "s1")
+                TranscriptRowView(row: answer, sessionId: "s1")
+            }
+            .environment(\.turnReplies, replies).environment(AppModel())
+            let image = try Drawing.image(of: column, dark: dark)
+            if let folder = ProcessInfo.processInfo.environment["DRAWING_DUMP"] {
+                let name = "answer-copy-\(replies.isEmpty ? "none" : "shown")-\(dark ? "dark" : "light").png"
+                try? image.pngData()?.write(to: URL(fileURLWithPath: folder).appending(path: name))
+            }
+            return image
+        }
+        let reply = ["a1": "Looking first.\n\nThe retry logic lives in `src/queue.ts`."]
+        let shown = try drawn(reply), none = try drawn([:])
+        _ = try drawn(reply, dark: false)
+        #expect(shown.size.height > none.size.height, "\(shown.size) vs \(none.size)")
+        let teammate = try Drawing.words(TeammateSaid(teammateId: "tm1", text: "Tests pass on my side.").environment(AppModel()))
+        #expect(teammate.contains("Tests pass on my side"), "\(teammate)")
+    }
+
     /// A move says where it went, or where it stopped and that it stayed, without its paths or reason until tapped.
     @Test func aMoveDrawsItsSentence() throws {
         func words(_ move: MoveMark, _ text: String, _ detail: String?) throws -> String {
@@ -418,6 +443,15 @@ struct TranscriptLayoutTests {
         #expect(items.map(\.id) == ["u1", "work/t1", "a1", "work/t3"])
         guard case .work(let work, _) = items[1] else { Issue.record("the run is not work"); return }
         #expect(work.map(\.key) == ["t1", "k1", "t2"])
+    }
+
+    /// A finished turn's answer copies the whole reply, written in pieces or not; a turn still going
+    /// copies nothing yet.
+    @Test func aFinishedTurnsAnswerCopiesTheWholeReply() {
+        let rows = [Self.user("u1"), Self.row("p1", .assistant(text: "Looking first.\n", streaming: false)), Self.tool("t1", "Read"),
+                    Self.row("a1", .assistant(text: "It is **here**.", streaming: false)), Self.user("u2"), Self.said("b1")]
+        #expect(TranscriptLayout.replies(rows, settled: false) == ["a1": "Looking first.\n\nIt is **here**."])
+        #expect(TranscriptLayout.replies(rows, settled: true) == ["a1": "Looking first.\n\nIt is **here**.", "b1": "Done"])
     }
 
     /// Finished, everything on the way to the answer folds, and the answer stands.
