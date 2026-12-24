@@ -53,9 +53,7 @@ export function SubagentViewer({ leadId, shown }: { leadId: string; shown: Shown
 }
 
 /** What the tab has been asked to show, resolved: a harness agent of the lead's, or a delegated
- *  child at any depth (`leadId` is the session that started it, which is whose runs say it is live).
- *  `pending` while the lead's list and transcript are still being read for it, as for a tab restored
- *  at launch; `gone` once both have answered without it. */
+ *  child at any depth (`leadId` is the session that started it, which is whose runs say it is live). */
 export type ShownSubagent = { kind: "harness"; id: string } | { kind: "child"; child: DelegatedChild; leadId: string };
 
 /** Find a delegated child by session id among a lead's children and theirs. */
