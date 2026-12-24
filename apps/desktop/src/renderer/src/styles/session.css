@@ -278,6 +278,10 @@
    read with no definition anywhere is the silent failure the bridge test exists to catch. Inherited,
    so a strip's wrapper can still set a shallower one for the scroller inside it. */
 @property --fade-w { syntax: "<length>"; inherits: true; initial-value: 28px; }
+/* Not inherited: edge-blur.ts writes the blur on the one element that wears it, so naming or dropping
+   it restyles that element and not the whole chat inside it. No initial value, so an element that
+   has none still falls back to `none`. */
+@property --edge-blur { syntax: "*"; inherits: false; }
 
 [data-dissolve] {
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dissolve-top),
