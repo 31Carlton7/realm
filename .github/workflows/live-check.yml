@@ -4,8 +4,9 @@
 # as the artifact live-<script>.
 #
 # Only checks that run quietly and need no macOS grant are listed: realm-keys-live.mjs needs an event
-# tap, and quick-chat-panel-live.mjs is seen on screen. The one exception is app-icon-live.mjs, seen on
-# the runner alone, because the Dock tile it photographs is only on the screen.
+# tap, and quick-chat-panel-live.mjs is seen on screen. The exceptions are seen on the runner alone:
+# app-icon-live.mjs, because the Dock tile it photographs is only on the screen, and
+# floating-pane-live.mjs, because so is the side panel's native web view.
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
@@ -44,6 +45,7 @@ on:
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
+          - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs

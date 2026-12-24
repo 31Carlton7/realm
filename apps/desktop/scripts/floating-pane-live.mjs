@@ -1,0 +1,284 @@
+/**
+ * Live check and captures for the floating side panel (12-24): the panel as a sheet of its own beside
+ * the panes, a gap round it on the frame's colour, on the window's corner.
+ *
+ *   pnpm build && node apps/desktop/scripts/floating-pane-live.mjs
+ *
+ * Boots the built app on a scratch home with the scripted agent and opens four tabs in the side panel:
+ * an empty new tab (the Tools list), a local page, Documents and a Terminal. In Rosé Pine dark and One
+ * light, for each version (`--pane-nest` 0 and 1; a build without the change has one), it captures at
+ * 2x the panel wide and narrow on each tab, over a plain ground and over a wallpaper, expanded, and
+ * closed, and prints what the panel is: its gap on each side, the divider's hit area and cursor, the
+ * rim's end, and the corner read from the pixels (where the panel's line leaves its top edge, and how
+ * far in it is along the diagonal).
+ *
+ * The page's native view is not in a CDP capture. The 2x pictures draw the view's own capture into its
+ * place, cut to the radius main gives it (`setBorderRadius` cuts a circle on all four corners). On a CI
+ * runner (`GITHUB_ACTIONS=true`) the window is shown and `screencapture -l` takes it as composited,
+ * native view and all, at the runner's scale: crops of the page's corners come from that.
+ *
+ * LIVE_TAG=before only prints. Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
+ */
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import fs from "node:fs";
+import { createServer } from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { openSideTool } from "./lib/side-tools.mjs";
+
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-floating-pane-live");
+const TAG = process.env.LIVE_TAG ?? "after";
+const AFTER = TAG !== "before";
+// GITHUB_ACTIONS, not CI: plenty of local tools export CI=true, and that would put a window on the screen of whoever ran this.
+const onCi = process.env.GITHUB_ACTIONS === "true";
+fs.mkdirSync(OUT, { recursive: true });
+
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass && AFTER) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : AFTER ? "FAIL" : "SEEN"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(rows, null, 2));
+};
+
+const server = createServer((req, res) => {
+  if (req.url !== "/") { res.writeHead(404).end(); return; }
+  res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end(`<!doctype html><title>Fieldnote</title>
+<style>body{margin:0;font:16px/1.5 system-ui;color:#18181b;background:#fbfaf8}nav{display:flex;gap:28px;align-items:center;padding:20px 32px;font-size:14px}
+nav b{margin-right:auto;font-size:16px}main{padding:40px 32px}h1{font:700 40px/1.08 system-ui;letter-spacing:-.03em;margin:0 0 16px}
+p{color:#52525b;margin:0 0 24px}button{background:#2f6bdf;color:white;border:0;border-radius:6px;padding:12px 20px;font:600 15px/20px system-ui}</style>
+<nav><b>Fieldnote</b><span>Product</span><span>Pricing</span></nav><main><h1>Notes that keep up with the field.</h1>
+<p>Capture interviews, photos and sketches anywhere. Fieldnote sorts them while you work.</p><button>Start trial</button></main>`);
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const SITE = `http://127.0.0.1:${server.address().port}/`;
+
+const W = 1280, H = 760, S2 = 2;
+const app = await launchLiveApp({
+  name: "floating-pane", inspect: true, timeoutMs: 60_000,
+  ...(onCi ? { visible: "the page's native view is only in a capture of the screen" } : {}),
+  env: { REALM_HTML_MENUS: "1", ...(onCi ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}) },
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+});
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+const js = (v) => JSON.stringify(v);
+const WIN = `require("electron").BrowserWindow.getAllWindows().sort((a, b) => b.getBounds().width * b.getBounds().height - a.getBounds().width * a.getBounds().height)[0]`;
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+const S = `${STORE}.getState()`;
+const rectOf = (expr) => ev(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom } : null; })()`);
+/** The one of these on screen: a side panel keeps its other tabs mounted, out of sight. */
+const shown = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.getBoundingClientRect().width > 0)`;
+const BODY = shown("#side-panel .panel-body");
+const VIEW = shown("#side-panel .browser-view-host");
+
+/** The window at 2x, with the page's native view drawn into its place, cut as main cuts it. */
+async function shoot2x(file) {
+  await sleep(350);
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: S2 } });
+  let png = data;
+  const view = await ev(`(() => { const e = ${VIEW}; if (!e || !e.hasAttribute("data-page")) return null;
+    const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, radius: parseFloat(getComputedStyle(e).getPropertyValue("--pane-view-radius")) || 0 }; })()`);
+  if (view && view.width > 0) {
+    const shot = await main.eval(`(async () => { const w = require("electron").webContents.getAllWebContents().find((c) => c.getURL() === ${js(SITE)});
+      if (!w) return null; const img = await w.capturePage(); return img.toPNG().toString("base64"); })()`);
+    if (shot) png = await ev(`(async () => {
+      const load = async (b) => { const i = new Image(); i.src = "data:image/png;base64," + b; await i.decode(); return i; };
+      const base = await load(${js(data)}), pageImg = await load(${js(shot)});
+      const cv = document.createElement("canvas"); cv.width = base.width; cv.height = base.height; const c = cv.getContext("2d");
+      c.drawImage(base, 0, 0); const v = ${js(view)}, k = ${S2};
+      c.save(); c.beginPath(); c.roundRect(v.x * k, v.y * k, v.width * k, v.height * k, v.radius * k); c.clip();
+      c.drawImage(pageImg, v.x * k, v.y * k, v.width * k, v.height * k); c.restore();
+      return cv.toDataURL("image/png").split(",")[1]; })()`);
+  }
+  if (file) fs.writeFileSync(path.join(OUT, file), Buffer.from(png, "base64"));
+  return png;
+}
+
+/** A crop of a 2x capture, in points. */
+const crop = (png, file, r) => ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
+  const r = ${js(r)}, k = ${S2}, cv = document.createElement("canvas"); cv.width = r.width * k; cv.height = r.height * k;
+  cv.getContext("2d").drawImage(i, r.x * k, r.y * k, r.width * k, r.height * k, 0, 0, cv.width, cv.height); return cv.toDataURL("image/png").split(",")[1]; })()`)
+  .then((b) => fs.writeFileSync(path.join(OUT, file), Buffer.from(b, "base64")));
+
+/** The panel's top-right corner, read from a capture at `scale`: from the corner of its box, how far
+ *  left along its top edge the line runs before the curve (the corner's extent), and how far in along
+ *  the diagonal the first pixel off the gap's colour is. `inside` reads the first pixel like the page. */
+const cornerOf = (png, scale, box, mode) => ev(`(async () => {
+  const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
+  const cv = document.createElement("canvas"); cv.width = i.width; cv.height = i.height; const c = cv.getContext("2d"); c.drawImage(i, 0, 0);
+  const px = (x, y) => [...c.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
+  const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const k = ${scale}, b = ${js(box)}, mode = ${js(mode)};
+  const right = b.right * k - 1, top = b.y * k, bottom = b.bottom * k - 1;
+  const ground = lum(px(right + 3 * k, top + 20 * k));
+  const off = (p) => mode === "page" ? lum(p) > 200 : Math.abs(lum(p) - ground) >= 3;
+  let extent = 0; const lineY = mode === "page" ? bottom : top;
+  for (let x = right; x > right - 60 * k && !off(px(x, lineY)); x--) extent++;
+  let diag = 0; const dy = mode === "page" ? -1 : 1;
+  for (let d = 0; d < 30 * k && !off(px(right - d, (mode === "page" ? bottom : top) + d * dy)); d++) diag++;
+  return { extentPt: +(extent / k).toFixed(2), diagonalPt: +(diag / k).toFixed(2), ground: Math.round(ground) }; })()`);
+
+/** What the panel is, from the DOM. */
+const panelFacts = () => ev(`(() => {
+  const body = ${BODY}?.getBoundingClientRect(), edge = document.querySelector(".panehost > .panel-edge"), frame = document.querySelector(".workspace-frame");
+  const main = document.querySelector(".panehost > .view-main")?.getBoundingClientRect();
+  if (!body) return null; const f = frame.getBoundingClientRect(), e = edge?.getBoundingClientRect(), after = edge ? getComputedStyle(edge, "::after") : null;
+  const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"));
+  const cs = getComputedStyle(${BODY});
+  return {
+    gap: { top: +(body.y - f.y - top).toFixed(2), right: +(f.right - body.right).toFixed(2), bottom: +(f.bottom - body.bottom).toFixed(2), left: e ? +(body.x - e.right).toFixed(2) : null },
+    radius: [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius], cornerShape: cs.getPropertyValue("corner-shape"),
+    viewRadius: getComputedStyle(${BODY}).getPropertyValue("--pane-view-radius"),
+    divider: e ? { width: e.width, hit: [after.left, after.right], cursor: getComputedStyle(edge).cursor } : null,
+    rimRight: getComputedStyle(frame, "::after").right, mainRight: main ? +(f.right - main.right).toFixed(2) : null,
+  }; })()`);
+
+const setTab = async (id) => {
+  await ev(`(() => { document.querySelector('#side-panel .pane-tab[data-id=${js(id)}] .pane-tab-label')?.click(); return true; })()`);
+  await sleep(700);
+};
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`(() => { const w = ${WIN}; w.setContentSize(${W}, ${H}); ${onCi ? "w.center(); w.show(); w.moveTop();" : ""} return true; })()`);
+  await setupLiveSpace(page, "Realm");
+  await page.send("Page.reload");
+  await sleep(1000);
+  await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await ev(`(async () => { try { await window.realm?.motion?.set?.("off"); } catch {} return true; })()`);
+  // The window's material is not in a CDP capture; the theme's page stands in for it.
+  await ev(`(() => { const st = document.createElement("style"); st.id = "ground"; st.textContent = "html { background: var(--page) !important; }"; document.head.append(st); return true; })()`);
+  const sessionId = await ev(`(() => { const s = ${S}; return s.items.find((i) => i.kind === "session")?.refId ?? null; })()`);
+
+  // ── The four tabs ──
+  await openSideTool(page, null, "New tab");
+  await until(() => rectOf(`document.querySelector("#side-panel")`), 15_000, "the side panel");
+  await openSideTool(page, null, "New tab");
+  await until(() => ev(`document.querySelectorAll("#side-panel .pane-tab").length >= 2`), 10_000, "a second tab");
+  await ev(`(() => { const f = ${shown("#side-panel input[aria-label=Address]")};
+    f.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, ${js(SITE)});
+    f.dispatchEvent(new Event("input", { bubbles: true })); f.closest("form").requestSubmit(); return true; })()`);
+  await until(() => main.eval(`require("electron").webContents.getAllWebContents().some((c) => c.getURL() === ${js(SITE)} && !c.isLoading())`), 20_000, "the local page");
+  await openSideTool(page, null, "Documents");
+  await sleep(800);
+  await openSideTool(page, null, "Terminal");
+  await sleep(1500);
+  const tabs = {};
+  for (const id of await ev(`[...document.querySelectorAll("#side-panel .pane-tab")].map((t) => t.dataset.id)`)) {
+    await setTab(id);
+    const kind = await ev(`(() => { const p = ${BODY}; if (p.querySelector(".xterm")) return "terminal";
+      if (p.querySelector(".new-tab")) return "tools"; if (p.querySelector(".browser-pane")) return "web"; return "doc"; })()`);
+    tabs[kind] ??= id;
+  }
+  console.log(`tabs ${js(tabs)}`);
+
+  const looks = [{ name: "dark", mode: "dark", theme: "rosepine" }, { name: "light", mode: "light", theme: "one" }];
+  const versions = AFTER ? [{ name: "v1", nest: 0 }, { name: "v2", nest: 1 }] : [{ name: "main", nest: null }];
+  const setVersion = (nest) => ev(`(() => { document.getElementById("ver")?.remove(); if (${nest === null}) return true;
+    const st = document.createElement("style"); st.id = "ver"; st.textContent = ":root { --pane-nest: ${nest}; }"; document.head.append(st); return true; })()`);
+  const share = (v) => ev(`(() => { ${S}.resizePanel(${v}, { commit: false }); return true; })()`);
+
+  for (const look of looks) {
+    await ev(`(async () => { const s = ${S}; await s.setThemeName(${js(look.mode)}, ${js(look.theme)}); await s.setThemePref(${js(look.mode)}); return true; })()`);
+    await until(() => ev(`document.documentElement.dataset.mode === ${js(look.mode)}`), 10_000, look.name);
+    await sleep(600);
+    for (const ver of versions) {
+      await setVersion(ver.nest);
+      const tag = `${ver.name}-${look.name}`;
+      for (const [width, v] of [["wide", 0.5], ["narrow", 0.3]]) {
+        await share(v);
+        for (const kind of width === "wide" ? ["web", "doc", "terminal", "tools"] : ["web", "doc"]) {
+          if (!tabs[kind]) continue;
+          await setTab(tabs[kind]);
+          const png = await shoot2x(`${tag}-${width}-${kind}.png`);
+          if (width === "wide" && kind === "web") {
+            const facts = await panelFacts();
+            console.log(`${tag} panel ${js(facts)}`);
+            const body = await rectOf(BODY);
+            await crop(png, `${tag}-corner-top-right.png`, { x: body.right - 34, y: body.y - 12, width: 46, height: 46 });
+            await crop(png, `${tag}-corner-bottom-right.png`, { x: body.right - 34, y: body.bottom - 34, width: 46, height: 46 });
+            await crop(png, `${tag}-corner-bottom-left.png`, { x: body.x - 12, y: body.bottom - 34, width: 46, height: 46 });
+            await crop(png, `${tag}-divider.png`, { x: body.x - 40, y: body.y - 12, width: 80, height: 120 });
+            const corner = await cornerOf(png, S2, body, "line");
+            console.log(`${tag} top-right corner from the pixels ${js(corner)}`);
+            if (AFTER) {
+              const want = ver.nest === 0 ? 16 : 8;
+              row(`${tag}: the gap is 8 pt on top, right and bottom, and to the chat`, facts && [facts.gap.top, facts.gap.right, facts.gap.bottom].every((g) => Math.abs(g - 8) <= 0.5) && Math.abs(facts.gap.left - 8) <= 1.5, facts?.gap);
+              row(`${tag}: the divider keeps its hit area and cursor`, facts?.divider?.cursor === "col-resize" && facts.divider.hit.join() === "-3px,-3px", facts?.divider);
+              row(`${tag}: the top right corner reads ${want} pt on the Mac's curve (extent ${(want * 1.71).toFixed(1)} pt)`, Math.abs(corner.extentPt - want * 1.71) <= 2, corner);
+            }
+          }
+        }
+      }
+      await share(0.5);
+      // Over a wallpaper: the gap is the frame's colour, as beside the sidebar.
+      await ev(`(async () => { await ${S}.setBackground("hubble"); document.getElementById("ground").disabled = true; return true; })()`);
+      await sleep(1500);
+      await setTab(tabs.web);
+      await shoot2x(`${tag}-wide-web-wallpaper.png`);
+      await ev(`(async () => { await ${S}.setBackground("off"); document.getElementById("ground").disabled = false; return true; })()`);
+      await sleep(800);
+
+      // Native: the window as composited, with the page's own view in it.
+      if (onCi && look.mode === "dark") {
+        const id = /^window:(\d+):/.exec(await main.eval(`${WIN}.getMediaSourceId()`))[1];
+        const file = path.join(OUT, `${tag}-native.png`);
+        await sleep(600);
+        execFileSync("screencapture", ["-l", id, "-o", "-x", file]);
+        const native = fs.readFileSync(file).toString("base64");
+        const scale = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(native)}; await i.decode(); return i.width / ${W}; })()`);
+        const view = await rectOf(VIEW);
+        const body = await rectOf(BODY);
+        const pageCorner = await cornerOf(native, scale, view, "page");
+        const htmlCorner = await cornerOf(await shoot2x(null), S2, body, "line");
+        console.log(`${tag} native scale ${scale}: the page's bottom-right corner ${js(pageCorner)}; the panel's top-right line ${js(htmlCorner)}`);
+        row(`${tag}: the page's native view is rounded (setBorderRadius), not square`, !AFTER || pageCorner.diagonalPt >= 1, { scale, pageCorner, htmlCorner });
+        for (const [name, r] of [["native-bottom-left", { x: view.x - 6, y: view.bottom - 30, width: 36, height: 36 }], ["native-bottom-right", { x: view.right - 30, y: view.bottom - 30, width: 36, height: 36 }]]) {
+          const b = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(native)}; await i.decode();
+            const r = ${js(r)}, k = ${scale}, cv = document.createElement("canvas"); cv.width = r.width * k; cv.height = r.height * k;
+            cv.getContext("2d").drawImage(i, r.x * k, r.y * k, r.width * k, r.height * k, 0, 0, cv.width, cv.height); return cv.toDataURL("image/png").split(",")[1]; })()`);
+          fs.writeFileSync(path.join(OUT, `${tag}-${name}.png`), Buffer.from(b, "base64"));
+        }
+      }
+
+      // Expanded, then closed: the chat must not change.
+      await ev(`(async () => { const s = ${S}; const find = (n) => n.type === "leaf" ? (n.tabs ? n : null) : n.children.map(find).find(Boolean) ?? null;
+        const panel = find(s.layout); if (panel) await s.focusPaneFull(panel.id); return true; })()`);
+      await until(() => ev(`!!document.querySelector("#side-panel[data-full]")`), 10_000, "the expanded side panel").catch(() => {});
+      await sleep(800);
+      await shoot2x(`${tag}-expanded.png`);
+      await ev(`(async () => { await ${S}.unfocusPane(); return true; })()`);
+      await sleep(800);
+    }
+  }
+  await setVersion(null);
+  // Closed: the panel's toggle; the chat is the whole host and the rim reaches the window's edge again.
+  for (const look of looks) {
+    await ev(`(async () => { const s = ${S}; await s.setThemeName(${js(look.mode)}, ${js(look.theme)}); await s.setThemePref(${js(look.mode)}); return true; })()`);
+    await sleep(600);
+    await ev(`(async () => { const s = ${S}; await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`).catch(() => {});
+    const toggle = await ev(`(() => { const b = document.querySelector('[aria-label="Hide side panel"]'); if (!b) return null; b.click(); return b.getAttribute("aria-label"); })()`);
+    await until(() => ev(`!${BODY}`), 5_000, "the panel closed").catch(() => {});
+    await sleep(900);
+    await shoot2x(`${TAG}-${look.name}-closed.png`);
+    const rim = await ev(`({ rimEnd: document.querySelector(".workspace-frame").style.getPropertyValue("--rim-end"), right: getComputedStyle(document.querySelector(".workspace-frame"), "::after").right })`);
+    console.log(`${look.name} closed via ${toggle}: ${js(rim)}`);
+    if (AFTER) row(`${look.name}: closed, the rim runs to the window's edge as before`, rim.rimEnd === "" && rim.right === "0px", rim);
+    await ev(`(() => { document.querySelector('[aria-label="Show side panel"]')?.click(); return true; })()`);
+    await sleep(600);
+  }
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await page.send("Page.captureScreenshot", { format: "png" }).then(({ data }) => fs.writeFileSync(path.join(OUT, "failure.png"), Buffer.from(data, "base64"))).catch(() => {});
+} finally {
+  server.close();
+  await app.stop();
+}
