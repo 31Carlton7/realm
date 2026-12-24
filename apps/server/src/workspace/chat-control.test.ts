@@ -390,3 +390,36 @@ describe("after the review", () => {
     expect((await ask(ids.caller.id, "space_skills_set", { skill: "browsing", enabled: true }, { card: "allow" })).isError).toBe(false);
   });
 });
+
+/* Carlton's review of #1229: each of these fails with its guard taken out. */
+describe("what a card shows, and whose session it is", () => {
+  it("leaves a teammate's session alone: no rename, move or model change, and no card", { timeout: 40_000 }, async () => {
+    const ids = await boot();
+    const mate = app.team.create({ spaceId: ids.realm.id, name: "Polish", brief: "You are Polish.", agentKind: "claude" });
+    const home = app.team.get(mate.id).homeSessionId!;
+    expect(app.sessions.get(home).teammateId).toBe(mate.id);
+    const title = ids.items.findByRefId(home)?.title;
+    // The caller is on Full access, so only the teammate check stands between these calls and the change.
+    const renamed = await ask(ids.caller.id, "session_update", { sessionId: home, title: "Mine now", archived: true });
+    const moved = await ask(ids.caller.id, "session_move", { sessionId: home, spaceId: ids.infragrid.id });
+    const faster = await ask(ids.caller.id, "session_set_model", { sessionId: home, fastMode: true });
+    for (const r of [renamed, moved, faster]) expect(r).toMatchObject({ isError: true, content: expect.stringContaining(`refused: session ${home} belongs to a teammate`) });
+    expect(cards(ids.caller.id)).toEqual([]);
+    expect(app.sessions.get(home)).toMatchObject({ spaceId: ids.realm.id, fastMode: false });
+    expect(ids.items.findByRefId(home)).toMatchObject({ title, archived: false });
+  });
+
+  it("shows session_update's and session_set_model's card for a session in another space, Full access included", { timeout: 40_000 }, async () => {
+    const ids = await boot();
+    const there = session(ids.infragrid.id, "default", "claude", "Elsewhere");
+    expect(app.sessions.get(ids.caller.id).permissionMode).toBe("bypassPermissions");
+    const renamed = await ask(ids.caller.id, "session_update", { sessionId: there.id, title: "Grid work" }, { card: "allow" });
+    expect(renamed.isError).toBe(false);
+    expect(cards(ids.caller.id).at(-1)).toMatchObject({ toolName: "session_update", title: `Session "Elsewhere" in the space "Infragrid": rename it "Grid work"` });
+    expect(ids.items.findByRefId(there.id)?.title).toBe("Grid work");
+    const denied = await ask(ids.caller.id, "session_set_model", { sessionId: there.id, fastMode: true }, { card: "deny" });
+    expect(denied.isError).toBe(true);
+    expect(cards(ids.caller.id).at(-1)).toMatchObject({ toolName: "session_set_model", title: `Session "Grid work" in the space "Infragrid": fast mode on` });
+    expect(app.sessions.get(there.id).fastMode).toBe(false);
+  });
+});
