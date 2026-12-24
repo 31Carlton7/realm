@@ -151,6 +151,9 @@
    and, under it, the frame's rim and rounded corner — and what it covers is hidden instead. A ground
    painted over the whole box ran across the title row and over the frame's edge. */
 body[data-media-viewer] .main > :not(.media-viewer), body[data-media-viewer] .quick-chat { visibility: hidden; }
+/* The frame's rim and its rounded corners stay over the viewer, so its top edge is the same light line
+   the panes have rather than the head's canvas painted across it (the owner, 12-24). */
+body[data-media-viewer] .workspace-frame::before, body[data-media-viewer] .workspace-frame::after { z-index: var(--z-media-viewer-chrome); }
 /* The window's back and forward stay in view: they are the title bar's, and the viewer's crumb starts after them. */
 body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 /* The title bar's row (30-image-viewer .crumb): the window's back and forward ride above it, so it starts after them. */

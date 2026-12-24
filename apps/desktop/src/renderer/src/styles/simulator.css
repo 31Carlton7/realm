@@ -271,9 +271,9 @@
 .sim-primary { align-self: flex-start; padding: 7px 14px; border: 0; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: var(--accent-fill); color: var(--on-accent); font-size: var(--t-small); font-weight: var(--t-weight-medium); }
 
-/* ── Space icon picker (SpacePage's General tab): trigger + tabbed popover ── */
+/* ── Space icon picker (the space and profile pages' Icon and colour row): trigger + tabbed popover ── */
 .icon-picker-trigger { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
-  border: var(--hairline-w) solid var(--line); background: var(--canvas); color: var(--ink-2); align-self: flex-start; }
+  border: var(--hairline-w) solid var(--line); background: var(--canvas); color: var(--ink-2); }
 .icon-picker-trigger:hover { color: var(--ink); }
 /* A drop target while a file is over it: the accent ring every other drop target in the app wears. */
 .icon-picker-trigger[data-dropping] { border-color: var(--accent); color: var(--accent); }

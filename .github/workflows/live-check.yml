@@ -44,10 +44,12 @@ on:
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
+          - frame-edge-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
+          - icon-row-live.mjs
           - incognito-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
@@ -69,6 +71,7 @@ on:
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-stack-live.mjs
+          - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - settings-set-live.mjs

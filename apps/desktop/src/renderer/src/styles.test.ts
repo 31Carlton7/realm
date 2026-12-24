@@ -2617,6 +2617,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
+    for (const rim of [".workspace-frame::before", ".workspace-frame::after"]) {
+      expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
+    }
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
@@ -7585,5 +7589,52 @@ describe("a turn's shelf", () => {
   it("draws one ring on an open picture that has the focus: the focus ring", () => {
     expect(bodiesFor(".fc.icon.open[data-picture] .sq").join(" ")).toContain("outline: var(--outline-focus)");
     expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
+  });
+});
+
+describe("the Running tray's resize grip", () => {
+  it("keeps its press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
+    // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
+    // corner (inset 5px), or pushed in onto a folded space's count.
+    const tokenPx = (name: string): number => {
+      const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+      const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+      return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
+    };
+    const grip = bodiesFor(".running-tray-resize").join(" ");
+    const dotsX = Number(/--tray-dots-x:\s*([\d.]+)px/.exec(grip)?.[1]);
+    const dotsY = Number(/--tray-dots-y:\s*([\d.]+)px/.exec(grip)?.[1]);
+    const field = bodiesFor(".running-tray-resize::before").join(" ");
+    expect(field).toContain("width: 8px; height: 8px");
+    const [, solid, edge, pitch] = /radial-gradient\(circle, var\(--ink-3\) ([\d.]+)px, transparent ([\d.]+)px\) 0 0 \/ ([\d.]+)px \3px/.exec(field) ?? [];
+    expect([solid, edge, pitch]).toEqual(["1", "1.25", "4"]);
+    const dot = Number(edge), step = Number(pitch);
+    const sides = { br: ["inline-start", "block-start"], bl: ["inline-end", "block-start"], tr: ["inline-start", "block-end"],
+      tl: ["inline-end", "block-end"], dock: ["inline-end", "block-start"] };
+    const box = -2;
+    for (const [place, [inline, block]] of Object.entries(sides)) {
+      const body = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize`).join(" ");
+      expect(body, place).toContain(`inset-${inline}: ${box}px; inset-${block}: ${box}px`);
+      const dots = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize::before`).join(" ");
+      expect(dots, place).toContain(`inset-${inline}: var(--tray-dots-x); inset-${block}: var(--tray-dots-y)`);
+    }
+    // Each dot's centre, in from the card's side and its end: the box's inset, the field's, half a cell.
+    const near = [box + dotsX + step / 2, box + dotsY + step / 2] as const;
+    const centres = [0, step].flatMap((dx) => [0, step].map((dy) => [near[0] + dx, near[1] + dy] as const));
+    // The open card's corner, superellipse(K) being |x|^n + |y|^n = 1 with n = 2^K, then its straight sides.
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
+    const r = tokenPx("--r-panel");
+    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    const curve = Array.from({ length: 2001 }, (_, i) => {
+      const t = (i / 2000) * (Math.PI / 2);
+      return [r - r * Math.cos(t) ** (2 / n), r - r * Math.sin(t) ** (2 / n)] as const;
+    });
+    const toCard = ([x, y]: readonly [number, number]) => Math.min(x, y, ...curve.map(([cx, cy]) => Math.hypot(cx - x, cy - y)));
+    expect(Math.min(...centres.map(toCard)) - dot).toBeGreaterThanOrEqual(1.5);
+    // A folded space's count ends where its head's padding and the card's begin.
+    const pad = /padding:\s*var\(--sp-1\) var\((--[\w-]+)\)/.exec(bodiesFor(".running-tray").join(" "))?.[1] ?? "--none";
+    const headEnd = /padding:\s*0 var\((--[\w-]+)\) 0/.exec(bodiesFor(".running-tray-space-head").join(" "))?.[1] ?? "--none";
+    const count = tokenPx(pad) + tokenPx(headEnd);
+    expect(count - (near[0] + step + dot)).toBeGreaterThanOrEqual(2);
   });
 });

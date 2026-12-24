@@ -115,3 +115,13 @@ it("leaves the row alone when Space lands on a control focused by the pointer", 
   key(open, "keydown", " ");
   expect(li.hasAttribute("data-pressed")).toBe(false);
 });
+
+it("lets go of the row and the button when the browser cancels the press", () => {
+  const { li, open } = row();
+  fire(open, "pointerdown", { clientX: 10, clientY: 10 });
+  expect(li.hasAttribute("data-pressed")).toBe(true);
+  fire(document, "pointercancel", { clientX: 10, clientY: 10 });
+  expect(li.hasAttribute("data-pressed")).toBe(false);
+  expect(open.hasAttribute("data-pressed")).toBe(false);
+  expect(open.hasAttribute("data-press-tracking")).toBe(false);
+});
