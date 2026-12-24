@@ -927,7 +927,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+/* One line, said here and not only by the crumbs: the headings' `text-wrap: balance` sets wrapping
+   back on for an h2, and a long title stacked up the head instead of ending in an ellipsis. */
+.subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: inherit; font-weight: var(--t-weight-medium); color: var(--ink); }
 .subagent-view-crumbs > svg { display: block; flex: none; color: var(--ink-3); }
 .subagent-view-head > .subagent-status-pill { margin-left: 6px; }
