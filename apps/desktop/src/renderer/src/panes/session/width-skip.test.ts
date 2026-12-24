@@ -218,6 +218,84 @@ describe("skipping far rows while the chat's width moves", () => {
     stop();
   });
 
+  it("follows a jump made during the catch-up by anything but the reader's wheel (the scroll track, a message link)", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    press(stage);
+    resize(stage, 600);
+    release();
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    expect(stage.skipped()).toBeGreaterThan(0);
+    // No wheel, no key: the offset is simply written, and the scroll event reports it.
+    scrollTo(stage, stage.scroller.scrollTop - 5000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const there = stage.at(reader);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(there);
+    stop();
+  });
+
+  it("takes its own holds during the catch-up as no jump", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    press(stage);
+    for (const w of [760, 700, 640, 600]) {
+      resize(stage, w);
+      stage.scroller.dispatchEvent(new Event("scroll"));
+    }
+    release();
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    while (frames.length) {
+      const run = frames;
+      frames = [];
+      for (const cb of run) cb(t);
+      // The scroll event each hold causes, a frame later.
+      stage.scroller.dispatchEvent(new Event("scroll"));
+    }
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
+  it("lays every row out at once when chat text is selected during the catch-up", () => {
+    const stage = stageChat(LONG);
+    stage.rows[150]!.textContent = "some words";
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    press(stage);
+    resize(stage, 600);
+    release();
+    expect(stage.skipped()).toBeGreaterThan(0);
+    getSelection()!.selectAllChildren(stage.rows[150]!);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(stage.skipped()).toBe(0);
+    getSelection()!.removeAllRanges();
+    stop();
+  });
+
+  it("takes a tab coming back at the width it left with as no width change", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    stage.chat.writes = 0;
+    resize(stage, 0);
+    resize(stage, 800);
+    expect(stage.skipped()).toBe(0);
+    settle();
+    expect(stage.chat.writes).toBe(0);
+    stop();
+  });
+
   it("leaves a short chat's offset to the browser: nothing skipped, nothing written", () => {
     const stage = stageChat([200, 300, 250]);
     const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);

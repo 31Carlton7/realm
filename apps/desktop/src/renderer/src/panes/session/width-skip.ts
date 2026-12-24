@@ -7,8 +7,9 @@
  * the reader first. Then nothing is left on any row.
  *
  * A scrolled-up reader's place is held from before the width first moved until the last row is laid
- * out: the row at the top of the view, kept the same distance from the view's top. So once the width is back where it was, every row is exactly where it was. The place is taken
- * again only when the reader scrolls themselves.
+ * out: the row at the top of the view, kept the same distance from the view's top. So once the width
+ * is back where it was, every row is exactly where it was. The place is taken again whenever the view
+ * scrolls by anything but this hold: the reader, the scroll track, a jump to a message or to the end.
  */
 
 /** How long the width stays still before it counts as settled. */
@@ -37,7 +38,10 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   let rest: Place | null = null;
   /** The place held while the width moves and the rows catch up. */
   let held: Place | null = null;
-  let readerScrolled = false;
+  let scrolledAway = false;
+  /** The offset this hold last left the scroller at: a scroll to anywhere else was someone else's. */
+  let written = 0;
+  let hidden = false;
 
   const unskip = (row: HTMLElement) => {
     row.style.removeProperty("content-visibility");
@@ -85,16 +89,17 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
 
   const moving = () => holding || skipped.length > 0;
 
-  /** Takes the reader's place afresh when they have scrolled, or the held row has gone. */
+  /** Takes the place afresh when the view was scrolled by anything but the hold, or the held row has gone. */
   const retake = () => {
-    if (!readerScrolled && held && (held.end || held.row.isConnected)) return false;
-    readerScrolled = false;
+    if (!scrolledAway && held && (held.end || held.row.isConnected)) return false;
+    scrolledAway = false;
     held = place();
     return true;
   };
   /** Puts the held place back after a layout. */
   const hold = () => {
     if (held && !held.end) scroller.scrollTop += held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at;
+    written = scroller.scrollTop;
   };
 
   const catchUp = () => {
@@ -135,20 +140,28 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
 
   /** The first width change of a move holds the place the reader had before it. */
   const begin = () => {
-    if (!moving()) held = rest && (rest.end || rest.row.isConnected) ? rest : place();
+    if (moving()) return;
+    held = rest && (rest.end || rest.row.isConnected) ? rest : place();
+    written = scroller.scrollTop;
   };
 
   const ro = new ResizeObserver(() => {
-    if (scroller.clientWidth === width) return;
-    width = scroller.clientWidth;
     // A hidden pane (another tab in front) has no layout to read: the catch-up waits, rows and place
-    // as they were, until it is shown again, which reads as a width change.
-    if (width === 0) {
+    // as they were. Shown again at the width it had, it only goes on with what was left.
+    if (scroller.clientWidth === 0) {
+      hidden = true;
       clearTimeout(settle);
       cancelAnimationFrame(frame);
       frame = 0;
       return;
     }
+    const back = hidden;
+    hidden = false;
+    if (scroller.clientWidth === width) {
+      if (back && skipped.length) moved();
+      return;
+    }
+    width = scroller.clientWidth;
     begin();
     if (frame || skipped.length === 0) start();
     // With nothing skipped, the layout is the browser's own, and so is keeping the place.
@@ -161,16 +174,22 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   const finding = new MutationObserver(() => { if (wrap?.hasAttribute("data-finding")) finish(); });
   if (wrap) finding.observe(wrap, { attributes: true, attributeFilter: ["data-finding"] });
 
-  const onScroll = () => { if (!moving()) rest = place(); };
-  const onReader = () => { if (moving()) readerScrolled = true; };
+  const onScroll = () => {
+    if (!moving()) rest = place();
+    else if (scroller.scrollTop !== written) scrolledAway = true;
+  };
+  // Text selected once rows are skipped would be copied from rows that are not laid out.
+  const onSelect = () => {
+    const selection = getSelection();
+    if (moving() && selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(col)) finish();
+  };
+  document.addEventListener("selectionchange", onSelect);
   scroller.addEventListener("scroll", onScroll, { passive: true });
-  for (const type of ["wheel", "touchmove", "keydown"]) scroller.addEventListener(type, onReader, { passive: true });
 
   const onDown = (e: PointerEvent) => {
     if (!(e.target instanceof Element)) return;
-    if (e.target === scroller) onReader();
     if (!e.target.closest(".resize-handle")) return;
-    if (!moving()) held = place();
+    if (!moving()) { held = place(); written = scroller.scrollTop; }
     holding = true;
     start();
     if (!skipped.length) held = null;
@@ -193,7 +212,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.removeEventListener(type, onUp, true);
     window.removeEventListener("blur", onUp);
     scroller.removeEventListener("scroll", onScroll);
-    for (const type of ["wheel", "touchmove", "keydown"]) scroller.removeEventListener(type, onReader);
+    document.removeEventListener("selectionchange", onSelect);
     for (const { row } of skipped) unskip(row);
     skipped = [];
   };
