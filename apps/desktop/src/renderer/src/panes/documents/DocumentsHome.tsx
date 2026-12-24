@@ -778,7 +778,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
               {searching && (creatable?.ok ? (
                 <div className="lib-rows" role="list">
                   <div className="li" role="listitem">
-                    <button type="button" className="library-open" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
+                    <button type="button" className="library-open" data-press-row="" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
                     <span className="ft"><Icon name="add" size={20} /></span>
                     <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
                   </div>
