@@ -1,9 +1,16 @@
-import { TeamAccessModeSchema, TeammateIconSchema, TeammatePermissionModeSchema, failureReason, newId, sessionOutcome, teammateHandle, teammateIconFromSeed, type AgentKind, type OutcomeEvent, type SessionOutcome, type SessionStatus, type TeamAccessMode, type TeammateIcon, type TeammatePermissionMode } from "@realm/contracts";
+import { TeamAccessModeSchema, TeammateIconSchema, TeammatePermissionModeSchema, failureReason, newId, SHELL_TOOL_NAMES, sessionOutcome, teammateHandle, teammateIconFromSeed, type AgentKind, type OutcomeEvent, type SessionOutcome, type SessionStatus, type TeamAccessMode, type TeammateIcon, type TeammatePermissionMode } from "@realm/contracts";
 import type { Db } from "../db/database";
-import { payloadSql } from "../store/event-payload";
+import { decodePayload, payloadSql, type StoredPayload } from "../store/event-payload";
 import { now } from "../store/rows";
 
 const PAYLOAD = payloadSql("payload_json");
+/** Whether a tool name is a shell by `sessionOutcome`'s rule, which reads `mcp__x__Bash` as `Bash`. */
+const SHELL_NAME_SQL = `(${[...SHELL_TOOL_NAMES].map((n) => `tn.tool = '${n}' OR tn.tool GLOB '*__${n}'`).join(" OR ")})`;
+/** The SQL `LIKE '%gh pr %' OR LIKE '%gh release create%'` a text call is matched with, which ignores ASCII case. */
+const likeGh = (text: string): boolean => {
+  const lower = text.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  return lower.includes("gh pr ") || lower.includes("gh release create");
+};
 
 /** A teammate as stored: everything but the derived state, which the service reads off its sessions. */
 export type TeammateRow = {
@@ -227,39 +234,71 @@ export class TeammatesStore {
       }));
   }
 
+  /** Each finished session's outcome as `outcomes` last read it, with the session's status and newest
+   *  event seq then. Seqs are never reused, so a new event or a rewind both change the newest, and
+   *  the events up to it stay as they were. */
+  private remembered = new Map<string, { status: SessionStatus; lastSeq: number; outcome: SessionOutcome | null }>();
+
   /**
    * What each of these finished sessions produced, by id: the error its last turn ended on for one
    * whose status is `error`, else what its `gh` commands did (`sessionOutcome`). Only the calls that
-   * could be one are read — a `gh pr` or `gh release create` command and the results answering them —
-   * so a long session costs a few rows, not its whole log.
+   * could be one are read: a shell call running `gh pr` or `gh release create`, and the result that
+   * answers each, found by seeking forward from the call. A compressed call's name comes from
+   * `event_tool_names`, so the session's other compressed calls are never inflated.
+   *
+   * A session's outcome is remembered until its status or its log changes, so asking again costs a
+   * lookup, and a call that never got an answer is searched for once, not on every refresh.
    */
   outcomes(sessions: readonly { id: string; status: SessionStatus }[]): Map<string, SessionOutcome> {
     const out = new Map<string, SessionOutcome>();
     if (sessions.length === 0) return out;
-    const ids = sessions.map((s) => s.id);
-    const marks = ids.map(() => "?").join(", ");
-    const calls = this.db.prepare(`SELECT seq, session_id, type, ${PAYLOAD} AS payload_json FROM session_events
-      WHERE session_id IN (${marks}) AND type = 'tool_call' AND (${PAYLOAD} LIKE '%gh pr %' OR ${PAYLOAD} LIKE '%gh release create%')
-      ORDER BY seq`).all(...ids) as { seq: number; session_id: string; type: "tool_call"; payload_json: string }[];
-    const callIds = calls.map((c) => (JSON.parse(c.payload_json) as { toolUseId: string }).toolUseId);
-    const results = callIds.length === 0 ? [] : this.db.prepare(`SELECT seq, session_id, type, ${PAYLOAD} AS payload_json FROM session_events
-      WHERE session_id IN (${marks}) AND type = 'tool_result' AND json_extract(${PAYLOAD}, '$.toolUseId') IN (${callIds.map(() => "?").join(", ")})
-      ORDER BY seq`).all(...ids, ...callIds) as { seq: number; session_id: string; type: "tool_result"; payload_json: string }[];
-    const bySession = new Map<string, OutcomeEvent[]>();
-    for (const r of [...calls, ...results].sort((a, b) => a.seq - b.seq)) {
-      bySession.set(r.session_id, [...(bySession.get(r.session_id) ?? []), { type: r.type, payload: JSON.parse(r.payload_json) } as OutcomeEvent]);
-    }
-    const lastError = this.db.prepare(`SELECT ${PAYLOAD} AS payload_json FROM session_events WHERE session_id = ? AND type = 'error' ORDER BY seq DESC LIMIT 1`);
+    const newest = this.db.prepare("SELECT COALESCE(MAX(seq), 0) AS seq FROM session_events WHERE session_id = ?");
     for (const s of sessions) {
-      if (s.status === "error") {
-        const e = lastError.get(s.id) as { payload_json: string } | undefined;
-        const message = e ? (JSON.parse(e.payload_json) as { message?: string }).message ?? "" : "";
-        out.set(s.id, { kind: "failed", reason: failureReason(message) });
-        continue;
+      const lastSeq = (newest.get(s.id) as { seq: number }).seq;
+      let kept = this.remembered.get(s.id);
+      if (kept?.status !== s.status || kept.lastSeq !== lastSeq) {
+        kept = { status: s.status, lastSeq, outcome: this.outcome(s.id, s.status) };
+        this.remembered.set(s.id, kept);
       }
-      const o = sessionOutcome(bySession.get(s.id) ?? []);
-      if (o) out.set(s.id, o);
+      if (kept.outcome) out.set(s.id, kept.outcome);
     }
+    // Forget the sessions that were deleted since.
+    const gone = this.db.prepare("SELECT value AS id FROM json_each(?) WHERE value NOT IN (SELECT id FROM sessions)")
+      .all(JSON.stringify([...this.remembered.keys()])) as { id: string }[];
+    for (const g of gone) this.remembered.delete(g.id);
     return out;
+  }
+
+  private outcome(sessionId: string, status: SessionStatus): SessionOutcome | null {
+    if (status === "error") {
+      const e = this.db.prepare(`SELECT ${PAYLOAD} AS payload_json FROM session_events WHERE session_id = ? AND type = 'error' ORDER BY seq DESC LIMIT 1`)
+        .get(sessionId) as { payload_json: string } | undefined;
+      const message = e ? (JSON.parse(e.payload_json) as { message?: string }).message ?? "" : "";
+      return { kind: "failed", reason: failureReason(message) };
+    }
+    // A text call is matched in SQL. A compressed one is matched on its `event_tool_names` name first,
+    // so a call that is not a shell is never inflated, and a shell's is inflated once, here.
+    const calls = (this.db.prepare(`SELECT ev.seq, ev.payload_json FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+      WHERE ev.session_id = ? AND ev.type = 'tool_call' AND CASE WHEN typeof(ev.payload_json) = 'blob' THEN tn.tool IS NULL OR ${SHELL_NAME_SQL}
+        ELSE ev.payload_json LIKE '%gh pr %' OR ev.payload_json LIKE '%gh release create%' END
+      ORDER BY ev.seq`).all(sessionId) as { seq: number; payload_json: StoredPayload }[])
+      .flatMap((c) => {
+        if (typeof c.payload_json === "string") return [{ seq: c.seq, text: c.payload_json }];
+        // One that does not inflate is skipped, as `realm_event_payload` skips it.
+        let text: string;
+        try { text = decodePayload(c.payload_json); } catch { return []; }
+        return likeGh(text) ? [{ seq: c.seq, text }] : [];
+      });
+    if (calls.length === 0) return null;
+    const answer = this.db.prepare(`SELECT seq, ${PAYLOAD} AS payload_json FROM session_events
+      WHERE session_id = ? AND type = 'tool_result' AND seq > ? AND json_extract(${PAYLOAD}, '$.toolUseId') = ? ORDER BY seq LIMIT 1`);
+    const events: (OutcomeEvent & { seq: number })[] = [];
+    for (const c of calls) {
+      const call = JSON.parse(c.text) as Extract<OutcomeEvent, { type: "tool_call" }>["payload"];
+      events.push({ seq: c.seq, type: "tool_call", payload: call });
+      const r = answer.get(sessionId, c.seq, call.toolUseId) as { seq: number; payload_json: string } | undefined;
+      if (r) events.push({ seq: r.seq, type: "tool_result", payload: JSON.parse(r.payload_json) });
+    }
+    return sessionOutcome(events.sort((a, b) => a.seq - b.seq));
   }
 }
