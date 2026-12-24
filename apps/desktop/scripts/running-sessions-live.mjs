@@ -382,7 +382,14 @@ try {
   row("the head's arrows move it between corners", bl.place === "bl", bl.place);
   await page.eval(`document.activeElement?.blur()`);
   await gripShots("bl");
+  // Up to the top-left for its grip, and back down: the run's own visit there comes after the browser
+  // step, which can stall on a runner.
   await focus(`document.querySelector('.running-tray-head')`);
+  await key("ArrowUp");
+  await page.eval(`document.activeElement?.blur()`);
+  await gripShots("tl");
+  await focus(`document.querySelector('.running-tray-head')`);
+  await key("ArrowDown");
   await key("ArrowLeft");
   const docked = await until(async () => { const t = await tray(); return t?.place === "dock" ? t : null; }, 5_000, "the docked tray").catch(async () => tray());
   const sb = await page.eval(`(() => { const r = document.getElementById('app-sidebar').getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), bottom: Math.round(r.bottom) }; })()`);
@@ -472,7 +479,6 @@ try {
   await key("ArrowLeft");
   await page.eval(`document.activeElement?.blur()`);
   const away = await until(async () => { const t = await tray(); return t?.place === "tl" ? t : null; }, 5_000, "the tray in the top-left");
-  await gripShots("tl");
   const asker = (await api.call("sessions.create", { spaceId: wiki.id, agentKind: "fake", permissionMode: "default", title: "Migrate the wiki" })).session.id;
   await send(asker, "RS ask");
   await until(async () => status[asker] === "waiting_permission", 30_000, "the request");
