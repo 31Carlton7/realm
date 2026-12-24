@@ -118,7 +118,8 @@ function session(app) {
         return {
           button: p.querySelector('.browser-chrome [aria-label=Stop], .browser-chrome [aria-label=Reload]')?.getAttribute('aria-label') ?? null,
           address: p.querySelector('input[aria-label=Address]')?.value ?? null,
-          grid: grid ? Number(getComputedStyle(grid).opacity).toFixed(2) : null,
+          // The wrapper's fade and the loader's own: main fades the wrapper, the grid fades the loader.
+          grid: grid ? (Number(getComputedStyle(grid).opacity) * Number(getComputedStyle(grid.firstElementChild ?? grid).opacity)).toFixed(2) : null,
           cells: grid ? grid.querySelectorAll('.spinner-cell').length : 0,
           newTab: !!host?.querySelector('.new-tab'),
           error: !!host?.querySelector('.browser-error'),
