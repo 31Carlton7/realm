@@ -1,7 +1,7 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
+import { LIFT_MOVED, placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
 import { useApp, useBrowserRects } from "../state/store";
 import type { Toast, ToastTone } from "../state/toasts";
 
@@ -125,6 +125,7 @@ export function Toasts() {
     track();
     place();
     window.addEventListener("resize", place);
+    document.addEventListener(LIFT_MOVED, place);
     // A dock that arrives under a toast already up — Review's decision bar as the next review opens —
     // or one that leaves. Only while there is a toast to move: the observer goes with the last one. It
     // reads only what changed, since a transcript streaming beside the toast changes the DOM constantly.
@@ -133,7 +134,7 @@ export function Toasts() {
       if ((arrived || docks.some((el) => !el.isConnected)) && track()) place();
     });
     mo.observe(document.body, { childList: true, subtree: true });
-    return () => { window.removeEventListener("resize", place); ro?.disconnect(); mo.disconnect(); };
+    return () => { window.removeEventListener("resize", place); document.removeEventListener(LIFT_MOVED, place); ro?.disconnect(); mo.disconnect(); };
   }, [toasts.length, fannedHeight, browserRects, pageOverlay, setReserve]);
   useEffect(() => () => setReserve(null), [setReserve]);
 

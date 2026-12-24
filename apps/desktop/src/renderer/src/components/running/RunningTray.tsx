@@ -2,7 +2,7 @@ import { Icon } from "@realm/ui";
 import { AGENT_META, type AgentKind, type Space } from "@realm/contracts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import type { Rect } from "../../state/no-overlay";
+import { LIFT_MOVED, type Rect } from "../../state/no-overlay";
 import { useApp, useBrowserRects } from "../../state/store";
 import { useDissolve } from "../ScrollFades";
 import { SpaceTile } from "../SpaceIcon";
@@ -288,6 +288,8 @@ function Tray({ rows, prefs, update, spaces }: {
     const from = glide.current;
     glide.current = null;
     if (from) glideFrom(el, from, place);
+    // The approvals and toasts stand above it; a move to another corner resizes nothing they observe.
+    document.dispatchEvent(new Event(LIFT_MOVED));
   }, [place, want, covered, lift, open, views, setReserve]);
   useLayoutEffect(layout, [layout, rows.length]);
   useEffect(() => () => { padSidebar(null); setReserve(null, "running-tray"); }, [setReserve]);
@@ -297,7 +299,11 @@ function Tray({ rows, prefs, update, spaces }: {
     const onResize = () => { setWinHeight(window.innerHeight); layout(); };
     window.addEventListener("resize", onResize);
     // A prompter that slides into place moves without a resize; where it comes to rest is what counts.
-    const onSettle = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(LIFTS)) layout(); };
+    const onSettle = (e: TransitionEvent) => {
+      if (e.target instanceof Element && e.target.matches(LIFTS)) layout();
+      // Its own glide landing: what stands above it is placed again from where it came to rest.
+      else if (e.target === el && e.propertyName === "transform") document.dispatchEvent(new Event(LIFT_MOVED));
+    };
     document.addEventListener("transitionend", onSettle);
     // Its own size (a row joins, the clock widens the pill), the sidebar's (the dock and the left corners
     // stand on it) and a prompter's (a line typed grows it under the tray).

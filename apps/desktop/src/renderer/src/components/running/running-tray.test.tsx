@@ -198,6 +198,38 @@ describe("the Running tray", () => {
     await waitFor(() => expect(stored(api)?.place).toBe("dock"));
   });
 
+  it("moves the approval cards clear of the tray when the tray moves into their corner", async () => {
+    // THE MUTANT: the stack re-placed only when something resizes or arrives, so the tray moved by the
+    // keyboard into the bottom-right sits under the card waiting there. jsdom lays nothing out, so the
+    // tray's box is read off the edges it is held by, and the stack is given a card's height.
+    const TRAY = { width: 300, height: 36 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (!this.matches(".running-tray")) return new DOMRect(0, 0, 0, 0);
+      const px = (v: string) => (v ? parseFloat(v) : null);
+      const left = px(this.style.left), right = px(this.style.right), top = px(this.style.top), bottom = px(this.style.bottom);
+      const x = left ?? window.innerWidth - (right ?? 0) - TRAY.width;
+      const y = top ?? window.innerHeight - (bottom ?? 0) - TRAY.height;
+      return new DOMRect(x, y, TRAY.width, TRAY.height);
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".ap") ? 120 : 0; });
+    await mount({ [SETTING_RUNNING_TRAY]: { place: "tl" } }, { approvals: true });
+    const cards = await screen.findByRole("region", { name: "Waiting on you" });
+    await within(cards).findByRole("group", { name: /Run a command/ });
+    const box = (el: HTMLElement) => {
+      const height = 120, bottom = parseFloat(el.style.bottom), left = parseFloat(el.style.left);
+      return { x: left, y: window.innerHeight - bottom - height, width: parseFloat(el.style.width), height };
+    };
+    const overlap = (a: DOMRect | ReturnType<typeof box>, b: ReturnType<typeof box>) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect(cards.style.bottom).toBe("16px");
+    fireEvent.keyDown(head(), { key: "ArrowDown" });
+    fireEvent.keyDown(head(), { key: "ArrowRight" });
+    expect(tray()).toHaveAttribute("data-place", "br");
+    await waitFor(() => expect(overlap(tray().getBoundingClientRect(), box(cards))).toBe(false));
+    // Standing on the tray, not pushed anywhere else: its foot is the tray's top plus the margin.
+    expect(cards.style.bottom).toBe(`${16 + TRAY.height + 16}px`);
+  });
+
   it("stands in the bottom-left corner while the sidebar is folded, and keeps the dock to go back to", async () => {
     // THE MUTANT: docked with no column to dock in, or the fold overwrites the remembered dock.
     const { api, store } = await mount({ [SETTING_RUNNING_TRAY]: { place: "dock" } });

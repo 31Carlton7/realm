@@ -166,6 +166,12 @@ export function freeSpans(lo: number, hi: number, blocked: readonly (readonly [n
 
 export type ToastPlacement = { left: number; bottom: number; width: number };
 
+/** Dispatched on `document` by a surface the toasts and approvals stand above (`[data-lifts-toasts]`)
+ *  when it moves without changing size, which no ResizeObserver hears: the Running tray going to
+ *  another corner. Its own motion ending (`transitionend`) is heard as well, since a glide measured
+ *  mid-way is where it was, not where it lands. */
+export const LIFT_MOVED = "realm:lift-moved";
+
 /**
  * Where the toast stack stands (v2): the window's bottom-right corner, unless something there must
  * not be covered.
