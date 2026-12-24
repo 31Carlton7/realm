@@ -301,7 +301,7 @@ const GRIP = `(() => {
       .map((v) => Math.round(v * 100) / 100),
     curve: Math.round(curve * 100) / 100,
     box: { stop: stop ? overlap(stop) : null, count: count ? overlap(count) : null, tile: tile ? overlap(tile) : null },
-    dots: { stop: stop ? gapTo(stop, stopR, k('--sq-k')) : null, count: count ? gapTo(count) : null, tile: tile ? gapTo(tile) : null },
+    dots: { stop: stop ? gapTo(stop, stopR, k('--corner-sm')) : null, count: count ? gapTo(count) : null, tile: tile ? gapTo(tile) : null },
     clip: { x: Math.round(left ? tb.x - 8 : tb.right - 56), y: Math.round(top ? tb.y - 8 : tb.bottom - 56), width: 64, height: 64 } };
 })()`;
 const atRest = () => until(async () => !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)), 5_000, "the tray at rest");

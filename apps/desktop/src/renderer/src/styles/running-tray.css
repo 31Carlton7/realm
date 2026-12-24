@@ -38,6 +38,9 @@
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
 }
 .running-tray[data-dragging] .running-tray-head { cursor: grabbing; }
+/* On the card, the head's corner is the card's less the padding beside it, so its focus ring follows the
+   card's curve rather than drawing a capsule inside it. */
+.running-tray:is([data-open], [data-place="dock"]) .running-tray-head { border-radius: var(--r-md); corner-shape: var(--corner-md); }
 .running-tray-head:focus-visible { outline: var(--outline-focus); }
 .running-tray-head .spinner { flex: none; color: var(--accent); }
 .running-tray-head strong { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); white-space: nowrap; }
@@ -49,7 +52,7 @@
 .running-tray-list { min-height: 0; max-height: min(var(--tray-h), 70vh); overflow: auto; overscroll-behavior: contain; }
 .running-tray-list[hidden] { display: none; }
 
-.running-tray-space { position: relative; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.running-tray-space { position: relative; border-radius: var(--r-md); corner-shape: var(--corner-md); }
 .running-tray-space[data-lifting] { z-index: var(--z-local-floating); background: var(--canvas); box-shadow: var(--shadow-float); }
 @media (prefers-reduced-motion: no-preference) {
   .running-tray-space:not([data-lifting]) { transition: transform var(--dur-move) var(--spring-smooth); }
@@ -94,7 +97,7 @@
 .running-tray-rows[hidden] { display: none; }
 .running-tray-row {
   position: relative; display: flex; align-items: center; height: 40px;
-  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--r-md); corner-shape: var(--corner-md);
 }
 .running-tray-row:is(:hover, :focus-within) { background: var(--fill-2); }
 .running-tray-open {
@@ -115,7 +118,7 @@
 /* Stop is what the pointer or the keyboard reveals on a row: at once, over the clock's end of it. */
 .running-tray-stop {
   flex: none; display: grid; place-items: center; width: var(--h-sm); height: var(--h-sm); margin-inline-end: var(--sp-1-5); padding: 0; border: 0;
-  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none; color: var(--ink-2);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: none; color: var(--ink-2);
   position: absolute; inset-inline-end: 0; opacity: 0;
 }
 .running-tray-stop::after { content: ""; position: absolute; inset: calc((var(--h-sm) - var(--hit-min)) / 2); }
@@ -125,7 +128,7 @@
 .running-tray-stop:focus-visible { outline: var(--outline-focus); }
 .running-tray-more {
   display: flex; align-items: center; width: 100%; height: var(--h-md); padding: 0 var(--sp-2) 0 calc(var(--sp-3) + var(--tray-lead) + var(--sp-2));
-  border: 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); background: none; text-align: start;
+  border: 0; border-radius: var(--r-md); corner-shape: var(--corner-md); background: none; text-align: start;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2);
 }
 .running-tray-more > span { min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }

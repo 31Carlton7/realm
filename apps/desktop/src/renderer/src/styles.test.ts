@@ -7611,15 +7611,30 @@ describe("a turn's shelf", () => {
   });
 });
 
-describe("the Running tray's resize grip", () => {
-  it("keeps its press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
+describe("the Running tray", () => {
+  const tokenPx = (name: string): number => {
+    const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+    const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+    return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
+  };
+
+  it("puts every corner on a rung its box can take, concentric with the card", () => {
+    // THE MUTANTS: a row, a space, "+N more" or Stop back on its --sq-* radius, which clamps on a box
+    // shorter than twice it, or the head's capsule back on the open card.
+    const parts = [[".running-tray-row", "md", 40], [".running-tray-space", "md", tokenPx("--h-md")],
+      [".running-tray-more", "md", tokenPx("--h-md")], [".running-tray-stop", "sm", tokenPx("--h-sm")]] as const;
+    for (const [sel, rung, height] of parts) {
+      expect(bodiesFor(sel).join(" "), sel).toContain(`border-radius: var(--r-${rung}); corner-shape: var(--corner-${rung})`);
+      expect(2 * tokenPx(`--r-${rung}`), sel).toBeLessThanOrEqual(height);
+    }
+    expect(bodiesFor('.running-tray:is([data-open], [data-place="dock"]) .running-tray-head').join(" "))
+      .toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
+    expect(tokenPx("--r-panel") - tokenPx("--sp-1-5")).toBe(tokenPx("--r-md"));
+  });
+
+  it("keeps its resize grip's press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
     // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
     // corner (inset 5px), or pushed in onto a folded space's count.
-    const tokenPx = (name: string): number => {
-      const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
-      const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
-      return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
-    };
     const grip = bodiesFor(".running-tray-resize").join(" ");
     const dotsX = Number(/--tray-dots-x:\s*([\d.]+)px/.exec(grip)?.[1]);
     const dotsY = Number(/--tray-dots-y:\s*([\d.]+)px/.exec(grip)?.[1]);
