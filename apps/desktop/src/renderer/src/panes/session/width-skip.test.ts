@@ -245,6 +245,60 @@ describe("skipping far rows while the chat's width moves", () => {
     stop();
   });
 
+  it("lays every row out at once, the reader's row held, when Find opens during the catch-up", async () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap);
+    scrollTo(stage, 20000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    press(stage);
+    resize(stage, 600);
+    release();
+    expect(stage.skipped()).toBeGreaterThan(0);
+    wrap.setAttribute("data-finding", "");
+    await vi.waitFor(() => expect(stage.skipped()).toBe(0));
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
+  it("skips nothing while text in the chat is selected", () => {
+    const stage = stageChat(LONG);
+    stage.rows[3]!.textContent = "some words";
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    getSelection()!.selectAllChildren(stage.rows[3]!);
+    press(stage);
+    resize(stage, 600);
+    expect(stage.skipped()).toBe(0);
+    release();
+    getSelection()!.removeAllRanges();
+    stop();
+  });
+
+  it("waits while the pane is hidden, and catches up with the place held once it is shown again", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);
+    scrollTo(stage, 20000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    const before = stage.at(reader);
+    press(stage);
+    resize(stage, 600);
+    release();
+    const left = stage.skipped();
+    expect(left).toBeGreaterThan(0);
+    // Another tab in front: no width, and nothing laid out or scrolled meanwhile.
+    stage.chat.writes = 0;
+    resize(stage, 0);
+    settle();
+    expect(stage.skipped()).toBe(left);
+    expect(stage.chat.writes).toBe(0);
+    resize(stage, 600);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
   it("clears every skipped row when it is torn down mid-drag", () => {
     const stage = stageChat(LONG);
     const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null);

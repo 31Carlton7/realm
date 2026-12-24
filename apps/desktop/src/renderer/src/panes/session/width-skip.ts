@@ -43,7 +43,10 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   const start = () => {
     cancelAnimationFrame(frame);
     frame = 0;
-    if (wrap?.hasAttribute("data-finding")) return;
+    // Find scrolls to matches by their place, and a selection is copied from the rows' text: both want
+    // every row laid out.
+    const selection = getSelection();
+    if (wrap?.hasAttribute("data-finding") || (selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(col))) return;
     const view = scroller.getBoundingClientRect();
     const margin = view.height * NEAR_VIEWS;
     const already = new Set(skipped.map((s) => s.row));
@@ -110,6 +113,19 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     frame = requestAnimationFrame(step);
   };
 
+  /** Lays every skipped row out now, the place held. */
+  const finish = () => {
+    clearTimeout(settle);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (!skipped.length) return;
+    retake();
+    for (const { row } of skipped) unskip(row);
+    skipped = [];
+    hold();
+    held = null;
+  };
+
   const moved = () => {
     clearTimeout(settle);
     settle = setTimeout(() => { if (!holding) catchUp(); }, SETTLE_MS);
@@ -123,6 +139,14 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   const ro = new ResizeObserver(() => {
     if (scroller.clientWidth === width) return;
     width = scroller.clientWidth;
+    // A hidden pane (another tab in front) has no layout to read: the catch-up waits, rows and place
+    // as they were, until it is shown again, which reads as a width change.
+    if (width === 0) {
+      clearTimeout(settle);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      return;
+    }
     begin();
     if (frame || skipped.length === 0) start();
     // With nothing skipped, the layout is the browser's own, and so is keeping the place.
@@ -131,6 +155,9 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     moved();
   });
   ro.observe(scroller);
+
+  const finding = new MutationObserver(() => { if (wrap?.hasAttribute("data-finding")) finish(); });
+  if (wrap) finding.observe(wrap, { attributes: true, attributeFilter: ["data-finding"] });
 
   const onScroll = () => { if (!moving()) rest = place(); };
   const onReader = () => { if (moving()) readerScrolled = true; };
@@ -157,6 +184,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
 
   return () => {
     ro.disconnect();
+    finding.disconnect();
     clearTimeout(settle);
     cancelAnimationFrame(frame);
     document.removeEventListener("pointerdown", onDown, true);
