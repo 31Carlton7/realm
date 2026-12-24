@@ -157,6 +157,14 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
 
     // And the person's own message is still the person's over there.
     expect((await relay("the person's own", { byPerson: true })).person).toBe(true);
+
+    // The Mac's mirror, where the person reads it, draws each by who wrote it: the session by name,
+    // the run by its task. Waiting for it also lets the mirror settle before the homes close.
+    await waitFor(() => macEvents().length === host.sessions.events(remoteId, 0, 1000).length, { timeout: 10_000 });
+    const mirrored = (text: string) => macEvents().map((e) => e.event)
+      .flatMap((e) => (e.type === "user_message" && e.payload.text === `[relay] ${text}` ? [e.payload] : []))[0]!;
+    expect(mirrored("typed by a driving agent").from).toEqual({ sessionId: profile.id, title: "Driver" });
+    expect(mirrored("the nightly check").scheduled?.task).toBe("Nightly");
   } finally {
     c.close();
   }
