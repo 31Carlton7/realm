@@ -23,3 +23,13 @@ export function findHiddenChar(text: string): string | null {
   }
   return null;
 }
+
+/**
+ * `text` with its hidden characters removed. Only for words a card quotes to DESCRIBE what an action
+ * reaches by other means (a page's label for an element the click finds by ref), where nobody can
+ * send the words again without them. A value the call acts on is refused instead (`findHiddenChar`):
+ * a cleaned card over a raw value is the spoof itself.
+ */
+export function withoutHiddenChars(text: string): string {
+  return text.replace(HIDDEN, (m, joiner: string | undefined) => (joiner !== undefined ? m : ""));
+}

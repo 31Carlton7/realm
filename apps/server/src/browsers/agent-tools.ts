@@ -21,7 +21,7 @@ import { PaneVerdictError, type BrowserHostBridge, type Verdict } from "./host-b
 import type { BrowserPermissionBroker, GateResult } from "./permissions";
 import { join } from "node:path";
 import type { ProjectsStore } from "../store/projects";
-import { fenceUntrusted, INCOGNITO_AGENT_REFUSAL } from "@realm/contracts";
+import { fenceUntrusted, INCOGNITO_AGENT_REFUSAL, withoutHiddenChars } from "@realm/contracts";
 import type { ActObservation, ActObserver, ObservedElement } from "../mcp/act-observer";
 import type { LayaAssist } from "../laya/assist";
 import { findLabel, fold, likeliest, runPath, type ExecIO, type WalkTree } from "../simulators/executor";
@@ -836,7 +836,7 @@ const HANDLERS: Record<string, Handler> = {
     const gate = await d.broker.gate(ctx.sessionId, "browser_upload", title, {
       browserId: row.value.id, ref: args.value.ref,
       origin: hostOf(live?.url),
-      element: live?.element ? clip(live.element.name, 60) : "",
+      element: live?.element ? pageWords(live.element.name, 60) : "",
       files: files.map((f) => ({ name: f.name, size: formatUploadSize(f.bytes), ...(f.outsideRoot ? { path: f.path } : {}) })),
     });
     if (!gate.allowed) return err(gate.reason);
@@ -1051,6 +1051,11 @@ async function runAct(d: Deps, ctx: ProviderCallContext, browserId: string, acti
   return { content, isError: true };
 }
 
+/** A page's label for an element, as a card quotes it. The action reaches the element by ref, not by
+ *  these words, and the agent cannot send them again without a soft hyphen or a direction mark the
+ *  page put in, so the card shows them without (where an agent's own words are refused instead). */
+const pageWords = (s: string, n: number): string => clip(withoutHiddenChars(s), n);
+
 /**
  * The permission prompt line for an act, from the pane's own description of it (`describeSafe`).
  * Page-derived text (the element's accessible name) is explicitly attributed to the page — never
@@ -1059,7 +1064,7 @@ async function runAct(d: Deps, ctx: ProviderCallContext, browserId: string, acti
  */
 function describeAct(live: BrowserDescribeResult | null, action: BrowserAction): string {
   const host = hostOf(live?.url);
-  const el = live?.element ? ` the ${live.element.role || live.element.tag || "element"} the page labels "${clip(live.element.name, 60)}"` : ` element ref=${"ref" in action ? action.ref ?? "?" : "?"}`;
+  const el = live?.element ? ` the ${live.element.role || live.element.tag || "element"} the page labels "${pageWords(live.element.name, 60)}"` : ` element ref=${"ref" in action ? action.ref ?? "?" : "?"}`;
   switch (action.kind) {
     case "click": return `Click${el} on ${host}`;
     case "type": return `Type "${clip(action.text, 60)}" into${el} on ${host}`;
@@ -1145,7 +1150,7 @@ function describeUpload(files: ResolvedUploadFile[], live: BrowserDescribeResult
   const listed = files.slice(0, UPLOAD_TITLE_FILES).map((f) => `${clip(f.name, 40)} (${formatUploadSize(f.bytes)})`);
   const rest = files.length - listed.length;
   const what = `${listed.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`;
-  const el = live?.element ? ` the ${live.element.role || live.element.tag || "element"} the page labels "${clip(live.element.name, 40)}"` : ` element ref=${ref}`;
+  const el = live?.element ? ` the ${live.element.role || live.element.tag || "element"} the page labels "${pageWords(live.element.name, 40)}"` : ` element ref=${ref}`;
   const outside = files.filter((f) => f.outsideRoot).length;
   const warn = outside === 0 ? "" : ` — ${outside} from OUTSIDE this space's folder`;
   return `Upload ${files.length} file(s) to${el} on ${hostOf(live?.url)}: ${what}${warn}`;
@@ -1161,7 +1166,7 @@ const UPLOAD_TITLE_FILES = 3;
  *  where a file is about to appear. */
 async function describeDownload(d: Deps, browserId: string, ref: number): Promise<string> {
   const live = await describeSafe(d, browserId, ref);
-  const el = live?.element ? ` the page labels "${clip(live.element.name, 60)}"` : ` ref=${ref}`;
+  const el = live?.element ? ` the page labels "${pageWords(live.element.name, 60)}"` : ` ref=${ref}`;
   return `Download the file behind${el} from ${hostOf(live?.url)} into ${DOWNLOAD_DIRNAME}/`;
 }
 
@@ -1363,7 +1368,7 @@ function pageIO(d: Deps, ctx: ProviderCallContext, browserId: string, intent: st
     tap: (el) => {
       const ref = Number(el.path);
       clicked = { ref, role: el.role, label: el.label };
-      return send({ kind: "click", ref, button: "left", clickCount: 1, modifiers: [] }, `Click the ${el.role} the page labels "${clip(el.label, 60)}" on ${here()}`, { counts: true });
+      return send({ kind: "click", ref, button: "left", clickCount: 1, modifiers: [] }, `Click the ${el.role} the page labels "${pageWords(el.label, 60)}" on ${here()}`, { counts: true });
     },
     scroll: async (direction) => {
       const r = await send({ kind: "scroll", deltaX: 0, deltaY: direction === "up" ? SCROLL_TO_END : -SCROLL_TO_END }, `Scroll the page on ${here()}`, { counts: false });
@@ -1374,7 +1379,7 @@ function pageIO(d: Deps, ctx: ProviderCallContext, browserId: string, intent: st
     // one on the page, which it clicks first. Never with Enter after it — nothing is submitted.
     type: (text) => (clicked === null
       ? Promise.resolve({ ok: false, detail: "no field was clicked to type into" })
-      : send({ kind: "type", ref: clicked.ref, text, method: "keys", submit: false }, `Type "${clip(text, 60)}" into the ${clicked.role} the page labels "${clip(clicked.label, 60)}" on ${here()}`, { counts: true })),
+      : send({ kind: "type", ref: clicked.ref, text, method: "keys", submit: false }, `Type "${clip(text, 60)}" into the ${clicked.role} the page labels "${pageWords(clicked.label, 60)}" on ${here()}`, { counts: true })),
     ...(assist?.gate().available ? { laya: (label: string, elements: readonly ObservedElement[], app: string) => assist.resolve(label, label, elements, "browser_do", app) } : {}),
     observe: ({ elements, chosen, by }) => {
       const app = siteName(latest?.url);

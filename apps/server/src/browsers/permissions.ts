@@ -295,7 +295,8 @@ export class BrowserPermissionBroker {
       if (mode === "bypassPermissions" && !opts.promptUnderBypass) return { allowed: true };
     }
 
-    // Checked here, where every approval card is raised, so no tool can put one up without it.
+    // Checked here, where every approval card for one of Realm's own tools is raised, so no tool can
+    // put one up without it. (An engine's own approvals, a native Bash or Write, come from its adapter.)
     const hidden = hiddenOnCard(title, input);
     if (hidden) return { allowed: false, reason: hidden };
 
