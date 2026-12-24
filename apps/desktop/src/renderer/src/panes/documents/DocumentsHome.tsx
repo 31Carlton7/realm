@@ -778,7 +778,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
               {searching && (creatable?.ok ? (
                 <div className="lib-rows" role="list">
                   <div className="li" role="listitem">
-                    <button type="button" className="library-open" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
+                    <button type="button" className="library-open" data-press-row="" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
                     <span className="ft"><Icon name="add" size={20} /></span>
                     <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
                   </div>
@@ -888,7 +888,7 @@ function useColumns(scroller: RefObject<HTMLElement | null>, on: boolean): numbe
 function FolderItem({ folder, onOpen }: { folder: Folder; onOpen: () => void }) {
   return (
     <div className="li folder" role="listitem">
-      <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
+      <button type="button" className="library-open" data-press-row="" aria-label={folder.name} onClick={onOpen} />
       <FileMark path={folder.path} folder size={18} />
       <span className="nm">{folder.name}</span>
       {folder.items !== null && <span className="n">{folder.items.toLocaleString()}<span className="visually-hidden">{folder.items === 1 ? " item" : " items"}</span></span>}
