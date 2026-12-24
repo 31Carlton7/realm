@@ -907,6 +907,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** The hand-off note a switch of agents writes (`sessions/handover.ts`). Omitted for the same
    *  reason: without it a switch carries the conversation verbatim. */
   handoffGenerator?: HandoffNotesGenerator;
+  /** How long the note may take before it falls back to the verbatim conversation; shortened in tests. */
+  handoff?: { timeoutMs?: number };
   /** Realm learning from quiet sessions for memory, and tidying what it keeps. `extract` and `tidy` are
    *  the billed calls, omitted for `titleGenerator`'s reason: only `main.ts` passes them, and not in a
    *  harness. `sink` stands in for the memory repo's helpers and `idleMs` for the quiet spell, for a test. */
@@ -1489,9 +1491,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /* What a switch of agents hands the incoming one, written on the frontier model when this build may
      make that call and the machine can, and verbatim otherwise. */
   const handoffNotes = new HandoffNotes({
-    home: opts.home, events: sessionEvents, generate: opts.handoffGenerator, available: claudeCanAnswer,
+    home: opts.home, events: sessionEvents, generate: opts.handoffGenerator, available: claudeCanAnswer, timeoutMs: opts.handoff?.timeoutMs,
     onError: (line) => console.error(line),
   });
+  // Before any switch can reserve a note: one left "still being written" by the last run never will be.
+  await handoffNotes.sweep().catch((e: unknown) => console.error(`[handoff] sweep failed: ${e instanceof Error ? e.message : String(e)}`));
   /** The brief a session was started with — a delegated child's, a reviewer's, a fork's carried
    *  context, an unattended worker's — or undefined for a session the person started. A session is a
    *  child of at most one registry. */

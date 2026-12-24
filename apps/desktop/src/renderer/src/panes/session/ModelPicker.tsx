@@ -616,13 +616,14 @@ function RowCopy({ command }: { command: string }) {
  * The one question a switch of agents asks, where the picked model's card would be: the new agent
  * starts fresh with a summary of this conversation, and that is worth a yes before it happens. While
  * a turn runs it says what the switch is waiting on instead of offering one the server would refuse.
+ * The summary is written after the switch answers (the next message waits for it), so the switch
+ * itself is only the button's own "Switching…".
  */
 function SwitchAsk({ agent, from, busy, switching, error, onCancel, onSwitch }: {
   agent: string; from: string; busy: boolean; switching: boolean; error: string | null;
   onCancel: () => void; onSwitch: () => void;
 }) {
   const note = error ?? (busy ? `${from} is still working. Stop the turn or let it finish, then switch.`
-    : switching ? `Writing a summary of this conversation for ${agent}…`
     : "It starts fresh with a summary of this conversation.");
   return (
     <div className="mp-switch" role="group" aria-label={`Switch to ${agent}`}>

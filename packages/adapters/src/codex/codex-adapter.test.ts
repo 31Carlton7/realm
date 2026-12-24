@@ -798,11 +798,35 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
-  it("records setOptions but reports that it only applies at the next thread start", async () => {
+  it("moves the running thread to a picked model on the next `turn/start`, with no restart", async () => {
+    // A pick used to wait for the engine's next start, which for an idle-swept engine was minutes
+    // away and for a busy one never: the turn after the pick still ran the old model.
+    const sent = async (handle: AgentHandle, evs: SessionEvent[]) => {
+      const before = texts(evs).length;
+      await handle.send({ text: "TURN_PARAMS", attachments: [] });
+      await waitFor(() => expect(texts(evs)).toHaveLength(before + 1));
+      await waitFor(() => expect(statuses(evs).at(-1)).toBe("idle"));
+      return JSON.parse(texts(evs).at(-1)!) as { model?: string | null };
+    };
+    const { adapter, handle, evs } = await booted({ model: "gpt-5.6-sol" });
+    expect(await sent(handle, evs)).not.toHaveProperty("model");
+    await handle.setOptions({ model: "gpt-5.6-terra" });
+    expect((await sent(handle, evs)).model).toBe("gpt-5.6-terra");
+    expect(of(evs, "init").at(-1)!.payload.model).toBe("gpt-5.6-terra");
+    expect(await sent(handle, evs)).not.toHaveProperty("model"); // the thread keeps it
+    // Default is named by the catalog: a null override would leave the thread on Terra.
+    await handle.setOptions({ model: null });
+    expect((await sent(handle, evs)).model).toBe("gpt-5.6-sol");
+    expect(adapter.processCount).toBe(1);
+    expect(types(evs)).not.toContain("error");
+    await handle.dispose();
+  });
+
+  it("records a permission mode and reports that it only applies at the next thread start", async () => {
     const logs: string[] = [];
     const { handle, evs } = await booted({ onLog: (l) => logs.push(l) });
-    await handle.setOptions({ model: "gpt-5.6-sol", permissionMode: "plan" });
-    expect(logs.some((l) => l.includes("gpt-5.6-sol") && l.includes("plan"))).toBe(true);
+    await handle.setOptions({ permissionMode: "plan" });
+    expect(logs.some((l) => l.includes("plan"))).toBe(true);
     expect(types(evs)).not.toContain("error"); // it is a limitation, not a failure
     await handle.dispose();
   });

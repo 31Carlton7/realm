@@ -2457,7 +2457,9 @@ export const Methods = {
    *  event when this was read: a client that opens a session mid-turn applies the events it holds up
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
-  "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }) },
+  /** `handoff`: a switch of agents is still writing its hand-off note, so what is queued waits for it
+   *  rather than for a turn's end. Present only then; absent is false. */
+  "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional(), handoff: z.boolean().optional() }) },
   "sessions.interrupt": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and
    *  going nowhere else — there is no endpoint behind this and no aggregate anywhere. `rating: null`
@@ -2714,8 +2716,9 @@ export const Events = {
   /** This session's queue changed — a message was queued, sent now, dropped, or drained into a turn.
    *  Carries the whole list rather than a delta: it is a handful of short strings, and a prompter that
    *  applied deltas would have to reason about one arriving before its initial `sessions.queued` read.
-   *  Also sent when a move is queued behind the turn, reaches its next step, or ends (`move`). */
-  "session.queue":    z.object({ sessionId: IdSchema, queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }),
+   *  Also sent when a move is queued behind the turn, reaches its next step, or ends (`move`), and
+   *  when a switch's hand-off note starts and stops being written (`handoff`). */
+  "session.queue":    z.object({ sessionId: IdSchema, queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional(), handoff: z.boolean().optional() }),
   /** A session's saved turns changed — one saved or unsaved, here or in another window. Carries the
    *  whole set, as `session.queue` carries the whole queue: it is a few numbers. */
   "session.saved":    z.object({ sessionId: IdSchema, seqs: z.array(z.number().int()) }),

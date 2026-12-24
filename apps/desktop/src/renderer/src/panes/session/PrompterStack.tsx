@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
 import { rollup } from "../agents-tab/subagent-state";
-import { queueWhen } from "./ComposerQueue";
+import { HANDOFF_WAIT, queueWhen } from "./ComposerQueue";
 import { delegationGroupSize } from "./DelegationGroupCard";
 import { memberState, SubagentList, waitMembers } from "./DelegationWaitTray";
 import type { SessionSubagent } from "./session-subagents";
@@ -59,10 +59,12 @@ function Rollup({ text, lead = false }: { text: string; lead?: boolean }) {
  * session waits on. Folded, one line counts both; opened, a sheet in the card's own colour with a tab
  * for each kind, or just the list when there is one kind.
  */
-export function PrompterStack({ sessionId, queued, running, queue, groups, subagents, onOpenSubagent }: {
+export function PrompterStack({ sessionId, queued, running, handoff = false, queue, groups, subagents, onOpenSubagent }: {
   sessionId: string;
   queued: readonly QueuedPrompt[];
   running: boolean;
+  /** What is queued waits for a switch's hand-off note (`queueWhen`), said on the folded line too. */
+  handoff?: boolean;
   /** The Queued tab's list (`ComposerQueue` in its stack variant). */
   queue: ReactNode;
   /** The waits open on this session; none while the Agents tab beside it shows them. */
@@ -102,7 +104,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   const roll = rollup(states);
   const queuedWords = `${queued.length} queued`;
   const agentWords = delegationGroupSize(members.length);
-  const when = queueWhen(queued.filter((q) => !q.afterGroupId).length, running);
+  const when = queueWhen(queued.filter((q) => !q.afterGroupId).length, running, handoff);
 
   // The last line drawn, kept so an emptied stack can sink behind the card rather than vanish.
   const empty = !agents && !hasQueued;
@@ -187,9 +189,10 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
       </div>
       {(!open || empty) && (
         <button type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
-          aria-label={[line.hasQueued && line.queuedWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
+          aria-label={[line.hasQueued && (handoff ? `${line.queuedWords}, ${HANDOFF_WAIT}` : line.queuedWords), line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
           {line.hasQueued && (
-            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
+            // Folded, the message sent after a switch must still say why it has not gone.
+            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b>{handoff && <Rollup text={HANDOFF_WAIT} lead />}</span>
           )}
           {both && <span className="prompter-stack-rule" aria-hidden="true" />}
           {line.agents && (

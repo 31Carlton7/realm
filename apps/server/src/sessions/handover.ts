@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative, isAbsolute } from "node:path";
 import {
   AGENT_MODELS, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, DEFAULT_MODEL_LABEL,
@@ -92,7 +92,19 @@ export function modeAfterSwitch(to: AgentKind, mode: string, fallback: string): 
   return keeps ? mode : fallback;
 }
 
-export type HandoffNotesGenerator = (input: HandoffNotesInput) => Promise<string>;
+export type HandoffNotesGenerator = (input: HandoffNotesInput, opts?: { signal?: AbortSignal }) => Promise<string>;
+
+/** How long a switch waits for the model to write its note before the note carries the conversation
+ *  verbatim instead. A message sent after the switch waits for the note, so this is how long it can
+ *  wait: a note over a long session takes well under a minute, and one that has not landed in 90 s is
+ *  a call that is stuck, not one that is nearly done. */
+export const HANDOFF_NOTE_TIMEOUT_MS = 90_000;
+
+/** What a reserved note says while it is written (`reserve`), and the mark the next start looks for. */
+const STILL_WRITING = "The hand-off note for this switch is still being written.";
+/** What it says once it is clear it never will be: Realm quit mid-note, or the write itself failed.
+ *  Either way the incoming agent was handed the conversation verbatim (`handOver`'s context). */
+const NOT_WRITTEN = "This hand-off note was not finished, so the new agent was handed the conversation as written instead.";
 
 /**
  * The hand-off note a switch writes: what the incoming agent is handed, and a file the person can
@@ -116,11 +128,13 @@ export class HandoffNotes {
     available?: () => boolean | Promise<boolean>;
     onError?: (line: string) => void;
     now?: () => number;
+    /** `HANDOFF_NOTE_TIMEOUT_MS` unless a test shortens it. */
+    timeoutMs?: number;
   }) {}
 
   /** Write the note for a switch from `from` to `to` (models by name) — or, for a move, from one
    *  working directory to another — and say where it is. */
-  async write(session: Session, sides: { from: string; to: string }, how: "switched" | "moved" = "switched"): Promise<{ path: string; notes: string }> {
+  async write(session: Session, sides: { from: string; to: string }, how: "switched" | "moved" = "switched", at?: string): Promise<{ path: string; notes: string }> {
     const now = this.d.now?.() ?? Date.now();
     const events = this.d.events.listAfter(session.id, 0, 20_000);
     const facts = sessionFacts(events.map((e) => e.event));
@@ -150,12 +164,45 @@ export class HandoffNotes {
       ];
     }
     const notes = [`# ${session.title}`, ...sections].join("\n\n") + "\n";
-    const dir = join(handoffsRoot(this.d.home), session.id);
-    await mkdir(dir, { recursive: true });
-    const n = (await readdir(dir)).filter((f) => /^handoff-\d+\.md$/.test(f)).length + 1;
-    const path = join(dir, `handoff-${n}.md`);
+    const path = at ?? await this.nextPath(session.id);
     await writeFile(path, notes);
     return { path, notes };
+  }
+
+  /** Claim the session's next note before it is written, so the transcript's line can point at it
+   *  while the model is still writing. The file is there from the start, saying so, so the link is
+   *  never dead and the next switch never takes its number, even if the app quits mid-note. */
+  async reserve(session: Session): Promise<string> {
+    const path = await this.nextPath(session.id);
+    await writeFile(path, `# ${session.title}\n\n${STILL_WRITING}\n`, { flag: "wx" });
+    return path;
+  }
+
+  /** A reserved note whose `write` threw: it says so, rather than "still being written" for good. */
+  async abandon(path: string): Promise<void> {
+    const text = await readFile(path, "utf8").catch(() => null);
+    // The placeholder alone, so a written note that quotes the sentence is left as it is.
+    if (text && /^# [^\n]*\n\n$/.test(text.slice(0, -(STILL_WRITING.length + 1))) && text.endsWith(`${STILL_WRITING}\n`)) {
+      await writeFile(path, text.replace(STILL_WRITING, NOT_WRITTEN));
+    }
+  }
+
+  /** Run on start, before any switch can reserve a note: a note still "being written" is one the last
+   *  run quit in the middle of, and nothing is writing it now. */
+  async sweep(): Promise<void> {
+    const root = handoffsRoot(this.d.home);
+    const sessions = await readdir(root).catch(() => [] as string[]);
+    for (const id of sessions) {
+      const files = await readdir(join(root, id)).catch(() => [] as string[]);
+      for (const f of files) if (/^handoff-\d+\.md$/.test(f)) await this.abandon(join(root, id, f));
+    }
+  }
+
+  private async nextPath(sessionId: string): Promise<string> {
+    const dir = join(handoffsRoot(this.d.home), sessionId);
+    await mkdir(dir, { recursive: true });
+    const n = (await readdir(dir)).filter((f) => /^handoff-\d+\.md$/.test(f)).length + 1;
+    return join(dir, `handoff-${n}.md`);
   }
 
   /** A deleted session's notes go with it: they describe a conversation nobody can open any more. */
@@ -170,11 +217,21 @@ export class HandoffNotes {
       try { ok = await this.d.available(); } catch { ok = false; }
       if (!ok) return null;
     }
+    // Bounded, because a message sent after the switch waits for this note: a call that hangs would
+    // hold it with nothing on screen to say why. A late note is dropped and its call stopped.
+    const ms = this.d.timeoutMs ?? HANDOFF_NOTE_TIMEOUT_MS;
+    const abort = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { abort.abort(); reject(new Error(`timed out after ${ms / 1000} s`)); }, ms);
+    });
     try {
-      return await this.d.generate(input);
+      return await Promise.race([this.d.generate(input, { signal: abort.signal }), late]);
     } catch (e) {
       this.d.onError?.(`[handoff] ${e instanceof Error ? e.message : String(e)}`);
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
