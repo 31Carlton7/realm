@@ -118,6 +118,16 @@ describe("the side panel's edge", () => {
       expect(column.current!.style.width).toBe("650px");
     });
 
+    it("commits once when the capture is lost after the release", () => {
+      // Chromium sends lostpointercapture after every pointerup, so `end` runs twice per drag.
+      const { sep, onResize } = edge();
+      pointer(sep, "pointerdown", 500);
+      pointer(sep, "pointermove", 450);
+      pointer(sep, "pointerup", 450);
+      pointer(sep, "lostpointercapture", 450);
+      expect(onResize).toHaveBeenCalledOnce();
+    });
+
     it("leaves nothing behind when the panel closes mid-drag", () => {
       const { sep, unmount } = edge();
       const before = documentAttributes();
