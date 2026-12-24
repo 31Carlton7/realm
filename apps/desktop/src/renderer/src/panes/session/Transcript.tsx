@@ -314,8 +314,10 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks }: {
+const AssistantMessage = memo(function AssistantMessage({ text, copy, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks }: {
   text: string; streaming: boolean; enter: boolean; cwd: string | null;
+  /** What the hover row's Copy takes: the whole reply this message closes, when it is one. */
+  copy?: string;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
   fileLinks?: FileLinkContext;
@@ -343,11 +345,11 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
       <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
       <MediaStrip files={files} />
-      {actions ?? (hover && <MessageActions text={text} hover onQuote={quote && (() => quote(text))} />)}
+      {actions ?? (hover && <MessageActions text={copy ?? text} hover onQuote={quote && (() => quote(text))} />)}
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
     </div>
   );
-}, (a, b) => a.text === b.text && a.streaming === b.streaming && a.enter === b.enter && a.cwd === b.cwd
+}, (a, b) => a.text === b.text && a.copy === b.copy && a.streaming === b.streaming && a.enter === b.enter && a.cwd === b.cwd
   && a.actions === b.actions && a.hover === b.hover && a.quote === b.quote && a.onPath === b.onPath && a.fileLinks === b.fileLinks
   // A settled message's sources are found again on every frame of the transcript, as a new array of
   // the same pages: the memo would never hold if it compared them by identity.
@@ -708,17 +710,45 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   }, [settled, sessionId, subagentLedger, transcript.blocks, lastAssistantIndex, base]);
   /* The answer that closes each turn: its last finished words before the turn's line or the next
      message. A turn with a line holds that answer's Copy and Quote in the line; one without wears a
-     row of its own. Words between a turn's tool calls get neither, and keep main's rhythm. */
+     row of its own. Words between a turn's tool calls get neither, and keep main's rhythm.
+
+     Copy takes the whole REPLY, not only those last words (`replies`): an answer the agent wrote in
+     five pieces between tool calls is one answer to the person who pastes it, and a Copy that took
+     the last piece lost the other four. Quote keeps the closing words, which are what a reply answers.
+
+     A message still marked streaming when its turn's line lands (or the session has settled) was cut
+     off by a stop, and no final text is coming: it is finished as far as the reader is concerned
+     (`closed`), so it gets its Copy rather than looking mid-sentence forever. In a sub-agent's ledger
+     a plain turn line is not drawn, so the answer it closes wears its own row instead. */
   const closing = useMemo(() => {
     const byLine = new Map<string, { key: string; text: string }>(), bare = new Set<string>();
-    let last: { key: string; text: string } | null = null;
+    const replies = new Map<string, string>(), closed = new Set<string>();
+    let last: { key: string; text: string; open: boolean } | null = null;
+    let said: string[] = [], open: string[] = [];
+    const reply = () => { if (last) replies.set(last.key, said.length === 1 ? said[0]! : said.map((t) => t.trim()).join("\n\n")); };
     transcript.blocks.forEach((block, i) => {
-      if (block.kind === "assistant") last = block.streaming ? null : { key: blockKey(block, i + base), text: block.text };
-      else if (block.kind === "run") { if (last) byLine.set(blockKey(block, i + base), last); last = null; }
-      else if (block.kind === "user") { if (last) bare.add(last.key); last = null; }
+      if (block.kind === "assistant") {
+        const key = blockKey(block, i + base);
+        last = { key, text: block.text, open: block.streaming };
+        said.push(block.text);
+        if (block.streaming) open.push(key);
+      } else if (block.kind === "run") {
+        for (const key of open) closed.add(key);
+        if (last) {
+          if (subagentLedger && !block.failed && !block.stopped) bare.add(last.key);
+          else byLine.set(blockKey(block, i + base), last);
+          reply();
+        }
+        last = null; said = []; open = [];
+      } else if (block.kind === "user") {
+        if (last && !last.open) { bare.add(last.key); reply(); }
+        last = null; said = []; open = [];
+      }
     });
-    return { byLine, bare };
-  }, [transcript.blocks, base]);
+    if (settled) for (const key of open) closed.add(key);
+    if (last && (!last.open || settled)) reply();
+    return { byLine, bare, replies, closed };
+  }, [transcript.blocks, base, settled, subagentLedger]);
   const waitingOnDelegation = delegationGroups.some((group) => group.status === "waiting");
   const delegationReview = useMemo(() => transcript.blocks.some((block) =>
     block.kind === "delegation_completed" || (block.kind === "tool" && isDelegationLine(block))), [transcript.blocks]);
@@ -1098,9 +1128,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
 
   const transcriptItems = groupDelegationStarts(groupTranscript(shown, startKey, subagentLedger));
   const answerActions = (timing?: ReactNode, checkpoint?: string | null) => {
-    if (!settled || lastAssistant?.kind !== "assistant" || lastAssistant.streaming) return null;
+    if (!settled || lastAssistant?.kind !== "assistant" || !lastAssistantKey) return null;
+    if (lastAssistant.streaming && !closing.closed.has(lastAssistantKey)) return null;
     const fork = turnEditing?.onFork;
-    return <MessageActions text={lastAssistant.text} timing={timing} onQuote={quote && (() => quote(lastAssistant.text))}
+    return <MessageActions text={closing.replies.get(lastAssistantKey) ?? lastAssistant.text} timing={timing} onQuote={quote && (() => quote(lastAssistant.text))}
       onRetry={retryKey ? onRetry : undefined} retryBusy={busy}
       rating={transcript.feedback[lastAssistant.messageId] ?? null}
       onRate={onRate && ((value) => onRate(lastAssistant.messageId, value))}
@@ -1180,8 +1211,12 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                 <div key={key} className="msg-teammate-row" data-prompt={key} data-enter={enter || undefined}>
                   <TeammateSender from={b.from} teammates={teammates} />
                   <Markdown className="msg-assistant" text={teammateWords(b.text)} onPath={onPath} files={fileLinks} />
-                  <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
-                    aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
+                  {/* Its Copy and Quote ride the row its time hangs in, as the person's own do. */}
+                  <div className="msg-teammate-meta">
+                    <MessageActions text={teammateWords(b.text)} hover onQuote={quote && (() => quote(teammateWords(b.text)))} />
+                    <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
+                      aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
+                  </div>
                 </div>);
               return (
               // Attachments sit ABOVE the bubble, not inside it (and not below): what was sent was a
@@ -1214,7 +1249,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   <div className="msg-user-meta">
                     <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                       aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
-                    {b.text && !b.goal && <MessageActions text={b.text} hover onQuote={quote && (() => quote(b.text))} />}
+                    {b.text && <MessageActions text={b.text} hover onQuote={quote && (() => quote(b.text))} />}
                   </div>
                 </div>
                 {b.afterResults && <span className="delegation-transcript-note">
@@ -1226,7 +1261,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // The newest answer of a settled turn wears the bar; an earlier turn's closing answer with
               // no line to hold its Copy and Quote keeps them in a row shown to the pointer.
               const bar = settled && key === lastAssistantKey;
-              const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
+              const message = <AssistantMessage key={key} text={b.text} copy={closing.replies.get(key)} streaming={b.streaming && !closing.closed.has(key)} enter={enter} cwd={cwd}
                 actions={bar && !footerKey ? answerActions() : null} hover={!bar && closing.bare.has(key)} quote={quote} onPath={messagePath} fileLinks={fileLinks}
                 sources={sourcesByKey.get(key)} />;
               return report && settled && key === lastAssistantKey
@@ -1293,7 +1328,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                   <div className="msg-run muted" data-enter={!quiet && enter ? true : undefined} data-quiet={quiet || undefined}>
                     {/* The turn's answer keeps its Copy and Quote in the line that closes it, shown
                         with the line, as the newest turn's bar holds its actions and its time. */}
-                    {answer !== undefined && <MessageActions text={answer} hover={!quiet} onQuote={quote && (() => quote(answer))} />}
+                    {answer !== undefined && <MessageActions text={closing.replies.get(closed!.key) ?? answer} hover={!quiet} onQuote={quote && (() => quote(answer))} />}
                     <span>{runSummary(b, eggs, packLabels)}</span>
                     {/* When it finished. A finished timestamp keeps the date it came from on its tooltip. */}
                     <time className="msg-run-at" tabIndex={quiet ? 0 : undefined}
