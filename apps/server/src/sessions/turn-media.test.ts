@@ -1,10 +1,10 @@
-import { mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { sessionEvent } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { keepOwnMedia, NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, sweepTurnMedia, toolEffect, turnSearchRoots, turnsReach, type TurnReach } from "./turn-media";
+import { keepOwnMedia, NAMED_ROOT_DEPTH, OWN_ROOT_DEPTH, REACH_EVENT_TYPES, sweepTurnMedia, toolEffect, turnSearchRoots, turnsReach, type TurnReach } from "./turn-media";
 
 /** Counts the `realpath` calls the module makes. */
 const realpathCalls = vi.hoisted(() => ({ n: 0 }));
@@ -171,6 +171,45 @@ describe("turnsReach", () => {
     // THE mutants: one realpath per path per event per turn; one more for a folder both named and printed.
     expect(realpathCalls.n).toBe(4);
     expect(reach.turns.map((t) => t.named.sort())).toEqual(Array(8).fill(["/w/a", "/w/b", "/w/shared"]));
+  });
+
+  it("lets the event loop run between one turn and the next", async () => {
+    const home = realpathSync(tempDir("realm-home-"));
+    let ranBetween = false;
+    let readAfter = false;
+    setImmediate(() => { ranBetween = true; });
+    const events = [bash("ls /w/a")];
+    await turnsReach([
+      { cwd: "/w/one", spaceFolder: null, events },
+      { cwd: "/w/two", spaceFolder: null, get events() { readAfter = ranBetween; return events; } },
+    ], home);
+    expect(readAfter).toBe(true);
+  });
+});
+
+describe("the events a turn's reach is read from", () => {
+  it("are every type this module looks at", () => {
+    // A type compared here but missing from REACH_EVENT_TYPES would never reach it from the log.
+    const source = readFileSync(new URL("./turn-media.ts", import.meta.url), "utf8");
+    const compared = new Set([...source.matchAll(/\.type [!=]== "(\w+)"/g)].map((m) => m[1]));
+    expect([...compared].sort()).toEqual([...REACH_EVENT_TYPES].sort());
+  });
+
+  it("are enough: the types left out change no turn's reach", async () => {
+    const home = realpathSync(tempDir("realm-home-"));
+    const events = [
+      sessionEvent("user_message", { text: "render the chart into /w/asked/chart.png", attachments: [] }),
+      sessionEvent("status", { status: "running" }),
+      bash("node render.mjs --out /w/kept/chart.png"),
+      sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "node render.mjs --out /w/asked" }, title: "Allow Bash?", suggestions: [], toolUseId: "t1" }),
+      sessionEvent("tool_result", { toolUseId: "t1", content: "wrote /w/printed/chart.png", isError: false }),
+      sessionEvent("assistant_text", { messageId: "m1", text: "Saved it in /w/said." }),
+      sessionEvent("status", { status: "idle" }),
+    ];
+    const read = events.filter((e) => (REACH_EVENT_TYPES as readonly string[]).includes(e.type));
+    expect(read).toHaveLength(3);
+    expect(await turnsReach([{ cwd: "/w/realm", spaceFolder: null, events: read }], home))
+      .toEqual(await turnsReach([{ cwd: "/w/realm", spaceFolder: null, events }], home));
   });
 });
 
