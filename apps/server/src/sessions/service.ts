@@ -2,6 +2,7 @@ import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type Des
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
+import { setImmediate } from "node:timers/promises";
 import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
@@ -39,7 +40,7 @@ import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { DeltaBatcher } from "./delta-batcher";
 import {
-  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn, type SweepRoot,
+  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, REACH_EVENT_TYPES, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn, type SweepRoot,
 } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
@@ -2740,24 +2741,32 @@ export class SessionService {
     const home = this.d.userHome ?? homedir();
     const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
     const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
-    return keepOwnMedia(files, roots, reach!, () => turnsReach(this.turnsAlongside(s.id, startedAt), home));
+    return keepOwnMedia(files, roots, reach!, async () => turnsReach(await this.turnsAlongside(s.id, startedAt), home));
   }
 
   /** Every other session's turn that ran while this one did, from `since` (less the sweep's slack) to
    *  now: in flight, or settled since. Each carries its events from the start of the turn it was in at
    *  that moment, so a loop started before this turn began is still in its reach, and so is a turn that
-   *  settled just before this one began, whose files this one's sweep finds too. */
-  private turnsAlongside(id: string, since: number): OtherTurn[] {
-    const turns: OtherTurn[] = [];
+   *  settled just before this one began, whose files this one's sweep finds too.
+   *
+   *  Which turns, and where each one's events start and end, are taken in one step before the first
+   *  read: the server answers between reads, and an event logged meanwhile is after this moment. */
+  private async turnsAlongside(id: string, since: number): Promise<OtherTurn[]> {
     const lastSettle = this.d.db.prepare(`SELECT MAX(seq) AS seq FROM session_events WHERE session_id = ? AND type = 'status' AND ts < ?
       AND json_extract(payload_json, '$.status') NOT IN ('running', 'waiting_permission')`);
+    const alongside: { id: string; afterSeq: number; throughSeq: number; cwd: string; spaceFolder: string | null }[] = [];
     for (const o of this.d.sessions.listAll()) {
       if (o.id === id) continue;
       const live = o.status === "running" || o.status === "waiting_permission";
       if (!live && o.updatedAt < since - MTIME_SLACK_MS) continue;
       const before = lastSettle.get(o.id, since - MTIME_SLACK_MS) as { seq: number | null };
-      const events = this.d.events.listAfter(o.id, before.seq ?? 0, 5000).map((e) => e.event);
-      turns.push({ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events });
+      alongside.push({ id: o.id, afterSeq: before.seq ?? 0, throughSeq: o.lastEventSeq, cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null });
+    }
+    const turns: OtherTurn[] = [];
+    for (const o of alongside) {
+      await setImmediate();
+      const events = this.d.events.listOfTypes(o.id, REACH_EVENT_TYPES, { afterSeq: o.afterSeq, throughSeq: o.throughSeq, limit: 5000 }).map((e) => e.event);
+      turns.push({ cwd: o.cwd, spaceFolder: o.spaceFolder, events });
     }
     return turns;
   }

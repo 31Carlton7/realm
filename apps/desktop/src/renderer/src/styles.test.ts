@@ -1926,6 +1926,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The session's text column, measured by the docked prompter (Composer.tsx) so the card is its
       // width; the dock reads it with its old `100% - 48px` as the fallback.
       "--transcript-col-w",
+      // The `team` glyph a teammate's token in a reply is masked with (teammate-mentions.ts), written on
+      // the root from the glyph `Icon` draws, because a Pro build draws a different one.
+      "--msg-token-team",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);

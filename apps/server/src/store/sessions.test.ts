@@ -62,6 +62,25 @@ describe("SessionsStore + SessionEventsStore", () => {
     expect(ev.listOfTypes(sess.id, ["assistant_text"], { limit: 10 })).toHaveLength(4);
     expect(ev.listOfTypes(sess.id, [], { limit: 10 })).toEqual([]);
   });
+  it("listOfTypes stops at throughSeq, reading the range off the type index", () => {
+    const { db, space, env } = fresh(); const s = new SessionsStore(db);
+    const sess = s.create(input(space.id, env.id));
+    const prepared: string[] = [];
+    const spy = new Proxy(db, { get: (t, k) => (k === "prepare" ? (sql: string) => { prepared.push(sql); return t.prepare(sql); } : Reflect.get(t, k)) });
+    const ev = new SessionEventsStore(spy);
+    const said = (n: number) => ev.append(sess.id, sessionEvent("assistant_text", { messageId: `m${n}`, text: `line ${n}` }));
+    const first = said(1);
+    said(2);
+    const third = said(3);
+    said(4);
+    prepared.length = 0;
+    const texts = ev.listOfTypes(sess.id, ["assistant_text", "tool_call"], { afterSeq: first.seq, throughSeq: third.seq, limit: 10 })
+      .map((e) => (e.event.payload as { text: string }).text);
+    expect(texts).toEqual(["line 2", "line 3"]);
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${prepared[0]}`).all(...prepared[0]!.split("?").slice(1).map(() => 0)) as { detail: string }[]).map((r) => r.detail).join(" | ");
+    expect(plan).toMatch(/session_events_type \(session_id=\? AND type=\? AND seq>\? AND seq<\?\)/);
+    expect(plan).not.toMatch(/SCAN session_events\b/);
+  });
   it("update patches title/model/effort/permissionMode and delete cascades events", () => {
     const { db, space, env } = fresh(); const s = new SessionsStore(db); const ev = new SessionEventsStore(db);
     const sess = s.create(input(space.id, env.id));
