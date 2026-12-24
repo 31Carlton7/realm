@@ -726,7 +726,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     let last: { key: string; text: string; open: boolean } | null = null;
     let said: string[] = [], open: string[] = [];
     const reply = () => { if (last) replies.set(last.key, said.length === 1 ? said[0]! : said.map((t) => t.trim()).join("\n\n")); };
-    transcript.blocks.forEach((block, i) => {
+    for (const [i, block] of transcript.blocks.entries()) {
       if (block.kind === "assistant") {
         const key = blockKey(block, i + base);
         last = { key, text: block.text, open: block.streaming };
@@ -744,7 +744,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         if (last && !last.open) { bare.add(last.key); reply(); }
         last = null; said = []; open = [];
       }
-    });
+    }
     if (settled) for (const key of open) closed.add(key);
     if (last && (!last.open || settled)) reply();
     return { byLine, bare, replies, closed };
