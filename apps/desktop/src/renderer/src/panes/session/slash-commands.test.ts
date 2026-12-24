@@ -85,6 +85,13 @@ describe("slashCallIn", () => {
     expect(slashCallIn("please /goal ship it", [goal])).toBeNull();
     expect(slashCallIn("line\n/goal ship it", [goal])).toBeNull();
   });
+
+  it("never runs a command whose name runs into a full stop or colon: Enter sends it as text", () => {
+    const goal = { ...cmd("goal", "Goal"), takesArgument: true };
+    expect(slashCallIn("/goal: ship it", [goal])).toBeNull();
+    expect(slashCallIn("/goal.", [goal])).toBeNull();
+    expect(slashCallIn("/goal ship it", [goal])).toEqual({ command: goal, rest: "ship it" });
+  });
 });
 
 describe("filterSlashCommands", () => {

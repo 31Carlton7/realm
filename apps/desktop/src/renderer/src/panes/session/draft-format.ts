@@ -1,5 +1,5 @@
 import { scanElementChips, scanMentions } from "@realm/contracts";
-import { slashQueryAt } from "./slash-commands";
+import { openingSlashToken } from "./slash-commands";
 
 /**
  * The prompter's rich-text layer, as pure functions over the draft string.
@@ -95,10 +95,10 @@ export function highlightSegments(text: string, liveIds: Iterable<string>, stale
   // An element chip's label is arbitrary page text, so a URL or a backtick inside it must not cut the
   // token in half. What protects it is that it starts first: the `@[` is always left of anything the
   // label contains, and a span starting inside an already-emitted one is dropped whole.
-  /* The command opening the draft. `slashQueryAt` at caret 1 is the same gate the picker uses — only
-     position 0, only `[a-z0-9-]` — so the run and the popover can never disagree about what the
-     token IS; the only extra question here is whether it names something. */
-  const opening = slashQueryAt(text, 1);
+  /* The command opening the draft, read by the same `openingSlashToken` Enter runs it by, so the
+     colour and the run can never disagree about what the token IS; the only extra question here is
+     whether it names something. */
+  const opening = openingSlashToken(text);
   if (opening) {
     const ids = new Set(commandIds);
     if (ids.has(text.slice(1, opening.end).toLowerCase())) {

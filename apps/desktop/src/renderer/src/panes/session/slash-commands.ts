@@ -48,12 +48,24 @@ export type SlashCommand = {
 /** The command a draft is a call to, and its argument — for Enter, which has no picker to consult.
  *  Null unless the draft opens with the name of an argument-taking command. */
 export function slashCallIn(text: string, commands: readonly SlashCommand[]): { command: SlashCommand; rest: string } | null {
-  const token = slashQueryAt(text, 1);
-  if (token?.start !== 0) return null;
+  const token = openingSlashToken(text);
+  if (!token) return null;
   const id = text.slice(1, token.end);
   const command = commands.find((c) => c.takesArgument && commandKey(c.id) === commandKey(id));
   if (!command) return null;
   return { command, rest: text.slice(token.end).replace(/^\s+/, "") };
+}
+
+/**
+ * The `/`-token the draft opens with, whole: a `.` or `:` at its end stays in it, so `/goal: ship it`
+ * names the unknown command `goal:` and goes to the agent as text rather than running `/goal`.
+ * (`slashQueryAt` leaves such a stop to the sentence only past the caret, which suits a pick.)
+ */
+export function openingSlashToken(text: string): { start: 0; end: number } | null {
+  if (text[0] !== "/") return null;
+  let end = 1;
+  while (end < text.length && COMMAND_NAME_CHAR.test(text[end]!)) end++;
+  return text[end] === "/" ? null : { start: 0, end };
 }
 
 /**
