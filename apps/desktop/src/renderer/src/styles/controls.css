@@ -431,9 +431,11 @@
 /* A filled button paints its face on the curve. Its ring, lit top and fall read from the control
    tokens, which are flat (the owner, 12-05: no glass or raised buttons), so the paint is the fill
    alone; the box keeps its fitted corner, so the focus ring still follows the curve. A ghost, an
-   icon button and a disabled one are not painted. Every state sets `--fill`, never `background`,
+   icon button and a disabled one are not painted, save the Review with… body, which keeps its shape
+   when it cannot run (code-review.css). Every state sets `--fill`, never `background`,
    so no state can out-specify the paint. */
-:root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled) {
+:root[data-squircle] :is(.btn:not(.ghost, .icon), .sp-btn.secondary):not(:disabled),
+:root[data-squircle] .cr-review-with > .cr-review-run:disabled {
   background: paint(rl-squircle); --sq-fill: var(--fill); --sq-radius-top: var(--btn-r); --sq-radius-bottom: var(--btn-r);
   --sq-ring: var(--control-ring); --sq-ring-w: var(--hairline-w); --sq-light: var(--control-light); box-shadow: var(--control-drop); }
 :root[data-squircle] .sp-btn.secondary:not(:disabled) { --sq-fill: var(--fill-2); }

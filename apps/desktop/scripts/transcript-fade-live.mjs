@@ -15,14 +15,17 @@
  *   new         scrolled up while a reply arrives, the New messages pill showing
  *   mid         a long chat scrolled to its middle
  *   bottom      the same chat at its end
- *   narrow      the same, in a window 860px wide
- *   wide        the same, with the text column widened past the prompter's own width (a stylesheet
- *               stand-in: no setting widens it yet)
+ *   ask-short   a permission card waiting above the prompter, under one short reply
+ *   ask-long    the same card at the end of a long chat, with text behind it
+ *   narrow      the long chat, in a window 860px wide
+ *   wide-window the same, in a window 1920px wide (no setting widens the text column)
+ *   wide-standin the same at 1440px, with the column widened past the prompter's own width by a
+ *               stylesheet stand-in
  *   terminal    the same chat in Terminal view with its Compact prompter
  *
  * For each shot it records the text column's left and right edges against the prompter card's, the y
  * where the dissolve and the edge blur start (the scroller's bottom less its `--dissolve-bottom`)
- * against the card's top, and the top of what floats over the card (<out>/results.json). In the mid
+ * against the card's top, the top of what floats over the card, and a waiting permission card's box (<out>/results.json). In the mid
  * chat it also takes the card's two top corners at 4x, with the reply passing under them.
  * Logs rows rather than asserting, so the same script runs on a build from before the change.
  */
@@ -84,11 +87,13 @@ fs.writeFileSync(scriptFile, js([
     { kind: "call", tool: "realm-agent__agent_wait", input: { deferred: true } },
     { kind: "text", text: "Four sub-agents are on it. I'll read their reports when they finish." },
   ] },
+  { on: "TF ask", emit: [{ kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm db:migrate --env staging" }, result: "Migrated." },
+    { kind: "text", text: "Migrated." }] },
   { on: "TF child hold", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 900" }, result: "done", holdMs: 900_000 }] },
 ]));
 const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-transcript-fade-home-"));
 
-const W = 1440, H = 900, NARROW = 860;
+const W = 1440, H = 900, NARROW = 860, WIDE = 1920;
 const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
   "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280,
   "ui.caret": { shape: "line", animation: "expand", glide: true, colour: "accent" } };
@@ -141,9 +146,10 @@ const measure = () => ev(`(() => {
   const dissolve = cs ? parseFloat(cs.getPropertyValue('--dissolve-bottom')) || 0 : 0;
   const c = box(card), k = box(col);
   const last = [...(sc?.querySelectorAll('.msg-assistant-row, .t-assistant, .t-text') ?? [])].filter((e) => e.checkVisibility()).at(-1);
+  const ask = box(sc?.querySelector('.transcript-col > .pending-request'));
   const floating = ['.composer-status', '.prompter-stack', '.new-msgs-pill'].map((q) => [q, box(pane.querySelector(q))]).filter(([, b]) => b);
   return {
-    paneWidth: r1(pane.getBoundingClientRect().width), view: card?.closest('.terminal-prompter') ? 'terminal' : 'chat',
+    windowWidth: innerWidth, paneWidth: r1(pane.getBoundingClientRect().width), view: card?.closest('.terminal-prompter') ? 'terminal' : 'chat',
     column: k, card: c, prompterTop: box(prompter)?.top ?? null,
     edges: k && c ? { left: r1(c.left - k.left), right: r1(c.right - k.right) } : null,
     scroller: s && { top: s.top, bottom: s.bottom }, dissolveBottom: dissolve, dissolveStart: s ? r1(s.bottom - dissolve) : null,
@@ -152,6 +158,7 @@ const measure = () => ev(`(() => {
     tuck: pane.querySelector('.transcript-wrap') ? getComputedStyle(pane.querySelector('.transcript-wrap')).getPropertyValue('--transcript-tuck').trim() || null : null,
     colVar: pane.querySelector('.composer-dock')?.style.getPropertyValue('--transcript-col-w') || null,
     floating: Object.fromEntries(floating),
+    ask, askVsCard: ask && c ? { left: r1(ask.left - c.left), right: r1(ask.right - c.right), gap: r1(c.top - ask.bottom) } : null,
     lastLineBottom: last ? r1(last.getBoundingClientRect().bottom) : null,
     fromBottom: sc ? Math.round(sc.scrollHeight - sc.clientHeight - sc.scrollTop) : null,
     wall: !!document.querySelector('canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])'),
@@ -224,8 +231,11 @@ try {
     news: await session("Sync changelog", ["TF long", "TF long"]),
     lead: await session("Release prep", ["TF long", "TF lead"], { mode: "bypassPermissions" }),
     work: await session("Suite run", ["TF long", "TF work"], { wait: false }),
+    askShort: await session("Staging migration", ["TF short", "TF ask"], { wait: false }),
+    askLong: await session("Migration notes", ["TF long", "TF long", "TF ask"], { wait: false }),
   };
   await until(async () => (await api.call("sessions.get", { id: S.work })).status === "running", 30_000, "the suite run working");
+  for (const id of [S.askShort, S.askLong]) await until(async () => (await api.call("sessions.get", { id })).status === "waiting_permission", 30_000, "the card asks");
   row("sessions", { head: HEAD, ...S });
 
   for (const [mode, theme] of [["dark", "rosepine"], ["light", "one"]]) {
@@ -270,6 +280,14 @@ try {
     await sleep(500);
     await shot(look, "new");
 
+    for (const [title, state] of [["Staging migration", "ask-short"], ["Migration notes", "ask-long"]]) {
+      await open(title);
+      await until(() => ev(`!!${PANE}?.querySelector('.transcript-col > .pending-request:not([data-leaving])')`), 10_000, "the permission card").catch(() => {});
+      await scrollTo("end");
+      await sleep(700);
+      await shot(look, state);
+    }
+
     await open("Release notes draft");
     await scrollTo(0.5);
     await sleep(500);
@@ -284,7 +302,7 @@ try {
     await sleep(600);
     await scrollTo("end");
     await sleep(400);
-    await shot(look, "wide");
+    await shot(look, "wide-standin");
     await ev(`(() => { document.getElementById('tf-wide')?.remove(); return true; })()`);
 
     await emulate(NARROW);
@@ -292,6 +310,16 @@ try {
     await scrollTo("end");
     await sleep(400);
     await shot(look, "narrow");
+    await emulate();
+    await sleep(800);
+
+    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${WIDE}, ${H})`);
+    await emulate(WIDE);
+    await sleep(800);
+    await scrollTo("end");
+    await sleep(400);
+    await shot(look, "wide-window");
+    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
     await emulate();
     await sleep(800);
 
