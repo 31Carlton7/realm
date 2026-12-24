@@ -260,7 +260,11 @@ async function main() {
   fs.writeFileSync(doc, "# Release notes\n\n- Arc-style app icon, and eight more in Settings\n- One type ladder\n- Icons at the weight of their text\n");
 
   const c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
+  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding").catch(async (e) => {
+    console.log("page text:", JSON.stringify(await evalIn(c, `document.body.innerText.slice(0, 400)`)));
+    await shoot(c, "onboarding-timeout");
+    throw e;
+  });
   await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
     input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);

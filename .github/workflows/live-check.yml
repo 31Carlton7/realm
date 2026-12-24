@@ -136,7 +136,7 @@ jobs:
           # real-screen-live.mjs takes the screen: fine on a runner no one is at.
           LIVE_FRONT: ${{ inputs.script == 'real-screen-live.mjs' && '1' || '' }}
           REALM_LIVE_SEEN_OK: ${{ inputs.script == 'real-screen-live.mjs' && 'CI runner, nobody at the screen' || '' }}
-          LIVE_SHOT_DIR: ${{ env.OUT }}
+          LIVE_SHOT_DIR: ${{ env.OUT }}/shots
         run: |
           set -o pipefail
           mkdir -p "$OUT"
