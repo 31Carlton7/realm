@@ -16,6 +16,8 @@
   --z-pane-popover: 30;
   --z-page: 35;
   --z-window-chrome: 36;
+  /* The Running tray floats over the panes and pages, under sheets, the palette and toasts. */
+  --z-running-tray: 38;
   --z-sheet: 40;
   --z-palette: 50;
   --z-quick-chat: 70;

@@ -2,7 +2,7 @@ import { commandPrefix, type AlwaysScope, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
+import { LIFT_MOVED, placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
 import { useRequestsOnScreen } from "../state/requests-on-screen";
 import { useApp, useBrowserRects, type PermissionDecision } from "../state/store";
 import { useTranscriptHold } from "../state/use-transcript-hold";
@@ -248,12 +248,14 @@ export function ApprovalStack() {
     track();
     place();
     window.addEventListener("resize", place);
+    // The Running tray moved to another corner: the stack keeps clear of where it is now.
+    document.addEventListener(LIFT_MOVED, place);
     const mo = new MutationObserver((changes) => {
       const arrived = changes.some((m) => [...m.addedNodes].some((n) => n instanceof Element && (n.matches(LIFTS) || n.querySelector(LIFTS) !== null)));
       if ((arrived || lifts.some((l) => !l.isConnected)) && track()) place();
     });
     mo.observe(document.body, { childList: true, subtree: true });
-    return () => { window.removeEventListener("resize", place); ro?.disconnect(); mo.disconnect(); };
+    return () => { window.removeEventListener("resize", place); document.removeEventListener(LIFT_MOVED, place); ro?.disconnect(); mo.disconnect(); };
   }, [shown, fanned, browserRects, pageOverlay, setReserve]);
   useEffect(() => () => setReserve(null, "approvals"), [setReserve]);
 

@@ -29,7 +29,7 @@
 :where(:root:not([data-overlay-scrollbars])) :where(
   /* chrome and navigation. `.space-body` is NOT here — see the carve-out below. */
   .menu-list, .mention-list, .skill-picker-list, .mp-list, .ip-grid,
-  .palette-list, .spaces-list, .sheet, .ob-stage, .ob-sidebar, .onboarding-first-session,
+  .palette-list, .spaces-list, .running-tray-list, .sheet, .ob-stage, .ob-sidebar, .onboarding-first-session,
   .page-content, .settings-rail-lists, .sb-page-nav, .library-sidebar-filters, .summary-scroll, .ql-view,
   /* the transcript and everything it draws inside itself */
   .transcript, .answer-band-answer, .delegation-wait-members, .prompter-stack-body, .meeting-feed, .md pre, .msg-error pre, .tool-well, .tool-panel-text, .tool-body pre, .permission-details pre, .app-view-request-well,
