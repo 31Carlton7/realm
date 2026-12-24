@@ -356,8 +356,9 @@ try {
   }
   const times = results.switches.slice(targets.length).map((s) => s.firstFrameMs).filter((t) => t !== null).sort((a, b) => a - b);
   const median = times[Math.floor(times.length / 2)];
-  const entrances = results.switches.flatMap((s) => s.started).filter((n) => /rl-page-in|rl-fade-in/.test(n));
-  row("a session or teammate chat switch starts no entrance in the panes", entrances.length === 0, { entrances, started: [...new Set(results.switches.flatMap((s) => s.started))] });
+  // A session's own fade-in on its first open plays on main too; the page entrance is what must not.
+  const entrances = results.switches.flatMap((s) => s.started).filter((n) => n === 'rl-page-in');
+  row("a session or teammate chat switch starts no page entrance in the panes", entrances.length === 0, { entrances, started: [...new Set(results.switches.flatMap((s) => s.started))] });
   row("session switch time (warm, first frame showing it)", true, { median, min: times[0], max: times.at(-1), n: times.length });
   api.close();
 } catch (err) {
