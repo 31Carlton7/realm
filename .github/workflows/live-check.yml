@@ -22,6 +22,7 @@ on:
         required: true
         type: choice
         options:
+          - divider-drag-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
