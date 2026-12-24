@@ -65,6 +65,36 @@ describe("HandoffNotes", () => {
     expect(errors).toEqual(["[handoff] hand-off notes failed: error_during_execution"]);
   });
 
+  it("stops waiting on a call that hangs, aborts it, and carries the conversation verbatim", async () => {
+    // A message sent after a switch waits for this note, so a hung call must not hold it for good.
+    const home = tempDir("realm-handover-");
+    const errors: string[] = [];
+    let aborted = false;
+    const notes = new HandoffNotes({ home, events: events(), available: () => true, onError: (l) => errors.push(l), timeoutMs: 50,
+      generate: (_input, opts) => new Promise<string>(() => { opts?.signal?.addEventListener("abort", () => { aborted = true; }); }) });
+    const { notes: text } = await notes.write(session, sides);
+    expect(text).toContain("No summary was written, so the conversation is carried as written.");
+    expect(aborted).toBe(true);
+    expect(errors).toEqual(["[handoff] timed out after 0.05 s"]);
+  });
+
+  it("never leaves a reserved note saying it is still being written", async () => {
+    // A note whose write threw says so, and one the last run quit in the middle of is fixed on start.
+    const home = tempDir("realm-handover-");
+    const notes = new HandoffNotes({ home, events: events() });
+    const thrown = await notes.reserve(session);
+    await notes.abandon(thrown);
+    expect(readFileSync(thrown, "utf8")).toBe("# Health endpoint\n\nThis hand-off note was not finished, so the new agent was handed the conversation as written instead.\n");
+    const quit = await notes.reserve(session);
+    const done = await notes.reserve({ ...session, id: "s2" });
+    await notes.write({ ...session, id: "s2" }, sides, "switched", done);
+    const written = readFileSync(done, "utf8");
+    await new HandoffNotes({ home, events: events() }).sweep();
+    expect(readFileSync(quit, "utf8")).toContain("was not finished");
+    expect(readFileSync(quit, "utf8")).not.toContain("still being written");
+    expect(readFileSync(done, "utf8")).toBe(written);
+  });
+
   it("asks the machine before it spends anything, and forgets a deleted session's notes", async () => {
     const home = tempDir("realm-handover-");
     let called = false;

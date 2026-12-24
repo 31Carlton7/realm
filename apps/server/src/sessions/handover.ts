@@ -1,4 +1,4 @@
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative, isAbsolute } from "node:path";
 import {
   AGENT_MODELS, AGENT_SUPPORTS_ASK_MODE, AGENT_SUPPORTS_PERMISSION_MODES, AGENT_SUPPORTS_PLAN_MODE, ASK_PERMISSION_MODE, DEFAULT_MODEL_LABEL,
@@ -92,7 +92,19 @@ export function modeAfterSwitch(to: AgentKind, mode: string, fallback: string): 
   return keeps ? mode : fallback;
 }
 
-export type HandoffNotesGenerator = (input: HandoffNotesInput) => Promise<string>;
+export type HandoffNotesGenerator = (input: HandoffNotesInput, opts?: { signal?: AbortSignal }) => Promise<string>;
+
+/** How long a switch waits for the model to write its note before the note carries the conversation
+ *  verbatim instead. A message sent after the switch waits for the note, so this is how long it can
+ *  wait: a note over a long session takes well under a minute, and one that has not landed in 90 s is
+ *  a call that is stuck, not one that is nearly done. */
+export const HANDOFF_NOTE_TIMEOUT_MS = 90_000;
+
+/** What a reserved note says while it is written (`reserve`), and the mark the next start looks for. */
+const STILL_WRITING = "The hand-off note for this switch is still being written.";
+/** What it says once it is clear it never will be: Realm quit mid-note, or the write itself failed.
+ *  Either way the incoming agent was handed the conversation verbatim (`handOver`'s context). */
+const NOT_WRITTEN = "This hand-off note was not finished, so the new agent was handed the conversation as written instead.";
 
 /**
  * The hand-off note a switch writes: what the incoming agent is handed, and a file the person can
@@ -116,6 +128,8 @@ export class HandoffNotes {
     available?: () => boolean | Promise<boolean>;
     onError?: (line: string) => void;
     now?: () => number;
+    /** `HANDOFF_NOTE_TIMEOUT_MS` unless a test shortens it. */
+    timeoutMs?: number;
   }) {}
 
   /** Write the note for a switch from `from` to `to` (models by name) — or, for a move, from one
@@ -160,8 +174,25 @@ export class HandoffNotes {
    *  never dead and the next switch never takes its number, even if the app quits mid-note. */
   async reserve(session: Session): Promise<string> {
     const path = await this.nextPath(session.id);
-    await writeFile(path, `# ${session.title}\n\nThe hand-off note for this switch is still being written.\n`, { flag: "wx" });
+    await writeFile(path, `# ${session.title}\n\n${STILL_WRITING}\n`, { flag: "wx" });
     return path;
+  }
+
+  /** A reserved note whose `write` threw: it says so, rather than "still being written" for good. */
+  async abandon(path: string): Promise<void> {
+    const text = await readFile(path, "utf8").catch(() => null);
+    if (text?.includes(STILL_WRITING)) await writeFile(path, text.replace(STILL_WRITING, NOT_WRITTEN));
+  }
+
+  /** Run on start, before any switch can reserve a note: a note still "being written" is one the last
+   *  run quit in the middle of, and nothing is writing it now. */
+  async sweep(): Promise<void> {
+    const root = handoffsRoot(this.d.home);
+    const sessions = await readdir(root).catch(() => [] as string[]);
+    for (const id of sessions) {
+      const files = await readdir(join(root, id)).catch(() => [] as string[]);
+      for (const f of files) if (/^handoff-\d+\.md$/.test(f)) await this.abandon(join(root, id, f));
+    }
   }
 
   private async nextPath(sessionId: string): Promise<string> {
@@ -183,11 +214,21 @@ export class HandoffNotes {
       try { ok = await this.d.available(); } catch { ok = false; }
       if (!ok) return null;
     }
+    // Bounded, because a message sent after the switch waits for this note: a call that hangs would
+    // hold it with nothing on screen to say why. A late note is dropped and its call stopped.
+    const ms = this.d.timeoutMs ?? HANDOFF_NOTE_TIMEOUT_MS;
+    const abort = new AbortController();
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { abort.abort(); reject(new Error(`timed out after ${ms / 1000} s`)); }, ms);
+    });
     try {
-      return await this.d.generate(input);
+      return await Promise.race([this.d.generate(input, { signal: abort.signal }), late]);
     } catch (e) {
       this.d.onError?.(`[handoff] ${e instanceof Error ? e.message : String(e)}`);
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

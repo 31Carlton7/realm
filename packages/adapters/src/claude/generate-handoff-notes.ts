@@ -37,8 +37,12 @@ export type HandoffNotesInput = {
  * next agent acts on. Throws when the call fails or comes back empty — the caller carries the
  * conversation verbatim instead, never a cheaper model's account of it.
  */
-export async function generateHandoffNotes(input: HandoffNotesInput, deps: { query?: QueryFn } = {}): Promise<string> {
+export async function generateHandoffNotes(input: HandoffNotesInput, deps: { query?: QueryFn; signal?: AbortSignal } = {}): Promise<string> {
   const query = deps.query ?? sdkQuery;
+  // The caller's deadline stops the CLI too, not only the wait for it.
+  const abortController = new AbortController();
+  if (deps.signal?.aborted) abortController.abort();
+  else deps.signal?.addEventListener("abort", () => abortController.abort(), { once: true });
   const tail = input.transcript.length > TAIL_CHARS ? input.transcript.slice(-TAIL_CHARS) : input.transcript;
   const q = query({
     prompt: [
@@ -49,6 +53,7 @@ export async function generateHandoffNotes(input: HandoffNotesInput, deps: { que
     ].filter(Boolean).join("\n\n"),
     options: {
       maxTurns: 1,
+      abortController,
       // No tools: it answers in text alone, and their definitions were ~29k chars of every call.
       tools: [],
       allowedTools: [],
