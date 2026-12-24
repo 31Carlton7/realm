@@ -34,6 +34,10 @@
  * space's count or tile and, at the top, a working row's Stop beside it where those can be, the tray
  * beside a browser (the page's capture with the view's own drawn at its bounds, since a page capture
  * has no native view in it), and a report (results.json, run.log) to LIVE_OUT (default: a temp folder).
+ * Beside those, `corners-<state>-<mode>.png`: one corner of the tray folded, open, docked and of the drop
+ * targets while held, each beside a corner of the prompter and of an open popover (the model picker)
+ * from the same run, cut 40pt square and drawn 3x with nearest-neighbour; and a row naming what draws
+ * each corner (Chromium's corner-shape or the paint worklet).
  */
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -169,7 +173,7 @@ say(`scratch home ${app.home}; out ${OUT}`);
 /** Real input, through CDP: a click, a drag, and keys pressed on whatever has focus. */
 const mouse = async (type, p, buttons = 0) => page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
 const click = async (p) => { await mouse("mouseMoved", p); await mouse("mousePressed", p, 1); await mouse("mouseReleased", p); await sleep(120); };
-const VK = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+const VK = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Escape: 27 };
 const key = async (k) => {
   await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code: k, windowsVirtualKeyCode: VK[k] });
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: VK[k] });
@@ -180,8 +184,8 @@ const tray = () => page.eval(TRAY);
 /** The hero greets the Mac's account by name; no shot carries it. Hidden for the capture alone. */
 const anonymous = (on) => page.eval(`(() => { let s = document.getElementById('live-anon'); if (!s) { s = document.createElement('style'); s.id = 'live-anon';
   s.textContent = '.hero-greeting { visibility: hidden !important; }'; document.head.append(s); } s.disabled = !${on}; return true; })()`);
-const shot = async (name, clip) => {
-  await sleep(700);
+/** A capture of the page in a clip, laid on the theme's own page colour, as base64 PNG. */
+const capture = async (clip) => {
   await anonymous(true);
   // A CDP capture has none of the window's material behind its see-through grounds, so it is laid on
   // the theme's own page colour, as the window would show it over a plain desktop.
@@ -191,16 +195,20 @@ const shot = async (name, clip) => {
   // The panes are see-through to the window, which a capture does not have: the page's own ground
   // stands in for it while the shot is taken.
   await page.eval(`document.documentElement.style.background = 'var(--page)'`);
-  const file = path.join(OUT, `${name}.png`);
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } });
   await page.eval(`document.documentElement.style.background = ''`);
   await anonymous(false);
-  fs.writeFileSync(file, Buffer.from(data, "base64"));
+  return data;
+};
+const shot = async (name, clip) => {
+  await sleep(700);
+  const file = path.join(OUT, `${name}.png`);
+  fs.writeFileSync(file, Buffer.from(await capture(clip), "base64"));
   say(`saved ${file}`);
 };
 const W = 1280, H = 800;
 /** The window's bottom-right, wide enough for the prompter's send beside the tray. */
-const cornerClip = (b) => { const y = Math.max(0, b.y - 80); return { x: W - 760, y, width: 760, height: H - y }; };
+const footClip = (b) => { const y = Math.max(0, b.y - 80); return { x: W - 760, y, width: 760, height: H - y }; };
 const dockClip = async (b) => { const sb = await page.eval(`(() => { const r = document.getElementById('app-sidebar').getBoundingClientRect(); return Math.round(r.right); })()`);
   const y = Math.max(0, b.y - 160); return { x: 0, y, width: sb + 24, height: H - y }; };
 /** The browser view's bounds and visibility as main placed it: the truth a page capture cannot show. */
@@ -230,10 +238,66 @@ const composite = async (name, clip) => {
   say(`saved ${file}`);
 };
 const theme = (pref) => page.eval(`window.__liveStore.getState().setThemePref(${JSON.stringify(pref)}).then(() => true)`);
+/** The first shown element matching a selector, as an expression. */
+const SHOWN = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].find((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })`;
+/** What draws an element's corner: its radius, Chromium's corner-shape, and whether the paint worklet
+ *  lays its fill (a border box at 0 radius under `paint(rl-squircle)`). */
+const cornerOf = (sel) => page.eval(`(() => { const el = ${SHOWN(sel)}; if (!el) return null; const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+  return { radius: cs.borderTopLeftRadius, shape: cs.getPropertyValue('corner-top-left-shape') || cs.getPropertyValue('corner-shape'),
+    painted: /paint\(/.test(cs.backgroundImage) || /paint\(/.test(cs.getPropertyValue('--sq-paint')), painter: cs.getPropertyValue('--sq-radius-top').trim() || null,
+    box: { x: r.x, y: r.y, w: r.width, h: r.height } }; })()`);
+/** A 40pt square over one corner of a box ("tl", "tr", "bl", "br"), reaching 6pt past its edges. */
+const cornerClip = (b, c) => ({ x: Math.round(c[1] === "l" ? b.x - 6 : b.x + b.w - 34), y: Math.round(c[0] === "t" ? b.y - 6 : b.y + b.h - 34), width: 40, height: 40 });
+/** Crops drawn 3x with nearest-neighbour, side by side under their labels, saved as one sheet. */
+const closeUps = async (name, crops) => {
+  const out = await page.eval(`(async () => {
+    const crops = ${JSON.stringify(crops)}, k = 3, gap = 24, head = 28;
+    const imgs = await Promise.all(crops.map(({ png }) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = "data:image/png;base64," + png; })));
+    const w = imgs.reduce((a, i) => a + i.width * k, 0) + gap * (imgs.length + 1), h = Math.max(...imgs.map((i) => i.height * k)) + head + gap;
+    const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+    g.fillStyle = "#808080"; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = false;
+    g.font = "600 15px system-ui"; g.fillStyle = "#fff"; let x = gap;
+    imgs.forEach((i, n) => { g.fillText(crops[n].label, x, 20); g.drawImage(i, x, head, i.width * k, i.height * k); x += i.width * k + gap; });
+    return c.toDataURL("image/png").slice("data:image/png;base64,".length); })()`);
+  const file = path.join(OUT, `${name}.png`);
+  fs.writeFileSync(file, Buffer.from(out, "base64"));
+  say(`saved ${file}`);
+};
+/** The prompter's corner and an open popover's, captured once per theme for the sheets beside the tray. */
+const refs = {};
+const captureRefs = async (pref) => {
+  const composer = await cornerOf(".composer");
+  const crops = [];
+  if (composer) crops.push({ label: "prompter", png: await capture(cornerClip(composer.box, "bl")) });
+  const chip = await page.eval(centreOf(SHOWN('.composer button[aria-label="Model"]')));
+  let popover = null;
+  if (chip) {
+    await click(chip);
+    popover = await until(async () => cornerOf(".popover"), 5_000, "the model picker").catch(() => null);
+    await sleep(500);
+    if (popover) crops.push({ label: "menu", png: await capture(cornerClip(popover.box, "tl")) });
+    await key("Escape");
+    await until(async () => !(await cornerOf(".popover")), 5_000, "the picker closed").catch(() => null);
+  }
+  refs[pref] = crops;
+  return { composer, popover };
+};
+/** The tray's corner (or the drop targets'), beside the prompter's and the menu's, in both themes. */
+const cornerSheets = async (state, sel, c, after = async () => {}) => {
+  for (const pref of ["dark", "light"]) {
+    await theme(pref);
+    if (!refs[pref]) { await page.eval(`document.activeElement?.blur()`); await captureRefs(pref); await after(); }
+    await sleep(500);
+    const own = await Promise.all((Array.isArray(sel) ? sel : [sel]).map(async (s, n) => {
+      const b = await cornerOf(s); return b ? { label: Array.isArray(c) ? c[n][1] : "tray", png: await capture(cornerClip(b.box, Array.isArray(c) ? c[n][0] : c)) } : null; }));
+    await closeUps(`corners-${state}-${pref}`, [...own.filter(Boolean), ...refs[pref]]);
+  }
+  await theme("dark");
+};
 /** Where the resize grip stands in the corner it is on. Its press box against each neighbour it could
  *  share a press with (a Stop, a folded space's count, a space's reorder tile), as the overlap's
- *  width x height, 0 when clear; and its dots, each a 1.25px disc, against the card's own corner (a
- *  superellipse from --corner-lg) and against the same neighbours, as the gap from the nearest dot's
+ *  width x height, 0 when clear; and its dots, each a 1.25px disc, against the card's own corner (the
+ *  superellipse its computed corner-shape names) and against the same neighbours, as the gap from the nearest dot's
  *  edge, negative when one sits on it. A Stop is measured by its own squircle, the rest by their boxes. */
 const GRIP = `(() => {
   const t = document.querySelector('section.running-tray'), g = t?.querySelector('.running-tray-resize');
@@ -260,7 +324,8 @@ const GRIP = `(() => {
   const gapTo = (b, r = 0, n = 2) => Math.round(((inside(b) ? -1 : 1) * near(outline(b, r, n)) - 1.25) * 100) / 100;
   const overlap = (b) => { const w = Math.max(0, Math.min(gb.right, b.right) - Math.max(gb.left, b.left)), h = Math.max(0, Math.min(gb.bottom, b.bottom) - Math.max(gb.top, b.top));
     return w > 0 && h > 0 ? Math.round(w) + 'x' + Math.round(h) : 0; };
-  const curve = near(outline(tb, parseFloat(getComputedStyle(t).borderTopLeftRadius), k('--corner-lg'))) - 1.25;
+  const own = getComputedStyle(t), shape = own.getPropertyValue('corner-top-left-shape') || own.getPropertyValue('corner-shape');
+  const curve = near(outline(tb, parseFloat(own.borderTopLeftRadius), shape.includes('superellipse') ? 2 ** parseFloat(/superellipse\(([\d.]+)\)/.exec(shape)[1]) : 2)) - 1.25;
   const shown = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
   // The neighbour of each kind nearest the grip's corner.
   const nearest = (sel) => [...t.querySelectorAll(sel)].filter(shown).map((el) => [el, el.getBoundingClientRect()])
@@ -378,8 +443,16 @@ try {
   };
   const send_ = await sendNow();
   row("the pill stands clear of the prompter's send button", send_ !== null && clear(counted.box, send_), { tray: counted.box, send: send_ });
-  for (const pref of ["dark", "light"]) { await theme(pref); await shot(`pill-${pref}`, cornerClip((await tray()).box)); }
+  for (const pref of ["dark", "light"]) { await theme(pref); await shot(`pill-${pref}`, footClip((await tray()).box)); }
   await theme("dark");
+  {
+    await mouse("mouseMoved", { x: W / 2, y: 60 });
+    const [tray_, composer, popover] = [await cornerOf("section.running-tray"), await cornerOf(".composer"), (await captureRefs("dark")).popover];
+    row("what draws each corner: the tray and a popover by corner-shape, the prompter by the paint worklet", tray_ !== null && composer !== null,
+      { tray: tray_, prompter: composer, menu: popover });
+    await mouse("mouseMoved", { x: W / 2, y: 60 });
+    await cornerSheets("folded", "section.running-tray", "tl", () => mouse("mouseMoved", { x: W / 2, y: 60 }));
+  }
 
   // Open with a real click on the head.
   await click(await page.eval(centreOf(`document.querySelector('.running-tray-head')`)));
@@ -398,8 +471,10 @@ try {
     && docks.length > 0 && docks.every((d) => clear(open.box, d)), { tray: open.box, send: sendOpen, prompters: docks });
   const rail = await page.eval(RAIL);
   row("every working space's rail tile wears the mark, the one on screen too", rail.length === 3 && rail.every((t) => t.working), rail);
-  for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, cornerClip((await tray()).box)); }
+  for (const pref of ["dark", "light"]) { await theme(pref); await shot(`open-bottom-right-${pref}`, footClip((await tray()).box)); }
   await theme("dark");
+  await mouse("mouseMoved", { x: W / 2, y: 60 });
+  await cornerSheets("open", "section.running-tray", "tl");
   await gripShots("br");
 
   // Fold a space, and fold it back.
@@ -422,6 +497,8 @@ try {
   await mouse("mouseMoved", headAt); await mouse("mousePressed", headAt, 1);
   for (let k = 1; k <= 8; k++) await mouse("mouseMoved", { x: headAt.x - k * 20, y: headAt.y - k * 70 }, 1);
   const targets = await page.eval(`[...document.querySelectorAll('.running-tray-target')].map((t) => !!t.dataset.on)`);
+  // Held: one target outlined and the one under the pointer filled, each cut at a corner.
+  await cornerSheets("drop", [".running-tray-target:not([data-on])", ".running-tray-target[data-on]"], [["tl", "drop"], ["tl", "drop, under the pointer"]]);
   await mouse("mouseReleased", { x: headAt.x - 160, y: headAt.y - 560 });
   // Waited for rather than slept on: on a loaded machine the drop's glide can outlast a fixed pause.
   const dropped = await until(async () => { const t = await tray(); return t?.place === "tr" && !(await page.eval(`getComputedStyle(document.querySelector('.running-tray')).transform !== 'none'`)) ? t : null; }, 5_000, "the dropped tray").catch(async () => tray());
@@ -454,6 +531,17 @@ try {
   await page.eval(`document.activeElement?.blur()`);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`docked-sidebar-${pref}`, await dockClip((await tray()).box)); }
   await theme("dark");
+  await mouse("mouseMoved", { x: W / 2, y: 60 });
+  await cornerSheets("docked", "section.running-tray", "tr");
+  // Closed in the dock too: the head alone, at the column's width.
+  await click(await page.eval(centreOf(HEAD)));
+  await until(async () => { const t = await tray(); return t && !t.open ? t : null; }, 5_000, "the docked tray closed");
+  await mouse("mouseMoved", { x: W / 2, y: 60 });
+  await cornerSheets("docked-folded", "section.running-tray", "tr");
+  await click(await page.eval(centreOf(HEAD)));
+  await until(async () => { const t = await tray(); return t?.open ? t : null; }, 5_000, "the docked tray open again");
+  await page.eval(`document.activeElement?.blur()`);
+  await atRest();
   await gripShots("dock");
 
   // Resize from the grip's keys: docked, Up grows the list's height.
