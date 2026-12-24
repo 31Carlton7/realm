@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  node-pty@1.2.0-beta.15:
+    hash: fd6f200c2105bb63eb532cea1f9269e0203116d989d3dacbc038e422eafdd759
+    path: patches/node-pty@1.2.0-beta.15.patch
+
 importers:
 
   .:
@@ -278,7 +283,7 @@ importers:
         version: 0.16.47
       node-pty:
         specifier: 1.2.0-beta.15
-        version: 1.2.0-beta.15
+        version: 1.2.0-beta.15(patch_hash=fd6f200c2105bb63eb532cea1f9269e0203116d989d3dacbc038e422eafdd759)
       papaparse:
         specifier: ^5.7.0
         version: 5.7.0
@@ -9404,7 +9409,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.2.0-beta.15:
+  node-pty@1.2.0-beta.15(patch_hash=fd6f200c2105bb63eb532cea1f9269e0203116d989d3dacbc038e422eafdd759):
     dependencies:
       node-addon-api: 7.1.1
 
