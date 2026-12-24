@@ -11,7 +11,8 @@
  * fill in any state, a hairline between them, and "Needs you" in the theme's yellow, whose contrast on
  * the stack's fill is logged. LIVE_FILM=1 records fold, open, the tab switch and an agent newly asking.
  * LIVE_TAG=before runs the same states on a build without the stack. LIVE_PARTS names the pane widths,
- * comma separated: "wide" or a width in px (default wide,420).
+ * comma separated: "wide" or a width in px (default wide,420), and "peek<px>" for a second session peeked
+ * beside the first at that width, whose transcript draws its wait (`DelegationWaitTray`), open and as a pill.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -119,8 +120,8 @@ const QUEUED = ["Once the tests pass, open the PR against main and wait for CI."
   "Check the narrow pane at 420px, nothing may clip mid-glyph.", "Write the Not covered section last.", "Ping me when the shots are up."];
 
 /** `agents`: a state per row ("waiting", "running", "done", "failed"). */
-async function seed({ queued = 0, agents = [] }) {
-  await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(lead)}; const now = Date.now();
+async function seed({ queued = 0, agents = [] }, id = lead) {
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(id)}; const now = Date.now();
     const row = s.sessions[lead];
     const agents = ${js(agents)};
     const ids = agents.map((_, i) => "01JSTACKCH1LD000000000000" + "ABCDEFGHJK"[i]);
@@ -268,6 +269,49 @@ async function shootMix(t, width, mix) {
   if (mix !== "queued") row(`${tag}: the folded line says who needs you`, /1 needs you/.test(f?.line ?? ""), f?.line);
 }
 
+/* A peeked lead has no prompter to stack its wait over, so its transcript draws the wait. */
+let peeked;
+async function shootPeek(t, px) {
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-peek${px}`;
+  await narrow(0);
+  await seed({ agents: ["running"] }, peeked);
+  await ev(`(() => { const st = ${STORE}; st.getState().peekSession(${js(peeked)}); return true; })()`);
+  await until(() => ev(`!!document.querySelector(".session-pane[data-peek] .delegation-wait")`), 15_000, "the peek's wait");
+  await ev(`(() => { document.getElementById("peek-w")?.remove(); const s = document.createElement("style"); s.id = "peek-w";
+    s.textContent = ".session-pane[data-peek]{width:${px}px !important;max-width:${px}px !important;flex:none !important}"; document.head.append(s); return true; })()`);
+  await sleep(700);
+  const shootTray = async (name) => {
+    await paintGround(); await stub();
+    const b = await ev(`(() => { const r = document.querySelector(".session-pane[data-peek] .delegation-wait")?.getBoundingClientRect(); const p = document.querySelector(".session-pane[data-peek]").getBoundingClientRect();
+      return r ? { x: Math.max(0, p.left), y: Math.max(0, r.top - 40), width: p.width, height: r.height + 80 } : null; })()`);
+    const file = path.join(OUT, `${TAG}-${tag}-${name}.png`);
+    if (b) await app.screenshot(file, b);
+    await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+    console.log(`SHOT ${path.basename(file)}`);
+  };
+  const head = () => ev(`(() => { const h = document.querySelector(".session-pane[data-peek] .delegation-wait-head"); if (!h) return null; const r = h.getBoundingClientRect(); const out = [];
+    const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
+      const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
+    const f = h.querySelector(".delegation-wait-button")?.getBoundingClientRect(); const tray = h.closest(".delegation-wait").getBoundingClientRect();
+    const rows = [...document.querySelectorAll(".session-pane[data-peek] .stack-agent")].map((row) => { const rr = row.getBoundingClientRect();
+      return [...row.children].every((c) => { const cr = c.getBoundingClientRect(); return cr.width === 0 || (cr.top >= rr.top - 1 && cr.bottom <= rr.bottom + 1 && cr.right <= rr.right + 1); }); });
+    const title = h.querySelector("strong");
+    return { text: h.textContent, title: title ? { text: title.textContent, shown: title.scrollWidth > title.clientWidth + 1 ? "cut" : "whole", rect: Math.round(title.getBoundingClientRect().width) } : null,
+      height: Math.round(r.height), wrapped: out, over: h.scrollWidth > h.clientWidth + 1, buttonInside: !!f && f.width > 0 && f.right <= tray.right + 1,
+      rowsInside: rows }; })()`);
+  const open = await head();
+  row(`${tag} open: head "${open?.text}" is one line, the chevron inside, rows inside themselves`, open && open.wrapped.length === 0 && !open.over && open.buttonInside && open.rowsInside.every(Boolean), open);
+  await shootTray("open");
+  await ev(`(() => { document.querySelector(".session-pane[data-peek] .delegation-wait-button")?.click(); return true; })()`);
+  await sleep(500);
+  const pill = await head();
+  row(`${tag} pill: "${pill?.text}" is one line, the chevron inside`, pill && pill.wrapped.length === 0 && !pill.over && pill.buttonInside, pill);
+  await shootTray("pill");
+  await ev(`(() => { document.querySelector(".session-pane[data-peek] .delegation-wait-button")?.click(); document.getElementById("peek-w")?.remove(); return true; })()`);
+  await sleep(300);
+}
+
 async function film() {
   const frames = [];
   const t0 = Date.now();
@@ -328,10 +372,18 @@ try {
   await sleep(800);
   await api.call("sessions.send", { id: lead, text: "Build the stack.", attachments: [], mentions: [] });
   await sleep(2500);
+  if (WIDTHS.some((w) => w.startsWith("peek"))) {
+    peeked = (await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: "Peeked", permissionMode: "default" })).session.id;
+    await api.call("sessions.send", { id: peeked, text: "Wait on the sub-agent.", attachments: [], mentions: [] });
+    await sleep(2500);
+    await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)}))?.click(); return true; })()`);
+    await sleep(800);
+  }
 
   for (const t of ["light", "rosepine"]) {
     await theme(t);
     for (const width of WIDTHS) {
+      if (width.startsWith("peek")) { await shootPeek(t, Number(width.slice(4))); continue; }
       await narrow(width === "wide" ? 0 : Number(width));
       for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
       if (width !== "wide" && !BEFORE) {
