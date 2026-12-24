@@ -173,7 +173,9 @@ export function TerminalPrompter({
     ...(onCompact && !running && attachments.length === 0 && tabs.length === 0
       ? [{ id: "compact", label: "Compact session", icon: "archive", title: "Summarise the conversation so far to free up context", run: onCompact } satisfies SlashControl] : []),
   ];
-  const slashMenu = slashToken ? buildSlashMenu({ view: slashView, query: slashToken.query, index: slashSkillIndex, recentIds: recentSkills, commands: slashCommands, controls: slashControls }) : null;
+  // Past the draft's start a `/` offers only skills, as the Composer's does (`skillsOnly`).
+  const slashMenu = slashToken ? buildSlashMenu({ view: slashView, query: slashToken.query, index: slashSkillIndex, recentIds: recentSkills,
+    commands: slashCommands, controls: slashControls, skillsOnly: slashToken.start > 0 }) : null;
   const slashLine = (r: SlashRow): ListLine => {
     switch (r.kind) {
       case "skill": return { key: r.dom, name: `@${r.skill.id}`, detail: r.skill.enabled ? r.skill.description : `off in this space, picking turns it on · ${r.skill.description}` };
@@ -204,8 +206,9 @@ export function TerminalPrompter({
   useEffect(() => { setActive(0); setSlashChosen(false); }, [listToken, list?.lines.length, draft]);
   // Leaving the token clears the dismissal, so a fresh `/` or `@` opens again.
   useEffect(() => { if (dismissed && !slashToken && !mentionToken) setDismissed(null); }, [dismissed, slashToken, mentionToken]);
-  // A fresh `/` opens on the menu, with nothing armed.
-  useEffect(() => { if (!slashToken) { setSlashView("root"); setConfirmBypass(false); } }, [slashToken]);
+  // A fresh `/`, or another one in the draft, opens on the menu, with nothing armed.
+  const slashStart = slashToken?.start ?? null;
+  useEffect(() => { setSlashView("root"); setConfirmBypass(false); }, [slashStart]);
   useEffect(() => { if (modelsOpen && running) setModelsOpen(false); }, [modelsOpen, running]);
 
   function pickSlash(c: SlashCommand) {
@@ -217,13 +220,15 @@ export function TerminalPrompter({
     pendingCaret.current = 0;
     c.run(rest);
   }
-  /** A skill from the `/` list: `@<id>` over the typed `/query`, switched on first when it is off. */
+  /** A skill from the `/` list: `@<id> ` over the typed `/query` wherever it sits, switched on first
+   *  when it is off. The trailing space lets the next `/` open the list again. */
   function pickSlashSkill(skill: Skill) {
     if (!slashToken) return;
     if (!skill.enabled) onToggleSkill?.(skill.id, true);
-    const insert = `@${skill.id} `;
-    onDraftChange(insert + draft.slice(slashToken.end).replace(/^\s+/, ""));
-    pendingCaret.current = insert.length;
+    const head = draft.slice(0, slashToken.start) + `@${skill.id} `;
+    // Spaces only: a newline after the token is the person's line break, not padding.
+    onDraftChange(head + draft.slice(slashToken.end).replace(/^[ \t]+/, ""));
+    pendingCaret.current = head.length;
   }
   /** Take the `/` token out of the draft, keeping anything typed after it. */
   function clearSlashToken() {

@@ -49,6 +49,8 @@ export function indexSlashSkills(skills: readonly Skill[]): SlashSkillEntry[] {
  *  light it, so Enter on `/compact` still sends `/compact` rather than taking a skill whose
  *  description happens to say "compact". */
 export const NAMED_SCORE = 60;
+/** At or above this the typed letters START the skill's name (`score`). */
+const PREFIX_SCORE = 80;
 /** What has to be typed before the description, or a name with letters skipped, is searched: two
  *  letters are inside nearly every description. */
 const LOOSE_MIN = 3;
@@ -77,7 +79,7 @@ function score(e: SlashSkillEntry, q: string): number | null {
  * Typed, each group keeps its best match first and the groups stand in the order of their best match,
  * so the grouping never pushes the best answer below a weaker one of the same kind.
  */
-export function slashSkillGroups(index: readonly SlashSkillEntry[], query: string, cap = SLASH_SKILL_CAP): { groups: SlashSkillGroup[]; shown: Skill[]; more: number; named: boolean } {
+export function slashSkillGroups(index: readonly SlashSkillEntry[], query: string, cap = SLASH_SKILL_CAP): { groups: SlashSkillGroup[]; shown: Skill[]; more: number; named: boolean; prefixed: boolean } {
   const q = query.trim().toLowerCase();
   const hits: Array<{ e: SlashSkillEntry; r: number }> = [];
   for (const e of index) {
@@ -99,7 +101,10 @@ export function slashSkillGroups(index: readonly SlashSkillEntry[], query: strin
   // best first, and Map keeps first appearance, so this is the order the hits arrived in.
   const ordered = [...groups.values()];
   // `named`: a bare `/`, or a skill matched by its name. Only then does the list light a row unasked.
-  return { groups: ordered, shown: ordered.flatMap((g) => g.skills), more: hits.length - kept.length, named: !q || hits.some((h) => h.r >= NAMED_SCORE) };
+  // `prefixed`: something was typed and a skill's name starts with it — the stricter bar a `/`
+  // mid-sentence has to clear before it lights a row (slash-menu.ts).
+  return { groups: ordered, shown: ordered.flatMap((g) => g.skills), more: hits.length - kept.length, named: !q || hits.some((h) => h.r >= NAMED_SCORE),
+    prefixed: !!q && hits.some((h) => h.r >= PREFIX_SCORE) };
 }
 
 /** How many skills a space remembers as used. */

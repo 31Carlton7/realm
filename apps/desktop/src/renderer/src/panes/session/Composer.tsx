@@ -1105,7 +1105,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** The chosen row, by its DOM id rather than its index, so a row that comes or goes above it (Compact
    *  session, as a turn ends) does not move the choice onto another row under the pointer. */
   const [slashActive, setSlashActive] = useState("");
-  const [slashDismissed, setSlashDismissed] = useState(false);
+  /** The token Escape dismissed, by where it starts: a draft can hold several, and dismissing one
+   *  must not keep the next one shut. */
+  const [slashDismissedAt, setSlashDismissedAt] = useState<number | null>(null);
   /* The list lights a row by itself only when something matched by NAME — a command, or a skill's
      name (`slashLitRow`). Otherwise (`/compact`, a command the agent itself takes, matching only a
      skill's description) it opens unlit, and Enter and Tab keep their ordinary meaning until an arrow
@@ -1121,13 +1123,15 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /* Every skill this space can see, on or off, for an agent Realm can hand skills to — `allSkills` is
      empty for any other, which leaves the skills out. Folded once per library; a keystroke only ranks. */
   const slashSkillIndex = useMemo(() => indexSlashSkills(allSkills), [allSkills]);
-  // Leaving the token clears the dismissal and the level, so a fresh `/` reopens on the menu. There is
-  // only ever one slash token (it must open the draft), so unlike the mention's this is a plain boolean.
+  /* A `/` past the draft's start offers only skills (`buildSlashMenu`'s `skillsOnly`). */
+  const slashMid = (slashToken?.start ?? 0) > 0;
+  // Leaving the token, or moving to another one, clears the dismissal and the level, so a fresh `/`
+  // reopens on the menu.
+  const slashStart = slashToken?.start ?? null;
   useEffect(() => {
-    if (slashToken !== null) return;
-    if (slashDismissed) setSlashDismissed(false);
-    if (slashView !== "root") setSlashView("root");
-  }, [slashToken, slashDismissed, slashView]);
+    setSlashDismissedAt((at) => (at === slashStart ? at : null));
+    setSlashView("root");
+  }, [slashStart]);
   const hoverSlash = (i: number) => { setSlashChosen(true); setSlashActive(slashMenu.rows[i]?.dom ?? ""); };
   /** Show another level of the list, its own lit row first. */
   const openSlashView = (view: SlashView) => { setSlashView(view); setSlashChosen(false); setSlashActive(""); };
@@ -1176,9 +1180,12 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (!slashToken) return;
     setSlashActive("");
     if (!skill.enabled) onToggleSkill?.(skill.id, true);
-    const insert = `@${skill.id} `;
-    onDraftChange(insert + draft.slice(slashToken.end).replace(/^\s+/, ""));
-    pendingSel.current = { start: insert.length, end: insert.length };
+    // Only the token is replaced, wherever it sits; the space after it is what lets a `/` typed next
+    // open the list again for another skill.
+    const head = draft.slice(0, slashToken.start) + `@${skill.id} `;
+    // Spaces only: a newline after the token is the person's line break, not padding.
+    onDraftChange(head + draft.slice(slashToken.end).replace(/^[ \t]+/, ""));
+    pendingSel.current = { start: head.length, end: head.length };
   };
   /** The row at `i` chosen: a skill or a command is picked, a level opens, a setting acts. */
   const pickSlashAt = (i: number) => {
@@ -1358,8 +1365,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       applyEdit(toggleList(draft, el.selectionStart, el.selectionEnd, e.code === "Digit7"));
       return;
     }
-    // Ahead of the mention branch, and they can never both be open: a mention token needs an `@`
-    // preceded by whitespace or nothing, and a slash token has to BE the start of the draft.
+    // Ahead of the mention branch, and they can never both be open: each token needs its sigil at the
+    // start of a word, and the caret is inside one word at a time.
     if (slashOpen) {
       if (e.key === "ArrowDown") { e.preventDefault(); hoverSlash(Math.min(slashCount - 1, slashCur + 1)); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); hoverSlash(Math.max(0, slashCur - 1)); return; }
@@ -1505,10 +1512,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   ];
   const slashMenu = buildSlashMenu({
     view: slashView, query: slashToken?.query ?? "", index: slashSkillIndex, recentIds: recentSkills,
-    commands: slashCommands, controls: slashControls,
+    commands: slashCommands, controls: slashControls, skillsOnly: slashMid,
   });
   const slashCount = slashMenu.rows.length;
-  const slashOpen = slashToken !== null && slashCount > 0 && !slashDismissed;
+  const slashOpen = slashToken !== null && slashCount > 0 && slashDismissedAt !== slashToken.start;
   const slashChosenAt = slashChosen ? slashMenu.rows.findIndex((r) => r.dom === slashActive) : -1;
   const slashCur = slashChosenAt >= 0 ? slashChosenAt : slashToken ? slashMenu.lit : -1;
   /* A picker the card opens grows up through the hero greeting, which sits 20px over the card: the
@@ -1782,7 +1789,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         )}
         {slashOpen && (
           <SlashPicker menu={slashMenu} activeIndex={slashCur} anchorRef={ta}
-            onPick={pickSlashAt} onHover={hoverSlash} onClose={() => setSlashDismissed(true)} onPlace={setPickerAbove}
+            onPick={pickSlashAt} onHover={hoverSlash} onClose={() => setSlashDismissedAt(slashToken?.start ?? null)} onPlace={setPickerAbove}
             onEscape={() => { if (slashView === "root") return false; openSlashView("root"); return true; }} />
         )}
         {mentionOpen && (
