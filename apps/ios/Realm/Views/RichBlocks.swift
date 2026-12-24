@@ -160,8 +160,8 @@ struct MathProseText: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(text.characters))
+        // Read as the sentence it is, TeX as written and links kept, however its pictures are set.
+        .accessibilityRepresentation { Text(text) }
         .task(id: text) {
             for run in text.runs {
                 guard let tex = run[InlineMathAttribute.self] else { continue }
@@ -173,37 +173,45 @@ struct MathProseText: View {
         }
     }
 
-    /// The paragraph as runs of prose, broken only around an expression too wide to shrink.
+    /// The paragraph as runs of prose, broken only around an expression too wide to shrink. Grouped by
+    /// the expression, not by run: a find's tint splits one expression into several runs.
     private var pieces: [Piece] {
+        let runs = Array(text.runs[InlineMathAttribute.self])
+        let drawn: [(image: UIImage, depth: CGFloat)?] = runs.map { tex, _ in
+            guard let tex, let drawing = BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)),
+                  let image = drawing.image else { return nil }
+            return (image, drawing.depth)
+        }
+        let breaks = drawn.map { drawing in
+            guard let drawing, width > 0 else { return false }
+            return width / drawing.image.size.width < Self.floor
+        }
         var pieces: [Piece] = []
         var line: Text?
-        var afterBreak = false
-        for run in text.runs {
+        for (index, (tex, range)) in runs.enumerated() {
             let piece: Text
-            if let tex = run[InlineMathAttribute.self] {
-                if let drawing = BlockDrawer.shared.cached(BlockDrawer.mathKey(tex, display: false, size: size)), let image = drawing.image {
-                    if width > 0, width / image.size.width < Self.floor {
-                        if let line { pieces.append(.prose(line)) }
-                        line = nil
-                        pieces.append(.formula(image))
-                        afterBreak = true
-                        continue
-                    }
-                    let fitted = Self.fitted(image, depth: drawing.depth, within: width)
-                    piece = Text(Image(uiImage: fitted.image)).baselineOffset(-fitted.depth)
-                } else {
-                    piece = Text(AttributedString(text[run.range])).foregroundStyle(Palette.ink2)
-                }
+            if breaks[index], let drawing = drawn[index] {
+                if let line { pieces.append(.prose(line)) }
+                line = nil
+                pieces.append(.formula(drawing.image))
+                continue
+            } else if let drawing = drawn[index] {
+                let fitted = Self.fitted(drawing.image, depth: drawing.depth, within: width)
+                piece = Text(Image(uiImage: fitted.image)).baselineOffset(-fitted.depth)
+            } else if tex != nil {
+                piece = Text(AttributedString(text[range])).foregroundStyle(Palette.ink2)
             } else {
-                var words = AttributedString(text[run.range])
-                // The space that led into a broken-out formula would indent the line after it.
-                if afterBreak {
+                var words = AttributedString(text[range])
+                // The space or line break on either side of a broken-out formula would leave a gap.
+                if index > 0, breaks[index - 1] {
                     while let first = words.characters.first, first.isWhitespace { words.characters.removeFirst() }
-                    if words.characters.isEmpty { continue }
                 }
+                if index + 1 < runs.count, breaks[index + 1] {
+                    while let last = words.characters.last, last.isWhitespace { words.characters.removeLast() }
+                }
+                if words.characters.isEmpty { continue }
                 piece = Text(words)
             }
-            afterBreak = false
             line = line.map { Text("\($0)\(piece)") } ?? piece
         }
         if let line { pieces.append(.prose(line)) }
