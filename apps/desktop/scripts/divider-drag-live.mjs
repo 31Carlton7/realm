@@ -491,6 +491,31 @@ try {
   await page.eval(`(window.topRow = () => { const t = document.querySelector('.transcript'); const r = t.getBoundingClientRect();
     const el = document.elementFromPoint(r.left + r.width / 2, r.top + 12); return (el?.textContent ?? '').trim().slice(0, 60); }, true)`);
 
+  /** Scrolling the chat with the wheel: 1.5 s up and 1.5 s back down, 60 notches a second. */
+  async function measuredScroll() {
+    const c = await page.eval(`(() => { const r = document.querySelector('.transcript').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await page.eval(`(window.__drag.ticks = [], window.__drag.loaf = [], window.__drag.frames = [], window.__drag.on = true)`);
+    const t0 = Date.now(), every = 1000 / 60, sends = [];
+    for (let k = 1; ; k++) {
+      const wait = t0 + k * every - Date.now();
+      if (wait > 0) await sleep(wait);
+      const el = Date.now() - t0;
+      if (el > 3000) break;
+      sends.push(page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: c.x, y: c.y, deltaX: 0, deltaY: el < 1500 ? -120 : 120, pointerType: "mouse" }));
+    }
+    await Promise.all(sends);
+    await sleep(300);
+    await page.eval(`(window.__drag.on = false)`);
+    const ticks = await page.eval(`window.__drag.ticks`);
+    const loaf = await page.eval(`window.__drag.loaf`);
+    const gaps = ticks.slice(1).map((t, i) => t - ticks[i]);
+    const span = (ticks.at(-1) - ticks[0]) / 1000;
+    await page.eval(`(() => { const t = document.querySelector('.transcript'); t.scrollTop = t.scrollHeight; return true; })()`);
+    await sleep(300);
+    return { framesPerSec: +(ticks.length / span).toFixed(1), longestNoFrameMs: gaps.length ? Math.round(Math.max(...gaps)) : null, frameMs: stats(gaps),
+      longFrames: { n: loaf.length, worst: loaf.length ? Math.round(Math.max(...loaf.map((e) => e.d))) : 0 } };
+  }
+
   let wall = false;
   for (const part of PARTS) {
     const [chatName, ...flags] = part.split("-");
@@ -515,6 +540,13 @@ try {
     }
     await page.eval(`(() => { let st = document.getElementById('live-experiment'); if (!st) { st = document.createElement('style'); st.id = 'live-experiment'; document.head.append(st); } st.textContent = ${js(css)}; return true; })()`);
     current = await showChat(chatName);
+    if (flags.includes("wrapfilter")) {
+      // The same filter on the scroller's parent, which does not scroll: does paint stay bounded?
+      await page.eval(`(() => { const t = document.querySelector('.transcript'); const w = t.parentElement;
+        const copy = () => { const f = t.style.getPropertyValue('--edge-blur'); w.style.filter = f || ''; };
+        t.style.setProperty('filter', 'none', 'important');
+        new MutationObserver(copy).observe(t, { attributes: true, attributeFilter: ['style'] }); copy(); return w.className + ' ' + w.style.filter; })()`).then((v) => console.log("wrapfilter on", v));
+    }
     const out = results.parts[part] = { drags: [], resizes: [], folds: [] };
     const offset = await restOffset();
     out.restOffset = offset;
@@ -523,15 +555,21 @@ try {
       await drag(); await sleep(600); // warm-up, not counted
       for (let i = 0; i < RUNS; i++) { out.drags.push(reduceDrag(await measuredDrag(), offset)); await sleep(600); }
       const d = out.drags;
-      console.log(`${part}: drag (median of ${d.length}) divider ${med(d, (r) => r.dividerMovesPerSec)}/s step ${med(d, (r) => r.dividerStepMs.median)} worst ${med(d, (r) => r.dividerStepMs.worst)} ms;`
+      console.log(`${part}: drag (median of ${d.length}) divider ${med(d, (r) => r.dividerMovesPerSec)}/s [${d.map((r) => r.dividerMovesPerSec).join(", ")}] step ${med(d, (r) => r.dividerStepMs.median)} worst ${med(d, (r) => r.dividerStepMs.worst)} ms;`
         + ` page ${med(d, (r) => r.pageBoundsPerSec)}/s; gap px median ${med(d, (r) => r.gapPx.median)} p95 ${med(d, (r) => r.gapPx.p95)} worst ${med(d, (r) => r.gapPx.worst)};`
         + ` follow ms ${med(d, (r) => r.followMs.median)}; long frames ${med(d, (r) => r.longFrames.n)} (${med(d, (r) => r.longFrames.ms)} ms)`);
     }
     if (DO.has("resize")) {
       for (let i = 0; i < RUNS; i++) { out.resizes.push(reduceResize(await measuredResize(), offset)); await sleep(600); }
       const z = out.resizes;
-      console.log(`${part}: resize (median of ${z.length}) frames ${med(z, (r) => r.framesPerSec)}/s layouts ${med(z, (r) => r.layoutsPerSec)}/s longest no frame ${med(z, (r) => r.longestNoFrameMs)} ms settle ${med(z, (r) => r.settleMs)} ms`
+      console.log(`${part}: resize (median of ${z.length}) frames ${med(z, (r) => r.framesPerSec)}/s [${z.map((r) => r.framesPerSec).join(", ")}] layouts ${med(z, (r) => r.layoutsPerSec)}/s longest no frame ${med(z, (r) => r.longestNoFrameMs)} ms settle ${med(z, (r) => r.settleMs)} ms`
         + ` gap px median ${med(z, (r) => r.gapPx.median)} worst ${med(z, (r) => r.gapPx.worst)}; off the end in ${z.filter((r) => r.place.framesOffEnd > 0).length}/${z.length} runs, worst ${Math.max(...z.map((r) => r.place.worstOffEndPx))} px`);
+    }
+    if (DO.has("scroll")) {
+      out.scrolls = [];
+      for (let i = 0; i < RUNS; i++) { out.scrolls.push(await measuredScroll()); await sleep(400); }
+      const z = out.scrolls;
+      console.log(`${part}: scroll (median of ${z.length}) frames ${med(z, (r) => r.framesPerSec)}/s [${z.map((r) => r.framesPerSec).join(", ")}] longest no frame ${med(z, (r) => r.longestNoFrameMs)} ms [${z.map((r) => r.longestNoFrameMs).join(", ")}]`);
     }
     if (DO.has("profile")) {
       const p = await profiled(`${part}-drag`, measuredDrag);
