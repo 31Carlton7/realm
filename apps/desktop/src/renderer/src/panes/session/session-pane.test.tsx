@@ -799,6 +799,10 @@ describe("the prompter's / commands", () => {
   const box = () => screen.getByRole("textbox", { name: /message/i });
   const type = (text: string) => fireEvent.change(box(), { target: { value: text, selectionStart: text.length, selectionEnd: text.length } });
   const rows = () => [...document.querySelectorAll(".slash-row .mention-row-id")].map((n) => n.textContent);
+  /** Every row of the `/` list, by what it says. */
+  const labels = () => [...document.querySelectorAll("#slash-list [role=option]")].map((n) => n.querySelector(".mention-row-id, .slash-row-label")?.textContent);
+  /** A bare `/` is a menu; the commands are one level down, under "All commands". */
+  const allCommands = () => { type("/"); fireEvent.click(document.getElementById("slash-view-commands")!); };
 
   it("opens on a slash at the start of the draft, and never mid-sentence", async () => {
     // A slash is a path separator, a division sign and half of every URL. The picker firing inside
@@ -814,8 +818,8 @@ describe("the prompter's / commands", () => {
     // At --picker-w, "/plan Work out an approach without changing anything" is the longest row that
     // still ends in its last word; /share's "…that opens in any browser" ended in an ellipsis.
     await mountFresh();
-    type("/");
-    const widths = [...document.querySelectorAll(".slash-row")].map((r) =>
+    allCommands();
+    const widths = [...document.querySelectorAll(".slash-row:not(.slash-back-row)")].map((r) =>
       [r.querySelector(".mention-row-id")!.textContent!, (r.querySelector(".mention-row-id")!.textContent! + r.querySelector(".mention-row-desc")!.textContent!).length] as const);
     const plan = widths.find(([id]) => id === "/plan")![1];
     expect(widths.filter(([, n]) => n > plan)).toEqual([]);
@@ -824,8 +828,8 @@ describe("the prompter's / commands", () => {
   it("draws a command's mark at 14px in the @ row's mark box", async () => {
     // The glyphs were 12px beside 14px text, in a class of their own, so `/` rows sat off the `@` rows' grid.
     await mountFresh();
-    type("/");
-    const marks = [...document.querySelectorAll(".slash-row > .mention-row-mark > svg")];
+    allCommands();
+    const marks = [...document.querySelectorAll(".slash-row:not(.slash-back-row) > .mention-row-mark > svg")];
     expect(marks).toHaveLength(rows().length);
     expect(new Set(marks.map((m) => m.getAttribute("height")))).toEqual(new Set(["14"]));
   });
@@ -864,7 +868,7 @@ describe("the prompter's / commands", () => {
     // A command that could only no-op is worse in a picker than on a toolbar: the user typed its
     // name expecting it to work.
     await mountFresh();
-    type("/");
+    allCommands();
     expect(rows()).not.toContain("/diff");
   });
 
@@ -878,22 +882,102 @@ describe("the prompter's / commands", () => {
   }
   const lit = () => box().getAttribute("aria-activedescendant");
 
-  it("leads with the skills on a bare /, lights the first, and steps on into the commands under them", async () => {
-    // The list is capped at about 290px. With the ten commands first, a bare `/` showed no skill at
-    // all, while the placeholder says "/ for skills".
-    await mountSkills([skillRow("deploy"), skillRow("notes")]);
+  it("opens a bare / on a menu: a few skills, the session's settings, and the way to every command", async () => {
+    // Claude Desktop's layout. With the ten commands first, a bare `/` in 3.0.8 showed no skill at all
+    // inside the list's 290px, while the placeholder says "/ for skills".
+    await mountSkills([skillRow("deploy"), skillRow("notes"), skillRow("lint"), skillRow("zebra", { enabled: false })]);
     type("/");
-    expect(screen.getByRole("listbox", { name: "Skills and commands" })).toBeInTheDocument();
-    expect(rows().slice(0, 3)).toEqual(["deploy", "notes", "/build"]);
+    expect(screen.getByRole("listbox", { name: "Skills, settings and commands" })).toBeInTheDocument();
+    expect(labels()).toEqual(["deploy", "lint", "notes", "All skills", "Model", "Permission mode", "Workspace", "All commands"]);
+    expect(within(screen.getByRole("group", { name: "Skills" })).getAllByRole("option")).toHaveLength(4);
     expect(lit()).toBe("slash-skill-deploy");
+    // A setting says the value in force. A skill says what it does on its row's second line, never in a
+    // tooltip, which hung under the row and hid the skill and "All skills" below it.
+    expect(document.getElementById("slash-control-permission")).toHaveAccessibleName("Permission mode, Ask each time");
+    const deploy = document.getElementById("slash-skill-deploy")!;
+    expect(deploy).not.toHaveAttribute("title");
+    expect(deploy).toHaveAttribute("data-lines", "many");
+    expect(deploy.querySelector(".slash-skill-text .mention-row-desc")).toHaveTextContent("does deploy");
     fireEvent.keyDown(box(), { key: "ArrowDown" });
-    fireEvent.keyDown(box(), { key: "ArrowDown" });
-    expect(lit()).toBe("slash-build");
-    expect(screen.getByRole("option", { selected: true })).toHaveAttribute("id", "slash-build");
-    fireEvent.keyDown(box(), { key: "ArrowUp" });
-    expect(lit()).toBe("slash-skill-notes");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(box()).toHaveValue("@notes ");
+    expect(box()).toHaveValue("@lint ");
+  });
+
+  it("draws a skill row one way in the bare menu and in a typed list", async () => {
+    // The menu showed plain names and the typed list monospace ids with the line beside them.
+    await mountSkills([skillRow("deploy"), skillRow("notes")]);
+    const look = () => { const r = document.getElementById("slash-skill-deploy")!; return r.querySelector(".slash-skill-text")?.innerHTML ?? r.innerHTML; };
+    type("/");
+    const bare = look();
+    type("/dep");
+    expect(look()).toBe(bare);
+    expect(bare).toContain("does deploy");
+  });
+
+  it("leads with the skills last sent in this space", async () => {
+    localStorage.setItem("realm.recentSkills:s1", JSON.stringify(["zebra", "gone"]));
+    try {
+      await mountSkills([skillRow("deploy"), skillRow("notes"), skillRow("zebra", { enabled: false })]);
+      type("/");
+      expect(labels().slice(0, 3)).toEqual(["zebra", "deploy", "notes"]);
+    } finally { localStorage.removeItem("realm.recentSkills:s1"); }
+  });
+
+  it("remembers a skill sent with punctuation after it, as the agent receives it", async () => {
+    // `@notes,` reaches the agent as the notes skill, so it is the skill used last.
+    try {
+      const { api } = await mountSkills([skillRow("deploy"), skillRow("notes")]);
+      const sent: string[] = []; api.sendMessage = async (_id, text) => { sent.push(text); };
+      type("use @notes, then stop");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await waitFor(() => expect(sent).toEqual(["use @notes, then stop"]));
+      type("/");
+      expect(labels().slice(0, 2)).toEqual(["notes", "deploy"]);
+    } finally { localStorage.removeItem("realm.recentSkills:s1"); }
+  });
+
+  it("opens All skills, All commands and a setting's choices in place, and steps back with ← or Escape", async () => {
+    await mountSkills([skillRow("deploy"), skillRow("zebra", { enabled: false })]);
+    type("/");
+    // → on "All skills" opens every skill the space can see, on or off.
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    expect(lit()).toBe("slash-view-skills");
+    fireEvent.keyDown(box(), { key: "ArrowRight" });
+    expect(screen.getByRole("listbox", { name: "All skills" })).toBeInTheDocument();
+    expect(labels()).toEqual(["All skills", "deploy", "zebra"]);
+    expect(lit()).toBe("slash-skill-deploy");
+    fireEvent.keyDown(box(), { key: "ArrowLeft" });
+    expect(screen.getByRole("listbox", { name: "Skills, settings and commands" })).toBeInTheDocument();
+    // Escape inside a level goes back to the menu rather than closing the list.
+    fireEvent.click(document.getElementById("slash-view-commands")!);
+    expect(screen.getByRole("listbox", { name: "All commands" })).toBeInTheDocument();
+    await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.getByRole("listbox", { name: "Skills, settings and commands" })).toBeInTheDocument();
+    // The permission row opens the chip's own rungs, the one in force lit; a pick is the chip's pick.
+    fireEvent.click(document.getElementById("slash-control-permission")!);
+    expect(screen.getByRole("listbox", { name: "Permission mode" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName("Ask each time, in force");
+    // A second way to the rungs is still no way round the chip's refusal of an agent's click.
+    expect(screen.getByRole("option", { name: "Accept edits" })).toHaveAttribute("data-no-agent", "permission mode");
+    // Typing inside a setting leaves its choices for the ranked list: a command named in full is lit.
+    type("/plan");
+    expect(lit()).toBe("slash-plan");
+    // …and clearing what was typed returns to the level it left.
+    type("/");
+    expect(screen.getByRole("listbox", { name: "Permission mode" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Accept edits" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Permission mode" })).toHaveAttribute("title", "Permission mode: Accept edits"));
+    expect(box()).toHaveValue("");
+  });
+
+  it("opens the model picker on its chip from the Model row", async () => {
+    await mountSkills([skillRow("deploy")]);
+    type("/");
+    fireEvent.click(document.getElementById("slash-control-model")!);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Model" })).toHaveAttribute("aria-expanded", "true"));
+    expect(document.querySelector(".slash-picker")).toBeNull();
+    expect(box()).toHaveValue("");
   });
 
   it("still runs a command its name is typed in full, past a skill that matches it too", async () => {
@@ -913,7 +997,7 @@ describe("the prompter's / commands", () => {
 
   it("ends the skills with the line about the rest, ahead of the commands", async () => {
     await mountSkills(Array.from({ length: 42 }, (_, i) => skillRow(`skill-${String(i).padStart(2, "0")}`)));
-    type("/");
+    type("/skill");
     expect(screen.getByRole("listbox", { name: /^Skills and commands, 2 more skills not shown/ })).toBeInTheDocument();
     const more = document.querySelector(".slash-skill-more")!;
     expect(more.previousElementSibling).toHaveClass("slash-skill-group");

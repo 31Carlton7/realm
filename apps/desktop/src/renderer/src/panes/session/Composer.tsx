@@ -15,10 +15,11 @@ import type { AgentProbe, DraftTab, PickedAttachment, SessionOptions, SubmitKey 
 import { agentAvailability, availabilityNote } from "../../state/agent-availability";
 import { MentionPicker, mentionOptionId, mentionQueryAt } from "./MentionPicker";
 import { fileMark, labelCandidatesFor, mentionOptions, mentionRows, refFor, useMentionAnswers, type MentionRow, type MentionSources } from "./mention-sources";
-import { SlashPicker, slashSkillOptionId } from "./SlashPicker";
-import { indexSlashSkills, slashSkillGroups } from "./slash-skills";
-import { filterSlashCommands, slashCallIn, slashLitRow, slashQueryAt, type SlashCommand } from "./slash-commands";
-import { effortInForce, effortOptions, fastModeAvailability, fastModeTip, modelRows, type EffortControl, type FastMode } from "./model-catalog";
+import { SlashPicker } from "./SlashPicker";
+import { indexSlashSkills } from "./slash-skills";
+import { buildSlashMenu, slashRowOpens, type SlashControl, type SlashView } from "./slash-menu";
+import { slashCallIn, slashQueryAt, type SlashCommand } from "./slash-commands";
+import { chipLabel, effortInForce, effortOptions, fastModeAvailability, fastModeTip, modelRows, type EffortControl, type FastMode } from "./model-catalog";
 import { SkillPicker } from "./SkillPicker";
 import { ModelPicker, type AccountControl } from "./ModelPicker";
 import { ActiveAgents, useRowAgents } from "./ActiveAgents";
@@ -52,6 +53,7 @@ import { MachineChip } from "./MachineChip";
 const EMPTY_USAGE: Usage = { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 };
 /** Stable empty default, for the same reason. */
 const NO_COMMANDS: SlashCommand[] = [];
+const NO_RECENT: readonly string[] = [];
 /** Stable empty default, for the same reason. */
 const NO_GREETINGS: readonly string[] = [];
 const NO_FAST_SUPPORT: Record<string, boolean> = {};
@@ -536,7 +538,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -649,6 +651,10 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /** Every skill visible to this space — enabled or not — for the "+ → Skills" picker. `mentionSkills`
    *  stays the ENABLED subset, because that is what an `@` in the draft can actually resolve to. */
   allSkills?: Skill[];
+  /** The skills last sent in this space, newest first — what a bare `/` leads with. */
+  recentSkills?: readonly string[];
+  /** Send Claude Code's own `/compact`, where the session has a conversation to compact. */
+  onCompact?: () => void;
   /** Turn a skill on or off for this space, from the picker. */
   onToggleSkill?: (id: string, enabled: boolean) => void;
   /** Open the space's skills settings (scan folders, per-agent notes). */
@@ -1096,47 +1102,50 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // Same shape as the mention picker above, and deliberately so: to the person typing, `@` and `/`
   // are one gesture with two sigils. What differs is what a pick DOES — a mention becomes part of
   // the message, a command runs and the draft is cleared of it.
-  const [slashActive, setSlashActive] = useState(0);
+  /** The chosen row, by its DOM id rather than its index, so a row that comes or goes above it (Compact
+   *  session, as a turn ends) does not move the choice onto another row under the pointer. */
+  const [slashActive, setSlashActive] = useState("");
   const [slashDismissed, setSlashDismissed] = useState(false);
   /* The list lights a row by itself only when something matched by NAME — a command, or a skill's
      name (`slashLitRow`). Otherwise (`/compact`, a command the agent itself takes, matching only a
      skill's description) it opens unlit, and Enter and Tab keep their ordinary meaning until an arrow
      or the pointer chooses a row. Reset by every edit. */
   const [slashChosen, setSlashChosen] = useState(false);
+  /** Which level of the `/` list is showing: the bare menu, every skill, every command, or one
+   *  setting's choices (slash-menu.ts). Back to the menu whenever the token goes. */
+  const [slashView, setSlashView] = useState<SlashView>("root");
   const slashToken = useMemo(
     () => (slashCommands.length > 0 || allSkills.length > 0 ? slashQueryAt(draft, Math.min(caret, draft.length)) : null),
     [slashCommands.length, allSkills.length, draft, caret],
   );
-  const slashMatches = useMemo(
-    () => (slashToken ? filterSlashCommands(slashCommands, slashToken.query) : []),
-    [slashCommands, slashToken],
-  );
-  /* The skills over the commands (slash-skills.ts): every skill this space can see, on or off, for an
-     agent Realm can hand skills to — `allSkills` is empty for any other, which leaves the section out.
-     Folded once per library; a keystroke only ranks. */
+  /* Every skill this space can see, on or off, for an agent Realm can hand skills to — `allSkills` is
+     empty for any other, which leaves the skills out. Folded once per library; a keystroke only ranks. */
   const slashSkillIndex = useMemo(() => indexSlashSkills(allSkills), [allSkills]);
-  const slashSkills = useMemo(
-    () => (slashToken ? slashSkillGroups(slashSkillIndex, slashToken.query) : { groups: [], shown: [], more: 0, named: false }),
-    [slashSkillIndex, slashToken],
-  );
-  const slashSkillRows = slashSkills.shown.length;
-  const slashCount = slashSkillRows + slashMatches.length;
-  const slashOpen = slashToken !== null && slashCount > 0 && !slashDismissed;
-  // Leaving the token clears the dismissal, so a fresh `/` reopens. There is only ever one slash
-  // token (it must open the draft), so unlike the mention's this is a plain boolean.
-  useEffect(() => { if (slashToken === null && slashDismissed) setSlashDismissed(false); }, [slashToken, slashDismissed]);
-  const slashCur = slashChosen ? Math.min(slashActive, slashCount - 1)
-    : slashToken ? slashLitRow(slashMatches, slashToken.query, slashSkillRows, slashSkills.named) : -1;
-  const hoverSlash = (i: number) => { setSlashChosen(true); setSlashActive(i); };
-  /** The skill under the highlight; the commands follow the skills. */
-  const slashSkillAt = (i: number): Skill | null => slashSkills.shown[i] ?? null;
+  // Leaving the token clears the dismissal and the level, so a fresh `/` reopens on the menu. There is
+  // only ever one slash token (it must open the draft), so unlike the mention's this is a plain boolean.
+  useEffect(() => {
+    if (slashToken !== null) return;
+    if (slashDismissed) setSlashDismissed(false);
+    if (slashView !== "root") setSlashView("root");
+  }, [slashToken, slashDismissed, slashView]);
+  const hoverSlash = (i: number) => { setSlashChosen(true); setSlashActive(slashMenu.rows[i]?.dom ?? ""); };
+  /** Show another level of the list, its own lit row first. */
+  const openSlashView = (view: SlashView) => { setSlashView(view); setSlashChosen(false); setSlashActive(""); };
+  /** Take the `/` token out of the draft, keeping anything typed after it. */
+  const clearSlashToken = () => {
+    if (!slashToken) return "";
+    const rest = draft.slice(slashToken.end).replace(/^\s+/, "");
+    onDraftChange(rest);
+    pendingSel.current = { start: 0, end: 0 };
+    return rest;
+  };
   /** Run a command and take its token out of the draft. The token is removed BEFORE the command
    *  runs, so one that opens a dialog does not leave `/export` sitting in the box behind it — and
    *  anything else the user had typed after the token survives, because only the token is cut. */
   const pickSlash = (c: SlashCommand) => {
     if (!slashToken) return;
     const rest = draft.slice(slashToken.end).replace(/^\s+/, "");
-    setSlashActive(0);
+    setSlashActive("");
     // `/goal` alone switches the mode: the token goes, and so does the picker.
     if (c.takesArgument && !rest && c.onBare) {
       onDraftChange("");
@@ -1165,16 +1174,24 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
    *  the agent as plain text. */
   const pickSlashSkill = (skill: Skill) => {
     if (!slashToken) return;
-    setSlashActive(0);
+    setSlashActive("");
     if (!skill.enabled) onToggleSkill?.(skill.id, true);
     const insert = `@${skill.id} `;
     onDraftChange(insert + draft.slice(slashToken.end).replace(/^\s+/, ""));
     pendingSel.current = { start: insert.length, end: insert.length };
   };
+  /** The row at `i` chosen: a skill or a command is picked, a level opens, a setting acts. */
   const pickSlashAt = (i: number) => {
-    const skill = slashSkillAt(i);
-    if (skill) pickSlashSkill(skill);
-    else if (slashMatches[i - slashSkillRows]) pickSlash(slashMatches[i - slashSkillRows]!);
+    const row = slashMenu.rows[i];
+    if (!row) return;
+    if (row.kind === "skill") pickSlashSkill(row.skill);
+    else if (row.kind === "command") pickSlash(row.command);
+    else if (row.kind === "view") openSlashView(row.view);
+    else if (row.kind === "back") openSlashView("root");
+    else if (row.kind === "control") {
+      if (row.control.options) openSlashView(`control:${row.control.id}`);
+      else { clearSlashToken(); row.control.run?.(); }
+    } else { clearSlashToken(); row.option.onSelect(); }
   };
 
   /** The "+" menu's Skills item: prime the @-mention picker — insert `@` at the caret (led by a space
@@ -1346,6 +1363,11 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (slashOpen) {
       if (e.key === "ArrowDown") { e.preventDefault(); hoverSlash(Math.min(slashCount - 1, slashCur + 1)); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); hoverSlash(Math.max(0, slashCur - 1)); return; }
+      // → opens the lit row's level, as it opens a submenu; ← steps back out while nothing is typed
+      // in it. Anywhere else the arrows move the caret as they always do.
+      const atEnd = e.currentTarget.selectionStart === e.currentTarget.selectionEnd && e.currentTarget.selectionEnd === slashToken?.end;
+      if (e.key === "ArrowRight" && atEnd && slashRowOpens(slashMenu.rows[slashCur])) { e.preventDefault(); pickSlashAt(slashCur); return; }
+      if (e.key === "ArrowLeft" && slashView !== "root" && !slashToken?.query) { e.preventDefault(); openSlashView("root"); return; }
       // Unlit, Enter and Tab fall through to their ordinary meaning (send, and the rest).
       if ((e.key === "Enter" || e.key === "Tab") && slashCur >= 0) { e.preventDefault(); pickSlashAt(slashCur); return; }
       // Escape reaches us through the popover hook's own window listener → onClose → dismissal.
@@ -1459,6 +1481,36 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     if (inReadOnly) onParkPermission?.(id);
     else onOptions({ permissionMode: id });
   });
+
+  /* The `/` list's settings: the prompter's own controls in another place, each with its value in
+     force at the row's end (slash-menu.ts). Model opens the model picker on its chip, because that is
+     a panel with a search, an effort track and a switch, not a list. Permission and workspace open
+     their chip's own menu rows in place, so a pick there is the chip's pick. Compact is Claude Code's
+     own `/compact` (SessionPane), offered while nothing runs and nothing else would go with it. Claude Desktop's Remote Control and Plugins rows have
+     no counterpart here and are left out. */
+  const openModelPicker = useRef<(() => void) | null>(null);
+  const envOptions = envItems.flatMap((item, i) => "onSelect" in item && typeof item.label === "string"
+    ? [{ key: `env-${i}`, label: item.label, checked: item.checked, noAgent: item.noAgent, onSelect: item.onSelect }] : []);
+  const slashControls: SlashControl[] = compact || onboardingReady ? [] : [
+    ...(!bare ? [{ id: "model", label: "Model", value: chipLabel(kind, session.model, rows, agentProbe, ran), icon: "cpu", opens: true,
+      run: () => openModelPicker.current?.() } satisfies SlashControl] : []),
+    ...(canSetPermissionMode ? [{ id: "permission", label: "Permission mode", value: permissionLabel(permission), icon: permissionIcon(permission), noAgent: "permission mode",
+      options: PERMISSION_MODES.map((m, i) => ({ key: m.id, label: m.label, checked: permission === m.id, icon: permissionIcon(m.id), noAgent: "permission mode",
+        onSelect: (permissionItems[i] as { onSelect: () => void }).onSelect })) } satisfies SlashControl] : []),
+    ...(envOptions.length > 0 ? [{ id: "workspace", label: "Workspace", value: envLabel, icon: currentEnv?.kind === "worktree" ? "branch" : "folder",
+      options: envOptions } satisfies SlashControl] : []),
+    ...(onCompact && !running && attachments.length === 0 && tabs.length === 0
+      ? [{ id: "compact", label: "Compact session", icon: "archive", title: "Summarise the conversation so far to free up context",
+          run: onCompact } satisfies SlashControl] : []),
+  ];
+  const slashMenu = buildSlashMenu({
+    view: slashView, query: slashToken?.query ?? "", index: slashSkillIndex, recentIds: recentSkills,
+    commands: slashCommands, controls: slashControls,
+  });
+  const slashCount = slashMenu.rows.length;
+  const slashOpen = slashToken !== null && slashCount > 0 && !slashDismissed;
+  const slashChosenAt = slashChosen ? slashMenu.rows.findIndex((r) => r.dom === slashActive) : -1;
+  const slashCur = slashChosenAt >= 0 ? slashChosenAt : slashToken ? slashMenu.lit : -1;
   /* A picker the card opens grows up through the hero greeting, which sits 20px over the card: the
      list is up to 280px tall and the line is the one thing on the screen that is not the next
      action, so the line steps aside while one is up (`.hero-greeting[data-yield]`). Only while it is
@@ -1692,14 +1744,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
             </div>
           )}
           <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
-            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(0); setSlashChosen(false); setHotChip(null); }}
+            value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}
             onKeyDown={onKeyDown} onPaste={onPaste} onScroll={() => { syncScroll(); setHotChip(null); }}
             data-chip-selected={selectedChip ? "" : undefined}
             aria-describedby={hint ? hintId : undefined}
             aria-controls={slashOpen ? "slash-list" : mentionOpen ? "mention-list" : undefined}
-            aria-activedescendant={slashOpen ? (slashCur < 0 ? undefined : slashSkillAt(slashCur) ? slashSkillOptionId(slashSkillAt(slashCur)!.id) : `slash-${slashMatches[slashCur - slashSkillRows]!.id}`)
+            aria-activedescendant={slashOpen ? slashMenu.rows[slashCur]?.dom
               : mentionOpen ? mentionOptionId(mentionMatches[mentionCur]!.key) : undefined} />
           {/* The hovered chip's × — its mark, turned into a button for as long as the pointer is on
               the chip. Out of the tab order: it exists only under a pointer, and the keyboard already
@@ -1729,8 +1781,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           </p>
         )}
         {slashOpen && (
-          <SlashPicker commands={slashMatches} skillGroups={slashSkills.groups} moreSkills={slashSkills.more} activeIndex={slashCur} anchorRef={ta}
-            onPick={pickSlash} onPickSkill={pickSlashSkill} onHover={hoverSlash} onClose={() => setSlashDismissed(true)} onPlace={setPickerAbove} />
+          <SlashPicker menu={slashMenu} activeIndex={slashCur} anchorRef={ta}
+            onPick={pickSlashAt} onHover={hoverSlash} onClose={() => setSlashDismissed(true)} onPlace={setPickerAbove}
+            onEscape={() => { if (slashView === "root") return false; openSlashView("root"); return true; }} />
         )}
         {mentionOpen && (
           <MentionPicker rows={mentionMatches} activeIndex={mentionCur} anchorRef={ta} appIcons={mentions?.appIcons ?? NO_ICONS}
@@ -1821,7 +1874,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
                 harness's mark, so nothing a harness chip said is lost. */}
             {!bare && <ModelPicker kind={kind} model={session.model} agentProbe={agentProbe} ran={ran} effort={effort} rows={rows} info={modelInfo}
               onToggleFavorite={onToggleModelFavorite}
-              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady}
+              onPick={onPickModel} fast={fast} eggs={eggs} account={account} onPlace={setModelPickerAbove} showAgentName={onboardingReady} openRef={openModelPicker}
               switchAgent={handsOver && onSwitchAgent ? { busy: status === "running" || status === "waiting_permission", onSwitch: onSwitchAgent } : undefined} />}
             {dictation && !onboardingReady && (
               <button type="button" className="icon-btn composer-attach composer-dictate" aria-pressed={dictate.live !== null}

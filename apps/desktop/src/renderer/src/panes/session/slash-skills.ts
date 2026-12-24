@@ -77,7 +77,7 @@ function score(e: SlashSkillEntry, q: string): number | null {
  * Typed, each group keeps its best match first and the groups stand in the order of their best match,
  * so the grouping never pushes the best answer below a weaker one of the same kind.
  */
-export function slashSkillGroups(index: readonly SlashSkillEntry[], query: string): { groups: SlashSkillGroup[]; shown: Skill[]; more: number; named: boolean } {
+export function slashSkillGroups(index: readonly SlashSkillEntry[], query: string, cap = SLASH_SKILL_CAP): { groups: SlashSkillGroup[]; shown: Skill[]; more: number; named: boolean } {
   const q = query.trim().toLowerCase();
   const hits: Array<{ e: SlashSkillEntry; r: number }> = [];
   for (const e of index) {
@@ -87,7 +87,7 @@ export function slashSkillGroups(index: readonly SlashSkillEntry[], query: strin
   hits.sort((a, b) => Number(b.e.skill.enabled) - Number(a.e.skill.enabled)
     || (q ? b.r - a.r : a.e.source - b.e.source)
     || (a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0));
-  const kept = hits.slice(0, SLASH_SKILL_CAP);
+  const kept = hits.slice(0, cap);
   const groups = new Map<string, SlashSkillGroup>();
   for (const { e } of kept) {
     const src = e.skill.enabled ? { key: "on", label: "On in this space" } : skillSource(e.skill.origin);
@@ -100,4 +100,28 @@ export function slashSkillGroups(index: readonly SlashSkillEntry[], query: strin
   const ordered = [...groups.values()];
   // `named`: a bare `/`, or a skill matched by its name. Only then does the list light a row unasked.
   return { groups: ordered, shown: ordered.flatMap((g) => g.skills), more: hits.length - kept.length, named: !q || hits.some((h) => h.r >= NAMED_SCORE) };
+}
+
+/** How many skills a space remembers as used. */
+const RECENT_KEEP = 12;
+const recentKey = (spaceId: string): string => `realm.recentSkills:${spaceId}`;
+
+/**
+ * The skills last sent in this space, newest first — what a bare `/` leads with. Kept in the window's
+ * localStorage, as a video's place is: it is a convenience for the hand, not a record anyone reads,
+ * and losing it costs only the order of three rows.
+ */
+export function recentSkillIds(spaceId: string): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(recentKey(spaceId));
+    const ids: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(ids) ? ids.filter((x): x is string => typeof x === "string") : [];
+  } catch { return []; }
+}
+
+/** Put the skills a sent message named at the head of the space's list. */
+export function rememberSkillUse(spaceId: string, ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  const kept = [...new Set([...ids, ...recentSkillIds(spaceId)])].slice(0, RECENT_KEEP);
+  try { globalThis.localStorage?.setItem(recentKey(spaceId), JSON.stringify(kept)); } catch { /* storage full or gone */ }
 }
