@@ -330,6 +330,9 @@ export class SessionService {
   /** Sessions changing agents (`switchAgent`). A message sent meanwhile waits for the switch, so it is
    *  the new agent's first rather than one more for the agent being left. */
   private switching = new Map<string, Promise<unknown>>();
+  /** Sessions whose switch has answered but whose hand-off note is still being written. A message
+   *  sent meanwhile is queued, where the prompter shows it waiting for the note, not held out of sight. */
+  private noteWriting = new Set<string>();
   /** Moves asked for during a turn, run when it settles (`sessions.move` with `after-turn`). */
   private pendingMoves = new Map<string, Omit<MovePlan, "signal">>();
   /** The move under way per session, so `cancelMove` can stop it before it commits. */
@@ -355,6 +358,7 @@ export class SessionService {
     handoffNotes?: {
       write(session: Session, sides: { from: string; to: string }, how?: "switched" | "moved", at?: string): Promise<{ path: string; notes: string }>;
       reserve(session: Session): Promise<string>;
+      abandon(path: string): Promise<void>;
     };
     /** The accounts an agent runs on (`accounts/service.ts`): the folder variable a session's engine
      *  starts under, and carrying a conversation between two accounts' folders. Optional — without it
@@ -647,6 +651,17 @@ export class SessionService {
     if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery);
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
+    // Sent after a switch answered but before its hand-off note landed: queued, so the prompter shows
+    // it waiting for the note (`handoff` on the queue) instead of it vanishing until the note is done.
+    // Only the chip's send-now goes straight on, and `deliver` holds that one for the note.
+    if (this.noteWriting.has(id) && delivery !== "steer") {
+      msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      this.enqueue(id, msg);
+      this.tellMessage(id, msg, true);
+      // The note may have landed while the message was prepared, and its drain gone by.
+      this.wakeScheduler(id);
+      return;
+    }
     let prepared = false;
     if (mode === "queue" && this.preparing.has(id)) {
       msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
@@ -658,8 +673,8 @@ export class SessionService {
         return;
       }
     }
+    // A switch under way is waited out in `deliver`, the one gate every engine start passes.
     await this.reserveTurn(id, async () => {
-      await this.switching.get(id)?.catch(() => {});
       if (!prepared) msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
       // A durable delivery is a turn of its own. Also queue during the gap before the adapter
       // reports running, when it is too soon to tell the adapter to steer the turn it just received.
@@ -973,7 +988,8 @@ export class SessionService {
     const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
     const [next, ...rest] = drainOrdinary ? this.queued.get(id) ?? [] : [];
     if (!deferred && !next) return false;
-    if (this.turnActive(id)) return true;
+    // Waits for the switch's note, in the queue where it can be seen; the note's landing drains it.
+    if (this.turnActive(id) || this.noteWriting.has(id)) return true;
     const session = this.d.sessions.get(id);
     if (session && this.designLocks.has(session.environmentId)) {
       this.designWakes.set(id, drainOrdinary || this.designWakes.get(id) === true);
@@ -1216,7 +1232,13 @@ export class SessionService {
   }
 
   private broadcastQueue(id: string): void {
-    this.d.rpc.broadcast("session.queue", { sessionId: id, queued: this.wireQueue(id), move: this.pendingMove(id), turn: this.turnOn.get(id) ?? null });
+    this.d.rpc.broadcast("session.queue", { sessionId: id, queued: this.wireQueue(id), move: this.pendingMove(id), turn: this.turnOn.get(id) ?? null, handoff: this.noteWriting.has(id) });
+  }
+
+  /** Whether a switch's hand-off note is still being written, which is what the queue waits on. */
+  handoffPending(id: string): boolean {
+    this.get(id);
+    return this.noteWriting.has(id);
   }
 
   /** Put a queued message's model, level and fast mode back on the session, where they have moved
@@ -1513,6 +1535,9 @@ export class SessionService {
     opts: { interruptFirst: boolean }): Promise<{ interrupted: boolean }> {
     // Read BEFORE ensureLive: a session whose row says `running` but whose handle died has nothing to
     // interrupt, and interrupting a handle we just started would abort a turn that never began.
+    // A peer's question during a switch goes to the new agent, once its hand-off note is in the
+    // context — the hold `send` and `deliver` wait out. Before `wasLive`: the switch stops the old engine.
+    await this.switching.get(id)?.catch(() => {});
     const wasLive = this.live.has(id);
     await this.ensurePorts(id);
     await this.reaping.get(id);
@@ -1714,6 +1739,14 @@ export class SessionService {
     // stays until the note is in the context, so a message sent meanwhile waits for it (`send`).
     void this.whileSwitching(id, moved.then(() => noted)).catch(() => {});
     await moved;
+    this.noteWriting.add(id);
+    this.broadcastQueue(id);
+    void noted.finally(() => {
+      this.noteWriting.delete(id);
+      if (!this.d.sessions.get(id)) return;
+      this.broadcastQueue(id);
+      this.wakeScheduler(id);
+    }).catch(() => {});
     return this.get(id);
   }
 
@@ -1773,8 +1806,10 @@ export class SessionService {
     const notes = this.d.handoffNotes;
     const path = notes ? await notes.reserve(s).catch(() => null) : null;
     // The old engine is idle (`refuseMidTurn`), so the log the note reads is already complete.
-    const writing = notes && path ? notes.write(s, sides, "switched", path).catch((e: unknown) => {
+    const writing = notes && path ? notes.write(s, sides, "switched", path).catch(async (e: unknown) => {
       console.error(`[switch] hand-off note for ${s.id} failed: ${e instanceof Error ? e.message : String(e)}`);
+      // The file the transcript's line opens must not say "still being written" for good.
+      await notes.abandon(path).catch(() => {});
       return null;
     }) : null;
     let turns: { role: "user" | "assistant"; text: string }[] = [];
