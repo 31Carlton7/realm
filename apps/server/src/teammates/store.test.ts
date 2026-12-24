@@ -341,7 +341,8 @@ describe("a teammate's session outcomes", () => {
 
   it("inflates only the gh calls and what lies between each and its answer", () => {
     const { db, store, all } = histories();
-    const inflated = inflations.on = [];
+    const inflated: string[] = [];
+    inflations.on = inflated;
     store.outcomes(all);
     // A filler result is inflated only on the way from a gh call to its answer (or to the end, for
     // one never answered), and a filler call only when it is a shell's (an even one).
