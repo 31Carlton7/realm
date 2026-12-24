@@ -26,6 +26,7 @@ import { PLAIN_LINE, PLAIN_LINE_MESSAGE, callerSpace, refuseIfDelegated, sandbox
  * another space shows its card always, Full access included, since the person may not be looking at
  * that space. A move always shows one: it changes which space's tools and transcripts a session
  * shares, and which space's memory it starts with.
+ * Raising a session's reasoning level always shows one too: every turn after it costs more.
  *
  * ## What stays the person's
  *
@@ -108,7 +109,7 @@ const TOOLS: Tool[] = [
   {
     name: "session_set_model",
     description:
-      "Change a session's model, reasoning level or fast mode, as the prompter's chips do; it takes effect from the session's next turn. Give `model` named the way a person would (\"Opus\", \"GPT-6\"), among the models of the agent the session already runs; `effort` as one of low, medium, high, xhigh, max, ultra, or default for the model's own; `fastMode` true or false. Defaults to your own session. It never changes a permission mode: that is the user's alone, so ask them to pick it in the prompter. Refused: another agent's model (switching agent is the user's), a teammate's session (team tools change a teammate), any session of another profile. Only in a turn the user started; asks the user first unless you are in Full access, and always for a session in another space.",
+      "Change a session's model, reasoning level or fast mode, as the prompter's chips do; it takes effect from the session's next turn. Give `model` named the way a person would (\"Opus\", \"GPT-6\"), among the models of the agent the session already runs; `effort` as one of low, medium, high, xhigh, max, ultra, or default for the model's own; `fastMode` true or false. Defaults to your own session. It never changes a permission mode: that is the user's alone, so ask them to pick it in the prompter. Refused: another agent's model (switching agent is the user's), a teammate's session (team tools change a teammate), any session of another profile. Only in a turn the user started; asks the user first unless you are in Full access, and always for a session in another space or to raise the reasoning level.",
     inputSchema: {
       type: "object",
       properties: {
@@ -222,6 +223,18 @@ async function update(d: SessionManageDeps, ctx: ProviderCallContext, raw: unkno
   return ok(`Session "${after.title}" (${target.id})${where(r)}: ${changes.join(" and ")} — done. To undo, call session_update with ${undo}.`);
 }
 
+/**
+ * Whether a reasoning level goes from `before` to `after` known to be lower, or stays. A higher level
+ * costs more on every turn after it, so anything else shows its card always, Full access included.
+ * The model's own level (`null`, "default") is not known here, so a change to or from it counts as a
+ * raise: the card is the safe side of not knowing.
+ */
+function effortLowered(before: string | null, after: string | null): boolean {
+  if (before === after) return true;
+  const rank = (e: string | null) => (e === null ? -1 : (EFFORT_LEVELS as readonly string[]).indexOf(e));
+  return rank(before) >= 0 && rank(after) >= 0 && rank(after) < rank(before);
+}
+
 async function setModel(d: SessionManageDeps, ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
   const nothing = "Nothing changed.";
   const asked = raw && typeof raw === "object" ? MODE_KEYS.filter((k) => Object.hasOwn(raw, k)) : [];
@@ -257,7 +270,7 @@ async function setModel(d: SessionManageDeps, ctx: ProviderCallContext, raw: unk
   const denied = await askCard(d.broker, ctx.sessionId, {
     toolKey: "session_set_model", title: `Session ${named(target)}${where(r)}: ${said.join(", ")}`,
     input: { sessionId: target.id, ...o, ...(where(r) ? { space: r.targetSpace.name } : {}) },
-    always: r.targetSpace.id !== r.mine.id,
+    always: r.targetSpace.id !== r.mine.id || (o.effort !== undefined && !effortLowered(target.effort, o.effort)),
   });
   if (denied) return denied;
   // A model id is one agent's: written onto a session switched to another meanwhile, it names nothing.

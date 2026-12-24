@@ -210,7 +210,8 @@ describe("session_update", () => {
 describe("session_set_model", () => {
   it("sets model, reasoning level and fast mode through setOptions, resolving a model the way a person names it", { timeout: 30_000 }, async () => {
     const ids = await boot();
-    const r = await ask(ids.caller.id, "session_set_model", { model: "Haiku", effort: "high", fastMode: true });
+    // Raising the level asks even on Full access, which the caller is on.
+    const r = await ask(ids.caller.id, "session_set_model", { model: "Haiku", effort: "high", fastMode: true }, { card: "allow" });
     expect(r.isError).toBe(false);
     const s = app.sessions.get(ids.caller.id);
     expect(s.model).toMatch(/haiku/);
@@ -421,6 +422,23 @@ describe("what a card shows, and whose session it is", () => {
     expect(denied.isError).toBe(true);
     expect(cards(ids.caller.id).at(-1)).toMatchObject({ toolName: "session_set_model", title: `Session "Grid work" in the space "Infragrid": fast mode on` });
     expect(app.sessions.get(there.id).fastMode).toBe(false);
+  });
+
+  it("asks before raising a session's reasoning level, Full access and the same space included, and not before lowering it", { timeout: 40_000 }, async () => {
+    const ids = await boot();
+    const up = await ask(ids.caller.id, "session_set_model", { effort: "high" }, { card: "allow" });
+    expect(up.isError).toBe(false);
+    expect(cards(ids.caller.id)).toHaveLength(1);
+    expect(cards(ids.caller.id)[0]).toMatchObject({ toolName: "session_set_model", title: expect.stringContaining("reasoning: high") });
+    expect(app.sessions.get(ids.caller.id).effort).toBe("high");
+    const down = await ask(ids.caller.id, "session_set_model", { effort: "low" });
+    expect(down.isError).toBe(false);
+    expect(cards(ids.caller.id)).toHaveLength(1);
+    expect(app.sessions.get(ids.caller.id).effort).toBe("low");
+    const refused = await ask(ids.caller.id, "session_set_model", { effort: "max" }, { card: "deny" });
+    expect(refused.isError).toBe(true);
+    expect(cards(ids.caller.id)).toHaveLength(2);
+    expect(app.sessions.get(ids.caller.id).effort).toBe("low");
   });
 
   it("refuses the characters that reorder or hide what a card shows, and keeps emoji joined with a zero-width joiner", { timeout: 40_000 }, async () => {
