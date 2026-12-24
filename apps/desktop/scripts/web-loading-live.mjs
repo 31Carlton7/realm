@@ -262,17 +262,15 @@ try {
   }
 
   if (PARTS.has("return")) {
-    // Back to a tab whose page has painted: it shows straight away, no grid.
-    await openSideTool(app.page, null, "New tab");
-    await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab");
-    await sleep(500);
+    // Back and forth between two tabs whose pages have painted: each shows at once, no grid.
+    const click = (n) => app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].filter((t) => t.textContent.includes('Quick'))[${n}]?.click()`);
     const runs = [];
     for (let i = 0; i < 5; i++) {
-      await app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].find((t) => t.textContent.includes('New tab'))?.click()`);
-      await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "the new tab in front");
+      await click(i % 2);
+      await until(async () => (await s.probe()).view, 10_000, "a quick tab on screen");
       await sleep(400);
       const t0 = Date.now();
-      await app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].find((t) => t.textContent.includes('Quick'))?.click()`);
+      await click(1 - (i % 2));
       runs.push(summary(await s.watch(`return-${i}`, 700, [], t0)));
     }
     row("return: a tab that has painted shows at once, with no grid (open to seen, ms)", runs.every((r) => r.gridFrom === null && r.pageFrom !== null),
