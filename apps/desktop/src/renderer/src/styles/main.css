@@ -405,7 +405,6 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-edge[data-resizing]::before, .panel-edge:focus-visible::before { opacity: 1; }
 .panel-edge[data-resizing] { background: linear-gradient(var(--line-strong), var(--line-strong)), var(--canvas); }
 .panel-edge:focus-visible { outline: none; }
-:root[data-panel-resizing] * { cursor: col-resize !important; user-select: none !important; }
 
 /* Only ever rendered while a drag is in progress (see PaneHost.tsx), so it's always meant to catch
    pointer events — no idle "none" state to switch out of. */

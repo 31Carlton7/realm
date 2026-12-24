@@ -16,8 +16,10 @@ const STEP = 16, FINE_STEP = 1;
  * The drag writes the column's width straight onto it and the store hears once, at the end — through
  * React every move would re-render every pane beside it. The views in the panel follow on their own
  * resize observers, which is what keeps a browser's native view on its pane through the drag. Pointer
- * captured, so it survives the pointer crossing a native view or leaving the window. Double-click
- * puts it back to half.
+ * captured, so it survives the pointer crossing a native view or leaving the window, and the edge's
+ * own col-resize cursor holds wherever the pointer goes. Nothing is set on the document for that: a
+ * rule keyed on it that reaches every element restyled the whole of a long chat at press and at
+ * release. Double-click puts it back to half.
  */
 export function PanelEdge({ width, roomWidth, need, column, onResize }: {
   /** The panel's drawn width. */
@@ -40,7 +42,6 @@ export function PanelEdge({ width, roomWidth, need, column, onResize }: {
     if (e.button !== 0) return;
     from.current = { x: e.clientX, width, at: width };
     setDragging(true);
-    document.documentElement.setAttribute("data-panel-resizing", "");
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
@@ -54,7 +55,6 @@ export function PanelEdge({ width, roomWidth, need, column, onResize }: {
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
     setDragging(false);
-    document.documentElement.removeAttribute("data-panel-resizing");
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     commit(from.current.at);
   };
@@ -70,7 +70,7 @@ export function PanelEdge({ width, roomWidth, need, column, onResize }: {
       role="separator" aria-orientation="vertical" aria-label="Side panel width" aria-controls="side-panel"
       aria-valuenow={width} aria-valuemin={PANEL_MIN_WIDTH} aria-valuemax={max}
       tabIndex={0} title="Drag to resize · double-click for half"
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={end} onPointerCancel={end}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
       onKeyDown={onKeyDown}
       onDoubleClick={() => onResize(PANEL_SHARE.default, { commit: true })} />
   );
