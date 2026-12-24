@@ -37,7 +37,7 @@ const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter
 if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-web-loading-live"));
 for (const dir of outs) fs.mkdirSync(dir, { recursive: true });
 const OUT = outs[0];
-const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,stall,reload,stop,discard,relaunch").split(",").map((s) => s.trim()).filter(Boolean));
+const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,return,stall,reload,stop,discard,relaunch").split(",").map((s) => s.trim()).filter(Boolean));
 
 const rows = [];
 const samples = {};
@@ -58,7 +58,9 @@ const row = (name, pass, observed) => {
 
 const PAGE = (title) => `<!doctype html><title>${title}</title>
 <style>body{margin:0;min-height:100vh;font:16px system-ui;color:#fff;background:linear-gradient(135deg,#2f6bdf,#e0457b 60%,#f6a623)}
-main{padding:48px}h1{font-size:44px;margin:0 0 12px}</style><main><h1>${title}</h1><p>A page with something on it.</p></main>`;
+main{padding:48px}h1{font-size:44px;margin:0 0 12px}</style><main><h1>${title}</h1><p>A page with something on it.</p></main>
+<script>new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!window.__paint) window.__paint = Math.round(performance.timeOrigin + e.startTime); })
+.observe({ type: "paint", buffered: true }); addEventListener("DOMContentLoaded", () => { window.__dcl = Date.now(); });</script>`;
 /** How long `/restore` holds its answer: quick while the tab is set up, slow once it comes back. */
 let restoreMs = 0;
 /** How long `/again` holds: quick the first time, slow on the Reload. */
@@ -140,24 +142,31 @@ function session(app) {
     if (shown) {
       const png = await main.eval(`(async () => { const v = require("electron").BrowserWindow.getAllWindows().flatMap((w) => w.contentView.children)
         .find((v) => v.getVisible() && v.webContents && !v.webContents.isDestroyed() && v.webContents.getURL().startsWith(${JSON.stringify(site)}));
-        return v ? (await v.webContents.capturePage()).toPNG().toString("base64") : null; })()`);
+        return v ? (await v.webContents.capturePage()).toPNG().toString("base64") : null; })()`)
+        .catch(() => null);
       if (png) { fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(png, "base64")); return `${name}.png (view)`; }
     }
-    if (rect) await app.screenshot(path.join(OUT, `${name}.png`), rect);
+    if (rect) await app.screenshot(path.join(OUT, `${name}.png`), rect).catch(() => null);
     return `${name}.png`;
   };
+  /** When the site's page in front painted first and reached DOMContentLoaded (epoch ms), from the page. */
+  const pageTimes = () => main.eval(`(async () => { const v = require("electron").BrowserWindow.getAllWindows().flatMap((w) => w.contentView.children)
+    .find((v) => v.webContents && !v.webContents.isDestroyed() && v.webContents.getURL().startsWith(${JSON.stringify(site)}));
+    return v ? await v.webContents.executeJavaScript("({ paint: window.__paint ?? null, dcl: window.__dcl ?? null })") : null; })()`).catch(() => null);
   /** Sample the pane for `ms`, capturing at each of `at` (ms after the start). */
-  const watch = async (key, ms, at = []) => {
-    const t0 = Date.now();
+  const watch = async (key, ms, at = [], t0 = Date.now()) => {
     const seen = [];
+    samples[key] = seen;
     const due = [...at];
     while (Date.now() - t0 < ms) {
       const t = Date.now() - t0;
       seen.push({ t, ...(await probe()) });
       if (due.length && t >= due[0]) { const d = due.shift(); seen.at(-1).shot = await shot(`${key}-${String(d).padStart(4, "0")}ms`); }
+      if (seen.length % 10 === 0) write();
       await sleep(30);
     }
-    samples[key] = seen;
+    const times = await pageTimes();
+    if (times) seen.push({ t: Date.now() - t0, pagePaint: times.paint && times.paint - t0, pageDcl: times.dcl && times.dcl - t0 });
     write();
     return seen;
   };
@@ -186,7 +195,9 @@ function summary(seen) {
     gridOverPage: seen.filter((s) => s.view && s.grid !== null).length,
     emptyWithReload: seen.filter((s) => !s.view && s.grid === null && !s.newTab && !s.error && s.button === "Reload").length,
     emptyNoGrid: seen.filter((s) => !s.view && s.grid === null && !s.newTab && !s.error).length,
-    last: seen.at(-1),
+    pagePaint: seen.find((s) => "pagePaint" in s)?.pagePaint ?? null,
+    pageDcl: seen.find((s) => "pageDcl" in s)?.pageDcl ?? null,
+    last: seen.filter((s) => !("pagePaint" in s)).at(-1),
   };
 }
 
@@ -211,8 +222,9 @@ try {
       await s.width(w);
       // A fresh tab each time, so the pane has nothing to show while the page is on its way.
       if (key !== "slow-dark-1440") { await openSideTool(app.page, null, "New tab"); await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab"); }
+      const t0 = Date.now();
       await s.go(`${site}/slow?ms=2500&k=${key}`);
-      const seen = await s.watch(key, 3600, key === "slow-dark-1440" ? [0, 100, 200, 300, 500, 1000, 2000, 2700, 3200] : [1200, 3200]);
+      const seen = await s.watch(key, 3600, key === "slow-dark-1440" ? [0, 100, 200, 300, 500, 1000, 2000, 2700, 3200] : [1200, 3200], t0);
       const sm = summary(seen);
       row(`${key}: the grid shows in the empty pane while the page is on its way`, sm.gridFrom !== null && sm.gridFrom < 1500, sm);
       row(`${key}: the page replaces the grid, never under it`, sm.pageFrom !== null && sm.gridOverPage === 0 && sm.last.grid === null, sm);
@@ -223,9 +235,23 @@ try {
   }
 
   if (PARTS.has("quick")) {
+    await openSideTool(app.page, null, "New tab");
+    await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab");
+    const t0 = Date.now();
     await s.go(`${site}/quick`);
-    const sm = summary(await s.watch("quick", 1200, [0, 150, 400]));
+    const sm = summary(await s.watch("quick", 1200, [0, 150, 400], t0));
     row("quick: a page that answers at once never draws the grid", sm.gridFrom === null && sm.pageFrom !== null, sm);
+  }
+
+  if (PARTS.has("return")) {
+    // Back to a tab whose page has painted: it shows straight away, no grid.
+    await openSideTool(app.page, null, "New tab");
+    await until(() => app.page.eval(`!!${PANE}?.querySelector('.new-tab')`), 10_000, "a new tab");
+    await sleep(500);
+    const t0 = Date.now();
+    await app.page.eval(`[...document.querySelectorAll('.pane-tab-label')].find((t) => t.textContent.includes('Quick'))?.click()`);
+    const sm = summary(await s.watch("return", 1000, [], t0));
+    row("return: a tab that has painted shows at once, with no grid", sm.gridFrom === null && sm.pageFrom !== null, sm);
   }
 
   if (PARTS.has("stall")) {
