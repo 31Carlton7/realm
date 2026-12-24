@@ -21,7 +21,9 @@
  *   frames/<tag>-<scenario>/      the screencast's frames and events.json (frames[].t)
  * Every time is epoch ms (performance.timeOrigin + performance.now() in the page, Date.now() in node),
  * the clock the screencast's frame timestamps are on, so the probe lines up with the clip.
- * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold.
+ * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold. A short
+ * chat has a second: that no edge blur filter was built, and the blur did not switch on, until the card
+ * was gone.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -169,7 +171,10 @@ const PROBE = `(() => {
   const replies = [...(visible()?.querySelectorAll('.msg-assistant-row') ?? [])].filter((r) => !live || (r.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING));
   const reply = replies.at(-1) ?? null;
   const replyText = reply?.textContent?.slice(0, 80) ?? null;
-  const q = window.__ot = { on: true, frame: 0, frames: [], press: null, pointerdown: null, reply: replyText };
+  const q = window.__ot = { on: true, frame: 0, frames: [], press: null, pointerdown: null, reply: replyText, builds: [] };
+  // An edge blur filter (re)built: buildEdgeBlur empties a <filter> and fills it again.
+  new MutationObserver((records) => { if (q.on && records.some((r) => r.target.localName === 'filter')) q.builds.push(now()); })
+    .observe(document.querySelector('.edge-blur-defs') ?? document.body, { childList: true, subtree: true });
   if (!window.__otPress) { window.__otPress = true;
     addEventListener('pointerdown', (e) => { const p = window.__ot; if (p?.on && p.pointerdown === null && e.target.closest?.('.permission-option')) p.pointerdown = now(); }, true);
     addEventListener('click', (e) => { const p = window.__ot; if (p?.on && p.press === null && e.target.closest?.('.permission-option')) p.press = now(); }, true); }
@@ -197,7 +202,7 @@ const PROBE = `(() => {
     const s = { frame: p.frame, from, t: now(),
       card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving') } : null,
       line: lastLine(findReply()),
-      scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
+      blur: !!sc?.style.getPropertyValue('--edge-blur'), scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
       working: !!sc?.querySelector('.msg-working'), tool: tools.at(-1)?.dataset.state ?? null,
       replies: sc?.querySelectorAll('.msg-assistant-row').length ?? 0, footers: sc?.querySelectorAll('.msg-run').length ?? 0 };
     const last = p.frames.at(-1);
@@ -206,7 +211,7 @@ const PROBE = `(() => {
   ${EARLY_RO}
   const tick = () => { if (!q.on || window.__ot !== q) return; q.frame++; sample('raf'); requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return { reply: replyText }; })()`;
-const probeStop = () => ev(`(() => { const q = window.__ot; q.on = false; return { frames: q.frames, press: q.press, pointerdown: q.pointerdown, reply: q.reply }; })()`);
+const probeStop = () => ev(`(() => { const q = window.__ot; q.on = false; return { frames: q.frames, press: q.press, pointerdown: q.pointerdown, reply: q.reply, builds: q.builds }; })()`);
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -310,13 +315,19 @@ try {
       const statusOpen = during.length > 0 && during.every((s) => s.status === "running" || s.status === "waiting_permission");
       const footersAtPress = afterPress[0]?.footers ?? null;
       const closedInFold = afterPress.filter((s) => s.t <= gone).some((s) => s.footers > footersAtPress);
+      // The foot fade stays shut while the card folds, so a short chat builds no edge blur for it.
+      const blurAtPress = afterPress[0]?.blur ?? null;
+      const blurOnInFold = afterPress.filter((s) => s.t <= gone).some((s) => s.blur && !blurAtPress);
+      const buildsInFold = probe.builds.filter((t) => press !== null && gone !== null && t >= press && t <= gone).length;
       fs.writeFileSync(path.join(OUT, `${TAG}-${sc.name}.probe.json`), JSON.stringify({
         head: HEAD, tag: TAG, scenario: sc.name, answer: sc.answer, clock: "epoch ms: performance.timeOrigin + performance.now() in the page; same clock as events.json frames[].t",
         reply: started.reply, press, pointerdown: probe.pointerdown, gone, goneSeenByNode: goneSeen, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null,
-        statusOpen, closedInFold, statuses: status, frames, allFrames: probe.frames.length,
+        statusOpen, closedInFold, blurAtPress, blurOnInFold, buildsInFold, builds: probe.builds, statuses: status, frames, allFrames: probe.frames.length,
       }, null, 2));
       row(`${sc.name}: the turn stays open from the press until the card is gone`, press !== null && gone !== null && statusOpen && !closedInFold,
         { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply });
+      if (sc.chat === "short") row(`${sc.name}: no edge blur is built or switched on while the card folds`, press !== null && gone !== null && !blurOnInFold && buildsInFold === 0,
+        { blurAtPress, blurOnInFold, buildsInFold });
     } catch (err) {
       row(`${sc.name}: ran`, false, String(err?.stack ?? err));
       await app.screenshot(path.join(OUT, `${TAG}-${sc.name}-failure.png`)).catch(() => {});

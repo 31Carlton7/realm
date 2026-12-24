@@ -57,6 +57,8 @@ import { isPermissionCard } from "./PendingRequest";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
+/** Answered cards still folding out of the column. */
+const LEAVING_ROWS = ":scope > .pending-request[data-leaving]";
 
 /**
  * How much of a long transcript is drawn: the newest WINDOW_BLOCKS blocks, and EARLIER_BLOCKS more
@@ -766,7 +768,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     // the closing line) grows the column by less than that: chased now, a short chat scrolls up and
     // back down as the card folds. Held, the clamp follows the fold to the bottom.
     let folding = 0;
-    colRef.current?.querySelectorAll<HTMLElement>(":scope > .pending-request[data-leaving]").forEach((row) => { folding += row.offsetHeight; });
+    colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
     if (folding === 0 || el.scrollHeight - el.clientHeight - el.scrollTop > folding) el.scrollTop = el.scrollHeight;
     pin({ top: el.scrollTop, atEnd: true });
   };
@@ -1018,7 +1020,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   /* The transcript dissolves at BOTH edges instead of being clipped at either: the column's alpha
      runs out over the last band and the edge blur softens it on the way, under the pane bar and
      under the prompter. Without the top end a message scrolling up to the bar arrives at a hard cut. */
-  useEdgeBlur(ref, useDissolve(ref));
+  useEdgeBlur(ref, useDissolve(ref, "y", () => !!colRef.current?.querySelector(LEAVING_ROWS)));
   const wrap = useRef<HTMLDivElement>(null);
   // The reader's day, for choosing how each timestamp is said — never for what time it says.
   const now = useNow();

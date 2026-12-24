@@ -6,6 +6,16 @@ import { Transcript } from "./Transcript";
 import { EXIT_MS, FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
 import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
 
+/** Every time a scroller's edge blur is told which ends are open, so a test can see one switch on. */
+const blurSets = vi.hoisted(() => [] as { el: HTMLElement; start: boolean; end: boolean }[]);
+vi.mock("../../components/edge-blur", async (load) => {
+  const real = await load<typeof import("../../components/edge-blur")>();
+  return { ...real, attachEdgeBlur: (el: HTMLElement) => {
+    const blur = real.attachEdgeBlur(el);
+    return { ...blur, set: (start: boolean, end: boolean) => { blurSets.push({ el, start, end }); blur.set(start, end); } };
+  } };
+});
+
 /**
  * The card's option list, and the one tool whose "always" is not the session's.
  *
@@ -549,6 +559,52 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       fireEvent.click(option("Allow"));
       expect(wrapper()!.style.getPropertyValue("--leave-h")).toBe("305px");
     } finally { height.mockRestore(); }
+  });
+
+  it("keeps the foot fade shut while its row folds, and opens it once the fold has ended", async () => {
+    // THE MUTANT: the foot end read from the scroll alone. In a short chat the column runs 52px past
+    // the scroller for a moment as the turn closes under the folding card, with the scroll at 0: the
+    // foot opened for that moment and the edge blur was built for it, inside the fold.
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: ResizeObserverCallback) { observers.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pending-request") ? 300 : 0;
+    });
+    try {
+      const fold = (el: Element) => fireEvent(el, Object.assign(new Event("animationend", { bubbles: true }), { animationName: "rl-request-fold" }));
+      const { settle } = mount();
+      const scroller = document.querySelector<HTMLElement>(".transcript")!;
+      let content = 500;
+      Object.defineProperties(scroller, {
+        scrollHeight: { configurable: true, get: () => content },
+        clientHeight: { configurable: true, value: 500 },
+        clientWidth: { configurable: true, value: 800 },
+        scrollTop: { configurable: true, get: () => 0, set: () => {} },
+      });
+      const grows = (to: number) => { content = to; act(() => { for (const cb of [...observers]) cb([], null as never); }); };
+      grows(500);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      blurSets.length = 0;
+      grows(552);
+      expect(scroller.dataset.dissolve).not.toContain("end");
+      expect(blurSets.filter((s) => s.el === scroller && s.end)).toEqual([]);
+      await pause(HOLD_MS + FOLD_MS + 60);
+      const row = wrapper()!;
+      expect(row).toHaveAttribute("data-leaving");
+      fold(row);
+      expect(wrapper()).toBeNull();
+      // The column still runs past the scroller once the card has gone, so the foot opens now.
+      await waitFor(() => expect(scroller.dataset.dissolve).toContain("end"));
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("leaves the same way when it is answered elsewhere, without a held option", async () => {
