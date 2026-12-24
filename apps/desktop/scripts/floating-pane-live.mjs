@@ -169,10 +169,18 @@ try {
   await until(() => rectOf(`document.querySelector("#side-panel")`), 15_000, "the side panel");
   await openSideTool(page, null, "New tab");
   await until(() => ev(`document.querySelectorAll("#side-panel .pane-tab").length >= 2`), 10_000, "a second tab");
-  await ev(`(() => { const f = ${shown("#side-panel input[aria-label=Address]")};
-    f.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, ${js(SITE)});
-    f.dispatchEvent(new Event("input", { bubbles: true })); f.closest("form").requestSubmit(); return true; })()`);
-  await until(() => main.eval(`require("electron").webContents.getAllWebContents().some((c) => c.getURL() === ${js(SITE)} && !c.isLoading())`), 20_000, "the local page");
+  // The field can take the address while its suggestions are still settling and drop the submit:
+  // submit again, then press Return, until the page is there.
+  const loaded = () => main.eval(`require("electron").webContents.getAllWebContents().some((c) => c.getURL() === ${js(SITE)} && !c.isLoading())`);
+  await sleep(800);
+  for (let i = 0; i < 4 && !(await loaded()); i++) {
+    await ev(`(() => { const f = ${shown("#side-panel input[aria-label=Address]")};
+      f.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, ${js(SITE)});
+      f.dispatchEvent(new Event("input", { bubbles: true })); if (${i % 2 === 0}) f.closest("form").requestSubmit(); return true; })()`);
+    if (i % 2 === 1) for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+    await until(loaded, 5_000, "the local page").catch(() => {});
+  }
+  await until(loaded, 5_000, "the local page");
   await openSideTool(page, null, "Documents");
   await sleep(800);
   await openSideTool(page, null, "Terminal");
