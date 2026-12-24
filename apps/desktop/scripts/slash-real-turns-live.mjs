@@ -60,6 +60,14 @@ function rpc(port, token) {
   };
 }
 
+/** A plain read of one probe's SKILL.md: Claude's Read tool, or a bare `cat`/`head`/`sed -n` of it. */
+const PROBE_FILE = /\/probe-(north|south)\/SKILL\.md$/;
+function readsProbe(tool, input) {
+  if (tool === "Read") return typeof input?.file_path === "string" && PROBE_FILE.test(input.file_path);
+  const cmd = Array.isArray(input?.command) ? input.command.join(" ") : input?.command;
+  return typeof cmd === "string" && !/[;&|<>`$]/.test(cmd) && /^(cat|head|sed -n \S+) \S+$/.test(cmd.trim()) && PROBE_FILE.test(cmd.trim());
+}
+
 /** Every `.jsonl` under `dir` written since the run began whose text holds this run's nonce. */
 function engineLogs(dir) {
   const out = [];
@@ -157,14 +165,17 @@ try {
           if (e.type !== "permission_request" || answered.has(e.payload.requestId)) continue;
           if (evs.some((x) => x.type === "permission_response" && x.payload.requestId === e.payload.requestId)) { answered.add(e.payload.requestId); continue; }
           // Reading a probe's own SKILL.md is the one thing allowed; anything else is denied.
-          const asks = JSON.stringify(e.payload.input);
-          const decision = /probe-(north|south)/.test(asks) && /SKILL\.md/.test(asks) && !/rm |>|mv |write/i.test(asks) ? "allow" : "deny";
+          const decision = readsProbe(e.payload.toolName, e.payload.input) ? "allow" : "deny";
           answered.add(e.payload.requestId);
           (r.permissions ??= []).push({ tool: e.payload.toolName, input: e.payload.input, decision });
           await api.call("sessions.respondPermission", { id: sid, requestId: e.payload.requestId, decision });
         }
-        const done = evs.find((e) => e.type === "usage" || (e.type === "status" && ["idle", "error", "ended"].includes(e.payload.status) && evs.some((x) => x.type === "assistant_text")));
-        const failed = evs.find((e) => e.type === "error");
+        // Only what follows this turn's own message counts: Codex reports idle when its thread starts.
+        const sent = evs.find((e) => e.type === "user_message")?.seq;
+        if (sent === undefined) return null;
+        const after = evs.filter((e) => e.seq > sent);
+        const done = after.find((e) => e.type === "usage" || (e.type === "status" && ["idle", "error", "ended"].includes(e.payload.status) && after.some((x) => x.type === "assistant_text" && x.seq < e.seq)));
+        const failed = after.find((e) => e.type === "error");
         return done || failed ? evs : null;
       }, 300_000, `the ${agentKind} turn`);
       r.reply = end.filter((e) => e.type === "assistant_text").map((e) => e.payload.text).join("\n");
