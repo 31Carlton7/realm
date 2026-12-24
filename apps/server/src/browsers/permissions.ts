@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { isReadOnlyMode, loggableAnswers, normalizeAnswers, requiredAnswered, sessionEvent, type AskAnswers, type AskCard, type SessionEvent } from "@realm/contracts";
+import { findHiddenChar, isReadOnlyMode, loggableAnswers, normalizeAnswers, requiredAnswered, sessionEvent, type AskAnswers, type AskCard, type SessionEvent } from "@realm/contracts";
 import type { PermissionDecision } from "@realm/adapters";
 
 /** Distinguishes broker-owned requestIds from adapter-owned ones in `sessions.respondPermission` —
@@ -295,6 +295,10 @@ export class BrowserPermissionBroker {
       if (mode === "bypassPermissions" && !opts.promptUnderBypass) return { allowed: true };
     }
 
+    // Checked here, where every approval card is raised, so no tool can put one up without it.
+    const hidden = hiddenOnCard(title, input);
+    if (hidden) return { allowed: false, reason: hidden };
+
     const requestId = REQUEST_PREFIX + randomBytes(12).toString("base64url");
     const decision = await new Promise<PermissionDecision>((resolve) => {
       const timer = setTimeout(() => {
@@ -317,4 +321,32 @@ export class BrowserPermissionBroker {
       ? { allowed: false, reason: "the user denied this action" }
       : { allowed: true };
   }
+}
+
+/**
+ * The refusal for a card that would read differently from what the call does, or null. A bidi
+ * control in a folder path, say, shows the person one path while the tool acts on another, so the
+ * call is refused rather than shown with the character stripped: a "cleaned" card over the raw
+ * value is the spoof itself. The input is checked first, as it names the field the agent sent; text
+ * only the title carries (a stored name, a page's label) is reported as the title's.
+ */
+function hiddenOnCard(title: string, input: Record<string, unknown>): string | null {
+  const found = hiddenIn(input, "") ?? hiddenIn(title, "title");
+  if (!found) return null;
+  return `refused: the card's ${found.field} contains an invisible formatting character (${found.char}), which could make the card read differently from what this call does. Send it without that character. Nothing was done.`;
+}
+
+function hiddenIn(value: unknown, at: string): { field: string; char: string } | null {
+  if (typeof value === "string") {
+    const char = findHiddenChar(value);
+    return char ? { field: at || "input", char } : null;
+  }
+  if (Array.isArray(value)) {
+    for (const [i, v] of value.entries()) { const f = hiddenIn(v, `${at}[${i}]`); if (f) return f; }
+    return null;
+  }
+  if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) { const f = hiddenIn(v, at ? `${at}.${k}` : k); if (f) return f; }
+  }
+  return null;
 }
