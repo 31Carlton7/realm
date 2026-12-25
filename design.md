@@ -1807,6 +1807,11 @@ state change.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.
+- The files a reply names are one set, and a set lines up: every row the same tile, so every name
+  starts at one x, and a picture is drawn whole inside that tile rather than widening it. A fact every
+  row shares is said once or not at all; the session's own space on each card said nothing about the
+  file, so a card's quiet line names a folder only when the file is outside the checkout. Under the
+  pointer nothing in the set moves, wraps or changes size.
 - Handing work to other models is a REQUEST to the session's own agent, in the user's words — not a
   side door that starts sub-agents behind it. The Agents tab's composer only makes the request
   well-formed: each model by the name the server resolves, the tools that do it named too. The agent

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRef } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
@@ -11,7 +12,6 @@ vi.mock("./file-card-model", async (real) => {
   return { ...model, shelfShown: vi.fn(model.shelfShown) };
 });
 import { fileCardFence, useFileCardPortals } from "../../panes/session/rich/file-card-md";
-import { useRef } from "react";
 import { Icon } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, iconAsset } from "../../state/store.test-fakes";
