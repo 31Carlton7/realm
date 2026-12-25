@@ -352,26 +352,35 @@ export function PaneHost(p: PaneHostProps) {
     if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
     if (place.kind === "beside" && !move && !sessionHeld && column.current) restWidth.current = column.current.offsetWidth;
   });
-  /* Beside the panes the panel floats on the frame's colour, so the frame's rim ends where the main
-     panes do (sidebar.css, `--rim-end`). Written on the two boxes that draw the rim and the panes'
-     ground; the property is not inherited, so a drag restyles those two and nothing inside them. */
+  /* Beside the panes the panel floats on the frame's colour, so the panes' sheet ends where the main
+     panes do (sidebar.css, `--rim-end`), written on `.main`, whose two pseudo-elements draw it. A
+     divider drag writes it with the column's width (`rimFollows`), so the observer finds it already
+     right and does not start a second style pass on each move. */
   const floating = place.kind === "beside" && !!shownMain;
+  const rimFollows = useRef<((panelWidth: number) => void) | null>(null);
   useLayoutEffect(() => {
-    const frame = host.current?.closest<HTMLElement>(".workspace-frame");
     const ground = host.current?.closest<HTMLElement>(".main");
     const mainEl = mainBox.current;
-    if (!frame || !ground) return;
-    const boxes = [frame, ground];
-    if (!floating || !mainEl) { for (const b of boxes) b.style.removeProperty("--rim-end"); return; }
-    const measure = () => {
-      const end = mainEl.getBoundingClientRect().right;
-      const rights = boxes.map((b) => b.getBoundingClientRect().right);
-      boxes.forEach((b, i) => b.style.setProperty("--rim-end", `${Math.max(0, rights[i]! - end)}px`));
+    if (!ground) return;
+    if (!floating || !mainEl) { ground.style.removeProperty("--rim-end"); return; }
+    let written = -1;
+    // What lies between the main panes and `.main`'s right edge besides the panel's column.
+    let beyond = 0;
+    const write = (end: number) => {
+      if (Math.abs(end - written) < 0.5) return;
+      written = end;
+      ground.style.setProperty("--rim-end", `${end}px`);
     };
+    const measure = () => {
+      const end = Math.max(0, ground.getBoundingClientRect().right - mainEl.getBoundingClientRect().right);
+      beyond = end - (column.current?.getBoundingClientRect().width ?? 0);
+      write(end);
+    };
+    rimFollows.current = (panelWidth) => write(Math.max(0, panelWidth + beyond));
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(mainEl); ro.observe(frame);
-    return () => { ro.disconnect(); for (const b of boxes) b.style.removeProperty("--rim-end"); };
+    ro.observe(mainEl); ro.observe(ground);
+    return () => { ro.disconnect(); rimFollows.current = null; ground.style.removeProperty("--rim-end"); };
   }, [floating]);
   const besideStyle: CSSProperties | undefined = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
@@ -389,7 +398,7 @@ export function PaneHost(p: PaneHostProps) {
           </div>
         )}
         {panel && (place.kind === "beside" || move) && !sessionAway && (
-          <PanelEdge key="edge" width={place.kind === "beside" ? place.width : 0} roomWidth={roomWidth} need={need} column={column} onResize={p.onResizePanel ?? (() => {})} />
+          <PanelEdge key="edge" width={place.kind === "beside" ? place.width : 0} roomWidth={roomWidth} need={need} column={column} onDrag={(px) => rimFollows.current?.(px)} onResize={p.onResizePanel ?? (() => {})} />
         )}
         {panel && (
           <div key="panel" id="side-panel" ref={column} className="view-panel" data-full={place.kind === "full" || undefined} data-over-wall={overWall || undefined}

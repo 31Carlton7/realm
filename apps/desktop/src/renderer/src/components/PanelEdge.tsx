@@ -21,7 +21,7 @@ const STEP = 16, FINE_STEP = 1;
  * rule keyed on it that reaches every element restyled the whole of a long chat at press and at
  * release. Double-click puts it back to half.
  */
-export function PanelEdge({ width, roomWidth, need, column, onResize }: {
+export function PanelEdge({ width, roomWidth, need, column, onDrag, onResize }: {
   /** The panel's drawn width. */
   width: number;
   /** The pane host's width: what the share is a share of. */
@@ -30,6 +30,8 @@ export function PanelEdge({ width, roomWidth, need, column, onResize }: {
   need: number;
   /** The panel's column, which the drag resizes directly. */
   column: RefObject<HTMLDivElement | null>;
+  /** Each width the drag writes, in the same step. */
+  onDrag?: (px: number) => void;
   onResize: (share: number, opts: { commit?: boolean }) => void;
 }) {
   const [dragging, setDragging] = useState(false);
@@ -51,6 +53,7 @@ export function PanelEdge({ width, roomWidth, need, column, onResize }: {
     const next = clamp(from.current.width - (e.clientX - from.current.x));
     from.current.at = next;
     if (column.current) column.current.style.width = `${next}px`;
+    onDrag?.(next);
   };
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
