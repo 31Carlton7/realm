@@ -257,10 +257,12 @@ describe("CloudHostService", () => {
     const blaxel = new FakeCloudProvider("blaxel");
     const { hosts } = setup(undefined, blaxel);
     const made = await hosts.add("blaxel", null, SANDBOX);
-    const next: CloudHostSpec = { ...made.spec, size: "16384", blaxel: { ...made.spec.blaxel!, labels: { team: "web" }, maxAge: "7d" } };
+    const envs = [{ name: "TOKEN", value: "s3cret", secret: true }];
+    const next: CloudHostSpec = { ...made.spec, size: "16384", blaxel: { ...made.spec.blaxel!, labels: { team: "web" }, maxAge: "7d", envs } };
     const changed = await hosts.update(made.id, next);
     expect(blaxel.calls.at(-1)).toBe(`update ${made.providerRef}`);
-    expect(changed.spec).toMatchObject({ size: "16384", blaxel: { labels: { team: "web" }, maxAge: "7d", envs: [{ name: "TOKEN", secret: true }] } });
+    expect(changed.spec).toMatchObject({ size: "16384", blaxel: { labels: { team: "web" }, maxAge: "7d" } });
+    expect(changed.spec.blaxel!.envs).toEqual([{ name: "TOKEN", secret: true }]);
   });
 
   it("refuses to change what a sandbox only takes at create, and asks Blaxel nothing", async () => {
