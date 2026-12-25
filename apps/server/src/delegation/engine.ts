@@ -11,8 +11,8 @@ import { WRITE_TOOL_NAMES, bareToolName, writtenPathOf, type DelegatedRun, type 
  * The engine owns two things and nothing else:
  *
  *   - **The run registry** — the delegated runs of each PARENT session, across every tool, and the
- *     line they wait in when the machine is already running as many as it should. `SessionService.interrupt`'s one `parentInterrupted` call cancels
- *     all of them. In memory, deliberately: an in-flight MCP call cannot outlive the process.
+ *     line they wait in when the machine is already running as many as it should.
+ *     `SessionService.interrupt`'s one `parentInterrupted` call cancels all of them. In memory, deliberately: an in-flight MCP call cannot outlive the process.
  *   - **The settle wait** — `drain()`, the `live-agent-check` idiom scoped to events after `fromSeq`,
  *     plus `watch()`, which runs that same drain in the BACKGROUND for a detached run.
  *
