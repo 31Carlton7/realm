@@ -19,15 +19,17 @@ function levelsFor(key: string, img: Decoded, sampleHeight: number): [number, nu
   const at = `${key}|${sampleHeight}`;
   let hit = levelsSeen.get(at);
   if (!hit) {
-    hit = wallLevels(wallSample(img, LEVELS_WIDTH, sampleHeight));
+    hit = wallLevels(wallSample(img.img, LEVELS_WIDTH, sampleHeight));
     levelsSeen.set(at, hit);
     if (levelsSeen.size > 512) levelsSeen.delete(levelsSeen.keys().next().value!);
   }
   return hit;
 }
 
-/** A picture's pixels decoded once: a bitmap where the browser makes them, else the image itself. */
-type Decoded = ImageBitmap | HTMLImageElement;
+/** A picture decoded once: the image, which the levels are sampled from (drawing a bitmap into the
+ *  sample's 2D canvas costs several times more, on every size change of the pane), and a bitmap where
+ *  the browser makes them, which is what is uploaded. */
+type Decoded = { img: HTMLImageElement; bitmap: ImageBitmap | null };
 /** How long a picture that no wall shows is kept: past a switch from one chat to another, and let go
  *  soon after the background is turned off or changed. */
 const KEEP_MS = 10_000;
@@ -42,7 +44,7 @@ function take(url: string): Promise<Decoded> {
       const img = new Image();
       img.src = url;
       await img.decode();
-      return typeof createImageBitmap === "function" ? createImageBitmap(img) : img;
+      return { img, bitmap: typeof createImageBitmap === "function" ? await createImageBitmap(img) : null };
     })();
     const entry = { picture, users: 0 };
     picture.catch(() => { if (decoded.get(url) === entry) decoded.delete(url); });
@@ -60,7 +62,7 @@ function letGo(url: string) {
     for (const [at, entry] of decoded) {
       if (entry.users > 0) continue;
       decoded.delete(at);
-      void entry.picture.then((d) => { if ("close" in d) d.close(); }, () => {});
+      void entry.picture.then((d) => d.bitmap?.close(), () => {});
     }
   }, KEEP_MS);
 }
@@ -205,7 +207,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       let img: Decoded;
       try { img = await take(pic.url); } catch (err) { letGo(pic.url); throw err; }
       if (disposed || pic.key === image?.key) { letGo(pic.url); return; }
-      r.use(img);
+      r.use(img.bitmap ?? img.img);
       if (image) letGo(image.url);
       image = { key: pic.key, url: pic.url, img };
       painted = "";
