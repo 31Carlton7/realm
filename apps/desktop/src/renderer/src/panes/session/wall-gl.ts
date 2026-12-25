@@ -172,7 +172,7 @@ export class WallRenderer {
   }
 
   /** A picture decoded: mipmapped, so a large one minifies as a smoothed canvas draw does. */
-  use(img: ImageBitmap | HTMLImageElement) {
+  use(img: HTMLImageElement) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
@@ -181,7 +181,7 @@ export class WallRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.imgSize = "naturalWidth" in img ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height];
+    this.imgSize = [img.naturalWidth, img.naturalHeight];
     this.ready = true;
   }
 
