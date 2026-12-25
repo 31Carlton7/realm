@@ -194,7 +194,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
           {both && <span className="prompter-stack-rule" aria-hidden="true" />}
           {line.agents && (
             <span className="prompter-stack-part prompter-stack-agents">
-              <Spinner size={14} /><b>{line.agentWords}</b><Rollup text={line.roll} lead />
+              <Spinner size={14} /><b><span>{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
             </span>
           )}
           <span className="prompter-stack-end">
