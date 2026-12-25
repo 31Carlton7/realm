@@ -35,7 +35,7 @@ const READY_MS = 30_000;
 const identityChanged = () => new CtlError("HOST_IDENTITY_CHANGED", "This computer's identity changed");
 
 /** Why ssh stopped, from what it printed. A host key that is not the pinned one is never redialled. */
-function sshFailure(stderr: string, code: number | null): CtlError {
+export function sshFailure(stderr: string, code: number | null): CtlError {
   if (/REMOTE HOST IDENTIFICATION HAS CHANGED/.test(stderr)) return identityChanged();
   if (/Host key verification failed/.test(stderr)) return new CtlError("HOST_KEY_NOT_PINNED", "Realm has not pinned this computer's identity yet");
   const last = stderr.trim().split("\n").pop()?.trim();

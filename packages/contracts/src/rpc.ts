@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
-import { ComputerDriverSchema, DriverIdSchema } from "./computers";
+import { ComputerDriverSchema, ComputerSetupSchema, DriverIdSchema, SetupStepIdSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2284,6 +2284,12 @@ export const Methods = {
   /** The drivers this build offers, each with what it asks for and can do, and the accounts connected
    *  for it. AWS is left out unless the server runs with REALM_AWS_HOSTS=1. */
   "computers.drivers": { params: z.object({}), result: z.array(ComputerDriverSchema) },
+  /** Starts setting Realm up on a computer, from `from` and the steps after it (Try again), or from its
+   *  first step. Answers at once with the steps as they stand; each change after that is a
+   *  `computers.setup.changed`. A setup already running for it is left to run, and its steps answered. */
+  "computers.setup": { params: z.object({ id: IdSchema, from: SetupStepIdSchema.optional() }), result: ComputerSetupSchema },
+  /** Where a computer's setup is, for a window that opens after it started. */
+  "computers.setup.get": { params: z.object({ id: IdSchema }), result: ComputerSetupSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
@@ -2621,6 +2627,9 @@ export const Events = {
   /** Laya's status changed: an install step moved, the runtime came up or went down, a row was
    *  logged, the log was deleted. Carries the whole status, which is small. */
   "laya.changed": LayaStatusSchema,
+  /** A computer's setup moved: a step started, finished or failed, or the run ended. Carries the whole
+   *  setup, which is small. Broadcast: setup carries on with the Add modal closed. */
+  "computers.setup.changed": ComputerSetupSchema,
   "profiles.changed": z.object({}),
   "spaces.changed":   z.object({}),
   "items.changed":    z.object({ spaceId: IdSchema }),

@@ -70,6 +70,12 @@ export class CloudHostsStore {
     return r ? toHost(r) : null;
   }
 
+  /** Where Realm logs in to the computer, null for one it has never been told how to reach. */
+  sshTarget(id: string): SshTarget | null {
+    const r = this.db.prepare("SELECT ssh_json FROM cloud_hosts WHERE id = ?").get(id) as { ssh_json: string | null } | undefined;
+    return r?.ssh_json ? SshTargetSchema.parse(JSON.parse(r.ssh_json)) : null;
+  }
+
   /** Where Realm logs in to the computer and the port realm serve listens on there, null until
    *  setup has recorded both. */
   ssh(id: string): { target: SshTarget; remotePort: number } | null {
