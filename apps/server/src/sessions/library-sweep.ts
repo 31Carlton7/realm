@@ -16,8 +16,7 @@ import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, mtimeOnDisk, paced, tu
  * not give this turn, it removes the ones that are also:
  *  - `indexedElsewhere`: in another session's Library rows, under the same path;
  *  - `otherFolder`: under the cwd or space folder of a session whose turn ran alongside, unless that
- *    folder is this turn's own or above it, or the home or above it (two sessions in one checkout are a
- *    tie there);
+ *    folder is this turn's own, holds it, or is the home or above it (a tie there);
  *  - `dataVolume`: listed under `/System/Volumes/Data`, a second name for a path the turn also lists.
  *
  * It removes them from the event's payload, from the same turn's `turn_deliverables`, and from the
@@ -49,6 +48,7 @@ export type WrongFile = { path: string; group: WrongGroup; keptRow?: string };
 export type WrongTurn = { seq: number; sessionId: string; settledAt: number; cards: number[]; files: WrongFile[] };
 
 const DATA_VOLUME = "/System/Volumes/Data";
+const onDataVolume = (path: string) => path.startsWith(DATA_VOLUME + "/");
 const LIVE: ReadonlySet<unknown> = new Set(["running", "waiting_permission"]);
 /** As `turnsAlongside`: the most events of one turn that are read. */
 const TURN_EVENTS_MAX = 5000;
@@ -63,7 +63,7 @@ const SPAN = 1250;
 /** `path` as the stored rows write it: off the Data volume, and `/tmp` and `/var` under `/private`.
  *  A folder gone from disk no longer resolves to that form by itself. */
 export function storedForm(path: string): string {
-  const p = path.startsWith(DATA_VOLUME + "/") ? path.slice(DATA_VOLUME.length) : path;
+  const p = onDataVolume(path) ? path.slice(DATA_VOLUME.length) : path;
   return /^\/(?:tmp|var)(?:\/|$)/.test(p) ? `/private${p}` : p;
 }
 
@@ -241,7 +241,7 @@ export async function* wrongTurnFiles(
       .filter((f): f is { path: string; size: number } => typeof f?.path === "string" && f.path !== "")
       .map((f) => ({ stored: f.path, path: storedForm(f.path), size: typeof f.size === "number" ? f.size : 0 }));
     if (listed.length === 0) continue;
-    const listedByRealName = new Set(listed.filter((f) => !f.stored.startsWith(DATA_VOLUME + "/")).map((f) => f.path));
+    const listedByRealName = new Set(listed.filter((f) => !onDataVolume(f.stored)).map((f) => f.path));
 
     const own = turnsOf.get(s.id) ?? [];
     const turn = own.find((t) => t.settle === settledAt) ?? own.filter((t) => t.settle <= settledAt).at(-1);
@@ -307,7 +307,7 @@ export async function* wrongTurnFiles(
       // A second name the turn also lists by its real name goes whoever else indexed the file: once this
       // run takes out the other session's row, a later run would find it under `dataVolume` anyway. A
       // file listed only by its second name is weighed like any other.
-      const group: WrongGroup | null = f.stored.startsWith(DATA_VOLUME + "/") && listedByRealName.has(f.path) ? "dataVolume"
+      const group: WrongGroup | null = onDataVolume(f.stored) && listedByRealName.has(f.path) ? "dataVolume"
         : [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
         : folders.some((d) => within(f.path, d)) ? "otherFolder"
         : null;
