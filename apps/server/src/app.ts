@@ -80,11 +80,18 @@ import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders } from "./cloud/provider";
+import { cloudDrivers } from "./computers/drivers";
+import { KnownHosts } from "./computers/known-hosts";
+import type { SecretStore } from "./computers/secrets";
+import { sshRoute } from "./computers/ssh";
+import { SshAgent } from "./computers/ssh-keys";
+import { TunnelManager } from "./computers/tunnels";
+import { CtlError } from "./ctl/errors";
 import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { HostSessionsStore } from "./store/host-sessions";
 import { HostRouter } from "./hosts/router";
-import { HostTokens } from "./hosts/tokens";
+import { HostTokens, TokenFile } from "./hosts/tokens";
 import { cloudHostTarget } from "./hosts/dial";
 import { connect as connectHost } from "./ctl/client";
 import { LayaShadow } from "./laya/shadow";
@@ -106,6 +113,7 @@ import { SignInTickets } from "./browsers/signin";
 import { SignInFlow } from "./browsers/signin-flow";
 import { AgentSignInService } from "./agents/signin-service";
 import { createAppUiProvider } from "./app-ui/agent-tools";
+import { AppDriveLedger } from "./app-ui/drive-ledger";
 import { createMachineAgentProvider } from "./machines/agent-tools";
 import { createSimulatorAgentProvider } from "./simulators/agent-tools";
 import { MachineAllowlist } from "./machines/allowlist";
@@ -827,6 +835,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Where a memory repo goes when Realm's home is inside a space's folder. Unset, it is the app's
    *  Application Support folder under `userHome` — and nowhere at all when no `userHome` is named. */
   memoryFallbackRoot?: string;
+  /** Where computers' SSH keys and access tokens are kept: the login Keychain, which only `main.ts`
+   *  names. Unset, tokens stay in the home's 0600 file and no SSH key can be used, so a test never
+   *  reaches the real Keychain. */
+  computerSecrets?: SecretStore;
   /** Memory on by default: every profile that has never had a memory repo gets one, at boot and when
    *  it is made. Only `main.ts` turns it on; a test or a script starts every profile with none. */
   memoryRepoByDefault?: boolean;
@@ -983,20 +995,41 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const blaxelWorkspaceOf = opts.blaxel?.workspace ?? (() => blaxelWorkspace());
   const blaxel = new BlaxelProvider(opts.blaxel?.auth ?? blaxelAuth(bl), opts.blaxel?.http);
   const disconnectedAccounts = new DisconnectedAccounts(settings);
-  const cloudSpend = new CloudSpendService({ settings, disconnected: (provider, account) => disconnectedAccounts.has(provider, account) });
+  const cloudSpend = new CloudSpendService({ settings, realmHome: opts.home, disconnected: (provider, account) => disconnectedAccounts.has(provider, account) });
   const cloudAccounts = new CloudAccounts({ home: opts.home, settings });
   const storedProvider = (accountId: string) => {
     const account = cloudAccounts.get(accountId);
     return account ? cloudAccounts.provider(account) : undefined;
   };
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, storedProvider));
   const cloud = new CloudService({
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
+    keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
-    hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, ec2, blaxel], storedProvider)),
+    hosts: new CloudHostService(cloudHosts, cloudProviders),
   });
-  const hostTokens = new HostTokens(opts.home);
+  const computerSecrets = opts.computerSecrets ?? null;
+  const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
+  hostTokens.load(cloudHosts.list().map((h) => h.id))
+    .catch((e: Error) => console.error(`[hosts] could not move host-tokens.json into the Keychain: ${e.message}`));
+  const sshAgent = new SshAgent(join(opts.home, "run"), computerSecrets);
+  const knownHosts = new KnownHosts(join(opts.home, "ssh"));
+  const tunnels = new TunnelManager({
+    resolve: async (hostId) => {
+      const ssh = cloudHosts.ssh(hostId);
+      if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
+      return {
+        remotePort: ssh.remotePort,
+        link: {
+          hostId, route: await sshRoute(ssh.target, join(opts.userHome ?? homedir(), ".ssh", "config")),
+          identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
+        },
+      };
+    },
+    log: (line) => console.error(line),
+  });
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
      spawn sites (TerminalService and SessionService) so they can never resolve a space differently.
@@ -1580,8 +1613,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     store: new HostSessionsStore(db),
     dial: async (hostId) => {
       const host = cloudHosts.get(hostId);
-      if (host && cloud.hidden(host)) throw disconnectedError(host.provider as "gcp" | "aws" | "blaxel", host.account!);
-      return connectHost(cloudHostTarget(host, hostId, hostTokens.get(hostId)));
+      if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
+      if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
+      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
     },
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
@@ -1782,7 +1816,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      `realm-computer`'s reasoning — that one reaches every app on the Mac, this one reaches the
      window the user answers questions in. The refusal that makes it survivable lives in main, where
      the live DOM is (`app-drive.ts`). */
-  mcpGateway.registerProvider(createAppUiProvider({ mcp, bridge: browserBridge, broker: browserBroker, actorOf }));
+  const appDrives = new AppDriveLedger();
+  mcpGateway.registerProvider(createAppUiProvider({ mcp, bridge: browserBridge, broker: browserBroker, actorOf, ledger: appDrives }));
   // Plan 22 W2: the `realm-docs` provider — search/list/open/progress over the space's own folder.
   // One extractor for the process: PDF text is memoized across every session's searches.
   const extractor = new TextExtractor();
@@ -2131,7 +2166,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }) });
   let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null, (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId)),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,
@@ -2141,6 +2176,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
     prWatcher,
+    appDrives,
     memoryLearning: memoryLearner,
     summaries,
     /* A drain was accepted: watch for quiescence and close once it holds. The watcher owns the clock
@@ -2301,6 +2337,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     liveAnswers.close();
     meetingNotes.close();
     hostRouter.close();
+    tunnels.closeAll();
+    sshAgent.stop();
     await sessions.closeAll();
     // Gateway before hub: stop accepting new proxied calls before the upstream clients they'd need go
     // away, so a request racing shutdown fails cleanly (connection refused) rather than mid-call.

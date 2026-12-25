@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import type { SessionEvent, SessionEventOf, SessionEventType } from "@realm/contracts";
 import { AcpAdapter, acpBootFailureMessage, acpContextBlock, acpMcpServers, MAX_FS_READ_BYTES, pickAcpOption, sliceLines, type AcpAgentSpec } from "./acp-adapter";
-import { JsonRpcCallError } from "../jsonrpc/stdio";
+import { JsonRpcCallError, StdioJsonRpc } from "../jsonrpc/stdio";
 import type { AgentHandle, StartOptions } from "../types";
 
 /**
@@ -35,7 +35,11 @@ function drain(h: AgentHandle) {
 /** Every handle a test drained. A failing assertion skips the test's own dispose(); this stops that leaking a
  *  child process into the rest of the run. */
 const live: AgentHandle[] = [];
-afterEach(async () => { for (const h of live.splice(0)) await h.dispose().catch(() => {}); });
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  for (const h of live.splice(0)) await h.dispose().catch(() => {});
+});
 const types = (evs: SessionEvent[]) => evs.map((e) => e.type);
 const statuses = (evs: SessionEvent[]) => evs.filter((e) => e.type === "status").map((e) => e.payload.status);
 const of = <T extends SessionEventType>(evs: SessionEvent[], t: T) => evs.filter((e) => e.type === t) as SessionEventOf<T>[];
@@ -43,6 +47,31 @@ const texts = (evs: SessionEvent[]) => of(evs, "assistant_text").map((e) => e.pa
 const errors = (evs: SessionEvent[]) => of(evs, "error").map((e) => e.payload.message);
 /** Everything the agent has said so far, streamed or settled. */
 const said = (evs: SessionEvent[]) => [...texts(evs), ...of(evs, "assistant_delta").map((e) => e.payload.delta)].join("");
+
+/**
+ * Fakes the clock that `bootTimeoutMs` runs on, and returns `asked(method)`: it resolves once the adapter has
+ * sent the agent that request, with the request's answer. The bound covers every boot call, initialize
+ * included, so on a real clock a node cold start slower than the bound fails boot before the call under test
+ * is even sent.
+ */
+function fakeBootClock() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  type Sent = { answer: Promise<unknown> };
+  const sent = new Map<string, Promise<Sent>>();
+  const onSent = new Map<string, (s: Sent) => void>();
+  const asked = (method: string) => {
+    if (!sent.has(method)) sent.set(method, new Promise((resolve) => onSent.set(method, resolve)));
+    return sent.get(method)!;
+  };
+  const request = StdioJsonRpc.prototype.request;
+  vi.spyOn(StdioJsonRpc.prototype, "request").mockImplementation(function (this: StdioJsonRpc, method: string, params?: unknown) {
+    const answer = request.call(this, method, params);
+    void asked(method);
+    onSent.get(method)!({ answer });
+    return answer;
+  });
+  return asked;
+}
 
 /** Boots a session and waits for the first terminal event of boot: `init` or `error`. */
 async function booted(o: Partial<StartOptions> = {}, s: Partial<AcpAgentSpec> = {}) {
@@ -1131,8 +1160,12 @@ describe("AcpAdapter", () => {
   });
 
   it("bounds session/new the same way", async () => {
+    const asked = fakeBootClock();
     const adapter = newAdapter({ bootTimeoutMs: 200, env: { FAKE_ACP_MUTE_SESSION_NEW: "1" } });
     const { evs, done } = drain(adapter.start(startOpts()));
+    await asked("session/new");
+    await vi.advanceTimersByTimeAsync(200);
+    vi.useRealTimers();
     await done;
     expect(errors(evs)[0]).toMatch(/session\/new within 200ms/);
     expect(statuses(evs)).toEqual(["error", "ended"]);
@@ -1140,9 +1173,15 @@ describe("AcpAdapter", () => {
 
   it("falls back to a new session when session/load never answers", async () => {
     const logs: string[] = [];
+    const asked = fakeBootClock();
     const adapter = newAdapter({ bootTimeoutMs: 200, env: { FAKE_ACP_MUTE_SESSION_LOAD: "1" } });
     const handle = adapter.start(startOpts({ resume: "sess_prev", onLog: (l) => logs.push(l) }));
-    const { evs } = drain(handle);
+    const { evs, done } = drain(handle);
+    await asked("session/load");
+    await vi.advanceTimersByTimeAsync(200);
+    // The fallback's session/new is bounded on the same faked clock: wait for its answer, or for a boot that gave up.
+    await Promise.race([asked("session/new").then((s) => s.answer), done]);
+    vi.useRealTimers();
     await waitFor(() => expect(types(evs)).toContain("init"));
     expect(of(evs, "init")[0]!.payload.providerSessionId).toBe("sess_0");
     expect(logs.join("\n")).toMatch(/session\/load within 200ms/);

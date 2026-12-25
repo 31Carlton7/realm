@@ -1,0 +1,50 @@
+# Builds the iPhone app and its tests on every phone PR. main's iPhone app stopped building on Xcode
+# 26.6 (ReviewWords crashed the compiler, and SessionView's body was too big for the type checker),
+# fixed by #1349, and CI never noticed: nothing built apps/ios. This does, with no signing and no
+# secrets, so an outside contributor's PR runs it too.
+#
+# The xcode-27 runner image carries Xcode 27.1 as its default (the image's Readme:
+# https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md), the
+# version the app is built with. It builds only: no tests run, no simulator boots.
+name: iOS build
+
+on:
+  pull_request:
+    paths:
+      - apps/ios/**
+      - .github/workflows/ios-build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Inline maths (a WKWebView snapshot drawn by BlockDrawer) comes out as dark smudges
+  # on CI's iOS simulator. That is the runner's simulator, not the app: on 2026-12-24,
+  # main (5f0b4a389) on a local iOS 27.1 simulator drew every formula sharply in light
+  # and dark. Don't treat smudged formula glyphs in CI screenshots as a regression.
+  build:
+    name: Build for testing
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_27.1.app
+      - run: |
+          sw_vers
+          xcodebuild -version
+      - run: brew install xcodegen
+      # The Xcode project is generated from project.yml and never committed.
+      - run: xcodegen generate
+        working-directory: apps/ios
+      - run: |
+          xcodebuild build-for-testing \
+            -project Realm.xcodeproj \
+            -scheme Realm \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+        working-directory: apps/ios

@@ -12,6 +12,9 @@ import { preloadLazyComponents } from "./lazy-component";
 import { applyPlatform } from "./platform";
 import { loadFileManagerIcon } from "./components/FileManagerMark";
 import { takeScrollAfterReload } from "./panes/scroll-memory";
+import { installAppDriveLease } from "./app-drive-lease";
+// Before anything can be sent: what this window sends while an agent drives it is the agent's.
+installAppDriveLease();
 // Before the first render: the head row's room for the window controls, and how chords are printed.
 applyPlatform();
 loadFileManagerIcon();

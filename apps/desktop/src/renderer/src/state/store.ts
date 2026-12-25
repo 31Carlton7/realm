@@ -69,6 +69,7 @@ import type { SettingsTab } from "../panes/settings/settings-index";
 import { DEFAULT_VOICE_PREFS, VOICE_PREFS_KEY, readVoicePrefs, type VoicePrefs } from "../voice/voice-prefs";
 import type { AskAnswers } from "@realm/contracts";
 import { NOTIFICATIONS_IPHONE_KEY, type PairRequest, type PairingWindow, type RemoteStatus } from "@realm/contracts";
+import { appDriver } from "../app-drive-lease";
 
 export type CreateSpaceInput = { name: string; icon: string; profileId: string; color?: string };
 /** What the New space sheet hands over: the row, and what is made WITH it — the folder its sessions
@@ -433,7 +434,9 @@ export type Api = TeammatesApi & {
   memorySources(sessionId: string): Promise<MemorySources>;
   /** `mentions` are the skill ids the draft's `@`-tokens were recognised as; the server re-validates
    *  and resolves them so a raw `@name` never reaches an agent (contracts/mentions.ts). */
-  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[], afterGroupId?: string): Promise<void>;
+  /** `drivenBy` is the agent driving the window when the send began (`appDriver`), read by a caller
+   *  that awaits something first; a caller that does not leaves it to be read at the call. */
+  sendMessage(id: string, text: string, attachments: Attachment[], mentions: string[], elements?: ElementChip[], delivery?: "auto" | "queue" | "steer", sessionRefs?: SessionRef[], mentionRefs?: MentionRef[], tabs?: TabRef[], afterGroupId?: string, drivenBy?: string): Promise<void>;
   /** The session's space's panes the `@` list can hand over (`tabs.list`). */
   listTabs(sessionId: string): Promise<{ tabs: TabEntry[] }>;
   /** One pane read as a send would read it, for its card's size (`tabs.preview`). */
@@ -451,7 +454,7 @@ export type Api = TeammatesApi & {
   holdQueuedPrompt(id: string, queuedId: string, held: boolean): Promise<boolean>;
   /** `sessions.editQueued` — replace a queued message's text where it stands. False when it had
    *  already gone out. */
-  editQueuedPrompt(id: string, queuedId: string, text: string): Promise<boolean>;
+  editQueuedPrompt(id: string, queuedId: string, text: string, drivenBy?: string): Promise<boolean>;
   /** `sessions.moveQueued` — put a queued message in front of `before`, or last when it is null. */
   moveQueuedPrompt(id: string, queuedId: string, before: string | null): Promise<void>;
   /** `sessions.queued` — the messages waiting behind the turn, and any move waiting or under way. */
@@ -1042,6 +1045,9 @@ export const SETTING_LIBRARY_VIEW = "ui.libraryView";
 export const SETTING_DOCUMENTS_VIEW = "ui.documentsView";
 /** What each space's documents home is filtered to and sorted by, as one object keyed by space id. */
 export const SETTING_DOCUMENTS_BROWSE = "ui.documentsBrowse";
+/** Where the Running tray stands, its size, and how its spaces are ordered and folded, as
+ *  `components/running/tray-model.ts` reads it back. One key: the four are one layout, chosen together. */
+export const SETTING_RUNNING_TRAY = "ui.runningTray";
 /** The quick chat: which session it is, and where its window sits. One key, because the two are only
  *  ever read together — a position with no conversation to put in it is nothing. Named in
  *  `@realm/view`, because the server reads the session id from it to leave the quick chat out of
@@ -1529,6 +1535,16 @@ export type AppState = TeammatesSlice & {
    * a status the session passes through on a resume, or any other write to its row. Never backwards.
    */
   sessionActivityAt: Record<string, number>;
+  /**
+   * When each live session's current TURN began, by session id: the sidebar's Running clock.
+   *
+   * Not `sessionUpdatedAt`, which moves on every status change: a turn that stops on a permission and
+   * goes on once it is answered is still one turn, and its clock must not start again at the answer.
+   * Stamped as a session starts working from rest, kept through `waiting_permission`, and dropped when
+   * the turn settles. A session already working when the window read the list has no moment heard
+   * here, and no entry: the Running tray shows no clock for it rather than a guess.
+   */
+  sessionTurnSince: Record<string, number>;
   /**
    * How far each session's log has been written (`last`) and read (`seen`), exactly, as this window has
    * heard: every persisted event moves `last`, every read mark moves `seen`.
@@ -2162,6 +2178,10 @@ export type AppState = TeammatesSlice & {
   loadDocumentsBrowse(spaceId: string): Promise<unknown>;
   /** Remember what a space's documents home is filtered and sorted by. */
   saveDocumentsBrowse(spaceId: string, browse: unknown): Promise<void>;
+  /** The Running tray's layout as stored (`SETTING_RUNNING_TRAY`); null if never set. */
+  loadRunningTray(): Promise<unknown>;
+  /** Remember the Running tray's layout. */
+  saveRunningTray(prefs: unknown): Promise<void>;
   /** Set the sidebar's width, clamped to SIDEBAR_WIDTH and persisted on a debounce. */
   setSidebarWidth(px: number): Promise<void>;
   setSubmitKey(v: SubmitKey): Promise<void>;
@@ -2494,7 +2514,7 @@ export type AppState = TeammatesSlice & {
   cancelQueuedEdit(sessionId: string, queuedId: string): Promise<void>;
   /** Save an edit. A message that went out before the save is not lost: the edit lands in the
    *  session's draft, and a toast says why. */
-  saveQueuedEdit(sessionId: string, queuedId: string, text: string): Promise<void>;
+  saveQueuedEdit(sessionId: string, queuedId: string, text: string, drivenBy?: string): Promise<void>;
   /** Move a queued message in front of `before`, or to the end. Shown at once — a dragged row that
    *  waited on the round trip would snap back before it moved — and the server's broadcast, which
    *  follows, is the order that stands. */
@@ -2515,7 +2535,9 @@ export type AppState = TeammatesSlice & {
   newSessionInWorktree(targetLeafId?: string | null, spaceId?: string | null, named?: { title: string | null; base: string | null }): Promise<void>;
   /** Arm (or with null, disarm) inline rename for the pane holding this item. */
   requestRename(itemId: string | null): void;
-  sendMessage(id: string, text: string, afterGroupId?: string): Promise<void>;
+  /** `drivenBy`: from a caller that awaited something first, the agent driving the window when it
+   *  began (`appDriver`); otherwise read at the send. */
+  sendMessage(id: string, text: string, afterGroupId?: string, drivenBy?: string): Promise<void>;
   /** ⌘⇧↩ "dispatch" (Plan 13 W2): ONE gesture = create a session that inherits the composer's whole
    *  setup (agent, model, effort, permission mode, and the environment the under-strip currently
    *  names — a worktree if that is what the selector shows), send the draft + attachments + mentions
@@ -3587,9 +3609,9 @@ export type AppState = TeammatesSlice & {
   /** Put the element picker up for `sessionId`'s prompter, or with null take it down. What starts one is
    *  `startAppPick` (app-pick/), which refuses where a pick could not be the person's own. */
   setAppPick(sessionId: string | null): void;
-  /** `owner` keeps the toasts' and the approval stack's asks apart, so one letting go of the corner
-   *  doesn't take it from the other. */
-  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals"): void;
+  /** `owner` keeps the toasts', the approval stack's and the Running tray's asks apart, so one letting
+   *  go of the corner doesn't take it from another. */
+  setToastReserve(rect: Rect | null, owner?: "toasts" | "approvals" | "running-tray"): void;
 };
 
 /**
@@ -3649,6 +3671,14 @@ function forgetNavItem(h: PaneHistory, itemId: string): PaneHistory {
 /** True when a leaf with this id exists anywhere in the layout (splits don't count). */
 export function hasLeafIn(l: Layout, leafId: string): boolean {
   return l.type === "leaf" ? l.id === leafId : l.children.some((c) => hasLeafIn(c, leafId));
+}
+
+/** Keep `turns` in step with a session row read from the server (`AppState.sessionTurnSince`): a
+ *  session at rest has no turn. A working one keeps the moment its turn was heard to start, and one
+ *  whose start this window never heard gets none — its row's `updatedAt` is when its status last moved,
+ *  which can be days before the turn on screen, so it would be a guess. */
+function turnSinceOf(turns: Record<string, number>, row: Pick<SessionListRow, "id" | "status">): void {
+  if (row.status !== "running" && row.status !== "waiting_permission") delete turns[row.id];
 }
 
 /** The one status a space's strip button wears, from all its sessions. Priority: a permission is a
@@ -5434,7 +5464,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       cloud: null, cloudRestarts: {},
       savedTurns: {}, savedTurnsRev: 0, promptFor: null,
       spacePageTab: {}, spaceSessionsView: {}, sessionReplies: {}, profilePageTab: {}, profileSkillsView: {}, settingsPageTab: "general", libraryTab: {}, connectionsTab: "apps", memoryLibraryRev: 0, memoryLibraryFocus: null, librarySkill: {}, mcpPanelSpaceId: null,
-      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
+      sessions: {}, sessionStatus: {}, sessionActivity: {}, sessionPlanProgress: {}, sessionSpace: {}, sessionUpdatedAt: {}, sessionActivityAt: {}, sessionTurnSince: {}, sessionSeq: {}, allSessions: {}, transcripts: {}, agentProbe: [], agentsProbed: false, cliStatus: [], cliJobs: {}, agentSignIns: {}, accounts: [], accountSignIns: {}, modelCheck: null, settingsPrefs: null, tccRows: null, credentials: null, credentialStatus: null, passkeys: null, credentialsProfileId: null, unlockPolicy: null, macAccess: null, macGranting: null, macGrantQueue: [], computerAccess: null, computerRequesting: null, computerAwaiting: null, updateStatus: null, drafts: {}, pendingAttachments: {}, draftMentions: {}, draftElements: {}, draftSessionRefs: {}, draftLinks: {}, draftRefs: {}, draftTabs: {}, installedApps: null, appIcons: {}, spaceSkills: {}, skillsRoot: "", sessionCommands: {}, spaceScripts: {}, spaceMemory: {}, sessionMemorySources: {}, planReturn: {}, goalArmed: {}, gitInfo: {}, iconAssets: {}, modelFavorites: [], fastSupport: {}, effortSupport: {}, modelDefaults: {}, modelInfo: {}, spaceSkillSources: {},
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
@@ -5945,6 +5975,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         return theme.id;
       },
       async importThemeInSession(theme) {
+        const drivenBy = appDriver();
         let file = theme === "describe" ? null : theme;
         if (file === "file") {
           const path = await api.pickThemeFile();
@@ -5954,7 +5985,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const id = await get().newSession({ ...instantPick(), spaceId: null });
         if (!id) return;
         if (!file) { get().setDraft(id, "Make me a colour theme for Realm and switch to it: "); return; }
-        await get().sendMessage(id, `Import the colour theme "${file.label}" from ${file.path} into Realm with theme_import, so Realm switches to it.`);
+        await get().sendMessage(id, `Import the colour theme "${file.label}" from ${file.path} into Realm with theme_import, so Realm switches to it.`, undefined, drivenBy);
       },
       async listEditorThemes() { return (await api.listEditorThemes()).themes; },
       async refreshFonts() {
@@ -6167,6 +6198,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
         return typeof all === "object" && all !== null ? (all as Record<string, unknown>)[spaceId] ?? null : null;
       },
+      loadRunningTray() { return api.getSetting(SETTING_RUNNING_TRAY); },
+      async saveRunningTray(prefs) { await api.setSetting(SETTING_RUNNING_TRAY, prefs); },
       async saveDocumentsBrowse(spaceId, browse) {
         const all = await api.getSetting(SETTING_DOCUMENTS_BROWSE);
         await api.setSetting(SETTING_DOCUMENTS_BROWSE, { ...(typeof all === "object" && all !== null ? all : {}), [spaceId]: browse });
@@ -6828,6 +6861,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (prev === state) return;
         set({ connectionState: state });
         if (state !== "connected") return;
+        // A turn that started while the socket was down was never heard to start, and one held from
+        // before may since have ended and another begun: the Running clocks start over, unknown.
+        set({ sessionTurnSince: {} });
         // The socket was down: change events were lost, so refetch what they would have delivered.
         get().run(() => Promise.all([get().refreshSpaces(), get().refreshItems(), get().refreshSessions(), get().refreshAllSessions()]));
         // openSession fetches events after each transcript's lastSeq — exactly the missed tail.
@@ -7043,14 +7079,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const sessionSpace = { ...get().sessionSpace };
         const sessionUpdatedAt = { ...get().sessionUpdatedAt };
         const sessionActivityAt = { ...get().sessionActivityAt };
+        const sessionTurnSince = { ...get().sessionTurnSince };
         const rows: Record<string, Session> = {};
         for (const [, list] of fresh) {
           for (const se of list) {
             rows[se.id] = se; sessions[se.id] = se; sessionStatus[se.id] = se.status; sessionSpace[se.id] = se.spaceId; sessionUpdatedAt[se.id] = se.updatedAt;
             sessionActivityAt[se.id] = Math.max(sessionActivityAt[se.id] ?? 0, se.activityAt);
+            turnSinceOf(sessionTurnSince, se);
           }
         }
-        set({ sessions: keepHeldSessions(sessions), sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, allSessions: { ...get().allSessions, ...rows } });
+        set({ sessions: keepHeldSessions(sessions), sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions: { ...get().allSessions, ...rows } });
       },
       listAllSessions(profileId = null) { return api.listAllSessions(profileId); },
       async refreshAllSessions() {
@@ -7060,11 +7098,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const sessionSpace: Record<string, string> = {}; const sessionStatus: Record<string, SessionStatus> = {};
         const sessionUpdatedAt: Record<string, number> = {}; const allSessions: Record<string, SessionListRow> = {};
         const sessionActivityAt: Record<string, number> = {};
+        const held = get().sessionTurnSince; const sessionTurnSince: Record<string, number> = {};
         for (const s of all) {
           sessionSpace[s.id] = s.spaceId; sessionStatus[s.id] = s.status; sessionUpdatedAt[s.id] = s.updatedAt; allSessions[s.id] = s;
           sessionActivityAt[s.id] = Math.max(get().sessionActivityAt[s.id] ?? 0, s.activityAt);
+          if (held[s.id] !== undefined) sessionTurnSince[s.id] = held[s.id]!;
+          turnSinceOf(sessionTurnSince, s);
         }
-        set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, allSessions });
+        set({ sessionSpace, sessionStatus, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions });
       },
       async loadSession(id) {
         const held = get().sessions[id];
@@ -7312,6 +7353,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            `Date.now()` beside the server's own `updatedAt` is not two clocks: realm-server is a
            process on this machine, so both read the same one. */
         if (prev !== status) set({ sessionUpdatedAt: { ...get().sessionUpdatedAt, [sessionId]: Date.now() } });
+        // The Running clock: a turn starts when a session leaves rest for work, and a permission met on
+        // the way is part of the same turn. Anything else ends it.
+        const live = status === "running" || status === "waiting_permission";
+        if (status === "running" && prev !== "running" && prev !== "waiting_permission") {
+          set({ sessionTurnSince: { ...get().sessionTurnSince, [sessionId]: Date.now() } });
+        } else if (!live && sessionId in get().sessionTurnSince) {
+          const { [sessionId]: _done, ...sessionTurnSince } = get().sessionTurnSince;
+          set({ sessionTurnSince });
+        }
         /* A turn ending is the conversation moving, even a turn that said nothing: the server stamps
            the settle (`SessionService.onEvent`), and this is the same moment heard here. Any other
            change — the idle a resume passes through on being opened — leaves the row where it is. */
@@ -7368,8 +7418,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async cancelQueuedEdit(sessionId, queuedId) {
         await api.holdQueuedPrompt(sessionId, queuedId, false);
       },
-      async saveQueuedEdit(sessionId, queuedId, text) {
-        if (await api.editQueuedPrompt(sessionId, queuedId, text)) return;
+      async saveQueuedEdit(sessionId, queuedId, text, drivenBy) {
+        if (await api.editQueuedPrompt(sessionId, queuedId, text, drivenBy)) return;
         // The drain beat the save. The edit is the user's writing, so it goes where a message is
         // written — after what is already in the draft, never over it.
         const draft = get().drafts[sessionId] ?? "";
@@ -7417,7 +7467,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * cannot pass a chip the user already removed, because the list is read here from the same state
        * the chip row renders.
        */
-      async sendMessage(id, text, afterGroupId) {
+      async sendMessage(id, text, afterGroupId, drivenBy) {
         // A delegated child the user writes to is theirs from here on — see `delegatedChildren`.
         delegatedChildren.delete(id);
         /* The row comes to the top as the prompt goes, not when the server's echo arrives. Not while a
@@ -7453,7 +7503,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } : null;
         try {
           await api.sendMessage(id, wire, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, refs, named,
-            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })), afterGroupId);
+            tabs.map(({ itemId, kind, title }) => ({ itemId, kind, title })), afterGroupId, drivenBy);
         } catch (e) {
           if (draft && !get().drafts[id]) {
             set({ drafts: { ...get().drafts, [id]: draft.drafts }, draftMentions: { ...get().draftMentions, [id]: draft.draftMentions },
@@ -7487,6 +7537,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
        * pane, and a dispatch that leaves the draft behind to be sent again.
        */
       async dispatchDraft(sessionId) {
+        // Read before the await below: the person may press a key while the session is made, and that
+        // ends the lease, but this send was still the agent's (see `app-drive-lease.ts`).
+        const drivenBy = appDriver();
         const source = get().sessions[sessionId]; if (!source) return;
         const text = (get().drafts[sessionId] ?? "").trim(); if (!text) return;
         const pending = get().pendingAttachments[sessionId] ?? [];
@@ -7506,7 +7559,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         { const moved = movedAt(session.id, Date.now()); if (moved) set(moved); }
         // Send FIRST, clear after: a rejected send must leave the draft in the composer (run
         // surfaces the reason), exactly as a failed normal send would.
-        await api.sendMessage(session.id, text, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, get().draftSessionRefs[sessionId] ?? [], named);
+        await api.sendMessage(session.id, text, pending.map(({ path, mime }) => ({ path, mime })), mentions, elements, undefined, get().draftSessionRefs[sessionId] ?? [], named, undefined, undefined, drivenBy);
         rememberSentOn(session.id);
         const sent = new Set(pending.map((a) => a.path));
         const left = (get().pendingAttachments[sessionId] ?? []).filter((a) => !sent.has(a.path));
@@ -8643,6 +8696,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (v) set({ viewer: { ...v, pick: withOptions(v.pick ?? draftRun(get().lastAgentKind ?? FALLBACK_AGENT), o) } });
       },
       async sendFromViewer(text) {
+        // Read before the awaits below, for `dispatchDraft`'s reason (`app-drive-lease.ts`).
+        const drivenBy = appDriver();
         const v = get().viewer; if (!v) return;
         const file = v.files[v.index]; if (!file) return;
         let sessionId = ownerOf(v, file, reachableSession);
@@ -8685,7 +8740,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           } else viewed.push({ path: d.path, mime: d.mime });
         }
         const extras = (get().pendingAttachments[VIEWER_SLOT] ?? []).filter((a) => !viewed.some((w) => w.path === a.path));
-        await api.sendMessage(sessionId, text, [...viewed, ...extras.map(({ path, mime }) => ({ path, mime }))], [], [], undefined, [], []);
+        await api.sendMessage(sessionId, text, [...viewed, ...extras.map(({ path, mime }) => ({ path, mime }))], [], [], undefined, [], [], undefined, undefined, drivenBy);
         // Only after the send lands, as `sendMessage` does: a refused send keeps its files.
         const cur = get().viewer;
         if (cur) set({ viewer: { ...cur, detached: null, thread: cur.thread?.sessionId === sessionId ? cur.thread : { sessionId, from, at } } });
@@ -8855,6 +8910,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await get().openSession(session.id);
       },
       async wrapUpLecture(lecture, spaceId = null) {
+        const drivenBy = appDriver();
         const sid = spaceFor(spaceId); if (!sid) return;
         const space = get().spaces.find((sp) => sp.id === sid);
         const agentKind = get().lastAgentKind ?? FALLBACK_AGENT;
@@ -8863,7 +8919,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (inProfile(sid)) mergeSession(session);
         await adoptItem(sid, itemId, null, true);
         await get().openSession(session.id);
-        await get().sendMessage(session.id, lectureWrapUpPrompt(lecture, { course: space?.name ?? "this course" }));
+        await get().sendMessage(session.id, lectureWrapUpPrompt(lecture, { course: space?.name ?? "this course" }), undefined, drivenBy);
       },
       async listLectures(spaceId = null) {
         const sid = spaceFor(spaceId); if (!sid) return [];
@@ -9109,6 +9165,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       },
       delegableModels: (sessionId) => api.delegableModels(sessionId),
       async delegateWork(sessionId, text) {
+        const drivenBy = appDriver();
         // The lead may itself be someone's sub-agent; one the user writes to is theirs from here on,
         // exactly as `sendMessage` has it.
         delegatedChildren.delete(sessionId);
@@ -9117,7 +9174,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (plan) await get().respondPermission(sessionId, plan.requestId, "deny");
         const session = get().sessions[sessionId];
         if (session && sessionModeOf(session.permissionMode) === "plan") await get().setSessionMode(sessionId, "build");
-        await api.sendMessage(sessionId, text, [], [], [], undefined, []);
+        await api.sendMessage(sessionId, text, [], [], [], undefined, [], undefined, undefined, undefined, drivenBy);
       },
       async applyAgentOpened({ spaceId, sessionId, itemId }) {
         if (!inProfile(spaceId)) return;

@@ -284,7 +284,16 @@ type Attached = {
   chooser: FileChooserState;
   /** Resolver for the renderer waiting on the page's design Ask — see `waitDesignAsk`. */
   designAsk?: ((ask: DesignAsk | null) => void) | null;
+  /** The session whose agent is putting input into this page, and until when that counts: open-ended
+   *  while its act runs, `AGENT_INPUT_GRACE_MS` after. The design Ask box is IN the page, so an agent
+   *  act can submit it; an Ask submitted meanwhile is that session's, not the person's. */
+  agentInput?: { sessionId: string; until: number } | null;
 };
+
+/** How long after an agent's act on a page an Ask submitted there still counts as the agent's. The
+ *  binding call an act's Enter sets off arrives on the same CDP connection before the act's answer,
+ *  so this only covers a page that defers its submit. */
+const AGENT_INPUT_GRACE_MS = 1_000;
 
 /** What a person calls an element on the selection's tag and Ask chip: the mock's "Button", not `#trial`. */
 const DESIGN_TAG_NAMES: Record<string, string> = { a: "Link", button: "Button", p: "Text", img: "Image", ul: "List", li: "List item", nav: "Navigation", input: "Input", span: "Text" };
@@ -396,10 +405,19 @@ export class BrowserAgentHost {
    * deadline, so an act that stalls part-way sends nothing more once the server has stopped waiting.
    * The pane is looked up when the turn comes, so a pane closed while an act waited refuses it.
    */
-  private withActLease<T>(browserId: string, deadline: number | undefined, fn: (entry: Attached, send: CdpSend) => Promise<T>): Promise<T> {
+  private withActLease<T>(browserId: string, deadline: number | undefined, rawActor: unknown, fn: (entry: Attached, send: CdpSend) => Promise<T>): Promise<T> {
+    const parsed = BrowserActorSchema.safeParse(rawActor);
+    const sessionId = parsed.success ? parsed.data.sessionId : "";
     return this.actTurns.take(browserId, deadline, async () => {
       const entry = this.ensure(browserId);
-      return fn(entry, untilDeadline(entry.binding.send, deadline));
+      const mine = { sessionId, until: Number.POSITIVE_INFINITY };
+      entry.agentInput = mine;
+      try {
+        return await fn(entry, untilDeadline(entry.binding.send, deadline));
+      } finally {
+        // Only this act's mark is narrowed to the grace: an act a deadline handed the pane to keeps its own.
+        if (entry.agentInput === mine) entry.agentInput = { sessionId, until: Date.now() + AGENT_INPUT_GRACE_MS };
+      }
     });
   }
 
@@ -772,7 +790,7 @@ export class BrowserAgentHost {
         // The action was schema-validated server-side; this cast is the two processes' contract.
         const action = params.action as BrowserAction;
         const who = this.cursorFor(browserId, params.actor);
-        const acted = await this.withActLease(browserId, deadline, async (entry, send) => {
+        const acted = await this.withActLease(browserId, deadline, params.actor, async (entry, send) => {
           // Mark the act inside the page before performing it — the ring, the session's cursor and the
           // controlled-screen frame, in one evaluate. Only acts already PERMITTED reach this op (the
           // gate is server-side), so a mark never points at something that was refused; and `markAct`
@@ -824,7 +842,7 @@ export class BrowserAgentHost {
         // move another session's click; and while it waits for the chooser that click opens,
         // interception is held on, so another session's click on a file control would open a
         // chooser this upload took for its own.
-        return this.withActLease(browserId, deadline, (entry, send) => this.upload(entry, send, ref, files));
+        return this.withActLease(browserId, deadline, params.actor, (entry, send) => this.upload(entry, send, ref, files));
       }
       /**
        * Cancel an intercepted file chooser — the recovery valve for a click that turned out to open
@@ -1089,7 +1107,7 @@ export class BrowserAgentHost {
           // same highlight. A download is a click that happens to produce a file.
           async () => {
             const click: BrowserAction = { kind: "click", ref, button: "left", clickCount: 1, modifiers: [] };
-            const result = await this.withActLease(browserId, deadline, async (_entry, send) => {
+            const result = await this.withActLease(browserId, deadline, params.actor, async (_entry, send) => {
               await markAct(send, click, this.accent, who);
               return performAct(send, click);
             });
@@ -1388,7 +1406,10 @@ export class BrowserAgentHost {
       }
     } else if (method === "Runtime.bindingCalled" && p.name === DESIGN_ASK_BINDING) {
       const ask = parseDesignAsk(String(p.payload ?? ""));
-      if (ask && entry.designAsk) this.settleDesignAsk(entry, ask);
+      // Who submitted it is decided here, from what main itself is doing to the page, never from the
+      // payload: an agent's input in the page makes the Ask that agent's.
+      const agent = entry.agentInput && Date.now() <= entry.agentInput.until ? entry.agentInput.sessionId : null;
+      if (ask && entry.designAsk) this.settleDesignAsk(entry, ask.action !== "stop" && agent !== null ? { ...ask, drivenBy: agent } : ask);
     } else if (method === "Runtime.bindingCalled" && p.name === ANNOTATE_BINDING) {
       this.onAnnotate(entry, String(p.payload ?? ""));
     } else if (method === "Page.fileChooserOpened") {

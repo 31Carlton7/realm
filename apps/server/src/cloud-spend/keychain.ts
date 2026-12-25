@@ -1,13 +1,33 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
+import { defaultRealmHome } from "../paths";
 
 /**
  * Cloud keys Realm reads from the login Keychain, one generic password per provider, which the user
  * adds with `security add-generic-password`. Realm reads them with the same `security` tool, so the
  * item's access list already trusts the reader and no prompt appears. The items under these names
  * are the user's to add; Disconnect deletes one. A cloud account added in Settings ▸ Devices gets its
- * own item (`cloudAccountKeychainService`), which Realm adds and deletes itself.
+ * own item (`cloudAccountKeychainService`), which Realm adds and deletes itself. Every name goes through
+ * `keychainService` for the server's home before it reaches the Keychain.
  */
 export const KEYCHAIN_SERVICE = { gcp: "realm-cloud-gcp", aws: "realm-cloud-aws", blaxel: "realm-cloud-blaxel" } as const;
+
+const resolveHome = (home: string): string => {
+  try { return realpathSync(home); } catch { return home.replace(/(.)\/+$/, "$1"); }
+};
+
+/**
+ * The Keychain item name for `service` in this Realm home. The Keychain is shared by every home on the
+ * Mac, so any home but the default one gets a short hash of its folder on the end, and a scratch home
+ * can never read, replace or delete the real home's items. The default home keeps the bare name, so
+ * keys added before homes had names of their own still read.
+ */
+export function keychainService(service: string, home: string): string {
+  const resolved = resolveHome(home);
+  if (resolved === resolveHome(defaultRealmHome())) return service;
+  return `${service}-${createHash("sha256").update(resolved).digest("hex").slice(0, 8)}`;
+}
 
 export type KeychainItem = { account: string; comment: string | null; secret: string };
 

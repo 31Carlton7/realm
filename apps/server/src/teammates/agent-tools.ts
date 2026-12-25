@@ -223,7 +223,7 @@ export function createTeammatesProvider(d: {
         switch (tool) {
           case TEAM_LIST_TOOL: return d.across.teamList(ctx, args);
           case TEAMMATE_GET_TOOL: return d.teammates.teammateGet(ctx, args);
-          case TEAMMATE_SESSIONS_TOOL: return d.teammates.teammateSessions(ctx, args);
+          case TEAMMATE_SESSIONS_TOOL: return await d.teammates.teammateSessions(ctx, args);
           case TEAMMATE_CREATE_TOOL: return await d.manage.create(ctx, args);
           case TEAMMATE_UPDATE_TOOL: return await d.manage.update(ctx, args);
           case TEAMMATE_ARCHIVE_TOOL: return await d.manage.archive(ctx, args);

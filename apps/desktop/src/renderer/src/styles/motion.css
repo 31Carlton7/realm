@@ -90,6 +90,7 @@
 .spinner[data-size="14"] { --orbit-size: 14px; }
 .spinner[data-size="12"] { --orbit-size: 12px; }
 .spinner[data-size="24"] { --orbit-size: 24px; --orbit-cell-radius: 2px; }
+.spinner[data-size="32"] { --orbit-size: 32px; --orbit-cell-radius: 3px; }
 
 .spinner-cell {
   background: currentColor;
@@ -171,7 +172,11 @@
 .btn, .icon-btn, .ghost-chip, .composer-send, .permission-option, .tool-copy, .msg-action {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
-.btn:is([data-pressed], :active:focus-visible):not(:disabled), .ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--fill-3); }
+/* A plain button hovers on --fill-3, so its press is the rung past it, the step a switch's track hovers
+   on. A button bare at rest hovers on --fill-2 and presses on --fill-3. */
+.btn:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--line-strong); }
+.btn:is(.ghost, .files-root, .new-space-cancel):is([data-pressed], :active:focus-visible):not(:disabled),
+.ghost-chip:is([data-pressed], :active:focus-visible):not([data-static]) { --fill: var(--fill-3); }
 .btn.primary:is([data-pressed], :active:focus-visible):not(:disabled) { --fill: var(--accent-fill-press); }
 .icon-btn:is([data-pressed], :active:focus-visible):not(:disabled), .permission-option:is([data-pressed], :active:focus-visible):not(:disabled), .tool-copy:is([data-pressed], :active:focus-visible):not(:disabled),
 .msg-action:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); color: var(--ink); }

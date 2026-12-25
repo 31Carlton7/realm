@@ -135,7 +135,9 @@ export class FakeAdapter implements AgentAdapter {
       let reported = false;
       q.push(sessionEvent("status", { status: "running" }));
       const step = this.cfg.script.find((s) => msg.text.includes(s.on) && (s.turn === undefined || msg.text.includes(goalTurnLine(s.turn))));
-      for (const st of steps ?? step?.emit ?? [{ kind: "text", text: `echo: ${msg.text}` } as FakeStep]) {
+      // The echo names the skills the message handed over, so a live check can see what reached the agent.
+      const handed = msg.skills?.length ? `\n(skills: ${msg.skills.map((k) => k.id).join(", ")})` : "";
+      for (const st of steps ?? step?.emit ?? [{ kind: "text", text: `echo: ${msg.text}${handed}` } as FakeStep]) {
         if (disposed) return;
         if (interrupted) break; // like the real adapter: interrupt stops the turn; the turn's natural end still emits usage + idle
         await sleep();
@@ -227,7 +229,7 @@ export class FakeAdapter implements AgentAdapter {
             if (disposed) return;
             if (interrupted) break;
             q.push(sessionEvent("status", { status: "running" }));
-            if (decision === "deny") { q.push(sessionEvent("assistant_text", { messageId: newId(), text: "Okay, I won't run that." })); continue; }
+            if (decision === "deny") { q.push(sessionEvent("tool_result", { toolUseId, content: "User denied", isError: true })); q.push(sessionEvent("assistant_text", { messageId: newId(), text: "Okay, I won't run that." })); continue; }
           }
           if (st.holdMs !== undefined) {
             const until = Date.now() + st.holdMs;

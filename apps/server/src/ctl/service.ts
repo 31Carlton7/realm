@@ -1,3 +1,4 @@
+import { userInfo } from "node:os";
 import { join } from "node:path";
 import { CtlError } from "./errors";
 import type { Exec } from "./tailscale";
@@ -114,8 +115,34 @@ async function must(exec: Exec, command: string, args: string[]): Promise<void> 
   if (r.code !== 0) throw new CtlError("SERVICE", `${command} ${args.join(" ")} failed: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`);
 }
 
-/** Writes the service file and starts it. Returns what was written, and any advice worth printing. */
-export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ file: string; advice: string | null }> {
+/** The login name from the account database, for when USER and LOGNAME are both unset (a bare cron or systemd environment). */
+const osUsername = (): string => {
+  try {
+    return userInfo().username;
+  } catch {
+    return "";
+  }
+};
+
+const lingerOn = async (exec: Exec, user: string): Promise<boolean> => {
+  const r = await exec("loginctl", ["show-user", user, "--property=Linger", "--value"]).catch(() => null);
+  return r?.stdout.trim() === "yes";
+};
+
+/** Turns linger on for `user` if it is not already: as the user first (polkit allows it on most systemd
+ *  setups), then through passwordless sudo. When neither works, says what to run and why it failed. */
+async function enableLinger(exec: Exec, user: string): Promise<{ linger: "on" | "off"; advice: string | null }> {
+  if (await lingerOn(exec, user)) return { linger: "on", advice: null };
+  const direct = await exec("loginctl", ["enable-linger", user]).catch((e: unknown) => ({ code: 1, stdout: "", stderr: String(e) }));
+  if (direct.code === 0) return { linger: "on", advice: null };
+  const viaSudo = await exec("sudo", ["-n", "loginctl", "enable-linger", user]).catch(() => null);
+  if (viaSudo?.code === 0) return { linger: "on", advice: null };
+  const why = (direct.stderr || direct.stdout).trim();
+  return { linger: "off", advice: `Linger is off, so it stops when you log out and does not start at boot${why ? ` (${why})` : ""}. Run: sudo loginctl enable-linger ${user}` };
+}
+
+/** Writes the service file and starts it. Returns what was written, whether linger is on (Linux only), and any advice worth printing. */
+export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ file: string; linger: "on" | "off" | null; advice: string | null }> {
   const file = serviceFile(d.platform, d.userHome, d.env);
   d.mkdir(join(file, ".."));
   if (d.platform === "linux") {
@@ -123,18 +150,16 @@ export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ 
     await must(d.exec, "systemctl", ["--user", "daemon-reload"]);
     await must(d.exec, "systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT]);
     // A user's units stop when their last session ends, unless the user lingers.
-    const user = d.env.USER || d.env.LOGNAME || "";
-    const linger = await d.exec("loginctl", ["show-user", user, "--property=Linger", "--value"]).catch(() => null);
-    const advice = linger?.stdout.trim() === "yes" ? null
-      : `To keep it running after you log out, and start it at boot: loginctl enable-linger ${user}`;
-    return { file, advice };
+    const user = d.env.USER || d.env.LOGNAME || osUsername();
+    const { linger, advice } = await enableLinger(d.exec, user);
+    return { file, linger, advice };
   }
   d.mkdir(join(s.home, "logs"));
   d.writeFile(file, launchdPlist(s));
   // Unloaded first, in case an older copy is running: bootstrap refuses a label that is loaded.
   await d.exec("launchctl", ["bootout", `gui/${d.uid}/${LAUNCHD_LABEL}`]).catch(() => null);
   await must(d.exec, "launchctl", ["bootstrap", `gui/${d.uid}`, file]);
-  return { file, advice: `It starts when you log in. Its output goes to ${join(s.home, "logs", "service.log")}` };
+  return { file, linger: null, advice: `It starts when you log in. Its output goes to ${join(s.home, "logs", "service.log")}` };
 }
 
 export async function uninstallService(d: ServiceDeps): Promise<{ file: string; removed: boolean }> {

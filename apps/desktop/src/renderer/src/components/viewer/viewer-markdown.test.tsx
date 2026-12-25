@@ -58,7 +58,7 @@ describe("ViewerMarkdown", () => {
     answer = () => { throw new Error("outside"); };
     vi.stubGlobal("realm", { files: { readText: vi.fn(async () => ({ ok: true, text: DOC })) } });
     const { container } = render(<ViewerMarkdown path="/x/deadlines.md" version={1} spaceId="sp" fallback={<p>picture</p>} />);
-    await waitFor(() => expect(container.querySelector(".viewer-md .documents-rich-surface h1")?.textContent).toBe("Upcoming"), { timeout: 4000 });
+    await waitFor(() => expect(container.querySelector(".viewer-md .documents-rich-surface h1.md-heading")?.textContent).toBe("Upcoming"), { timeout: 4000 });
     const meta = container.querySelector(".viewer-md-meta")!;
     expect([...meta.querySelectorAll(".viewer-md-field")].map((f) => f.textContent)).toEqual(["course csci-360", "synced 2026-12-04T07:40:00-08:00", "tags"]);
     expect(container.querySelector(".documents-rich-surface")!.textContent).not.toContain("course:");

@@ -109,12 +109,12 @@ describe("FakeAdapter", () => {
     ]);
     await h.dispose();
   });
-  it("deny skips tool result and reports error text", async () => {
+  it("deny closes the tool call with an error result and reports error text", async () => {
     const a = new FakeAdapter({ script: [{ on: "x", emit: [{ kind: "tool", name: "Bash", input: {}, needsPermission: true, result: "never" }] }] });
-    const h = a.start({ cwd: "/tmp", mcpServers: [] }); const types: string[] = [];
-    const c = (async () => { for await (const e of h.events) { types.push(e.type); if (e.type === "permission_request") h.respondPermission(e.payload.requestId, "deny"); if (e.type === "status" && e.payload.status === "idle" && types.includes("permission_response")) break; } })();
+    const h = a.start({ cwd: "/tmp", mcpServers: [] }); const types: string[] = []; const results: unknown[] = [];
+    const c = (async () => { for await (const e of h.events) { types.push(e.type); if (e.type === "tool_result") results.push(e.payload); if (e.type === "permission_request") h.respondPermission(e.payload.requestId, "deny"); if (e.type === "status" && e.payload.status === "idle" && types.includes("permission_response")) break; } })();
     h.send({ text: "x", attachments: [] }); await c;
-    expect(types).not.toContain("tool_result"); await h.dispose();
+    expect(results).toEqual([expect.objectContaining({ content: "User denied", isError: true })]); await h.dispose();
   });
 });
 describe("FakeAdapter, scripting a goal", () => {

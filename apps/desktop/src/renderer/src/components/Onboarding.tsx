@@ -1,5 +1,5 @@
 import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { Icon, tileGlyph } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FALLBACK_AGENT, folderName, useApp } from "../state/store";
 import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
@@ -68,7 +68,7 @@ const THEME_CHOICES = { system: "System", light: "Light", dark: "Dark" } as cons
 type SpaceIdentity = { name: string; icon: string; color: string };
 
 function SpaceTile({ space, size, glyph }: { space: SpaceIdentity; size: number; glyph: number }) {
-  return <span className="onboarding-space-tile" style={{ width: size, height: size, background: space.color }}>
+  return <span className="onboarding-space-tile" style={{ width: size, height: size, background: space.color, color: tileGlyph(space.color) }}>
     {space.icon === DEFAULT_SPACE_ICON ? <Glyph name="Cube" size={glyph} /> : <SpaceIcon icon={space.icon} size={glyph} solid />}
   </span>;
 }

@@ -2,7 +2,7 @@ import { tempDir } from "@realm/test-utils";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { classifyPath, resolveInstall } from "./provenance";
+import { classifyPath, claudeUpdateCommand, resolveInstall } from "./provenance";
 import { agentBin } from "./bins";
 import { probeClaude } from "@realm/adapters";
 
@@ -22,6 +22,21 @@ function install(root: string, opts: { real: string; link: string; version?: str
   symlinkSync(realPath, linkPath);
   return { binDir: dirname(linkPath) };
 }
+
+describe("claudeUpdateCommand", () => {
+  it("updates a passed-over claude the way it was installed", () => {
+    expect(claudeUpdateCommand("/opt/homebrew/Cellar/claude-code/2.1.300/bin/claude")).toBe("brew upgrade claude-code");
+    expect(claudeUpdateCommand("/opt/homebrew/Caskroom/claude-code/2.1.300/claude")).toBe("brew upgrade claude-code");
+    expect(claudeUpdateCommand("/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/cli.js")).toBe("npm install -g @anthropic-ai/claude-code@latest");
+    expect(claudeUpdateCommand("/Users/x/.local/share/claude/versions/2.1.300")).toBe("claude update");
+  });
+
+  it("names no command for an install it cannot attribute", () => {
+    expect(claudeUpdateCommand("/Users/x/Library/pnpm/global/5/.pnpm/@anthropic-ai+claude-code@2.1.300/node_modules/@anthropic-ai/claude-code/cli.js")).toBe(null);
+    expect(claudeUpdateCommand("/Users/x/.local/share/cursor-agent/versions/2026.07.25-e42b078/cursor-agent")).toBe(null);
+    expect(claudeUpdateCommand("/usr/local/bin/claude")).toBe(null);
+  });
+});
 
 describe("classifyPath", () => {
   it("reads both of Homebrew's install roots as brew", () => {

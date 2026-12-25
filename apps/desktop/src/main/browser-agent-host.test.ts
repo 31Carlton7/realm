@@ -2125,6 +2125,7 @@ describe("acts from two sessions on one pane take turns", () => {
     let gated = false;
     const log: string[] = [];
     const { host, emitEvent } = setup({
+      responses: PICKED,
       respond: (method, params) => {
         if (method === "DOM.scrollIntoViewIfNeeded") log.push(`scroll ${String(params?.backendNodeId)}`);
         if (method === "Input.dispatchMouseEvent" && params?.type === "mousePressed" && !gated) { gated = true; return held.then(() => ({})); }
@@ -2187,5 +2188,46 @@ describe("acts from two sessions on one pane take turns", () => {
     expect(sent).toContain("Claude");
     expect(sent).not.toContain(TITLE);
     expect(sent).not.toContain("sess-7f3a");
+  });
+});
+
+/**
+ * The design Ask box lives in the page, so an agent's act in the pane can submit it. Main is the one
+ * putting that input in, and decides from that, never from the page's payload, whether the Ask was
+ * the agent's (`APP_DRIVE_GLOBAL` in contracts).
+ */
+describe("BrowserAgentHost — a design Ask submitted during an agent's act", () => {
+  const ASK = JSON.stringify({ action: "apply", prompt: "make it red" });
+  const ACTOR = { sessionId: "01J0000000000000000000AGNT", agentKind: "claude" };
+
+  it("is that agent's when its act's Enter submitted the box", async () => {
+    // THE MUTANT: settle the Ask as it came. The agent's Enter then reaches the session as the
+    // person's design request, a person turn the agent wrote.
+    let emit: ((m: string, p: unknown) => void) | null = null;
+    const { host, emitEvent } = setup({
+      responses: PICKED,
+      respond: (method, params) => {
+        if (method === "Input.dispatchKeyEvent" && params?.type === "keyDown") emit!("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: ASK });
+        return undefined;
+      },
+    });
+    emit = emitEvent;
+    const pick = host.pickElement("b1");
+    emitPick(emitEvent, "");
+    await pick;
+    const asked = host.waitDesignAsk("b1");
+    await host.handleOp("act", { browserId: "b1", action: { kind: "key", key: "Enter" }, actor: ACTOR });
+    expect(await asked).toEqual({ action: "apply", prompt: "make it red", drivenBy: ACTOR.sessionId });
+  });
+
+  it("is the person's with no agent acting, and the page cannot name a driver of its own", async () => {
+    const { host, emitEvent } = setup({ responses: PICKED });
+    // Attach the pane the way the person's pick does, with no agent op.
+    const pick = host.pickElement("b1");
+    emitPick(emitEvent, "");
+    await pick;
+    const asked = host.waitDesignAsk("b1");
+    emitEvent("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: JSON.stringify({ action: "apply", prompt: "make it red", drivenBy: "spoofed" }) });
+    expect(await asked).toEqual({ action: "apply", prompt: "make it red" });
   });
 });

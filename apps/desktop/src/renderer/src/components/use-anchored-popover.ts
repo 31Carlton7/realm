@@ -63,7 +63,7 @@ function holds(s: Open, target: Node): boolean {
  * still hit-testable is worse than no exit at all. Surfaces that enter instantly close instantly:
  * enter and exit are one decision per surface, not two.
  */
-export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placement = "down", onClose, returnFocusRef, exit = false, exitMs = EXIT_MS, onPlace, withinPane = false }: {
+export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placement = "down", onClose, onEscape, returnFocusRef, exit = false, exitMs = EXIT_MS, onPlace, withinPane = false }: {
   ref: RefObject<HTMLElement | null>;
   anchorRef?: RefObject<HTMLElement | null>;
   /** Place at a point instead of against an anchor (context menus). */
@@ -71,6 +71,9 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
   align?: "left" | "right";
   placement?: "down" | "up";
   onClose: () => void;
+  /** Escape, before it closes the surface: true keeps it open, the key spent — a list showing one of
+   *  its own levels steps back out of it rather than going. */
+  onEscape?: () => boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
   exit?: boolean;
   /** How long the exit holds the surface, when it runs one: the length of the stylesheet's exit. */
@@ -85,6 +88,8 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
   const [closing, setClosing] = useState(false);
   const [room, setRoom] = useState<{ above: number; below: number } | null>(null);
   const closingRef = useRef(false);
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
   const self = useRef<Open>({ surface: ref, anchor: anchorRef }).current;
   self.anchor = anchorRef;
   /** Off the stack: once it is on its way out, the key and the presses are the ones under it again. */
@@ -240,7 +245,9 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
       if (e.key !== "Escape") return;
       // A surface opened over this one takes the key first; this one answers the next.
       if (opened[opened.length - 1] !== self) return;
-      e.stopPropagation(); close();
+      e.stopPropagation();
+      if (onEscapeRef.current?.()) { e.preventDefault(); return; }
+      close();
     };
     // Deferred so the click that opened the surface doesn't immediately close it.
     const id = setTimeout(() => { window.addEventListener("pointerdown", onDown); window.addEventListener("keydown", onKey, true); }, 0);

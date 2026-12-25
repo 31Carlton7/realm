@@ -143,7 +143,9 @@ Treat a Realm screen as a field of work, not a stack of cards.
   (the owner, 12-05, on "Sending to"). Both are about the send rather than part of it, and as rows inside
   the card they were what the owner was not sold on (12-01: the borders, and how the top and bottom
   rows were arranged). In an empty session the greeting and the card are one block, centred a little
-  above the pane's middle, and the line under the card hangs below the block.
+  above the pane's middle, and the line under the card hangs below the block. The card is exactly as
+  wide as the text column, edge for edge with the prose (the owner, 12-21: "the prompter should be
+  just as wide as the text"); a setting that widens the text leaves the card at its own width, centred.
 - Attached files are one row of squares at the head of the card, every file the same square (the
   owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
   that counts the rest and opens them in place on more rows, with Show less at the end. They never
@@ -357,7 +359,13 @@ Rules:
   is laid on, not the panes' sheet, so the Agents tab keeps the canvas under an open sub-agent, beside
   the session or as a pane of its own. Painting nothing there showed the desktop through it at a
   see-through pane (the owner, 12-18). "Paint nothing" is right only where the session itself shows
-  the sheet.
+  the sheet. That holds for every tab of the side panel, whatever its kind, so it is the panel's to
+  decide rather than each pane's: over a wallpaper the panel lays the canvas under every tab, and
+  with none it paints nothing. Left to each kind, the machine tab was the one still showing the
+  desktop beside a solid Documents pane (the owner, 12-22), and the next new kind would be another.
+  A pane of the split that is not a session follows the same rule: over a wallpaper the layout lays
+  the canvas under it, whatever its kind, and a session's pane is left to lay its own wall (the
+  owner, 12-22, for the Computers pane and "basically every other pane").
   The viewer's prompter stays solid on that ground, as the quick chat's does: nothing of the window
   shows through a field.
   `session-ground.test.ts` and `session-ground-live.mjs` hold them to it. Where the rest of this section describes
@@ -456,6 +464,12 @@ Rules:
   radius grows in short steps, each cross-faded only into the next, because a sharp line faded
   straight into a 6px one is the same doubling. The transcript (under the pane bar and the prompter)
   and a page's column wear it; Low Power and Reduce Transparency drop it and keep the mask.
+  Under the prompter the band starts at the CARD's top edge and runs on behind the card, never at the
+  top of what floats over it (the pills, the tray): starting there smeared the turn's file cards above
+  a Working pill while nothing covered them (the owner, 12-21: "blur right behind it"). So the
+  transcript is sharp all the way down to the card and passes sharp under the floating pieces, which
+  stand on the card's own fill and blur, and the scroller's padding still brings the last line to
+  rest clear of all of them. The phone's composer follows the same rule (below).
 - Everything else is a plain surface. Menus, popovers, sheets, the palette, toasts and quick chat
   are an opaque `--canvas` with the floating lift; cards are their fill. Nothing scrolls under them,
   so a blur there has nothing to say. A scrim that dims what is behind a modal is a dim, not a
@@ -733,17 +747,24 @@ a session's closing line take `--ink-2`.
 ## Elevation
 
 Lift has one order. From low to high: a card and every control, which have none; the window's frame
-and the prompter (`--shadow-raised`, which the frame wears as `--shadow-frame`); a popover
+and the prompter (`--shadow-frame` and `--shadow-raised`); a popover
 (`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
   under Glass it read worst.
 - Two things are raised, a step below floating: the frame and the prompter (the owner, 12-01). The
-  selected tab was the third, and is flat now with the other controls (12-05). The frame wears exactly the
-  prompter's lift, its contact edge and lit top as well as its fall. A stronger lift of its own was
-  asked for and then taken back (the owner, 12-04: the shadow and texture the prompter uses).
-  `frame-lift.test.ts` holds the frame to the prompter's token in both faces.
+  selected tab was the third, and is flat now with the other controls (12-05). The frame wore exactly
+  the prompter's lift for a while (12-04), and the prompter's lit top is what that cost: inside the
+  rim it drew a second light line under the rim's own, so the top edge read twice as thick as the
+  edge down the sidebar's side (the owner, 2026-12-24: "I like the lighter look but also it looks
+  thicker than the left sidebar, and it should remain thin", and "the left sidebar shadow is a bit
+  too dark and can be reduced"). So the frame has a lift of its own: no lit top, and a lighter contact
+  edge and fall than the prompter's in dark. The light face's rim never had the lit top and keeps its
+  look. The rim is one line, one point wide, along the top and down both sides with no step at the
+  corner, and it is the same line over every full view, the image viewer included, which used to
+  paint its head across it. `frame-lift.test.ts` holds the frame to its own value in both faces and
+  the prompter to its own, and `frame-edge-live.mjs` measures the line on the screen.
   What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet
@@ -1088,7 +1109,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A press is a fill, not a size. AppKit buttons darken on the mouse-down frame and never shrink;
   the shrink is a touch idiom, where a finger hides the control and scale is the only feedback left
   to see. Pressed is one rung past hover on the ladder, or for a filled control the accent fill's
-  press step — darker under a white label, brighter under a dark one.
+  press step — darker under a white label, brighter under a dark one. Past `--fill-3` the next step
+  is `--line-strong`, where a plain button (resting on `--fill-2`, hovering on `--fill-3`) presses.
 - A press TRACKS the pointer: drag off a held button and it lets go at once, drag back and it lights
   again, which is how a person sees that releasing out there will not click. Chromium drops `:active`
   for good when a held pointer leaves, so the press is marked up (`press-tracking.ts`), not inferred.
@@ -1417,7 +1439,10 @@ free set, which is Stroke Rounded: Hugeicons publishes no free Standard.
   recognised at sidebar size, which a grey outline folder never was. A space with a picture of its
   own is that picture, edge to edge on the tile's curve with the picture edge and no colour under it:
   shrunk onto the colour tile, the colour read as a ring with no meaning (the owner, 12-04). A
-  generated icon is a glyph and keeps the colour tile.
+  generated icon is a glyph and keeps the colour tile. A colour lighter than every preset (a pale
+  one from the picker) hides a white glyph, so that tile's glyph is dark ink instead (`tileGlyph`).
+  The presets mark the line, measured by WCAG contrast rather than set by eye: white stays wherever
+  it reads as well as it does on the lightest preset, so the presets' tiles keep their white glyph.
 - A vendor's mark (Claude, Codex, an app) stays the vendor's own drawing. A logo is not ours to
   redraw.
 - A missing glyph fails the build. It never draws a folder in its place, which is how a fallback hid
@@ -1600,7 +1625,10 @@ state change.
   name and tooltip say whether it deletes (the owner, 12-04). A tab that arrives settles in; one
   dragged along the strip opens its place as it goes, its neighbours sliding aside as Chrome's do,
   rather than an accent bar marking a gap that is not there yet. A page's tab spins while it loads,
-  and a right-click is the tab's own menu. The agents still working
+  and a right-click is the tab's own menu. A page on its way into a pane with nothing on it shows the
+  loader in the middle of the page's rectangle, after a shorter wait than the loader's elsewhere,
+  because a bare pane already reads as stuck (the owner, 12-24); a page already on screen stays up
+  through a reload or a link, and is never covered by it. The agents still working
   are chips over the session's prompter, and a click on one previews it; a tab dragged to an edge is
   how something becomes part of the user's own layout.
 - An incognito tab is said by its mark and one word, never by a colour or a theme. What it keeps is

@@ -22,7 +22,10 @@ const STEP = 16, FINE_STEP = 1;
  *
  * The drag is pointer-captured, so it survives the pointer crossing into a pane, over a native
  * browser view, or off the window entirely — none of which would deliver a move event here
- * otherwise, and all of which are a normal way to throw a sidebar wide.
+ * otherwise, and all of which are a normal way to throw a sidebar wide. The capture is also what
+ * holds the handle's col-resize cursor wherever the pointer goes. Nothing is set on the document for
+ * that: a rule keyed on it that reached every element restyled the whole of a long chat at press and
+ * at release.
  */
 export function SidebarResizer() {
   const width = useApp((s) => s.sidebarWidth);
@@ -40,9 +43,6 @@ export function SidebarResizer() {
     if (e.button !== 0) return;
     from.current = { x: e.clientX, width, at: width };
     setDragging(true);
-    // The attribute is on the document because the cursor has to hold across the whole window: the
-    // pointer spends the drag over the panes, and every row it passes has a cursor of its own.
-    document.documentElement.setAttribute("data-sidebar-resizing", "");
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
@@ -68,7 +68,6 @@ export function SidebarResizer() {
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
     setDragging(false);
-    document.documentElement.removeAttribute("data-sidebar-resizing");
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     // Even on a cancelled gesture: the column is already at this width on screen, and a cancel that
     // silently left the store behind would put it back on the next render of the shell.
@@ -91,7 +90,7 @@ export function SidebarResizer() {
       aria-valuenow={width} aria-valuemin={SIDEBAR_WIDTH.min} aria-valuemax={SIDEBAR_WIDTH.max}
       tabIndex={0} title="Drag to resize · double-click to reset"
       onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-      onPointerUp={end} onPointerCancel={end}
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
       onKeyDown={onKeyDown}
       // The way back, and the only way to hit the shipped width exactly: it is the one number in the
       // range nothing else can name.

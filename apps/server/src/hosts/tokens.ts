@@ -1,20 +1,24 @@
-import { chmodSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import type { SecretStore } from "../computers/secrets";
 import { CtlError } from "../ctl/errors";
 
 const FileSchema = z.object({ version: z.literal(1), tokens: z.record(z.string(), z.string()) });
 
+export const hostTokenService = (hostId: string) => `realm-host-token-${hostId}`;
+
 /**
- * The access token this Mac dials each cloud host's realm-server with (`realm token create` there).
- * Kept beside `daemon.json` in a 0600 file rather than in `realm.db`, which is copied and backed up
- * with far less care; a file other users can read is refused rather than used, as `remotes.json` is.
+ * `host-tokens.json`, the 0600 file beside `daemon.json` that kept host tokens before 3.2. A Mac moves
+ * them into the Keychain (`HostTokens.load`) and reads the file only for that, for one release; a
+ * computer with no Keychain keeps its tokens here. A file other users can read is refused rather than
+ * used, as `remotes.json` is.
  */
-export class HostTokens {
+export class TokenFile {
   readonly file: string;
   constructor(home: string) { this.file = join(home, "host-tokens.json"); }
 
-  private read(): Record<string, string> {
+  all(): Record<string, string> {
     let raw: string;
     try { raw = readFileSync(this.file, "utf8"); } catch (e) {
       if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
@@ -31,13 +35,71 @@ export class HostTokens {
   }
 
   private write(tokens: Record<string, string>): void {
+    if (Object.keys(tokens).length === 0) {
+      rmSync(this.file, { force: true });
+      return;
+    }
     const tmp = `${this.file}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify({ version: 1, tokens }, null, 2)}\n`, { mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, this.file);
   }
 
-  get(hostId: string): string | null { return this.read()[hostId] ?? null; }
+  get(hostId: string): string | null { return this.all()[hostId] ?? null; }
 
-  set(hostId: string, token: string): void { this.write({ ...this.read(), [hostId]: token }); }
+  set(hostId: string, token: string): void { this.write({ ...this.all(), [hostId]: token }); }
+
+  /** Drops the host's token, and the file with its last one. */
+  delete(hostId: string): void {
+    const tokens = this.all();
+    delete tokens[hostId];
+    this.write(tokens);
+  }
+}
+
+/**
+ * The access token this Mac dials each computer's realm-server with (`realm token create` there).
+ * On a Mac each is a Keychain item beside the computer's SSH key, so both secrets live in one place;
+ * elsewhere, with `secrets` null, they stay in the 0600 file.
+ */
+export class HostTokens {
+  /** The hosts with a token in `secrets`, so the hosts list can ask without reading the Keychain. */
+  private readonly known = new Set<string>();
+  private loaded: Promise<void> = Promise.resolve();
+
+  constructor(readonly file: TokenFile, private readonly secrets: SecretStore | null) {}
+
+  /** Moves every token in the old file into the Keychain, deleting the file once it is empty, and
+   *  notes which of `hostIds` already have one there. */
+  load(hostIds: string[]): Promise<void> {
+    const secrets = this.secrets;
+    if (!secrets) return this.loaded;
+    this.loaded = (async () => {
+      for (const [hostId, token] of Object.entries(this.file.all())) {
+        await secrets.set(hostTokenService(hostId), token);
+        this.known.add(hostId);
+        this.file.delete(hostId);
+      }
+      for (const hostId of hostIds) if (await secrets.has(hostTokenService(hostId))) this.known.add(hostId);
+    })();
+    return this.loaded;
+  }
+
+  has(hostId: string): boolean {
+    if (this.known.has(hostId)) return true;
+    try { return this.file.get(hostId) !== null; } catch { return false; }
+  }
+
+  /** The Keychain first, then the old file, which still holds a token whose move failed. */
+  async get(hostId: string): Promise<string | null> {
+    if (!this.secrets) return this.file.get(hostId);
+    await this.loaded.catch(() => {});
+    return (await this.secrets.get(hostTokenService(hostId))) ?? this.file.get(hostId);
+  }
+
+  async set(hostId: string, token: string): Promise<void> {
+    if (!this.secrets) return this.file.set(hostId, token);
+    await this.secrets.set(hostTokenService(hostId), token);
+    this.known.add(hostId);
+  }
 }

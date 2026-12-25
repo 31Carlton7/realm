@@ -7,7 +7,9 @@
    (layer 1), whose blur then cut across the middle of the hero card. The band is gone (the dissolve
    is a mask on the scroller), but the dock keeps its layer: the transcript passes UNDER the
    prompter, never over it, and that is a fact about the two elements rather than about the fade. */
-.composer-dock { --composer-gap: 0px; position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), 100% - 48px);
+/* Width: the text column's, measured into the dock's own `--transcript-col-w` (Composer.tsx), so the card's edges are
+   the prose's; never wider than `--prompter-w`, so a column a setting widens keeps the card at its own. */
+.composer-dock { --composer-gap: 0px; position: relative; z-index: var(--z-local-control); flex: none; width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px));
   margin: 8px auto max(12px, env(safe-area-inset-bottom));
   transition: transform var(--dur-move) var(--ease-in-out-strong); }
 .composer-dock[data-layout="lifted"] {
@@ -29,7 +31,6 @@
    every switch to and from Sub-agents, and only there (`subagents-tab-shift-live.mjs`). */
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) {
   --composer-dock-inset: 10px;
-  --composer-dock-height: 0px;
 }
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]) > .composer-position > .composer-dock[data-layout="lifted"] {
   position: absolute;
@@ -42,8 +43,21 @@
   z-index: var(--z-local-floating);
   margin: 0;
 }
+/* The dock's measures (Composer.tsx) are written on `.transcript-wrap`, and nothing inherits them or the
+   tuck made from them: an inherited value that changes restyles every row under it, and the dock's
+   height changes when a permission card comes or goes and on every turn. The wrap's three children
+   that place themselves against the prompter take the tuck from it by name. */
+@property --composer-dock-height { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --composer-stack-height { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --transcript-tuck { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.transcript-wrap > :is(.transcript, .scroll-track, .new-msgs-pill) { --transcript-tuck: inherit; }
+/* The transcript is sharp down to the card's top edge and dissolves behind the card, so it runs on
+   past what floats over the card (the pills, the tray) and ends a fade's depth below the card's top
+   (the owner, 12-21: "blur right behind it"). `--transcript-tuck` hands back what now sits under the
+   dock as padding, so the last line still comes to rest where it did, clear of all of it. */
 .session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap {
-  margin-block-end: calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px);
+  --transcript-tuck: calc(var(--composer-stack-height) + var(--fade-h, 68px) + 8px);
+  margin-block-end: max(0px, calc(var(--composer-dock-height) - var(--composer-stack-height) + var(--composer-dock-inset) - var(--fade-h, 68px)));
 }
 /* `:root:root` here and below is weight: these have to outrank the card's own rules further down. */
 :root:root .session-pane .composer-dock[data-layout="lifted"] {
@@ -465,6 +479,10 @@
    (`--fold-from`, AttachmentRow). Only with travel: under Reduce motion the square fades alone. */
 .composer-files[data-folding] { animation: rl-attach-row-out var(--dur-exit) var(--ease-out) forwards; }
 @keyframes rl-attach-row-out { from { height: var(--fold-from); } to { height: 0; padding-top: 0; } }
+/* The square that takes the row with it shrinks into the row's top on the same rung, so the folding
+   row never cuts it flat while it is still nearly opaque. */
+.composer-attach-item[data-leaving][data-fold] > .attach-tile { animation-name: rl-attach-fold; transform-origin: top; }
+@keyframes rl-attach-fold { to { opacity: 0; transform: scale(0); } }
 @media (prefers-reduced-motion: reduce) {
   .composer-attach-item[data-enter] > .attach-tile { animation: rl-attach-in var(--dur-enter) var(--ease-fade) both !important; }
   .composer-attach-item[data-leaving] > .attach-tile { animation: rl-attach-out var(--dur-exit) var(--ease-fade) forwards !important; }
@@ -1026,6 +1044,9 @@
 .delegation-wait-head .spinner { color: var(--accent); }
 .delegation-wait-head strong {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--t-weight-medium);
   color: var(--ink);
 }
@@ -1050,6 +1071,14 @@
   white-space: nowrap;
 }
 .delegation-wait-button:hover { background: var(--fill-2); }
+
+/* Narrow, the title keeps its count and gives up "Waiting on", and the time goes before the tally does,
+   as on the stack's folded line. The pill may take the open tray's width, and only past that does the
+   count end in an ellipsis. */
+@container (max-width: 440px) {
+  .delegation-wait-lead, .delegation-wait-elapsed { display: none; }
+  .delegation-wait:not([data-expanded]) { max-width: 100%; }
+}
 
 .delegation-wait-members {
   max-height: min(240px, 25cqh);
@@ -1311,8 +1340,18 @@
   .stack-agent-time { grid-row: 1; grid-column: 3; }
   .stack-agent-open { grid-row: 1 / span 2; grid-column: 4; align-self: start; }
   .stack-agent-step { grid-row: 2; grid-column: 2 / span 2; }
-  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { visibility: hidden; }
+  /* Taken out rather than hidden: a hidden time still took its width, and with both tabs it pushed Fold
+     past the sheet's edge. */
+  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { display: none; }
+  .prompter-stack-head { gap: var(--sp-1); }
+  .prompter-stack-head .prompter-stack-fold { margin-left: auto; }
+  .prompter-stack-seg .seg-opt { gap: var(--sp-1); padding: 0 var(--sp-1-5); }
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
+  /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
+  .prompter-stack-line .prompter-stack-roll { flex: none; }
+  .prompter-stack-line .prompter-stack-agents b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .prompter-stack-line { gap: var(--sp-1-5); }
+  .prompter-stack-line .prompter-stack-rule { margin: 0; }
   /* The time and the two marks go before "needs you" would: the head drops its time at this width
      too, and the words already name both kinds. */
   .prompter-stack-line .prompter-stack-time { display: none; }

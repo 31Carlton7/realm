@@ -2,6 +2,7 @@ import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type Des
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
+import { setImmediate } from "node:timers/promises";
 import { ENGINE_IDLE_MINUTES_DEFAULT, ENGINE_IDLE_MINUTES_KEY, AGENT_MEMORY_CHANNEL, AGENT_SESSION_RESUME, AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, DEFAULT_PERMISSION_MODE_KEY, DIRECTORY_MIME, MAC_SKILL_ID, MAX_ATTACHMENT_BYTES, MID_TURN_MODE_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, defaultModelKey, readModelDefaults, PERMISSION_MODES, PERSISTED_EVENT_TYPES, TURN_CHANGES_MAX_FILES, TURN_MEDIA_MAX, artifactsFromEvent, SkillIdSchema, elementChipToken, elementContext, fastSupportKey, handoffContextKey, isImageMime, isSecretPath, macSkillContext, mentionRefContext, moveFailedSentence, mimeForPath, newId, readEffortSupport, readFastSupport, sessionRefContext, keepLiveChips, keepLiveRefs, resolveMidTurnMode, scanMentions, sessionEvent, steerInterrupts, stripMentionAts, type AgentKind, type Attachment, type ElementChip, type Environment, type MentionRef, type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove, type SessionRef, type TabRef, type QueuedPrompt, type QueueTurn, type Session, type SessionEvent, type SessionEventPayload, type StoredSessionEvent, type StreamedMessage, type AskAnswers, type AskCard } from "@realm/contracts";
 import { CODEX_SANDBOX_REFUSAL, RestartRequiredError, runsInFullAccess, type AdapterRegistry, type AgentAdapter, type AgentHandle, type PermissionDecision, type ProbeResult, type SkillMention, type UserMessage } from "@realm/adapters";
 import type { Db } from "../db/database";
@@ -18,7 +19,8 @@ import type { Answerer } from "../browsers/permissions";
 import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
-import type { HostRouter } from "../hosts/router";
+import { relayedOf, type HostRouter } from "../hosts/router";
+import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import { handOver, modeAfterSwitch, modelNameOf } from "./handover";
 import { moveFallbackKey, moveInFlightKey, movePrefaceKey, placeOf, runMove, undoInterruptedMove, type MoveFallback, type MoveInFlight, type MovePlan } from "./move";
 import type { Rehomed } from "../accounts/service";
@@ -39,7 +41,7 @@ import type { AlwaysScope, AppViewRef, MemorySources } from "@realm/contracts";
 import { SecretAnswers } from "./secret-answers";
 import { DeltaBatcher } from "./delta-batcher";
 import {
-  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn,
+  canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, REACH_EVENT_TYPES, sweepTurnMedia, turnSearchRoots, turnsReach, type MadeFile, type OtherTurn, type SweepRoot,
 } from "./turn-media";
 import { turnDeliverables } from "./turn-deliverables";
 import type { SettledTurn } from "../goals/service";
@@ -75,6 +77,9 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
    *  user typed. */
   note?: string;
   designEdit?: true;
+  /** Another session's agent typed it into this session's prompter while driving Realm's window
+   *  (`windowSender`); `from` names that session. The agent is told so at the wire (`windowDriveNote`). */
+  windowDrive?: true;
   /** The panes the user handed over as cards, as the prompter named them; read once, at `send`, into
    *  `tabs` — so a message that waits in the queue sends what the user saw as they pressed send. */
   tabRefs?: TabRef[];
@@ -640,7 +645,7 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
-    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery);
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, relayedOf(msg));
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     let prepared = false;
@@ -674,7 +679,7 @@ export class SessionService {
     });
   }
 
-  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string): Promise<void> {
+  async sendDesign(id: string, spaceId: string, element: DesignElement, prompt: string, sender: WindowSender = { byPerson: true }): Promise<void> {
     const session = this.get(id);
     if (session.spaceId !== spaceId) throw new RpcError("INVALID_PARAMS", "The browser and session must be in the same space.");
     const checkpoints = this.designCheckpoints();
@@ -686,7 +691,7 @@ export class SessionService {
         checkpoint, targetFile: element.source?.file ?? null, element: { name: designElementName(element.selector, element.tag), selector: element.selector }, startedAt: Date.now(),
         model: session.model ?? (init?.type === "init" ? init.payload.model : null), finishing: false,
       });
-      await this.send(id, { text: prompt, attachments: [], byPerson: true, designEdit: true, note: designContext(element) }, "queue");
+      await this.send(id, { text: prompt, attachments: [], ...sender, designEdit: true, note: designContext(element) }, "queue");
     } catch (error) {
       if (!this.designEdits.has(id)) this.unlockDesign(session.environmentId);
       else if (!this.turnActive(id)) await this.finishDesign(id);
@@ -1049,7 +1054,7 @@ export class SessionService {
    * its `@[…]` token does (`keepLiveChips`), as in the prompter. Skill mentions need nothing here —
    * they are re-scanned from the text at delivery (`resolveMentions`).
    */
-  editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[]): boolean {
+  editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[], sender: WindowSender = { byPerson: true }): boolean {
     this.get(id);
     const w = this.queuedFor(id).find((x) => x.prompt.id === queuedId);
     const deferred = this.d.deferred?.queued(id).find((x) => x.id === queuedId);
@@ -1057,7 +1062,11 @@ export class SessionService {
     if (!old) { this.letGoQueued(id, queuedId); return false; }
     const files = attachments ?? old.attachments;
     if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
-    const msg = { ...old, text, attachments: files,
+    // Words an agent driving the window wrote are that agent's, whoever queued the message first:
+    // a person's queued message rewritten by an agent must not go out as the person's.
+    const { byPerson: _wasPerson, ...rest } = old;
+    const by: Partial<SendMessage> = sender.from ? { from: sender.from, windowDrive: sender.windowDrive } : { byPerson: old.byPerson };
+    const msg: SendMessage = { ...rest, ...by, text, attachments: files,
       ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
       ...(old.mentionRefs ? { mentionRefs: keepLiveRefs(text, old.mentionRefs) } : {}) };
     if (w) {
@@ -1399,13 +1408,13 @@ export class SessionService {
    * mention loses its `@` here (the id stays in place, keeping the sentence readable), whether or not
    * it still resolves — a skill disabled or deleted between typing and sending degrades to plain text.
    *
-   * The FIRST declared mention that still holds up becomes the message's resolved skill; the rest stay
-   * as de-@'d text (`turn/start` takes one skill item sanely, and `/realm:a /realm:b` is one command
-   * plus literal text — a second resolution would silently not happen, which is the failure this plan
-   * bans). "Holds up" means all of: it actually appears as a token in the text (the declared list is a
-   * claim, not an instruction), the skill is currently enabled and valid in the session's space, the
-   * agent has an injection route at all, and THIS live session was started with the library — a
-   * `/realm:` prepend into a session that never loaded the plugin invokes nothing.
+   * Every declared mention that still holds up is handed over as one of the message's skills, in the
+   * order the text names them (each adapter maps the list to its own wire: Codex takes one native item
+   * each, Claude dispatches the first and names the rest). "Holds up" means all of: it actually
+   * appears as a token in the text (the declared list is a claim, not an instruction), the skill is
+   * currently enabled and valid in the session's space, the agent has an injection route at all, and
+   * THIS live session was started with the library — a `/realm:` prepend into a session that never
+   * loaded the plugin invokes nothing.
    */
   private resolveMentions(id: string, msg: SendMessage): UserMessage {
     const declared = [...new Set(msg.mentions ?? [])].filter((m) => SkillIdSchema.safeParse(m).success);
@@ -1426,10 +1435,10 @@ export class SessionService {
     // if it is still attached.
     const context = elementContext(msg.elements ?? [], msg.attachments) + sessionRefContext(msg.sessionRefs ?? [])
       + mentionRefContext(refs, { macSkill: mac ? this.canonical(mac.path) : null, missing: files.missing, withheld: files.withheld })
-      + (msg.tabs?.context ?? "") + (msg.note ?? "");
+      + (msg.tabs?.context ?? "") + (msg.note ?? "") + (msg.windowDrive && msg.from ? windowDriveNote(msg.from.title) : "");
     const attachments = [...msg.attachments, ...files.attach, ...(msg.tabs?.images ?? [])];
     if (tokens.length === 0) return { text: msg.text + context, attachments };
-    let skill: SkillMention | undefined;
+    const skills: SkillMention[] = [];
     if (AGENT_SKILL_SUPPORT[s.agentKind] === "injected" && this.live.get(id)?.skillsInjected) {
       for (const t of tokens) {
         const k = library.find((x) => x.id === t.id && x.enabled && x.valid);
@@ -1437,14 +1446,14 @@ export class SessionService {
         // discovered by resolved path, and silently ignores one it cannot place (proven live — a
         // `/var/...` path for a skill it knew as `/private/var/...` invoked nothing). realpath of the
         // library file is exactly what the staged symlink resolves to, so the two always agree.
-        if (k) { skill = { id: k.id, name: k.name, path: this.canonical(k.path) }; break; }
+        if (k && !skills.some((x) => x.id === k.id)) skills.push({ id: k.id, name: k.name, path: this.canonical(k.path) });
       }
     }
-    // @Mac when it could not be invoked natively — switched off in this space, an agent with no way
-    // to be handed skills, or another skill took the message's one slot — is handed over by its
-    // instructions for this session instead, and the space's switch is left as it was.
-    const macNote = macCalled && skill?.id !== MAC_SKILL_ID && mac ? macSkillContext(this.canonical(mac.path)) : "";
-    return { text: stripMentionAts(msg.text, tokens) + context + macNote, attachments, ...(skill ? { skill } : {}) };
+    // @Mac when it could not be invoked natively — switched off in this space, or an agent with no way
+    // to be handed skills — is handed over by its instructions for this session instead, and the
+    // space's switch is left as it was.
+    const macNote = macCalled && !skills.some((k) => k.id === MAC_SKILL_ID) && mac ? macSkillContext(this.canonical(mac.path)) : "";
+    return { text: stripMentionAts(msg.text, tokens) + context + macNote, attachments, ...(skills.length > 0 ? { skills } : {}) };
   }
 
   /**
@@ -2719,8 +2728,7 @@ export class SessionService {
       // handful of rows, rather than one lookup per picture on a column with no index.
       const elsewhere = new Set(await Promise.all((this.d.db.prepare("SELECT path FROM artifacts WHERE ts >= ? AND session_id <> ?")
         .all(startedAt - MTIME_SLACK_MS, id) as { path: string }[]).map((r) => canonicalRealPath(r.path))));
-      const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
-      const kept = await keepOwnMedia(found.files, roots, reach!, () => turnsReach(this.turnsAlongside(id, startedAt), home));
+      const kept = await this.keepOwnFiles(s, events, roots, startedAt, found.files);
       const media = kept.filter((file) => !elsewhere.has(file.path));
       const mine = new Set(await Promise.all([...own].map(canonicalRealPath)));
       const files = media.filter((f) => !mine.has(f.path));
@@ -2735,21 +2743,38 @@ export class SessionService {
     }
   }
 
+  /** The `files` this turn may call its own rather than a turn of another session's alongside it
+   *  (`keepOwnMedia`). `roots` are the folders the turn reaches (`turnSearchRoots`). */
+  private async keepOwnFiles(s: Session, events: SessionEvent[], roots: SweepRoot[], startedAt: number, files: MadeFile[]): Promise<MadeFile[]> {
+    const home = this.d.userHome ?? homedir();
+    const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
+    const { turns: [reach] } = await turnsReach([{ cwd: s.cwd, spaceFolder, events }], home);
+    return keepOwnMedia(files, roots, reach!, async () => turnsReach(await this.turnsAlongside(s.id, startedAt), home));
+  }
+
   /** Every other session's turn that ran while this one did, from `since` (less the sweep's slack) to
    *  now: in flight, or settled since. Each carries its events from the start of the turn it was in at
    *  that moment, so a loop started before this turn began is still in its reach, and so is a turn that
-   *  settled just before this one began, whose files this one's sweep finds too. */
-  private turnsAlongside(id: string, since: number): OtherTurn[] {
-    const turns: OtherTurn[] = [];
+   *  settled just before this one began, whose files this one's sweep finds too.
+   *
+   *  Which turns, and where each one's events start and end, are taken in one step before the first
+   *  read: the server answers between reads, and an event logged meanwhile is after this moment. */
+  private async turnsAlongside(id: string, since: number): Promise<OtherTurn[]> {
     const lastSettle = this.d.db.prepare(`SELECT MAX(seq) AS seq FROM session_events WHERE session_id = ? AND type = 'status' AND ts < ?
       AND json_extract(payload_json, '$.status') NOT IN ('running', 'waiting_permission')`);
+    const alongside: { id: string; afterSeq: number; throughSeq: number; cwd: string; spaceFolder: string | null }[] = [];
     for (const o of this.d.sessions.listAll()) {
       if (o.id === id) continue;
       const live = o.status === "running" || o.status === "waiting_permission";
       if (!live && o.updatedAt < since - MTIME_SLACK_MS) continue;
       const before = lastSettle.get(o.id, since - MTIME_SLACK_MS) as { seq: number | null };
-      const events = this.d.events.listAfter(o.id, before.seq ?? 0, 5000).map((e) => e.event);
-      turns.push({ cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null, events });
+      alongside.push({ id: o.id, afterSeq: before.seq ?? 0, throughSeq: o.lastEventSeq, cwd: o.cwd, spaceFolder: this.d.spaces.get(o.spaceId)?.folderPath ?? null });
+    }
+    const turns: OtherTurn[] = [];
+    for (const o of alongside) {
+      await setImmediate();
+      const events = this.d.events.listOfTypes(o.id, REACH_EVENT_TYPES, { afterSeq: o.afterSeq, throughSeq: o.throughSeq, limit: 5000 }).map((e) => e.event);
+      turns.push({ cwd: o.cwd, spaceFolder: o.spaceFolder, events });
     }
     return turns;
   }
@@ -2765,10 +2790,12 @@ export class SessionService {
         started ? this.recordTurnMedia(s, events, new Set(own.map((a) => a.path)), started.ts, settledAt) : [],
       ]);
       if (this.closing) return;
+      const home = this.d.userHome ?? homedir();
+      const spaceFolder = this.d.spaces.get(s.spaceId)?.folderPath ?? null;
+      const from = started?.ts ?? settledAt;
       const deliverables = await turnDeliverables({
-        cwd: s.cwd, spaceFolder: this.d.spaces.get(s.spaceId)?.folderPath ?? null,
-        home: this.d.userHome ?? homedir(), events, changes, media,
-        from: started?.ts ?? settledAt, to: settledAt,
+        cwd: s.cwd, spaceFolder, home, events, changes, media, from, to: settledAt,
+        keep: async (files) => this.keepOwnFiles(s, events, await turnSearchRoots({ cwd: s.cwd, spaceFolder, events, home }), from, files),
       });
       const hasProvisionalOutput = media.length > 0 || own.some((a) => a.kind === "output");
       if ((deliverables.files.length > 0 || hasProvisionalOutput) && !this.closing) {

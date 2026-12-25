@@ -50,6 +50,7 @@ const NOT_A_CONTROL: Record<string, string> = {
   "sb-resize": "the sidebar's edge, which takes the resize cursor of its own",
   "resize-handle": "the side panel's edge, which takes the resize cursor of its own, as the sidebar's does",
   "browser-devtools-split": "the edge between a page and its DevTools, which takes the resize cursor of its own",
+  "running-tray-resize": "the Running tray's resize grip, which takes the resize cursor of its corner",
   "hero-greeting": "the greeting's hidden nod, which nothing announces and nothing depends on",
   "selection-bar": "a toolbar whose press only keeps the text selection it acts on; its buttons point",
   "mp-switch-actions": "the switch question's button row, whose press only keeps the keyboard in the picker's search; its buttons point",
