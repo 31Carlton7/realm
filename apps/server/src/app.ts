@@ -1030,10 +1030,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // Without a Keychain there is no key to make, so a machine is made as before and not set up.
   const cloudHostService = new CloudHostService(cloudHosts, cloudProviders, undefined, undefined, opts.computerSecrets ? {
     key: (hostId) => makeSshKey(hostId, opts.computerSecrets!),
-    made: (hostId) => {
-      computerSetup.step(hostId, "create", { state: "done", startedAt: null, endedAt: Date.now(), error: null, fix: null });
-      setupRunner.start(hostId, "machine", "wait");
-    },
+    made: (hostId) => { setupRunner.start(hostId, "machine"); },
   } : null);
   const cloud = new CloudService({
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
@@ -1143,10 +1140,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
     publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
     machine: {
-      create: async (hostId) => {
-        // The machine is made as it is added; Try again from Create has nothing left to make.
-        if (!cloudHosts.get(hostId)?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
-      },
+      // The machine is made as Add asks for it, before setup starts. Wait refuses a row with none.
+      create: async () => {},
       wait: async (hostId, signal) => {
         const host = cloudHosts.get(hostId);
         if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");

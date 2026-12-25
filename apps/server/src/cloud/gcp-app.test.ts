@@ -29,7 +29,7 @@ async function client(port: number) {
 }
 
 describe("adding a Google Cloud machine", () => {
-  it("makes it with the computer's own key in ssh-keys, then sets it up from Wait", async () => {
+  it("makes it with the computer's own key in ssh-keys, then sets it up", async () => {
     const calls: string[][] = [];
     // A gcloud that makes the VM and then cannot find it, so Wait ends at once and nothing here dials out.
     const gcloud: Gcloud = async (args) => {
