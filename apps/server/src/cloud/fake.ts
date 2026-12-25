@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudAccount, type CloudEstimate, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type CloudPauseKind } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { CloudProvider, CreatedHost, FoundHost, MadeThing } from "./provider";
 
@@ -128,4 +128,16 @@ export class FakeCloudProvider implements CloudProvider {
     if (!m) throw new CtlError("CLOUD_HOST_GONE", `${this.id} has no machine ${ref}`);
     return m;
   }
+}
+
+/**
+ * A fake for `id` as REALM_FAKE_CLOUD stands it in, with the trouble `spec` names for it: a comma list
+ * of `<provider>:<trouble>`, where trouble is `orphan` (a machine Realm made and has no row for),
+ * `create-throws` (it makes the machine, then throws) or `remove-fails` (its delete errors).
+ */
+export function fakeProvider(id: string, spec = ""): FakeCloudProvider {
+  const wanted = new Set(spec.split(",").map((t) => t.trim()).filter((t) => t.startsWith(`${id}:`)).map((t) => t.slice(id.length + 1)));
+  const fake = new FakeCloudProvider(id, { trouble: { createThrows: wanted.has("create-throws"), ...(wanted.has("remove-fails") ? { destroy: "fails" } : {}) } });
+  if (wanted.has("orphan")) fake.leave("realm-left-behind", DEFAULT_CLOUD_HOST_SPECS[id as keyof typeof DEFAULT_CLOUD_HOST_SPECS] ?? DEFAULT_CLOUD_HOST_SPECS.gcp);
+  return fake;
 }
