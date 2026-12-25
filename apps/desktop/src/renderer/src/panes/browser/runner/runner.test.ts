@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { advance, createRun, nextBest, offersRunner, parseBest, RUN, score, seededRandom, step, TICK, type Run, type Thing } from "./runner";
+import { seededRandom } from "./games";
+import { advance, createRun, RUN, score, step, TICK, type Run, type Thing } from "./runner";
 
 /** A run on bare ground with only the things a test puts there. */
 function bare(things: Thing[] = []): Run {
@@ -146,32 +147,5 @@ describe("speed and score", () => {
     expect(score(run)).toBe(Math.floor(run.distance / RUN.pxPerPoint));
     run.bonus = 30;
     expect(score(run)).toBe(Math.floor(run.distance / RUN.pxPerPoint) + 30);
-  });
-});
-
-describe("best score", () => {
-  it("keeps the higher of the two", () => {
-    expect(nextBest(120, 80)).toBe(120);
-    expect(nextBest(120, 200)).toBe(200);
-  });
-
-  it("reads anything unreadable as no score yet", () => {
-    expect(parseBest(null)).toBe(0);
-    expect(parseBest("nope")).toBe(0);
-    expect(parseBest("-4")).toBe(0);
-    expect(parseBest("312.7")).toBe(312);
-  });
-});
-
-describe("which failed loads offer the runner", () => {
-  it("offers it when the network is what is in the way", () => {
-    expect(offersRunner("ERR_CONNECTION_REFUSED")).toBe(true);
-    expect(offersRunner("ERR_INTERNET_DISCONNECTED")).toBe(true);
-  });
-
-  it("never on a certificate or security page, or another failure", () => {
-    for (const name of ["ERR_CERT_AUTHORITY_INVALID", "ERR_CERT_DATE_INVALID", "ERR_SSL_PROTOCOL_ERROR", "ERR_NAME_NOT_RESOLVED", "ERR_BLOCKED_BY_CLIENT"]) {
-      expect(offersRunner(name)).toBe(false);
-    }
   });
 });

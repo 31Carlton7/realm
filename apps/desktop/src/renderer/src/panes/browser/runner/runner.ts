@@ -9,6 +9,8 @@
  * and the ground's flat surface is y = 0. The hero runs right; `x` is where it stands in the world.
  */
 
+import { seededRandom } from "./games";
+
 /** The world's constants. Exported so the drawing and the suite read the same numbers. */
 export const RUN = {
   /** Running speed at the start, and its ceiling, in px/s; it climbs by `accel` px/s every second. */
@@ -42,17 +44,6 @@ export const RUN = {
   runway: 520,
   lookahead: 1400,
 } as const;
-
-/** A seeded generator (Mulberry32): the same seed lays the same world. */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export type Spike = { kind: "spike"; x: number };
 export type Critter = { kind: "critter"; x: number; alive: boolean; spin: number };
@@ -295,22 +286,4 @@ export function advance(run: Run, input: RunInput, frameDt: number): RunEvent[] 
     pressed = false;
   }
   return events;
-}
-
-/** The best score kept, from whatever storage held it; anything unreadable is no score yet. */
-export function parseBest(raw: string | null): number {
-  const n = raw === null ? NaN : Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
-/** Keep the higher of a finished run's score and the best so far. */
-export const nextBest = (best: number, finished: number): number => Math.max(best, finished);
-
-/**
- * Whether a failed load offers the runner: only when the network is the thing in the way — a local
- * server that is not up yet, or no connection at all. Never on a certificate or security page, where
- * the page's one job is to say why Realm stopped, and a game beside it would make light of that.
- */
-export function offersRunner(errorName: string): boolean {
-  return errorName === "ERR_CONNECTION_REFUSED" || errorName === "ERR_INTERNET_DISCONNECTED";
 }
