@@ -115,6 +115,8 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .cc-mini > select:focus-visible { box-shadow: var(--ring-focus); }
+/* Dimmed with the switch beside it, as `.switch:disabled` is. */
+.cc-mini:has(> select:disabled) { opacity: .45; }
 .cc-mini > svg { right: 10px; }
 .cc-rorow { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); padding: 0 var(--sp-0-5);
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
