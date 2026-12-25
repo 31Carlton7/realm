@@ -201,13 +201,20 @@ const PROBE = `(() => {
   const replyText = reply?.textContent?.slice(0, 80) ?? null;
   // The prompt the card answers ("OT deny"), a row that stays on screen through the fold.
   const asked = [...(visible()?.querySelectorAll('.msg-user') ?? [])].filter((r) => !live || (r.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1) ?? null;
-  const q = window.__ot = { on: true, frame: 0, frames: [], press: null, pointerdown: null, reply: replyText, builds: [] };
+  const q = window.__ot = { on: true, frame: 0, frames: [], press: null, pointerdown: null, reply: replyText, builds: [], fadeEvents: [] };
   // An edge blur filter (re)built: buildEdgeBlur empties a <filter> and fills it again.
   new MutationObserver((records) => { if (q.on && records.some((r) => r.target.localName === 'filter')) q.builds.push(now()); })
     .observe(document.querySelector('.edge-blur-defs') ?? document.body, { childList: true, subtree: true });
   if (!window.__otPress) { window.__otPress = true;
     addEventListener('pointerdown', (e) => { const p = window.__ot; if (p?.on && p.pointerdown === null && e.target.closest?.('.permission-option')) p.pointerdown = now(); }, true);
-    addEventListener('click', (e) => { const p = window.__ot; if (p?.on && p.press === null && e.target.closest?.('.permission-option')) p.press = now(); }, true); }
+    addEventListener('click', (e) => { const p = window.__ot; if (p?.on && p.press === null && e.target.closest?.('.permission-option')) p.press = now(); }, true);
+    // The card's fade as the browser runs it, apart from the frames: run, start, end, or cancel when cut.
+    for (const type of ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel'])
+      addEventListener(type, (e) => { const p = window.__ot; if (p?.on && e.propertyName === 'opacity' && e.target.matches?.('.transcript-col > .pending-request')) p.fadeEvents.push({ type: type.slice(10), t: now() }); }, true);
+    // When the column says the folding card is behind the prompter (data-fold-overflows).
+    new MutationObserver((records) => { const p = window.__ot; if (!p?.on) return;
+      for (const r of records) if (r.target.matches?.('.transcript-col')) p.fadeEvents.push({ type: r.target.hasAttribute('data-fold-overflows') ? 'overflows' : 'fits', t: now() }); })
+      .observe(document.body, { attributes: true, attributeFilter: ['data-fold-overflows'], subtree: true }); }
   const r1 = (n) => Math.round(n * 10) / 10;
   const findReply = () => {
     if (reply?.isConnected) return reply;
@@ -241,7 +248,10 @@ const PROBE = `(() => {
     const s = { frame: p.frame, from, t: now(),
       under: prompter === null || lowest === null ? null : r1(lowest - prompter), lowestCls,
       hiddenUnder: prompter === null || hiddenLowest === null ? null : r1(hiddenLowest - prompter), hiddenCls,
-      card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving'), opacity: r1(+getComputedStyle(rowEl).opacity) } : null,
+      card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving'), opacity: r1(+getComputedStyle(rowEl).opacity),
+        // How far the row's foot is past the prompter's top, by the column's own measure (the scroller's foot less its padding).
+        past: sc ? r1(rb.bottom - (sc.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sc).paddingBottom) || 0))) : null,
+        overflows: !!rowEl.parentElement?.hasAttribute('data-fold-overflows') } : null,
       // A card still asking, drawn while another folds: how far its foot paints below the prompter's top.
       askUnder: (() => { const a = rowEl?.hasAttribute('data-leaving') && document.querySelector('.transcript-col > .pending-request:not([data-leaving])'); return a && prompter !== null ? r1(a.getBoundingClientRect().bottom - prompter) : null; })(),
       line: lastLine(findReply()), prompt: asked?.isConnected ? r1(asked.getBoundingClientRect().bottom) : null,
@@ -254,7 +264,7 @@ const PROBE = `(() => {
   ${EARLY_RO}
   const tick = () => { if (!q.on || window.__ot !== q) return; q.frame++; sample('raf'); requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return { reply: replyText }; })()`;
-const probeStop = () => ev(`(() => { const q = window.__ot; q.on = false; return { frames: q.frames, press: q.press, pointerdown: q.pointerdown, reply: q.reply, builds: q.builds }; })()`);
+const probeStop = () => ev(`(() => { const q = window.__ot; q.on = false; return { frames: q.frames, press: q.press, pointerdown: q.pointerdown, reply: q.reply, builds: q.builds, fadeEvents: q.fadeEvents }; })()`);
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -405,7 +415,7 @@ try {
       fs.writeFileSync(path.join(OUT, `${TAG}-${sc.name}.probe.json`), JSON.stringify({
         head: HEAD, tag: TAG, scenario: sc.name, answer: sc.answer, clock: "epoch ms: performance.timeOrigin + performance.now() in the page; same clock as events.json frames[].t",
         reply: started.reply, press, pointerdown: probe.pointerdown, gone, goneSeenByNode: goneSeen, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null,
-        statusOpen, closedInFold, blurAtPress, blurOnInFold, buildsInFold, builds: probe.builds, statuses: status, frames, allFrames: probe.frames.length,
+        statusOpen, closedInFold, blurAtPress, blurOnInFold, buildsInFold, builds: probe.builds, fadeEvents: probe.fadeEvents, statuses: status, frames, allFrames: probe.frames.length,
       }, null, 2));
       const turn = { press, gone, foldMs: press !== null && gone !== null ? Math.round(gone - press) : null, statuses: during.map((s) => s.status), closedInFold, frames: frames.length, reply: started.reply };
       if (sc.closes) row(`${sc.name}: the turn closes while the card folds`, press !== null && gone !== null && closedInFold, turn);
@@ -441,9 +451,13 @@ try {
       // The card's fade: frames in which the folding card paints part-way between shown and gone.
       if (!sc.reduce) {
         const fading = afterPress.filter((s) => s.t <= gone && s.card?.leaving && s.card.opacity > 0.02 && s.card.opacity < 0.98);
-        const fade = { fadeFrames: fading.length, opacities: fading.map((s) => s.card.opacity), msAfterPress: fading.map((s) => Math.round(s.t - press)) };
-        if (sc.answer === "Allow" && !sc.closes && !sc.twice) row(`${sc.name}: the card fades as it folds`, press !== null && gone !== null && fading.length > 0, fade);
-        else console.log(`FADE ${sc.name} ${js(fade)}`);
+        const ms = (t) => Math.round(t - press);
+        const fade = { fadeFrames: fading.length, opacities: fading.map((s) => s.card.opacity), msAfterPress: fading.map((s) => ms(s.t)),
+          events: probe.fadeEvents.filter((e) => press !== null && e.t >= press).map((e) => `${e.type}@${ms(e.t)}`),
+          overflowFrames: afterPress.filter((s) => s.t <= gone && s.card?.overflows).length,
+          maxFrameGap: Math.max(0, ...afterPress.filter((s) => s.t <= gone).map((s, i, a) => (i ? Math.round(s.t - a[i - 1].t) : 0))) };
+        console.log(`FADE ${sc.name} ${js(fade)}`);
+        if (!sc.closes && !sc.twice && !sc.up) row(`${sc.name}: the card fades as it folds`, press !== null && gone !== null && fading.length > 0, fade);
       }
       // A second card drawn while the first folds is in view, above the prompter, in every frame.
       if (sc.twice) {
