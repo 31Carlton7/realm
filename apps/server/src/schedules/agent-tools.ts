@@ -5,7 +5,7 @@ import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import { MODE_RANK, modeLabel, rank } from "../delegation/dispatch";
 import { err, ok, parseArgs } from "../mcp/tool-result";
-import { askCard, refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import { askCard, askCardIfFyis, refuseUnlessPersonTurn } from "../mcp/agent-gate";
 import type { ScheduleService } from "./service";
 
 export const SCHEDULE_PROVIDER_NAME = "realm-schedule";
@@ -45,6 +45,7 @@ export type ScheduleAgentToolsDeps = {
   sessions?: {
     get(id: string): Pick<Session, "agentKind" | "model" | "effort" | "fastMode" | "permissionMode">;
     personStartedTurn(id: string): boolean;
+    turnHasFyis(id: string): boolean;
   };
   /** Who started a turn the person did not, in words, for the refusal. */
   turnOrigin?: (sessionId: string) => string;
@@ -287,11 +288,14 @@ function personTurn(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext): CallTo
     { rule: "Schedules change", where: "this chat", nothing: "Nothing changed." });
 }
 
-/** The user's card, skipped on Full access unless `always`. Null when it was approved. */
+/** The user's card, skipped on Full access unless `always`, and for this session's `own` schedule unless
+ *  FYIs came with the turn. Null when it was approved. */
 async function card(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, toolKey: string, title: string,
-  input: Record<string, unknown>, always = false): Promise<CallToolResult | null> {
-  if (!d.broker) return err("refused: there is no way to ask the user here. Nothing changed.");
-  return askCard(d.broker, ctx.sessionId, { toolKey, title, input, always });
+  input: Record<string, unknown>, { always = false, own = false } = {}): Promise<CallToolResult | null> {
+  const { broker, sessions } = d;
+  if (!broker || !sessions) return err("refused: there is no way to ask the user here. Nothing changed.");
+  return own ? askCardIfFyis({ broker, sessions }, ctx.sessionId, { toolKey, title, input })
+    : askCard({ broker, sessions }, ctx.sessionId, { toolKey, title, input, always });
 }
 
 /** The calling session's mode as it is now; `default` for a session that cannot be read. */
@@ -336,10 +340,8 @@ async function change(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, patch
     return err(`refused: "${before.title}" runs in ${modeLabel(runsIn)}, more than your ${modeLabel(held)}, so its goal cannot take your words. Lower its permissionMode in the same call, or ask the user to edit it on the Schedules page. Nothing changed.`);
 
   const verb = tool === "schedule_pause" ? "Pause" : tool === "schedule_resume" ? "Resume" : "Change";
-  if (before.createdBySession !== ctx.sessionId) {
-    const denied = await card(d, ctx, tool, `${verb} the scheduled task "${before.title}"`, { title: before.title, ...patch });
-    if (denied) return denied;
-  }
+  const denied = await card(d, ctx, tool, `${verb} the scheduled task "${before.title}"`, { title: before.title, ...patch }, { own: before.createdBySession === ctx.sessionId });
+  if (denied) return denied;
   const next = d.schedules.update(patch);
   const state = !next.enabled ? "paused" : next.nextRunAt === null ? "nothing further to run" : `next ${moment(next.nextRunAt)}`;
   return ok(`Done: "${next.title}" — ${describeSchedule(next.cron)} (${state}), runs in ${modeLabel(next.permissionMode ?? "default")}.`);
@@ -366,11 +368,9 @@ async function deleteSchedule(d: ScheduleAgentToolsDeps, ctx: ProviderCallContex
   const s = found.schedule;
   const refused = personTurn(d, ctx); if (refused) return refused;
   const last = s.lastRunAt === null ? "it has never run" : `it last ran ${moment(s.lastRunAt)}`;
-  if (s.createdBySession !== ctx.sessionId) {
-    const denied = await card(d, ctx, "schedule_delete", `Delete the scheduled task "${s.title}" (${describeSchedule(s.cron)}; ${last})`,
-      { id: s.id, title: s.title, schedule: describeSchedule(s.cron), goal: s.goal, lastRunAt: s.lastRunAt }, true);
-    if (denied) return denied;
-  }
+  const denied = await card(d, ctx, "schedule_delete", `Delete the scheduled task "${s.title}" (${describeSchedule(s.cron)}; ${last})`,
+    { id: s.id, title: s.title, schedule: describeSchedule(s.cron), goal: s.goal, lastRunAt: s.lastRunAt }, { always: true, own: s.createdBySession === ctx.sessionId });
+  if (denied) return denied;
   d.schedules.remove(s.id);
   return ok(`Deleted "${s.title}". The runs it already made stay in the Tasks lens.`);
 }

@@ -1,4 +1,4 @@
-import { Icon } from "@realm/ui";
+import { Icon, tileGlyph } from "@realm/ui";
 import { useRef, useState } from "react";
 import type { Item } from "@realm/contracts";
 import { paneActions, paneMeta, usePaneHead, usePaneMenuItems } from "../panes/registry";
@@ -13,7 +13,7 @@ import { incognitoTabTip, useIncognitoTabs } from "../panes/browser/incognito";
 import { useItemTitle } from "./ProgramMark";
 import { ShellGlyph } from "./ShellGlyph";
 import { SpaceIcon, SpacePicture, useSpacePicture } from "./SpaceIcon";
-import { useOpenSpacePage, useSpaceTint } from "./sidebar/use-sidebar-model";
+import { useOpenSpacePage } from "./sidebar/use-sidebar-model";
 
 /** Slim per-panel header: item icon + click-to-rename title, per-kind meta (right), the kind's own
  *  actions, ⋯ menu — and a close for the kinds that have one. A session has none: it is left from the
@@ -81,7 +81,6 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
      the space's colour, so the window always says which space a session works in now that the space
      is not a room you switch to (Plan 27). The space's name opens its page. */
   const space = useApp((s) => (item.kind === "session" ? s.spaces.find((sp) => sp.id === item.spaceId) : undefined));
-  const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
   const openSpacePage = useOpenSpacePage();
   const Meta = paneMeta[item.kind];
@@ -144,7 +143,7 @@ export function PanelBar({ item, leafId, tabs, owners, onSplit, splitRefusal, on
                 onClick={() => openSpacePage(space.id)}>
                 {picture
                   ? <span className="panel-crumb-icon" data-picture=""><SpacePicture src={picture} /></span>
-                  : <span className="panel-crumb-icon" style={{ color: tint, backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell solid /></span>}
+                  : <span className="panel-crumb-icon" style={{ color: tileGlyph(space.color), backgroundColor: space.color }}><SpaceIcon icon={space.icon} size={12} shell solid /></span>}
                 <span className="panel-crumb-name">{space.name}</span>
               </button>
               <span className="panel-crumb-sep">

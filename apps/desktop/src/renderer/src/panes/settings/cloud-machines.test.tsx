@@ -23,11 +23,11 @@ const machines = () => within(screen.getByRole("list", { name: "Cloud machines" 
 const add = () => gcp().getByRole("button", { name: "Add a machine" });
 const signedOut: CloudStatus = {
   gcp: { account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login in Terminal.", billingAccounts: [], billingAccount: null, projects: [], project: null,
-    spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false },
+    spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false, keyName: null },
   aws: { account: null, problem: "Not signed in to AWS. Run aws configure or aws sso login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.aws,
-    estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false },
+    estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false, keyName: null },
   blaxel: { workspace: null, problem: "Not signed in to Blaxel. Run bl login in Terminal.", spec: DEFAULT_CLOUD_HOST_SPECS.blaxel,
-    estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" }, realmKey: false },
+    estimate: { runningPerHour: 0.3312, pausedPerMonth: 7.6, source: "fake" }, realmKey: false, keyName: null },
   hosts: [],
   disconnectedAccounts: [],
   accounts: [],
@@ -242,6 +242,21 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
   });
 
+  it("names and marks a recorded AWS machine by the driver it carries while AWS is not offered", async () => {
+    const host = (n: number) => ({
+      id: `01J0000000000000000000000${n}`, provider: "aws", spaceId: null, name: `realm-aws${n}`, region: "us-east-1", spec: DEFAULT_CLOUD_HOST_SPECS.aws,
+      providerRef: `i-${n}`, endpoint: null, realmVersion: null, lastState: "running" as const, lastStateAt: 1, createdAt: 1, updatedAt: 1,
+      account: `00000000000${n}`, accountId: null, driver: { name: "AWS", logo: "aws" },
+    });
+    await devices({ cloud: { ...fakeApi().data.cloud, aws: null, hosts: [host(1), host(2)] } });
+    expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
+    expect(screen.getAllByText("AWS · 1 machine")).toHaveLength(2);
+    const rows = machines().getAllByRole("listitem").filter((li) => !li.classList.contains("cloud-account-head"));
+    expect(rows.map((li) => li.querySelector("svg[data-brand]")?.getAttribute("data-brand"))).toEqual(["aws", "aws"]);
+    await pick(machines(), "realm-aws1", "Remove");
+    expect(within(screen.getByRole("dialog", { name: "Remove realm-aws1?" })).getByText("Deletes it on AWS, with its 100 GB disk.")).toBeInTheDocument();
+  });
+
   it("leaves AWS out when the status carries no AWS at all", async () => {
     const { aws: _aws, ...withoutAws } = signedOut;
     await devices({ cloud: withoutAws as unknown as CloudStatus });
@@ -285,9 +300,13 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
   it("lists Realm's Keychain key apart from the CLI sign-in, and Disconnect deletes it after asking", async () => {
     const base = fakeApi().data.cloud;
-    const { api } = await devices({ cloud: { ...signedOut, gcp: { ...signedOut.gcp, realmKey: true }, aws: { ...base.aws!, realmKey: true }, blaxel: { ...base.blaxel, workspace: null, realmKey: false } } });
+    // A name the renderer could not build from the provider: only the server's will do.
+    const { api } = await devices({ cloud: {
+      ...signedOut, gcp: { ...signedOut.gcp, realmKey: true, keyName: "realm-cloud-gcp-deadbeef" },
+      aws: { ...base.aws!, realmKey: true, keyName: "realm-cloud-aws-deadbeef" }, blaxel: { ...base.blaxel, workspace: null, realmKey: false },
+    } });
     expect(gcp().getByText(/Run gcloud auth login/)).toBeInTheDocument();
-    expect(gcp().getByText("Usage reads Google Cloud spend with realm-cloud-gcp from your Keychain.")).toBeInTheDocument();
+    expect(gcp().getByText("Usage reads Google Cloud spend with realm-cloud-gcp-deadbeef from your Keychain.")).toBeInTheDocument();
     expect(ec2().getByRole("button", { name: "More for AWS" })).toBeInTheDocument();
     expect(blaxel().queryByRole("button", { name: "More for Blaxel" })).toBeNull();
 
@@ -295,7 +314,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(menu.getByRole("menuitem", { name: "Disconnect" })).toHaveAccessibleDescription("Deletes Realm's key from your Keychain.");
     fireEvent.click(menu.getByRole("menuitem", { name: "Disconnect" }));
     const sheet = within(screen.getByRole("dialog", { name: "Disconnect Google Cloud?" }));
-    expect(sheet.getByText("Deletes the realm-cloud-gcp key from your Keychain, so Usage stops reading Google Cloud spend.")).toBeInTheDocument();
+    expect(sheet.getByText("Deletes the realm-cloud-gcp-deadbeef key from your Keychain, so Usage stops reading Google Cloud spend.")).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("cloudDisconnect"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(gcp().queryByRole("button", { name: "More for Google Cloud" })).toBeNull());
@@ -330,11 +349,11 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
 
   it("names Realm's key in the same confirm when the signed-in account also has one", async () => {
     const base = fakeApi().data.cloud;
-    await devices({ cloud: { ...base, blaxel: { ...base.blaxel, realmKey: true } } });
+    await devices({ cloud: { ...base, blaxel: { ...base.blaxel, realmKey: true, keyName: "realm-cloud-blaxel-deadbeef" } } });
     expect((await menuOf(blaxel(), "Blaxel")).getAllByRole("menuitem")).toHaveLength(1);
     fireEvent.click(screen.getByRole("menuitem", { name: "Disconnect" }));
     const sheet = within(screen.getByRole("dialog", { name: "Disconnect Blaxel?" }));
-    expect(sheet.getByText("Realm stops using your-team and deletes the realm-cloud-blaxel key from your Keychain.")).toBeInTheDocument();
+    expect(sheet.getByText("Realm stops using your-team and deletes the realm-cloud-blaxel-deadbeef key from your Keychain.")).toBeInTheDocument();
     expect(sheet.getByText("Your bl sign-in stays. Run bl logout yourself to sign out of bl.")).toBeInTheDocument();
   });
 

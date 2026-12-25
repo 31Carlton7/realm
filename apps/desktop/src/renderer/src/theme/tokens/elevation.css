@@ -7,9 +7,14 @@
     0 10px 30px -12px rgb(0 0 0 / 0.3);
   --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.5),
     0 24px 60px -20px rgb(0 0 0 / 0.4);
-  --shadow-frame-ground: 0 0 0 var(--sq-frame) var(--chrome-ground);
-  /* The window's frame wears the prompter's lift, exactly (the owner, 12-04). */
-  --shadow-frame: var(--shadow-raised);
+  --shadow-frame-ground: 0 0 0 var(--pane-corner) var(--chrome-ground);
+  /* The panes' sheet lays the frame's colour into its corner cutouts and the gaps round it (sidebar.css). */
+  --shadow-pane-ground: 0 0 0 calc(var(--pane-gap) + var(--pane-corner)) var(--chrome-ground);
+  /* The window's frame has a lift of its own (the owner, 12-24), no longer the prompter's: no lit top
+     inside the rim, which drew a second light line under it and made the top twice the side's width,
+     and a lighter contact edge and fall beside the sidebar. */
+  --shadow-frame: 0 0 0 0.5px rgb(0 0 0 / 0.3),
+    0 6px 18px -8px rgb(0 0 0 / 0.3);
   --shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.06),
     0 0 0 0.5px rgb(0 0 0 / 0.45),
     0 6px 18px -8px rgb(0 0 0 / 0.5);
@@ -78,6 +83,8 @@
   --shadow-ignored-attachment-edge: 0 0 0 var(--hairline-w) var(--orange);
   --shadow-knob-edge: 0 0 0 var(--hairline-w) #00000014;
   --shadow-knob: 0 1px 2px #0000003d;
+  /* The colour picker's thumb: white with a dark hairline, readable on any colour in either face. */
+  --shadow-colour-thumb: 0 0 0 2px #fff, 0 0 0 3px #00000059;
   --shadow-listening-edge: inset 0 0 0 var(--hairline-w) var(--danger-fill);
   --shadow-listening-glow: inset 0 0 20px -6px color-mix(in oklch, var(--danger-fill) 85%, transparent);
   --shadow-pane-drop-glow: inset 0 0 48px -12px var(--accent);
@@ -105,6 +112,10 @@
     0 24px 60px -20px rgb(0 0 0 / 0.18);
   --shadow-attachment-thumb: inset 0 0 0 0.5px rgb(0 0 0 / 0.12);
   --shadow-raised: 0 0 0 0.5px rgb(0 0 0 / 0.07),
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 6px 16px -8px rgb(0 0 0 / 0.10);
+  /* The light face's rim never had the lit top, so its frame keeps the look it had. */
+  --shadow-frame: 0 0 0 0.5px rgb(0 0 0 / 0.07),
     0 1px 2px rgb(0 0 0 / 0.04),
     0 6px 16px -8px rgb(0 0 0 / 0.10);
   --session-picture-tint: rgb(255 255 255 / 0.55);

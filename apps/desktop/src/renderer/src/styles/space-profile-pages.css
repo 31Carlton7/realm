@@ -73,6 +73,34 @@ button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: va
 .sf-sw { text-align: start; --sf-sw-ring: 0 0 0 2px var(--canvas), 0 0 0 3.5px var(--ink); }
 .sf-sw.on { box-shadow: var(--sf-sw-ring); }
 .sf-sw:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+/* The dot after the presets that opens the colour picker: a hue wheel until the colour in force is
+   one of no preset's, when it wears that colour instead (ColourPicker.tsx). */
+.sf-sw-custom:not(.on) { background: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+
+/* The colour picker (#1213). The field and the hue track are the menus' rungs: the field sits on the
+   popover's gap at the row rung, concentric with the popover; everything under it takes one more gap
+   in, so the words and the dots do not run to the popover's edge. */
+/* One column held to the popover's width: an input's own intrinsic width would otherwise widen it. */
+.colour-picker { width: 240px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding-bottom: var(--sp-3); }
+.colour-picker > :not(.cp-field) { margin-inline: var(--sp-1-5); }
+.cp-field, .cp-hue { position: relative; touch-action: none; }
+.cp-field { height: 156px; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
+.cp-hue { height: var(--sp-3); border-radius: var(--r-pill);
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+/* The track is drawn thin and pressed thick: its overhang takes half the gap either side. */
+.cp-hue::before { content: ""; position: absolute; inset: calc(var(--sp-1-5) * -1) 0; }
+.cp-field:focus-visible, .cp-hue:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
+/* A white ring with a dark hairline round it reads on every colour the field can show, in both faces,
+   as the switch's white knob does on its track. */
+.cp-thumb { position: absolute; top: 50%; width: 14px; height: 14px; box-sizing: border-box; border-radius: var(--r-pill);
+  transform: translate(-50%, -50%); pointer-events: none; box-shadow: var(--shadow-colour-thumb); }
+.cp-value { display: flex; align-items: center; gap: var(--sp-2); }
+.cp-swatch { width: var(--h-md); height: var(--h-md); flex: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  box-shadow: var(--shadow-hairline-inset); }
+.cp-hex { flex: 1; min-width: 0; }
+.cp-hex input { font-family: var(--font-mono); }
+.cp-hex input { letter-spacing: normal; }
 
 .sf-tile { position: relative; width: 28px; height: 28px; flex: none; display: grid; place-items: center; color: #fff;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }

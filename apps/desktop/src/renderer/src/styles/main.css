@@ -101,7 +101,6 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-crumb:hover { background: var(--fill-2); color: var(--ink); }
 .panel-crumb-icon { flex: none; display: grid; place-items: center; width: 18px; height: 18px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: currentColor; }
-.panel-crumb-icon > * { color: white; }
 .panel-crumb-icon[data-picture] { background: none; }
 .panel-crumb-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-crumb-sep { flex: none; color: var(--ink-3); }
@@ -390,6 +389,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .resize-handle:hover::before,
 .resize-handle[data-resize-handle-state="hover"]::before,
 .resize-handle[data-resize-handle-active]::before { opacity: 1; }
+/* Over a wallpaper the panes either side are opaque and the line between them was laid on nothing, so
+   at a see-through pane the desktop showed through the seam. It is laid on the canvas the panes stand
+   on instead, as the side panel's edge is (the owner, 12-22, for 3.0.11). */
+.resize-handle[data-over-wall] { background: linear-gradient(var(--line), var(--line)), var(--canvas); }
+.resize-handle[data-over-wall]:hover, .resize-handle[data-over-wall][data-resize-handle-active] { background: linear-gradient(var(--line-strong), var(--line-strong)), var(--canvas); }
 /* The side panel's edge (PanelEdge) is the same line and the same light, drawn by the app rather than
    the split library, and a separator the keyboard can move: its focus is the lit line, as the
    sidebar's edge's is. */
@@ -401,7 +405,6 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-edge[data-resizing]::before, .panel-edge:focus-visible::before { opacity: 1; }
 .panel-edge[data-resizing] { background: linear-gradient(var(--line-strong), var(--line-strong)), var(--canvas); }
 .panel-edge:focus-visible { outline: none; }
-:root[data-panel-resizing] * { cursor: col-resize !important; user-select: none !important; }
 
 /* Only ever rendered while a drag is in progress (see PaneHost.tsx), so it's always meant to catch
    pointer events — no idle "none" state to switch out of. */
@@ -448,11 +451,17 @@ button.panel-title:hover { background: var(--fill-2); }
   /* Clear: the page stands on the panes' own sheet, which `.main` paints under it at Pane
      translucency, so a page reads on the same ground as a session at every slider value (the owner,
      11-17). The panes it covers are hidden below, not painted over. */
-  background: none; outline: none;
-  animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
+  background: none; outline: none; }
 /* A rise and a fade, not a slide: the page replaces what was there rather than arriving from a
-   direction, and a horizontal move would imply it came from the sidebar it is not part of. */
+   direction, and a horizontal move would imply it came from the sidebar it is not part of. It is the
+   page's content that settles in, on every page and every section of one (page-entrance.ts replays it
+   on a section), while the bar, the wallpaper and the column of sections hold still. */
+.page-overlay .page-wall-host > .page { animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
 @keyframes rl-page-in { from { translate: 0 6px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+/* Under Reduce motion nothing travels, and the fade stays because it is the change of page. */
+@media (prefers-reduced-motion: reduce) {
+  .page-overlay .page-wall-host > .page { animation: rl-fade-in var(--dur-fast) var(--ease-fade) !important; }
+}
 /* One bar, carrying what the overlay IS. The hairline is earned here — the page's own scroller
    genuinely passes under it. */
 /* No rule under it. The bar holds the page's own name — chrome FOR the page, not a section beside it —

@@ -182,6 +182,32 @@ describe("the app's menus, drawn by the OS", () => {
     expect(images).toEqual([]);
   });
 
+  it("draws a submenu row's icon, so it lines up with the rows beside it", () => {
+    // THE MUTANT: build the submenu row without its icon (`{ label, enabled, submenu }`), as it was.
+    const [row] = menuTemplate([
+      { id: "0", label: "Edit teammate", icon: "data:image/png;base64,AAAA", submenu: [{ id: "0.0", label: "Lead" }] },
+    ], () => {});
+    expect(row).toHaveProperty("icon");
+    expect(row!.submenu).toHaveLength(1);
+    expect(images).toEqual([{ scaleFactor: 2, template: true }]);
+  });
+
+  it("a submenu row with an icon it cannot take is still a row, without one", () => {
+    const [row] = menuTemplate([
+      { id: "0", label: "Edit teammate", icon: "file:///etc/passwd", submenu: [{ id: "0.0", label: "Lead" }] },
+    ], () => {});
+    expect(row).toMatchObject({ label: "Edit teammate", enabled: true });
+    expect(row).not.toHaveProperty("icon");
+    expect(row!.submenu).toHaveLength(1);
+  });
+
+  it("an empty submenu keeps its icon on the disabled row", () => {
+    const [row] = menuTemplate([{ id: "0", label: "Share with", icon: "data:image/png;base64,AAAA", submenu: [] }], () => {});
+    expect(row).toMatchObject({ label: "Share with", enabled: false });
+    expect(row).toHaveProperty("icon");
+    expect(row).not.toHaveProperty("submenu");
+  });
+
   it("answers with the pick, scales the point by the page zoom, and answers null when closed empty", async () => {
     registerNativeMenus();
     const popup = handlers.get("menu:popup")!;

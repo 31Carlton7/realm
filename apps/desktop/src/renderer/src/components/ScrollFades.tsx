@@ -17,18 +17,28 @@ import { attachEdgeBlur } from "./edge-blur";
  * question to answer — "is there more of me off to the side" — and answering it with a second copy
  * of this hook would be two implementations of one tolerance.
  */
-export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y"): { start: boolean; end: boolean } {
+export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y", holdEnd?: () => boolean): { start: boolean; end: boolean } {
   const [edges, setEdges] = useState({ start: false, end: false });
+  /* While `holdEnd` answers yes, the far end stays as it was, and it catches up on the first render
+     after. The transcript holds it while a card folds: the turn closing under the card runs the column
+     past the scroller for a moment, and an end opened for that moment builds the edge blur. */
+  const hold = useRef(holdEnd);
+  const held = useRef(false);
+  const shownEnd = useRef(false);
   /* No dependency array, and an identity check instead. The element a ref points at is not a
      dependency React can see: a pane that reads "Reading the working tree…" first and renders its
      list a beat later has a null ref on the mount this would otherwise have run on, and an effect
      keyed on `[ref, axis]` never runs again — so the scroller that finally appeared was never
      listened to and never dissolved. Running on every render costs an identity comparison in the
      case where nothing changed, which is every render but one. */
-  const attached = useRef<{ el: HTMLElement | null; axis: string; off: () => void } | null>(null);
+  const attached = useRef<{ el: HTMLElement | null; axis: string; off: () => void; measure: () => void } | null>(null);
   useEffect(() => {
+    hold.current = holdEnd;
     const el = ref.current;
-    if (attached.current && attached.current.el === el && attached.current.axis === axis) return;
+    if (attached.current && attached.current.el === el && attached.current.axis === axis) {
+      if (held.current) attached.current.measure();
+      return;
+    }
     attached.current?.off();
     if (!el) { attached.current = null; return; }
     const measure = () => {
@@ -37,7 +47,11 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
       const start = at > 2;
       // 2px of tolerance at both ends: sub-pixel layout and elastic scrolling both land a pixel
       // short of the exact number, and an end that flickers on at rest is worse than none.
-      const end = slack > 2 && at < slack - 2;
+      const open = slack > 2 && at < slack - 2;
+      // Asked only when the end would change, so a scroll or a streamed token does not pay for it.
+      held.current = open !== shownEnd.current && (hold.current?.() ?? false);
+      const end = held.current ? shownEnd.current : open;
+      shownEnd.current = end;
       // The same answer keeps the same state. A new object per scroll event re-rendered whoever owns
       // the scroller on every frame of a scroll — in a session pane, the whole transcript.
       setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
@@ -49,7 +63,7 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     ro?.observe(el);
     for (const child of Array.from(el.children)) ro?.observe(child);
-    attached.current = { el, axis, off: () => { el.removeEventListener("scroll", measure); ro?.disconnect(); } };
+    attached.current = { el, axis, measure, off: () => { el.removeEventListener("scroll", measure); ro?.disconnect(); } };
   });
   useEffect(() => () => { attached.current?.off(); attached.current = null; }, []);
   return edges;
@@ -68,8 +82,8 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
  * the rest of the fade tokens: a surface that wants a shallower top band sets `--fade-top-h`, and
  * the mask follows it.
  */
-export function useDissolve(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y") {
-  const edges = useScrollEdges(ref, axis);
+export function useDissolve(ref: RefObject<HTMLElement | null>, axis: "y" | "x" = "y", holdEnd?: () => boolean) {
+  const edges = useScrollEdges(ref, axis, holdEnd);
   const { start, end } = edges;
   useEffect(() => {
     const el = ref.current;

@@ -1,0 +1,4 @@
+{
+  "//": "Where a computer downloads Realm from (cloud computers, SPEC 2.2): <base>/server/<version>/<file>. A placeholder until the public address exists; scripts/release-server.mjs uploads nothing while it ends in .invalid.",
+  "base": "https://downloads.invalid/realm"
+}

@@ -175,6 +175,7 @@ describe("finding claude when PATH has none", () => {
     const broken = stubbed("exit 127");
     const p = await probeClaude(undefined, { env: { PATH: dirname(broken) }, bundled: carried(SIGNED_IN) });
     expect(p).toMatchObject({ available: true, version: "2.1.281 (Claude Code)" });
+    expect(p.skipped).toBeUndefined();
   });
 
   it("passes over a claude on PATH too old for the Agent SDK, for the copy Realm carries", async () => {
@@ -188,6 +189,8 @@ describe("finding claude when PATH has none", () => {
     const realm = carried(SIGNED_IN);
     const found = await probeClaudeBinary(undefined, { env: { PATH: dirname(old) }, bundled: realm });
     expect(found).toMatchObject({ bin: realm(), bundled: true, probe: { version: "2.1.281 (Claude Code)" } });
+    // …and says which copy it passed over, for Settings to name.
+    expect(found.probe.skipped).toEqual({ binPath: old, version: "2.1.325" });
   });
 
   it("compares versions as numbers, so 2.1.99 is older than the floor", async () => {
@@ -209,6 +212,7 @@ describe("finding claude when PATH has none", () => {
       esac`);
     const found = await probeClaudeBinary(undefined, { env: { PATH: dirname(own) }, bundled: carried(SIGNED_IN) });
     expect(found).toMatchObject({ bin: own, bundled: false });
+    expect(found.probe.skipped).toBeUndefined();
   });
 
   it("still runs a too-old claude on PATH when Realm carries none that runs", async () => {
@@ -232,8 +236,9 @@ describe("finding claude when PATH has none", () => {
         --version) echo "Claude Code" ;;
         auth) echo '{"loggedIn":true}' ;;
       esac`);
-    expect(await probeClaudeBinary(undefined, { env: { PATH: dirname(own) }, bundled: carried(SIGNED_IN) }))
-      .toMatchObject({ bin: own, bundled: false });
+    const found = await probeClaudeBinary(undefined, { env: { PATH: dirname(own) }, bundled: carried(SIGNED_IN) });
+    expect(found).toMatchObject({ bin: own, bundled: false });
+    expect(found.probe.skipped).toBeUndefined();
   });
 
   it("takes REALM_CLAUDE_BIN at its word, with no fallback behind it", async () => {

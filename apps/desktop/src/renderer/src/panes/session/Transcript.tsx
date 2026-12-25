@@ -28,7 +28,7 @@ import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
 import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
-import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
+import { blockKey, creditOf, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type PendingPermission, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
 import { MadeInTurn } from "../../components/file-card/MadeInTurn";
@@ -52,9 +52,18 @@ import type { SessionSubagent } from "./session-subagents";
 import { landPrompt, landingInset, reserveLandingRoom } from "./transcript-landing";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { TerminalHead, TerminalLines } from "./TerminalTranscript";
+import { useLeavingRequests } from "./leaving-requests";
+import { skipRowsWhileWidthMoves } from "./width-skip";
+import { isPermissionCard } from "./PendingRequest";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
 const permKey = (requestId: string) => `perm:${requestId}`;
+/** Answered cards still folding out of the column. */
+const LEAVING_ROWS = ":scope > .pending-request[data-leaving]";
+/** Cards still asking for an answer. */
+const ASKING_ROWS = ":scope > .pending-request:not([data-leaving])";
+/** The rows drawn after one: the working line, the closing line. */
+const UNDER_LEAVING = `${LEAVING_ROWS} ~ :not(.pending-request)`;
 
 /**
  * How much of a long transcript is drawn: the newest WINDOW_BLOCKS blocks, and EARLIER_BLOCKS more
@@ -360,9 +369,9 @@ function scheduledLine(s: { task: string; scheduleId?: string }, ts: number): st
 
 /** Who sent a teammate's message: its icon and its name, or the handle the message carried when the
  *  teammate is not one this space holds (archived, say). */
-function TeammateSender({ from, teammates }: { from: { title: string; teammateId?: string }; teammates: readonly Teammate[] }) {
+function TeammateSender({ from, fyi, teammates }: { from: { title: string; teammateId?: string }; fyi?: boolean; teammates: readonly Teammate[] }) {
   const t = teammates.find((x) => x.id === from.teammateId);
-  return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{t?.name ?? from.title}</span>;
+  return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{fyi ? creditOf({ fyi: true }, from.title) : t?.name ?? from.title}</span>;
 }
 
 function renderTranscriptItems(
@@ -398,7 +407,8 @@ function focusSubagentMessage(tries = 10) {
  *  Content lives in a centered 720px `.transcript-col` so messages share rails with the prompter (§4);
  *  the scrollbar stays at the pane edge because `.transcript` itself is the scroller. */
 export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRate, onPath, visible = true, focused = false, cwd = null, sends = 0, landing, mentionIds = NO_MENTIONS, appIcons = NO_APP_ICONS, onExpandPlan, onImplementWith, mode, eggs = false, packLabels = NO_PACK_LABELS, scrollKey = null, stage = false, sessionId = null, onQuote, checkout = null, turnEditing = null, track = false, saved = NO_SAVED, onSave, reveal = null, onRevealed, onEarlier, requestsOwnEscape = true, brief = null, report = null, afterMessages, workingLine = true, collectedReport, teammates = NO_TEAMMATES, onContinueOn, signInShown = false, agentLabel = "the agent", asker, onCancelMove, delegationGroups = NO_GROUPS, subagents, onOpenSubagent, onRetryReports, agentsBeside = false, onOpenChanges, space, face = "chat", terminalHead = null }: {
-  transcript: TranscriptModel; sessionStatus: SessionStatus; onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => void; visible?: boolean;
+  transcript: TranscriptModel; sessionStatus: SessionStatus; /** A promise back is the send: if it fails, the card that left on the press comes back. */
+  onDecide: (requestId: string, d: PermissionDecision, answers?: AskAnswers) => unknown; visible?: boolean;
   /** Take the turn a usage limit stopped onto another of the agent's accounts. Absent draws no offer. */
   onContinueOn?: (accountId: string) => void;
   /** The sign-in card stands in for the prompter, so an error's login command would be a second way
@@ -594,6 +604,16 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   const lastLen = lastText && "text" in lastText ? lastText.text?.length ?? 0 : 0;
   // Permission cards only make sense while the adapter is actually waiting; stale requests (crash, restart) are closed server-side.
   const permissions = sessionStatus === "waiting_permission" ? transcript.pendingPermissions : [];
+  // A permission card leaves rather than cutting out, answered here or anywhere else. Terminal view
+  // prints its requests as a terminal would, and a terminal draws no exit.
+  const leaves = (p: PendingPermission) => face === "chat" && isPermissionCard(p);
+  const { shown: requests, choose, unchoose, left } = useLeavingRequests(permissions, leaves);
+  const answer = (p: PendingPermission, ...decision: [d: PermissionDecision, answers?: AskAnswers]) => {
+    if (leaves(p)) choose(p.requestId);
+    const sent = onDecide(p.requestId, ...decision);
+    if (sent instanceof Promise) sent.catch(() => unchoose(p.requestId));
+  };
+  const firstLive = requests.find((r) => !r.leaving)?.permission;
   /* The calls those requests are about, so each one's row says "Waiting for you" rather than spinning
      like work in progress. Kept as the SAME set while the ids hold, because every streaming delta
      rebuilds the blocks and a fresh set would re-render every card in the transcript with it. */
@@ -739,14 +759,62 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      so a programmatic jump is remembered too. Only `onScroll` would otherwise record anything, and
      a scroll event is async: a reader who scrolls up, sends, and immediately switches space would
      be put back halfway up a log they had already asked to be at the bottom of. */
+  const pinnedTop = useRef(0);
   const pin = (m: ScrollMark) => {
     atBottom.current = m.atEnd;
+    pinnedTop.current = m.top;
     if (scrollKey) rememberScroll(scrollKey, {
       ...m, from: startRef.current + baseRef.current, landedPrompt: landedPrompt.current,
     });
   };
   /** Follow the content down, and record that this is where the reader chose to be. */
-  const stick = (el: HTMLElement) => { el.scrollTop = el.scrollHeight; pin({ top: el.scrollTop, atEnd: true }); };
+  const stick = (el: HTMLElement) => {
+    // A card folding out gives back its height, and the rows the turn adds meanwhile (a Deny's answer
+    // above the card, the working line and closing line under it) grow the column by less than that:
+    // chased now, the rows step up and then slide back down as the card folds. Held, the clamp follows
+    // the fold to the bottom, so they only ease down.
+    // Only growth past where the end will be once the card has gone is followed: that much the fold
+    // cannot give back.
+    // Held, a row added under the card runs past the pane while the card still stands, and would be
+    // drawn behind the prompter until the fold reached it. It is kept hidden until it fits, and fades
+    // in then (`holdUnder`).
+    // A card that still asks is never held below the pane: one arriving while the last one folds is
+    // followed to at once.
+    let folding = 0;
+    colRef.current?.querySelectorAll<HTMLElement>(LEAVING_ROWS).forEach((row) => { folding += row.offsetHeight; });
+    const held = folding > 0 && !colRef.current?.querySelector(ASKING_ROWS) && el.scrollHeight - folding - el.clientHeight <= el.scrollTop;
+    if (!held) el.scrollTop = el.scrollHeight;
+    holdUnder(held && el.scrollHeight - el.scrollTop > el.clientHeight, el);
+    pin({ top: el.scrollTop, atEnd: true });
+  };
+  /* The rows added under a folding card, hidden (`data-under-card="held"`) while they would
+     be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
+     they fit or the card has gone. A row already under the card when it was answered was seen there,
+     and is left alone. The card itself, pushed behind the prompter by the reply drawn above it (a
+     Deny's answer), keeps its fade and is cut at the prompter's top (`data-fold-overflows`, by
+     `--fold-past`), so the part behind the prompter is never drawn there.
+     Marked on the elements themselves: it changes on the frames the fold runs, and a render per frame
+     would be the whole transcript's. */
+  const heldUnder = useRef(false);
+  const seenUnder = useRef(new WeakSet<Element>());
+  const holdUnder = (hide: boolean, scroller?: HTMLElement) => {
+    const col = colRef.current;
+    if (!col || (!hide && !heldUnder.current)) return;
+    // The prompter's top is the scroller's foot, less the room the scroller keeps under its rows for it.
+    const card = hide ? [...col.querySelectorAll<HTMLElement>(LEAVING_ROWS)].at(-1) : undefined;
+    const past = card && scroller ? card.getBoundingClientRect().bottom
+      - (scroller.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0)) : 0;
+    col.toggleAttribute("data-fold-overflows", past > 1);
+    if (card && past > 1) card.style.setProperty("--fold-past", `${past}px`);
+    heldUnder.current = hide;
+    if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
+    else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });
+  };
+  const leavingCount = requests.filter((r) => r.leaving).length;
+  useLayoutEffect(() => {
+    if (leavingCount === 0) { holdUnder(false); return; }
+    colRef.current?.querySelectorAll(UNDER_LEAVING).forEach((row) => seenUnder.current.add(row));
+  }, [leavingCount]);
 
   const hasLandingRoom = () => parseFloat(tailRef.current?.style.height ?? "") > 0;
   /* The scroller's width as the observer below last saw it. A browser reports the scroll a resize
@@ -758,6 +826,10 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const el = ref.current; if (!el || stopLanding.current || restore.current !== null) return;
     if (el.clientWidth !== seenWidth.current) return;
     if (el.scrollTop === landingTop.current) return;
+    /* A stick's own scroll, reported a frame after it was written and before the resize observers run.
+       The column may have grown below the reader since, which reads as far from the end although the
+       reader has not moved; taken as theirs, it unpinned them and the observer left them there. */
+    if (atBottom.current && el.scrollTop === pinnedTop.current) return;
     const mark = markOf(el);
     if (hasLandingRoom()) mark.atEnd = false;
     pin(mark);
@@ -987,11 +1059,12 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ro.observe(scroller);
     return () => ro.disconnect();
   }, []);
+  useLayoutEffect(() => skipRowsWhileWidthMoves(ref.current!, colRef.current!, wrap.current, () => atBottom.current), []);
 
   /* The transcript dissolves at BOTH edges instead of being clipped at either: the column's alpha
      runs out over the last band and the edge blur softens it on the way, under the pane bar and
      under the prompter. Without the top end a message scrolling up to the bar arrives at a hard cut. */
-  useEdgeBlur(ref, useDissolve(ref));
+  useEdgeBlur(ref, useDissolve(ref, "y", () => !!colRef.current?.querySelector(LEAVING_ROWS)));
   const wrap = useRef<HTMLDivElement>(null);
   // The reader's day, for choosing how each timestamp is said — never for what time it says.
   const now = useNow();
@@ -1107,7 +1180,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // under its sender, as prose like any reply, never in the person's bubble.
               if (b.from?.teammateId) return (
                 <div key={key} className="msg-teammate-row" data-prompt={key} data-enter={enter || undefined}>
-                  <TeammateSender from={b.from} teammates={teammates} />
+                  <TeammateSender from={b.from} fyi={b.fyi} teammates={teammates} />
                   <Markdown className="msg-assistant" text={teammateWords(b.text)} onPath={onPath} files={fileLinks} />
                   <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                     aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
@@ -1125,7 +1198,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">Asked by <AskerToken from={b.from} /></span>}
+                  {b.from && <span className="msg-user-from">{b.board ? creditOf(b, b.from.title) : <>{creditOf(b, "")}<AskerToken from={b.from} /></>}</span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}
@@ -1311,13 +1384,14 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
         })}
         {/* Only what really is a permission keeps the Allow / Allow always / Deny gate — a question
             and a plan get cards of their own (`PendingRequest`). */}
-        {permissions.map((p, i) => {
+        {requests.map(({ permission: p, leaving, chosen }) => {
           // Terminal view prints a yes-or-no as a line its prompter answers; the rest keep their card.
           const choices = face === "terminal" ? inlineChoices(p) : null;
           return choices
             ? <TerminalPermission key={p.requestId} permission={p} choices={choices} asker={asker} onDecide={(d) => onDecide(p.requestId, d)} />
-            : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && i === 0}
-              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} onDecide={(...decision) => onDecide(p.requestId, ...decision)} />;
+            : <PendingRequest key={p.requestId} permission={p} asker={asker} autoFocus={focused && p === firstLive}
+              enter={isEntering(permKey(p.requestId))} ownsEscape={requestsOwnEscape} leaving={leaving} chosen={chosen} onLeft={() => left(p.requestId)}
+              onDecide={(...decision) => answer(p, ...decision)} />;
         })}
         {/* Plan 9 W2: BUI LoadingState's shimmer label — shown by the session's real status, never a clock.
             The word is this run's (run-label.ts), and `run.startedAt` holds it still: seeding it on

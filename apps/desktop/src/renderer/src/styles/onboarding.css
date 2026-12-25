@@ -4,7 +4,7 @@
   --ob-preview-radius: 5px;
   --ob-preview-line-radius: 2px;
   --ob-preview-composer-radius: 4px;
-  --ob-inner-frame-radius: calc(var(--sq-frame) - var(--ob-frame-line));
+  --ob-inner-frame-radius: calc(var(--pane-corner) - var(--ob-frame-line));
   --ob-import-tick: 110ms;
   --ob-rail-selection: inset 0 0 0 1px var(--line-strong);
   --ob-dialog-scrim: rgb(0 0 0 / 0.28);
@@ -44,7 +44,8 @@
 .app[data-first-run]::before,
 :is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame::before,
 :is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame::after,
-:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::before { display: none; }
+:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::before,
+:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::after { display: none; }
 .ob-main { isolation: isolate; min-width: 0; }
 .sidebar-folder span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .onboarding-art > img {
@@ -93,7 +94,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-frame {
   position: absolute; left: 52px; top: 40px; right: 0; bottom: 0; display: flex; overflow: hidden;
   border: var(--ob-frame-line) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
   background: var(--page); box-shadow: var(--shadow-frame);
 }
 
@@ -197,7 +198,9 @@
   background: var(--fill-1);
   padding: 0 var(--sp-3);
 }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card { padding-left: 0; }
+/* A card is a grid item of the step's one column, so without min-width: 0 its min-content sizes the
+   column: npm's last line, which never wraps, pushed both cards past the sheet's right edge. */
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card { padding-left: 0; min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card:has(input:checked), :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice:has(input:checked) { background: var(--accent-tint); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card .ob-choice:has(input:checked) { background: transparent; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
@@ -486,8 +489,8 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   -webkit-app-region: initial;
   border: var(--ob-frame-line) solid var(--line-strong);
   border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0;
-  corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0;
+  corner-shape: var(--corner-frame);
   background: var(--ob-frame-face);
   box-shadow: var(--shadow-frame);
 }
@@ -502,10 +505,13 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   border-inline-start: 0;
   background: var(--canvas);
   border-top-right-radius: var(--ob-inner-frame-radius);
-  corner-shape: superellipse(var(--sq-k));
+  corner-shape: var(--corner-frame);
   overflow: hidden;
 }
 .onboarding-ready-shell .panel[data-first-leaf] > .panel-bar { display: none; }
+/* Setup draws its own frame, so the panes' floating sheet and its gaps (sidebar.css) stay out of it. */
+:is(.app[data-first-run], .onboarding-ready-shell) .panehost { margin: 0; }
+:is(.app[data-first-run], .onboarding-ready-shell) .panehost > .view-main { margin-bottom: 0; border-radius: 0; }
 .session-pane[data-onboarding-ready] {
   isolation: isolate;
 }
@@ -532,6 +538,9 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .session-pane[data-onboarding-ready] :is(.composer-opts, .composer-actions) { gap: var(--sp-0-5); }
 .session-pane[data-onboarding-ready] .ghost-chip { gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .session-pane[data-onboarding-ready] :is(.composer-attach, .chip-caret) { color: var(--ink-2); }
+/* The bar centres the 28px button in its 32px row, 10px over the card's foot; the 2px the main
+   prompter's button takes (prompter.css) seats it 10px in from the side too. */
+.session-pane[data-onboarding-ready] .composer-opts .composer-attach { margin-inline-start: var(--sp-0-5); }
 .session-pane[data-onboarding-ready] .composer-send {
   width: var(--h-md);
   height: var(--h-md);
@@ -608,6 +617,11 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 
 .agent-card-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; width: 100%; }
+/* The foot is a line of its own under the head, starting where the agent's name does (the radio, the
+   mark and the head's three gaps in). Beside the head it took the full width and the head, which may
+   shrink to nothing, was drawn under it. */
+.agent-card:has(> .agent-card-signin) { flex-wrap: wrap; row-gap: 0; padding-bottom: var(--sp-3); }
+.agent-card > .agent-card-signin { padding-left: calc(var(--sp-3) * 3 + 18px + 34px); }
 .agent-card-status { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-small); color: var(--ink-2); }
 .agent-card-status[data-tone="ready"] > svg { color: var(--green); }
 .agent-card-action { gap: 8px; }

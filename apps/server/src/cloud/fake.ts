@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, CloudProviderId } from "@realm/contracts";
+import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { CloudProvider, CreatedHost } from "./provider";
 
@@ -17,7 +17,7 @@ export class FakeCloudProvider implements CloudProvider {
   private next = 1;
 
   constructor(
-    readonly id: CloudProviderId,
+    readonly id: string,
     private opts: { signedIn?: boolean; rates?: { runningPerHour: number; diskPerGbMonth: number } } = {},
   ) {
     this.pauseKind = id === "blaxel" ? "standby" : "stop";

@@ -215,7 +215,7 @@ describe("@mac", () => {
     const session = await started(c, space.id, agent);
     await c.call("sessions.send", { id: session.id, text: "@mac what is on today", mentions: ["mac"] });
     await waitFor(() => agent.sent.length === 2);
-    expect(agent.sent[1]!.skill?.id).toBe("mac");
+    expect(agent.sent[1]!.skills?.map((k) => k.id)).toEqual(["mac"]);
     expect(agent.sent[1]!.text).toBe("mac what is on today");
     c.close();
   });
@@ -228,7 +228,7 @@ describe("@mac", () => {
     const session = await started(c, space.id, agent);
     await c.call("sessions.send", { id: session.id, text: "@mac what is on today", mentions: ["mac"] });
     await waitFor(() => agent.sent.length === 2);
-    expect(agent.sent[1]!.skill).toBeUndefined();
+    expect(agent.sent[1]!.skills).toBeUndefined();
     expect(agent.sent[1]!.text).toMatch(/^mac what is on today/);
     expect(agent.sent[1]!.text).toMatch(/Read its instructions at .*skills\/mac\/SKILL\.md first/);
     expect((await c.call("skills.list", { spaceId: space.id })).result.skills.find((s: Any) => s.id === "mac").enabled).toBe(false);

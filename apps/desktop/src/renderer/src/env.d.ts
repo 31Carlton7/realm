@@ -431,6 +431,7 @@ interface Window {
       setAllowlist(id: string, allowlist: string[] | null): Promise<void>;
       /** Per-frame, fire-and-forget: placeholder rect (CSS px) + devicePixelRatio + visibility. */
       setBounds(id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean, shown?: boolean): void;
+      setRadius?(id: string, radius: number): void;
       onState(cb: (s: BrowserViewState) => void): () => void;
       /** Plan 26 W7b — the ⋯ menu's facts, and its rows. */
       menuState(id: string): Promise<import("@realm/contracts").BrowserMenuState>;
@@ -445,6 +446,7 @@ interface Window {
       onDevTools(cb: (m: { browserId: string; open: boolean }) => void): () => void;
       zoom(id: string, step: "in" | "out" | "reset" | null): Promise<number>;
       print(id: string): Promise<void>;
+      openExternal(id: string): Promise<boolean>;
       setMuted(id: string, muted: boolean): Promise<void>;
       setDevice(id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void>;
       screenshot(id: string, dir: string): Promise<import("@realm/contracts").BrowserScreenshotSaved>;

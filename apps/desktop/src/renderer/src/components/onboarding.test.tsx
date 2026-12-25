@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { AGENT_META, SELECTABLE_AGENT_KINDS, allItems, platformCapabilities, sessionEvent, type SessionImportProgress } from "@realm/contracts";
 import { AppShell, Main } from "../App";
 import { DEFAULT_SPACE_COLOR, Onboarding } from "./Onboarding";
@@ -382,9 +382,26 @@ describe("first-run onboarding", () => {
     expect(allItems(store.getState().layout!)).toHaveLength(1);
     const id = store.getState().onboardingSessionId!;
     expect(store.getState().sessions[id]?.permissionMode).toBe("default");
-    expect(store.getState().background).toBe("off");
     expect(store.getState().drafts[id]).toBe("Help me plan the first task for this project.");
     expect(api.calls.some((call) => call.startsWith("sendMessage:"))).toBe(false);
+  });
+
+  it("leaves a new home on the wave, writing no background, and keeps a saved one as it was", async () => {
+    // THE MUTANT: setup writing Off (or any look) for whoever never chose.
+    const fresh = await mountFresh();
+    toSpace();
+    finishFromSpace();
+    await waitFor(() => expect(fresh.store.getState().onboardingPending).toBe(false));
+    expect(fresh.store.getState().background).toBe("wave");
+    expect(fresh.api.calls.filter((c) => c.startsWith("setSetting:ui.background="))).toEqual([]);
+    cleanup();
+    // An Off already saved cannot be told from the one older setups wrote, so it stays Off.
+    const off = await mountFresh({ settings: { "ui.background": "off" } });
+    toSpace();
+    finishFromSpace();
+    await waitFor(() => expect(off.store.getState().onboardingPending).toBe(false));
+    expect(off.store.getState().background).toBe("off");
+    expect(off.api.calls.filter((c) => c.startsWith("setSetting:ui.background="))).toEqual([]);
   });
 
   it("the session onboarding opens uses the agent just chosen", async () => {

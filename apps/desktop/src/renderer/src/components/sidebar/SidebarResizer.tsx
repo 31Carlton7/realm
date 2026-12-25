@@ -22,7 +22,10 @@ const STEP = 16, FINE_STEP = 1;
  *
  * The drag is pointer-captured, so it survives the pointer crossing into a pane, over a native
  * browser view, or off the window entirely — none of which would deliver a move event here
- * otherwise, and all of which are a normal way to throw a sidebar wide.
+ * otherwise, and all of which are a normal way to throw a sidebar wide. The capture is also what
+ * holds the handle's col-resize cursor wherever the pointer goes. Nothing is set on the document for
+ * that: a rule keyed on it that reached every element restyled the whole of a long chat at press and
+ * at release.
  */
 export function SidebarResizer() {
   const width = useApp((s) => s.sidebarWidth);
@@ -40,9 +43,6 @@ export function SidebarResizer() {
     if (e.button !== 0) return;
     from.current = { x: e.clientX, width, at: width };
     setDragging(true);
-    // The attribute is on the document because the cursor has to hold across the whole window: the
-    // pointer spends the drag over the panes, and every row it passes has a cursor of its own.
-    document.documentElement.setAttribute("data-sidebar-resizing", "");
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
@@ -51,8 +51,8 @@ export function SidebarResizer() {
    * The column follows the pointer through the CSS variable directly, and the store hears about it
    * once, at the end.
    *
-   * Through React it would be a `set` per pointer move, and the variable lives on `.app` — so every
-   * move would re-render the shell, which is the sidebar, the pane host and every pane inside it.
+   * Through React it would be a `set` per pointer move, and the variable lives on the column, whose
+   * store subscription would re-render the sidebar and every row in it.
    * The one thing that has to change during a drag is a number in a style attribute; nothing in the
    * tree below is a function of it. (`aria-valuenow` therefore lands on release rather than
    * continuously, which is the right trade: a reader who needs the value uses the arrow keys, and
@@ -62,13 +62,12 @@ export function SidebarResizer() {
     if (!dragging) return;
     const next = clampSidebarWidth(from.current.width + (e.clientX - from.current.x));
     from.current.at = next;
-    e.currentTarget.closest<HTMLElement>(".app")?.style.setProperty("--sidebar-w", `${next}px`);
+    e.currentTarget.closest<HTMLElement>(".sidebar")?.style.setProperty("--sidebar-w", `${next}px`);
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
     setDragging(false);
-    document.documentElement.removeAttribute("data-sidebar-resizing");
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     // Even on a cancelled gesture: the column is already at this width on screen, and a cancel that
     // silently left the store behind would put it back on the next render of the shell.
@@ -91,7 +90,7 @@ export function SidebarResizer() {
       aria-valuenow={width} aria-valuemin={SIDEBAR_WIDTH.min} aria-valuemax={SIDEBAR_WIDTH.max}
       tabIndex={0} title="Drag to resize · double-click to reset"
       onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-      onPointerUp={end} onPointerCancel={end}
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
       onKeyDown={onKeyDown}
       // The way back, and the only way to hit the shipped width exactly: it is the one number in the
       // range nothing else can name.

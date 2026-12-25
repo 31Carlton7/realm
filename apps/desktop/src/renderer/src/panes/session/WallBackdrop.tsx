@@ -10,6 +10,20 @@ const DRIFT_FPS = 12;
 /** The width the picture is sampled at for its levels; the percentiles do not depend on the size. */
 const LEVELS_WIDTH = 480;
 
+/** A picture's levels by its sample's height, the only size its sample depends on, so a pane dragged
+ *  wider and back works each out once. */
+const levelsSeen = new Map<string, [number, number]>();
+function levelsFor(key: string, img: HTMLImageElement, sampleHeight: number): [number, number] {
+  const at = `${key}|${sampleHeight}`;
+  let hit = levelsSeen.get(at);
+  if (!hit) {
+    hit = wallLevels(wallSample(img, LEVELS_WIDTH, sampleHeight));
+    levelsSeen.set(at, hit);
+    if (levelsSeen.size > 512) levelsSeen.delete(levelsSeen.keys().next().value!);
+  }
+  return hit;
+}
+
 const decoded = new Map<string, Promise<HTMLImageElement>>();
 function decode(url: string): Promise<HTMLImageElement> {
   let hit = decoded.get(url);
@@ -29,6 +43,10 @@ function decode(url: string): Promise<HTMLImageElement> {
  * it drifts slowly, and stops, still on its last frame, under Reduce motion, in a window not in front,
  * and while the document is hidden. The renderer, and the WebGL context with it, lives only while the
  * pane is shown.
+ *
+ * The canvas is the window's size, held to the pane's bottom-right corner and clipped to the pane, and
+ * the picture is drawn into the pane's part of it. Resizing a WebGL canvas waits on the GPU, a few ms
+ * each time, so a pane that changes size (the side panel's divider dragged) only moves the clip.
  *
  * `settle` fades it in over the empty session's picture (the dock's move, `--dur-wallpaper`);
  * `onSettled` says the picture under it can go.
@@ -50,6 +68,25 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const pane = canvas?.parentElement;
     if (!shown || !canvas || !pane) return;
     const root = document.documentElement;
+    /** The pane's size in device px, with the canvas sized to the window (and to the pane, if larger)
+     *  and clipped to the pane. */
+    const fit = () => {
+      const box = pane.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+      const W = Math.max(w, Math.round(window.innerWidth * dpr)), H = Math.max(h, Math.round(window.innerHeight * dpr));
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W;
+        canvas.height = H;
+        canvas.style.width = `${W / dpr}px`;
+        canvas.style.height = `${H / dpr}px`;
+      }
+      const clip = `inset(${(H - h) / dpr}px 0px 0px ${(W - w) / dpr}px)`;
+      if (canvas.style.clipPath !== clip) canvas.style.clipPath = clip;
+      return { w, h, dpr };
+    };
+    // Sized before its context is made, so the context's first buffer is the one it keeps.
+    fit();
     let r: WallRenderer;
     let timer = 0;
     // The picture under this one goes once this has had the time it fades in over it.
@@ -63,7 +100,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const stats = { frames: 0, draws: [] as number[] };
     let pal: Palette = readPalette(root);
     let image: { key: string; img: HTMLImageElement } | null = null;
-    let levels: { key: string; value: [number, number] } | null = null;
+    let levels: [number, number] | null = null;
     let disposed = false;
     let raf = 0;
     let last = 0;
@@ -73,19 +110,12 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
 
     const paint = (now: number) => {
       if (!image) return;
-      const box = pane.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+      const { w, h, dpr } = fit();
       if (!w || !h) return;
-      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const look = looks[pal.dark ? "dark" : "light"];
-      const key = `${image.key}|${w}x${h}`;
-      if (levels?.key !== key) {
-        const sh = Math.max(1, Math.round((LEVELS_WIDTH * h) / w));
-        levels = { key, value: wallLevels(wallSample(image.img, LEVELS_WIDTH, sh)) };
-      }
+      levels = levelsFor(image.key, image.img, Math.max(1, Math.round((LEVELS_WIDTH * h) / w)));
       const s = profile ? performance.now() : 0;
-      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels.value, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0);
+      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h });
       if (profile) { stats.frames++; stats.draws.push(performance.now() - s); }
       if (!canvas.hasAttribute("data-drawn")) {
         canvas.dataset.drawn = "";
@@ -124,8 +154,9 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     if (profile) {
       const bench = (n: number) => {
         const look = looks[pal.dark ? "dark" : "light"];
+        const { w, h, dpr } = fit();
         const s = performance.now();
-        for (let i = 0; i < n; i++) { r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels?.value ?? [0, 255], Math.min(window.devicePixelRatio || 1, 2), 0); r.sync(); }
+        for (let i = 0; i < n; i++) { r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels ?? [0, 255], dpr, 0, { w, h }); r.sync(); }
         return (performance.now() - s) / n;
       };
       Object.assign(window, { __wall: { stats, bench } });

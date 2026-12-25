@@ -77,7 +77,7 @@ beforeEach(() => {
   });
   tools = createProjectTools({
     spaces, projects, broker, rpc: { broadcast: (event: string) => { broadcasts.push(event); } }, userHome: home, realmHome,
-    sessions: { personStartedTurn: () => personTurn },
+    sessions: { personStartedTurn: () => personTurn, turnHasFyis: () => false },
     turnOrigin: () => "a message from @polish",
     open: (input) => openProject({ profiles, spaces, projects, environments }, input),
   });

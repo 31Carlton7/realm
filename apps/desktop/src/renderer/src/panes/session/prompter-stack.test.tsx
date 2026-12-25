@@ -55,6 +55,26 @@ describe("the folded line", () => {
     expect(line()!.querySelector(".prompter-stack-rule")).toBeNull();
   });
 
+  it("counts the person's messages apart from other agents'", () => {
+    // THE MUTANT: count them together, "3 queued", and the person's one is lost.
+    const from = { sessionId: "h", title: "@cto", teammateId: "t" };
+    const theirs = [{ ...queuedOne("b"), from }, { ...queuedOne("c"), from }];
+    const { rerender } = mount({ queued: [queuedOne("a"), ...theirs] });
+    expect(line()).toHaveAccessibleName("1 queued, 2 from teammates");
+    rerender({ queued: theirs });
+    expect(line()).toHaveAccessibleName("2 from teammates");
+  });
+
+  it("does not promise that an fyi goes when this turn ends", () => {
+    const from = { sessionId: "h", title: "@cto", teammateId: "t" };
+    const when = () => stack().querySelector(".prompter-stack-meta")!.textContent;
+    const fyi = { ...queuedOne("a"), from, fyi: true as const };
+    const { rerender } = mount({ queued: [fyi] });
+    expect(when()).toBe("read with the next turn");
+    rerender({ queued: [fyi, { ...queuedOne("b"), from }] });
+    expect(when()).toBe("sends when this turn ends");
+  });
+
   it("counts only the sub-agents, with their states, when only they wait", () => {
     mount({ groups: [group(member("x"), member("y"), member("z"))], subagents: [child("x", "waiting"), child("y", "working"), child("z", "done")] });
     expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);
@@ -62,6 +82,17 @@ describe("the folded line", () => {
     expect(line()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
     // A space on both sides of every dot between the states, as the words are drawn.
     expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
+  });
+
+  it("says who is waiting for the Mac, and each one's place in the sheet, with no clock on it", () => {
+    mount({ groups: [group(member("x"), member("y"))], subagents: [{ ...child("x", "held"), place: 3, startedAt: 0 }, child("y", "working")] });
+    expect(line()).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 waiting for the Mac, 1m \d+s$/);
+    fireEvent.click(line()!);
+    const row = stack().querySelector<HTMLElement>('[data-agent-id="x"]')!;
+    expect(row.querySelector(".stack-agent-step")).toHaveTextContent("Waiting for the Mac · 3rd in line");
+    // THE MUTANTS: a spinner on work that has not begun, and a clock counting it.
+    expect(row.querySelector(".spinner")).toBeNull();
+    expect(row.querySelector(".stack-agent-time")).toBeEmptyDOMElement();
   });
 
   it("puts both on one line with a rule between them", () => {
@@ -251,15 +282,89 @@ describe("a row's name and step", () => {
 });
 
 describe("the row order and the settle", () => {
-  it("ranks needs-you, then running, then ended, keeping start order within each", () => {
-    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", d: "queued", e: "stopped" };
-    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "a", "e"]);
+  it("ranks needs-you, then running, then in line, then ended, keeping start order within each", () => {
+    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", h: "held", d: "queued", e: "stopped" };
+    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "h", "a", "e"]);
   });
 
-  it("moves a row whose state moved it, and nothing under Reduce motion", () => {
-    const before = new Map([["a", { top: 0, state: "working" }], ["b", { top: 40, state: "working" }]]);
-    const after = new Map([["b", { top: 0, state: "working" }], ["a", { top: 40, state: "done" }]]);
-    expect(settleMoves(before, after, false)).toEqual([{ id: "a", dy: -40 }]);
+  const placed = (...rows: [string, number, string][]) => new Map(rows.map(([id, top, state]) => [id, { top, state }]));
+
+  it("glides every row the stop pushed up and fades the stopped one in at the foot", () => {
+    // THE MUTANT: only the row whose state changed moves, so the rows it displaced snap up a slot and
+    // it travels down across them.
+    const before = placed(["a", 0, "working"], ["b", 40, "working"], ["c", 80, "working"], ["d", 120, "working"]);
+    const after = placed(["b", 0, "working"], ["c", 40, "working"], ["d", 80, "working"], ["a", 120, "stopped"]);
+    expect(settleMoves(before, after, false)).toEqual([
+      { id: "b", glide: 40 }, { id: "c", glide: 40 }, { id: "d", glide: 40 }, { id: "a", fade: true },
+    ]);
     expect(settleMoves(before, after, true)).toEqual([]);
+  });
+
+  it("glides each row by its own distance when two stop at once, and leaves a row that stays put", () => {
+    const before = placed(["a", 0, "working"], ["b", 40, "working"], ["c", 80, "working"], ["d", 120, "working"]);
+    const after = placed(["c", 0, "working"], ["d", 40, "working"], ["a", 80, "stopped"], ["b", 120, "done"]);
+    expect(settleMoves(before, after, false)).toEqual([
+      { id: "c", glide: 80 }, { id: "d", glide: 80 }, { id: "a", fade: true }, { id: "b", fade: true },
+    ]);
+    const bottom = placed(["a", 0, "working"], ["b", 40, "working"], ["c", 80, "working"], ["d", 120, "done"]);
+    expect(settleMoves(before, bottom, false)).toEqual([]);
+  });
+
+  it("fades a new row in where it lands while the rows it pushed down glide, and moves nothing on the first rows", () => {
+    // THE MUTANT: a row with no place before gets no move, so it is drawn at once in the slot the ended
+    // row is still gliding out of, text on text.
+    const before = placed(["a", 0, "working"], ["c", 40, "working"], ["b", 80, "stopped"]);
+    const after = placed(["a", 0, "working"], ["c", 40, "working"], ["e", 80, "working"], ["b", 120, "stopped"]);
+    expect(settleMoves(before, after, false)).toEqual([{ id: "e", fade: true }, { id: "b", glide: -40 }]);
+    expect(settleMoves(new Map(), after, false)).toEqual([]);
+  });
+
+  it("fades a row that arrives at the top needing you and glides every row under it down", () => {
+    const before = placed(["a", 0, "working"], ["b", 40, "working"], ["c", 80, "stopped"]);
+    const after = placed(["w", 0, "waiting"], ["a", 40, "working"], ["b", 80, "working"], ["c", 120, "stopped"]);
+    expect(settleMoves(before, after, false)).toEqual([
+      { id: "w", fade: true }, { id: "a", glide: -40 }, { id: "b", glide: -40 }, { id: "c", glide: -40 },
+    ]);
+  });
+
+  it("plays the glide, then the fade once the glide is over, in milliseconds when the built stylesheet writes the tokens in seconds", () => {
+    // THE MUTANT: the tokens read with a bare parseFloat, so .18s plays as 0.18ms; or the fade starts at
+    // once, over the row still gliding out of its slot; or the stylesheet's enter fade is left to show
+    // the row before the glide is over.
+    document.documentElement.style.setProperty("--dur-pop", ".18s");
+    document.documentElement.style.setProperty("--dur-menu", ".09s");
+    const played = new Map<Element, Animation[]>();
+    const animate = vi.fn(function (this: Element, _frames: Keyframe[], options: KeyframeAnimationOptions) {
+      const end = Number(options.duration) + Number(options.delay ?? 0);
+      const animation = { id: options.id ?? "", currentTime: 0, cancel: vi.fn(), effect: { getComputedTiming: () => ({ endTime: end }) } } as unknown as Animation;
+      played.set(this, [...(played.get(this) ?? []), animation]);
+      return animation;
+    });
+    Element.prototype.animate = animate as unknown as Element["animate"];
+    Element.prototype.getAnimations = function (this: Element) { return played.get(this) ?? []; };
+    const top = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return [...this.parentElement!.children].indexOf(this) * 40;
+    });
+    try {
+      const members = group(member("a"), member("b"));
+      const view = mount({ groups: [members], subagents: [child("a", "working"), child("b", "working")] });
+      fireEvent.click(line()!);
+      expect(animate).not.toHaveBeenCalled();
+      // The stylesheet's own enter fade, restarted when the row moved; the settle's fade replaces it.
+      const enter = { id: "", animationName: "rl-fade-in", cancel: vi.fn() } as unknown as Animation;
+      played.set(document.querySelector('[data-agent-id="a"]')!, [enter]);
+      view.rerender({ groups: [members], subagents: [child("a", "done"), child("b", "working")] });
+      expect(enter.cancel).toHaveBeenCalled();
+      expect(animate).toHaveBeenCalledTimes(2);
+      const [glide, fade] = animate.mock.calls.map((call, i) => ({ row: (animate.mock.contexts[i] as HTMLElement).dataset.agentId, frames: call[0], options: call[1] }));
+      expect(glide).toMatchObject({ row: "b", frames: [{ translate: "0 40px" }, { translate: "0 0" }], options: { duration: 180 } });
+      expect(fade).toMatchObject({ row: "a", frames: [{ opacity: 0 }, { opacity: 1 }], options: { duration: 90, delay: 180, fill: "backwards" } });
+    } finally {
+      top.mockRestore();
+      delete (Element.prototype as Partial<Element>).animate;
+      delete (Element.prototype as Partial<Element>).getAnimations;
+      document.documentElement.style.removeProperty("--dur-pop");
+      document.documentElement.style.removeProperty("--dur-menu");
+    }
   });
 });

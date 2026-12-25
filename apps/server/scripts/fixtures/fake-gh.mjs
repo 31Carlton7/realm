@@ -94,6 +94,11 @@ function answer() {
     return url ? ok(`${url}\n`) : no(1, "pull request create failed: no fixture for this branch");
   }
 
+  if (cmd === "pr" && sub === "list") {
+    const prefix = `${flag("--repo")}#`.toLowerCase();
+    return ok(Object.entries(fixture.prs).filter(([k, p]) => k.toLowerCase().startsWith(prefix) && viewOf(p).state === "OPEN").map(([, p]) => ({ number: p.view.number })));
+  }
+
   if (cmd === "pr" && sub === "checks") {
     const found = pr(`${flag("--repo")}#${args[2]}`);
     if (!found) return no(1, `GraphQL: Could not resolve to a PullRequest with the number of ${args[2]}. (repository.pullRequest)`);

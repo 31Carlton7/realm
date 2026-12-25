@@ -38,8 +38,11 @@ describe("the prompts on the track", () => {
     const prompts = trackPrompts([
       user("…the goal's continuation prompt…", 1, { goal: "continuation" }),
       user("Which branch is the release on?", 2, { from: { sessionId: "s2", title: "Release notes" } }),
+      user("Team board: #7 merged.", 3, { from: { sessionId: "s1", title: "Realm" }, board: true, fyi: true }),
+      user("The icon is in.", 4, { from: { sessionId: "s3", title: "@design" }, fyi: true }),
     ], () => 0);
-    expect(prompts.map((p) => [p.title, p.from])).toEqual([[goalTurnLabel("continuation"), null], ["Which branch is the release on?", "Release notes"]]);
+    expect(prompts.map((p) => [p.title, p.from])).toEqual([[goalTurnLabel("continuation"), null], ["Which branch is the release on?", "Asked by Release notes"],
+      ["Team board: #7 merged.", "From the team board"], ["The icon is in.", "FYI from @design"]]);
   });
 
   it("titles a message that carried only files with the files, and draws a picked element as its label", () => {

@@ -6,8 +6,9 @@ import { Avatar } from "../Avatar";
 import { useDissolve } from "../ScrollFades";
 import { Menu } from "../Menu";
 import { SpaceIcon, SpaceTile } from "../SpaceIcon";
-import { profileWaiting, reorderWithin } from "./model";
+import { profileWaiting, reorderWithin, runningRows } from "./model";
 import { ShellGlyph } from "../ShellGlyph";
+import { Spinner } from "../Spinner";
 import { RailRecording } from "./RailRecording";
 import { useSpaceMenu } from "./space-menu";
 import { needsYouOf, useChord, useOrderedSpaces, useSidebarState } from "./use-sidebar-model";
@@ -123,9 +124,10 @@ function RailWhatsNew() {
  * The profile's spaces, one tile each, under a divider, then New space (direction A, the owner
  * 11-03). A tile is the space's icon in its colour, lit while the column shows that space, with the
  * count of its Needs you rows at its shoulder — the only colour a tile ever adds. A click shows
- * the space in the column (`selectSpace`); a right-click offers what the column's title does about
- * it. Tiles drag onto each other to reorder, unless Settings sorts spaces by activity, where a drop
- * would be undone by the next status change.
+ * the space in the column (`selectSpace`), or, on the current space with a page up, puts the page
+ * away (`goHome`): selecting it again would restore that page. A right-click offers what the
+ * column's title does about it. Tiles drag onto each other to reorder, unless Settings sorts spaces
+ * by activity, where a drop would be undone by the next status change.
  */
 function RailSpaces() {
   const spaces = useOrderedSpaces();
@@ -141,6 +143,9 @@ function RailSpaces() {
     for (const r of needsYouOf(state)) counts.set(r.spaceId, (counts.get(r.spaceId) ?? 0) + 1);
     return counts;
   }, [state]);
+  // The spaces with a session in the Running tray, so a tile says so wherever the tray stands.
+  const turnSince = useApp((s) => s.sessionTurnSince);
+  const working = useMemo(() => new Set(runningRows(state, turnSince).map((r) => r.spaceId)), [state, turnSince]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -155,7 +160,7 @@ function RailSpaces() {
     <div className="rail-spaces" role="group" aria-label="Spaces" ref={scroller}>
       <span className="rail-divider" aria-hidden="true" />
       {spaces.map((sp) => (
-        <RailSpace key={sp.id} space={sp} waiting={waiting.get(sp.id) ?? 0} draggable={!byActivity} over={overId === sp.id}
+        <RailSpace key={sp.id} space={sp} waiting={waiting.get(sp.id) ?? 0} working={working.has(sp.id)} draggable={!byActivity} over={overId === sp.id}
           onDragStart={() => setDragId(sp.id)} onDragEnd={() => { setDragId(null); setOverId(null); }}
           onDragOver={(e) => {
             if (!dragId || !Array.from(e.dataTransfer.types).includes(SPACE_DRAG_TYPE)) return;
@@ -172,17 +177,20 @@ function RailSpaces() {
   );
 }
 
-function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, onDragOver, onDrop }: {
-  space: Space; waiting: number; draggable: boolean; over: boolean;
+function RailSpace({ space, waiting, working, draggable, over, onDragStart, onDragEnd, onDragOver, onDrop }: {
+  space: Space; waiting: number; working: boolean; draggable: boolean; over: boolean;
   onDragStart: () => void; onDragEnd: () => void; onDragOver: (e: DragEvent) => void; onDrop: (e: DragEvent) => void;
 }) {
   const current = useApp((s) => s.activeSpaceId === space.id && !isProfilePage(s.pageOverlay?.kind));
   const selectSpace = useApp((s) => s.selectSpace);
+  // Any page, the profile's included: those leave the tile unlit, over a space that is still current.
+  const covered = useApp((s) => s.activeSpaceId === space.id && s.pageOverlay !== null);
+  const goHome = useApp((s) => s.goHome);
   const readSpace = useApp((s) => s.readSpace);
   const run = useApp((s) => s.run);
   const menu = useSpaceMenu(space);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-  const said = waiting > 0 ? `${space.name}, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : space.name;
+  const said = [space.name, waiting > 0 ? `${waiting} ${waiting === 1 ? "needs" : "need"} you` : "", working ? "working" : ""].filter(Boolean).join(", ");
   const onContextMenu = (e: MouseEvent) => { e.preventDefault(); setMenuAt({ x: e.clientX, y: e.clientY }); };
   return (
     <>
@@ -190,11 +198,14 @@ function RailSpace({ space, waiting, draggable, over, onDragStart, onDragEnd, on
         data-drag-over={over || undefined} draggable={draggable}
         onDragStart={(e) => { e.dataTransfer.setData(SPACE_DRAG_TYPE, space.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
         onDragEnd={onDragEnd} onDragOver={onDragOver} onDrop={onDrop}
-        onContextMenu={onContextMenu} onClick={() => run(() => selectSpace(space.id))}
+        onContextMenu={onContextMenu} onClick={() => run(() => (covered ? goHome() : selectSpace(space.id)))}
         // Started on the way to a click, so a space the background pass has not reached is read sooner.
         onPointerEnter={() => void readSpace(space.id).catch(() => {})}>
         <SpaceTile icon={space.icon} color={space.color} size={28} glyph={16} />
         {waiting > 0 && <span className="sb-badge" aria-hidden="true">{waiting > 99 ? "99+" : waiting}</span>}
+        {/* The column's working mark at the tile's foot, the corner the count does not use, so a space at
+            work still says so with the sidebar folded. */}
+        {working && <span className="rail-working" aria-hidden="true"><Spinner size={10} /></span>}
       </button>
       {menuAt && <Menu at={menuAt} label={space.name} onClose={() => setMenuAt(null)} items={menu} />}
     </>

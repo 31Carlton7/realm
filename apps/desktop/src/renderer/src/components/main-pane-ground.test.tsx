@@ -106,15 +106,43 @@ describe("every pane of the split stands on the session's ground (12-22)", () =>
 
 describe("the ground follows the wallpaper while a pane is open (12-22)", () => {
   // THE MUTANT: `pref` dropped from the memo's dependencies, so the ground is the one the pane mounted with.
-  for (const place of ["main", "panel"] as const) {
-    const where = place === "main" ? ".view-main" : ".view-panel";
-    it(`a machine ${place === "main" ? "pane" : "tab"} takes the canvas when the wallpaper comes on, and gives it up when it goes`, async () => {
-      const { store, id } = await mount("machine", "off", place);
-      expect(groundsUnder(id, where)).toEqual([]);
-      await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
-      expect(groundsUnder(id, where)).toEqual([["var(--canvas)"]]);
-      await act(async () => { await store.getState().setBackground("off"); });
-      expect(groundsUnder(id, where)).toEqual([]);
-    });
-  }
+  it("a machine pane takes the canvas when the wallpaper comes on, and gives it up when it goes", async () => {
+    const { store, id } = await mount("machine", "off");
+    expect(groundsUnder(id, ".view-main")).toEqual([]);
+    await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
+    expect(groundsUnder(id, ".view-main")).toEqual([["var(--canvas)"]]);
+    await act(async () => { await store.getState().setBackground("off"); });
+    expect(groundsUnder(id, ".view-main")).toEqual([]);
+  });
+
+  it("the side panel knows the wallpaper came on and went, though its floating sheet is the canvas either way (12-24)", async () => {
+    const { store } = await mount("machine", "off", "panel");
+    const over = () => document.querySelector(".view-panel")!.hasAttribute("data-over-wall");
+    expect(over()).toBe(false);
+    await act(async () => { await store.getState().setBackground("sky-and-cliffs"); });
+    expect(over()).toBe(true);
+    await act(async () => { await store.getState().setBackground("off"); });
+    expect(over()).toBe(false);
+  });
+});
+
+describe("the divider beside the session stands on the canvas over a wallpaper (12-22)", () => {
+  /** The grounds the stylesheet paints on the divider between the session and the pane beside it. */
+  const divider = () => {
+    const h = document.querySelector(".view-main .resize-handle");
+    if (!h) throw new Error("no divider in the split");
+    return groundsOn(h);
+  };
+
+  // THE MUTANTS: the divider's canvas rule deleted, or the attribute dropped from the handle. Without
+  // the canvas the 1px line is laid on nothing, and at pane 0 the desktop shows through the seam.
+  it("over a wallpaper the line is laid on the canvas the panes stand on", async () => {
+    await mount("machine", "sky-and-cliffs");
+    expect(divider()).toContain("linear-gradient(var(--line), var(--line)), var(--canvas)");
+  });
+
+  it("with no wallpaper it is the line alone, on the panes' sheet", async () => {
+    await mount("machine", "off");
+    expect(divider().some((g) => g.includes("--canvas"))).toBe(false);
+  });
 });

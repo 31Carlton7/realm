@@ -95,7 +95,8 @@ export type GateOptions = {
   /**
    * Only a person may answer it: an Allow that arrives from in process (`Answerer`), where an agent's
    * tool call would come from, is refused and the card stays up. Deny is anyone's, so a session that
-   * ends still takes its cards down. Set on a password fill that offers to turn on agent sign-ins.
+   * ends still takes its cards down. Set on a password fill that offers to turn on agent sign-ins, and
+   * on a write that other agents' FYIs may have asked for (`askCard`).
    */
   personOnly?: boolean;
 };

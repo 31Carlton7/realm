@@ -50,13 +50,23 @@ type Inside = { folder: string; forQuery: string; folders: Folder[]; files: Home
 type Trail = { stops: string[]; at: number };
 
 type Lists = {
-  forQuery: string; forSession: string | null; session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
+  forQuery: string; forSession: string | null;
+  /** The profile, session and search the two index lists were asked under: a refresh under the same
+   *  scope keeps what they have paged in, and a page lands only on lists of its own scope. */
+  scope: string;
+  session: LibraryEntry[] | null; meetings: MeetingNotesList | null; library: LibraryEntry[]; checkout: string[] | null;
   /** How many files each list holds under the search, as the index counts them: a list is one page of its total. */
   sessionTotal: number; libraryTotal: number;
   /** What the Library's own browse says about each file, by path: new, starred, first recorded, size. */
   facts: Map<string, FileFacts>;
   folders: Folder[];
+  /** Which page brought each file of the two index lists, by path: 0 for the first, and for a file
+   *  that has come since. A sort the index does not page in keeps each page in its own place. */
+  sessionPages: Map<string, number>; libraryPages: Map<string, number>;
 };
+/** A row's place in the index, newest first: what `before` pages past. */
+type Cursor = { ts: number; id: string };
+type Page = { entries: LibraryEntry[]; total: number };
 
 /**
  * The documents pane before a file is open, and whenever its Files tab is: what this session has
@@ -197,9 +207,10 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       try {
         const { seenSince } = await visit.current.opened;
         const paths = [...new Set(listed.map((e) => e.path))];
-        if (paths.length === 0) return new Map();
-        const page = await browseLibrary({ profileId, filter: { by: "recents" }, sort: "modified", query: q, seenSince, paths, limit: LIBRARY_QUERY_MAX });
-        return new Map(page.entries.map((e) => [e.path, { isNew: e.isNew, starred: e.starred, created: e.created, details: e.details }]));
+        // A list paged past its first page can hold more files than one browse takes.
+        const pages = await Promise.all(chunks(paths, LIBRARY_QUERY_MAX).map((part) =>
+          browseLibrary({ profileId, filter: { by: "recents" }, sort: "modified", query: q, seenSince, paths: part, limit: LIBRARY_QUERY_MAX })));
+        return new Map(pages.flatMap((page) => page.entries).map((e) => [e.path, { isNew: e.isNew, starred: e.starred, created: e.created, details: e.details }]));
       } catch { return new Map(); }
     };
     /* The space's own folders, at the top of its documents folder, each with how many things are in it. */
@@ -209,24 +220,40 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         return await foldersWithCounts(listDocumentEntries, documentsId, top.filter((e) => e.isDir && (!q || matchRun(e.name, q))));
       } catch { return []; }
     };
+    const scope = `${profileId ?? ""}\n${sessionId ?? ""}\n${q}`;
     asking.current.ask = () => {
       // Opened beside the lists, so once they are back they wait on the browse alone, not on the visit too.
       if (profileId && visit.current?.profileId !== profileId) {
         visit.current = { profileId, opened: openLibrary(profileId) };
         visit.current.opened.catch(() => { /* factsOf answers no facts for a visit that failed */ });
       }
+      /* A list paged past its first page is asked again down to the last row it holds, so a beat
+         neither folds it back to one page nor drops its oldest rows when a file comes in at the top. */
+      const held = listsNow.current?.scope === scope ? listsNow.current : null;
+      const through = (rows: LibraryEntry[] | null | undefined, size: number): Cursor | null => {
+        const last = rows && rows.length > size ? rows.at(-1)! : null;
+        return last && { ts: last.ts, id: last.id };
+      };
       return Promise.all([
-        sessionId ? libraryArtifacts({ sessionId, perFile: true, query: q, limit: SESSION_LIMIT }) : null,
+        sessionId ? rowsDownTo((limit, before) => libraryArtifacts({ sessionId, perFile: true, query: q, limit, before }), SESSION_LIMIT, through(held?.session, SESSION_LIMIT)) : null,
         listMeetingNotes(spaceId).catch(() => null),
-        libraryArtifacts({ profileId, perFile: true, query: q, limit: LIBRARY_LIMIT }),
+        rowsDownTo((limit, before) => libraryArtifacts({ profileId, perFile: true, query: q, limit, before }), LIBRARY_LIMIT, through(held?.library, LIBRARY_LIMIT)),
         q && root ? searchProjectFiles(q, root).catch(() => null) : null,
         foldersOf(),
       ]).then(async ([session, meetings, library, checkout, folders]) => {
         const facts = await factsOf([...session?.entries ?? [], ...library.entries]);
         if (generation.current !== gen) return;
-        setLists({
-          forQuery: q, forSession: sessionId, session: session?.entries ?? null, meetings, library: library.entries, checkout: checkout?.hits.map((h) => h.path) ?? null, facts, folders,
-          sessionTotal: session?.total ?? 0, libraryTotal: library.total,
+        setLists((cur) => {
+          // A page that landed while this was out stays below the rows this answer vouches for.
+          const kept = cur?.scope === scope ? cur : null;
+          const sessionRows = session && withHeld(session, kept?.session);
+          const libraryRows = withHeld(library, kept?.library);
+          return {
+            forQuery: q, forSession: sessionId, scope, session: sessionRows, meetings, library: libraryRows, checkout: checkout?.hits.map((h) => h.path) ?? null,
+            facts: new Map([...kept?.facts ?? [], ...facts]), folders,
+            sessionTotal: session?.total ?? 0, libraryTotal: library.total,
+            sessionPages: pagesOf(sessionRows ?? [], kept?.sessionPages), libraryPages: pagesOf(libraryRows, kept?.libraryPages),
+          };
         });
       }).catch(() => { /* the lists keep what they last showed; the next beat asks again */ });
     };
@@ -235,15 +262,27 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       const last = (side === "session" ? held?.session : held?.library)?.at(-1);
       if (!held || !last || paging.current || (side === "session" && !sessionId)) return;
       paging.current = true;
-      const scope = side === "session" ? { sessionId } : { profileId };
-      libraryArtifacts({ ...scope, perFile: true, query: held.forQuery, limit: side === "session" ? SESSION_LIMIT : LIBRARY_LIMIT, before: { ts: last.ts, id: last.id } })
+      const asked = side === "session" ? { sessionId } : { profileId };
+      libraryArtifacts({ ...asked, perFile: true, query: held.forQuery, limit: side === "session" ? SESSION_LIMIT : LIBRARY_LIMIT, before: { ts: last.ts, id: last.id } })
         .then(async (page) => {
           const facts = await factsOf(page.entries);
-          if (generation.current !== gen) return;
-          setLists((cur) => cur && cur.forQuery === held.forQuery ? {
-            ...cur, facts: new Map([...cur.facts, ...facts]),
-            ...(side === "session" ? { session: [...cur.session ?? [], ...page.entries], sessionTotal: page.total } : { library: [...cur.library, ...page.entries], libraryTotal: page.total }),
-          } : cur);
+          /* A refresh of the same lists may have landed meanwhile: the page still follows its cursor's
+             row wherever that row now is, so nothing at the boundary is lost or listed twice. */
+          setLists((cur) => {
+            const rows = side === "session" ? cur?.session : cur?.library;
+            const at = rows?.findIndex((e) => e.id === last.id) ?? -1;
+            if (!cur || cur.scope !== held.scope || !rows || at < 0) return cur;
+            const before = rows.slice(0, at + 1);
+            const known = new Set(before.map((e) => e.path));
+            const next = [...before, ...page.entries.filter((e) => !known.has(e.path))];
+            const placed = side === "session" ? cur.sessionPages : cur.libraryPages;
+            const n = Math.max(0, ...placed.values()) + 1;
+            const pages = new Map([...placed, ...page.entries.filter((e) => !placed.has(e.path)).map((e) => [e.path, n] as const)]);
+            return {
+              ...cur, facts: new Map([...cur.facts, ...facts]),
+              ...(side === "session" ? { session: next, sessionTotal: page.total, sessionPages: pages } : { library: next, libraryTotal: page.total, libraryPages: pages }),
+            };
+          });
         })
         .catch(() => { /* the list keeps what it holds; the end coming into view again asks again */ })
         .finally(() => { paging.current = false; });
@@ -313,10 +352,10 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
 
   /* The Filter and Sort choices, applied to each list in turn: a file is still listed once, under the
      head that says the most about it. */
-  const shown = useMemo(() => sections && {
-    session: sections.session && shapeFiles(sections.session, browse), meetings: shapeFiles(sections.meetings, browse),
-    library: shapeFiles(sections.library, browse), checkout: sections.checkout && shapeFiles(sections.checkout, browse),
-  }, [sections, browse]);
+  const shown = useMemo(() => sections && lists && {
+    session: sections.session && shapeInPages(sections.session, browse, lists.sessionPages), meetings: shapeFiles(sections.meetings, browse),
+    library: shapeInPages(sections.library, browse, lists.libraryPages), checkout: sections.checkout && shapeFiles(sections.checkout, browse),
+  }, [sections, lists, browse]);
   /* A folder is listed only while no filter is on, since no filter says anything about one. */
   const unnarrowed = browse.kind === "all" && browse.origin === "all" && !browse.starred && browse.date === "any";
   const folders = useMemo(() => (unnarrowed ? lists?.folders ?? [] : []), [lists, unnarrowed]);
@@ -739,7 +778,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
               {searching && (creatable?.ok ? (
                 <div className="lib-rows" role="list">
                   <div className="li" role="listitem">
-                    <button type="button" className="library-open" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
+                    <button type="button" className="library-open" data-press-row="" aria-label={`Create ${creatable.name}`} onClick={() => onNewFile(creatable.name)} />
                     <span className="ft"><Icon name="add" size={20} /></span>
                     <span className="txt"><span className="nm">Create {creatable.name}</span><span className="meta">{creatable.says}</span></span>
                   </div>
@@ -767,6 +806,57 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       )}
     </div>
   );
+}
+
+/** Whether a row sits past the cursor in the index's order, newest first: where a page after it starts. */
+const below = (row: Cursor, cursor: Cursor): boolean => row.ts < cursor.ts || (row.ts === cursor.ts && row.id < cursor.id);
+
+const chunks = <T,>(items: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
+/** One list from its newest row: its first page, or with `through`, every row down to that one, in reads
+ *  as large as the index allows. `covers` is the oldest row the answer speaks for; null when it reached
+ *  the end of the index. */
+async function rowsDownTo(ask: (limit: number, before: Cursor | null) => Promise<Page>, size: number, through: Cursor | null): Promise<Page & { covers: Cursor | null }> {
+  const limit = through ? LIBRARY_QUERY_MAX : size;
+  const entries: LibraryEntry[] = [];
+  for (;;) {
+    const last = entries.at(-1);
+    const page = await ask(limit, last ? { ts: last.ts, id: last.id } : null);
+    entries.push(...page.entries);
+    const bottom = entries.at(-1);
+    if (through && bottom && below(bottom, through)) return { entries: entries.filter((e) => !below(e, through)), total: page.total, covers: through };
+    if (page.entries.length < limit || !bottom) return { entries, total: page.total, covers: null };
+    if (!through) return { entries, total: page.total, covers: bottom };
+  }
+}
+
+/** A list asked again, and the rows the list held past what the answer covers: a page that came in while it was out. */
+function withHeld(answer: Page & { covers: Cursor | null }, held: readonly LibraryEntry[] | null | undefined): LibraryEntry[] {
+  const covers = answer.covers;
+  if (!held || !covers) return answer.entries;
+  const listed = new Set(answer.entries.map((e) => e.path));
+  return [...answer.entries, ...held.filter((e) => below(e, covers) && !listed.has(e.path))];
+}
+
+/** The page each row came in on, as the list last had it; a row new to the list is on the first. */
+function pagesOf(rows: readonly LibraryEntry[], held: ReadonlyMap<string, number> | undefined): Map<string, number> {
+  return new Map(rows.map((e) => [e.path, held?.get(e.path) ?? 0]));
+}
+
+/** A list in the sort chosen. Newest first is the order the index pages in, so its pages run on as one;
+ *  any other sort orders each page within itself, after the pages before it, so a page coming in never
+ *  lands a row above one already read. */
+function shapeInPages(files: readonly HomeFile[], browse: HomeBrowse, pages: ReadonlyMap<string, number>): HomeFile[] {
+  if (browse.sort === "modified" && !browse.reversed) return shapeFiles(files, browse);
+  const byPage = new Map<number, HomeFile[]>();
+  for (const f of files) {
+    const n = pages.get(f.path) ?? 0;
+    const page = byPage.get(n);
+    if (page) page.push(f);
+    else byPage.set(n, [f]);
+  }
+  return [...byPage.keys()].sort((a, b) => a - b).flatMap((n) => shapeFiles(byPage.get(n)!, browse));
 }
 
 /** Each folder with how many things are in it, or null where it could not be read. */
@@ -798,7 +888,7 @@ function useColumns(scroller: RefObject<HTMLElement | null>, on: boolean): numbe
 function FolderItem({ folder, onOpen }: { folder: Folder; onOpen: () => void }) {
   return (
     <div className="li folder" role="listitem">
-      <button type="button" className="library-open" aria-label={folder.name} onClick={onOpen} />
+      <button type="button" className="library-open" data-press-row="" aria-label={folder.name} onClick={onOpen} />
       <FileMark path={folder.path} folder size={18} />
       <span className="nm">{folder.name}</span>
       {folder.items !== null && <span className="n">{folder.items.toLocaleString()}<span className="visually-hidden">{folder.items === 1 ? " item" : " items"}</span></span>}

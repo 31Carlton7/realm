@@ -19,6 +19,13 @@ const MENTION = /(?<![\p{L}\p{N}_@./+-])@([a-z0-9][a-z0-9-]*)(?![\p{L}\p{N}_/@-]
 /** A link has a destination already, and code is text to copy. */
 const SKIP = "a, pre, code, button, math, .katex, .msg-token";
 
+/* The sigil's mark is this mask (session.css), not an SVG of six paths in every token: a long chat names
+   teammates hundreds of times, and a return to it restyles and lays out each element again. It is the
+   glyph `Icon` draws, so a build with the Pro pack masks with the Pro drawing. An SVG read as an image
+   needs its namespace. */
+document.documentElement.style.setProperty("--msg-token-team",
+  `url("data:image/svg+xml,${encodeURIComponent(iconSvg("team", 12).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" '))}")`);
+
 /** Draw each teammate a reply names as its token, the prompter's chip at rest: the `@` stays in the text
  *  under the mark, so a copy or a Quote still names the teammate. `html` is already sanitized; a name that
  *  is nobody's handle stays the words the agent wrote, and with none drawn the HTML comes back as it was. */
@@ -44,7 +51,7 @@ export function markTeammates(html: string, handles: TeammateHandles): string {
       token.setAttribute("role", "link");
       token.setAttribute("tabindex", "0");
       token.title = "Open beside this one";
-      token.innerHTML = `<span class="msg-token-sigil">@${iconSvg("team", 12, "msg-token-mark")}</span><span class="msg-token-name">${handle}</span>`;
+      token.innerHTML = `<span class="msg-token-sigil">@</span><span class="msg-token-name">${handle}</span>`;
       out.append(t.data.slice(last, m.index), token);
       last = m.index + m[0].length;
     }

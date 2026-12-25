@@ -4,6 +4,9 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
+import { FakeAdapter, type McpServerConfig } from "@realm/adapters";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createApp, type App } from "../app";
 import { waitFor } from "../test-utils";
 import { fakeGh, pr, type GhFixture } from "./fake-gh.test-fakes";
@@ -122,6 +125,51 @@ describe("the PR watcher in the app", () => {
     const { notifications } = await two.call("notifications.list", {});
     expect(notifications.filter((n: any) => n.category === "pr_merged").map((n: any) => n.spaceId)).toEqual([space.id]);
     two.close();
+  });
+
+  it("answers an agent's pr_wait and pr_status over the gateway, and lets go when its turn is stopped", async () => {
+    const run = (status: string, conclusion: string, completedAt: string) => ({ __typename: "CheckRun", name: "test", workflowName: "CI", status, conclusion, startedAt: "2026-12-06T10:00:00Z", completedAt });
+    const at = (rollup: object) => pr("acme", "widgets", 7, { view: { statusCheckRollup: [rollup] } });
+    const gh = fakeGh({ prs: { "acme/widgets#7": at(run("IN_PROGRESS", "", "0001-01-01T00:00:00Z")) } });
+    app = await createApp({ home: tempDir("realm-watch-home-"), port: 0, codeReview: { gh: gh.command }, adapters: { fake: new FakeAdapter({ script: [] }) } });
+    const rpc = await wsClient(app.port);
+    const profile = await rpc.call("profiles.create", { name: "Work" });
+    const space = await rpc.call("spaces.create", { profileId: profile.id, name: "Widgets" });
+    git(space.folderPath, "init", "-b", "main");
+    git(space.folderPath, "remote", "add", "origin", "https://github.com/acme/widgets.git");
+    const make = (by?: string) => app!.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "default",
+      ...(by ? { dispatchedBy: { kind: "agent_run" as const, sessionId: by } } : {}) }).session;
+    const lead = make();
+    const child = make(lead.id);
+    // What the sub-agent's log holds once it has opened its request.
+    const event = app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, 1, ?, ?)");
+    event.run(child.id, "tool_call", JSON.stringify({ toolUseId: "t1", name: "Bash", input: { command: "gh pr create --fill" }, parentToolUseId: null }));
+    event.run(child.id, "tool_result", JSON.stringify({ toolUseId: "t1", content: `${URL}\n`, isError: false }));
+
+    const cfg = app.gateway.register(lead.id, space.id) as Extract<McpServerConfig, { url: string }>;
+    const client = new Client({ name: "t", version: "1.0.0" }, { capabilities: {} });
+    await client.connect(new StreamableHTTPClientTransport(new globalThis.URL(cfg.url), { requestInit: { headers: cfg.headers } }));
+    const call = async (name: string, args: object) => {
+      const r = await client.callTool({ name: `realm-workspace__${name}`, arguments: { ...args } });
+      return (r.content as { text: string }[]).map((c) => c.text).join("\n");
+    };
+    expect(await call("pr_status", {})).toContain('acme/widgets#7 "Change 7", head abc1234: 1 check: 1 running');
+
+    const stopped = call("pr_wait", { pr: "7" });
+    await waitFor(() => app!.prWatcher.holders(ref).some((h) => h.startsWith(`agent:${lead.id}`)));
+    await app.sessions.interrupt(lead.id);
+    expect(await stopped).toContain("cancelled");
+    expect(app.prWatcher.holders(ref)).toEqual([]);
+
+    gh.set({ prs: { "acme/widgets#7": at({ ...run("COMPLETED", "FAILURE", "2026-12-06T10:05:00Z"), detailsUrl: "https://github.com/acme/widgets/actions/runs/1" }) } });
+    const answered = call("pr_wait", { pr: "7" });
+    // Somebody opens the request in a tab: the wait hears that read, and need not make its own.
+    await rpc.call("codeReview.watch", { ref, holder: "tab:item1" });
+    const answer = await answered;
+    expect(answer).toContain("Every check is done, and not all passed.");
+    expect(answer).toContain("- failed: test (CI) https://github.com/acme/widgets/actions/runs/1");
+    await client.close();
+    rpc.close();
   });
 
   it("refuses to watch without gh, and keeps no holder for it", async () => {

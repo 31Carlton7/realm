@@ -420,6 +420,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     useCallback(() => (store?.getState().modalLayers ?? 0) > 0, [store]),
   );
   const [still, setStill] = useState<string | null>(null);
+  /* A Realm item drag hides the view for its whole length, so the page's still stands in for it there
+     too. The drag cannot wait for a capture, and a hidden view may capture as nothing, so the still is
+     taken on the press that may start the drag, while the view is still up. */
+  const [dragStill, setDragStill] = useState<string | null>(null);
+  const shownStill = still ?? dragStill;
   const coveredRef = useRef(false);
   /* Another space's Overview over this pane: the window has gone to a space with no session, which
      swaps no layout, so this pane is still mounted in a leaf that reads as visible. It is not the
@@ -462,6 +467,10 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const ready = state?.ready === true;
   /** The view is what is on screen in the host: a page that loaded and has something to show. */
   const showsPage = hasUrl && ready && loadError === null;
+  /** A page is on its way into a pane with nothing on it: loading, or main has not said yet, or the
+   *  tab's address has not been read yet (a relaunch). A load that stopped says `loading: false`, and
+   *  leaves no loader behind. */
+  const awaitingPage = (hasUrl || initialUrl === null) && !ready && loadError === null && state?.loading !== false;
   const recent = useRecentVisits(item.spaceId, blank && visible && !incognito);
   const { actions, driving } = useAgentWatch(store, browserId);
   const toast = useToast(store);
@@ -486,7 +495,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       return;
     }
     designSaid.current = ask.prompt;
-    void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt })
+    // `drivenBy` is main's, set when an agent's act in the page submitted the box: then the edit is
+    // that agent's ask, not the person's.
+    void rpc().call("browsers.designAsk", { browserId, sessionId: selection.sessionId, element: selection.element, prompt: ask.prompt, ...(ask.drivenBy !== undefined ? { drivenBy: ask.drivenBy } : {}) })
       .then(() => designRefresh.current()).catch(sayError);
   }, [store, browserId, toast, sayError]);
   const designMode = useDesignMode(browserId, store, toast.say, onDesignAsk);
@@ -547,6 +558,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
        transition while the pane holds its own width, so the pane moves without resizing and no
        observer hears it (PaneHost's `data-panel-move`). */
     const column = el.closest(".view-panel");
+    // Main keeps the last radius across mounts, so the first sync always sends one.
+    let radius = NaN;
     const sync = () => {
       if (!created || disposed) return;
       const box = el.getBoundingClientRect();
@@ -573,6 +586,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           dragging: flags.dragging, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed }),
         // The pane itself, whatever covers it for the moment: what main's idle discard counts from.
         visibleRef.current && !otherSpaceRef.current);
+      // The floating side panel's corner (sidebar.css), which the native view draws over otherwise.
+      const corner = parseFloat(getComputedStyle(el).getPropertyValue("--pane-view-radius")) || 0;
+      if (corner !== radius) { radius = corner; host.setRadius?.(browserId, corner); }
       /* W2's no-overlay registration: the rect the native view paints (or will paint). A drag KEEPS
          the rect, because the view returns to exactly this rect and a surface placed "over" it
          during the blink would be covered the moment it comes back. A page overlay does NOT:
@@ -602,8 +618,34 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     });
 
     // Pane/sidebar item drags: hide NOW (synchronously, before the drag image renders), show on end.
-    const onDragStart = (e: DragEvent) => { if (isRealmItemDrag(e)) { flags.dragging = true; sync(); } };
-    const onDragEnd = () => { if (flags.dragging) { flags.dragging = false; schedule(); } };
+    let pressStill: Promise<string | null> | null = null;
+    let clearStill = 0;
+    const onPress = (e: PointerEvent) => {
+      const showing = shouldShowView({ paneVisible: visibleRef.current, pageOverlay: overlayRef.current || coveredRef.current,
+        dragging: flags.dragging, hasUrl: flags.hasUrl, ready: flags.ready, failed: flags.failed });
+      pressStill = showing && created && e.button === 0 && e.target instanceof Element && e.target.closest("[draggable='true']")
+        ? host.still(browserId).catch(() => null)
+        : null;
+    };
+    const onRelease = () => { if (!flags.dragging) pressStill = null; };
+    const onDragStart = (e: DragEvent) => {
+      if (!isRealmItemDrag(e)) return;
+      flags.dragging = true;
+      sync();
+      cancelAnimationFrame(clearStill);
+      const taken = pressStill;
+      void taken?.then((url) => { if (!disposed && flags.dragging && pressStill === taken) setDragStill(url); });
+    };
+    const onDragEnd = () => {
+      if (!flags.dragging) return;
+      flags.dragging = false;
+      pressStill = null;
+      schedule();
+      // Taken down once the view is back over it: the frame that shows the view, then one more.
+      clearStill = requestAnimationFrame(() => { clearStill = requestAnimationFrame(() => setDragStill(null)); });
+    };
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("pointerup", onRelease, true);
     window.addEventListener("dragstart", onDragStart);
     window.addEventListener("dragend", onDragEnd);
     window.addEventListener("drop", onDragEnd);
@@ -654,6 +696,9 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
       cancelAnimationFrame(follow);
       syncRef.current = null;
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(clearStill);
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("pointerup", onRelease, true);
       window.removeEventListener("dragstart", onDragStart);
       window.removeEventListener("dragend", onDragEnd);
       window.removeEventListener("drop", onDragEnd);
@@ -812,6 +857,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const { host } = getBrowserBridges();
     switch (choice.kind) {
       case "open-incognito": await store?.getState().openInIncognito(url); return;
+      case "open-external": if (!(await host.openExternal(browserId))) toast.say("Only web pages can open in another browser.", "alert"); return;
       case "find": find.show(); return;
       case "print": await host.print(browserId); return;
       case "zoom": await host.zoom(browserId, choice.step); return;
@@ -1079,8 +1125,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
             two below are the only things that can be drawn in this rectangle at all. */}
         {blank && <NewTabPage itemId={item.id} incognito={incognito} recent={recent} onVisit={visit} />}
         {loadError && <BrowserErrorPage error={loadError} busy={state?.loading === true} onReload={() => nav("reload")} />}
-        {hasUrl && !loadError && !ready && state?.loading === true && <BrowserConnecting />}
-        {still && <img className="browser-still" src={still} alt="" />}
+        {awaitingPage && <BrowserConnecting />}
+        {shownStill && <img className="browser-still" src={shownStill} alt="" />}
       </div>
       {devtools.open && (
         <>

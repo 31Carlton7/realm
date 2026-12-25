@@ -15,6 +15,8 @@ export type SessionSubagent = {
   source: "harness" | "delegated";
   title: string;
   state: SubagentState;
+  /** Its place in line for the Mac, while it is `held`. */
+  place?: number;
   startedAt: number;
   /** Null while it is live. */
   endedAt: number | null;
@@ -66,9 +68,10 @@ export function useSessionSubagents(sessionId: string): SessionSubagent[] {
       id: h.id, source: "harness", title: h.label, state: h.state, startedAt: h.startedAt, endedAt: h.endedAt,
     }));
     const delegated: SessionSubagent[] = children.map((c) => {
-      const state = subagentState(c, statuses[c.session.id], runs?.some((r) => r.sessionId === c.session.id) ?? false);
+      const own = runs?.find((r) => r.sessionId === c.session.id);
+      const state = subagentState(c, statuses[c.session.id], own);
       return {
-        id: c.session.id, source: "delegated", title: childTitle(c), state, startedAt: c.startedAt,
+        id: c.session.id, source: "delegated", title: childTitle(c), state, place: own?.place, startedAt: c.startedAt,
         endedAt: isLive(state) ? null : c.startedAt + subagentElapsed(c, state, 0),
       };
     });

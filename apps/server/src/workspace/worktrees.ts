@@ -3,6 +3,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { BRANCH_PREFIX, slugifyBranch } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 import { gitCapture, gitReason, type GitRun } from "./git-exec";
+import { RemoteRefresh, commitOf, distance, mainBranch } from "./main-branch";
 import { seedNodeModules } from "./node-modules-seed";
 
 type SeedWorktree = (source: string, worktree: string) => Promise<unknown>;
@@ -38,6 +39,22 @@ export type WorktreeHazard = {
 /** The caller's informed consent, naming exactly what it was told would be lost. */
 export type WorktreeAck = { dirtyFiles: number; unpushedCommits: number };
 
+/** Where a sub-agent's worktree starts, and how that place stands to the main branch. */
+export type WorktreeStart = {
+  sha: string;
+  /** `main`: the remote's default branch. `folder`: the source checkout's own HEAD. `named`: the base asked for. */
+  from: "main" | "folder" | "named";
+  /** The branch or tag `sha` was read from; null for a detached HEAD, or a base given as a commit. */
+  ref: string | null;
+  /** The remote's default branch, as "origin/main"; null when there is none, or for a named base. */
+  main: string | null;
+  /** The source checkout against `main`. Zero for a named base, which it says nothing about. */
+  ahead: number;
+  behind: number;
+  /** The remote did not answer, so what was read from it is as old as the last fetch. */
+  stale: boolean;
+};
+
 /**
  * Creates and removes `git worktree`s for `worktree`-kind environments.
  *
@@ -55,9 +72,11 @@ export type WorktreeAck = { dirtyFiles: number; unpushedCommits: number };
 export class WorktreeService {
   private git: GitRun;
   private seed: SeedWorktree;
+  private remote: RemoteRefresh;
   constructor(private home: string, opts: { git?: GitRun; seed?: SeedWorktree } = {}) {
     this.git = opts.git ?? gitCapture;
     this.seed = opts.seed ?? seedNodeModules;
+    this.remote = new RemoteRefresh(this.git);
   }
 
   /** Root of every worktree this space owns. Absolute, and the only place `create` will write. */
@@ -111,6 +130,45 @@ export class WorktreeService {
       (e: Error) => console.warn(`[worktrees] seeding ${path} failed:`, e.message),
     );
     return { path, branch };
+  }
+
+  /**
+   * The commit a sub-agent's worktree should start at. `base` when one is asked for: a branch, tag or
+   * commit here, or a branch only the remote has. Otherwise the remote's default branch, freshly
+   * fetched, when the source has no commits of its own to lose, and the source's HEAD when it has some
+   * or there is no such branch.
+   *
+   * Null when there is nothing to start from, so that `create` says which refusal it is.
+   */
+  async startPoint(sourcePath: string, base: string | null): Promise<WorktreeStart | null> {
+    if (!existsSync(sourcePath)) return null;
+    const head = await commitOf(this.git, sourcePath, "HEAD");
+    if (!head) return null;
+    if (base !== null) {
+      const named = await this.namedBase(sourcePath, base);
+      return named && { ...named, from: "named", main: null, ahead: 0, behind: 0 };
+    }
+    const found = await mainBranch(this.git, sourcePath);
+    const main = found?.remote ? found : null;
+    const stale = main !== null && !await this.remote.refresh(sourcePath, main.name.slice("origin/".length));
+    const mainSha = main && await commitOf(this.git, sourcePath, main.ref);
+    const known = main && await distance(this.git, sourcePath, head, main.ref);
+    const gap = known ?? { ahead: 0, behind: 0 };
+    if (main && mainSha && known && gap.ahead === 0) return { sha: mainSha, from: "main", ref: main.name, main: main.name, ...gap, stale };
+    const branch = (await this.git(sourcePath, ["branch", "--show-current"])).stdout.trim() || null;
+    return { sha: head, from: "folder", ref: branch, main: main?.name ?? null, ...gap, stale };
+  }
+
+  private async namedBase(src: string, base: string): Promise<Pick<WorktreeStart, "sha" | "ref" | "stale"> | null> {
+    const onRemote = base.startsWith("origin/");
+    const refresh = () => this.remote.refresh(src, base.replace(/^origin\//, ""));
+    const stale = onRemote && !await refresh();
+    const sha = await commitOf(this.git, src, base);
+    if (sha) return { sha, ref: sha.startsWith(base) ? null : base, stale };
+    if (onRemote || base.startsWith("-")) return null;
+    const fetched = await refresh();
+    const remoteSha = await commitOf(this.git, src, `refs/remotes/origin/${base}`);
+    return remoteSha ? { sha: remoteSha, ref: `origin/${base}`, stale: !fetched } : null;
   }
 
   /** Why `create` cannot branch `base` off `src`, thrown — in the order a person would fix them. Returns

@@ -1,20 +1,23 @@
 import { afterEach, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
+import { connect as connectTcp, createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter } from "@realm/adapters";
-import { DEFAULT_CLOUD_HOST_SPECS, sessionEvent, type Session, type StoredSessionEvent } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, newId, sessionEvent, type Session, type StoredSessionEvent } from "@realm/contracts";
 import { createApp, type App } from "../app";
 import { connect } from "../ctl/client";
 import { runCtl } from "../ctl/commands";
 import { waitFor } from "../test-utils";
-import { HostTokens } from "./tokens";
+import { TokenFile } from "./tokens";
 
 const apps: App[] = [];
 afterEach(async () => { for (const a of apps.splice(0)) await a.close().catch(() => {}); });
 
 const HOST_SCRIPT = [
   { on: "go", emit: [{ kind: "text" as const, text: "ran on the host" }, { kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
+  // Long enough a turn that the test can read whose turn it is while it runs: a closed turn is no one's.
+  { on: "[relay]", emit: [{ kind: "echo" as const }, { kind: "text" as const, text: "still working on it", paceMs: 60 }] },
 ];
 
 /** The other computer: a realm-server on its own home with a remote listener, as `realm serve --listen` boots one. */
@@ -38,6 +41,27 @@ function recordHost(mac: App, id: string, port: number): void {
     .run(id, JSON.stringify(DEFAULT_CLOUD_HOST_SPECS.gcp), JSON.stringify({ kind: "tailnet", hostname: "127.0.0.1", port }));
 }
 
+/** The link between the two homes, which a test can cut and put back on the same port. */
+function link(to: number) {
+  const sockets = new Set<Socket>();
+  let server: Server | null = null;
+  let port = 0;
+  const up = () => new Promise<number>((resolve) => {
+    server = createServer((a) => {
+      const b = connectTcp(to, "127.0.0.1");
+      for (const s of [a, b]) { sockets.add(s); s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy(); sockets.delete(s); }); }
+      a.pipe(b); b.pipe(a);
+    });
+    server.listen(port, "127.0.0.1", () => { port = (server!.address() as AddressInfo).port; resolve(port); });
+  });
+  const down = () => new Promise<void>((resolve) => {
+    for (const s of sockets) s.destroy();
+    server ? server.close(() => resolve()) : resolve();
+    server = null;
+  });
+  return { up, down };
+}
+
 const texts = (events: StoredSessionEvent[]) => events.filter((e) => e.event.type === "user_message").map((e) => (e.event.payload as { text: string }).text);
 
 it("runs a hosted session on the other home and mirrors its events back, resuming after the host restarts", async () => {
@@ -55,7 +79,7 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
   };
   let mac = await bootMac();
   recordHost(mac, "host1", host.access!.port);
-  new HostTokens(macHome).set("host1", token);
+  new TokenFile(macHome).set("host1", token);
   let c = await connect({ kind: "home", home: macHome });
   try {
     const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });
@@ -104,6 +128,149 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
     // Every persisted event on the host is on the Mac once, in the host's order.
     const kinds = (events: StoredSessionEvent[]) => events.map((e) => e.event.type);
     expect(kinds(macEvents())).toEqual(kinds(host.sessions.events(remoteId, 0, 1000)));
+
+    // Messages that are not the person's must not arrive on the host as the person's: they would start
+    // a person turn there that the Mac never gave. Only an agent's window drive tells the host's agent it
+    // was typed into the prompter; a schedule's run or a delegation brief Realm wrote must not.
+    const second = macEvents().filter((e) => e.event.type === "permission_request").at(-1)!.event.payload as { requestId: string };
+    await c.call("sessions.respondPermission", { id: session.id, requestId: second.requestId, decision: "allow" });
+    await waitFor(() => mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    const onHost = (text: string) => {
+      const events = host.sessions.events(remoteId, 0, 1000).map((e) => e.event);
+      const message = events.flatMap((e) => (e.type === "user_message" && e.payload.text === text ? [e.payload] : []))[0];
+      const echo = events.flatMap((e) => (e.type === "assistant_text" && String((e.payload as { text?: string }).text ?? "").startsWith(`echo: ${text}`) ? [String((e.payload as { text: string }).text)] : []))[0];
+      return message && echo ? { message, echo } : undefined;
+    };
+    /** Send from the Mac, and read on the host, while its turn runs, whether that turn is the person's. */
+    const relay = async (text: string, msg: Partial<Parameters<typeof mac.sessions.send>[1]>) => {
+      text = `[relay] ${text}`;
+      await mac.sessions.send(session.id, { text, attachments: [], ...msg });
+      let person: boolean | undefined;
+      await waitFor(() => {
+        if (onHost(text) === undefined || host.sessions.get(remoteId).status !== "running") return false;
+        person = host.sessions.personStartedTurn(remoteId);
+        return true;
+      }, { timeout: 10_000 });
+      await waitFor(() => host.sessions.get(remoteId).status === "idle", { timeout: 10_000 });
+      return { ...onHost(text)!, person: person! };
+    };
+    const windowNote = "typed it into this session's prompter while driving Realm's window";
+
+    const scheduled = await relay("the nightly check", { scheduled: { task: "Nightly", note: "" } });
+    expect(scheduled.person).toBe(false);
+    expect(scheduled.message.scheduled?.task).toBe("Nightly");
+    expect(scheduled.message.from).toBeUndefined();
+    expect(scheduled.echo).not.toContain(windowNote);
+
+    const brief = await relay("a delegation brief", {});
+    expect(brief.person).toBe(false);
+    expect(brief.message.from).toBeUndefined();
+    expect(brief.echo).not.toContain(windowNote);
+
+    const peer = await relay("another session's note", { from: { sessionId: profile.id, title: "Planner" } });
+    expect(peer.person).toBe(false);
+    expect(peer.message.from).toEqual({ sessionId: profile.id, title: "Planner" });
+    expect(peer.echo).not.toContain(windowNote);
+
+    const driven = await relay("typed by a driving agent", { from: { sessionId: profile.id, title: "Driver" }, windowDrive: true });
+    expect(driven.person).toBe(false);
+    expect(driven.message.from).toEqual({ sessionId: profile.id, title: "Driver" });
+    expect(driven.echo).toContain(`"Driver", ${windowNote}`);
+
+    // And the person's own message is still the person's over there.
+    expect((await relay("the person's own", { byPerson: true })).person).toBe(true);
+
+    // The Mac's mirror, where the person reads it, draws each by who wrote it: the session by name,
+    // the run by its task. Waiting for it also lets the mirror settle before the homes close.
+    await waitFor(() => macEvents().length === host.sessions.events(remoteId, 0, 1000).length, { timeout: 10_000 });
+    const mirrored = (text: string) => macEvents().map((e) => e.event)
+      .flatMap((e) => (e.type === "user_message" && e.payload.text === `[relay] ${text}` ? [e.payload] : []))[0]!;
+    expect(mirrored("typed by a driving agent").from).toEqual({ sessionId: profile.id, title: "Driver" });
+    expect(mirrored("the nightly check").scheduled?.task).toBe("Nightly");
+  } finally {
+    c.close();
+  }
+}, 30_000);
+
+it("holds a permission answer and a message while the link is down, and sends each once when it is back", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) } });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  const wire = link(host.access!.port);
+  recordHost(mac, "host1", await wire.up());
+  new TokenFile(macHome).set("host1", token);
+  const c = await connect({ kind: "home", home: macHome });
+  try {
+    const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "Cloud space" });
+    const { session } = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: "host1" });
+    await c.call("sessions.send", { id: session.id, text: "go" });
+    const macEvents = () => mac.sessions.events(session.id, 0, 1000);
+    await waitFor(() => macEvents().some((e) => e.event.type === "permission_request"), { timeout: 10_000 });
+    const remoteId = (mac.db.prepare("SELECT remote_session_id FROM host_sessions WHERE session_id = ?").get(session.id) as { remote_session_id: string }).remote_session_id;
+
+    await wire.down();
+    const request = macEvents().find((e) => e.event.type === "permission_request")!.event.payload as { requestId: string };
+    // Both return at once, and wait on this Mac.
+    await c.call("sessions.respondPermission", { id: session.id, requestId: request.requestId, decision: "allow" });
+    await c.call("sessions.send", { id: session.id, text: "said while away" });
+    const held = () => (mac.db.prepare("SELECT method FROM host_outbox ORDER BY created_at").all() as { method: string }[]).map((r) => r.method);
+    expect(held()).toEqual(["sessions.respondPermission", "sessions.send"]);
+    expect(host.sessions.get(remoteId).status).toBe("waiting_permission");
+
+    await wire.up();
+    await waitFor(() => held().length === 0 && JSON.stringify(macEvents()).includes("listed"), { timeout: 15_000 });
+    await waitFor(() => texts(host.sessions.events(remoteId, 0, 1000)).length === 2, { timeout: 10_000 });
+    expect(texts(host.sessions.events(remoteId, 0, 1000))).toEqual(["go", "said while away"]);
+    expect(host.sessions.events(remoteId, 0, 1000).filter((e) => e.event.type === "permission_response")).toHaveLength(1);
+    // The Mac has both replies, so the host forgets both ids; only the ones that name what attach made stay.
+    await waitFor(() => (host.db.prepare("SELECT COUNT(*) AS n FROM host_deliveries WHERE method NOT IN ('profiles.create', 'spaces.create', 'sessions.create')").get() as { n: number }).n === 0, { timeout: 10_000 });
+    expect((host.db.prepare("SELECT delivery_id FROM host_deliveries ORDER BY delivery_id").all() as { delivery_id: string }[]).map((r) => r.delivery_id))
+      .toEqual([`session:${session.id}`, `space:${space.id}`]);
+    await waitFor(() => mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+  } finally {
+    c.close();
+    await wire.down();
+  }
+}, 30_000);
+
+it("acts once on a call a Mac sends again, keeps its id until the Mac confirms, and forgets a revoked Mac's", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const c = await connect({ kind: "url", url: `ws://127.0.0.1:${host.access!.port}`, token, ca: null, allowPlaintext: false });
+  const ids = () => (host.db.prepare("SELECT delivery_id FROM host_deliveries ORDER BY delivery_id").all() as { delivery_id: string }[]).map((r) => r.delivery_id);
+  try {
+    const profile = await c.call<{ id: string }>("profiles.create", { name: "Realm", deliveryId: "profile:mac" });
+    expect(await c.call("profiles.create", { name: "Realm", deliveryId: "profile:mac" })).toEqual(profile);
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "S", deliveryId: "space:s1" });
+    expect(await c.call("spaces.create", { profileId: profile.id, name: "S", deliveryId: "space:s1" })).toEqual(space);
+
+    // The reply to sessions.create was lost, so the Mac asks again with the same id: still one session.
+    const made = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", deliveryId: "session:local-1" });
+    const again = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", deliveryId: "session:local-1" });
+    expect(again.session.id).toBe(made.session.id);
+    expect(host.sessions.list(space.id).map((s) => s.id)).toEqual([made.session.id]);
+
+    // A send delivered once and sent again does nothing the second time, and answers as the first did.
+    const deliveryId = newId();
+    const first = await c.call("sessions.send", { id: made.session.id, text: "go", deliveryId });
+    expect(await c.call("sessions.send", { id: made.session.id, text: "go", deliveryId })).toEqual(first);
+    await waitFor(() => host.sessions.get(made.session.id).status === "waiting_permission", { timeout: 10_000 });
+    expect(texts(host.sessions.events(made.session.id, 0, 1000))).toEqual(["go"]);
+
+    // Kept until the Mac says it has the reply.
+    expect(ids()).toContain(deliveryId);
+    await c.call("deliveries.confirm", { ids: [deliveryId] });
+    expect(ids()).toEqual(["profile:mac", "session:local-1", "space:s1"]);
+
+    // The Mac is removed: its token is revoked there, and every id it left goes with it.
+    expect(await runCtl(["token", "revoke", "mac", "--home", hostHome], { out: () => {}, err: () => {}, env: {}, cwd: "/", connect, serve: async () => {} })).toBe(0);
+    await waitFor(() => ids().length === 0, { timeout: 5_000 });
   } finally {
     c.close();
   }

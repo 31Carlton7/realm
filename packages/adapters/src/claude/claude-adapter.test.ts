@@ -2019,8 +2019,21 @@ describe("@-mention resolution on the Claude wire (W4)", () => {
     const { handle, first } = captureFirstMessage();
     // name ≠ id on purpose: the plugin registers the skill under its FRONTMATTER name (proven live in
     // scripts/live-mention-check.ts), so a prepend built from the directory id would invoke nothing.
-    await handle.send({ text: "use mac to list reminders", attachments: [], skill: { id: "mac", name: "mac-skill", path: "/lib/skills/mac/SKILL.md" } });
+    await handle.send({ text: "use mac to list reminders", attachments: [], skills: [{ id: "mac", name: "mac-skill", path: "/lib/skills/mac/SKILL.md" }] });
     expect(textOf(await first)).toBe("/realm:mac-skill use mac to list reminders");
+    await handle.dispose();
+  });
+
+  it("dispatches the first of several skills and names the rest after the text, so none is dropped", async () => {
+    const { handle, first } = captureFirstMessage();
+    // A second `/realm:` mid-text would be literal characters, so the others are named for the Skill tool.
+    await handle.send({ text: "make this nicer", attachments: [], skills: [
+      { id: "design-review", name: "design-review", path: "/lib/skills/design-review/SKILL.md" },
+      { id: "polish", name: "polish", path: "/lib/skills/polish/SKILL.md" },
+      { id: "deslop", name: "deslop-code", path: "/lib/skills/deslop/SKILL.md" },
+    ] });
+    expect(textOf(await first)).toBe("/realm:design-review make this nicer\n\nAlso use these skills, reading each one's instructions first: "
+      + "realm:polish (/lib/skills/polish/SKILL.md), realm:deslop-code (/lib/skills/deslop/SKILL.md).");
     await handle.dispose();
   });
 
@@ -2079,7 +2092,7 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-workspace__realm_capabilities",
       // Sizes and names of what is using the Mac's memory, and advice; it changes nothing. A prompt
       // in front of it would only teach an agent to skip the check before a build.
-      "mcp__realm__realm-workspace__machine_status",
+      "mcp__realm__realm-workspace__machine_status", "mcp__realm__realm-workspace__pr_wait", "mcp__realm__realm-workspace__pr_status",
       "mcp__realm__realm-agent__agent_peers",
       "mcp__realm__realm-agent__agent_status",
       "mcp__realm__realm-schedule__schedule_list",
@@ -2087,7 +2100,7 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-docs__docs_read",
       "mcp__realm__realm-docs__docs_state",
       "mcp__realm__realm-team__team_list", "mcp__realm__realm-team__teammate_get", "mcp__realm__realm-team__teammate_sessions",
-      "mcp__realm__realm-team__space_teams",
+      "mcp__realm__realm-team__space_teams", "mcp__realm__realm-team__team_board",
       "mcp__realm__realm-memory__memory_index",
       "mcp__realm__realm-memory__memory_read",
       "mcp__realm__realm-memory__memory_search",

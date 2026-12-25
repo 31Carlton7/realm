@@ -12,6 +12,12 @@ import { fakeApi, item, session, space, type FakeData } from "../../state/store.
 import { loadFileManagerIcon, resetFileManagerIcon } from "../../components/FileManagerMark";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { Toasts } from "../../components/Toasts";
+import { LibraryItem } from "../../components/library-item/LibraryItem";
+
+vi.mock("../../components/library-item/LibraryItem", async (load) => {
+  const real = await load<typeof import("../../components/library-item/LibraryItem")>();
+  return { ...real, LibraryItem: vi.fn(real.LibraryItem) };
+});
 
 /** The preload bridge, as the preview and the cards see it. jsdom has none, so every capability the
  *  Library offers has to be stubbed here — and a stub that is MISSING is itself the interesting case,
@@ -144,6 +150,21 @@ describe("the Library's file browser", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Unstar" }));
     await screen.findByRole("button", { name: "Starred 0" });
     expect(screen.queryByText("report.md")).toBeNull();
+  });
+
+  it("leaves the shown items alone while a new order is on its way", async () => {
+    /* With 2,000 files each redraw of the old order cost a long frame. THE mutant: items drawn in the
+       page's own render, so the sort, the loading state and the menu closing each redraw every one. */
+    const { api } = await mount({ artifacts: ["a", "b", "c"].map((id, i) => file({ id: `${id}.md`, ts: 1_700_000_000_000 + i })) });
+    await waitFor(() => expect([...document.querySelectorAll(".gi .nm")].map((name) => name.textContent)).toEqual(["c.md", "b.md", "a.md"]));
+    api.delays.browseLibrary = 300;
+    vi.mocked(LibraryItem).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Name" }));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect([...document.querySelectorAll(".gi .nm")].map((name) => name.textContent)).toEqual(["c.md", "b.md", "a.md"]);
+    expect(LibraryItem).not.toHaveBeenCalled();
+    await waitFor(() => expect([...document.querySelectorAll(".gi .nm")].map((name) => name.textContent)).toEqual(["a.md", "b.md", "c.md"]));
   });
 
   it("means every space of the window's profile by every space, and no other profile's", async () => {

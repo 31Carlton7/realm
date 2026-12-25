@@ -2,7 +2,6 @@ import { useEffect, useState, type DragEvent } from "react";
 import { DEFAULT_BACKGROUND, MINE_PREFIX, type BackgroundEffect, type BackgroundImage, type BackgroundsAdded } from "@realm/contracts";
 import { Icon, type Mode } from "@realm/ui";
 import { EmptyState } from "../EmptyState";
-import { RadioMark } from "../Radio";
 import { FoldedList } from "./FoldedList";
 import { useApp } from "../../state/store";
 import { GALLERY, prefCanMove, type GalleryLook } from "../../panes/session/backdrop-gallery";
@@ -65,30 +64,19 @@ function MineThumb({ id }: { id: string }) {
   return url ? <img src={url} alt="" draggable={false} /> : null;
 }
 
-/** The two ways a picture is shown once a chat has begun. Theme tint is Realm 3.0's wallpaper: black
- *  and white, dithered, washed in the theme's ground. Original colours keeps the picture's own. */
-const TREATMENT_CHOICES = [
-  { original: false, title: "Theme tint", caption: "Black and white, in your theme's colours" },
-  { original: true, title: "Original colours", caption: "The picture as it is" },
-] as const;
-
 /**
  * Settings ▸ Appearance ▸ Background, the card's body: Off, Shuffle and every look Realm ships, each a
- * tile (picking one is what the next empty session shows, and the one on screen), then how a picture
- * is treated. The person's own pictures, the credits and Motion are rows of their own below it.
+ * tile (picking one is what the next empty session shows, and the one on screen). The person's own
+ * pictures, the credits and Motion are rows of their own below it.
  */
 export function PicturePicker({ mode }: { mode: Mode }) {
   const pref = useApp((s) => s.background);
   const setBackground = useApp((s) => s.setBackground);
-  const original = useApp((s) => s.backgroundOriginal);
-  const setBackgroundOriginal = useApp((s) => s.setBackgroundOriginal);
   const run = useApp((s) => s.run);
   const pick = (v: string) => run(() => setBackground(v));
   const chosenLook = GALLERY.find((g) => g.id === pref) ?? null;
   // A generated picture has no maker to name under the grid; Picture credits still says how it was made.
   const credit = chosenLook?.credit.includes("OpenAI image generation") ? "" : chosenLook?.credit;
-  const shown = chosenLook ?? GALLERY[0]!;
-  const preview = mode === "dark" ? shown.dark : shown.light;
 
   return (
     <div data-setting="background">
@@ -119,27 +107,6 @@ export function PicturePicker({ mode }: { mode: Mode }) {
           );
         }} />
       {credit && <span className="settings-row-desc" data-testid="background-credit">{credit}</span>}
-      <div className="sp-divide" />
-      <div className="sp-sub">Picture treatment
-        <span className="sp-info" title="The picture is turned black and white, given a fine dither, then washed in your theme's ground colour so it blends with the app.">
-          <Icon name="info" size={14} />
-        </span>
-      </div>
-      <fieldset className="sp-treat" aria-label="Picture treatment">
-        {TREATMENT_CHOICES.map((t) => (
-          <label key={t.title} className="sp-opt" data-selected={original === t.original || undefined}>
-            <input type="radio" name="settings-picture-treatment" checked={original === t.original}
-              onChange={() => run(() => setBackgroundOriginal(t.original))} />
-            <RadioMark on={original === t.original} />
-            <span className="pv" data-tint={!t.original || undefined} style={{ backgroundImage: `url(${preview})` }}>
-              {!t.original && <><span className="wash" /><span className="dither" /></>}
-              <span className="ui" />
-            </span>
-            <span className="t">{t.title}</span>
-            <span className="c">{t.caption}</span>
-          </label>
-        ))}
-      </fieldset>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { basenameOf } from "@realm/contracts";
-import { blockKey, goalTurnLabel, type Block, type UserBlock } from "./transcript-model";
+import { blockKey, creditOf, goalTurnLabel, type Block, type UserBlock } from "./transcript-model";
 
 /** One prompt on the scroll track: its tick, and what its card says. */
 export type TrackPrompt = {
@@ -9,7 +9,7 @@ export type TrackPrompt = {
   ts: number;
   /** What the card leads with: the message's first line, or what stands in for one. */
   title: string;
-  /** The session that asked it, when another one did. The bubble is attributed, so the card is. */
+  /** Whose words it is when not the person's (`creditOf`). The bubble is attributed, so the card is. */
   from: string | null;
   /** How the answer opens, as plain text. Null until the agent has said anything. */
   reply: string | null;
@@ -110,7 +110,7 @@ export function trackPrompts(blocks: readonly Block[], editedBy: (runIndex: numb
     if (b.kind === "user") {
       settle();
       const seq = b.seq ?? null;
-      open = { key: blockKey(b, i + base), ts: b.ts, title: once(titles, b, () => promptTitle(b)), from: b.from?.title ?? null, reply: null, edited: 0, seq, saved: seq !== null && saved.has(seq) };
+      open = { key: blockKey(b, i + base), ts: b.ts, title: once(titles, b, () => promptTitle(b)), from: b.from ? creditOf(b, b.from.title) : null, reply: null, edited: 0, seq, saved: seq !== null && saved.has(seq) };
       failed = null;
       out.push(open);
       return;

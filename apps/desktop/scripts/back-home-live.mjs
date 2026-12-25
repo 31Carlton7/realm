@@ -8,6 +8,9 @@
  * it. Then the Library, then Settings, then the window's Go back: it must put the page away and land
  * on Home in Notes, not step back to Atlas.
  *
+ * Then the rail's space tiles (#1393), clicked by pointer: on the Library the current space's tile must
+ * put the page away, and another space's tile must still bring back the page that space was left on.
+ *
  * A capture of the window after each step goes beside results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
@@ -57,6 +60,16 @@ const state = () => ev(`(() => { const s = ${STORE}.getState();
   return { page: s.pageOverlay?.kind ?? null, space: s.spaces.find((x) => x.id === s.activeSpaceId)?.name ?? null,
     home: document.querySelector('.rail-btn[aria-label="Home"]')?.getAttribute("aria-current") === "page" }; })()`);
 
+/** A pointer click where the control is drawn, so anything covering it takes the click instead. */
+async function clickRail(label) {
+  const at = await ev(`(() => { const r = document.querySelector('.app-rail button[aria-label="${label}"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, ...at, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
+  }
+  await sleep(900);
+}
+
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
@@ -86,6 +99,21 @@ try {
   const after = await state();
   row("Go back lands on Home in Notes", clicked && after.page === null && after.space === "Notes" && after.home, { clicked, ...after });
   await shot("3-after-go-back.png");
+
+  await clickRail("Library");
+  await shot("4-library.png");
+  const up = await state();
+  row("the Library is up over Notes", up.page === "library-page" && up.space === "Notes", up);
+  await clickRail("Notes");
+  const left = await state();
+  await shot("5-after-current-space-tile.png");
+  row("the current space's tile leaves the Library", left.page === null && left.space === "Notes" && left.home, left);
+
+  await clickRail("Connections");
+  await clickRail("Atlas");
+  await clickRail("Notes");
+  const restored = await state();
+  row("another space's tile still brings back its page", restored.page === "connections-page" && restored.space === "Notes", restored);
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
   await app.screenshot(path.join(OUT, "failure.png")).catch(() => {});

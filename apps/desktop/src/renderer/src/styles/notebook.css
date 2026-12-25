@@ -52,7 +52,7 @@
 /* stderr is mostly warnings, and red means failed: it is the quiet ink. */
 .nb-text[data-tone="quiet"], .nb-raw { color: var(--ink-2); }
 .nb-long { display: flex; flex-direction: column; min-width: 0; }
-.nb-long > .fold-rest > .fold-clip > * + * { margin-top: var(--sp-1); }
+.nb-long > .fold-rest > .fold-clip > :where(:not(:first-child)) { margin-top: var(--sp-1); }
 .nb-more { align-self: flex-start; margin-top: var(--sp-1); }
 .nb-img { display: block; max-width: 100%; height: auto; outline: 1px solid var(--picture-outline); outline-offset: -1px; }
 .nb-note { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }

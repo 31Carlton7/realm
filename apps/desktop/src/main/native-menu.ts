@@ -77,6 +77,12 @@ function menuIcon(dataUrl: string, template: boolean): NativeImage {
   return image;
 }
 
+/** The row's glyph, when it sent one that is a PNG data URL of a sane size and that decodes. */
+function rowIcon(row: Record<string, unknown>): NativeImage | undefined {
+  if (typeof row.icon !== "string" || !row.icon.startsWith(ICON_PREFIX) || row.icon.length > ICON_MAX) return undefined;
+  try { return menuIcon(row.icon, row.iconColor !== true); } catch { return undefined; /* an icon that will not decode is a row without one */ }
+}
+
 export function menuTemplate(items: unknown, pick: (id: string) => void, depth = 0): MenuTemplateItem[] {
   if (!Array.isArray(items) || depth >= MENU_DEPTH_MAX) return [];
   const out: MenuTemplateItem[] = [];
@@ -94,7 +100,8 @@ export function menuTemplate(items: unknown, pick: (id: string) => void, depth =
     if (Array.isArray(row.submenu)) {
       const submenu = menuTemplate(row.submenu, pick, depth + 1);
       // An empty submenu is an arrow that opens onto nothing; a disabled row says the same honestly.
-      out.push(submenu.length > 0 ? { label, enabled, submenu } : { label, enabled: false });
+      const icon = rowIcon(row);
+      out.push({ label, enabled: enabled && submenu.length > 0, ...(icon ? { icon } : {}), ...(submenu.length > 0 ? { submenu } : {}) });
       continue;
     }
     const item: MenuTemplateItem = { label, enabled: enabled && id !== null };
@@ -106,9 +113,8 @@ export function menuTemplate(items: unknown, pick: (id: string) => void, depth =
       item.registerAccelerator = false;
     }
     if (typeof row.toolTip === "string" && row.toolTip.trim() !== "") item.toolTip = row.toolTip.slice(0, TOOLTIP_MAX);
-    if (typeof row.icon === "string" && row.icon.startsWith(ICON_PREFIX) && row.icon.length <= ICON_MAX) {
-      try { item.icon = menuIcon(row.icon, row.iconColor !== true); } catch { /* an icon that will not decode is a row without one */ }
-    }
+    const icon = rowIcon(row);
+    if (icon) item.icon = icon;
     if (id !== null) item.click = () => pick(id);
     out.push(item);
   }

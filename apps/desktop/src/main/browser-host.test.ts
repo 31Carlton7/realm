@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FAVICON_MAX_BYTES, isFaviconDataUrl, type BrowserLoadError } from "@realm/contracts";
 import {
   ACTIVATION_MS, AGENT_GRACE_MS, PARKED_OPENERS, TABS_PER_PRESS, BrowserPaneHost, UNCLAIMED_TAB_MS, UserActivation, hostedTab, sendAsAgent, type TabAnswer, DEVICE_PRESETS, PageLoad, FAVICON_TRIES, HIDDEN_KEEP_MAX_MS, HiddenViews, POPUP_LIMIT, RETAINED_VIEW_LIMIT, ZOOM_FACTORS, browserUserAgent, createFaviconResolver, dataUrlBytes, deviceFit, faviconDataUrl, retainedBudget,
-  isCloseShortcut, isFindShortcut, nextZoomFactor, LINK_BUBBLE_MIN_CAP, LINK_HIDE_MS, LINK_SHOW_MS, LinkStatus, linkBubbleMaxWidth, linkBubbleRect, linkSide, linkSkinFrom, linkText, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
+  externalBrowserUrl, isCloseShortcut, isFindShortcut, nextZoomFactor, LINK_BUBBLE_MIN_CAP, LINK_HIDE_MS, LINK_SHOW_MS, LinkStatus, linkBubbleMaxWidth, linkBubbleRect, linkSide, linkSkinFrom, linkText, normalizeAddress, originAllowed, popupBounds, popupTitle, rankFavicons, readCapped, shownPage, sniffImage, toViewBounds, windowOpenAction, zoomPercent,
   type DeviceMetrics,
   type BrowserViewState, type FindResult, type ViewHandle, type KeepReason, type ViewHooks, type WindowKeyboard,
 } from "./browser-host";
@@ -2332,6 +2332,24 @@ describe("print", () => {
   });
 });
 
+describe("Open in <browser>", () => {
+  it("hands the Mac's browser only http and https", () => {
+    expect(externalBrowserUrl("https://example.com/a?b=1#c")).toBe("https://example.com/a?b=1#c");
+    expect(externalBrowserUrl("http://localhost:3000/")).toBe("http://localhost:3000/");
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi", "about:blank", "realm-media://x/y.png", "chrome://settings", "devtools://devtools", "", "not a url"]) {
+      expect(externalBrowserUrl(url), url).toBeNull();
+    }
+  });
+
+  it("reads the address from the view, so a page that moved in place opens where it is now", () => {
+    const { host, views } = makeHost();
+    host.create("b1", "https://a.example/", null, P);
+    views.get("b1")!.nav.url = "https://a.example/#/inbox"; // a pushState or hash change: no load
+    expect(host.pageUrl("b1")).toBe("https://a.example/#/inbox");
+    expect(host.pageUrl("nope")).toBeNull();
+  });
+});
+
 /* ------------------------------ Device size (Plan 26 W7e) ------------------------------ */
 
 const preset = (id: string) => DEVICE_PRESETS.find((d) => d.id === id)!;
@@ -2355,6 +2373,38 @@ describe("deviceFit", () => {
       expect(fit.view.x + fit.view.width).toBeLessThanOrEqual(10 + width);
     }
     expect(deviceFit({ x: 0, y: 0, width: 0, height: 500 }, preset("phone"))).toBeNull();
+  });
+});
+
+describe("BrowserPaneHost — the floating panel's corner", () => {
+  /* The side panel is rounded (sidebar.css) and the native view draws over it, so the view is cut to
+     the panel's corner too. THE mutants: the radius never reaching the view; sent on every frame; a
+     device's box, which stands inside the pane, cut to the pane's corner. */
+  const setup = () => {
+    const h = makeHost(1);
+    h.host.create("b1", "https://example.com", null, P);
+    h.host.setBounds("b1", { x: 900, y: 80, width: 600, height: 840 }, 1, true);
+    const radii: number[] = [];
+    h.views.get("b1")!.handle.setBorderRadius = (r) => radii.push(r);
+    return { ...h, radii };
+  };
+
+  it("cuts the view to the panel's corner once, and not again while it holds", () => {
+    const { host, radii } = setup();
+    host.setRadius("b1", 15.4);
+    host.setBounds("b1", { x: 880, y: 80, width: 620, height: 840 }, 1, true);
+    host.setBounds("b1", { x: 860, y: 80, width: 640, height: 840 }, 1, true);
+    expect(radii).toEqual([15.4]);
+    host.setRadius("b1", 0);
+    expect(radii).toEqual([15.4, 0]);
+  });
+
+  it("leaves a device's box square, and rounds the view again when it fits the pane", () => {
+    const { host, radii } = setup();
+    host.setRadius("b1", 15.4);
+    host.setDevice("b1", "phone");
+    host.setDevice("b1", null);
+    expect(radii).toEqual([15.4, 0, 15.4]);
   });
 });
 

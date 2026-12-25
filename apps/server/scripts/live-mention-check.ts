@@ -53,7 +53,7 @@ async function oneTurn(handle: AgentHandle, prompt: string, skill?: SkillMention
       if (e.type === "usage" || (e.type === "status" && e.payload.status === "ended")) break;
     }
   })();
-  await handle.send({ text: prompt, attachments: [], ...(skill ? { skill } : {}) });
+  await handle.send({ text: prompt, attachments: [], ...(skill ? { skills: [skill] } : {}) });
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([done, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("turn timed out")), TURN_TIMEOUT_MS); })]);
   clearTimeout(timer);

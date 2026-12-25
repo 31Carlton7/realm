@@ -110,7 +110,8 @@ const px = (style: CSSStyleDeclaration, name: string, fallback: number) => {
   const v = parseFloat(style.getPropertyValue(name));
   return Number.isFinite(v) ? v : fallback;
 };
-const ms = (v: string) => (v.trim().endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000) || 0;
+/** A CSS time in milliseconds: the built stylesheet writes `140ms` as `.14s`. */
+export const ms = (v: string) => (v.trim().endsWith("ms") ? parseFloat(v) : parseFloat(v) * 1000) || 0;
 
 /**
  * Keep `el` wearing the edge blur at the ends that are open: its filter is named on it as

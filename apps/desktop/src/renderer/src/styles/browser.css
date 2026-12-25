@@ -134,12 +134,11 @@
 .browser-runner-score { flex: 1; margin: 0; display: flex; gap: 12px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .browser-runner-best { color: var(--ink-3); }
 .browser-runner-sound[aria-pressed="false"] { color: var(--ink-2); }
-/* The first page on its way (BrowserConnecting): the mark, small, in the middle of the ground — held
-   back 600ms, a threshold rather than a rung (styles.test.ts names it), so that a page which answers
-   at once never shows it and the wait has to be one a person would notice before it says anything. */
-.browser-connecting { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 12%; pointer-events: none;
-  animation: rl-connecting-in var(--dur-fast) var(--ease-fade) 600ms both; }
-@keyframes rl-connecting-in { from { opacity: 0; } to { opacity: 1; } }
+/* A page on its way into an empty pane (BrowserConnecting): the loader in the true middle of the page's
+   rectangle, in the quiet ink. It keeps the loader's own fade, held back a shorter wait than the
+   loader's elsewhere: an empty pane is a wait already showing, and the usual wait left it bare for a
+   beat longer than a quick page takes to answer. */
+.browser-connecting { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--ink-3); --wait-show: var(--wait-page); }
 /* The marks (BrowserErrorPage.tsx). Realm's flat mark is the accent's one appearance on the page; the
    padlock is danger, because a certificate Realm will not trust is a state, not a mood. The mark fades
    up once as it arrives. While a load is in flight it dims and a shimmer crosses it, looping until the
@@ -162,10 +161,9 @@
 @keyframes rl-reach-in { from { opacity: 0; } }
 @keyframes rl-reach-glint { from { transform: translateX(0); } to { transform: translateX(64px); } }
 @media (prefers-reduced-motion: reduce) {
-  /* Simply drawn: nothing dims and nothing crosses it. The first page's mark goes altogether, since
-     a spinner frozen in place reads as a hang (A-L5) — the toolbar's Stop still says a load is on. */
+  /* Simply drawn: nothing dims and nothing crosses it. */
   .reach-mark[data-busy] .reach-mark-shape { opacity: 1; }
-  .reach-mark-glint, .browser-connecting { display: none; }
+  .reach-mark-glint { display: none; }
 }
 
 /* Socket down: slim fixed banner, above panes but below sheets/palette. */

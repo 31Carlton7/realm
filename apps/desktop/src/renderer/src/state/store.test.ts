@@ -1654,6 +1654,26 @@ describe("app store", () => {
       });
     });
 
+    it("a second open while a read is on its way returns at once, and one that joins it settles with it", async () => {
+      api = seed(); api.delays["sessionEvents:se1"] = 20;
+      const tail = api.sessionTail.bind(api);
+      let fail = true;
+      api.sessionTail = async (...args) => { const r = await tail(...args); if (fail) throw new Error("socket closed"); return r; };
+      const store = createAppStore(api); await store.getState().boot();
+      const first = store.getState().openSession("se1");
+      // Every other caller keeps the old answer: nothing to wait for, nothing to fail.
+      await expect(store.getState().openSession("se1")).resolves.toBeUndefined();
+      // THE MUTANT: a join that returns at once, as the plain open does, and never hears the read fail.
+      const joined = store.getState().openSession("se1", { join: true });
+      await expect(first).rejects.toThrow("socket closed");
+      await expect(joined).rejects.toThrow("socket closed");
+      fail = false;
+      const again = store.getState().openSession("se1");
+      const joinedAgain = store.getState().openSession("se1", { join: true });
+      await again; await joinedAgain;
+      expect(store.getState().transcripts.se1).toBeDefined();
+    });
+
     it("events arriving while openSession is fetching are applied after the fetched ones, in order", async () => {
       api = seed(); api.delays["sessionEvents:se1"] = 20;
       const store = createAppStore(api); await store.getState().boot();

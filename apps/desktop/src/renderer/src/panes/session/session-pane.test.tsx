@@ -102,10 +102,14 @@ describe("SessionPane", () => {
   });
 
   it("Allow always / Deny map to decisions; tool card expands", async () => {
-    const { api } = await mount();
-    const decided: string[] = []; api.respondPermission = async (_i, r, d) => { decided.push(`${r}:${d}`); };
-    fireEvent.click(screen.getByRole("button", { name: /Allow always/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Deny$/ }));
+    // A card answers once and then leaves, so each answer is pressed on a card of its own.
+    const decided: string[] = [];
+    for (const name of [/Allow always/, /^Deny$/]) {
+      cleanup();
+      const { api } = await mount();
+      api.respondPermission = async (_i, r, d) => { decided.push(`${r}:${d}`); };
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
     expect(decided).toEqual(["r1:allow_always", "r1:deny"]);
     const tool = screen.getByRole("button", { name: /Bash tool call/ });
     expect(tool).toHaveAttribute("aria-expanded", "false");
@@ -158,7 +162,7 @@ describe("SessionPane", () => {
     expect(hero).not.toHaveAttribute("data-phase");
     act(() => store.setState({ transcripts: { se1: { lastSeq: 1, t: reduceAll([sessionEvent("user_message", { text: "go", attachments: [] })]) } } }));
     const chat = document.querySelector(".session-pane > canvas.hero-backdrop[data-phase=chat]");
-    expect(chat).toHaveAttribute("data-look", "sky-and-cliffs");
+    expect(chat).toHaveAttribute("data-look", "wave");
     // It fades in over the empty session's picture, which holds still under it until then.
     expect(chat).toHaveAttribute("data-settle");
     expect(document.querySelector(".session-pane > canvas.hero-backdrop:not([data-phase])")).toBe(hero);
@@ -167,7 +171,7 @@ describe("SessionPane", () => {
   it("a chat opened with messages already in it shows its background at once, with no settle", async () => {
     await mount("idle");
     const chat = document.querySelector(".session-pane > canvas.hero-backdrop[data-phase=chat]");
-    expect(chat).toHaveAttribute("data-look", "sky-and-cliffs");
+    expect(chat).toHaveAttribute("data-look", "wave");
     expect(chat).not.toHaveAttribute("data-settle");
     expect(document.querySelectorAll(".session-pane > canvas.hero-backdrop")).toHaveLength(1);
   });
@@ -357,6 +361,26 @@ describe("SessionPane", () => {
     // The fenced text itself is shown exactly as the peer received it: the user should be able to see
     // what the agent was actually handed, not a cleaned-up version of it.
     expect(rows[1]!.querySelector(".msg-user")).toHaveTextContent("an agent asked this");
+  });
+
+  it("says what the team board or an fyi told the agent was not asked", async () => {
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "Team board: #7 merged.", attachments: [], from: { sessionId: "se1", title: "Realm" }, board: true, fyi: true }),
+      sessionEvent("user_message", { text: "the build is green", attachments: [], from: { sessionId: "s2", title: "Nightly build" }, fyi: true }),
+    ]));
+    const [board, fyi] = [...document.querySelectorAll(".msg-user-from")];
+    expect(board).toHaveTextContent(/^From the team board$/);
+    expect(board!.querySelector("[role=link]")).toBeNull(); // it would open this chat beside itself
+    expect(fyi).toHaveTextContent(/^FYI from Nightly build$/);
+  });
+
+  it("says a teammate's fyi is one, by its handle", async () => {
+    const from = { sessionId: "s2", title: "@design", teammateId: "t-design" };
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "From @design: the icon is in", attachments: [], from, fyi: true }),
+      sessionEvent("user_message", { text: "From @design: can you review it?", attachments: [], from }),
+    ]));
+    expect([...document.querySelectorAll(".msg-teammate-head")].map((e) => e.textContent)).toEqual(["FYI from @design", "@design"]);
   });
 
   it("names a scheduled run's task above its first message, and keeps the note Realm added for the agent out of the bubble", async () => {
@@ -630,6 +654,29 @@ describe("opened from a list, the session takes the keyboard", () => {
   });
 });
 
+describe("a new session opens ready to type", () => {
+  /* A new session's greeting rises in as it opens (motion.css), and the prompter has the keyboard
+     from the first frame, not when the rise ends: no timer runs and no animationend arrives before
+     the keys go in. THE MUTANT: SessionPane.tsx's
+     `if (!paneEl.contains(document.activeElement)) paneEl.querySelector<HTMLElement>(".composer-input")?.focus();`
+     moved into an `animationend` handler or behind a timer; and the pane or the prompter made inert
+     or disabled while it opens. */
+  it("takes keys in the frame it opens on", async () => {
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle" })] });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, keyboardFor: { sessionId: "se1", n: 1 } });
+    render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "New session" })} visible focused /></StoreContext.Provider>);
+    await act(async () => {});
+    expect(document.querySelector(".session-pane")).toHaveAttribute("data-composer", "hero");
+    const typed = document.activeElement as HTMLTextAreaElement;
+    expect(typed).toHaveClass("composer-input");
+    expect(typed.closest("[inert]")).toBeNull();
+    expect(typed).not.toBeDisabled();
+    fireEvent.change(typed, { target: { value: "typed as it opens" } });
+    await waitFor(() => expect(store.getState().drafts.se1).toBe("typed as it opens"));
+  });
+});
+
 describe("permission keyboard (U-H4)", () => {
   async function mountFocused(focused: boolean) {
     const api = fakeApi({ sessions: [session("se1", "s1", { status: "waiting_permission" })] });
@@ -653,11 +700,16 @@ describe("permission keyboard (U-H4)", () => {
   });
 
   it("Enter=Allow, ⇧Enter=Always, ⌘⌫=Deny", async () => {
-    const { decided, card } = await mountFocused(true);
-    fireEvent.keyDown(card, { key: "Enter" });
-    fireEvent.keyDown(card, { key: "Enter", shiftKey: true });
-    fireEvent.keyDown(card, { key: "Backspace", metaKey: true });
-    await waitFor(() => expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]));
+    // A card answers once and then leaves, so each key is pressed on a card of its own.
+    const decided: string[] = [];
+    for (const key of [{ key: "Enter" }, { key: "Enter", shiftKey: true }, { key: "Backspace", metaKey: true }]) {
+      cleanup();
+      const mounted = await mountFocused(true);
+      fireEvent.keyDown(mounted.card, key);
+      await waitFor(() => expect(mounted.decided).toHaveLength(1));
+      decided.push(...mounted.decided);
+    }
+    expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]);
   });
 
   it("⇧Enter allows always from the row that has focus — the card opens with Allow focused, and the chord is drawn beside Allow always", async () => {
@@ -686,9 +738,15 @@ describe("permission keyboard (U-H4)", () => {
   });
 
   it("the number keys decide outright — 1 allows, 2 allows always, 3 denies", async () => {
-    const { decided, card } = await mountFocused(true);
-    for (const key of ["1", "2", "3"]) fireEvent.keyDown(card, { key });
-    await waitFor(() => expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]));
+    const decided: string[] = [];
+    for (const key of ["1", "2", "3"]) {
+      cleanup();
+      const mounted = await mountFocused(true);
+      fireEvent.keyDown(mounted.card, { key });
+      await waitFor(() => expect(mounted.decided).toHaveLength(1));
+      decided.push(...mounted.decided);
+    }
+    expect(decided).toEqual(["r1:allow", "r1:allow_always", "r1:deny"]);
   });
 
   it("a modifier chord that merely contains a digit decides nothing — ⌘1 is switch-space, not Allow", async () => {
@@ -784,23 +842,29 @@ describe("the prompter's / commands", () => {
   const box = () => screen.getByRole("textbox", { name: /message/i });
   const type = (text: string) => fireEvent.change(box(), { target: { value: text, selectionStart: text.length, selectionEnd: text.length } });
   const rows = () => [...document.querySelectorAll(".slash-row .mention-row-id")].map((n) => n.textContent);
+  /** Every row of the `/` list, by what it says. */
+  const labels = () => [...document.querySelectorAll("#slash-list [role=option]")].map((n) => n.querySelector(".mention-row-id, .slash-row-label")?.textContent);
+  /** A bare `/` is a menu; the commands are one level down, under "All commands". */
+  const allCommands = () => { type("/"); fireEvent.click(document.getElementById("slash-view-commands")!); };
 
-  it("opens on a slash at the start of the draft, and never mid-sentence", async () => {
+  it("opens on a slash at the start of a word, and never inside one", async () => {
     // A slash is a path separator, a division sign and half of every URL. The picker firing inside
-    // `src/renderer` while someone described a file is the failure the position-0 rule prevents.
+    // `src/renderer` while someone described a file is the failure the start-of-word rule prevents.
     await mountFresh();
     type("/");
     expect(document.querySelector(".slash-picker")).not.toBeNull();
-    type("look in src/renderer");
-    expect(document.querySelector(".slash-picker")).toBeNull();
+    for (const text of ["look in src/renderer", "apple/banana", "and/or", "1/2", "see https://x"]) {
+      type(text);
+      expect(document.querySelector(".slash-picker")).toBeNull();
+    }
   });
 
   it("keeps every built-in's name and hint within the longest that fits the picker's width", async () => {
     // At --picker-w, "/plan Work out an approach without changing anything" is the longest row that
     // still ends in its last word; /share's "…that opens in any browser" ended in an ellipsis.
     await mountFresh();
-    type("/");
-    const widths = [...document.querySelectorAll(".slash-row")].map((r) =>
+    allCommands();
+    const widths = [...document.querySelectorAll(".slash-row:not(.slash-back-row)")].map((r) =>
       [r.querySelector(".mention-row-id")!.textContent!, (r.querySelector(".mention-row-id")!.textContent! + r.querySelector(".mention-row-desc")!.textContent!).length] as const);
     const plan = widths.find(([id]) => id === "/plan")![1];
     expect(widths.filter(([, n]) => n > plan)).toEqual([]);
@@ -809,8 +873,8 @@ describe("the prompter's / commands", () => {
   it("draws a command's mark at 14px in the @ row's mark box", async () => {
     // The glyphs were 12px beside 14px text, in a class of their own, so `/` rows sat off the `@` rows' grid.
     await mountFresh();
-    type("/");
-    const marks = [...document.querySelectorAll(".slash-row > .mention-row-mark > svg")];
+    allCommands();
+    const marks = [...document.querySelectorAll(".slash-row:not(.slash-back-row) > .mention-row-mark > svg")];
     expect(marks).toHaveLength(rows().length);
     expect(new Set(marks.map((m) => m.getAttribute("height")))).toEqual(new Set(["14"]));
   });
@@ -849,7 +913,7 @@ describe("the prompter's / commands", () => {
     // A command that could only no-op is worse in a picker than on a toolbar: the user typed its
     // name expecting it to work.
     await mountFresh();
-    type("/");
+    allCommands();
     expect(rows()).not.toContain("/diff");
   });
 
@@ -863,22 +927,182 @@ describe("the prompter's / commands", () => {
   }
   const lit = () => box().getAttribute("aria-activedescendant");
 
-  it("leads with the skills on a bare /, lights the first, and steps on into the commands under them", async () => {
-    // The list is capped at about 290px. With the ten commands first, a bare `/` showed no skill at
-    // all, while the placeholder says "/ for skills".
-    await mountSkills([skillRow("deploy"), skillRow("notes")]);
+  it("opens a bare / on a menu: a few skills, the session's settings, and the way to every command", async () => {
+    // Claude Desktop's layout. With the ten commands first, a bare `/` in 3.0.8 showed no skill at all
+    // inside the list's 290px, while the placeholder says "/ for skills".
+    await mountSkills([skillRow("deploy"), skillRow("notes"), skillRow("lint"), skillRow("zebra", { enabled: false })]);
     type("/");
-    expect(screen.getByRole("listbox", { name: "Skills and commands" })).toBeInTheDocument();
-    expect(rows().slice(0, 3)).toEqual(["deploy", "notes", "/build"]);
+    expect(screen.getByRole("listbox", { name: "Skills, settings and commands" })).toBeInTheDocument();
+    expect(labels()).toEqual(["deploy", "lint", "notes", "All skills", "Model", "Permission mode", "Workspace", "All commands"]);
+    expect(within(screen.getByRole("group", { name: "Skills" })).getAllByRole("option")).toHaveLength(4);
     expect(lit()).toBe("slash-skill-deploy");
+    // A setting says the value in force. A skill says what it does on its row's second line, never in a
+    // tooltip, which hung under the row and hid the skill and "All skills" below it.
+    expect(document.getElementById("slash-control-permission")).toHaveAccessibleName("Permission mode, Ask each time");
+    const deploy = document.getElementById("slash-skill-deploy")!;
+    expect(deploy).not.toHaveAttribute("title");
+    expect(deploy).toHaveAttribute("data-lines", "many");
+    expect(deploy.querySelector(".slash-skill-text .mention-row-desc")).toHaveTextContent("does deploy");
     fireEvent.keyDown(box(), { key: "ArrowDown" });
-    fireEvent.keyDown(box(), { key: "ArrowDown" });
-    expect(lit()).toBe("slash-build");
-    expect(screen.getByRole("option", { selected: true })).toHaveAttribute("id", "slash-build");
-    fireEvent.keyDown(box(), { key: "ArrowUp" });
-    expect(lit()).toBe("slash-skill-notes");
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(box()).toHaveValue("@notes ");
+    expect(box()).toHaveValue("@lint ");
+  });
+
+  it("draws a skill row one way in the bare menu and in a typed list", async () => {
+    // The menu showed plain names and the typed list monospace ids with the line beside them.
+    await mountSkills([skillRow("deploy"), skillRow("notes")]);
+    const look = () => { const r = document.getElementById("slash-skill-deploy")!; return r.querySelector(".slash-skill-text")?.innerHTML ?? r.innerHTML; };
+    type("/");
+    const bare = look();
+    type("/dep");
+    expect(look()).toBe(bare);
+    expect(bare).toContain("does deploy");
+  });
+
+  it("offers only skills to a / mid-sentence, and picks one over its own token, ready for the next", async () => {
+    const { api } = await mountSkills([skillRow("design-review"), skillRow("polish"), skillRow("deslop", { enabled: false })]);
+    type("fix this /");
+    expect(screen.getByRole("listbox", { name: "Skills" })).toBeInTheDocument();
+    // No settings and no commands: those act on the whole message, and only from its start.
+    expect(labels()).toEqual(["design-review", "polish", "All skills"]);
+    type("fix this /pol");
+    expect(labels()).toEqual(["polish"]);
+    expect(lit()).toBe("slash-skill-polish");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box()).toHaveValue("fix this @polish ");
+    // The space after it lets a second `/` open the list straight away.
+    type("fix this @polish /desl");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box()).toHaveValue("fix this @polish @deslop ");
+    expect(api.calls).toContain("setSkillEnabled:s1:deslop=true");
+    // A token in the middle of the text: only it is replaced, and what follows it stays.
+    const mid = "/design then go";
+    fireEvent.change(box(), { target: { value: `ok ${mid}`, selectionStart: 10, selectionEnd: 10 } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box()).toHaveValue("ok @design-review then go");
+  });
+
+  it("sends every skill picked in a row, each declared as a mention", async () => {
+    const { api } = await mountSkills([skillRow("design-review"), skillRow("polish")]);
+    type("/design");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    type("@design-review /pol");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    type("@design-review @polish make this nicer");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]).toMatchObject({ text: "@design-review @polish make this nicer", mentions: ["design-review", "polish"] });
+  });
+
+  it("closes on a mid-sentence / that names no skill, and never runs a command named there", async () => {
+    const { api } = await mountSkills([skillRow("deploy")]);
+    // A path that starts at a word: nothing matches, so nothing stands in the way and Enter sends.
+    type("open /Users");
+    expect(document.querySelector(".slash-picker")).toBeNull();
+    // A command's name mid-sentence is text: it is not on the list, and Enter sends it to the agent.
+    type("then /export");
+    expect(document.querySelector(".slash-picker")).toBeNull();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.text).toBe("then /export");
+  });
+
+  it("dismisses one / with Escape and still opens the next", async () => {
+    await mountSkills([skillRow("deploy")]);
+    type("a /");
+    expect(document.querySelector(".slash-picker")).not.toBeNull();
+    await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(document.querySelector(".slash-picker")).toBeNull();
+    type("a /dep");
+    expect(document.querySelector(".slash-picker")).toBeNull();
+    type("a /dep /");
+    expect(document.querySelector(".slash-picker")).not.toBeNull();
+    // A bare `/` mid-sentence opens unlit, so Enter still sends; an arrow chooses.
+    expect(box()).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    expect(box()).toHaveAttribute("aria-activedescendant", "slash-skill-deploy");
+  });
+
+  it("lights a mid-sentence row only when what was typed starts a skill's name, and keeps the line break after a pick", async () => {
+    const { api } = await mountSkills([skillRow("claude-api"), skillRow("polish")]);
+    // `api` is inside `claude-api`, not at its start: listed, unlit, and Enter sends.
+    type("fix the route /api");
+    expect(labels()).toEqual(["claude-api"]);
+    expect(box()).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(api.sent).toHaveLength(1));
+    expect(api.sent[0]!.text).toBe("fix the route /api");
+    fireEvent.change(box(), { target: { value: "- fix /pol\n- then ship", selectionStart: 10, selectionEnd: 10 } });
+    expect(box()).toHaveAttribute("aria-activedescendant", "slash-skill-polish");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box()).toHaveValue("- fix @polish \n- then ship");
+  });
+
+  it("leads with the skills last sent in this space", async () => {
+    localStorage.setItem("realm.recentSkills:s1", JSON.stringify(["zebra", "gone"]));
+    try {
+      await mountSkills([skillRow("deploy"), skillRow("notes"), skillRow("zebra", { enabled: false })]);
+      type("/");
+      expect(labels().slice(0, 3)).toEqual(["zebra", "deploy", "notes"]);
+    } finally { localStorage.removeItem("realm.recentSkills:s1"); }
+  });
+
+  it("remembers a skill sent with punctuation after it, as the agent receives it", async () => {
+    // `@notes,` reaches the agent as the notes skill, so it is the skill used last.
+    try {
+      const { api } = await mountSkills([skillRow("deploy"), skillRow("notes")]);
+      const sent: string[] = []; api.sendMessage = async (_id, text) => { sent.push(text); };
+      type("use @notes, then stop");
+      fireEvent.keyDown(box(), { key: "Enter" });
+      await waitFor(() => expect(sent).toEqual(["use @notes, then stop"]));
+      type("/");
+      expect(labels().slice(0, 2)).toEqual(["notes", "deploy"]);
+    } finally { localStorage.removeItem("realm.recentSkills:s1"); }
+  });
+
+  it("opens All skills, All commands and a setting's choices in place, and steps back with ← or Escape", async () => {
+    await mountSkills([skillRow("deploy"), skillRow("zebra", { enabled: false })]);
+    type("/");
+    // → on "All skills" opens every skill the space can see, on or off.
+    fireEvent.keyDown(box(), { key: "ArrowDown" });
+    expect(lit()).toBe("slash-view-skills");
+    fireEvent.keyDown(box(), { key: "ArrowRight" });
+    expect(screen.getByRole("listbox", { name: "All skills" })).toBeInTheDocument();
+    expect(labels()).toEqual(["All skills", "deploy", "zebra"]);
+    expect(lit()).toBe("slash-skill-deploy");
+    fireEvent.keyDown(box(), { key: "ArrowLeft" });
+    expect(screen.getByRole("listbox", { name: "Skills, settings and commands" })).toBeInTheDocument();
+    // Escape inside a level goes back to the menu rather than closing the list.
+    fireEvent.click(document.getElementById("slash-view-commands")!);
+    expect(screen.getByRole("listbox", { name: "All commands" })).toBeInTheDocument();
+    await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
+    fireEvent.keyDown(box(), { key: "Escape" });
+    expect(screen.getByRole("listbox", { name: "Skills, settings and commands" })).toBeInTheDocument();
+    // The permission row opens the chip's own rungs, the one in force lit; a pick is the chip's pick.
+    fireEvent.click(document.getElementById("slash-control-permission")!);
+    expect(screen.getByRole("listbox", { name: "Permission mode" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName("Ask each time, in force");
+    // A second way to the rungs is still no way round the chip's refusal of an agent's click.
+    expect(screen.getByRole("option", { name: "Accept edits" })).toHaveAttribute("data-no-agent", "permission mode");
+    // Typing inside a setting leaves its choices for the ranked list: a command named in full is lit.
+    type("/plan");
+    expect(lit()).toBe("slash-plan");
+    // …and clearing what was typed returns to the level it left.
+    type("/");
+    expect(screen.getByRole("listbox", { name: "Permission mode" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "Accept edits" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Permission mode" })).toHaveAttribute("title", "Permission mode: Accept edits"));
+    expect(box()).toHaveValue("");
+  });
+
+  it("opens the model picker on its chip from the Model row", async () => {
+    await mountSkills([skillRow("deploy")]);
+    type("/");
+    fireEvent.click(document.getElementById("slash-control-model")!);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Model" })).toHaveAttribute("aria-expanded", "true"));
+    expect(document.querySelector(".slash-picker")).toBeNull();
+    expect(box()).toHaveValue("");
   });
 
   it("still runs a command its name is typed in full, past a skill that matches it too", async () => {
@@ -898,7 +1122,7 @@ describe("the prompter's / commands", () => {
 
   it("ends the skills with the line about the rest, ahead of the commands", async () => {
     await mountSkills(Array.from({ length: 42 }, (_, i) => skillRow(`skill-${String(i).padStart(2, "0")}`)));
-    type("/");
+    type("/skill");
     expect(screen.getByRole("listbox", { name: /^Skills and commands, 2 more skills not shown/ })).toBeInTheDocument();
     const more = document.querySelector(".slash-skill-more")!;
     expect(more.previousElementSibling).toHaveClass("slash-skill-group");

@@ -29,6 +29,29 @@ describe("CloudHostsStore", () => {
     expect(store.get("h1")).toBeNull();
   });
 
+  it("records a new host's driver as its provider, not yet set up", () => {
+    const { db, store } = setup();
+    store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec: { ...spec, provider: "gcp", region: "us-central1" } });
+    expect(db.prepare("SELECT driver, setup_state FROM cloud_hosts WHERE id = 'h1'").get()).toEqual({ driver: "gcp", setup_state: "not-set-up" });
+  });
+
+  it("reads the SSH target and remote port setup recorded, and nothing before both are there", () => {
+    const { db, store } = setup();
+    store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec });
+    expect(store.ssh("h1")).toBeNull();
+    db.prepare("UPDATE cloud_hosts SET ssh_json = ? WHERE id = 'h1'").run(JSON.stringify({ host: "10.0.0.5", port: 22, user: "realm", alias: "box" }));
+    expect(store.ssh("h1")).toBeNull();
+    db.prepare("UPDATE cloud_hosts SET remote_port = 4318 WHERE id = 'h1'").run();
+    expect(store.ssh("h1")).toEqual({ target: { host: "10.0.0.5", port: 22, user: "realm", alias: "box" }, remotePort: 4318 });
+  });
+
+  it("records each provider's own driver", () => {
+    const { db, store } = setup();
+    store.insert({ id: "a", spaceId: null, name: "a", spec });
+    store.insert({ id: "b", spaceId: null, name: "b", spec: { ...spec, provider: "blaxel", region: "us-pdx-1", size: "8192" } });
+    expect(db.prepare("SELECT id, driver FROM cloud_hosts ORDER BY id").all()).toEqual([{ id: "a", driver: "aws" }, { id: "b", driver: "blaxel" }]);
+  });
+
   it("lists every host, and reads past values a newer build wrote", () => {
     const { db, store } = setup();
     store.insert({ id: "a", spaceId: null, name: "a", spec });

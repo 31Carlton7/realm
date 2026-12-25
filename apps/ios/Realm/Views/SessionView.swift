@@ -48,7 +48,8 @@ struct SessionView: View {
         let found = find.current.flatMap { TranscriptLayout.itemId(holding: $0, in: items) }
         // A teammate's chat is headed by the teammate, and its replies are the teammate's.
         let teammate = model.work.teammate(chat: sessionId)
-        ScrollView {
+        // Held in two parts: as one chain, Xcode 26.6's type checker gives up on this body.
+        let scroller = ScrollView {
             VStack(alignment: .leading, spacing: Spacing.twenty) {
                 if drawn.count < items.count, let first = drawn.first {
                     // A quiet line, as ChatGPT says its earlier messages: the reading below it is the point.
@@ -158,6 +159,7 @@ struct SessionView: View {
         .onChange(of: transcript.isLive) { _, live in
             if live && atBottom { model.markSeen(sessionId) }
         }
+        scroller
         .background(Ground.transcript)
         // The foot's edge is its card's own: the chips and the dock over the composer float on a
         // transcript that stays crisp around them.

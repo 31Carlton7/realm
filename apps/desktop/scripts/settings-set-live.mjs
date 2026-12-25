@@ -77,8 +77,8 @@ async function waitFor(want, ms = 5_000) {
 try {
   await setupLiveSpace(page, "Realm");
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
-  await page.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
-  await page.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: process.platform === "darwin" ? 4 : 2, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: process.platform === "darwin" ? 4 : 2, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
   await until(() => page.eval(`!!document.querySelector(".settings-page-pane")`), 10_000, "settings");
   await page.eval(`(() => { const t = [...document.querySelectorAll(".settings-tab")].find((l) => l.textContent.trim() === "Appearance"); (t?.querySelector("input") ?? t)?.click(); return true; })()`);
   await until(() => page.eval(`!!document.querySelector('input[name="settings-theme"]:checked')`), 10_000, "the Theme row");

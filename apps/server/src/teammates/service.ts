@@ -1,28 +1,37 @@
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import {
-  TEAMMATE_CLOCK_TURN_MS, TEAMMATE_HOME_COMPACT_WINDOW, TEAMMATE_PERMISSION_MODES, TEAM_ACCESS_MODES, TEAM_MESSAGE_WAIT_MS, TeamListArgsSchema, TeamMessageArgsSchema, TeamSetAccessArgsSchema, TeammateGetArgsSchema, TeammateSessionsArgsSchema, fenceAgentOutput, normalizeHandle, sessionLink, teammateHandle, teammateIconFromSeed,
+  TEAMMATE_CLOCK_TURN_MS, TEAMMATE_HOME_COMPACT_WINDOW, TEAMMATE_PERMISSION_MODES, TEAMMATE_USAGE_RANGES, TEAM_ACCESS_MODES, TEAM_MESSAGE_WAIT_MS, TeamListArgsSchema, TeamMessageArgsSchema, TeamSetAccessArgsSchema, TeammateGetArgsSchema, TeammateSessionsArgsSchema, fenceAgentOutput, normalizeHandle, sessionLink, teammateHandle, teammateIconFromSeed, teammateUsageWindow,
   sessionEvent, type CreateTeammateInput, type MentionRef, type ReorderTeammatesInput, type Schedule, type Session, type SessionEvent, type SessionStatus, type TeamAccess, type TeamAccessMode, type Teammate,
-  type TeammatePermissionMode, type TeammateSchedule, type SessionOutcome, type TeammateState, type TeammateTaskSession, type UpdateTeammateInput,
+  type TeammatePermissionMode, type TeammateSchedule, type SessionOutcome, type TeammateState, type TeammateTaskSession, type TeammateUsage, type UpdateTeammateInput,
 } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { leadsWithAgentsAtWork } from "@realm/view";
+import { leadsWithAgentsAtWork, placeInLine } from "@realm/view";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
-import { refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import { askCardIfFyis, refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { RpcServer } from "../rpc/server";
 import { modelNameOf } from "../sessions/handover";
-import type { SessionService } from "../sessions/service";
+import type { SendMessage, SessionService } from "../sessions/service";
 import { childPermissionMode, modeLabel, rank } from "../delegation/dispatch";
 import type { DelegationEngine, ActiveRun } from "../delegation/engine";
 import type { ScheduleService } from "../schedules/service";
 import type { EnvironmentsStore } from "../store/environments";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
+import type { UsageService } from "../usage/service";
+import { costLines, costToday } from "./cost-words";
+import { findTeammates } from "./find";
 import type { TeammateRow, TeammateSessionRow, TeammatesStore } from "./store";
 
 /** How many task sessions a teammate's row carries; its page asks `teammates.sessions` for the rest. */
 const ROW_TASKS = 20;
+/** A team this size or smaller is spelled out: each teammate in a chat's instructions, and a full record
+ *  each in `team_list`. A larger one is counted there, listed at a line each, and searched with `query`. */
+const SMALL_TEAM = 8;
+/** How much of a teammate's brief its line in another's instructions carries. */
+const TEAM_LINE = 100;
 /** How long `team_message` waits for its message to come off the target's queue and be answered. */
 const DEFAULT_TIMEOUTS = { waitMs: TEAM_MESSAGE_WAIT_MS, pollMs: 250 };
 
@@ -40,9 +49,11 @@ const louder = (a: TeammateState, b: TeammateState): TeammateState =>
 
 /** The teammate sessions with work still going under them: a session one of them started, or work a
  *  teammate took on when one asked (`askedBy`). Such a session is not unread until that is done. */
-function teamAtWork(sessions: readonly TeammateSessionRow[]): Set<string> {
+function teamAtWork(sessions: readonly TeammateSessionRow[], line: readonly ActiveRun[]): Set<string> {
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  return leadsWithAgentsAtWork(sessions.map((s) => [s.id, s.status] as const), (id) => {
+  // One waiting for the Mac is idle by its row, and still work to come.
+  const waiting = line.map((r) => [r.childSessionId, "running"] as const);
+  return leadsWithAgentsAtWork([...sessions.map((s) => [s.id, s.status] as const), ...waiting], (id) => {
     const s = byId.get(id);
     return s ? s.dispatchedBy ?? s.askedBy : null;
   });
@@ -106,9 +117,11 @@ export class TeammatesService {
   private readonly since = new Map<string, { state: TeammateState; at: number }>();
   /** The session that handed each home session the turn it is on, so a task it starts nests under it. */
   private readonly askedBy = new Map<string, string | null>();
+  /** Home sessions a message has reached since their last turn ended. */
+  private readonly turnHasSender = new Set<string>();
   private readonly waits = new Map<object, Wait>();
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
-  /** By home session. In memory, like the session's queue it waits in: a restart clears both. */
+  /** By home session. In memory, as a scheduled message's place in the queue is: a restart clears both. */
   private readonly clockTurns = new Map<string, ClockTurn>();
   /** By teammate: the last carry of its mode to its sessions, so two changes land in the order made. */
   private readonly modeCarries = new Map<string, Promise<void>>();
@@ -117,9 +130,10 @@ export class TeammatesService {
     store: TeammatesStore;
     spaces: Pick<SpacesStore, "get">;
     environments: Pick<EnvironmentsStore, "ensurePrimary" | "ensureAt">;
-    sessions: Pick<SessionService, "create" | "get" | "send" | "setOptions" | "events" | "retitleIf" | "queuedFor" | "interrupt" | "probeCached" | "listAll" | "allowOpenPermissions"
-      | "publishServerEvent" | "personStartedTurn">;
-    engine: Pick<DelegationEngine, "begin" | "end" | "awaitAnswer" | "parentInterrupted">;
+    sessions: Pick<SessionService, "create" | "get" | "send" | "leaveFyi" | "setOptions" | "events" | "retitleIf" | "queuedFor" | "interrupt" | "probeCached" | "listAll" | "allowOpenPermissions"
+      | "publishServerEvent" | "personStartedTurn" | "turnHasFyis">;
+    broker: Pick<BrowserPermissionBroker, "gate">;
+    engine: Pick<DelegationEngine, "begin" | "end" | "awaitAnswer" | "parentInterrupted" | "waiting">;
     schedules: Pick<ScheduleService, "forTeammate" | "setForTeammate">;
     rpc: Pick<RpcServer, "broadcast">;
     /** The mode a new session starts in on `kind` when nobody named one (Settings' default). */
@@ -131,6 +145,7 @@ export class TeammatesService {
     clockTurnMs?: number;
     /** The mode a task session's `agent_start` asked for, when it asked for less than it was given. */
     requestedMode?: (sessionId: string) => string | undefined;
+    usage: Pick<UsageService, "teammates">;
   }) {}
 
   close(): void {
@@ -156,13 +171,21 @@ export class TeammatesService {
   }
 
   /** Every session it started, and the ones handed on from them, newest first. */
-  sessions(id: string): TeammateTaskSession[] {
+  async sessions(id: string): Promise<TeammateTaskSession[]> {
     const row = this.row(id);
     const all = this.tell(row.spaceId);
     const list = this.tasks(row, all);
     const status = new Map(all.map((s) => [s.id, s.status]));
-    const outcomes = this.d.store.outcomes(list.filter((s) => s.state === "idle").map((s) => ({ id: s.id, status: status.get(s.id)! })));
+    const outcomes = await this.d.store.outcomes(list.filter((s) => s.state === "idle").map((s) => ({ id: s.id, status: status.get(s.id)! })));
     return list.map((s) => ({ ...s, outcome: outcomes.get(s.id) ?? null }));
+  }
+
+  /** What the space's teammates cost between two moments, in the Team list's order, or just `id`'s. */
+  async usage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]> {
+    if (!this.d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    if (p.id !== null && this.row(p.id).spaceId !== p.spaceId) throw new NotFoundError("teammate", p.id);
+    const ids = p.id !== null ? [p.id] : this.d.store.list(p.spaceId, false).map((r) => r.id);
+    return this.d.usage.teammates({ ids, from: p.from, to: p.to });
   }
 
   private row(id: string): TeammateRow {
@@ -181,7 +204,7 @@ export class TeammatesService {
     const state = own.reduce<TeammateState>((acc, s) => louder(acc, stateOf(s.status)), "idle");
     const live = own.find((s) => !s.home && LIVE.has(s.status)) ?? null;
     const was = this.since.get(row.id);
-    const atWork = teamAtWork(sessions);
+    const atWork = teamAtWork(sessions, this.d.engine.waiting());
     return {
       id: row.id, spaceId: row.spaceId, handle: row.handle, name: row.name, brief: row.brief, icon: row.icon,
       agentKind: row.agentKind, model: row.model, effort: row.effort, permissionMode: row.permissionMode,
@@ -214,7 +237,7 @@ export class TeammatesService {
     const listed = new Set(own.filter((s) => !s.home).map((s) => s.id));
     const handed = sessions.filter((s) => s.teammateId !== row.id && !s.home && s.askedBy !== null && ownIds.has(s.askedBy));
     for (const s of handed) listed.add(s.id);
-    const atWork = teamAtWork(sessions);
+    const atWork = teamAtWork(sessions, this.d.engine.waiting());
     return sessions.filter((s) => listed.has(s.id)).map((s) => {
       const parent = s.teammateId === row.id ? s.dispatchedBy : s.askedBy;
       return {
@@ -363,10 +386,25 @@ export class TeammatesService {
   }
 
   /** The person's message: a turn in its home session, made now when it has none. */
-  async message(id: string, text: string): Promise<{ sessionId: string }> {
+  async message(id: string, text: string, sender: Pick<SendMessage, "byPerson" | "from" | "windowDrive"> = { byPerson: true }): Promise<{ sessionId: string }> {
     const sessionId = this.ensureHome(id);
-    await this.d.sessions.send(sessionId, { text, attachments: [], byPerson: true });
+    await this.d.sessions.send(sessionId, { text, attachments: [], ...sender });
     return { sessionId };
+  }
+
+  /** What the team board has to say to a teammate, in its chat: a turn, or with `fyi` a note for its next
+   *  one. An archived teammate is told nothing. */
+  fromBoard(id: string, text: string, opts: { fyi?: boolean } = {}): void {
+    const row = this.d.store.get(id);
+    if (!row || row.archived) return;
+    const failed = (e: unknown) => console.error(`[board] @${row.handle} was not told: ${e instanceof Error ? e.message : String(e)}`);
+    try {
+      const home = this.ensureHome(row.id);
+      const msg: SendMessage = { text, attachments: [], from: { sessionId: home, title: "Realm" }, board: true,
+        note: "\n\n[Realm] The team board sent this, not the person. team_board shows where the work stands." };
+      if (opts.fyi) this.d.sessions.leaveFyi(home, msg);
+      else void this.d.sessions.send(home, msg, "queue").catch(failed);
+    } catch (e) { failed(e); }
   }
 
   private claim(spaceId: string, raw: string, exceptId: string | null): string {
@@ -567,8 +605,15 @@ export class TeammatesService {
     if (!session.teammateId) return;
     if (session.teammateHome) this.followClockTurn(session, ev);
     if (ev.type === "user_message") {
-      if (session.teammateHome) this.askedBy.set(session.id, ev.payload.from?.sessionId ?? null);
+      // One handed over with somebody's turn does not make it any less theirs.
+      if (session.teammateHome && !ev.payload.fyi) {
+        const sender = ev.payload.board ? null : ev.payload.from?.sessionId ?? null;
+        // Messages of several senders in one turn: a task it starts is no one sender's.
+        this.askedBy.set(session.id, this.turnHasSender.has(session.id) && this.askedBy.get(session.id) !== sender ? null : sender);
+        this.turnHasSender.add(session.id);
+      }
     } else if (ev.type === "status") {
+      if (ev.payload.status !== "running" && ev.payload.status !== "waiting_permission") this.turnHasSender.delete(session.id);
       // Read before the event is written, so this session's own row still holds the status it leaves.
       const row = this.d.store.get(session.teammateId);
       if (row) {
@@ -634,12 +679,12 @@ export class TeammatesService {
    * The brief needs no repeating (it is in the system prompt, which a compaction keeps), and a message
    * still queued for the chat has not reached it yet.
    */
-  afterCompaction(runs: readonly { childSessionId: string; done: unknown }[]): string | undefined {
+  afterCompaction(runs: readonly { childSessionId: string; done: unknown; place?: number }[]): string | undefined {
     if (runs.length === 0) return undefined;
     const lines = runs.map((r) => {
       let title = r.childSessionId;
       try { title = this.d.sessions.get(r.childSessionId).title; } catch { /* listed by id */ }
-      return `- [${title}](${sessionLink(r.childSessionId)}): ${r.done === null ? "running" : "finished, not collected yet"}`;
+      return `- [${title}](${sessionLink(r.childSessionId)}): ${r.done !== null ? "finished, not collected yet" : r.place !== undefined ? `waiting for the Mac, ${placeInLine(r.place)}` : "running"}`;
     });
     return ["Your chat was just compacted. Task sessions you started that are still open (collect them with agent_wait):", ...lines].join("\n");
   }
@@ -647,6 +692,7 @@ export class TeammatesService {
   /** A home session was deleted: the next message makes another. */
   release(sessionId: string): void {
     this.askedBy.delete(sessionId);
+    this.turnHasSender.delete(sessionId);
     this.endClockTurn(sessionId);
     const row = this.d.store.byHomeSession(sessionId);
     if (row) { this.d.store.update(row.id, { homeSessionId: null }); this.changed(row.spaceId); }
@@ -698,7 +744,12 @@ export class TeammatesService {
     const turn = this.clockTurns.get(session.id);
     if (!turn) return;
     if (ev.type === "user_message") {
-      if (ev.payload.scheduled?.scheduleId !== turn.scheduleId) { if (turn.timer) this.endClockTurn(session.id); return; }
+      if (ev.payload.fyi) return;
+      if (ev.payload.scheduled?.scheduleId !== turn.scheduleId) {
+        // Another agent's message the turn read while it waited (`readFromAgents`) leaves it the clock's.
+        if (turn.timer && !(ev.payload.from && session.status === "running")) this.endClockTurn(session.id);
+        return;
+      }
       if (turn.timer) return;
       turn.timer = setTimeout(() => {
         if (this.clockTurns.get(session.id) !== turn) return;
@@ -755,25 +806,35 @@ export class TeammatesService {
 
   /* ──────────────────────────────── the tools ──────────────────────────────── */
 
-  /** `team_list`: every teammate here (or every archived one), a line of who it is and a line of how it is set up. */
-  teamList(ctx: ProviderCallContext, raw: unknown = {}): CallToolResult {
+  /** `team_list`: every teammate here (or every archived one), or those `query` finds, best match first. A
+   *  line of who each is, with what it cost today, and, for a small list, a line of how it is set up; `teammate_get` has that for the rest. */
+  async teamList(ctx: ProviderCallContext, raw: unknown = {}): Promise<CallToolResult> {
     const a = parseArgs(TeamListArgsSchema, raw); if ("error" in a) return a.error;
     const archived = a.value.archived === true;
     const me = this.sessionTeammate(ctx.sessionId);
-    const rows = this.list(ctx.spaceId, archived);
-    if (rows.length === 0) return ok(archived ? "This space has no archived teammates." : "This space has no teammates.");
+    const all = this.list(ctx.spaceId, archived);
+    if (all.length === 0) return ok(archived ? "This space has no archived teammates." : "This space has no teammates.");
+    const { query } = a.value;
+    const rows = query === undefined ? all.map((t) => ({ teammate: t, line: firstLine(t.brief) })) : findTeammates(all, query);
+    if (rows.length === 0) return ok(`No ${archived ? "archived teammate" : "teammate"} here matches "${query}". There ${all.length === 1 ? "is 1" : `are ${all.length}`}: ${all.map((t) => `@${t.handle}`).join(", ")}.`);
     const probes = this.d.sessions.probeCached()?.rows ?? [];
-    return ok(rows.map((t) => {
-      const what = firstLine(t.brief) || t.name;
+    const today = await this.d.usage.teammates({ ids: rows.map((r) => r.teammate.id), ...teammateUsageWindow(1, Date.now()) });
+    const full = rows.length <= SMALL_TEAM;
+    const inLine = this.d.engine.waiting();
+    const lines = rows.map(({ teammate: t, line }, i) => {
+      const places = inLine.filter((r) => this.sessionTeammate(r.childSessionId)?.id === t.id).map((r) => placeInLine(r.place!));
+      const held = places.length === 0 ? "" : ` · ${places.length} task${places.length === 1 ? "" : "s"} waiting for the Mac (${places.length === 1 ? places[0] : `the first ${places[0]}`})`;
+      const what = line || t.name;
       const state = stateWords(t.state);
       const task = t.liveTask ? ` on "${t.liveTask}"` : "";
       const model = modelNameOf(t.agentKind, t.model, probes);
-      return `- @${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""} — ${t.name}: ${clip(what, 160)} · ${state}${task} · ${model}\n  ${setupOf(t)}`;
-    }).join("\n"));
+      return `- @${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""} — ${t.name}: ${clip(what, 160)} · ${state}${task}${held} · ${model} · ${costToday(today[i]!)}${full ? `\n  ${setupOf(t)}` : ""}`;
+    });
+    return ok([...lines, ...(full ? [] : ["teammate_get reads one in full: its id, how it is set up and its whole brief."])].join("\n"));
   }
 
-  /** `teammate_get`: one teammate in full — its whole brief, its clock's prompt, its newest task sessions. */
-  teammateGet(ctx: ProviderCallContext, raw: unknown): CallToolResult {
+  /** `teammate_get`: one teammate in full — its whole brief, its clock's prompt, what it costs, its newest task sessions. */
+  async teammateGet(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeammateGetArgsSchema, raw); if ("error" in a) return a.error;
     const row = this.resolveAny(ctx.spaceId, a.value.to);
     if ("error" in row) return err(row.error);
@@ -781,10 +842,17 @@ export class TeammatesService {
     const me = this.sessionTeammate(ctx.sessionId);
     const model = modelNameOf(t.agentKind, t.model, this.d.sessions.probeCached()?.rows ?? []);
     const state = stateWords(t.state);
+    const now = Date.now();
+    const costs: { label: string; usage: TeammateUsage }[] = [];
+    for (const r of TEAMMATE_USAGE_RANGES) {
+      const [usage] = await this.d.usage.teammates({ ids: [t.id], ...teammateUsageWindow(r.days, now) });
+      costs.push({ label: r.label, usage: usage! });
+    }
     const lines = [
       `@${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""}${t.archived ? " (archived)" : ""} — ${t.name}`,
       setupOf(t),
       `Model: ${model}${t.model ? ` (${t.model})` : " (the CLI's default)"}. Now: ${state}${t.liveTask ? ` on "${t.liveTask}"` : ""}.`,
+      ...costLines(costs),
       ...(t.schedule ? [`Its clock says: ${t.schedule.prompt}${t.schedule.lastRunAt ? ` Last ran ${when(t.schedule.lastRunAt)}.` : ""}${t.schedule.lastSkippedAt ? ` Last skipped ${when(t.schedule.lastSkippedAt)}.` : ""}`] : []),
       "Brief:",
       t.brief.trim() || "(none)",
@@ -795,17 +863,20 @@ export class TeammatesService {
   }
 
   /** `teammate_sessions`: the task sessions a teammate started, newest first, and what came of each one that stopped. */
-  teammateSessions(ctx: ProviderCallContext, raw: unknown): CallToolResult {
+  async teammateSessions(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeammateSessionsArgsSchema, raw); if ("error" in a) return a.error;
     const row = this.resolveAny(ctx.spaceId, a.value.to);
     if ("error" in row) return err(row.error);
-    const all = this.sessions(row.id);
+    const all = await this.sessions(row.id);
     if (all.length === 0) return ok(`@${row.handle} has started no task sessions.`);
     const limit = a.value.limit ?? 20;
     const shown = all.slice(0, limit);
+    const line = new Map(this.d.engine.waiting().map((r) => [r.childSessionId, r.place!]));
     const lines = shown.map((s) => {
+      const place = line.get(s.id);
       const by = s.teammateId === row.id ? "" : ` · handed to @${this.d.store.get(s.teammateId)?.handle ?? "another teammate"}`;
       const under = s.parentId ? ` · under ${s.parentId}` : "";
+      if (place !== undefined) return `- "${s.title}" (${s.id}) · waiting for the Mac, ${placeInLine(place)}${by}${under}`;
       return `- "${s.title}" (${s.id}) · ${s.state} · last active ${when(s.updatedAt)}${by}${under} · ${outcomeWords(s.outcome ?? null, s.state)}`;
     });
     const more = all.length > shown.length ? `\n${all.length - shown.length} older not shown; raise limit to see them.` : "";
@@ -822,6 +893,8 @@ export class TeammatesService {
   async teamMessage(ctx: ProviderCallContext, raw: unknown, across?: { spaceId: string; from: string; to: string }): Promise<CallToolResult> {
     const a = parseArgs(TeamMessageArgsSchema, raw); if ("error" in a) return a.error;
     const { to, message, wait } = a.value;
+    const fyi = a.value.kind === "fyi";
+    if (fyi && wait) return err("refused: nobody answers an fyi, so there is nothing to wait for. Leave out `wait`, or send it as an ask.");
     let sender: Session;
     try { sender = this.d.sessions.get(ctx.sessionId); } catch { return err("the calling session no longer exists."); }
     const me = this.sessionTeammate(sender.id);
@@ -837,17 +910,23 @@ export class TeammatesService {
     let home: string;
     try { home = this.ensureHome(target.id); } catch (e) { return err(e instanceof Error ? e.message : String(e)); }
     const by = me ? `@${me.handle}` : `the session "${clip(sender.title, 80)}"`;
-    const text = `From ${by}: ${message}`;
+    const text = `From ${by}: ${withoutOwnPrefix(message, by)}`;
     const note = across
       ? acrossNote(by, across.from, wait === true)
       : wait
       ? `\n\n[Realm] ${by} sent this with team_message and is waiting for your answer: your final message of this turn goes back to it. Answer in a sentence or two; start a task session for real work and say where it is.`
       : `\n\n[Realm] ${by} sent this with team_message and is not waiting. If it needs an answer, send one with team_message to ${me ? `@${me.handle}` : "it"}.`;
+    const sentBy = { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) };
+    if (fyi) {
+      this.d.sessions.leaveFyi(home, { text, attachments: [], from: sentBy, note: across ? acrossNote(by, across.from, false) : `\n\n[Realm] ${by} left this for you with team_message, and nobody waits for an answer.`, ...(across ? { batchNote: acrossNote(by, across.from, false) } : {}) });
+      return ok(`Left for @${target.handle}${across ? ` in "${across.to}"` : ""}, which reads it at the top of its next turn. It wakes nobody.`);
+    }
+    const batchNote = across ? acrossNote(by, across.from, false) : undefined;
     const where = across ? ` in "${across.to}"` : "";
     const busy = this.statusOf(home) !== "idle";
     if (!wait) {
       try {
-        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note }, "queue");
+        await this.d.sessions.send(home, { text, attachments: [], from: sentBy, note, batchNote }, "queue");
       } catch (e) { return err(`could not reach @${target.handle}: ${e instanceof Error ? e.message : String(e)}`); }
       return ok(`Sent to @${target.handle}${where}${busy ? "; it reads it when its current turn ends" : ""}. You are not waiting for it — carry on.`);
     }
@@ -860,7 +939,7 @@ export class TeammatesService {
     try {
       const cursor = this.d.sessions.get(home).lastEventSeq;
       try {
-        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note }, "queue");
+        await this.d.sessions.send(home, { text, attachments: [], from: sentBy, note, awaited: true }, "queue");
       } catch (e) { return err(`could not reach @${target.handle}: ${e instanceof Error ? e.message : String(e)}`); }
       const at = await this.delivered(home, cursor, sender.id, text, run, deadline, t.pollMs, ctx);
       if (at === "gone") return err(`@${target.handle}'s chat was deleted before it answered.`);
@@ -890,8 +969,9 @@ export class TeammatesService {
    * the caller is the space's Lead in its own chat; the turn it is on is the person's
    * (`SessionService.personStartedTurn`), not one a teammate, a schedule, another session or the engine
    * started; the mode is one a person sets by hand, not a read-only one; and it is no more than the
-   * Lead's own mode now. Each change writes a line in the Lead's chat and in the teammate's, saying
-   * who changed what, with an Undo only the person can press (`undoAccess`).
+   * Lead's own mode now. When FYIs came with that turn, the person answers a card too. Each change
+   * writes a line in the Lead's chat and in the teammate's, saying who changed what, with an Undo only
+   * the person can press (`undoAccess`).
    */
   async teamSetAccess(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeamSetAccessArgsSchema, raw); if ("error" in a) return a.error;
@@ -916,10 +996,12 @@ export class TeammatesService {
     if (rank(mode) > rank(held)) {
       return err(`refused: you are on ${modeLabel(held)}, and nobody can give more access than they have. The person can set @${target.handle} to ${modeLabel(mode)} with the chip in its chat. Nothing changed.`);
     }
-    const from = target.permissionMode;
     const self = target.id === me.id;
     const who = self ? "You are" : `@${target.handle} is`;
-    if (from === mode) return ok(`${who} already on ${modeLabel(mode)}. Nothing changed.`);
+    if (target.permissionMode === mode) return ok(`${who} already on ${modeLabel(mode)}. Nothing changed.`);
+    const denied = await askCardIfFyis(this.d, caller.id, { toolKey: "team_set_access", title: `Put @${target.handle} on ${modeLabel(mode)} (now ${modeLabel(target.permissionMode)})`, input: { to: target.handle, mode } });
+    if (denied) return denied;
+    const from = this.row(target.id).permissionMode;
     await this.setPermissionMode(target.id, mode as TeamAccessMode);
     this.noteAccess(target, me, me.handle, from, mode, `@${me.handle} set ${self ? "itself" : `@${target.handle}`} to ${modeLabel(mode)}, at your request.`);
     return ok(`Done: ${who} on ${modeLabel(mode)} now (was ${modeLabel(from)}), chat and task sessions alike. A line in your chat${self ? "" : " and in its"} says so, with an Undo for the person.`);
@@ -952,11 +1034,12 @@ export class TeammatesService {
     let last: SessionEvent | undefined;
     try {
       const s = this.d.sessions.get(sessionId);
-      last = this.d.sessions.events(sessionId, Math.max(0, s.lastEventSeq - 500), 500).map((e) => e.event).filter((e) => e.type === "user_message").at(-1);
+      last = this.d.sessions.events(sessionId, Math.max(0, s.lastEventSeq - 500), 500).map((e) => e.event).filter((e) => e.type === "user_message" && !e.payload.fyi).at(-1);
     } catch { return "something other than the person"; }
     if (last?.type !== "user_message") return "Realm or the agent itself";
     const p = last.payload;
     if (p.from?.teammateId) return `a message from @${this.d.store.get(p.from.teammateId)?.handle ?? "a teammate"}`;
+    if (p.board) return "Realm's team board";
     if (p.from) return `another session, "${clip(p.from.title, 80)}"`;
     if (p.scheduled) return `a schedule ("${clip(p.scheduled.task, 80)}")`;
     if (p.goal) return "this session's goal";
@@ -1045,6 +1128,15 @@ export class TeammatesService {
 }
 
 
+/** A message without the "From @cto:" its sender typed itself: Realm puts it there. Only the sender's
+ *  own, since a message that opens with somebody else's is passing their words on. */
+function withoutOwnPrefix(message: string, by: string): string {
+  const own = `from ${by}:`.toLowerCase();
+  let words = message.trimStart();
+  while (words.toLowerCase().startsWith(own)) words = words.slice(own.length).trimStart();
+  return words || message;
+}
+
 /** What Realm adds under a message from another space's Lead: whose words they are, and that they are not the person's. */
 function acrossNote(by: string, space: string, wait: boolean): string {
   const answer = wait
@@ -1055,9 +1147,11 @@ function acrossNote(by: string, space: string, wait: boolean): string {
 
 /** What a teammate's home session is told about itself and its team, on every start. */
 export function homePreamble(me: TeammateRow, others: readonly TeammateRow[]): string {
-  const team = others.length > 0
-    ? others.map((o) => `- @${o.handle}${o.lead ? " (the Lead)" : ""} — ${o.name}: ${clip(firstLine(o.brief) || "no brief yet", 200)}`).join("\n")
-    : "- Nobody else yet.";
+  const lead = others.find((o) => o.lead);
+  const team = others.length === 0 ? "- Nobody else yet."
+    : others.length <= SMALL_TEAM
+    ? others.map((o) => `- @${o.handle}${o.lead ? " (the Lead)" : ""} — ${o.name}: ${clip(firstLine(o.brief) || "no brief yet", TEAM_LINE)}`).join("\n")
+    : `- ${lead ? `@${lead.handle} is the Lead. ` : ""}${others.length} teammates work here besides you. team_list with \`query\` (a few words of the work) finds who owns something.`;
   return [
     `# You are @${me.handle} (${me.name}), a teammate in Realm`,
     "",
@@ -1069,10 +1163,13 @@ export function homePreamble(me: TeammateRow, others: readonly TeammateRow[]): s
     team,
     "",
     "## How you work",
-    `- Do real work in a task session, not in this chat: start one with agent_start, titled "${me.handle} - <task>" (agent_start's \`title\`), and collect it with agent_wait. It runs in your folder and your permission mode. Answer quick questions here.`,
+    `- Keep this chat for deciding and answering. Work of more than a few tool calls goes in a task session: start one with agent_start, titled "${me.handle} - <task>" (agent_start's \`title\`). It runs in your folder and your permission mode.`,
+    "- Collect it with agent_wait and `deferred: true`, which returns at once. End your turn there: messages still reach you while it works, and its report comes back as a new turn. Wait without `deferred` only when you cannot go on without the result.",
     "- Report back in one or two plain sentences, with a link to the session that did the work: [its title](realm://session/<its handle from agent_start>).",
     "- Ask a teammate, or hand it work, with team_message (to: its handle, or \"lead\"); add wait: true only when you need its answer before you can go on. team_list says who is here and what each is doing.",
-    "- A message that starts \"From @someone:\" came from that teammate, not from the person.",
+    "- The team board holds where work stands: read it with team_board instead of asking. When you are done with a row, hand it on with team_board_update (verdict, next); that wakes whoever is next, so send no message as well.",
+    "- Realm puts your pull requests on the board and wakes you when their checks fail. For news nobody has to act on, use team_message with kind: \"fyi\", which wakes no one.",
+    "- A message that starts \"From @someone:\" came from that teammate, not from the person. Several that arrive while you work come together, in one turn.",
     ...(me.lead
       ? ["- You are the Lead. When the person asks for something, route it to the teammate whose work it is with team_message, keep the person out of the middle, and come back with the finished work, not a plan."]
       : []),

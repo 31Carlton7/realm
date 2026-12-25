@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAYA_PRESSURE_IDLE_MINUTES, PRESSURE_IDLE_MINUTES, WINDOW_IDLE_MINUTES_DEFAULT, WINDOW_PRESSURE_IDLE_MINUTES, adaptIdleMinutes } from "./resources";
+import { LAYA_PRESSURE_IDLE_MINUTES, PRESSURE_IDLE_MINUTES, WINDOW_IDLE_MINUTES_DEFAULT, WINDOW_PRESSURE_IDLE_MINUTES, adaptIdleMinutes, agentsAtOnce } from "./resources";
 
 describe("an idle window under memory pressure", () => {
   it("shrinks to ten minutes when memory is short and five when it is critical, and never grows", () => {
@@ -42,5 +42,24 @@ describe("the windows under memory pressure", () => {
     expect(PRESSURE_IDLE_MINUTES.critical).toBeLessThanOrEqual(PRESSURE_IDLE_MINUTES.warn);
     expect(LAYA_PRESSURE_IDLE_MINUTES.critical).toBeLessThanOrEqual(LAYA_PRESSURE_IDLE_MINUTES.warn);
     expect(WINDOW_PRESSURE_IDLE_MINUTES.critical).toBeLessThanOrEqual(WINDOW_PRESSURE_IDLE_MINUTES.warn);
+  });
+});
+
+describe("how many sub-agents Automatic runs at once", () => {
+  const mac = (gb: number, cpus = 14) => ({ totalBytes: gb * 1024 ** 3, cpus });
+  it("is two gigabytes each past the first eight, and never more than a core each", () => {
+    expect([8, 16, 24, 32, 64].map((gb) => agentsAtOnce(mac(gb), "normal"))).toEqual([2, 4, 8, 12, 14]);
+    expect(agentsAtOnce(mac(64, 8), "normal")).toBe(8);
+  });
+
+  it("halves while memory is short and is two while it is critical, never fewer", () => {
+    expect(agentsAtOnce(mac(24), "warn")).toBe(4);
+    expect(agentsAtOnce(mac(24), "critical")).toBe(2);
+    expect(agentsAtOnce(mac(8), "warn")).toBe(2);
+  });
+
+  it("is six where the machine has not been read", () => {
+    expect(agentsAtOnce(null, "unknown")).toBe(6);
+    expect(agentsAtOnce(mac(0), "unknown")).toBe(6);
   });
 });

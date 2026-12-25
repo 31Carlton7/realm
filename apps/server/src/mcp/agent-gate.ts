@@ -24,6 +24,12 @@ export type AgentWriteRule = {
   nothing: string;
 };
 
+export type AgentWriteCardDeps = {
+  /** Whether the turn also gave the agent other agents' FYIs to read (`SessionService.turnHasFyis`). */
+  sessions: { turnHasFyis(sessionId: string): boolean };
+  broker: Pick<BrowserPermissionBroker, "gate">;
+};
+
 export type AgentWriteCard = {
   /** The key `allow_always` remembers, and the tool name the card shows. */
   toolKey: string;
@@ -39,18 +45,33 @@ export function refuseUnlessPersonTurn(d: AgentWriteGateDeps, sessionId: string,
   return err(`refused: this turn was started by ${d.turnOrigin(sessionId)}, not by the person. ${words.rule} only in a turn the person started; ask them to say it in ${words.where}. ${words.nothing}`);
 }
 
-/** The card for one write; the refusal to return when the person (or the session's mode) says no, or null. */
-export async function askCard(broker: Pick<BrowserPermissionBroker, "gate">, sessionId: string, card: AgentWriteCard): Promise<CallToolResult | null> {
-  const gate = await broker.gate(sessionId, card.toolKey, card.title, card.input, card.toolKey, card.always ? { alwaysPrompt: true } : {});
+/**
+ * The card for one write; the refusal to return when the person (or the session's mode) says no, or null.
+ *
+ * FYIs go out with the person's message, so a turn they started can hold words they never saw, and the
+ * agent may be acting on those. In such a turn the card always shows, says why, and takes Allow only
+ * from a person.
+ */
+export async function askCard(d: AgentWriteCardDeps, sessionId: string, card: AgentWriteCard): Promise<CallToolResult | null> {
+  const fyis = d.sessions.turnHasFyis(sessionId);
+  const title = fyis ? `${card.title.replace(/\.$/, "")}. Realm is asking because FYIs from other agents came with your message` : card.title;
+  const gate = await d.broker.gate(sessionId, card.toolKey, title, card.input, card.toolKey, {
+    ...(card.always || fyis ? { alwaysPrompt: true } : {}), ...(fyis ? { personOnly: true } : {}),
+  });
   return gate.allowed ? null : err(gate.reason);
+}
+
+/** For a write the person's own turn is enough for: a card only when FYIs came with that turn. */
+export async function askCardIfFyis(d: AgentWriteCardDeps, sessionId: string, card: Omit<AgentWriteCard, "always">): Promise<CallToolResult | null> {
+  return d.sessions.turnHasFyis(sessionId) ? askCard(d, sessionId, card) : null;
 }
 
 /** Both, in order: the person's turn first, so a turn that is not theirs never puts a card in front of them. */
 export async function requirePersonTurnAndCard(
-  d: AgentWriteGateDeps & { broker: Pick<BrowserPermissionBroker, "gate"> },
+  d: AgentWriteGateDeps & AgentWriteCardDeps,
   sessionId: string,
   words: AgentWriteRule,
   card: AgentWriteCard,
 ): Promise<CallToolResult | null> {
-  return refuseUnlessPersonTurn(d, sessionId, words) ?? askCard(d.broker, sessionId, card);
+  return refuseUnlessPersonTurn(d, sessionId, words) ?? askCard(d, sessionId, card);
 }

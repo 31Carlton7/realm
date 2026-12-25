@@ -1,8 +1,273 @@
 # Changelog
 
+## v3.1.1 - 2026-12-25
+
+The chat and the side panel float as their own sheets, a new Realm starts on a blue and pink wave, and pages settle in where they used to cut.
+
+### Improved
+
+- **The chat and the side panel float.** Each is its own sheet now, with a small gap around it and the same small rounded corner on all four corners. The sidebar and full pages like the Library and Settings use that corner too. A background picture, scrolled text and a web page all stop at the curve. To resize the side panel, drag the gap between the two sheets. A line shows down the middle of it while you do.
+- **A wave for a background.** A new Realm starts on the blue and pink wave from setup, where it used to start with no background at all. It's called Wave and it's first in Settings ▸ Appearance ▸ Background, with a lighter picture for light mode and a deeper one for dark. If you already saved a background, Off included, it stays as it was. "Original colours" is gone: a picture keeps its own colours in an empty new session and takes your theme's tint once you send a message. Off now gives you solid panes, where the desktop used to show through.
+- **Pages settle in.** The Library, Connections, Schedules, Pull requests, Settings, a space's page and your profile open with a small rise and fade, and so does each section inside them. Before, they cut. A new session's greeting rises in the way an existing chat's messages do, and you can type from the first frame. With Reduce motion on, pages only fade.
+- Opening a sub-agent shows Realm's loading grid while its log is read, with Stop still in reach. If the read fails it says so and offers Try again. A sub-agent that no longer exists says "This sub-agent is gone", where the tab used to drop back to the list without a word. The Sub-agents label at the top goes back now, like the arrow beside it.
+- The Running pill has Realm's rounded-square corners, folded and open. It used to be a capsule.
+
+### Faster
+
+- In a long chat, folding and opening the sidebar is smoother, and pressing or letting go of the sidebar's edge no longer freezes the window.
+
+### Fixed
+
+- Dragging a tab or a sidebar row blanked the web page beside it for the whole drag. A picture of the page now holds its place until you drop.
+- With the side panel put away, a chat's ··· button sat under the "Hide session" button. It sits beside it now.
+- On the Library or any other page, clicking the tile of the space you're already in did nothing. It takes you back to your sessions.
+- In the Team and space menus, Edit teammate and Group sessions by had no icon, so their text sat out of line with the rows around them. They have one now.
+- In setup on a Mac without Node.js, Codex's notice and its Get Node.js button were drawn on top of the Codex row. They sit under it now.
+
+## v3.1.0 - 2026-12-24
+
+<!-- tour: https://realm.computer/tour/3-1 -->
+
+Jupyter notebooks open as notebooks, Realm watches your pull request for you, browser panes get incognito tabs, and typing / opens a new menu.
+
+### New
+
+- **Jupyter notebooks.** A notebook opens as a page of cells and outputs, where it used to open as raw JSON. Markdown and math are drawn, code is highlighted, and tables, plots and errors show as they would in Jupyter. Switch to Source to see the file itself. Notebooks are read-only for now. Thanks to Yaw for asking for it.
+- **Your pull request, watched.** When your branch has a pull request, the Changes pane shows it on one line with its checks, such as "3 of 7 checks passed · 2 running". Click it and the request opens in its own tab beside the session, with its checks as they run, its reviews and its latest comments. The line under the prompter shows where it stands too, such as "PR #1072 · checks running". Realm notifies you when a request you shipped from Realm merges or a check fails, and Settings ▸ Notifications has a switch for each.
+- **Incognito tabs.** Choose New incognito tab from the browser pane's + menu, or right-click a link. Realm keeps no history, cookies or sign-ins from them, and clears it all when you close your last incognito tab. Agents can't see, read or drive an incognito tab.
+- **A new / menu.** Typing / in the prompter opens a short menu: up to three skills you used last in the space, each with what it does on a second line, then All skills, the session's model and permission mode, and All commands. Typing after the slash still searches everything. It opens in the middle of a message too, and every skill you pick in a message now reaches Claude or Codex. Thanks to Yaw for building it.
+- **A Running pill.** A small pill shows the sessions working in your other spaces, and only while there are some. Open it for a list grouped by space, click a row to go to that session, or press Stop to end its turn. It sits in any corner or docks in the sidebar. Thanks to Yaw for building it.
+- **Pin a tab.** Right-click a tab in the side panel or in Documents to pin it, close it, close the others or close the ones to its right. Pinned tabs stay at the start of the strip and come back after a relaunch.
+- **A colour picker.** The Icon and colour row for a space or a profile ends in a rainbow dot. It opens a picker with a colour field, a hue slider and a hex box, so you no longer need to know a hex code. Thanks to Yaw for building it.
+- The browser pane's ⋯ menu can open the page in your default browser. The menu names it, for example "Open in Google Chrome".
+- Hover a link in a browser pane and its address shows at the bottom left, as it does in Chrome.
+
+### Improved
+
+- Files you attach show as square previews in the prompter, not pills. A picture fills its square, a PDF shows its first page, and other files show their mark with the name underneath. A queued message shows its files the same way.
+- The files an agent makes in a turn sit on a shelf under its reply, pictures as square previews and every other file as its own icon.
+- A finished sub-agent comes back as a short card: its state, name and time, then a one-line takeaway. Hover it for Reply, Copy, Read and Open. Read opens the full report in place.
+- Queued messages and the sub-agents a session is waiting on are one line over the prompter, such as "3 queued and 4 sub-agents". Click it and it opens into two tabs, Sub-agents and Queued.
+- The Documents home beside a session shows one list at a time, under a switch: This session or Library. A search covers both. A folder is one line there and in the Library: its mark, its name and its count.
+- Tabs in the side panel and in Documents keep their names and scroll sideways when they run out of room. Before, they squeezed down to a letter.
+- The permission card in a chat now moves the way the cards in the window's corner do. It rises in, the button you press stays pressed for a moment, and the card fades and folds away, so the chat below glides up where it used to jump.
+- In a chat, text stays sharp right down to the top of the prompter and only blurs behind it. Before, the last couple of lines faded out early.
+- More of the LaTeX agents write is typeset where it used to show as source: a formula written in the middle of a sentence, align and equation blocks with no delimiters, and math code blocks.
+- Point at one of your own messages, or at the answer that closes an earlier turn, and Copy and Quote appear.
+- A file card in a reply says "Open on the right" when you hover it, and has a Reveal in Finder button beside it.
+- When a reply names a teammate, such as @review, the name shows with an icon. Click it to open that teammate's chat beside the one you're in.
+- The Team header's + is now a ··· menu with Add a teammate, Edit teammate and Team settings, and each teammate row shows its own ··· when you hover it.
+- When a teammate's long chat on Claude goes quiet, Realm now summarises it then, so your next message is less likely to wait for that. You see the usual "Context compacted" line. Message the teammate during a summary and the summary is cancelled, so your message doesn't wait for it.
+- In Code review, a pull request's checks are a live list: failed first, then running, queued and passed, with a Log button on each.
+- The account lists in Settings are redrawn. Each account is one row with its name, its status under it, and a button only when there is something to do. Rename and Remove are in a menu on the row.
+- When you sort the Library, tiles glide to their new places.
+- While a web page loads in an empty tab, Realm's loading grid shows in the middle of the pane. Before, the pane sat empty.
+- The Mac app's icons are redrawn with squarer corners, the rail's Connections button shows two plugs pushed together, and the highlighted row in a menu follows the menu's rounded corner.
+- The line that shows while an agent works has many more labels to draw from.
+- The Sub-agents tab's bar no longer has an X. It only hid the side panel, and it read as closing the tab.
+
+### Faster
+
+- In a very long chat, dragging the side panel's edge and resizing the window no longer stutter, and pressing the edge no longer freezes the window. On one MacBook, resizing the window over a long chat drew about 5 frames a second in 3.0.9 and 38 to 52 in 3.1.
+- Long chats respond faster: going back to one, pressing Deny on a permission card, and ending a turn.
+- On a large Library, the page no longer goes blank while a new sort order loads.
+
+### Fixed
+
+- After you open Realm, reading your teammates' past sessions no longer makes the rest of the app wait. Switching sessions and everything else keeps responding while the lists load.
+- When an agent drives Realm's window and sends a message through it, the message now shows as "Asked by" that session. Before, it looked like you typed it. Thanks to Yaw for the fix.
+- The ··· menus at the right edge of the sidebar and of a pane opened from the button's left edge and ran out over the page. They now open lined up with the button's right edge.
+- In a narrow pane, "Waiting on 1 sub-agent" broke onto several lines over the rows around it. It stays on one line now.
+- Plain buttons light up under the pointer again, and darken a step more when pressed.
+- In dark themes, the line along the top of the window is now as thin as the sidebar's and no longer disappears over the image viewer.
+- Each Realm folder on a Mac now keeps its own cloud keys. If you run Realm from your own folder (you set REALM_HOME) and added a cloud key there before 3.1, add it once more after updating. Until you do, Usage shows that provider as not set up, with the command to run. The normal ~/Realm folder isn't affected.
+
+### Realm Mobile
+
+- Long formulas inside a sentence now fit the screen or scroll. Before, they were cut off. Thanks to Yaw for the fix.
+
+## v3.0.12 - 2026-12-24
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- On a Mac with a lot of history, Realm could stop responding for several seconds at a time. Switching sessions, opening a diff and loading a teammate all waited until it came back. The cause was a teammate's list of past sessions: every time it loaded, Realm read everything those sessions had ever stored. Realm now remembers the answer, so only the first load after you open the app can still take a few seconds.
+
+## v3.0.11 - 2026-12-23
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- Pictures and files saved by one session should no longer show up under another session's turn, in "Made in this turn" or the Library. That includes two sessions working in the same space. When Realm can't tell which session made a file, it shows it on neither. This applies to new turns. Entries already listed under the wrong turn stay for now.
+- Opening a long chat could leave it well above its newest message, and opening a file beside a chat could do the same. Either way it stopped following new messages. A chat now opens at its newest message and keeps following new ones. If you had scrolled up, it leaves you where you were.
+- With a wallpaper on, the terminal, a computer, changes, the file viewer and other panes beside a session showed your desktop through them, and so did the thin line between a chat and the pane beside it. They are solid now. Sessions still show the wallpaper.
+- In a very narrow chat, the "Implement with…" button on a plan card ran past the card's right edge. The buttons stay inside the card now: the button drops to its icon when there isn't room for the words.
+- In a narrow chat, the line under the newest answer that shows how long it took and the time could wrap onto the top of the plan card below it. It now pushes the card down instead.
+
+### Faster
+
+- Sorting a large Library responds much faster.
+
+### Improved
+
+- The copy of Claude that comes inside Realm can now run Claude Opus 5.6 and Claude Sonnet 5.6, and both are in Realm's own model list. A Mac with an up-to-date Claude Code already had them. If the Claude Code on your Mac is too old, Realm now uses its own copy and keeps working, and Settings tells you which install it skipped, the version it needs and how to update it. Naming "Opus" or "Sonnet" as a sub-agent's model now means 5.6.
+
+## v3.0.10 - 2026-12-22
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- "Made in this turn" and the Library could list pictures that a session in another space was saving at the same moment. A session in another space that only listed a folder no longer gets the pictures being saved in it. Sessions that share a space or a git folder can still get each other's pictures, and so can a session that opens the exact picture or names it in its reply. A fix for those is coming. Pictures already listed in the wrong place are not removed.
+- The strip across the top of the window showed two colours, see-through over the session and solid over the side panel. It is one solid colour now. The Sidebar translucency setting no longer changes anything you can see.
+- A sub-agent that ended on a plan sat in Needs you, waiting for an approval nobody was there to give, and the session that started it never got an answer. Its plan now goes straight back to that session.
+- A long plan in the sub-agent viewer was cut off under a pale band, with no way to open it. It now fades out cleanly, and "Show full plan" opens all of it.
+- In a plan with ten or more steps, the card cut the first digit off the step numbers, and "Implement with…" wrapped onto two lines in a narrow chat. The numbers show whole now, and the button stays on one line.
+- With a very large Library and a Documents tab open, Realm could freeze for a few seconds at a time, over and over. That loop is gone, and typing, clicks and switching spaces no longer wait behind it. A short pause when a space first opens remains. Thanks to @yawbtng for reporting it.
+- A web search in a Codex session showed as failed, with raw JSON on its card, even when it had worked. It now shows as finished, with what was searched and the results. Thanks to @yawbtng for the fix.
+- The ⌘K palette was see-through, so the chat and wallpaper behind it made it hard to read. It has a solid background now. Thanks to @yawbtng for the fix.
+- A file card's label showed a blue cube for every space, and the prompter's space chip drew a space's picture small inside a coloured tile. Both now show the space's own icon or picture, the way the sidebar does.
+- Clicking a tab's padding, or the gap beside its speaker icon, did nothing. The whole tab takes the click now, in the side panel and in Documents.
+- When Antigravity asked to run a long command, the approval card printed it twice and it ran past the card's right edge. The command shows once and stays inside the card.
+- A bare realm://session address in a message came out as broken text. It is a link to that session now.
+- An HTML page opened in Documents from outside your space folder showed as a plain, unstyled page, because the stylesheets, scripts and pictures beside it failed to load. They load now.
+- The send button kept its full colour on an empty prompter in a new session and during setup, though it did nothing. It looks disabled now until there is something to send. A file with no text still counts.
+
+### Faster
+
+- A browser tab's page shows as soon as you switch to it, with no short blank wait first.
+- Typing in a teammate's long chat keeps up better, and scrolling up it loads earlier messages a step at a time.
+
+### Improved
+
+- The approval cards in the window's bottom corner now move. A new request rises in, the button you press stays pressed for a moment, the card sinks away and the next one comes forward. With Reduce Motion on, they only fade.
+- Adding a cloud machine now says, before you confirm, that Realm can't run sessions on it yet.
+
+## v3.0.9 - 2026-12-19
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- The / and @ lists open in the right place on their first frame. ([#1189](https://github.com/31Carlton7/realm/pull/1189))
+- Typing / shows your skills first. ([#1191](https://github.com/31Carlton7/realm/pull/1191))
+- Allow always bases its prefix on the first real program, skipping leading `VAR=` assignments and `cd` steps. ([#1192](https://github.com/31Carlton7/realm/pull/1192))
+- The greeting steps aside at once when a list opens over it. ([#1193](https://github.com/31Carlton7/realm/pull/1193))
+- The approval card's Allow always pills stay on one line, and its space tile looks like the sidebar's. ([#1194](https://github.com/31Carlton7/realm/pull/1194))
+
+## v3.0.8 - 2026-12-18
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- A PDF added to the Library from outside your space folder opens in the PDF reader, not as a still picture of its first page.
+- Over a wallpaper, the Documents pane's row of open files no longer shows the dither at its right end while you scroll.
+- Over a wallpaper, the sub-agent viewer keeps the session pane's background instead of showing the desktop through it.
+
+## v3.0.7 - 2026-12-18
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### New
+
+- Type `/` in the prompter to see your skills and pick one.
+- Add connection can import the MCP servers you already set up in Claude Code, Codex, Cursor and other tools.
+- Import groups sessions by the project they ran in, and each group can become its own space. Sessions an earlier import left in Imported can now be sorted into their project spaces.
+
+### Faster
+
+- Typing stays quick while a long answer streams: answers render block by block, hidden panes stop redrawing, and the app starts with a smaller first chunk.
+- Long runs with many tool calls draw only the rows near the view, so typing keeps up while they stream.
+- Realm uses much less memory with many long sessions open: transcripts no window shows are let go and read back when you open them, and the sidebar stops recomputing on every event.
+- Sub-agents no longer freeze a session, streamed answers arrive in smoother batches, and the database is faster.
+- Realm launches faster on a remembered login PATH, treats heavy swap as memory pressure, and throttles browser panes left idle in the background.
+
+### Fixed
+
+- Light or Dark stays on the window after launch, instead of going back to the Mac's appearance.
+- Design mode's outlines, and the picker's and annotate's, stay at 3:1 contrast against the page under them.
+
+The first launch after updating can pause for a few seconds, once, while the database updates.
+
+Thanks to Yaw (@yawbtng) for the performance work, slash-menu skills, MCP import and import sorting.
+
+## v3.0.6 - 2026-12-17
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- A dense PDF, such as a LaTeX math sheet, no longer freezes the window when it opens, and a long PDF scrolls smoothly.
+- A PDF's ‹ › page buttons and page-number field take a click again.
+- Pinch-zooming a big picture stays smooth instead of freezing Realm.
+- Archiving the session in a pane leaves the pane empty, with a New session button, instead of opening a new session.
+- Back from a page goes Home instead of the previous place.
+- Picking a model's Default row in the model picker unpins the session's model; the tick no longer stays on the old one.
+- The model picker's setup strip shows only for a Hermes whose ACP server can't start, with the command `hermes pm install --extra acp` (Hermes 0.21.6 or later). No more empty band at rest.
+- A signed-out Claude or Codex signs in from its card, with Sign in with Claude or Sign in with ChatGPT, and shows a login command only where that command actually works.
+- The Usage page never scrolls sideways. The Days you used Realm calendar shows the newest weeks that fit its card.
+- Force Quit shows Realm's icon filling its square, with no white plate.
+- Design mode, and the agent's cursor and screenshot marks, use the theme's accent and recolour when the theme changes.
+- The prompter stays centred while it docks after the first send.
+- session_read names each tool call's skill, file, command or address.
+
+### Look and feel
+
+- Every model picker row shows its agent's real logo and colour.
+- Each space's glyph is drawn solid on its colour tile.
+- Every sent prompt rides up from the prompter, and lands clear of the transcript's top fade.
+- The side panel slides open and closed the way the session does.
+- The model chip turns the name over when the model changes, and the Fast mode switch's knob slides like every other switch.
+- Hovers ease in, and sidebar rows light on a see-through fill under the pointer.
+- Over a wallpaper, the dither runs to the bottom of the pane and the Documents strips stand on the page's colour.
+- Usage charts round each column's top. The Google Cloud logo shows the whole cloud, the Apple beside This Mac matches its label, and the loading mark's glisten is softer.
+
+## v3.0.5 - 2026-12-17
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### Fixed
+
+- Typing no longer lags in a long session. Once you scroll back to the end, or click New messages, the transcript lets go of the older blocks it was holding and draws only the newest ones again.
+- Settings shows its rail of sections when you open it from the first-run Ready screen.
+- Hovering a model that needs setup no longer moves the model picker under the pointer.
+- The sign-in panel stays inside the model picker's card at its code step.
+- The sign-in code field's placeholder is readable in every theme.
+- A Markdown document on a Windows drive or network path finds its relative pictures.
+- On Linux without a keyring, Realm no longer stores or reads its app token with the built-in fallback key.
+
+## v3.0.4 - 2026-12-06
+
+<!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
+
+### New
+
+- **Chalk and Ink.** Pick a black-and-white Realm icon in Settings ▸ Appearance.
+
+### Fixed
+
+- The Library in the Documents pane lays out its grid on first open. With a filter active, Open the Library stays beside the heading instead of overlapping the first file.
+- Pane tabs and buttons that appear on hover respond immediately. Tooltips no longer delay the hover highlight.
+- The sub-agent viewer, both Documents tab strips, the machine viewer and the pinned terminal follow the session pane background.
+- The server releases mounted installer images after checking them, so you can eject them.
+- Disconnect works for cloud accounts signed in through the Google Cloud and Blaxel CLIs. Realm hides their machines until you reconnect and leaves your CLI sign-in active.
+
 ## v3.0.3 - 2026-12-06
 
 <!-- tour: https://realm.computer/tour/3-0-3 -->
+<!-- duration: 1:14 -->
 
 Most of Realm is redrawn: a new window, prompter and transcript, with tool calls folded to one line. A session can read like a terminal, Markdown files open as pages you can edit, the Library has folders, filters and stars, and you can keep talking to a session while its sub-agents run.
 

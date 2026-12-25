@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prKey, type PrCheck, type PrLive, type PrRef } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 import type { GhClient } from "./gh";
-import { FAST_POLL_MAX, PrWatcher, SHIP_WATCH_MS } from "./watch";
+import { FAST_POLL_MAX, HOURLY_READS, PrWatcher, SHIP_WATCH_MS, type PrEvent } from "./watch";
 
 /**
  * The PR watcher against a `GhClient` that answers whatever the test last set, on fake timers: when
@@ -147,6 +147,172 @@ describe("cadence", () => {
   });
 });
 
+describe("agents waiting", () => {
+  const many = (n: number, from = 1) => Array.from({ length: n }, (_, i) => ({ owner: "acme", repo: "widgets", number: from + i }));
+  const HOUR = 3_600_000;
+
+  it("reads for an agent every 30 s while checks run, and as often as a pane asks once one looks", async () => {
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "agent:s1~1");
+    await tick(29_999);
+    expect(r.reads()).toBe(1);
+    await tick(1);
+    expect(r.reads()).toBe(2);
+    await r.watcher.watch(ref, "tab:item1");
+    await tick(10_000);
+    expect(r.reads()).toBe(4);
+  });
+
+  it("reads for the team board each minute while checks run and every five once they settle, and makes no notification", async () => {
+    // THE MUTANT: the board's hold counted as on screen, which spends the panes' budget on every open row.
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "board:1");
+    await tick(59_999);
+    expect(r.reads()).toBe(1);
+    await tick(1);
+    expect(r.reads()).toBe(2);
+    r.answer(reading({ checks: [check("test", { state: "failure" })] }));
+    await tick(60_000);
+    expect(r.reads()).toBe(3);
+    expect(r.prChecksFailed).not.toHaveBeenCalled();
+    await tick(299_999);
+    expect(r.reads()).toBe(3);
+    await tick(1);
+    expect(r.reads()).toBe(4);
+  });
+
+  it.each([[5, 600, 30], [20, 2_400, 30], [60, HOURLY_READS, 72]])("%i requests cost about %i reads an hour, each read every %i s", async (n, hourly, pace) => {
+    r.answer(reading({ checks: [running] }));
+    for (const x of many(n)) await r.watcher.watch(x, `agent:s${x.number}~1`);
+    await tick(HOUR); // the pace each settles to as the others arrive
+    expect(r.watcher.agentPaceMs()).toBe(pace * 1_000);
+    const before = r.gh.live.mock.calls.length;
+    await tick(HOUR);
+    const spent = r.gh.live.mock.calls.length - before;
+    expect(spent).toBeGreaterThan(hourly * 0.95);
+    expect(spent).toBeLessThanOrEqual(hourly * 1.02);
+  });
+
+  it("slows the agents and not the panes, and stays inside GitHub's hour with both at their most", async () => {
+    // THE MUTANT: a budget that counts the agents alone. 8 fast panes and 60 agents then spend 5,880.
+    r.answer(reading({ checks: [running] }));
+    const panes = many(FAST_POLL_MAX, 101);
+    for (const x of panes) await r.watcher.watch(x, `tab:${x.number}`);
+    for (const x of many(60)) await r.watcher.watch(x, `agent:s${x.number}~1`);
+    await tick(HOUR);
+    const [paneBefore, before] = [r.reads(panes[0]!), r.gh.live.mock.calls.length];
+    await tick(HOUR);
+    expect(r.reads(panes[0]!) - paneBefore).toBe(360);
+    expect(r.gh.live.mock.calls.length - before).toBeLessThan(3_600);
+  });
+
+  it("stops every request's reads at the first refusal, and starts them again one after another", async () => {
+    // THE MUTANT: a pause per request. Each of the others then finds the limit out with a call of its own.
+    r.answer(reading({ checks: [running] }));
+    for (const x of many(5)) { await r.watcher.watch(x, `agent:s${x.number}~1`); await tick(1_000); }
+    r.answer(new RpcError("GH_RATE_LIMITED", "spent"));
+    const refill = Date.now() + 20 * 60_000;
+    r.resetAt(refill);
+    const before = r.gh.live.mock.calls.length;
+    await tick(19 * 60_000);
+    expect(r.gh.live.mock.calls.length - before).toBe(1);
+    expect(r.watcher.limitedUntil()).toBe(refill);
+    // Somebody new asking meanwhile spends nothing either.
+    await expect(r.watcher.watch({ ...ref, number: 77 }, "agent:s9~1")).rejects.toMatchObject({ code: "GH_RATE_LIMITED" });
+    expect(r.gh.live.mock.calls.length - before).toBe(1);
+    r.answer(reading({ checks: [running] }));
+    await tick(refill - Date.now());
+    expect(r.gh.live.mock.calls.length - before).toBe(2);
+    await tick(2_500);
+    expect(r.gh.live.mock.calls.length - before).toBe(7);
+    expect(r.watcher.limitedUntil()).toBeNull();
+  });
+
+  it("makes no notification for a request only agents hold", async () => {
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "agent:s1~1");
+    r.answer(reading({ checks: [check("e2e", { state: "failure" })] }));
+    await tick(30_000);
+    r.answer(reading({ state: "merged" }));
+    await tick(60_000);
+    expect(r.prChecksFailed).not.toHaveBeenCalled();
+    expect(r.prMerged).not.toHaveBeenCalled();
+  });
+
+  it("takes a reading young enough without a new one, and keeps the next read on time however often it is asked", async () => {
+    // THE MUTANT: each cached answer starts the clock again, and a caller asking every 5 s stops the reads.
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "agent:s1~1");
+    for (let i = 0; i < 5; i++) {
+      await tick(5_000);
+      await r.watcher.watch(ref, `agent:s2~${i}`, { maxAgeMs: 30_000 });
+    }
+    expect(r.reads()).toBe(1);
+    await tick(5_000);
+    expect(r.reads()).toBe(2);
+  });
+
+  it("quickens a request only a ship held, from the reading it already had", async () => {
+    r.answer(reading({ checks: [running] }));
+    r.watcher.watchShip({ id: "ship1", prUrl: "https://github.com/acme/widgets/pull/42", createdAt: Date.now() });
+    await tick(4_000);
+    await r.watcher.watch(ref, "agent:s1~1", { maxAgeMs: 5_000 });
+    expect(r.reads()).toBe(1);
+    await tick(26_000);
+    expect(r.reads()).toBe(2);
+  });
+});
+
+describe("events", () => {
+  const heard = () => { const events: PrEvent[] = []; r.watcher.onEvent((e) => events.push(e)); return { events, kinds: () => events.map((e) => `${e.kind}@${e.headSha}`) }; };
+
+  it("tells each thing that happens once per head, and again for a new one", async () => {
+    const h = heard();
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "agent:s1~1");
+    r.answer(reading({ checks: [running, check("e2e", { state: "failure" })] }));
+    await tick(90_000);
+    expect(h.kinds()).toEqual(["checks_failed@aaa1111"]);
+    r.answer(reading({ mergeable: "conflicting" })); // re-run green, while main moved
+    await tick(180_000);
+    expect(h.kinds()).toEqual(["checks_failed@aaa1111", "checks_finished@aaa1111", "conflicts@aaa1111"]);
+    r.answer(reading({ headSha: "bbb2222" }));
+    await tick(120_000);
+    r.answer(reading({ headSha: "bbb2222", state: "merged" }));
+    await tick(120_000);
+    expect(h.kinds().slice(3)).toEqual(["checks_finished@bbb2222", "merged@bbb2222"]);
+    expect(h.events.every((e) => e.news)).toBe(true);
+  });
+
+  it("does not tell a head again after everyone let go and somebody came back", async () => {
+    const h = heard();
+    await r.watcher.watch(ref, "agent:s1~1");
+    r.watcher.unwatch(ref, "agent:s1~1");
+    await r.watcher.watch(ref, "agent:s2~1");
+    expect(h.kinds()).toEqual(["checks_finished@aaa1111"]);
+    // Its first look found it so: what the listener does with old news is its own to decide.
+    expect(h.events[0]!.news).toBe(false);
+  });
+
+  it("does not take checks that ended a moment ago for all of them", async () => {
+    const h = heard();
+    r.answer(reading({ checks: [check("changes", { completedAt: Date.now() })] }));
+    await r.watcher.watch(ref, "agent:s1~1");
+    expect(h.kinds()).toEqual([]);
+    await tick(30_000);
+    expect(h.kinds()).toEqual(["checks_finished@aaa1111"]);
+  });
+
+  it("goes on reading, and telling the others, when a listener throws", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    r.watcher.onEvent(() => { throw new Error("no"); });
+    const h = heard();
+    await expect(r.watcher.watch(ref, "agent:s1~1")).resolves.toMatchObject({ headSha: "aaa1111" });
+    expect(h.kinds()).toHaveLength(1);
+    log.mockRestore();
+  });
+});
+
 describe("holders", () => {
   it("keeps reading while any holder is left", async () => {
     r.answer(reading({ checks: [running] }));
@@ -245,6 +411,19 @@ describe("what it tells", () => {
     expect(r.gh.requiredChecks).toHaveBeenCalledTimes(1);
     r.answer(reading({ headSha: "bbb2222", checks: [running] }));
     await tick(10_000);
+    expect(r.gh.requiredChecks).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks which are required again when a check it had not listed turns up, and not at all with none", async () => {
+    r.answer(reading({ checks: [] }));
+    await r.watcher.watch(ref, "changes:env1");
+    expect(r.gh.requiredChecks).not.toHaveBeenCalled();
+    r.answer(reading({ checks: [check("lint")] }));
+    await tick(60_000);
+    r.require(["e2e"]);
+    r.answer(reading({ checks: [check("lint"), check("e2e", { state: "failure" })] }));
+    await tick(60_000);
+    expect(r.broadcast.mock.lastCall![1].live.checks.map((c: PrCheck) => [c.name, c.required])).toEqual([["lint", false], ["e2e", true]]);
     expect(r.gh.requiredChecks).toHaveBeenCalledTimes(2);
   });
 

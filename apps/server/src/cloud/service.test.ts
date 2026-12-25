@@ -1,17 +1,22 @@
 import { join } from "node:path";
-import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keychainService } from "../cloud-spend/keychain";
+import { CloudSpendService } from "../cloud-spend/service";
 import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
+import type { MachineDriverFactory } from "../computers/driver";
+import { cloudDrivers } from "../computers/drivers";
 import { AwsProvider, type Aws } from "./aws";
 import { BlaxelProvider } from "./blaxel";
 import { GcpProvider, type Gcloud } from "./gcp";
 import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
 import { DisconnectedAccounts } from "./disconnected";
+import { FakeCloudProvider } from "./fake";
 import { CloudService, GCP_BILLING_ACCOUNT_KEY, GCP_PROJECT_KEY } from "./service";
 
 const ACCOUNTS = [
@@ -19,10 +24,11 @@ const ACCOUNTS = [
   { name: "billingAccounts/BBBBBB-222222-000000", displayName: "Old", open: false },
 ];
 
-type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[]; db?: string };
+type Answers = { account?: string | null; accounts?: typeof ACCOUNTS; fail?: string; blaxelWorkspace?: string | null; awsAccount?: string | null; realmKeys?: string[];
+  keyName?: (provider: "gcp" | "aws" | "blaxel") => string; db?: string };
 
 /** Each answer is read when the CLI is asked, so a test can sign a CLI in to another account midway. */
-function setup(answers: Answers = {}) {
+function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
   const calls: string[] = [];
   const gcloud: Gcloud = async (args) => {
     const said = args.join(" ");
@@ -64,9 +70,9 @@ function setup(answers: Answers = {}) {
   const keyDeletes: string[] = [];
   const store = new CloudHostsStore(db);
   const cloud = new CloudService({
-    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, disconnected: new DisconnectedAccounts(settings),
+    gcloud, aws, settings, gcp, ec2, blaxel, blaxelWorkspace, realmKey, keyName: answers.keyName, disconnected: new DisconnectedAccounts(settings),
     deleteRealmKey: async (p) => { keyDeletes.push(p); },
-    hosts: new CloudHostService(store, new CloudProviders([gcp, ec2, blaxel])),
+    hosts: new CloudHostService(store, new CloudProviders([...cloudDrivers({ gcp, aws: ec2, blaxel }), ...more])),
   });
   return { cloud, settings, store, db, calls, blaxel, blaxelCalls, awsCalls, keyAsks, keyDeletes };
 }
@@ -91,6 +97,17 @@ describe("CloudService", () => {
     expect(keyAsks).not.toContain("aws");
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect((await cloud.status()).aws?.realmKey).toBe(true);
+  });
+
+  it("names each key as the server's home does, and names none where there is no key", async () => {
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    const realmHome = tempDir("realm-cloud-keyname-");
+    const spend = new CloudSpendService({ settings: new Map<string, unknown>(), realmHome });
+    const { cloud } = setup({ account: null, realmKeys: ["gcp", "aws"], keyName: (p) => spend.service(p) });
+    const status = await cloud.status();
+    expect([status.gcp.keyName, status.aws?.keyName, status.blaxel.keyName])
+      .toEqual([keychainService("realm-cloud-gcp", realmHome), keychainService("realm-cloud-aws", realmHome), null]);
+    expect(status.gcp.keyName).toMatch(/^realm-cloud-gcp-[0-9a-f]{8}$/);
   });
 
   it("reports no Realm key when nothing is wired to look", async () => {
@@ -174,12 +191,15 @@ describe("CloudService", () => {
     expect((await cloud.status()).hosts).toEqual([]);
   });
 
-  it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet", async () => {
+  it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet, and by its driver once AWS is gated off", async () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     const { cloud, awsCalls } = setup();
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
     expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    expect(cloud.drivers().map((d) => d.id)).not.toContain("aws");
+    expect((await cloud.status()).hosts).toMatchObject([{ provider: "aws", driver: { name: "AWS", logo: "aws" } }]);
   });
 });
 
@@ -261,5 +281,42 @@ describe("CloudService disconnecting a CLI account", () => {
     expect([keyDeletes, awsCalls]).toEqual([[], []]);
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect((await cloud.disconnect("aws")).disconnectedAccounts).toMatchObject([{ provider: "aws", account: "000000000000" }]);
+  });
+});
+
+describe("computers.drivers", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("leaves AWS out unless REALM_AWS_HOSTS=1", () => {
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["gcp", "blaxel"]);
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["gcp", "aws", "blaxel"]);
+  });
+
+  it("lists a driver added in this file alone, and makes and removes a machine with it", async () => {
+    const machine = new FakeCloudProvider("fakecloud");
+    const fake: MachineDriverFactory = {
+      id: "fakecloud", kind: "machine", name: "Fake Cloud", logo: "cloud", options: [], presets: [],
+      capabilities: { stop: true, resize: "none", growDisk: "none", spot: false, gpu: false, idleStop: "none", rename: false, shell: "ssh", link: "ssh-tunnel" },
+      forAccount: (accountId) => (accountId === null ? machine : undefined),
+    };
+    const { cloud } = setup({}, [fake]);
+    expect(cloud.drivers().find((d) => d.id === "fakecloud")).toMatchObject({ name: "Fake Cloud", accounts: [{ id: null }] });
+    const spec = { ...DEFAULT_CLOUD_HOST_SPECS.gcp, provider: "fakecloud" as CloudHostSpec["provider"] };
+    const [host] = (await cloud.add("fakecloud", null, spec)).hosts;
+    expect(host).toMatchObject({ provider: "fakecloud", lastState: "running", providerRef: "fakecloud-1" });
+    expect((await cloud.remove(host!.id)).hosts).toEqual([]);
+    expect(machine.machines.size).toBe(0);
+  });
+
+  it("says each driver links the way its endpoint is dialled today", () => {
+    vi.stubEnv("REALM_AWS_HOSTS", "1");
+    expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))
+      .toEqual({ gcp: "tailnet", aws: "tailnet", blaxel: "preview" });
+  });
+
+  it("refuses a driver this build does not have, by name", async () => {
+    await expect(setup().cloud.add("azure", null)).rejects.toThrow(/cannot run hosts on azure/);
   });
 });

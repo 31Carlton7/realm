@@ -241,6 +241,9 @@ diff against its own base is the reviewable unit; check it with
 
 ## Phase 8 — prepare the merge, and ask before landing it
 
+In Realm, wait for CI with one `pr_wait` call; `gh pr checks --watch`, `gh run
+watch` and sleep loops spend a GitHub limit every agent shares.
+
 Merge gates: CI green on the PR itself, review resolved, and for a stack, every
 parent already merged. After each parent lands, rebase the children onto the
 updated base and re-run their checks — a stack that was green before its parent

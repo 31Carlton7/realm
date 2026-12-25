@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DriverIdSchema, DriverMetaSchema } from "./computers";
 import { IdSchema } from "./ids";
 
 /**
@@ -13,11 +14,15 @@ import { IdSchema } from "./ids";
  *     and wakes on the next one. There is no "stop" to call and no tailnet to join; Realm reaches it
  *     through the sandbox's preview URL.
  *
- * `azure` is reserved so a row written by a later build still parses; every provider not built is
- * refused by name rather than doing nothing.
+ * A provider is a driver id (`DriverIdSchema`), checked against the server's registry rather than a
+ * list here, so a row written by a later build still parses and a provider not built is refused by
+ * name rather than doing nothing.
  */
-export const CloudProviderIdSchema = z.enum(["gcp", "aws", "blaxel", "azure"]);
-export type CloudProviderId = z.infer<typeof CloudProviderIdSchema>;
+
+/** The providers whose accounts Realm can store and disconnect: account sign-in is still written
+ *  per provider (`cloud/accounts.ts`). */
+export const CloudAccountProviderSchema = z.enum(["gcp", "aws", "blaxel"]);
+export type CloudAccountProvider = z.infer<typeof CloudAccountProviderSchema>;
 
 /**
  * Where a host is in its life, as its provider last said. `paused` is a stopped VM on gcp and aws,
@@ -42,10 +47,13 @@ export type CloudPauseKind = z.infer<typeof CloudPauseKindSchema>;
  *   - `tailnet` — `realm serve --tailscale` on the host; the Mac dials its tailnet name. No port open.
  *   - `preview` — an HTTPS URL the provider serves in front of a port in the sandbox (blaxel). The
  *     provider terminates TLS, so Realm's access token is the only lock on it.
+ *   - `ssh-tunnel`: realm serve listens on the host's 127.0.0.1 only; the Mac reaches it through an
+ *     `ssh -L` the tunnel manager keeps (`computers/tunnels.ts`), to the row's SSH target and remote port.
  */
 export const CloudHostEndpointSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("tailnet"), hostname: z.string().min(1), port: z.number().int().min(1).max(65535) }),
   z.object({ kind: z.literal("preview"), url: z.string().url() }),
+  z.object({ kind: z.literal("ssh-tunnel") }),
 ]);
 export type CloudHostEndpoint = z.infer<typeof CloudHostEndpointSchema>;
 
@@ -124,7 +132,7 @@ export type BlaxelSandboxOptions = z.infer<typeof BlaxelSandboxOptionsSchema>;
 /** What a host is made as. `size` is the provider's own word (`e2-standard-4`, `m7i.xlarge`, a Blaxel
  *  memory in MB as a string) because a size translated between providers is a size nobody asked for. */
 export const CloudHostSpecSchema = z.object({
-  provider: CloudProviderIdSchema,
+  provider: DriverIdSchema,
   region: z.string().min(1),
   size: z.string().min(1),
   diskGb: z.number().int().positive(),
@@ -144,7 +152,7 @@ export const DEFAULT_CLOUD_HOST_SPECS = {
   gcp: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
   aws: { provider: "aws", region: "us-east-1", size: "m7g.xlarge", diskGb: 100, idleStopMinutes: 30, spot: false },
   blaxel: { provider: "blaxel", region: "us-pdx-1", size: "8192", diskGb: 50, idleStopMinutes: null, spot: false },
-} as const satisfies Record<Exclude<CloudProviderId, "azure">, CloudHostSpec>;
+} as const satisfies Record<CloudAccountProvider, CloudHostSpec>;
 
 /** Blaxel list prices, USD (blaxel.ai/pricing, Dec 4 2026). Compute is billed per GB of memory per
  *  active second, CPU scaling with it; standby compute is free, its memory snapshot is not. */
@@ -167,7 +175,7 @@ export function blaxelEstimate(spec: Pick<CloudHostSpec, "size" | "diskGb">): Cl
 
 export const CloudHostSchema = z.object({
   id: z.string(),
-  provider: CloudProviderIdSchema,
+  provider: DriverIdSchema,
   /** Null once the space it was made for is deleted: the host still exists and still bills. */
   spaceId: z.string().nullable(),
   name: z.string(),
@@ -186,12 +194,15 @@ export const CloudHostSchema = z.object({
   account: z.string().nullable().default(null),
   /** The account Realm stores that made it (`CloudStoredAccount.id`), or null for the CLI sign-in. */
   accountId: z.string().nullable().default(null),
+  /** The name and mark of the driver that made it, as `Host.driver` carries them: `cloud.status` sets
+   *  it from the registry, since `computers.drivers` leaves AWS out while REALM_AWS_HOSTS is off. */
+  driver: DriverMetaSchema.pick({ name: true, logo: true }).optional(),
 });
 export type CloudHost = z.infer<typeof CloudHostSchema>;
 
 /** The account a provider is signed in as, read from the user's own CLI sign-in and never written. */
 export const CloudAccountSchema = z.object({
-  provider: CloudProviderIdSchema,
+  provider: DriverIdSchema,
   /** A GCP project, an AWS account id and profile, a Blaxel workspace. */
   label: z.string(),
   regions: z.array(z.string()),
@@ -215,7 +226,7 @@ export type GcpBillingAccount = z.infer<typeof GcpBillingAccountSchema>;
  *  the Blaxel workspace. Realm lists no machine made on it, makes none, and reads nothing with it,
  *  until the user reconnects it. The CLI stays signed in; Realm only remembers not to use it. */
 export const CloudDisconnectedAccountSchema = z.object({
-  provider: z.enum(["gcp", "aws", "blaxel"]),
+  provider: CloudAccountProviderSchema,
   account: z.string().min(1),
   disconnectedAt: z.number(),
   /** Set for an account Realm stores, which is told apart by id: it may sign in as the same name as
@@ -237,7 +248,7 @@ export const CLI_CLOUD_ACCOUNT = "cli";
 export const CloudStoredAccountSchema = z.object({
   /** Names the account's folder, and any RPC client can write the setting it is read from. */
   id: IdSchema,
-  provider: z.enum(["gcp", "aws", "blaxel"]),
+  provider: CloudAccountProviderSchema,
   name: z.string().min(1),
   method: z.enum(["browser", "key"]),
   project: z.string().nullable().default(null),
@@ -249,7 +260,7 @@ export type CloudStoredAccount = z.infer<typeof CloudStoredAccountSchema>;
  *  AWS access key id or the Blaxel workspace, `secret` the key itself (a Google service account's
  *  JSON key, an AWS secret access key, a Blaxel API key). */
 export const CloudAccountAddSchema = z.object({
-  provider: z.enum(["gcp", "aws", "blaxel"]),
+  provider: CloudAccountProviderSchema,
   method: z.enum(["browser", "key"]),
   keyId: z.string().min(1).optional(),
   secret: z.string().min(1).optional(),
@@ -273,6 +284,8 @@ export const CloudStatusSchema = z.object({
     /** Realm holds a key of its own for this provider in the Keychain, which Disconnect deletes.
      *  Separate from the CLI sign-in above, which stays whatever Disconnect does. */
     realmKey: z.boolean().default(false),
+    /** That key's Keychain item name in the server's Realm home. Null when `realmKey` is false. */
+    keyName: z.string().nullable().default(null),
   }),
   /** The workspace the bl CLI is signed in to (null with `problem` saying why), and the shape and
    *  price a new sandbox would have. */
@@ -282,6 +295,7 @@ export const CloudStatusSchema = z.object({
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
     realmKey: z.boolean().default(false),
+    keyName: z.string().nullable().default(null),
   }),
   /** The account id the aws CLI is signed in to (null with `problem` saying why), and the shape and
    *  price a new instance would have. Null unless the server runs with REALM_AWS_HOSTS=1. */
@@ -291,6 +305,7 @@ export const CloudStatusSchema = z.object({
     spec: CloudHostSpecSchema,
     estimate: CloudEstimateSchema,
     realmKey: z.boolean().default(false),
+    keyName: z.string().nullable().default(null),
   }).nullable(),
   /** Machines made on a disconnected account are left out until it is reconnected. */
   hosts: z.array(CloudHostSchema),

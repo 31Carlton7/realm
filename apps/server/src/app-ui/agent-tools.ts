@@ -6,6 +6,7 @@ import { err, ok, parseArgs } from "../mcp/tool-result";
 import type { McpService } from "../mcp/service";
 import type { BrowserHostBridge } from "../browsers/host-bridge";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
+import type { AppDriveLedger } from "./drive-ledger";
 
 export const APP_PROVIDER_NAME = "realm-app";
 
@@ -54,6 +55,9 @@ export type AppUiToolsDeps = {
   /** Who a session is, so main draws its acts as that session's own cursor. Absent, or null for a
    *  session the store no longer has, and the act is drawn as one unnamed cursor. */
   actorOf?: (sessionId: string) => BrowserActor | null;
+  /** Every act is bracketed here, so what the window sends while it runs is the acting session's
+   *  (`drive-ledger.ts`). */
+  ledger?: Pick<AppDriveLedger, "begin">;
 };
 
 export function createAppUiProvider(d: AppUiToolsDeps): RealmToolProvider {
@@ -129,7 +133,16 @@ const HANDLERS: Record<string, Handler> = {
        has already drawn the frame — and the agent cursor with it — into this very document. A
        renderer overlay beside that would be a second frame saying the same thing. */
     const actor = d.actorOf?.(ctx.sessionId);
-    const result = (await d.bridge.call("appAct", { action: args.value.action, ...(actor && { actor }) })) as BrowserActResult;
+    /* `driver` is always this session, named or not: main marks the window as driven by it for the
+       length of the act, and anything the window sends meanwhile is this session's, not the person's
+       (`APP_DRIVE_GLOBAL`). The ledger is the same claim kept here, for a window that did not mark. */
+    const ended = d.ledger?.begin(ctx.sessionId);
+    let result: BrowserActResult;
+    try {
+      result = (await d.bridge.call("appAct", { action: args.value.action, driver: ctx.sessionId, ...(actor && { actor }) })) as BrowserActResult;
+    } finally {
+      ended?.();
+    }
     if (result.ok) return ok(result.detail);
     // The one refusal that is a hard block rather than a failure, and it must not read as something
     // to retry differently: there is no way to press that button from here.

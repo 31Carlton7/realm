@@ -7,7 +7,7 @@ import {
 } from "@realm/contracts";
 import { z } from "zod";
 import { CtlError } from "../ctl/errors";
-import { addKeychainItem, cloudAccountKeychainService, deleteKeychainItem, hasKeychainItem, readKeychainItem, runFile, type RunFile } from "../cloud-spend/keychain";
+import { addKeychainItem, cloudAccountKeychainService, deleteKeychainItem, hasKeychainItem, keychainService, readKeychainItem, runFile, type RunFile } from "../cloud-spend/keychain";
 import { awsAccount, awsIn, AwsProvider, type Aws } from "./aws";
 import { blaxelAuth, blaxelWorkspace, blIn, BlaxelProvider, type Bl } from "./blaxel";
 import { cliEnv, type CliEnv, type CliEnvOf } from "./cli-env";
@@ -201,20 +201,27 @@ export class CloudAccounts {
     return account;
   }
 
+  /** The account's Keychain item name in this home. A copied realm.db keeps its account ids, so the
+   *  id alone would name the real home's item. */
+  private service(account: CloudStoredAccount): string {
+    return keychainService(cloudAccountKeychainService(account.provider, account.id), this.d.home);
+  }
+
   private async forget(account: CloudStoredAccount): Promise<void> {
     this.providers.delete(account.id);
-    await deleteKeychainItem(cloudAccountKeychainService(account.provider, account.id), this.keychain);
+    await deleteKeychainItem(this.service(account), this.keychain);
     rmSync(this.dir(account.id), { recursive: true, force: true });
   }
 
   private async secret(account: CloudStoredAccount) {
-    const item = await readKeychainItem(cloudAccountKeychainService(account.provider, account.id), this.keychain);
-    if (!item) throw new CtlError("CLOUD_SIGNED_OUT", `The Keychain item for ${account.name} is gone. Remove the account and add it again.`);
+    const service = this.service(account);
+    const item = await readKeychainItem(service, this.keychain);
+    if (!item) throw new CtlError("CLOUD_SIGNED_OUT", `The Keychain item ${service} for ${account.name} is gone. Remove the account and add it again.`);
     return item;
   }
 
   private async storeSecret(account: CloudStoredAccount, keyId: string, secret: string): Promise<void> {
-    const service = cloudAccountKeychainService(account.provider, account.id);
+    const service = this.service(account);
     await addKeychainItem(service, keyId, secret, this.keychain);
     // `security -i` answers 0 whether or not its command worked, so the item is looked for.
     if (!await hasKeychainItem(service, this.keychain)) throw new CtlError("CLOUD_ACCOUNT_KEY", "The Keychain did not take the key");

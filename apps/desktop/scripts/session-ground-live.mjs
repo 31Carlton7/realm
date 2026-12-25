@@ -26,7 +26,9 @@
  * empty state, and a new machine's connect form) against the Documents tab's two strips and the
  * resolved `--canvas`, in One light and Rosé Pine dark at pane 0 and 60 (`wall-*.png`). The same over
  * a wallpaper for every kind that can be a main pane, opened as a pane of the split beside the
- * session, against that `--canvas` (`main-*.png`).
+ * session, against that `--canvas` (`main-*.png`), and the divider between them (`seam-*.png`).
+ * An app view is the one kind with a card of its own: the ring round it is the canvas, and the card
+ * is `--fill-1` on the canvas.
  *
  * Each surface gets one contact sheet of its looks at 100 and at 0 (`<surface>.png`), and every row,
  * with the paint chain under each patch, goes to results.json, in LIVE_OUT_DIR / LIVE_OUT.
@@ -40,7 +42,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { OWNER_MAC, STUB_MACHINE_NAME, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
@@ -107,7 +109,7 @@ const SESSION = `[...document.querySelectorAll('.panehost .session-pane:not(.ses
 
 /** Stills are posted: any address reads as the stub's, and a Mac's owner comes off its name. */
 const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro");
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(${OWNER_MAC}, ${JSON.stringify(STUB_MACHINE_NAME)});
   return true; })()`);
 
 const desktop = () => ev(`(() => {
@@ -161,15 +163,16 @@ const chainAt = (x, y) => ev(`(() => { const out = [];
   }
   return out; })()`);
 
-/** The first flat 10×10 patch among the candidates, in a capture: its mean RGBA. A window capture is
- *  in device pixels, so the points are scaled by its width over the window's. */
-const flatPatch = (png, points) => ev(`(async () => {
+/** The first flat patch among the candidates, in a capture: its mean RGBA, over a square `size` device
+ *  pixels a side. A window capture is in device pixels, so the points are scaled by its width over the
+ *  window's. */
+const flatPatch = (png, points, size = 10) => ev(`(async () => {
   const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
   const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
   const k = img.width / ${W};
   for (const p of ${js(points)}) {
-    const d = x.getImageData(Math.round(p.x * k) - 5, Math.round(p.y * k) - 5, 10, 10).data;
+    const d = x.getImageData(Math.round(p.x * k) - ${size / 2}, Math.round(p.y * k) - ${size / 2}, ${size}, ${size}).data;
     const lo = [255, 255, 255, 255], hi = [0, 0, 0, 0], sum = [0, 0, 0, 0];
     for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 4; k++) { lo[k] = Math.min(lo[k], d[i + k]); hi[k] = Math.max(hi[k], d[i + k]); sum[k] += d[i + k]; }
     if (hi.every((h, k) => h - lo[k] <= 1)) return { at: p, rgba: sum.map((v) => Math.round(v / (d.length / 4))) };
@@ -177,7 +180,50 @@ const flatPatch = (png, points) => ev(`(async () => {
   return null;
 })()`);
 
+/** The session's prompter card and Working pill, where each is on screen. */
+const prompterBoxes = () => ev(`(() => { const pane = ${SESSION};
+  const box = (e) => { if (!e?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8 ? [r.x, r.y, r.width, r.height] : null; };
+  return { card: box(pane?.querySelector('.composer')), pill: box(pane?.querySelector('.composer-status')) }; })()`);
+
+/** The luminance spread of each box in a capture, inset 2 points. Drawn, a card reads 5 and up (an
+ *  empty one in Catppuccin dark is the faintest) and the Working pill ~25-30; drawn as a flat fill, a
+ *  card reads under 1 and the pill, whose spinner stays, under 10. */
+const spreads = (png, boxes) => ev(`(async () => {
+  const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0);
+  const k = img.width / ${W}, out = {};
+  for (const [name, b] of Object.entries(${js(boxes)})) {
+    if (!b) { out[name] = null; continue; }
+    const d = x.getImageData(Math.round((b[0] + 2) * k), Math.round((b[1] + 2) * k), Math.round((b[2] - 4) * k), Math.round((b[3] - 4) * k)).data;
+    let n = 0, sum = 0, sq = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; sum += l; sq += l * l; n++; }
+    out[name] = Math.sqrt(sq / n - (sum / n) ** 2);
+  }
+  return out; })()`);
+
+/**
+ * A capture with the prompter drawn. On the runner a box that has just repainted (the card after a
+ * theme switch, the Working pill when its time ticks over each second) can come back as a flat fill of
+ * its background while its tiles are still being rastered: the DOM is right, and the next frame has it.
+ * So wait for the prompter's animations, take the shot, and take it again while the card or the pill
+ * reads flat.
+ */
 async function capture() {
+  await ev(`Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.target?.closest?.('.composer-dock')).map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 2000))]).then(() => true)`);
+  let png;
+  for (let i = 0; i < 8; i++) {
+    png = await grab();
+    const boxes = await prompterBoxes();
+    const read = await spreads(png, boxes);
+    if ((!boxes.card || read.card > 4) && (!boxes.pill || read.pill > 15)) return png;
+    await sleep(250);
+  }
+  console.log("NOTE the prompter still read flat after 8 captures");
+  return png;
+}
+
+async function grab() {
   if (MATERIAL) {
     const id = /^window:(\d+):/.exec(await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].getMediaSourceId()`))[1];
     const file = path.join(app.scratch, "window.png");
@@ -278,6 +324,18 @@ const pointsWhere = (surfaceExpr, test) => ev(`(() => {
   }
   return out.slice(0, 400); })()`);
 
+/** Points on the ground round the card in `bodyExpr`: 4px in from each side of the body, clear of its
+ *  corners, where the card's inset leaves a ring too thin for `candidates`. */
+const ringPoints = (bodyExpr) => ev(`(() => {
+  const s = ${bodyExpr}, card = s?.querySelector('.app-view'); if (!card) return null;
+  const r = s.getBoundingClientRect(), c = card.getBoundingClientRect(), out = [];
+  const at = (x, y) => { const hit = document.elementFromPoint(x, y);
+    const outside = x < c.left - 2 || x > c.right + 2 || y < c.top - 2 || y > c.bottom + 2;
+    if (outside && hit && s.contains(hit) && !card.contains(hit)) out.push({ x: Math.round(x), y: Math.round(y) }); };
+  for (let y = r.top + 40; y <= r.bottom - 40; y += 12) { at(r.right - 4, y); at(r.left + 4, y); }
+  for (let x = r.left + 40; x <= r.right - 40; x += 12) { at(x, r.bottom - 4); at(x, r.top + 4); }
+  return out; })()`);
+
 /** The side panel showing the tab of item `id`, picked from its strip. */
 async function showTab(id) {
   await ev(`(() => { document.querySelector('#side-panel .pane-tab[data-id=${js(id)}] .pane-tab-label').click(); return true; })()`);
@@ -362,6 +420,76 @@ async function made(kind, make) {
 }
 
 /**
+ * The divider between the session and the pane beside it (12-22, for 3.0.11): over a wallpaper at
+ * pane 0 its 1px column showed the desktop. Samples the handle's column and one either side (the
+ * median down a quiet band of rows) at rest and while it is being dragged, with and without the
+ * wallpaper, in One light and Rosé Pine dark at pane 0 and 60 (`seam-*.png`). Over a wallpaper the
+ * resting column must be `--line` laid on `--canvas`, the side panel's edge; without one the panes
+ * are see-through and the row records what shows.
+ */
+async function seamBesideTheSession() {
+  const s = `${STORE}.getState()`;
+  const HANDLE = `${VISIBLE(".view-main .resize-handle")}`;
+  const looks = [{ name: "one-light", mode: "light", theme: "one" }, { name: "rosepine-dark", mode: "dark", theme: "rosepine" }];
+  // `top` over `under`, drawn and read back, because a computed colour may come as `color(srgb …)` or `oklch(…)`.
+  const laid = (top, under) => ev(`(() => { const rgb = (v) => { const p = document.createElement("i"); p.style.background = v; document.body.append(p);
+      const c = getComputedStyle(p).backgroundColor; p.remove(); return c; };
+    const x = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    x.fillStyle = rgb(${js(under)}); x.fillRect(0, 0, 1, 1); x.fillStyle = rgb(${js(top)}); x.fillRect(0, 0, 1, 1);
+    return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
+  const desktopRgb = [0x3a, 0x7d, 0x5c];
+  const hex = (rgba) => rgba ? "#" + rgba.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("") : null;
+  const near = (a, b, d = 2) => !!a && !!b && Math.max(...b.map((v, k) => Math.abs(v - a[k]))) <= d;
+  /** The median colour of each column from x-1 to x+1, down y0..y1. */
+  const columns = (png, x, y0, y1) => ev(`(async () => {
+    const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
+    const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+    const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0);
+    const out = {};
+    for (const dx of [-1, 0, 1]) {
+      const d = c.getImageData(${x} + dx, ${y0}, 1, ${y1 - y0}).data, px = [];
+      for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2]]);
+      px.sort((a, b) => (a[0] + a[1] + a[2]) - (b[0] + b[1] + b[2]));
+      out[dx] = px[px.length >> 1];
+    }
+    return out; })()`);
+  const box = await ev(`(() => { const h = ${HANDLE}; if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, width: r.width, top: r.top, bottom: r.bottom }; })()`);
+  if (!box) { row("seam: a divider beside the session", false, "no handle on screen"); return; }
+  // A split at a fractional point lays the 1px handle on the pixel its left edge rounds to.
+  const x = Math.round(box.left), y0 = Math.max(Math.ceil(box.top), 120), y1 = Math.min(Math.floor(box.bottom), H - 220);
+  const shots = [];
+  for (const wall of ["rain-boulevard", "off"]) {
+    await ev(`(async () => { await ${s}.setBackground(${js(wall)}); return true; })()`);
+    await sleep(1200);
+    for (const look of looks) {
+      for (const alpha of [0, 60]) {
+        await setLook(look, alpha);
+        for (const state of ["rest", "dragged"]) {
+          await ev(`(() => { const h = ${HANDLE}; if (${js(state)} === "dragged") h.setAttribute("data-resize-handle-active", "pointer"); else h.removeAttribute("data-resize-handle-active"); return true; })()`);
+          await sleep(400);
+          await stub();
+          const png = await capture();
+          const label = `${look.mode}-${look.theme}-pane${alpha}-${wall === "off" ? "nowall" : "wall"}-${state}`;
+          fs.writeFileSync(path.join(OUT, `seam-${label}.png`), Buffer.from(png, "base64"));
+          const col = await columns(png, x, y0, y1);
+          const want = state === "rest" ? await laid("var(--line)", "var(--canvas)") : await laid("var(--accent)", "var(--canvas)");
+          const observed = { handleX: box.left, at: x, rows: [y0, y1], left: hex(col[-1]), seam: hex(col[0]), right: hex(col[1]), want: hex(want), desktopStandIn: DESKTOP, shot: `seam-${label}.png` };
+          if (wall === "off") row(`seam, no wallpaper, ${look.name}, pane ${alpha}, ${state}: recorded`, true, observed);
+          else row(`seam over a wallpaper, ${look.name}, pane ${alpha}, ${state}: the divider is ${state === "rest" ? "the line laid on the canvas" : "lit"}, never the desktop`,
+            near(col[0], want) && !near(col[0], desktopRgb, 24), observed);
+          if (alpha === 0 && state === "rest") shots.push({ label: `${look.name} · pane 0 · ${wall === "off" ? "no wallpaper" : "wallpaper"}`, png });
+        }
+        await ev(`(() => { ${HANDLE}?.removeAttribute("data-resize-handle-active"); return true; })()`);
+      }
+    }
+  }
+  await ev(`(async () => { await ${s}.setBackground("rain-boulevard"); return true; })()`);
+  await sleep(1200);
+  await contact(shots, "seam.png", { crop: { x: x - 12, y: y0, width: 24, height: 96 }, cols: 4 });
+  console.log("SHOT seam.png");
+}
+
+/**
  * Over a wallpaper (12-22, for 3.0.11): every kind that can be a MAIN pane, opened as a pane of the
  * split beside the session rather than as a tab of the side panel, against the `--canvas` the
  * session's wall is laid on. One light and Rosé Pine dark, at pane 0 and 60 (`main-*.png`).
@@ -407,6 +535,13 @@ async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
     return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
   const hex = (rgba) => rgba ? "#" + rgba.slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("") : null;
   const near = (a, b) => !!a && !!b && Math.max(...b.map((v, k) => Math.abs(v - a[k]))) <= 1;
+  /* `--fill-1` as the card resolves it (over a wallpaper it is a solid step), laid on the canvas. */
+  const cardRgb = (body) => ev(`(() => { const card = ${body}?.querySelector('.app-view'); if (!card) return null;
+    const p = document.createElement("i"); card.append(p);
+    const x = document.createElement("canvas").getContext("2d");
+    for (const v of ["var(--canvas)", "var(--fill-1)"]) { p.style.background = v; x.fillStyle = getComputedStyle(p).backgroundColor; x.fillRect(0, 0, 1, 1); }
+    p.remove();
+    return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
   let leaf = sessionLeaf;
   for (const k of kinds) {
     const body = `document.querySelector('.view-main .panel[data-item="${k.id}"] > .panel-body')`;
@@ -415,6 +550,7 @@ async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
       await until(() => ev(`!!${body}?.querySelector('.pane-slot:not([hidden]) > *')`), 15_000, `${k.name} as a main pane`);
       leaf = await ev(`${body}.parentElement.dataset.leafId`);
       await sleep(1200);
+      if (k === kinds[0]) await seamBesideTheSession().catch((err) => row("seam: the check ran to the end", false, String(err?.stack ?? err)));
     } catch (err) {
       row(`main pane ${k.name}: opened beside the session`, false, String(err?.message ?? err));
       continue;
@@ -427,11 +563,21 @@ async function mainPanesOverAWall(sessionId, spaceId, machines, api) {
         const png = await capture();
         const file = `main-${look.mode}-${look.theme}-pane${alpha}-${k.name}.png`;
         fs.writeFileSync(path.join(OUT, file), Buffer.from(png, "base64"));
-        const pane = await flatPatch(png, (await candidates(body, 16))?.points ?? []);
+        // An MCP app view frames itself on a `--fill-1` card, so its ground is the ring round the card.
+        const framed = k.name === "app-view";
+        const pane = framed ? await flatPatch(png, (await ringPoints(body)) ?? [], 4)
+          : await flatPatch(png, (await candidates(body, 16))?.points ?? []);
         const session = await flatPatch(png, (await candidates(SESSION, 24))?.points ?? []);
         row(`over a wallpaper, ${look.name}, pane ${alpha}: a ${k.name} main pane is the canvas the session's wall is laid on`, near(pane?.rgba, canvas), {
           canvas: hex(canvas), pane: hex(pane?.rgba), paneAlpha: pane?.rgba[3] ?? null, session: hex(session?.rgba), desktopStandIn: DESKTOP,
           paints: pane ? await chainAt(pane.at.x, pane.at.y) : "no flat patch", at: pane?.at ?? null, shot: file });
+        if (framed) {
+          const want = await cardRgb(body);
+          const card = await flatPatch(png, (await candidates(`${body}?.querySelector('.app-view')`, 16))?.points ?? []);
+          row(`over a wallpaper, ${look.name}, pane ${alpha}: a ${k.name} main pane's card is --fill-1 on the canvas`, near(card?.rgba, want), {
+            fill: hex(want), card: hex(card?.rgba), canvas: hex(canvas),
+            paints: card ? await chainAt(card.at.x, card.at.y) : "no flat patch", at: card?.at ?? null, shot: file });
+        }
       }
     }
   }

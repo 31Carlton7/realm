@@ -1,5 +1,5 @@
-import type { Item, Profile, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
-import { agentsAtWork, isChild, isLive, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf } from "@realm/view";
+import type { DelegatedRun, Item, Profile, Session, SessionListRow, SessionStatus, Space } from "@realm/contracts";
+import { agentsAtWork, isChild, isLive, liveItems, listedIds, nestChildren, rootLeadOf, sessionItems, sessionOf, spaceOfSession } from "@realm/view";
 import { isUnread, STATUS_LABEL } from "../../state/attention";
 import { spaceActivity } from "../../state/store";
 import type { SessionSubagent } from "../../panes/session/session-subagents";
@@ -36,6 +36,8 @@ export type SidebarState = {
   sessionUpdatedAt: Readonly<Record<string, number>>;
   /** When each session's conversation last moved (`AppState.sessionActivityAt`): the order. */
   sessionActivityAt: Readonly<Record<string, number>>;
+  /** The runs in flight, by lead: one still in line for the Mac keeps its lead at work. */
+  delegatedRuns?: Readonly<Record<string, readonly DelegatedRun[]>>;
   /** The quick chat's session, which belongs to no list. */
   quickChatId: string | null;
 };
@@ -50,18 +52,19 @@ export const SUBAGENT_ROWS = 5;
 export const SUBAGENT_RECENT_MS = 10 * 60_000;
 
 /**
- * The sub-agents a session's row lists: every one running or waiting, then the ones that finished
- * within `SUBAGENT_RECENT_MS`, latest first, cut at `SUBAGENT_ROWS`. The one open in the Agents tab
- * (`keep`) is always listed, in the last place when it would not have made the cut. `hidden` counts
- * the rest, for "Show all".
+ * The sub-agents a session's row lists: every one running or waiting on you, then the ones in line for
+ * the Mac in the order they will start, then the ones that finished within `SUBAGENT_RECENT_MS`, latest
+ * first, cut at `SUBAGENT_ROWS`. The one open in the Agents tab (`keep`) is always listed, in the last
+ * place when it would not have made the cut. `hidden` counts the rest, for "Show all".
  */
-export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "startedAt" | "endedAt">>(
+export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "place" | "startedAt" | "endedAt">>(
   agents: readonly A[], now: number, keep?: string,
 ): { shown: A[]; hidden: number } {
   const lastActive = (a: A) => a.endedAt ?? a.startedAt;
+  const rank = (a: A) => (a.state === "held" ? 1 : isLive(a.state) ? 0 : 2);
   const ranked = agents
     .filter((a) => a.id === keep || isLive(a.state) || now - lastActive(a) <= SUBAGENT_RECENT_MS)
-    .sort((a, b) => Number(isLive(b.state)) - Number(isLive(a.state)) || lastActive(b) - lastActive(a));
+    .sort((a, b) => rank(a) - rank(b) || (a.place ?? 0) - (b.place ?? 0) || lastActive(b) - lastActive(a));
   let shown = ranked.slice(0, SUBAGENT_ROWS);
   const kept = ranked.find((a) => a.id === keep);
   if (kept && !shown.includes(kept)) shown = [...shown.slice(0, SUBAGENT_ROWS - 1), kept];
@@ -327,6 +330,100 @@ export function recentDays(rows: readonly SessionRow[], now: number): DayGroup<L
   const folded = [...rowsBySpace(rows).values()].flat();
   const live = (r: ListRow) => (r.kind === "fan-out" ? r.tally.running + r.tally.waiting > 0 : r.status === "running" || r.status === "waiting_permission");
   return groupByDay(folded, (r) => (live(r) ? Math.max(r.at, now) : r.at), now);
+}
+
+/** A row Running lists: a session of the profile at work now. */
+export type RunningRow = {
+  session: SessionListRow;
+  title: string;
+  spaceId: string;
+  /** When the work the row stands for began: its own turn, or, for a lead resting while its
+   *  sub-agents work, the earliest of theirs. Null when that start was not heard (a turn already under
+   *  way when the window read the list): no clock is better than a guessed one. */
+  since: number | null;
+  /** Its own turn is under way. False for a lead listed only for its sub-agents' work. */
+  working: boolean;
+  /** How many of its sub-agents are at work — said on this row, never as rows of their own. */
+  agentsWorking: number;
+};
+
+/**
+ * Running: every session of the window's profile at work right now, in any of its spaces — the one
+ * thing Needs you leaves out. The rail marks every space from these; the tray lists only the spaces
+ * the sidebar is not already showing. The longest-running first, so a row that joins lands at the foot and
+ * the rows above it hold still.
+ *
+ * Only `running`: a session stopped on a question is waiting on you and is in Needs you instead, so
+ * the two lists never hold one session at once. The profile on screen only: unlike a question, work
+ * in another profile asks nothing of you, and that profile's own window says it.
+ *
+ * A sub-agent at work is its lead's business, as its request is: it is a count on the lead's row, and
+ * the lead is listed for it even while the lead itself rests (`working: false`). A sub-agent whose
+ * lead the window does not hold is a row of its own. A row needs a live item to open: a session put
+ * away, or the quick chat, has none. `turnSince` is `AppState.sessionTurnSince`.
+ */
+export function runningRows(s: SidebarState, turnSince: Readonly<Record<string, number>>): RunningRow[] {
+  const mine = new Set(s.spaces.filter((sp) => sp.profileId === s.activeProfileId).map((sp) => sp.id));
+  const titles = new Map<string, string>();
+  for (const item of liveItems(s)) if (item.kind === "session") titles.set(item.refId, item.title);
+  const rows = new Map<string, RunningRow>();
+  /** When each row's sessions last moved: the order among rows whose turns began unheard, never a clock. */
+  const moved = new Map<string, number>();
+  for (const [id, status] of Object.entries(s.sessionStatus)) {
+    if (status !== "running" || id === s.quickChatId) continue;
+    const session = sessionOf(s, id);
+    if (!session) continue;
+    const since = turnSince[id] ?? null;
+    const lead = isChild(session) ? rootLeadOf(s, session) : null;
+    const asAgent = lead !== null && titles.has(lead);
+    // A lead stopped on a question, or failed, is Needs you's row; its sub-agent's work is not a reason
+    // to list it here a second time.
+    if (asAgent && (s.sessionStatus[lead] === "waiting_permission" || s.sessionStatus[lead] === "error")) continue;
+    const rowId = asAgent ? lead : id;
+    const rowSession = asAgent ? sessionOf(s, lead) : session;
+    if (!rowSession || !titles.has(rowId) || rowId === s.quickChatId) continue;
+    const spaceId = spaceOfSession(s, rowSession);
+    if (!mine.has(spaceId)) continue;
+    const row: RunningRow = rows.get(rowId) ?? { session: rowSession, title: titles.get(rowId) || rowSession.title, spaceId,
+      since: Infinity, working: false, agentsWorking: 0 };
+    if (asAgent) {
+      row.agentsWorking++;
+      // The earliest of its sub-agents' turns; one whose start is unknown makes the earliest unknown.
+      if (!row.working) row.since = row.since === null || since === null ? null : Math.min(row.since, since);
+    } else {
+      row.working = true;
+      row.since = since;
+    }
+    rows.set(rowId, row);
+    moved.set(rowId, Math.min(moved.get(rowId) ?? Infinity, s.sessionUpdatedAt[id] ?? session.updatedAt));
+  }
+  // A turn whose start was not heard began before the window read the list, so before any it heard.
+  const unheard = (r: RunningRow) => (r.since === null ? 0 : 1);
+  const at = (r: RunningRow) => r.since ?? moved.get(r.session.id) ?? 0;
+  return [...rows.values()].sort((a, b) => unheard(a) - unheard(b) || at(a) - at(b) || a.session.id.localeCompare(b.session.id));
+}
+
+/** How long a row has been at work, for its far end: seconds while that is all it is, then minutes,
+ *  then hours and minutes — "12s", "4m", "1h 3m". Past the first minute it changes once a minute, so a
+ *  list of them costs a repaint a minute rather than one a second. */
+export function runningFor(ms: number): string {
+  const secs = Math.max(0, Math.floor(ms / 1000));
+  if (secs < 60) return `${secs}s`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `${mins}m`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
+
+/** How long until `runningFor` reads differently for any of these start times: the next whole second
+ *  while one is under a minute, else the next whole minute of whichever turns over first. */
+export function nextRunningTick(sinces: readonly number[], now: number): number {
+  let next = Infinity;
+  for (const since of sinces) {
+    const ms = Math.max(0, now - since);
+    const step = ms < 60_000 ? 1000 : 60_000;
+    next = Math.min(next, step - (ms % step));
+  }
+  return next;
 }
 
 /** The words Needs you reads a row's state out in. */

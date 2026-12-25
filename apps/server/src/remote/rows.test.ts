@@ -234,6 +234,13 @@ describe("the phone's rows", () => {
     for (const r of p.all()) expect(RowSchema.safeParse(r).success).toBe(true);
   });
 
+  it("draws the team board's words as a line, never as the person's bubble", () => {
+    const p = new SessionProjector();
+    p.apply(persisted(sessionEvent("user_message", { text: "Team board: acme/widgets#7 merged.", attachments: [], from: { sessionId: "s1", title: "Realm" }, board: true, fyi: true })));
+    expect(p.all()).toMatchObject([{ kind: "notice", text: "Team board: acme/widgets#7 merged." }]);
+    for (const r of p.all()) expect(RowSchema.safeParse(r).success).toBe(true);
+  });
+
   it("names the files sent with a message by their paths on the Mac, and a message with none carries no list", () => {
     const p = new SessionProjector();
     const sent = [{ path: "/Users/me/Realm/tmp/attachments/3f9a1c2b4d5e-IMG_0042.jpg", mime: "image/jpeg" }, { path: "/Users/me/notes.md", mime: "text/markdown" }];

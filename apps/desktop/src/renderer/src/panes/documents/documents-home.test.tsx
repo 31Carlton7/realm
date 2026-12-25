@@ -1017,3 +1017,152 @@ describe("the documents home's switch between this session and the Library", () 
     expect(screen.getByRole("region", { name: "Library" }).querySelector(".lib-h")?.textContent).toContain("Library1");
   });
 });
+
+describe("the documents home's Show all through a refresh", () => {
+  /* Every pager on screen, so a test can bring the end of a list into view: jsdom lays nothing out. */
+  const pagers = new Set<IntersectionObserverCallback>();
+  const inert = globalThis.IntersectionObserver;
+  beforeEach(() => {
+    pagers.clear();
+    // A sort picked in one test stays the space's for the next until forgotten.
+    forgetHomeBrowses();
+    globalThis.IntersectionObserver = class {
+      constructor(private seen: IntersectionObserverCallback) {}
+      observe() { pagers.add(this.seen); }
+      disconnect() { pagers.delete(this.seen); }
+      unobserve() {}
+      takeRecords() { return []; }
+    } as unknown as typeof IntersectionObserver;
+  });
+  afterEach(() => { globalThis.IntersectionObserver = inert; });
+  const seeEnd = () => act(() => { for (const seen of [...pagers]) seen([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver); });
+  const rest = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
+
+  /* A session's files, newest first: `s000` the newest. */
+  const sessionFiles = (n: number) => Array.from({ length: n }, (_, i) => art(`s${String(i).padStart(3, "0")}`, "lead", `notes/s${String(i).padStart(3, "0")}.md`, 5000 - i));
+  const keysIn = () => [...screen.getByRole("region", { name: "This session" }).querySelectorAll<HTMLElement>("[data-entry]")].map((r) => r.dataset["entry"]);
+  /** Show all on a session of `n` files, paged in until it holds `rows`. */
+  async function paged(n: number, rows: number) {
+    const { api, store } = await mount({ artifacts: sessionFiles(n) });
+    const limits: number[] = [];
+    // Answered as the index stood when asked, then held `slow` ms on the way back, as a busy server's are.
+    let slow = 0;
+    const ask = api.libraryArtifacts;
+    api.libraryArtifacts = async (q) => {
+      limits.push(q.limit ?? 0);
+      const held = slow;
+      const page = await ask(q);
+      await new Promise((r) => setTimeout(r, held));
+      return page;
+    };
+    // The paths each Library facts lookup asks for.
+    const facts: number[] = [];
+    const browse = api.browseLibrary;
+    api.browseLibrary = async (q) => {
+      if (q.paths) facts.push(q.paths.length);
+      return browse(q);
+    };
+    await namesIn("This session");
+    fireEvent.click(screen.getByRole("button", { name: `Show all ${n}` }));
+    while (keysIn().length < rows) {
+      const had = keysIn().length;
+      await seeEnd();
+      await waitFor(() => expect(keysIn().length).toBeGreaterThan(had));
+    }
+    return { api, limits, facts, slowDown: (ms: number) => { slow = ms; }, beat: () => act(() => store.setState((s) => ({ libraryRevision: s.libraryRevision + 1 }))) };
+  }
+
+  it("keeps every row a list has paged in through a refresh, with the files that came and went meanwhile", async () => {
+    // THE MUTANT: the refresh asking one page again, so a beat folds the list back to its first 100,
+    // or keeps rows past that page as they were, a file taken out of the Library still listed. Or the
+    // facts for every row asked in one browse, past the 200 paths the contract takes, so it answers none.
+    const { api, limits, facts, beat } = await paged(330, 300);
+    const held = keysIn();
+    facts.length = 0;
+    api.data.artifacts.push(art("new1", "lead", "notes/new.md", 9000));
+    api.data.artifacts = api.data.artifacts.filter((a) => a.id !== "s250");
+    await beat();
+    await waitFor(() => expect(keysIn()).toHaveLength(300));
+    await rest(400);
+    expect(keysIn()).toEqual(["new1", ...held.filter((k) => k !== "s250")]);
+    // Past 200 rows the refresh walks the index in reads the contract allows.
+    expect(Math.max(...limits)).toBeLessThanOrEqual(200);
+    expect(facts.reduce((sum, n) => sum + n, 0)).toBeGreaterThanOrEqual(300);
+    expect(Math.max(...facts)).toBeLessThanOrEqual(200);
+  });
+
+  it("loses no row and lists none twice when a refresh comes back after a page asked before it", async () => {
+    // THE MUTANT: the refresh's answer taken alone, dropping the page that landed while it was out.
+    const { api, beat } = await paged(300, 200);
+    api.delays.libraryArtifacts = 400;
+    await seeEnd();
+    await rest(50);
+    api.data.artifacts.push(art("new1", "lead", "notes/new.md", 9000));
+    await beat();
+    await rest(1500);
+    const keys = keysIn();
+    expect(keys).toHaveLength(301);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(["new1", ...sessionFiles(300).map((a) => a.id)]);
+  });
+
+  it("loses no row and lists none twice when a page asked before a refresh comes back after it", async () => {
+    // THE MUTANTS: the page thrown away because a refresh began while it was out (the old generation
+    // guard), or a file touched while the page was out listed twice, at the top and in the page.
+    const { api, slowDown, beat } = await paged(300, 200);
+    slowDown(800);
+    await seeEnd();
+    await rest(50);
+    slowDown(0);
+    api.data.artifacts.push(art("s250-again", "lead", "notes/s250.md", 9000));
+    await beat();
+    await rest(2000);
+    const names = await namesIn("This session");
+    expect(new Set(names).size).toBe(names.length);
+    expect(keysIn()).toEqual(["s250-again", ...sessionFiles(300).map((a) => a.id).filter((id) => id !== "s250")]);
+  });
+
+  it("starts a new search from its first page", async () => {
+    // THE MUTANT: a refresh keeping the pages of the search before it.
+    await paged(300, 200);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search files" }), { target: { value: "s" } });
+    await rest(600);
+    expect(keysIn()).toHaveLength(100);
+  });
+
+  it("with a name sort, adds a page's rows below the ones shown, never above them", async () => {
+    // THE MUTANT: the whole list sorted again as each page lands, so f100.md lands between f10.md and f11.md.
+    const files = Array.from({ length: 300 }, (_, i) => art(`s${String(i).padStart(3, "0")}`, "lead", `notes/f${i}.md`, 5000 - i));
+    await mount({ artifacts: files });
+    await namesIn("This session");
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Name" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 300" }));
+    await waitFor(() => expect(keysIn()).toHaveLength(100));
+    const first = keysIn();
+    await seeEnd();
+    await waitFor(() => expect(keysIn()).toHaveLength(200));
+    expect(keysIn().slice(0, 100)).toEqual(first);
+    // Each page is in the sort chosen within itself.
+    const byName = (a: LibraryEntry, b: LibraryEntry) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    expect(keysIn().slice(100)).toEqual(files.slice(100, 200).sort(byName).map((a) => a.id));
+  });
+
+  it("oldest first, adds a page's rows below the ones shown, never above them", async () => {
+    // THE MUTANT: Modified taken as the index's own order whichever way it runs, so each page, older
+    // than the last, lands above the rows already shown.
+    const files = sessionFiles(300);
+    await mount({ artifacts: files });
+    await namesIn("This session");
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Oldest first" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 300" }));
+    await waitFor(() => expect(keysIn()).toHaveLength(100));
+    const first = keysIn();
+    expect(first).toEqual(files.slice(0, 100).map((a) => a.id).reverse());
+    await seeEnd();
+    await waitFor(() => expect(keysIn()).toHaveLength(200));
+    expect(keysIn().slice(0, 100)).toEqual(first);
+    expect(keysIn().slice(100)).toEqual(files.slice(100, 200).map((a) => a.id).reverse());
+  });
+});

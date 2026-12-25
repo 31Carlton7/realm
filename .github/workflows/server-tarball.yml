@@ -1,0 +1,289 @@
+# Packs the server-only tarball a Linux computer installs Realm from (cloud computers, 3.2):
+# realm-server-<version>-linux-<x64|arm64>.tar.gz, the server with its node_modules, bin/realm and the
+# Node the app's Electron runs (apps/desktop/scripts/server-tarball.mjs). glibc only, like the deb and
+# the AppImage. The Agent SDK's `claude` is not in it: setup installs that from npm, at the package,
+# version and integrity in claude.json.
+#
+# Each architecture is packed on its own runner, so pnpm installs that machine's native builds (node-pty,
+# @napi-rs/canvas). Each tarball is then unpacked in bare Debian and Ubuntu containers, with nothing
+# installed first, and must start `realm serve` and answer system.info, read a PDF with the server's
+# pdf.js, and install and run `claude` from npm (server-tarball-check.sh). Its size packed and unpacked,
+# what takes the room, and the same tarball as xz, are in the log and the job summary. The sums job
+# writes SHA256SUMS over both tarballs and claude.json beside them, and keeps them as the artifact
+# realm-server-linux. The install file job dry-runs `pnpm release:server` on that artifact against the
+# placeholder address, then installs the tarball into bare containers from a stand-in address, with
+# downloads on and off (computers/install-file.live.test.ts). The setup job sets Realm up end to end on a
+# container running systemd and sshd, then updates it to a newer version that fails its check and must roll back
+# (computers/setup.live.test.ts). The download job times fetching the tarball and the claude package one after the
+# other and side by side.
+name: Server tarball
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - apps/server/**
+      - packages/**
+      - pnpm-lock.yaml
+      - apps/desktop/package.json
+      - apps/desktop/scripts/server-tarball*
+      - apps/desktop/scripts/stage-pack.mjs
+      - apps/desktop/scripts/lib/**
+      - .github/actions/setup/**
+      - .github/workflows/server-tarball.yml
+      - scripts/release-server*
+  workflow_dispatch:
+
+concurrency:
+  # Keyed by sha off pull requests: a release waits on its own commit's run, and no later push to main may cancel or replace it.
+  group: server-tarball-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tarball:
+    name: Server tarball (linux-${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+
+      - name: Build the server
+        run: pnpm --filter @realm/server build
+
+      - name: Pack
+        run: node apps/desktop/scripts/server-tarball.mjs
+
+      # The newest glibc symbol any binary in the tarball asks for is the oldest glibc it runs on.
+      - name: glibc it needs
+        run: |
+          dir=$(mktemp -d)
+          tar -xzf apps/desktop/release/realm-server-*-linux-${{ matrix.arch }}.tar.gz -C "$dir"
+          for f in $(find "$dir" -type f); do
+            head -c 4 "$f" | grep -q ELF || continue
+            echo "$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)  ${f#"$dir"/}"
+          done | sort -V | tee "$dir.txt"
+          need=$(tail -1 "$dir.txt" | cut -d' ' -f1)
+          echo "Needs **${need:-no glibc symbols}** or newer." >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$dir" "$dir.txt"
+
+      - name: Run it in bare containers
+        run: |
+          tarball=$(basename apps/desktop/release/realm-server-*-linux-${{ matrix.arch }}.tar.gz)
+          for image in debian:12-slim debian:13-slim ubuntu:22.04 ubuntu:24.04; do
+            echo "::group::$image"
+            docker run --rm \
+              -v "$PWD/apps/desktop/release:/release:ro" \
+              -v "$PWD/apps/desktop/scripts/server-tarball-check.sh:/check.sh:ro" \
+              -v "$PWD/apps/desktop/scripts/server-tarball-libraries.mjs:/libraries.mjs:ro" \
+              "$image" sh -c 'useradd -m realm && exec setpriv --reuid=realm --regid=realm --init-groups env HOME=/home/realm sh /check.sh "/release/$1" /release/claude-linux-${{ matrix.arch }}.json /libraries.mjs' _ "$tarball"
+            echo "::endgroup::"
+            echo "On $image: \`realm serve\` answered system.info, pdf.js read a PDF, and \`claude --version\` ran from the npm package." >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # gzip stays unless xz saves at least a quarter, unpacks quickly on 2 CPUs, and every bare image has it.
+      - name: gzip or xz
+        run: |
+          gz=$(echo apps/desktop/release/realm-server-*-linux-${{ matrix.arch }}.tar.gz)
+          work=$(mktemp -d)
+          gzip -dc "$gz" > "$work/server.tar"
+          xz -T0 -6 -c "$work/server.tar" > "$work/server.tar.xz"
+          gz_bytes=$(stat -c %s "$gz"); xz_bytes=$(stat -c %s "$work/server.tar.xz")
+          mb() { awk -v b="$1" 'BEGIN { printf "%.1f MB", b / 1e6 }'; }
+          unpack() {
+            rm -rf "$work/out" && mkdir "$work/out"
+            start=$(date +%s.%N)
+            taskset -c 0,1 tar "$1" "$2" -C "$work/out"
+            echo "$(date +%s.%N) $start" | awk '{ printf "%.1f", $1 - $2 }'
+          }
+          {
+            echo "### gzip or xz, linux-${{ matrix.arch }}"
+            echo
+            echo "| | Compressed | Unpack on 2 CPUs, 3 runs (s) |"
+            echo "|---|---:|---|"
+            echo "| gzip | $(mb "$gz_bytes") | $(unpack -xzf "$gz"), $(unpack -xzf "$gz"), $(unpack -xzf "$gz") |"
+            echo "| xz -6 | $(mb "$xz_bytes") | $(unpack -xJf "$work/server.tar.xz"), $(unpack -xJf "$work/server.tar.xz"), $(unpack -xJf "$work/server.tar.xz") |"
+            echo
+            echo "xz is $(awk -v g="$gz_bytes" -v x="$xz_bytes" 'BEGIN { printf "%.1f", 100 - 100 * x / g }')% smaller."
+            echo
+            for image in debian:12-slim debian:13-slim ubuntu:22.04 ubuntu:24.04; do
+              echo "- $image: $(docker run --rm "$image" sh -c 'command -v xz || echo no xz')"
+            done
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -rf "$work"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-server-linux-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            apps/desktop/release/realm-server-*.tar.gz
+            apps/desktop/release/claude-linux-*.json
+
+  sums:
+    name: Server tarball (SHA256SUMS)
+    needs: tarball
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: realm-server-linux-*
+          merge-multiple: true
+          path: server
+      - name: SHA256SUMS and claude.json
+        working-directory: server
+        run: |
+          sha256sum realm-server-*.tar.gz > SHA256SUMS
+          jq -s add claude-linux-*.json > claude.json
+          rm claude-linux-*.json
+          cat SHA256SUMS claude.json
+          { echo '```'; cat SHA256SUMS; echo '```'; echo '```json'; cat claude.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-server-linux
+          if-no-files-found: error
+          retention-days: 14
+          path: server/
+
+  # A first setup fetches both files. Times them on one runner, one after the other and side by side:
+  # the tarball from this run's artifact (GitHub's artifact storage, where nothing public serves it yet)
+  # and the claude package from registry.npmjs.org.
+  download:
+    name: Server tarball (download times)
+    needs: tarball
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux-x64
+          path: server
+      - name: One after the other, and side by side
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tarball_url=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "realm-server-linux-x64") | .archive_download_url')
+          claude_url=$(jq -r '.[] | "https://registry.npmjs.org/\(.package)/-/\(.package | split("/")[1])-\(.version).tgz"' server/claude-linux-x64.json)
+          work=$(mktemp -d)
+          tarball() { curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -o "$work/tarball.zip" "$tarball_url"; }
+          claude() { curl -sSfL -o "$work/claude.tgz" "$claude_url"; }
+          seconds() { start=$(date +%s.%N); "$@"; echo "$(date +%s.%N) $start" | awk '{ printf "%.1f", $1 - $2 }'; }
+          serial() { tarball; claude; }
+          parallel() { tarball & a=$!; claude & b=$!; wait "$a"; wait "$b"; }
+          {
+            echo "### Download times, linux-x64"
+            echo
+            echo "| Run | One after the other (s) | Side by side (s) |"
+            echo "|---|---:|---:|"
+            for run in 1 2 3; do
+              if [ "$run" = 2 ]; then p=$(seconds parallel); s=$(seconds serial); else s=$(seconds serial); p=$(seconds parallel); fi
+              echo "| $run | $s | $p |"
+            done
+            echo
+            echo "Tarball (as its artifact zip, $(stat -c %s "$work/tarball.zip") bytes) from GitHub's artifact storage; claude package ($(stat -c %s "$work/claude.tgz") bytes) from registry.npmjs.org."
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -rf "$work"
+
+  # What a release would publish, and how setup gets the tarball onto a computer, with nothing real behind
+  # the address: release:server only prints its plan for the placeholder in downloads.json, and the live
+  # test serves the artifact itself, answering 403 when it turns downloads off.
+  install-file:
+    name: Server tarball (install file)
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux
+          path: apps/desktop/release/server
+      - name: Release dry run against the placeholder address
+        run: |
+          pnpm release:server | tee plan.txt
+          { echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Pull the computers' images
+        run: for image in buildpack-deps:bookworm-curl debian:12-slim; do docker pull -q "$image"; done
+      - name: Install into bare containers, with downloads on and off
+        env:
+          REALM_INSTALL_FILE_LIVE: ${{ github.workspace }}/apps/desktop/release/server
+        run: pnpm vitest run apps/server/src/computers/install-file.live.test.ts --reporter=verbose
+
+  # Setup end to end on a computer with nothing on it: a Debian 12 container running systemd and sshd (as a
+  # cloud VM does), with no git, no claude and no Realm, on the runner's loopback. The runner sets it up
+  # over Realm's own SSH layer, as the Mac would (computers/setup.live.test.ts): the tarball goes the Mac's
+  # way from a stand-in address, claude from npm, and each with a wrong hash first, so it must refuse.
+  setup:
+    name: Server tarball (setup on a computer)
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux
+          path: apps/desktop/release/server
+
+      - name: Start the computer
+        run: |
+          keys=$(mktemp -d)
+          chmod 755 "$keys"
+          install -m 644 /dev/null "$keys/authorized_keys"
+          docker build -t realm-computer - <<'DOCKERFILE'
+          FROM debian:12
+          RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd \
+              openssh-server sudo curl ca-certificates \
+            && rm -rf /var/lib/apt/lists/* \
+            && useradd -m -s /bin/bash realm && usermod -p '*' realm \
+            && echo 'realm ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/realm \
+            && printf 'AuthorizedKeysFile /keys/authorized_keys .ssh/authorized_keys\nStrictModes no\nPasswordAuthentication no\n' > /etc/ssh/sshd_config.d/realm.conf \
+            && systemctl enable ssh
+          CMD ["/sbin/init"]
+          DOCKERFILE
+          docker run -d --name realm-computer --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            --tmpfs /run --tmpfs /run/lock -p 127.0.0.1:2223:22 -v "$keys:/keys:ro" realm-computer
+          for _ in $(seq 60); do ssh-keyscan -p 2223 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+          docker exec realm-computer systemctl is-system-running --wait || docker exec realm-computer systemctl --failed
+          echo "REALM_SETUP_KEYS=$keys" >> "$GITHUB_ENV"
+
+      - name: Set it up
+        env:
+          REALM_SETUP_LIVE: ${{ github.workspace }}/apps/desktop/release/server
+          REALM_SETUP_SSHD: 127.0.0.1:2223
+          SHELL: /bin/bash
+        run: pnpm vitest run apps/server/src/computers/setup.live.test.ts --reporter=verbose --testTimeout=600000
+
+      - name: The computer's log
+        if: failure()
+        run: |
+          docker exec realm-computer journalctl --no-pager -n 200 || true
+          docker exec realm-computer sh -c 'cat /home/realm/Realm/logs/*.log 2>/dev/null | tail -100' || true
+
+      - name: Stop the computer
+        if: always()
+        run: docker rm -f realm-computer || true

@@ -3,6 +3,20 @@ import { useApp } from "../state/store";
 import { panelPlace } from "../state/view-room";
 
 /**
+ * How many buttons the trail shows: none over a page or with no session on screen, the panel's alone
+ * where there is no panel yet, and the session's beside it otherwise, put away included, where "Hide
+ * session" brings the panel back at the window's width. The shell carries it (`data-trail`), so the bar
+ * under the trail keeps room for exactly that many.
+ */
+export function useTrailButtons(): 0 | 1 | 2 {
+  return useApp((s) => {
+    if (s.pageOverlay !== null) return 0;
+    if (panelPlace(s).kind !== "none") return 2;
+    return s.peekOwner() !== null ? 1 : 0;
+  });
+}
+
+/**
  * Show and hide the side panel, from the window's top right — Codex's panel toggle, and the owner's
  * ask (10-04): "a button in the top right to show and hide the tabs instead of just making more
  * splits".
@@ -28,13 +42,12 @@ import { panelPlace } from "../state/view-room";
  */
 export function SidePaneToggle() {
   const place = useApp((s) => panelPlace(s).kind);
-  const owner = useApp((s) => s.peekOwner() !== null);
-  const page = useApp((s) => s.pageOverlay !== null);
+  const buttons = useTrailButtons();
   const toggleSidePanes = useApp((s) => s.toggleSidePanes);
   const toggleSessionPane = useApp((s) => s.toggleSessionPane);
   const sessionAway = useApp((s) => s.sessionHidden && place === "beside");
   const run = useApp((s) => s.run);
-  if (page || (place === "none" && !owner)) return null;
+  if (buttons === 0) return null;
   const shown = place === "beside" || place === "full";
   const label = shown ? "Hide side panel" : "Show side panel";
   const title = shown ? "Hide side panel — its tabs stay open"
@@ -45,7 +58,7 @@ export function SidePaneToggle() {
     <div className="window-trail">
       {/* The session's own toggle, left of the panel's: with the panel out, hide the session and the
           panel takes the width. Offered only where there is a panel for it to give the width to. */}
-      {place !== "none" && (
+      {buttons === 2 && (
         <button type="button" className="icon-btn session-toggle" data-on data-tip-skin="float" data-tip-end aria-label={sessionAway ? "Show session" : "Hide session"}
           title={sessionAway ? "Show the session" : "Hide the session"} onClick={() => run(() => toggleSessionPane())}>
           <Icon name="splitRight" size={16} />

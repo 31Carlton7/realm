@@ -1,0 +1,161 @@
+import { z } from "zod";
+import { compareVersions } from "./cli";
+
+/**
+ * The driver standard: what each kind of computer Realm can run sessions on says about itself, so
+ * Add, Edit, the price line and the machine chip can be drawn from data instead of one block per
+ * provider. A driver is named by its id ("gcp", "aws", "blaxel"); the server's registry
+ * (`computers/drivers.ts`) is the list of ids this build knows, and an id it does not know is refused
+ * by name rather than failing to parse, so a row written by a newer build still reads.
+ */
+export const DriverIdSchema = z.string().regex(/^[a-z][a-z0-9-]*$/, "a driver id: lowercase letters, digits and hyphens");
+export type DriverId = z.infer<typeof DriverIdSchema>;
+
+export const DriverKindSchema = z.enum(["machine", "attach"]);
+export type DriverKind = z.infer<typeof DriverKindSchema>;
+
+export const OptionTypeSchema = z.enum(["string", "number", "boolean", "choice", "size", "duration", "labels", "secret"]);
+export type OptionType = z.infer<typeof OptionTypeSchema>;
+
+export const DriverChoiceSchema = z.object({ value: z.string(), label: z.string(), detail: z.string().optional() });
+
+/** One field a driver asks for at Add, and whether Edit can change it afterwards. */
+export const DriverOptionSchema = z.object({
+  key: z.string().min(1),
+  label: z.string(),
+  help: z.string().optional(),
+  type: OptionTypeSchema,
+  choices: z.array(DriverChoiceSchema).optional(),
+  /** Choices come from the provider at open time rather than from `choices`. */
+  live: z.boolean().optional(),
+  /** Choices are read again when these change (a machine type depends on its region). */
+  dependsOn: z.array(z.string()).optional(),
+  default: z.unknown().optional(),
+  group: z.enum(["basic", "advanced"]),
+  /** Edit: read-only, applies now, or needs a stop and start, said before it happens. */
+  mutable: z.enum(["no", "live", "restart"]),
+  required: z.boolean().optional(),
+  validation: z.object({ pattern: z.string(), message: z.string() }).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
+export type DriverOption = z.infer<typeof DriverOptionSchema>;
+
+export const PresetSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  vcpu: z.number().nonnegative(),
+  memoryGb: z.number().positive(),
+  options: z.record(z.unknown()),
+});
+export type Preset = z.infer<typeof PresetSchema>;
+
+export const CapabilitiesSchema = z.object({
+  stop: z.boolean(),
+  resize: z.enum(["none", "hot", "cold"]),
+  growDisk: z.enum(["none", "hot", "cold"]),
+  spot: z.boolean(),
+  gpu: z.boolean(),
+  idleStop: z.enum(["host", "provider", "none"]),
+  rename: z.boolean(),
+  /** How bring-up reaches it: SSH, or the provider's own exec API (Blaxel). */
+  shell: z.enum(["ssh", "exec"]),
+  /** How the Mac reaches realm serve afterwards: its tailnet name, an SSH tunnel, or the provider's preview URL. */
+  link: z.enum(["tailnet", "ssh-tunnel", "preview"]),
+});
+export type Capabilities = z.infer<typeof CapabilitiesSchema>;
+
+export const PriceEstimateSchema = z.object({
+  perHourRunning: z.number().nullable(),
+  perMonthStopped: z.number().nullable(),
+  source: z.enum(["table", "api"]),
+  asOf: z.string(),
+});
+export type PriceEstimate = z.infer<typeof PriceEstimateSchema>;
+
+/** DevPod's four, as the provider says. */
+export const ComputerStatusSchema = z.enum(["running", "busy", "stopped", "not-found"]);
+export type ComputerStatus = z.infer<typeof ComputerStatusSchema>;
+
+/** What a driver says about itself. `logo` is an icon name in packages/ui brand-icons. */
+export const DriverMetaSchema = z.object({
+  id: DriverIdSchema,
+  kind: DriverKindSchema,
+  name: z.string(),
+  logo: z.string(),
+  options: z.array(DriverOptionSchema),
+  presets: z.array(PresetSchema),
+  capabilities: CapabilitiesSchema,
+});
+export type DriverMeta = z.infer<typeof DriverMetaSchema>;
+
+/** An account a machine driver can make computers on: `id` null is the provider CLI's own sign-in,
+ *  anything else an account Realm stores (`CloudStoredAccount.id`). */
+export const DriverAccountSchema = z.object({ id: z.string().nullable(), label: z.string() });
+export type DriverAccount = z.infer<typeof DriverAccountSchema>;
+
+/** One entry of `computers.drivers`: a driver this build offers, with the accounts connected for it. */
+export const ComputerDriverSchema = DriverMetaSchema.extend({ accounts: z.array(DriverAccountSchema) });
+export type ComputerDriver = z.infer<typeof ComputerDriverSchema>;
+
+/** A host, user or alias ssh takes as a word of its own: one that starts with "-" would be read as an
+ *  option, and whitespace or a control character could split or end it. */
+const SshWordSchema = z.string().regex(/^[^-\s\p{Cc}][^\s\p{Cc}]*$/u, "must not start with \"-\" or hold spaces or control characters");
+
+/** Where Realm logs in to a computer over SSH, as `cloud_hosts.ssh_json` keeps it. `alias` is a Host
+ *  from the person's `~/.ssh/config`, resolved with `ssh -G` for its HostName, User, Port and ProxyJump. */
+export const SshTargetSchema = z.object({
+  host: SshWordSchema,
+  port: z.number().int().min(1).max(65535),
+  user: SshWordSchema,
+  alias: SshWordSchema.optional(),
+});
+export type SshTarget = z.infer<typeof SshTargetSchema>;
+
+/** Bring-up's steps in the order they run (SPEC 2). A computer Realm makes starts at `create`; one the
+ *  person already has starts at `connect` and has its key added. `claude` installs the Claude CLI; when
+ *  only it fails, setup still finishes and Codex still works. An update (SPEC 2.2) runs `install`,
+ *  `claude`, `idle` (waits for no turn there), `start` and `check`, and `rollback` when either of the
+ *  last two fails. */
+export const SetupStepIdSchema = z.enum(["create", "wait", "connect", "add-key", "install", "claude", "packages", "idle", "start", "token", "check", "rollback"]);
+export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
+
+export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
+export type SetupStepState = z.infer<typeof SetupStepStateSchema>;
+
+/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`. */
+export const SetupStepSchema = z.object({
+  step: SetupStepIdSchema,
+  state: SetupStepStateSchema,
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  error: z.string().nullable(),
+  fix: z.string().nullable(),
+});
+export type SetupStep = z.infer<typeof SetupStepSchema>;
+
+/** `rolled-back`: an update failed its check and the computer is back on the version it had, which
+ *  still answers. The step that failed says why. */
+export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update", "rolled-back"]);
+export type SetupState = z.infer<typeof SetupStateSchema>;
+
+/** Where a computer's setup is: the whole run's state and each of its steps, in order. */
+export const ComputerSetupSchema = z.object({ hostId: z.string(), state: SetupStateSchema, steps: z.array(SetupStepSchema) });
+export type ComputerSetup = z.infer<typeof ComputerSetupSchema>;
+
+/** What Realm on a computer is next to this Mac's (SPEC 2.2): `same` version, `older` (update it),
+ *  `newer` with a protocol this Mac speaks (allowed), or newer with one it does not (`update-mac`). */
+export const RealmFitSchema = z.enum(["same", "older", "newer", "update-mac"]);
+export type RealmFit = z.infer<typeof RealmFitSchema>;
+
+export const ComputerRealmSchema = z.object({ version: z.string(), protocol: z.number(), fit: RealmFitSchema });
+export type ComputerRealm = z.infer<typeof ComputerRealmSchema>;
+
+type Realm = { version: string; protocol: number };
+
+export function realmFit(computer: Realm, mac: Realm): RealmFit {
+  const order = compareVersions(computer.version, mac.version);
+  if (order === 0) return "same";
+  if (order < 0) return "older";
+  return computer.protocol === mac.protocol ? "newer" : "update-mac";
+}

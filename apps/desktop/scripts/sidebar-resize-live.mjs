@@ -86,7 +86,7 @@ window.__live = window.__live ?? {
     const rail = document.querySelector(".app-rail").getBoundingClientRect();
     const round = (b) => ({ left: Math.round(b.left), right: Math.round(b.right), width: Math.round(b.width) });
     return { sidebar: round(sidebar), main: round(main), handle: round(handle), rail: round(rail),
-      variable: getComputedStyle(document.querySelector(".app")).getPropertyValue("--sidebar-w").trim(),
+      variable: getComputedStyle(document.getElementById("app-sidebar")).getPropertyValue("--sidebar-w").trim(),
       cursor: getComputedStyle(document.querySelector(".sb-resize")).cursor };
   },
 };
@@ -180,8 +180,8 @@ async function main() {
   check("the drag widens the column by what the pointer travelled", wide.sidebar.width === 360, wide.sidebar);
   check("the panes give up exactly that room", wide.main.left === wide.sidebar.right && wide.main.width === VIEWPORT.width - wide.rail.width - 360,
     { main: wide.main, window: VIEWPORT.width });
-  check("the drag leaves no resize cursor behind",
-    await evalIn(c, `!document.documentElement.hasAttribute("data-sidebar-resizing")`));
+  check("the drag lets go of the handle when it ends",
+    await evalIn(c, `!document.querySelector(".sb-resize").hasAttribute("data-resizing")`));
   save("wide", (await c.send("Page.captureScreenshot", { format: "png" })).data);
 
   // ── 3. The ends of the range, as layout rather than arithmetic ──────────

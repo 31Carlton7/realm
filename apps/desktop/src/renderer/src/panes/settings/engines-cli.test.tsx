@@ -167,6 +167,42 @@ describe("a signed-out Claude's way back in", () => {
   });
 });
 
+describe("a claude on PATH too old for the SDK", () => {
+  const ready: AgentProbe[] = [{ kind: "claude", available: true, version: "2.1.340 (Claude Code)", loggedIn: true, reason: null }];
+  const passedOver = (command: string | null) => status({
+    kind: "claude", bundled: true, skipped: { binPath: "/Users/someone/.local/bin/claude", version: "2.1.300", command },
+  });
+  async function openClaude() {
+    fireEvent.click(within(await waitFor(() => screen.getByRole("listitem", { name: /^Claude:/ }))).getByRole("button"));
+    return screen.getByRole("dialog", { name: "Claude" });
+  }
+
+  it("says which copy runs, which was passed over and why, with the command that updates it", async () => {
+    await mount({ agentProbe: ready, cliStatus: [passedOver("claude update")] });
+    const sheet = await openClaude();
+    expect(within(sheet).getByText("v2.1.340 (Realm's own copy) · Signed in")).toBeInTheDocument();
+    expect(sheet.textContent).toContain("Update ~/.local/bin/claude from 2.1.300 to 2.1.326 or newer, then Check again.");
+    expect(within(sheet).getByText("~/.local/bin/claude", { selector: "code" })).toBeInTheDocument();
+    expect(within(sheet).getByText("claude update", { selector: ".install-cmd code" })).toBeInTheDocument();
+    expect(within(sheet).queryByText("Repair")).toBeNull();
+  });
+
+  it("keeps the sentence and shows no command when it cannot tell how that copy was installed", async () => {
+    await mount({ agentProbe: ready, cliStatus: [passedOver(null)] });
+    const sheet = await openClaude();
+    expect(sheet.textContent).toContain("Update ~/.local/bin/claude from 2.1.300 to 2.1.326 or newer, then Check again.");
+    expect(sheet.querySelector(".install-cmd")).toBeNull();
+  });
+
+  it("says none of it when nothing was passed over", async () => {
+    await mount({ agentProbe: ready, cliStatus: [status({ kind: "claude", bundled: true })] });
+    const sheet = await openClaude();
+    expect(within(sheet).getByText("v2.1.340 (Claude Code) · Signed in")).toBeInTheDocument();
+    expect(sheet.textContent).not.toContain("Realm's own copy");
+    expect(sheet.textContent).not.toContain("or newer, then Check again");
+  });
+});
+
 describe("checking for new models", () => {
   const withModels = (ids: string[]): AgentProbe[] => [{
     kind: "codex", available: true, version: "0.146.0", loggedIn: true, reason: null,

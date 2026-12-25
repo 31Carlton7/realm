@@ -48,7 +48,7 @@ export type SlashCommand = {
 /** The command a draft is a call to, and its argument — for Enter, which has no picker to consult.
  *  Null unless the draft opens with the name of an argument-taking command. */
 export function slashCallIn(text: string, commands: readonly SlashCommand[]): { command: SlashCommand; rest: string } | null {
-  const token = slashQueryAt(text, 1);
+  const token = openingSlashToken(text);
   if (!token) return null;
   const id = text.slice(1, token.end);
   const command = commands.find((c) => c.takesArgument && commandKey(c.id) === commandKey(id));
@@ -57,25 +57,48 @@ export function slashCallIn(text: string, commands: readonly SlashCommand[]): { 
 }
 
 /**
+ * The `/`-token the draft opens with, whole: a `.` or `:` at its end stays in it, so `/goal: ship it`
+ * names the unknown command `goal:` and goes to the agent as text rather than running `/goal`.
+ * (`slashQueryAt` leaves such a stop to the sentence only past the caret, which suits a pick.)
+ */
+export function openingSlashToken(text: string): { start: 0; end: number } | null {
+  if (text[0] !== "/") return null;
+  let end = 1;
+  while (end < text.length && COMMAND_NAME_CHAR.test(text[end]!)) end++;
+  return text[end] === "/" ? null : { start: 0, end };
+}
+
+/**
  * The `/`-token governing the caret, if any.
  *
- * A command may only open the draft. That is the whole gate, and it is deliberately stricter than
- * the mention scan's "start of a word": a slash is a path separator, a division sign and half of
- * every URL, and a picker that opened inside `src/renderer` or `and/or` would fire constantly while
- * someone was writing an ordinary sentence. At position 0 there is nothing it could be but a
- * command — the message that genuinely starts with a path is the case worth losing.
+ * A slash opens the list at the start of a word: at the very start of the draft, or right after a
+ * space or a newline. Anywhere else it is part of the word before it — a path (`src/renderer`), a URL
+ * (`https://`), `and/or`, `1/2` — and a picker that opened there would fire constantly while someone
+ * was writing an ordinary sentence. A token followed straight by another slash is a path too
+ * (` /Users/me`), and steps aside.
+ *
+ * Where it sits decides what it can be (`start`): at 0 it may be a command or a skill, anywhere else
+ * only a skill, so `/compact` typed mid-sentence never runs — the agents dispatch a command only from
+ * the start of a message, and so does the prompter.
  *
  * `end` is one past the token's last character, which may extend beyond the caret: picking replaces
  * the whole token, so a completion in the middle of `/exp|ort` leaves no stray `ort` behind.
  */
 export function slashQueryAt(text: string, caret: number): { start: number; end: number; query: string } | null {
-  if (text[0] !== "/") return null;
-  let end = 1;
+  let start = Math.min(caret, text.length);
+  while (start > 0 && COMMAND_NAME_CHAR.test(text[start - 1]!)) start--;
+  start--;
+  if (start < 0 || text[start] !== "/") return null;
+  if (start > 0 && !/\s/.test(text[start - 1]!)) return null;
+  let end = start + 1;
   while (end < text.length && COMMAND_NAME_CHAR.test(text[end]!)) end++;
-  // The caret has to be inside the token. Once the user has typed past it — "/export the thing" —
-  // they are writing a message that happens to start with a slash, and the picker steps aside.
-  if (caret < 1 || caret > end) return null;
-  return { start: 0, end, query: text.slice(1, caret) };
+  if (text[end] === "/") return null;
+  // `.` and `:` belong inside a name (`claude.ui-design`, `git:commit`), but at its end past the caret
+  // they are the sentence's: picking in `/desl|. Then` must leave the full stop.
+  while (end > caret && end > start + 1 && /[.:]/.test(text[end - 1]!)) end--;
+  // The caret has to be inside the token: the scan back from it found the token, so it is; once the
+  // user has typed past it — "/export the thing" — they are writing a message, and the picker steps aside.
+  return { start, end, query: text.slice(start + 1, caret) };
 }
 
 /** Prefix filter over id and label. Prefix rather than substring, unlike the mention picker's: a

@@ -3,6 +3,7 @@ import { MCP_SECRET_STORAGE_NOTE, SYSTEM_BROWSER_FRAME, connectorServerName, typ
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { EmptyState } from "../../components/EmptyState";
 import { PageRail } from "../../components/page-nav";
+import { usePageSection } from "../../components/page-entrance";
 import { PageScroll } from "../../components/ScrollFades";
 import { SpaceTile } from "../../components/SpaceIcon";
 import { Sheet } from "../../components/Sheet";
@@ -57,6 +58,7 @@ export function ConnectionsPage({ item }: PaneProps) {
   const [signIn, setSignIn] = useState<{ serverId: string; reason?: string } | null>(null);
   // Per connection: the sentence a registration refusal came back with, until it is tried again.
   const [refused, setRefused] = useState<Record<string, string | undefined>>({});
+  usePageSection(filter.kind);
 
   // Fetched on mount, cleared first: opening the page for another space must not flash the last
   // space's rows. `clearMcpServers` also records which space's list is mounted, which the store's

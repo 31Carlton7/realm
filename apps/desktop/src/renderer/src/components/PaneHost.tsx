@@ -352,6 +352,27 @@ export function PaneHost(p: PaneHostProps) {
     if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
     if (place.kind === "beside" && !move && !sessionHeld && column.current) restWidth.current = column.current.offsetWidth;
   });
+  /* Beside the panes the panel floats on the frame's colour, so the frame's rim ends where the main
+     panes do (sidebar.css, `--rim-end`). Written on the two boxes that draw the rim and the panes'
+     ground; the property is not inherited, so a drag restyles those two and nothing inside them. */
+  const floating = place.kind === "beside" && !!shownMain;
+  useLayoutEffect(() => {
+    const frame = host.current?.closest<HTMLElement>(".workspace-frame");
+    const ground = host.current?.closest<HTMLElement>(".main");
+    const mainEl = mainBox.current;
+    if (!frame || !ground) return;
+    const boxes = [frame, ground];
+    if (!floating || !mainEl) { for (const b of boxes) b.style.removeProperty("--rim-end"); return; }
+    const measure = () => {
+      const end = mainEl.getBoundingClientRect().right;
+      const rights = boxes.map((b) => b.getBoundingClientRect().right);
+      boxes.forEach((b, i) => b.style.setProperty("--rim-end", `${Math.max(0, rights[i]! - end)}px`));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(mainEl); ro.observe(frame);
+    return () => { ro.disconnect(); for (const b of boxes) b.style.removeProperty("--rim-end"); };
+  }, [floating]);
   const besideStyle: CSSProperties | undefined = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;
@@ -408,6 +429,7 @@ export function PaneHost(p: PaneHostProps) {
         <div className="panel" data-leaf-id={n.id} data-item={n.itemId ?? undefined} data-focused={n.id === p.focusedLeafId || undefined}
           data-tabbed={tabs ? true : undefined} data-window-top={top || undefined}
           data-first-leaf={n.id === firstLeafId || undefined} data-top-right={topRight.has(n.id) || undefined}
+          data-rim-right={(floating && n.id === mainTopRightId) || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}
           data-over-wall={overWall && !isPanel && item && item.kind !== "session" ? true : undefined}
@@ -480,7 +502,7 @@ export function PaneHost(p: PaneHostProps) {
       );
     }
     return (
-      <SplitGroup node={n} top={top} onResize={p.onResize} onEqualize={p.onEqualize}>
+      <SplitGroup node={n} top={top} overWall={overWall} onResize={p.onResize} onEqualize={p.onEqualize}>
         {n.children.map((c, i) => <Fragment key={c.id}>{renderNode(c, top && (n.dir === "row" || i === 0))}</Fragment>)}
       </SplitGroup>
     );
@@ -494,8 +516,8 @@ export function PaneHost(p: PaneHostProps) {
  * imperatively (setLayout — instant, resize is on the do-NOT-animate list). The onLayout echo
  * round-trips through resizeSplit, whose sameSizes guard stops the loop.
  */
-function SplitGroup({ node, top, onResize, onEqualize, children }: {
-  node: LayoutSplit; top: boolean; onResize?: (splitId: string, sizes: number[]) => void;
+function SplitGroup({ node, top, overWall, onResize, onEqualize, children }: {
+  node: LayoutSplit; top: boolean; overWall: boolean; onResize?: (splitId: string, sizes: number[]) => void;
   onEqualize?: (splitId: string) => void;
   children: JSX.Element[];
 }) {
@@ -518,7 +540,9 @@ function SplitGroup({ node, top, onResize, onEqualize, children }: {
               store no-ops on an already-equal split, so an undragged divider ignores the gesture. */}
           {/* A divider between panes side by side at the window's top runs up to the frame's rim and
               stops: the strip above is one ground across the window (`data-top`, styles.css). */}
+          {/* Over a wallpaper the divider stands on the canvas the panes beside it do (main.css). */}
           {i > 0 && <PanelResizeHandle className="resize-handle" data-top={(top && node.dir === "row") || undefined}
+            data-over-wall={overWall || undefined}
             onDoubleClick={() => onEqualize?.(node.id)} />}
           <Panel id={c.id} order={i} defaultSize={node.sizes[i] ?? 100 / node.children.length} minSize={10}>{children[i]}</Panel>
         </Fragment>

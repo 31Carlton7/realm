@@ -589,6 +589,7 @@
 :root[data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before {
   background: color-mix(in srgb, #1c1d1f var(--pane-alpha), transparent);
 }
+:root[data-background-off][data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before { background: #1c1d1f; }
 .sidebar .library-sidebar { padding-block-start: 13px; padding-inline-end: 13px; }
 .libpage .lp-head h1 { margin: 0; }
 .libpage { display: flex; flex-direction: column; }
@@ -833,7 +834,7 @@
 .library-items .library-open { position: absolute; inset: 0; z-index: var(--z-local-overlay); border-radius: inherit; corner-shape: inherit; }
 .library-items :is(.li, .gi):has(> .library-open:focus-visible) { box-shadow: var(--library-ring-focus); }
 .library-items .library-open:focus-visible { outline: var(--library-outline-focus); outline-offset: -2px; }
-.library-items :is(.li, .gi):has(> .library-open:is([data-pressed], :active:focus-visible)) { background: var(--library-fill-3); }
+.library-items :is(.li, .gi)[data-pressed] { background: var(--library-fill-3); }
 .library-items .pv-mark { display: grid; place-items: center; color: var(--library-accent-ink); }
 .library-items .gi.hover .glass-more, .library-items .gi:hover .glass-more,
 .library-items .gi:focus-within .glass-more, .library-items .gi .glass-more[aria-expanded="true"] { display: grid; }

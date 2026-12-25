@@ -18,6 +18,29 @@ A check that is its own Electron main (`*-live.cjs`) runs through the same launc
 node apps/desktop/scripts/lib/live-app.mjs apps/desktop/scripts/<name>-live.cjs
 ```
 
+## On GitHub's runners
+
+Name every Mac check you want in one run. The app is installed and built once, and the checks run in turn:
+
+```sh
+gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=web-loading-live.mjs,icon-row-live.mjs,tab-drag-still-live.mjs
+gh run download <run id>
+```
+
+- Batch for the Mac, where runs queue. On Linux a run each comes back sooner, and a batch uses about half
+  the machine time.
+- The list is split by where each check belongs, into at most one Linux job and one Mac job. GitHub runs
+  five Mac jobs at once for everybody, so a run per check keeps other people's waiting.
+- One that fails, or is still going after 12 minutes, does not stop the rest. The run's summary is a table
+  of the checks, with each one's result and time.
+- The captures come back as `live-batch-linux` and `live-batch-macos`, with a folder for each check.
+- `-f script=<name>` runs one, and its artifact is `live-<name>`. Only a single check takes `-f parts=`.
+- `-f os=linux` or `-f os=macos` puts the whole run on one of them.
+
+A new check goes in the `script` options of `.github/workflows/live-check.yml`, and in `LINUX_CHECKS` there
+once it passes the same rows on Linux as on a Mac, and fails on Linux when its behaviour breaks. To run it
+before that is on main, add `--ref <branch>`: the list is read from the branch the workflow runs from.
+
 ## Writing one
 
 Start Electron through `lib/live-app.mjs`, never by its binary path. `live-app.test.ts` fails a
@@ -67,7 +90,7 @@ one anyway, for a run the person asked to see.
 
 | Check | Why |
 | --- | --- |
-| `real-screen-live.mjs` with `LIVE_FRONT=1` | native material, menus, Quick Look and Share are captured with `screencapture` |
+| `real-screen-live.mjs` with `LIVE_FRONT=1` (`LIVE_ONLY=submenus`: just the menus whose rows open a submenu) | native material, menus, Quick Look and Share are captured with `screencapture` |
 | `security-codes-live.mjs` with `LIVE_FRONT=1` | the code menu and the pane under it are native, captured with `screencapture` |
 | `pane-material-live.mjs` | the sidebar material is composited by the window server |
 | `about-links-live.mjs` | the About panel is a native NSPanel |
