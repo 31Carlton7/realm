@@ -153,6 +153,12 @@ export class HostRouter {
     }
   }
 
+  /** Whether something for the session is on its way to its computer: the session being made there,
+   *  or a call held to send. Its computer can no longer change then (`sessions.setHost`). */
+  inFlight(sessionId: string): boolean {
+    return this.attaching.has(sessionId) || this.d.outbox.first(sessionId) !== null;
+  }
+
   /** Lets go of the host session made for `sessionId`, which has not run yet, so its next call makes
    *  one where it is now (`sessions.setHost`). */
   forget(sessionId: string): void {
