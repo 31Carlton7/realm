@@ -111,11 +111,13 @@ on:
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
           - team-board-live.mjs
+          - team-fyi-live.mjs
           - teammate-cost-live.mjs
           - tab-drag-still-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
+          - waiting-line-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
       scripts:

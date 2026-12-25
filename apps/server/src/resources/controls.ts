@@ -1,4 +1,5 @@
 import {
+  AGENTS_AT_ONCE_DEFAULT, AGENTS_AT_ONCE_KEY,
   BROWSER_DISCARD_HIDDEN_DEFAULT, BROWSER_KEEP_HIDDEN_DEFAULT, ENGINE_IDLE_MINUTES_DEFAULT, LAYA_IDLE_STOP_DEFAULT, LAYA_PRESSURE_IDLE_MINUTES, MCP_IDLE_STOP_DEFAULT,
   RESOURCES_ADAPTIVE_DEFAULT, SIMULATOR_IDLE_SHUTDOWN_DEFAULT, WINDOW_IDLE_MINUTES_DEFAULT, WINDOW_IDLE_MINUTES_KEY, WINDOW_PRESSURE_IDLE_MINUTES,
   WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY,
@@ -25,6 +26,8 @@ export class ResourceControls {
     /** A browser window, the windows' policy or the adaptive switch changed: the policies look again
      *  now, so main's budget for unmounted panes keeps to the new settings before the clock's next tick. */
     browserPolicyChanged?: () => void;
+    /** How many sub-agents may work at once now, and that the setting behind it changed. */
+    agents: { atOnce(): number; changed(): void };
   }) {}
 
   async snapshot(o: { fresh?: boolean } = {}): Promise<ResourceReport> {
@@ -63,6 +66,7 @@ export class ResourceControls {
     return {
       engineIdleMinutes, mcpIdleMinutes, layaIdleMinutes, simulatorIdleMinutes, browserHiddenMinutes, browserKeepHidden, adaptive,
       windowIdleMinutes, unloadIdleWindows,
+      agentsAtOnce: minutesSetting(s.get(AGENTS_AT_ONCE_KEY), AGENTS_AT_ONCE_DEFAULT), agentsNow: this.d.agents.atOnce(),
       effective: {
         engines: a(engineIdleMinutes), mcp: a(mcpIdleMinutes), laya: a(layaIdleMinutes, LAYA_PRESSURE_IDLE_MINUTES), simulators: a(simulatorIdleMinutes), browsers: a(browserHiddenMinutes),
         windows: a(windowIdleMinutes, WINDOW_PRESSURE_IDLE_MINUTES),
@@ -74,9 +78,10 @@ export class ResourceControls {
     if (key === "resources.adaptive" || key === WINDOW_UNLOAD_IDLE_KEY) {
       if (typeof value !== "boolean") throw new RpcError("INVALID_ARGUMENT", "the adaptive switch is on or off");
     } else if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-      throw new RpcError("INVALID_ARGUMENT", `${key} takes a whole number of minutes, 0 for never`);
+      throw new RpcError("INVALID_ARGUMENT", `${key} takes a whole number, 0 for ${key === AGENTS_AT_ONCE_KEY ? "Automatic" : "never"}`);
     }
     this.d.settings.set(key, value);
+    if (key === AGENTS_AT_ONCE_KEY) this.d.agents.changed();
     // Laya's window is a timer of its own, armed from the last step: measured again now.
     if (key === "laya.idleStopMinutes" || key === "resources.adaptive") this.d.laya.idleChanged();
     if (key === "browser.discardHiddenMinutes" || key === "browser.keepHidden" || key === "resources.adaptive"

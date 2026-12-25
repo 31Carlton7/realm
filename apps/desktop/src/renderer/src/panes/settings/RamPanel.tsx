@@ -18,8 +18,9 @@ import { useApp } from "../../state/store";
  *      engine, a terminal, a browser pane, a simulator Realm booted.
  *   3. **Can I have some back now?** — one button per kind of idle thing, each saying what it would
  *      let go of. None stops anything mid-work.
- *   4. **What happens on its own?** — the idle windows, and whether they shrink when memory is short.
- *   5. **What else is heavy?** — other apps, by name and size, which Realm never touches.
+ *   4. **How many sub-agents work at once?** — worked out from the Mac, or a number.
+ *   5. **What happens on its own?** — the idle windows, and whether they shrink when memory is short.
+ *   6. **What else is heavy?** — other apps, by name and size, which Realm never touches.
  *
  * Sizes are footprints (`apps/server/src/resources/machine.ts`): RSS reads small for exactly the
  * processes macOS has compressed or swapped out, which on a Mac short of memory is most of them.
@@ -42,6 +43,9 @@ export function bytesLabel(bytes: number): string {
 const sizeOf = (s: { footprintBytes: number | null; residentBytes: number }) => s.footprintBytes ?? s.residentBytes;
 
 const PRESSURE_WORD: Record<MemoryPressure, string> = { normal: "Memory pressure is normal", warn: "Memory is short", critical: "Memory is critically short", unknown: "Memory pressure is not reported here" };
+
+/** The numbers offered for how many sub-agents work at once, beside Automatic. */
+const AGENTS_AT_ONCE = [2, 4, 6, 8, 12, 16, 24, 32];
 
 /** "10 minutes", "1 hour", "Never". */
 export function windowLabel(minutes: number): string {
@@ -166,6 +170,19 @@ export function RamPanel() {
           );
         })}
       </ul>}
+
+      <h3 className="settings-head">Sub-agents</h3>
+      <ul className="settings-list">
+        <li className="settings-row" data-setting="ram-agents" title={`Automatic goes by this ${machine}'s memory and cores, and starts fewer while memory is short. One already working is never stopped for it.`}>
+          <div className="settings-row-main">
+            <span className="settings-row-name">Working at once</span>
+            <span className="settings-row-detail">{policies.agentsAtOnce === 0 ? `${policies.agentsNow} right now. The rest wait their turn` : "The rest wait their turn"}</span>
+          </div>
+          <select aria-label="Sub-agents working at once" value={policies.agentsAtOnce} onChange={(e) => run(() => setPolicy("agents.atOnce", Number(e.target.value)))}>
+            {[...new Set([0, ...AGENTS_AT_ONCE, policies.agentsAtOnce])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{v === 0 ? "Automatic" : String(v)}</option>)}
+          </select>
+        </li>
+      </ul>
 
       <h3 className="settings-head">Let go of idle work</h3>
       <ul className="settings-list">

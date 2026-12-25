@@ -6,7 +6,7 @@ import {
   type TeammatePermissionMode, type TeammateSchedule, type SessionOutcome, type TeammateState, type TeammateTaskSession, type TeammateUsage, type UpdateTeammateInput,
 } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { leadsWithAgentsAtWork } from "@realm/view";
+import { leadsWithAgentsAtWork, placeInLine } from "@realm/view";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import { refuseUnlessPersonTurn } from "../mcp/agent-gate";
@@ -48,9 +48,11 @@ const louder = (a: TeammateState, b: TeammateState): TeammateState =>
 
 /** The teammate sessions with work still going under them: a session one of them started, or work a
  *  teammate took on when one asked (`askedBy`). Such a session is not unread until that is done. */
-function teamAtWork(sessions: readonly TeammateSessionRow[]): Set<string> {
+function teamAtWork(sessions: readonly TeammateSessionRow[], line: readonly ActiveRun[]): Set<string> {
   const byId = new Map(sessions.map((s) => [s.id, s]));
-  return leadsWithAgentsAtWork(sessions.map((s) => [s.id, s.status] as const), (id) => {
+  // One waiting for the Mac is idle by its row, and still work to come.
+  const waiting = line.map((r) => [r.childSessionId, "running"] as const);
+  return leadsWithAgentsAtWork([...sessions.map((s) => [s.id, s.status] as const), ...waiting], (id) => {
     const s = byId.get(id);
     return s ? s.dispatchedBy ?? s.askedBy : null;
   });
@@ -129,7 +131,7 @@ export class TeammatesService {
     environments: Pick<EnvironmentsStore, "ensurePrimary" | "ensureAt">;
     sessions: Pick<SessionService, "create" | "get" | "send" | "leaveFyi" | "setOptions" | "events" | "retitleIf" | "queuedFor" | "interrupt" | "probeCached" | "listAll" | "allowOpenPermissions"
       | "publishServerEvent" | "personStartedTurn">;
-    engine: Pick<DelegationEngine, "begin" | "end" | "awaitAnswer" | "parentInterrupted">;
+    engine: Pick<DelegationEngine, "begin" | "end" | "awaitAnswer" | "parentInterrupted" | "waiting">;
     schedules: Pick<ScheduleService, "forTeammate" | "setForTeammate">;
     rpc: Pick<RpcServer, "broadcast">;
     /** The mode a new session starts in on `kind` when nobody named one (Settings' default). */
@@ -200,7 +202,7 @@ export class TeammatesService {
     const state = own.reduce<TeammateState>((acc, s) => louder(acc, stateOf(s.status)), "idle");
     const live = own.find((s) => !s.home && LIVE.has(s.status)) ?? null;
     const was = this.since.get(row.id);
-    const atWork = teamAtWork(sessions);
+    const atWork = teamAtWork(sessions, this.d.engine.waiting());
     return {
       id: row.id, spaceId: row.spaceId, handle: row.handle, name: row.name, brief: row.brief, icon: row.icon,
       agentKind: row.agentKind, model: row.model, effort: row.effort, permissionMode: row.permissionMode,
@@ -233,7 +235,7 @@ export class TeammatesService {
     const listed = new Set(own.filter((s) => !s.home).map((s) => s.id));
     const handed = sessions.filter((s) => s.teammateId !== row.id && !s.home && s.askedBy !== null && ownIds.has(s.askedBy));
     for (const s of handed) listed.add(s.id);
-    const atWork = teamAtWork(sessions);
+    const atWork = teamAtWork(sessions, this.d.engine.waiting());
     return sessions.filter((s) => listed.has(s.id)).map((s) => {
       const parent = s.teammateId === row.id ? s.dispatchedBy : s.askedBy;
       return {
@@ -675,12 +677,12 @@ export class TeammatesService {
    * The brief needs no repeating (it is in the system prompt, which a compaction keeps), and a message
    * still queued for the chat has not reached it yet.
    */
-  afterCompaction(runs: readonly { childSessionId: string; done: unknown }[]): string | undefined {
+  afterCompaction(runs: readonly { childSessionId: string; done: unknown; place?: number }[]): string | undefined {
     if (runs.length === 0) return undefined;
     const lines = runs.map((r) => {
       let title = r.childSessionId;
       try { title = this.d.sessions.get(r.childSessionId).title; } catch { /* listed by id */ }
-      return `- [${title}](${sessionLink(r.childSessionId)}): ${r.done === null ? "running" : "finished, not collected yet"}`;
+      return `- [${title}](${sessionLink(r.childSessionId)}): ${r.done !== null ? "finished, not collected yet" : r.place !== undefined ? `waiting for the Mac, ${placeInLine(r.place)}` : "running"}`;
     });
     return ["Your chat was just compacted. Task sessions you started that are still open (collect them with agent_wait):", ...lines].join("\n");
   }
@@ -816,12 +818,15 @@ export class TeammatesService {
     const probes = this.d.sessions.probeCached()?.rows ?? [];
     const today = await this.d.usage.teammates({ ids: rows.map((r) => r.teammate.id), ...teammateUsageWindow(1, Date.now()) });
     const full = rows.length <= SMALL_TEAM;
+    const inLine = this.d.engine.waiting();
     const lines = rows.map(({ teammate: t, line }, i) => {
+      const places = inLine.filter((r) => this.sessionTeammate(r.childSessionId)?.id === t.id).map((r) => placeInLine(r.place!));
+      const held = places.length === 0 ? "" : ` · ${places.length} task${places.length === 1 ? "" : "s"} waiting for the Mac (${places.length === 1 ? places[0] : `the first ${places[0]}`})`;
       const what = line || t.name;
       const state = stateWords(t.state);
       const task = t.liveTask ? ` on "${t.liveTask}"` : "";
       const model = modelNameOf(t.agentKind, t.model, probes);
-      return `- @${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""} — ${t.name}: ${clip(what, 160)} · ${state}${task} · ${model} · ${costToday(today[i]!)}${full ? `\n  ${setupOf(t)}` : ""}`;
+      return `- @${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""} — ${t.name}: ${clip(what, 160)} · ${state}${task}${held} · ${model} · ${costToday(today[i]!)}${full ? `\n  ${setupOf(t)}` : ""}`;
     });
     return ok([...lines, ...(full ? [] : ["teammate_get reads one in full: its id, how it is set up and its whole brief."])].join("\n"));
   }
@@ -864,9 +869,12 @@ export class TeammatesService {
     if (all.length === 0) return ok(`@${row.handle} has started no task sessions.`);
     const limit = a.value.limit ?? 20;
     const shown = all.slice(0, limit);
+    const line = new Map(this.d.engine.waiting().map((r) => [r.childSessionId, r.place!]));
     const lines = shown.map((s) => {
+      const place = line.get(s.id);
       const by = s.teammateId === row.id ? "" : ` · handed to @${this.d.store.get(s.teammateId)?.handle ?? "another teammate"}`;
       const under = s.parentId ? ` · under ${s.parentId}` : "";
+      if (place !== undefined) return `- "${s.title}" (${s.id}) · waiting for the Mac, ${placeInLine(place)}${by}${under}`;
       return `- "${s.title}" (${s.id}) · ${s.state} · last active ${when(s.updatedAt)}${by}${under} · ${outcomeWords(s.outcome ?? null, s.state)}`;
     });
     const more = all.length > shown.length ? `\n${all.length - shown.length} older not shown; raise limit to see them.` : "";

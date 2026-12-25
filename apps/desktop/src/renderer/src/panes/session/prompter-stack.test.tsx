@@ -65,6 +65,16 @@ describe("the folded line", () => {
     expect(line()).toHaveAccessibleName("2 from teammates");
   });
 
+  it("does not promise that an fyi goes when this turn ends", () => {
+    const from = { sessionId: "h", title: "@cto", teammateId: "t" };
+    const when = () => stack().querySelector(".prompter-stack-meta")!.textContent;
+    const fyi = { ...queuedOne("a"), from, fyi: true as const };
+    const { rerender } = mount({ queued: [fyi] });
+    expect(when()).toBe("read with the next turn");
+    rerender({ queued: [fyi, { ...queuedOne("b"), from }] });
+    expect(when()).toBe("sends when this turn ends");
+  });
+
   it("counts only the sub-agents, with their states, when only they wait", () => {
     mount({ groups: [group(member("x"), member("y"), member("z"))], subagents: [child("x", "waiting"), child("y", "working"), child("z", "done")] });
     expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);
@@ -72,6 +82,17 @@ describe("the folded line", () => {
     expect(line()!.querySelector(".prompter-stack-you")).toHaveTextContent("1 needs you");
     // A space on both sides of every dot between the states, as the words are drawn.
     expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
+  });
+
+  it("says who is waiting for the Mac, and each one's place in the sheet, with no clock on it", () => {
+    mount({ groups: [group(member("x"), member("y"))], subagents: [{ ...child("x", "held"), place: 3, startedAt: 0 }, child("y", "working")] });
+    expect(line()).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 waiting for the Mac, 1m \d+s$/);
+    fireEvent.click(line()!);
+    const row = stack().querySelector<HTMLElement>('[data-agent-id="x"]')!;
+    expect(row.querySelector(".stack-agent-step")).toHaveTextContent("Waiting for the Mac · 3rd in line");
+    // THE MUTANTS: a spinner on work that has not begun, and a clock counting it.
+    expect(row.querySelector(".spinner")).toBeNull();
+    expect(row.querySelector(".stack-agent-time")).toBeEmptyDOMElement();
   });
 
   it("puts both on one line with a rule between them", () => {
@@ -261,9 +282,9 @@ describe("a row's name and step", () => {
 });
 
 describe("the row order and the settle", () => {
-  it("ranks needs-you, then running, then ended, keeping start order within each", () => {
-    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", d: "queued", e: "stopped" };
-    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "a", "e"]);
+  it("ranks needs-you, then running, then in line, then ended, keeping start order within each", () => {
+    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", h: "held", d: "queued", e: "stopped" };
+    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "h", "a", "e"]);
   });
 
   const placed = (...rows: [string, number, string][]) => new Map(rows.map(([id, top, state]) => [id, { top, state }]));

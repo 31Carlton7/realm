@@ -33,12 +33,12 @@ const CATALOG: DelegableModels = { own: { kind: "claude", label: "Claude Opus 5.
 ] };
 
 async function mount(over: { lead?: typeof LEAD; children?: DelegatedChild[]; status?: Record<string, "idle" | "running" | "waiting_permission">; idle?: boolean;
-  runs?: string[]; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean; delays?: Record<string, number> } = {}) {
+  runs?: string[]; places?: Record<string, number>; transcripts?: Record<string, SessionEvent[]>; catalog?: DelegableModels; log?: SessionEvent[]; heldFrom?: number; visible?: boolean; delays?: Record<string, number> } = {}) {
   const lead = over.lead ?? LEAD;
   const api = fakeApi({ items: ITEMS, sessions: [lead, LUNA, FABLE, ...(over.children ?? []).map((c) => c.session).filter((x) => ![lead.id, "se2", "se3"].includes(x.id))],
     delegatedChildren: { se1: over.children ?? CHILDREN }, delegableModels: over.catalog ?? CATALOG,
     sessionEvents: over.log ? { se1: over.log.map((event, i) => ({ seq: i + 1, sessionId: "se1", event })) } : undefined,
-    delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true })) } });
+    delegatedRuns: over.idle ? {} : { se1: (over.runs ?? ["se2"]).map((id) => ({ sessionId: id, startedAt: 0, detached: true, owned: true, place: over.places?.[id] })) } });
   Object.assign(api.delays, over.delays);
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
@@ -70,6 +70,22 @@ describe("the list of a session's sub-agents", () => {
     await mount();
     const fable = await card(/^Write the migration\. Fable 5\.1 on Claude\. Done, 3m 0s\. Open it$/);
     expect(fable).toHaveTextContent("Done Added the column. All 12 pass.");
+  });
+
+  it("one waiting its turn says so and its place in line, with no clock running", async () => {
+    const { api, store } = await mount({ status: { se2: "idle" }, places: { se2: 2 } });
+    const luna = await card(/^Write the tests\. GPT-6 Luna on Codex\. Waiting for the Mac, 2nd in line\. Open it$/);
+    // THE MUTANT: the elapsed time kept, a clock counting work that has not begun.
+    expect(luna.querySelector(".subagent-status-pill")).toHaveTextContent(/^Waiting for the Mac · 2nd in line$/);
+    expect(screen.getByRole("heading", { name: "Sub-agents 1 waiting for the Mac · 1 done" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop all" })).toBeInTheDocument();
+
+    const reads = () => api.calls.filter((c) => c.startsWith("listDelegatedChildren") || c.startsWith("getDelegatedChild")).length;
+    const before = reads();
+    store.getState().applyDelegationChanged({ sessionId: "se1", placesOnly: true, running: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true, place: 1 }] });
+    expect(await card(/^Write the tests\..* Waiting for the Mac, next in line\. Open it$/)).toBeInTheDocument();
+    // THE MUTANT: read the list again each time the line moves, once per lead with something in it.
+    expect(reads()).toBe(before);
   });
 
   it("a card opens its sub-agent in the tab's viewer, and Open as session opens it beside the lead", async () => {

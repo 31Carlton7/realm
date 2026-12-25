@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sessionEvent, type DelegatedChild } from "@realm/contracts";
 import { session } from "../../state/store.test-fakes";
-import { childTitle, modelLabel, orchestratorOrder, reportSummary, rollup, spentMs, subagentElapsed, subagentState, taskTitle } from "./subagent-state";
+import { childTitle, isTicking, modelLabel, orchestratorOrder, reportSummary, rollup, spentMs, subagentElapsed, subagentState, taskTitle } from "./subagent-state";
 
 function child(over: Partial<DelegatedChild> = {}, status: "idle" | "running" | "waiting_permission" | "error" | "ended" = "idle"): DelegatedChild {
   return {
@@ -13,30 +13,38 @@ function child(over: Partial<DelegatedChild> = {}, status: "idle" | "running" | 
 
 describe("subagentState", () => {
   it("a live status wins over the recorded outcome — a finished child sent another message is working again", () => {
-    expect(subagentState(child({ outcome: "done" }), "running", false)).toBe("working");
-    expect(subagentState(child(), "waiting_permission", true)).toBe("waiting");
+    expect(subagentState(child({ outcome: "done" }), "running", undefined)).toBe("working");
+    expect(subagentState(child(), "waiting_permission", {})).toBe("waiting");
   });
 
   it("once it is not busy, the outcome says how the run ended — which the status cannot", () => {
     // Mutant: read state off the status alone. A timeout and a finish both sit at idle.
-    expect(subagentState(child({ outcome: "timeout" }), "idle", false)).toBe("timeout");
-    expect(subagentState(child({ outcome: "done" }), "idle", false)).toBe("done");
-    expect(subagentState(child({ outcome: "stopped" }), "idle", false)).toBe("stopped");
-    expect(subagentState(child({ outcome: "interrupted" }), "idle", false)).toBe("cancelled");
-    expect(subagentState(child({ outcome: "failed" }), "idle", false)).toBe("failed");
+    expect(subagentState(child({ outcome: "timeout" }), "idle", undefined)).toBe("timeout");
+    expect(subagentState(child({ outcome: "done" }), "idle", undefined)).toBe("done");
+    expect(subagentState(child({ outcome: "stopped" }), "idle", undefined)).toBe("stopped");
+    expect(subagentState(child({ outcome: "interrupted" }), "idle", undefined)).toBe("cancelled");
+    expect(subagentState(child({ outcome: "failed" }), "idle", undefined)).toBe("failed");
   });
 
   it("with nothing recorded: queued while its run is in flight, then judged by whether it spoke", () => {
-    expect(subagentState(child(), "idle", true)).toBe("queued");
+    expect(subagentState(child(), "idle", {})).toBe("queued");
     // A browser agent or a reviewer keeps no ledger; its last word is the evidence it finished.
-    expect(subagentState(child({ report: "Done." }), "idle", false)).toBe("done");
-    expect(subagentState(child(), "idle", false)).toBe("stopped");
-    expect(subagentState(child({}, "ended"), undefined, false)).toBe("failed");
-    expect(subagentState(child({}, "error"), undefined, false)).toBe("failed");
+    expect(subagentState(child({ report: "Done." }), "idle", undefined)).toBe("done");
+    expect(subagentState(child(), "idle", undefined)).toBe("stopped");
+    expect(subagentState(child({}, "ended"), undefined, undefined)).toBe("failed");
+    expect(subagentState(child({}, "error"), undefined, undefined)).toBe("failed");
+  });
+
+  it("is held while its run has a place in line, and only until it begins", () => {
+    // THE MUTANT: read the place as any other run in flight, and it says "Queued" beside a running clock.
+    expect(subagentState(child(), "idle", { place: 2 })).toBe("held");
+    expect(isTicking("held")).toBe(false);
+    expect(isTicking("queued")).toBe(true);
+    expect(subagentState(child(), "running", { place: 2 })).toBe("working");
   });
 
   it("reads the row's status when no live one has arrived", () => {
-    expect(subagentState(child({}, "running"), undefined, true)).toBe("working");
+    expect(subagentState(child({}, "running"), undefined, {})).toBe("working");
   });
 });
 
@@ -100,9 +108,16 @@ describe("the orchestrator's words", () => {
     expect(orchestratorOrder(kids, (k) => st[k.id as keyof typeof st]).map((k) => k.id)).toEqual(["wait", "work0", "work", "done"]);
   });
 
+  it("puts what is in line for the Mac after what works and before what ended", () => {
+    const kids = [{ id: "done", startedAt: 1 }, { id: "held", startedAt: 2 }, { id: "work", startedAt: 3 }];
+    const st = { done: "done", held: "held", work: "working" } as const;
+    expect(orchestratorOrder(kids, (k) => st[k.id as keyof typeof st]).map((k) => k.id)).toEqual(["work", "held", "done"]);
+  });
+
   it("rolls the states up into words, most urgent first", () => {
     expect(rollup(["working", "waiting", "queued", "done", "timeout", "cancelled"])).toBe("1 needs you · 2 running · 1 done · 1 failed · 1 stopped");
     expect(rollup(["waiting", "waiting"])).toBe("2 need you");
+    expect(rollup(["held", "done", "working", "held"])).toBe("1 running · 2 waiting for the Mac · 1 done");
   });
 
   it("holds the spent budget while the child waits on you, and carries it forward while it works", () => {

@@ -29,7 +29,7 @@ function setup(o: { stoppable?: boolean; attached?: boolean } = {}) {
     simulators: { idleCandidates: () => ["SIM-A"], sweepIdle: async (x) => { calls.push(`simulators:${x.minutes}`); return ["SIM-A"]; } },
     laya: { stoppable: () => o.stoppable ?? true, stopIdle: async () => { calls.push("laya"); return true; }, idleChanged: () => calls.push("laya-window") },
     browsers: () => (o.attached === false ? null : { call: async (_op, p) => { calls.push(`browsers:${p.hiddenMs}:${p.keepHidden}`); return { discarded: ["b-hidden"], kept: [] }; } }),
-    browserPolicyChanged: () => calls.push("browser-policy"),
+    agents: { atOnce: () => 8, changed: () => calls.push("agents") }, browserPolicyChanged: () => calls.push("browser-policy"),
   });
   return { c, calls, settings };
 }
@@ -52,7 +52,7 @@ describe("the Memory page's controls", () => {
     const { c } = setup();
     expect(c.policies()).toEqual({
       engineIdleMinutes: 30, mcpIdleMinutes: 30, layaIdleMinutes: 10, simulatorIdleMinutes: 30, browserHiddenMinutes: 20, browserKeepHidden: 3, adaptive: true,
-      windowIdleMinutes: 240, unloadIdleWindows: true,
+      windowIdleMinutes: 240, unloadIdleWindows: true, agentsAtOnce: 0, agentsNow: 8,
       effective: { engines: 10, mcp: 10, laya: 3, simulators: 10, browsers: 10, windows: 30 },
     });
   });
@@ -69,6 +69,15 @@ describe("the Memory page's controls", () => {
     expect(c.setPolicy("windows.idleUnloadMinutes", 60).windowIdleMinutes).toBe(60);
     c.setPolicy("laya.idleStopMinutes", 0);
     expect(calls.filter((x) => x === "laya-window")).toHaveLength(2);
+  });
+
+  it("take a number of sub-agents, or 0 for Automatic, and move the line up at once", () => {
+    const { c, calls } = setup();
+    expect(c.setPolicy("agents.atOnce", 12).agentsAtOnce).toBe(12);
+    expect(c.setPolicy("agents.atOnce", 0).agentsAtOnce).toBe(0);
+    expect(() => c.setPolicy("agents.atOnce", 2.5)).toThrow(/0 for Automatic/);
+    // THE MUTANT: the setting only saved. Those waiting stay in line until some other sub-agent ends.
+    expect(calls).toEqual(["agents", "agents"]);
   });
 
   it("tell main at once when a browser window, the number kept loaded or the switch changes", () => {

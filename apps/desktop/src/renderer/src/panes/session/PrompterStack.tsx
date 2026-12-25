@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
 import { rollup } from "../agents-tab/subagent-state";
-import { fromOthers, queueWhen } from "./ComposerQueue";
+import { fromOthers, stackWhen } from "./ComposerQueue";
 import { delegationGroupSize } from "./DelegationGroupCard";
 import { memberState, SubagentList, waitMembers } from "./DelegationWaitTray";
 import type { SessionSubagent } from "./session-subagents";
@@ -106,7 +106,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   const queuedWords = own > 0 ? `${own} queued` : others.length > 0 ? fromOthers(others) : "";
   const othersWords = own > 0 && others.length > 0 ? fromOthers(others) : null;
   const agentWords = delegationGroupSize(members.length);
-  const when = queueWhen(queued.filter((q) => !q.from), running);
+  const when = stackWhen(queued, running);
 
   // The last line drawn, kept so an emptied stack can sink behind the card rather than vanish.
   const empty = !agents && !hasQueued;
