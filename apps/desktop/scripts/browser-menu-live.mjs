@@ -63,7 +63,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-browser-menu-live-"
 const home = path.join(scratch, "home");
 const SITE = `http://127.0.0.1:${SITE_PORT}`;
 const TITLE = "Browser menu live check";
-const OUT = (tag) => path.join(os.tmpdir(), `realm-browser-menu-${tag}.png`);
+const OUT = (tag) => path.join(process.env.LIVE_OUT_DIR ?? os.tmpdir(), `realm-browser-menu-${tag}.png`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let electron = null;
 let api = null;
@@ -776,7 +776,8 @@ async function main() {
     return draft.includes("@[3 annotations]") ? { draft, files, toast: document.querySelector('.toast[data-front] .toast-text')?.textContent ?? null } : null; })()`), 5_000, "the chip in the prompter").catch(() => null);
   check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft ?? await evalIn(c, `(() => {
     const s = ${STORE}.getState(); return { toasts: [...document.querySelectorAll('.toast-text')].map((t) => t.textContent), drafts: s.drafts,
-      sessions: s.items.filter((i) => i.kind === "session").map((i) => [i.refId, i.title]), focused: s.focusedLeafId }; })()`));
+      sessions: s.items.filter((i) => i.kind === "session").map((i) => [i.refId, i.title]), focused: s.focusedLeafId,
+      prompters: [...document.querySelectorAll('.panehost .panel')].map((p) => [p.querySelector('.panel-title')?.textContent ?? null, [...p.querySelectorAll('textarea')].map((t) => t.value)]) }; })()`));
   check("…with the capture of the pins attached beside it", !!landed?.files.some((f) => f.includes(capture ?? "nothing")), landed?.files);
   check("…and a receipt that names the chip and the session", landed?.toast === `Added 3 annotations to ${TITLE}.`, landed?.toast);
   await shot(c, "annotate-prompter");
