@@ -3,7 +3,7 @@ import type { EnvironmentsStore } from "../store/environments";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
 import type { PortAllocator } from "../workspace/ports";
-import type { WorktreeService } from "../workspace/worktrees";
+import type { WorktreeService, WorktreeStart } from "../workspace/worktrees";
 import type { CheckpointService } from "../checkpoints/service";
 
 /**
@@ -42,6 +42,12 @@ export class EnvironmentService {
   async branches(spaceId: string, from: string | null = null): Promise<{ branches: string[]; current: string | null } | null> {
     if (!this.d.spaces.get(spaceId)) throw new NotFoundError("space", spaceId);
     return this.d.worktrees.branches(this.source(spaceId, from).path);
+  }
+
+  /** Where a sub-agent's worktree in this space should start (`WorktreeService.startPoint`). A worktree
+   *  a person makes starts where `createWorktree` is told to, or at the source's HEAD. */
+  async startPoint(input: { spaceId: string; base: string | null }): Promise<WorktreeStart | null> {
+    return this.d.worktrees.startPoint(this.source(input.spaceId, null).path, input.base);
   }
 
   async createWorktree(input: { spaceId: string; title: string | null; from: string | null; base?: string | null }): Promise<Environment> {
