@@ -256,11 +256,13 @@ describe("the sheet", () => {
 
 describe("a second press where the line was", () => {
   const SPOT = { clientX: 600, clientY: 400 };
+  /** jsdom has no PointerEvent, and `fireEvent.pointerDown` without one drops where the pointer is. */
+  const pointer = (type: "pointerdown" | "pointermove", el: HTMLElement | Window, at: typeof SPOT) =>
+    fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, ...at }));
   /** A press as the pointer makes it. A click from a key is `fireEvent.click` alone, whose `detail` is 0. */
-  const press = (el: HTMLElement, at = SPOT, pointerType = "mouse") => {
-    fireEvent.pointerDown(el, { ...at, pointerType });
+  const press = (el: HTMLElement, at = SPOT) => {
+    pointer("pointerdown", el, at);
     const focuses = fireEvent.mouseDown(el, { ...at, detail: 1 });
-    fireEvent.pointerUp(el, { ...at, pointerType });
     fireEvent.click(el, { ...at, detail: 1 });
     return focuses;
   };
@@ -290,11 +292,11 @@ describe("a second press where the line was", () => {
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
     press(line()!);
-    fireEvent.pointerMove(window, { clientX: 604, clientY: 400 });
+    pointer("pointermove", window, { clientX: 604, clientY: 400 });
     press(sendNow());
     expect(onSend).not.toHaveBeenCalled();
     press(line()!);
-    fireEvent.pointerMove(window, { clientX: 605, clientY: 400 });
+    pointer("pointermove", window, { clientX: 605, clientY: 400 });
     expect(press(sendNow())).toBe(true);
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(isOpen()).toBe(true);
@@ -305,21 +307,21 @@ describe("a second press where the line was", () => {
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
     press(line()!);
-    fireEvent.pointerDown(sendNow(), SPOT);
-    fireEvent.pointerMove(window, { clientX: 620, clientY: 400 });
+    pointer("pointerdown", sendNow(), SPOT);
+    pointer("pointermove", window, { clientX: 620, clientY: 400 });
     fireEvent.click(sendNow(), { clientX: 620, clientY: 400, detail: 1 });
     expect(onSend).not.toHaveBeenCalled();
   });
 
-  it.each(["touch", "pen"])("takes a %s tap elsewhere, which no move comes before, and holds one at the spot", (kind) => {
+  it("takes a press elsewhere that no move comes before, as a finger's, and holds one at the spot", () => {
     // THE MUTANT: only pointermove lets go, so a finger's first tap on Send now folds the stack.
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
-    press(line()!, SPOT, kind);
-    press(sendNow(), SPOT, kind);
+    press(line()!);
+    press(sendNow());
     expect(onSend).not.toHaveBeenCalled();
-    press(line()!, SPOT, kind);
-    press(sendNow(), { clientX: 600, clientY: 360 }, kind);
+    press(line()!);
+    press(sendNow(), { clientX: 600, clientY: 360 });
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
@@ -328,7 +330,7 @@ describe("a second press where the line was", () => {
     const onSend = vi.fn();
     mount({ queued: [queuedOne("a")], onSend });
     press(line()!);
-    fireEvent.pointerDown(sendNow(), SPOT);
+    pointer("pointerdown", sendNow(), SPOT);
     fireEvent.click(sendNow());
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(isOpen()).toBe(true);
