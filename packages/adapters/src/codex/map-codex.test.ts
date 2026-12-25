@@ -257,6 +257,25 @@ describe("createCodexMapper", () => {
     expect(m.map("thread/status/changed", { status: { type: "idle" } })[0]).toMatchObject({ type: "status", payload: { status: "idle" } });
   });
 
+  it("marks the idle of an interrupted turn, and only that one", () => {
+    const m = createCodexMapper();
+    const idle = (out: SessionEvent[]) => out.filter((e) => e.type === "status");
+    expect(idle(m.map("turn/completed", { turn: { id: "t1", status: "interrupted", items: [] } })))
+      .toEqual([expect.objectContaining({ payload: { status: "idle", interrupted: true } })]);
+    expect(idle(m.map("turn/completed", { turn: { id: "t2", status: "completed", items: [] } })))
+      .toEqual([expect.objectContaining({ payload: { status: "idle" } })]);
+  });
+
+  it("leaves a turn's settle to its turn/completed, which Codex sends just after the thread goes idle", () => {
+    // A plain idle here would settle the turn before turn/completed could say it was interrupted.
+    const m = createCodexMapper();
+    m.map("turn/started", { turn: { id: "t1" } });
+    expect(m.map("thread/status/changed", { status: { type: "idle" } })).toEqual([]);
+    expect(m.map("turn/completed", { turn: { id: "t1", status: "interrupted", items: [] } }).at(-1))
+      .toMatchObject({ type: "status", payload: { status: "idle", interrupted: true } });
+    expect(m.map("thread/status/changed", { status: { type: "idle" } })[0]).toMatchObject({ type: "status", payload: { status: "idle" } });
+  });
+
   it("maps the error notification", () => {
     const m = createCodexMapper();
     const out = m.map("error", { error: { message: "rate limited" }, willRetry: true });
