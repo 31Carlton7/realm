@@ -59,6 +59,16 @@ describe("CloudHostService", () => {
     expect(made).toEqual([host.id]);
   });
 
+  it("fails the add, not leaves it making, when the Keychain will not make the computer's key", async () => {
+    const gcp = new KeyedFake("gcp");
+    gcp.target = async () => ({ host: "203.0.113.7", port: 22, user: "realm" });
+    const { hosts, made } = withBringUp(gcp, async () => { throw new Error("The Keychain is locked"); });
+    await expect(hosts.add("gcp", null)).rejects.toThrow(/Keychain is locked/);
+    expect(hosts.list()).toMatchObject([{ lastState: "failed", providerRef: null }]);
+    expect(gcp.given).toEqual([]);
+    expect(made).toEqual([]);
+  });
+
   it("makes a machine Realm does not log in to with no key, and leaves it unset up", async () => {
     const gcp = new KeyedFake("gcp");
     const { hosts, made } = withBringUp(gcp, async () => { throw new Error("no key wanted"); });

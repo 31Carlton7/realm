@@ -53,8 +53,9 @@ export class CloudHostService {
     const name = `realm-${id.slice(-10).toLowerCase()}`;
     this.store.insert({ id, spaceId, name, spec: { ...withoutEnvValues(spec), idleStopSet: true }, account, accountId });
     this.store.setState(id, "creating", this.clock());
-    const access = p.target && this.bringUp ? { sshPublicKey: await this.bringUp.key(id) } : undefined;
+    const bringUp = p.target ? this.bringUp : null;
     try {
+      const access = bringUp ? { sshPublicKey: await bringUp.key(id) } : undefined;
       const made = await p.create(name, spec, access);
       this.store.setCreated(id, made.providerRef, made.endpoint, null);
       this.store.setState(id, "running", this.clock());
@@ -73,7 +74,7 @@ export class CloudHostService {
       throw new CtlError("CLOUD_MADE_ANYWAY",
         `The provider made it anyway: ${name} is ${STATE_WORD[found.state] ?? found.state}, about $${p.estimate(spec).runningPerHour.toFixed(2)} an hour while it runs. (${why})`);
     }
-    if (access) this.bringUp!.made(id);
+    bringUp?.made(id);
     return this.store.get(id)!;
   }
 
