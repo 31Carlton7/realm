@@ -26,7 +26,10 @@ let work: string;
  * render, a screenshot in the other session's checkout, a file the other session wrote itself, a
  * second name for a file under the Data volume, and a file in a folder both turns named (a tie).
  */
-function seed({ theirsCwd = join(work, "theirs"), lastRows = false, filler = 0 }: { theirsCwd?: string; lastRows?: boolean; filler?: number } = {}) {
+function seed(
+  { theirsCwd = join(work, "theirs"), lastRows = false, filler = 0, ownCalls = [], earlierCalls = [] }:
+  { theirsCwd?: string; lastRows?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[] } = {},
+) {
   const profileId = new ProfilesStore(db).create({ name: "P", icon: "x", color: "#000" }).id;
   const spaces = new SpacesStore(db, home);
   const session = (name: string, cwd: string) => {
@@ -56,9 +59,13 @@ function seed({ theirsCwd = join(work, "theirs"), lastRows = false, filler = 0 }
   append("theirs", T + 800, "tool_call", { toolUseId: "w1", name: "Write", input: { file_path: join(shared, "theirs-wrote.png"), content: "" }, parentToolUseId: null });
   append("theirs", T + 9_000, "status", { status: "idle" });
 
+  // An earlier turn of mine, settled before this one began.
+  earlierCalls.forEach((command, i) => bash("mine", T - 4_000 + i * 200, command));
+  append("mine", T - 2_000, "files_made", { settledAt: T - 2_000, files: [], totalFiles: 0 });
   append("mine", T - 1_000, "user_message", { text: "render it", attachments: [] });
   append("mine", T, "status", { status: "running" });
   bash("mine", T + 1_000, `cd ${shared} && node render.mjs`);
+  ownCalls.forEach((command, i) => bash("mine", T + 2_000 + i * 200, command));
   append("mine", T + 10_000, "status", { status: "idle" });
   const listed = {
     own: join(work, "mine/out/own.png"),
@@ -136,10 +143,38 @@ describe("the #1271 Library sweep", () => {
     expect(files.filter((f) => f.group === "otherFolder")).toHaveLength(1);
   });
 
+  it("keeps a file its own turn's Bash named, though another session indexed it", async () => {
+    const theirWrite = join(work, "shared/theirs-wrote.png");
+    seed({ ownCalls: [`screencapture -x ${theirWrite}`] });
+    const result = await runLibrarySweep({ db, settings, home });
+    expect(result).toMatchObject({ files: 2, namedByOwnCall: 1, groups: { indexedElsewhere: 0, otherFolder: 1, dataVolume: 1 } });
+  });
+
+  it("keeps a file its own turn wrote into another session's folder", async () => {
+    const theirFolder = join(work, "theirs/shot.png");
+    seed({ ownCalls: [`screencapture "${theirFolder}"`] });
+    const files = (await found()).flatMap((t) => t.files);
+    expect(files.map((f) => f.path)).not.toContain(theirFolder);
+    expect(files).toHaveLength(2);
+  });
+
+  it("counts only the tool calls since the session's last turn settled", async () => {
+    // Named in the turn before: that says nothing about this one.
+    const theirWrite = join(work, "shared/theirs-wrote.png");
+    seed({ earlierCalls: [`screencapture -x ${theirWrite}`] });
+    expect((await found()).flatMap((t) => t.files)).toContainEqual({ path: theirWrite, group: "indexedElsewhere" });
+  });
+
   it("reads a turn's events past the first page", async () => {
     // The other session's Write comes after more events than one page holds.
     const { listed } = seed({ filler: 1200 });
     expect((await found())[0]!.files).toContainEqual({ path: listed.theirWrite, group: "indexedElsewhere" });
+  });
+
+  it("finds a turn stored past the first span of events it looks through", async () => {
+    const { madeSeq } = seed({ filler: 5200 });
+    expect(madeSeq).toBeGreaterThan(5000);
+    expect((await found()).map((t) => t.seq)).toEqual([madeSeq]);
   });
 
   it("keeps a wrong row that is its file's last in the Library, and counts it", async () => {

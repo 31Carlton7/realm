@@ -21,9 +21,11 @@ import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, turnSearchRoots, turns
  *
  * It removes them from the event's payload, from the same turn's `turn_deliverables`, and from the
  * Library, after saving the payload and the rows as they were (`undoLibrarySweep` puts them back). A
- * file whose only Library rows are this turn's keeps one of them, so every file stays findable. It
- * only reads the disk: no file is moved or deleted. It reads the database a page at a time and gives
- * the event loop a turn every few milliseconds. Once per home, behind `LIBRARY_SWEEP_KEY`; a run cut
+ * file whose only Library rows are this turn's keeps one of them, so every file stays findable, and a
+ * file of the first two groups that one of the turn's own tool calls named (a Bash `screencapture X`,
+ * a Write) stays: the turn may well have made it, whoever else indexed it or owns its folder. It only
+ * reads the disk: no file is moved or deleted. It reads the database a page at a time and gives the
+ * event loop a turn every few milliseconds. Once per home, behind `LIBRARY_SWEEP_KEY`; a run cut
  * short runs again, and finds nothing more in the turns it already did.
  */
 
@@ -45,6 +47,9 @@ const AFTER_SETTLE_MS = 5000;
 /** Rows read per page of a scan, and the longest run of work between two yields to the event loop. */
 const PAGE = 500;
 const SLICE_MS = 5;
+/** Events looked through per query of a scan by type, which no index serves: a page of one rare type
+ *  could otherwise read most of the table in one call. */
+const SPAN = 5000;
 
 /** `path` as the stored rows write it: off the Data volume, and `/tmp` and `/var` under `/private`.
  *  A folder gone from disk no longer resolves to that form by itself. */
@@ -91,12 +96,36 @@ async function* paged<R>(db: Db, sql: string, key: (r: R) => number, breathe: ()
   }
 }
 
+/** Every event of `type`, oldest first, `SPAN` events looked through per query. */
+async function* ofType<R>(db: Db, type: string, columns: string, breathe: () => Promise<void>): AsyncGenerator<R> {
+  const last = (db.prepare("SELECT MAX(seq) AS seq FROM session_events").get() as { seq: number | null }).seq ?? 0;
+  const span = db.prepare(`SELECT ${columns} FROM session_events WHERE seq > ? AND seq <= ? AND type = ? ORDER BY seq`);
+  for (let after = 0; after < last; after += SPAN) {
+    await breathe();
+    for (const r of span.all(after, after + SPAN, type) as R[]) {
+      yield r;
+      await breathe();
+    }
+  }
+}
+
+/** The forms a tool call's input may write `path` in, each as it reads inside JSON. */
+function namesOf(path: string, home: string): string[] {
+  const p = storedForm(path);
+  const forms = new Set([path, p, p.replace(/^\/private(?=\/(?:tmp|var)(?:\/|$))/, "")]);
+  for (const f of [...forms]) if (within(f, home)) forms.add(`~${f.slice(home.length)}`);
+  return [...forms].map((f) => JSON.stringify(f).slice(1, -1));
+}
+
 /**
  * Every stored `files_made` turn with files the sweep would take out, oldest first. Reads only: the
  * database and, for the ownership rules, the paths and mtimes on disk. Yields to the event loop after
  * each turn, and stops when `stopped` says so.
  */
-export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: { home: string; stopped?: () => boolean }): AsyncGenerator<WrongTurn> {
+export async function* wrongTurnFiles(
+  db: Db,
+  { home, stopped = () => false, onNamed }: { home: string; stopped?: () => boolean; onNamed?: (file: WrongFile) => void },
+): AsyncGenerator<WrongTurn> {
   const breathe = breather();
   const sessions = new Map<string, Session>();
   for (const r of db.prepare(`SELECT s.id, e.path AS cwd, sp.folder_path AS space_folder FROM sessions s
@@ -111,7 +140,7 @@ export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: {
   const quietOf = new Map<string, { ts: number; seq: number }[]>();
   const open = new Map<string, { ts: number; afterSeq: number }>();
   type Status = { seq: number; session_id: string; ts: number; payload_json: StoredPayload };
-  for await (const r of paged<Status>(db, "SELECT seq, session_id, ts, payload_json FROM session_events WHERE type = 'status' AND seq > ? ORDER BY seq LIMIT ?", (r) => r.seq, breathe)) {
+  for await (const r of ofType<Status>(db, "status", "seq, session_id, ts, payload_json", breathe)) {
     if (stopped()) return;
     const live = LIVE.has((parsePayload(r.payload_json) as { status?: unknown } | undefined)?.status);
     const quiet = quietOf.get(r.session_id) ?? quietOf.set(r.session_id, []).get(r.session_id)!;
@@ -141,7 +170,7 @@ export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: {
   // Each turn's deliverables cards, by session and settle time.
   const cardsOf = new Map<string, number[]>();
   type Card = { seq: number; session_id: string; payload_json: StoredPayload };
-  for await (const r of paged<Card>(db, "SELECT seq, session_id, payload_json FROM session_events WHERE type = 'turn_deliverables' AND seq > ? ORDER BY seq LIMIT ?", (r) => r.seq, breathe)) {
+  for await (const r of ofType<Card>(db, "turn_deliverables", "seq, session_id, payload_json", breathe)) {
     if (stopped()) return;
     const settledAt = (parsePayload(r.payload_json) as { settledAt?: unknown } | undefined)?.settledAt;
     if (typeof settledAt !== "number") continue;
@@ -167,6 +196,31 @@ export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: {
     }
     return out;
   };
+  // The inputs of a session's tool calls stamped in (`since`, `until`]. Turns come in order, so each
+  // read starts where the session's last one stopped short of a call stamped past its turn.
+  type Call = { seq: number; ts: number; payload_json: StoredPayload };
+  const callsFrom = new Map<string, number>();
+  const callInputs = async (sessionId: string, since: number, until: number): Promise<string[]> => {
+    const out: string[] = [];
+    let read = callsFrom.get(sessionId) ?? 0;
+    let firstLate: number | undefined;
+    let late = 0;
+    for await (const c of paged<Call>(db, "SELECT seq, ts, payload_json FROM session_events WHERE session_id = ? AND type = 'tool_call' AND seq > ? ORDER BY seq LIMIT ?",
+      (c) => c.seq, breathe, [sessionId], read)) {
+      read = c.seq;
+      if (c.ts > until) {
+        firstLate ??= c.seq;
+        if (++late === PAGE) break;
+        continue;
+      }
+      late = 0;
+      if (c.ts > since) out.push(JSON.stringify((parsePayload(c.payload_json) as { input?: unknown } | undefined)?.input ?? null));
+    }
+    callsFrom.set(sessionId, firstLate === undefined ? read : firstLate - 1);
+    return out;
+  };
+  const settledBefore = new Map<string, number>();
+
   const lastQuietBefore = (sessionId: string, ts: number) => {
     let seq = 0;
     for (const q of quietOf.get(sessionId) ?? []) if (q.ts < ts && q.seq > seq) seq = q.seq;
@@ -174,14 +228,15 @@ export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: {
   };
 
   type Made = { seq: number; session_id: string; payload_json: StoredPayload };
-  for await (const { seq, session_id: sessionId, payload_json: stored } of paged<Made>(db,
-    "SELECT seq, session_id, payload_json FROM session_events WHERE type = 'files_made' AND seq > ? ORDER BY seq LIMIT ?", (r) => r.seq, breathe)) {
+  for await (const { seq, session_id: sessionId, payload_json: stored } of ofType<Made>(db, "files_made", "seq, session_id, payload_json", breathe)) {
     if (stopped()) return;
     await nextTick();
     const s = sessions.get(sessionId);
     const payload = parsePayload(stored) as { settledAt?: unknown; files?: unknown } | undefined;
     if (!s || typeof payload?.settledAt !== "number" || !Array.isArray(payload.files)) continue;
     const settledAt = payload.settledAt;
+    const since = settledBefore.get(s.id) ?? -Infinity;
+    settledBefore.set(s.id, settledAt);
     const listed = (payload.files as { path?: unknown; size?: unknown }[])
       .filter((f): f is { path: string; size: number } => typeof f?.path === "string" && f.path !== "")
       .map((f) => ({ stored: f.path, path: storedForm(f.path), size: typeof f.size === "number" ? f.size : 0 }));
@@ -212,16 +267,27 @@ export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: {
       return { reach: { turns: reach.turns.map(storedTurn), printed: reach.printed.map(storedForm) }, folders };
     })();
 
+    let calls: Promise<string[]> | undefined;
+    const named = async (path: string) => {
+      const inputs = await (calls ??= callInputs(s.id, since, settledAt));
+      const names = namesOf(path, home);
+      return inputs.some((input) => names.some((n) => input.includes(n)));
+    };
+
     const kept = new Set((await keepOwnMedia(listed, roots, storedTurn(mine!), async () => (await others()).reach)).map((f) => f.path));
     const wrong: WrongFile[] = [];
+    const seen = new Set<string>();
     for (const f of listed) {
-      if (kept.has(f.path) || wrong.some((w) => w.path === f.stored)) continue;
+      if (kept.has(f.path) || seen.has(f.stored)) continue;
+      seen.add(f.stored);
       const { folders } = await others();
       const group: WrongGroup | null = [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
         : folders.some((d) => within(f.path, d)) ? "otherFolder"
         : f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
         : null;
-      if (group) wrong.push({ path: f.stored, group });
+      if (!group) continue;
+      if (group !== "dataVolume" && await named(f.stored)) onNamed?.({ path: f.stored, group });
+      else wrong.push({ path: f.stored, group });
     }
     if (wrong.length === 0) continue;
     const cards = cardsOf.get(`${s.id}:${settledAt}`) ?? [];
@@ -292,9 +358,10 @@ export function removeWrongFiles(db: Db, turn: WrongTurn): { events: number; mad
   return out;
 }
 
-/** `keptLastRow` counts the wrong rows left because each was its file's last Library row. */
+/** `keptLastRow` counts the wrong rows left because each was its file's last Library row, and
+ *  `namedByOwnCall` the files left in a turn because its own tool calls named them. */
 export type LibrarySweepResult = {
-  turns: number; files: number; events: number; madeRows: number; deliverableRows: number; keptLastRow: number;
+  turns: number; files: number; events: number; madeRows: number; deliverableRows: number; keptLastRow: number; namedByOwnCall: number;
   groups: Record<WrongGroup, number>; ms: number;
 };
 
@@ -304,8 +371,8 @@ export async function runLibrarySweep(
 ): Promise<LibrarySweepResult | null> {
   if (stopped() || settings.has(LIBRARY_SWEEP_KEY)) return null;
   const began = now();
-  const result: LibrarySweepResult = { turns: 0, files: 0, events: 0, madeRows: 0, deliverableRows: 0, keptLastRow: 0, groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0 };
-  for await (const turn of wrongTurnFiles(db, { home, stopped })) {
+  const result: LibrarySweepResult = { turns: 0, files: 0, events: 0, madeRows: 0, deliverableRows: 0, keptLastRow: 0, namedByOwnCall: 0, groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0 };
+  for await (const turn of wrongTurnFiles(db, { home, stopped, onNamed: () => result.namedByOwnCall++ })) {
     const done = removeWrongFiles(db, turn);
     result.turns++;
     result.files += turn.files.length;
