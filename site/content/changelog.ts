@@ -21,6 +21,39 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-1-1",
+    title: "Realm v3.1.1",
+    date: "2026-12-25",
+    version: "v3.1.1",
+    area: "Release",
+    summary:
+      "The chat and the side panel float as their own sheets, a new Realm starts on a blue and pink wave, and pages settle in where they used to cut.",
+    short: "Floating sheets, a wave for a background and pages that settle in",
+    body: [
+      { kind: "p", text: "The chat and the side panel float as their own sheets, a new Realm starts on a blue and pink wave, and pages settle in where they used to cut." },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "**The chat and the side panel float.** Each is its own sheet now, with a small gap around it and the same small rounded corner on all four corners. The sidebar and full pages like the Library and Settings use that corner too. A background picture, scrolled text and a web page all stop at the curve. To resize the side panel, drag the gap between the two sheets. A line shows down the middle of it while you do.",
+        "**A wave for a background.** A new Realm starts on the blue and pink wave from setup, where it used to start with no background at all. It's called Wave and it's first in Settings ▸ Appearance ▸ Background, with a lighter picture for light mode and a deeper one for dark. If you already saved a background, Off included, it stays as it was. \"Original colours\" is gone: a picture keeps its own colours in an empty new session and takes your theme's tint once you send a message. Off now gives you solid panes, where the desktop used to show through.",
+        "**Pages settle in.** The Library, Connections, Schedules, Pull requests, Settings, a space's page and your profile open with a small rise and fade, and so does each section inside them. Before, they cut. A new session's greeting rises in the way an existing chat's messages do, and you can type from the first frame. With Reduce motion on, pages only fade.",
+        "Opening a sub-agent shows Realm's loading grid while its log is read, with Stop still in reach. If the read fails it says so and offers Try again. A sub-agent that no longer exists says \"This sub-agent is gone\", where the tab used to drop back to the list without a word. The Sub-agents label at the top goes back now, like the arrow beside it.",
+        "The Running pill has Realm's rounded-square corners, folded and open. It used to be a capsule.",
+      ] },
+      { kind: "h", text: "Faster" },
+      { kind: "ul", items: [
+        "In a long chat, folding and opening the sidebar is smoother, and pressing or letting go of the sidebar's edge no longer freezes the window.",
+      ] },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Dragging a tab or a sidebar row blanked the web page beside it for the whole drag. A picture of the page now holds its place until you drop.",
+        "With the side panel put away, a chat's ··· button sat under the \"Hide session\" button. It sits beside it now.",
+        "On the Library or any other page, clicking the tile of the space you're already in did nothing. It takes you back to your sessions.",
+        "In the Team and space menus, Edit teammate and Group sessions by had no icon, so their text sat out of line with the rows around them. They have one now.",
+        "In setup on a Mac without Node.js, Codex's notice and its Get Node.js button were drawn on top of the Codex row. They sit under it now.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-1-0",
     title: "Realm v3.1.0",
     date: "2026-12-24",
