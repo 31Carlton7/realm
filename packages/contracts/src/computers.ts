@@ -159,3 +159,34 @@ export function realmFit(computer: Realm, mac: Realm): RealmFit {
   if (order < 0) return "older";
   return computer.protocol === mac.protocol ? "newer" : "update-mac";
 }
+
+/** An alias from the person's `~/.ssh/config` (and its Includes), with where `ssh -G` says it goes.
+ *  `problem` says why Realm will not dial it, such as an alias that needs a ProxyCommand. */
+export const SshConfigHostSchema = z.object({
+  alias: z.string(),
+  host: z.string(),
+  user: z.string(),
+  port: z.number().int(),
+  jump: z.string().nullable(),
+  problem: z.string().nullable(),
+});
+export type SshConfigHost = z.infer<typeof SshConfigHostSchema>;
+
+/** A server `realm remote add` saved in `remotes.json`, offered as a host to set up properly. */
+export const RemoteSuggestionSchema = z.object({ name: z.string(), host: z.string() });
+export type RemoteSuggestion = z.infer<typeof RemoteSuggestionSchema>;
+
+/** A first look at a computer the person has, with their own SSH setup, before Realm changes anything
+ *  there. `hostKeys` are its public key lines and `fingerprints` their SHA256s: from the person's
+ *  known_hosts, or read off the computer (`scanned`) and not trusted until the person says so, or the
+ *  ones they trusted (`trusted`). `answered` is whether their login worked, and `system` what
+ *  `uname -sm` said. */
+export const ExistingCheckSchema = z.object({
+  answered: z.boolean(),
+  hostKeys: z.array(z.string()),
+  fingerprints: z.array(z.string()),
+  keySource: z.enum(["known_hosts", "scanned", "trusted"]).nullable(),
+  system: z.string().nullable(),
+  problem: z.string().nullable(),
+});
+export type ExistingCheck = z.infer<typeof ExistingCheckSchema>;

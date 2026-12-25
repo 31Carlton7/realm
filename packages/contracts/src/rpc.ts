@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
-import { ComputerDriverSchema, ComputerRealmSchema, ComputerSetupSchema, DriverIdSchema, SetupStepIdSchema } from "./computers";
+import { ComputerDriverSchema, ComputerRealmSchema, ComputerSetupSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2313,6 +2313,21 @@ export const Methods = {
    *  the version it had if the new one fails its check. Answers at once, like `computers.setup`; `from`
    *  tries an update that stopped again from that step. */
   "computers.update": { params: z.object({ id: IdSchema, from: SetupStepIdSchema.optional() }), result: ComputerSetupSchema },
+  /** The computers the person already reaches over SSH: the aliases in their `~/.ssh/config`, each as
+   *  `ssh -G` resolves it, and the servers `realm remote add` saved. Reads those files and writes nothing. */
+  "computers.ssh.hosts": { params: z.object({}), result: z.object({ hosts: z.array(SshConfigHostSchema), remotes: z.array(RemoteSuggestionSchema) }) },
+  /** Logs in to a computer with the person's own SSH keys and runs `uname -sm`, changing nothing there.
+   *  Its host key comes from their known_hosts; a host they have never connected to has its key read
+   *  and answered unchecked, and is only logged in to once `hostKeys` names the keys they trusted. */
+  "computers.ssh.check": { params: z.object({ ssh: SshTargetSchema, hostKeys: z.array(z.string().min(1)).min(1).optional() }), result: ExistingCheckSchema },
+  /** Records a computer the person has, pins `hostKeys` as its host keys, and starts setting Realm up
+   *  on it. Answers with its setup as it stands; `computers.setup.changed` reports the rest. */
+  "computers.add": {
+    params: z.object({ name: z.string().trim().min(1).max(64), spaceId: IdSchema.nullable(), ssh: SshTargetSchema, hostKeys: z.array(z.string().min(1)).min(1) }),
+    result: ComputerSetupSchema,
+  },
+  /** Where a computer's own log file is (`~/Realm/logs/computers/<id>.log`). */
+  "computers.log": { params: z.object({ id: IdSchema }), result: z.object({ path: z.string() }) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

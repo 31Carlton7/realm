@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ExistingCheck, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -331,6 +331,11 @@ export type FakeData = {
   /** What `computers.drivers` answers. Defaults to Google Cloud and Blaxel, and AWS where `cloud`
    *  offers it, as the server gates both on the same REALM_AWS_HOSTS. */
   computerDrivers?: ComputerDriver[];
+  /** What `computers.ssh.hosts` answers: none of either by default. */
+  sshHosts?: { hosts: SshConfigHost[]; remotes: RemoteSuggestion[] };
+  /** How `computers.ssh.check` answers. By default a computer known to the person's known_hosts that
+   *  answers with their key, running Linux. */
+  computerCheck?: (ssh: SshTarget, hostKeys?: string[]) => ExistingCheck;
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -549,11 +554,24 @@ export type FakeApi = Api & {
  *  would model a sidebar with one section in it — not the two-space sidebar these tests mean.
  *  p2 is deliberately left empty; the profile-crossing tests pass their own spaces. */
 /** The registry's three cloud drivers as `computers.drivers` sends them, each on its CLI sign-in. */
+/** The existing-computer driver as the server lists it: its options name the fields step 2 draws. */
+export const FAKE_EXISTING_DRIVER: ComputerDriver = {
+  id: "existing", kind: "attach", name: "A computer you have", logo: "linux", presets: [], accounts: [],
+  options: [
+    { key: "host", label: "Address", help: "user@host, an IP, or a tailnet name", type: "string", group: "basic", mutable: "no", required: true },
+    { key: "name", label: "Name in Realm", type: "string", group: "basic", mutable: "live", required: true },
+    { key: "port", label: "Port", type: "number", group: "basic", mutable: "no", default: 22, min: 1, max: 65535 },
+    { key: "user", label: "User", type: "string", group: "advanced", mutable: "no" },
+  ],
+  capabilities: { stop: false, resize: "none", growDisk: "none", spot: false, gpu: false, idleStop: "none", rename: true, shell: "ssh", link: "ssh-tunnel" },
+};
+
 export function fakeDrivers(aws: boolean): ComputerDriver[] {
   const vm = { stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "tailnet" } as const;
   const driver = (id: string, name: string, logo: string, capabilities: ComputerDriver["capabilities"]): ComputerDriver =>
     ({ id, kind: "machine", name, logo, options: [], presets: [], capabilities, accounts: [{ id: null, label: `${name} sign-in` }] });
   return [
+    FAKE_EXISTING_DRIVER,
     driver("gcp", "Google Cloud", "googleCloud", vm),
     ...(aws ? [driver("aws", "AWS", "aws", vm)] : []),
     driver("blaxel", "Blaxel", "blaxel", { ...vm, stop: false, resize: "cold", spot: false, idleStop: "provider", shell: "exec", link: "preview" }),
@@ -678,6 +696,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli" },
     },
     computerDrivers: overrides.computerDrivers ?? fakeDrivers(overrides.cloud === undefined || overrides.cloud.aws !== null),
+    sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
+    computerCheck: overrides.computerCheck ?? (() => ({ answered: true, hostKeys: ["ssh-ed25519 AAAAC3Nza"], fingerprints: ["SHA256:q3Vf9xTw"], keySource: "known_hosts", system: "Linux x86_64", problem: null })),
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
     // The model catalog the picker's detail pane reads. Empty by default because that is the state
@@ -1262,6 +1282,20 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
     computerDrivers: async () => { calls.push("computerDrivers"); return data.computerDrivers; },
+    computerSshHosts: async () => { calls.push("computerSshHosts"); return data.sshHosts; },
+    computerCheck: async (ssh, hostKeys) => {
+      calls.push(`computerCheck:${ssh.alias ?? `${ssh.user}@${ssh.host}:${ssh.port}`}${hostKeys ? ":trusted" : ""}`);
+      return data.computerCheck(ssh, hostKeys);
+    },
+    computerAdd: async (input) => {
+      calls.push(`computerAdd:${input.name}:${input.spaceId}:${input.hostKeys.join(",")}`);
+      const steps = (["connect", "add-key", "install", "claude", "packages", "start", "token", "check"] as const)
+        .map((step, i) => ({ step, state: i === 0 ? "running" as const : "waiting" as const, startedAt: i === 0 ? Date.now() : null, endedAt: null, error: null, fix: null }));
+      return { hostId: "host-added", state: "setting-up", steps };
+    },
+    computerSetup: async (id, from) => { calls.push(`computerSetup:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
+    computerSetupGet: async (id) => { calls.push(`computerSetupGet:${id}`); return { hostId: id, state: "not-set-up", steps: [] }; },
+    computerLog: async (id) => { calls.push(`computerLog:${id}`); return { path: `/scratch/logs/computers/${id}.log` }; },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".

@@ -49,6 +49,15 @@ export class CloudHostsStore {
     return this.get(input.id)!;
   }
 
+  /** A computer the person already has: no provider, no region and no spec of a made machine, and
+   *  where Realm logs in to it. `hostKeyFp` is its pinned keys' fingerprints. */
+  insertAttached(input: { id: string; spaceId: string | null; name: string; driver: string; ssh: SshTarget; hostKeyFp: string[] }): void {
+    const t = now();
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, driver, space_id, name, region, spec_json, ssh_json, host_key_fp, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, '', '{}', ?, ?, ?, ?)`)
+      .run(input.id, input.driver, input.driver, input.spaceId, input.name, JSON.stringify(input.ssh), input.hostKeyFp.join(","), t, t);
+  }
+
   account(id: string): string | null {
     const r = this.db.prepare("SELECT account FROM cloud_hosts WHERE id = ?").get(id) as { account: string | null } | undefined;
     return r?.account ?? null;

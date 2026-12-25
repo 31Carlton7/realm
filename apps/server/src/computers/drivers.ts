@@ -67,6 +67,23 @@ export const BLAXEL_DRIVER: DriverMeta = {
   capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
 };
 
+/** A computer the person already has, reached over SSH with their own keys first and Realm's after.
+ *  Only its name can change once it is added. */
+export const EXISTING_DRIVER: DriverMeta = {
+  id: "existing", kind: "attach", name: "A computer you have", logo: "linux",
+  options: [
+    { key: "host", label: "Address", help: "user@host, an IP, or a tailnet name", type: "string", group: "basic", mutable: "no", required: true },
+    { key: "name", label: "Name in Realm", type: "string", group: "basic", mutable: "live", required: true },
+    { key: "port", label: "Port", type: "number", group: "basic", mutable: "no", default: 22, min: 1, max: 65535 },
+    { key: "user", label: "User", type: "string", group: "advanced", mutable: "no" },
+  ],
+  presets: [],
+  capabilities: { stop: false, resize: "none", growDisk: "none", spot: false, gpu: false, idleStop: "none", rename: true, shell: "ssh", link: "ssh-tunnel" },
+};
+
+/** The kinds of computer that are attached rather than made, listed before the ones made. */
+export const ATTACH_DRIVERS: DriverMeta[] = [EXISTING_DRIVER];
+
 /**
  * The registry: every driver this build has. A provider's CLI sign-in drives the machines made as
  * the CLI, and `stored` gives the driver for an account Realm stores. A test, or a later driver, adds

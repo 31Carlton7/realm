@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type DriverId, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type ComputerSetup, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -306,6 +306,16 @@ export type Api = TeammatesApi & {
   listHosts(): Promise<Host[]>;
   /** `computers.drivers`: the kinds of computer this server can make, each with its accounts. */
   computerDrivers(): Promise<ComputerDriver[]>;
+  /** `computers.ssh.hosts`: the person's SSH aliases as ssh resolves them, and their saved remotes. */
+  computerSshHosts(): Promise<MethodResult<"computers.ssh.hosts">>;
+  /** `computers.ssh.check`: a first login with the person's own keys, which changes nothing there. */
+  computerCheck(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
+  /** `computers.add`: records a computer the person has and starts setting it up. */
+  computerAdd(input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup>;
+  /** `computers.setup`: Try again from `from`. */
+  computerSetup(id: string, from?: SetupStepId): Promise<ComputerSetup>;
+  computerSetupGet(id: string): Promise<ComputerSetup>;
+  computerLog(id: string): Promise<{ path: string }>;
   /** Native folder picker; resolves null when cancelled. */
   pickFolder(): Promise<string | null>;
   /** Native multi-select file picker; resolves [] when cancelled. */
@@ -1142,8 +1152,9 @@ export type Sheet =
   | { kind: "whats-new" }
   /** Plan 22: start a lecture (title prompt), wrap one up (pick which), import Plynn recordings. */
   | { kind: "new-lecture" }
-  /** The ways to add a computer sessions can run on, from the machine chip's "Add a computer…". */
-  | { kind: "add-computer" }
+  /** The ways to add a computer sessions can run on, from the machine chip's "Add a computer…".
+   *  With `hostId`, the window opens on that computer's setup. */
+  | { kind: "add-computer"; hostId?: string; name?: string }
   | { kind: "wrap-up-lecture" }
   | { kind: "plynn-import" }
   /** One plan out of a session's summary, named by the session that proposed it and the plan's own
@@ -1951,6 +1962,8 @@ export type AppState = TeammatesSlice & {
   /** The drivers `computers.drivers` lists, read once with the first `loadHosts`: what Add a computer
    *  and Settings ▸ Devices name and draw each kind of computer by. Null until then. */
   computerDrivers: ComputerDriver[] | null;
+  /** Each computer's setup as `computers.setup.changed` last said it, by host id. */
+  computerSetups: Record<string, ComputerSetup>;
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
    *  the space, not the person" rather than as a blank to print. */
@@ -2415,6 +2428,19 @@ export type AppState = TeammatesSlice & {
   openSheet(sheet: Sheet): void;
   loadHosts(): Promise<void>;
   loadComputerDrivers(): Promise<void>;
+  applyComputerSetup(setup: ComputerSetup): void;
+  /** The person's SSH aliases and saved remotes, read fresh each time Add a computer opens. */
+  listSshHosts(): Promise<MethodResult<"computers.ssh.hosts">>;
+  /** A first login with the person's own keys; `hostKeys` are the keys they trusted. */
+  checkComputer(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
+  /** Reads a computer's setup, for a window opened after it started. */
+  loadComputerSetup(id: string): Promise<void>;
+  /** Adds a computer the person has in the active space and starts its setup. Answers its host id. */
+  addExistingComputer(input: { name: string; ssh: SshTarget; hostKeys: string[] }): Promise<string>;
+  /** Try again from `from` and the steps after it. */
+  retryComputerSetup(id: string, from: SetupStepId): Promise<void>;
+  /** Opens the computer's log file in Documents. */
+  openComputerLog(id: string): Promise<void>;
   closeSheet(): void;
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
@@ -5472,7 +5498,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], computerDrivers: null, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, computerSetups: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -6942,6 +6968,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // The list changes only with the server's build and its environment, so one read is enough.
       async loadComputerDrivers() {
         if (get().computerDrivers === null) set({ computerDrivers: await api.computerDrivers() });
+      },
+      applyComputerSetup(setup) { set({ computerSetups: { ...get().computerSetups, [setup.hostId]: setup } }); },
+      listSshHosts: () => api.computerSshHosts(),
+      checkComputer: (ssh, hostKeys) => api.computerCheck(ssh, hostKeys),
+      async loadComputerSetup(id) { get().applyComputerSetup(await api.computerSetupGet(id)); },
+      async addExistingComputer(input) {
+        const setup = await api.computerAdd({ ...input, spaceId: get().activeSpaceId });
+        get().applyComputerSetup(setup);
+        return setup.hostId;
+      },
+      async retryComputerSetup(id, from) { get().applyComputerSetup(await api.computerSetup(id, from)); },
+      async openComputerLog(id) {
+        const { path } = await api.computerLog(id);
+        set({ sheet: null });
+        await get().openDocumentPath(path);
       },
       closeSheet() { set({ sheet: null }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/
