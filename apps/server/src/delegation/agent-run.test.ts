@@ -1607,10 +1607,11 @@ describe("when the budget runs out: the report first, then the interrupt", () =>
 
   it("lists a worktree's changes from git, including a file only a shell command made", async () => {
     // THE MUTANT: the tool calls read even where git can see more — the shell-made file is missing.
+    // The budget has to outlast the worktree and the edit, or the shell step this waits for never comes.
     const { spaceId, parentId, folder } = await boot({ script: [{ on: "You are a delegated agent.", emit: [
       { kind: "tool", name: "Edit", input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok", apply: true },
       { kind: "tool", name: "Bash", input: { command: "make gen" }, result: "ok", holdMs: 60_000 },
-    ] }, { on: REPORT_ASK, emit: [{ kind: "text", text: "REPORT: done what I could" }] }], timeouts });
+    ] }, { on: REPORT_ASK, emit: [{ kind: "text", text: "REPORT: done what I could" }] }], timeouts: { ...timeouts, baseMs: 3_000 } });
     initRepo(folder);
     const pending = app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "change a.txt", constraints: { newWorktree: true } });
     await waitFor(() => app.sessions.list(spaceId).length === 2);
