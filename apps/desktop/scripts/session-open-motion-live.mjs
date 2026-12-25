@@ -199,8 +199,9 @@ const TRIGGERS = {
   "new-button": () => `() => ${NEW_BUTTON}.click()`,
   /* The chord goes in through CDP as a person's would, sent the moment the clock has started. With a
      field focused, ⌘N belongs to the app menu, which CDP's keys never reach, so the field lets go
-     first and the window's own binding takes it: the same `newSessionInstant` either way. */
-  "new-key": () => "() => document.activeElement?.blur()",
+     first (to a button, since a blurred prompter can take the keyboard back) and the window's own
+     binding takes it: the same `newSessionInstant` either way. */
+  "new-key": () => `() => document.querySelector('.sb-header button[aria-label="Search"]').focus()`,
 };
 const chord = async () => {
   for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: MOD });
@@ -256,6 +257,10 @@ try {
   await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 10_000, "motion on");
   await ev(`(() => { document.querySelector('.whats-new, [aria-label="What\\u2019s new"]')?.querySelector('button')?.click(); return true; })()`);
   await ev(SAMPLER);
+  /* The window's material is not in a CDP frame, so the html is painted a stand-in for it in each face,
+     or every see-through part of the pane films black. */
+  await ev(`(() => { const r = document.documentElement; const paint = () => { r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; };
+    paint(); new MutationObserver(paint).observe(r, { attributes: true, attributeFilter: ["data-mode"] }); return true; })()`);
   const acme = (await api.call("spaces.list", {}))[0];
   const idle = (id) => until(async () => (await api.call("sessions.get", { id })).status === "idle", 30_000, "the turn ends");
   const made = async (title, sends = ["OM short"]) => {
