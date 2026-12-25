@@ -17,7 +17,7 @@ export class FakeCloudProvider implements CloudProvider {
   private next = 1;
 
   constructor(
-    readonly id: CloudProviderId,
+    readonly id: string,
     private opts: { signedIn?: boolean; rates?: { runningPerHour: number; diskPerGbMonth: number } } = {},
   ) {
     this.pauseKind = id === "blaxel" ? "standby" : "stop";
@@ -26,7 +26,7 @@ export class FakeCloudProvider implements CloudProvider {
   async connect(): Promise<CloudAccount> {
     this.calls.push("connect");
     if (this.opts.signedIn === false) throw new CtlError("CLOUD_SIGNED_OUT", `not signed in to ${this.id}`);
-    return { provider: this.id, label: `fake-${this.id}`, regions: ["fake-region-1"] };
+    return { provider: this.id as CloudProviderId, label: `fake-${this.id}`, regions: ["fake-region-1"] };
   }
 
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {

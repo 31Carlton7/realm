@@ -1,5 +1,6 @@
 import type { CloudHostSpec } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
+import { cloudDrivers } from "../computers/drivers";
 import { FakeCloudProvider } from "./fake";
 import { CloudProviders } from "./provider";
 
@@ -8,9 +9,20 @@ const spec = (provider: CloudHostSpec["provider"]): CloudHostSpec =>
 
 describe("CloudProviders", () => {
   it("refuses a provider this build does not drive, by name", () => {
-    const providers = new CloudProviders([new FakeCloudProvider("gcp"), new FakeCloudProvider("blaxel")]);
+    const providers = new CloudProviders(cloudDrivers({ gcp: new FakeCloudProvider("gcp"), blaxel: new FakeCloudProvider("blaxel") }));
     expect(providers.get("blaxel").id).toBe("blaxel");
     expect(() => providers.get("azure")).toThrow(/cannot run hosts on azure/);
+  });
+
+  it("gives each stored account its own driver, and refuses one on another provider", () => {
+    const stored = new Map([["acct-a", new FakeCloudProvider("gcp")], ["acct-b", new FakeCloudProvider("gcp")], ["acct-c", new FakeCloudProvider("aws")]]);
+    const cli = new FakeCloudProvider("gcp");
+    const providers = new CloudProviders(cloudDrivers({ gcp: cli }, (id) => stored.get(id)));
+    expect(providers.get("gcp")).toBe(cli);
+    expect(providers.get("gcp", "acct-a")).toBe(stored.get("acct-a"));
+    expect(providers.get("gcp", "acct-b")).toBe(stored.get("acct-b"));
+    expect(() => providers.get("gcp", "acct-c")).toThrow(/That account is on aws, not gcp/);
+    expect(() => providers.get("gcp", "acct-gone")).toThrow(/cannot run hosts on gcp/);
   });
 });
 
