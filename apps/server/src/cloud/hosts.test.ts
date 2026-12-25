@@ -293,8 +293,34 @@ describe("CloudHostService", () => {
     expect(asked).toEqual([made.providerRef]);
   });
 
-  it("refuses to change a VM after it is made", async () => {
-    const { hosts } = setup();
+  it("changes a VM's machine type and keeps the rest of what it was made with", async () => {
+    const { gcp, hosts } = setup();
+    const made = await hosts.add("gcp", null);
+    const changed = await hosts.update(made.id, { ...made.spec, size: "e2-small", idleStopMinutes: 15 });
+    expect(gcp.calls.at(-1)).toBe(`update ${made.providerRef}`);
+    expect(changed.spec).toEqual({ ...made.spec, size: "e2-small" });
+    expect(gcp.machines.get(made.providerRef!)!.spec.size).toBe("e2-small");
+  });
+
+  it("refuses to change a VM's region, disk or spot, and asks the provider nothing", async () => {
+    const { gcp, hosts } = setup();
+    const made = await hosts.add("gcp", null);
+    const changes: [CloudHostSpec, string][] = [
+      [{ ...made.spec, size: "e2-small", region: "europe-west1" }, "region"],
+      [{ ...made.spec, diskGb: 200 }, "disk"],
+      [{ ...made.spec, spot: true }, "spot"],
+    ];
+    for (const [next, what] of changes) {
+      await expect(hosts.update(made.id, next)).rejects.toThrow(new RegExp(`machine's ${what} can only be chosen when it is made`));
+    }
+    await expect(hosts.update(made.id, { ...DEFAULT_CLOUD_HOST_SPECS.blaxel })).rejects.toThrow(/blaxel shape cannot change a gcp machine/);
+    expect(gcp.calls.filter((c) => c.startsWith("update"))).toEqual([]);
+  });
+
+  it("refuses to change a machine whose provider cannot change it", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    Object.assign(gcp, { update: undefined });
+    const { hosts } = setup(gcp);
     const made = await hosts.add("gcp", null);
     await expect(hosts.update(made.id, { ...made.spec, size: "e2-standard-8" })).rejects.toThrow(/gcp machine cannot be changed/);
   });
