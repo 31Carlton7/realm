@@ -419,16 +419,16 @@ async function film(name, steps, rate) {
     const file = path.join(dir, `f${String(i).padStart(4, "0")}.jpg`);
     fs.writeFileSync(file, Buffer.from(f.data, "base64"));
     const next = frames[i + 1]?.metadata.timestamp ?? f.metadata.timestamp + 0.1;
-    list.push(`file '${file}'`, `duration ${Math.max(0.001, next - f.metadata.timestamp).toFixed(4)}`);
+    list.push(`file '${path.basename(file)}'`, `duration ${Math.max(0.001, next - f.metadata.timestamp).toFixed(4)}`);
   });
   if (!frames.length) { console.log(`FILM ${name}: no frames`); return; }
-  list.push(`file '${path.join(dir, `f${String(frames.length - 1).padStart(4, "0")}.jpg`)}'`);
+  list.push(`file 'f${String(frames.length - 1).padStart(4, "0")}.jpg'`);
   fs.writeFileSync(path.join(dir, "list.txt"), list.join("\n"));
   const mp4 = path.join(OUT, `${TAG}-${name}.mp4`);
   try {
     execFileSync("ffmpeg", ["-v", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"), "-vf", "scale=1440:-2,format=yuv420p", "-r", "60", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", "-y", mp4]);
     console.log(`FILM ${path.basename(mp4)} ${frames.length} frames`);
-  } catch (err) { console.log(`FILM ${name}: ffmpeg failed ${err.message}`); }
+  } catch (err) { console.log(`FILM ${name}: ${frames.length} frames kept, no mp4 (${err.message}); ffmpeg -f concat -i list.txt in the folder makes it`); }
 }
 
 async function filmAll() {
