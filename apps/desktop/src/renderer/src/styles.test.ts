@@ -2089,7 +2089,10 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        over the rail), the old margin back, or a second clock on any part. */
     expect(css).toMatch(/@property --sidebar-open \{ syntax: "<number>"; inherits: true; initial-value: 1; \}/);
     const column = bodiesFor(".sidebar").join(" ");
-    expect(column).toContain("width: calc(var(--sidebar-w) * var(--sidebar-open))");
+    expect(column).toContain("width: calc(var(--sidebar-w) * var(--sidebar-open) + var(--sidebar-gap))");
+    // The gap to the chat is the column's own padding, on the same number, so the fold ends with no snap.
+    expect(column).toContain("--sidebar-gap: calc((var(--pane-gap) + var(--frame-border)) * var(--sidebar-open))");
+    expect(column).toContain("padding: 0 var(--sidebar-gap) var(--pane-gap) 0");
     expect(column).toContain("overflow: hidden");
     expect(column).toContain("transition: --sidebar-open var(--dur-move) var(--ease-in-out-strong)");
     expect(column).not.toContain("margin-inline-start");
@@ -2308,13 +2311,13 @@ describe("Plan 9 W1 — the BUI bridge", () => {
 
   it("lifts the whole workspace frame below the title bar", () => {
     const rim = bodiesFor(".workspace-frame::after").join(" ");
-    expect(rim).toContain("inset: var(--frame-top) 0 0");
-    expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
-    expect(rim).toContain("border-radius: var(--pane-corner) var(--pane-corner) 0 0");
+    expect(rim).toContain("inset: var(--frame-top) 0 var(--pane-gap)");
+    expect(rim).toContain("border: var(--frame-border) solid var(--line-strong);");
+    expect(rim).toContain("border-radius: var(--pane-corner)");
     expect(rim).toContain("corner-shape: var(--corner-frame)");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
-    expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
+    expect(bodiesFor(".sidebar::before").join(" ")).toContain("inset: var(--frame-top) var(--sidebar-gap) var(--pane-gap) 0");
     // The sheets run under the rim, not up to its inner edge: abutting translucent edges on one curve
     // leave a dark dotted seam at the corner.
     expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
