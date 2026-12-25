@@ -241,6 +241,32 @@ describe("HostRouter", () => {
     expect(engineCalls(host).map((c) => c.params.text)).toEqual(["hello"]);
   });
 
+  it("gives back the calls held for a host they never reached, and sends them nowhere after", async () => {
+    const host = new FakeHost();
+    host.refuse = true;
+    const { id, outbox, emitted } = setup(host);
+    await router.send(id, "hello", [], "auto");
+    await waitFor(() => messages(emitted).length > 0);
+    expect(router.takeBack(id)?.map((h) => h.params.text)).toEqual(["hello"]);
+    expect(outbox.first(id)).toBeNull();
+    host.refuse = false;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engineCalls(host)).toEqual([]);
+  });
+
+  it("keeps a held call that may have reached its host", async () => {
+    const host = new FakeHost();
+    const { id, outbox } = setup(host);
+    await router.ready(id);
+    host.dropEvery = "sessions.send";
+    await router.send(id, "hello", [], "auto");
+    await waitFor(() => engineCalls(host).length > 0);
+    expect(router.takeBack(id)).toBeNull();
+    expect(outbox.first(id)).toMatchObject({ params: { text: "hello" } });
+    host.dropEvery = null;
+    await waitFor(sent(outbox, id));
+  });
+
   it("sends a call again, with the same delivery id, when the link drops before its reply", async () => {
     const host = new FakeHost();
     const { id, outbox } = setup(host);

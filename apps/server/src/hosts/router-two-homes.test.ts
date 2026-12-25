@@ -348,7 +348,7 @@ it("runs an untouched session on the computer and project picked for it, and kee
   }
 });
 
-it("keeps a session on its computer while it is being made there or its first message waits to go", async () => {
+it("keeps a session on its computer while it is being made there, and takes a first message that never reached it along when it moves", async () => {
   const hostHome = tempDir("realm-host-");
   const host = await bootHost(hostHome);
   const token = await tokenOn(hostHome, host);
@@ -383,22 +383,24 @@ it("keeps a session on its computer while it is being made there or its first me
     expect(await c.call("sessions.setHost", { id: made.id, host: other, project: null })).toMatchObject({ host: other });
     expect(remoteOf(made.id)).toBeUndefined();
 
-    // Made on the lab computer, then the link drops: its first message waits for the lab computer, so
-    // it stays there rather than going back to this Mac.
+    // Made on the lab computer, then the link drops before its first message goes: moving it back to
+    // this Mac takes the message along and sends it here, and the lab computer, once back, gets none of it.
     const sent = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake" })).session;
     await c.call("sessions.setHost", { id: sent.id, host: lab, project: null });
     await mac.sessions.warm(sent.id);
+    const there = remoteOf(sent.id)!.remote_session_id;
     held.shut();
     await c.call("sessions.send", { id: sent.id, text: "go" });
     await waitFor(() => held.held() > 0);
     expect(outboxOf(sent.id).n).toBe(1);
-    await expect(c.call("sessions.setHost", { id: sent.id, host: "local", project: null })).rejects.toMatchObject({ code: "SESSION_STARTED" });
-    held.open();
-    await waitFor(() => JSON.stringify(mac.sessions.events(sent.id, 0, 1000)).includes("ran on the host"), { timeout: 10_000 });
+    expect(await c.call("sessions.setHost", { id: sent.id, host: "local", project: null })).toMatchObject({ host: "local" });
     expect(outboxOf(sent.id).n).toBe(0);
-    expect(mac.sessions.get(sent.id).host).toBe(lab);
-    expect(remoteOf(sent.id)?.host_id).toBe(lab);
-    expect(texts(host.sessions.events(remoteOf(sent.id)!.remote_session_id, 0, 1000))).toEqual(["go"]);
+    expect(remoteOf(sent.id)).toBeUndefined();
+    await waitFor(() => texts(mac.sessions.events(sent.id, 0, 1000)).includes("go"));
+    held.open();
+    await new Promise((r) => setTimeout(r, 1_000));
+    expect(texts(host.sessions.events(there, 0, 1000))).toEqual([]);
+    expect(JSON.stringify(mac.sessions.events(sent.id, 0, 1000))).not.toContain("ran on the host");
   } finally {
     c.close();
     await held.close();

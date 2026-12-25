@@ -109,6 +109,9 @@ export class HostRouter {
   private turnStarts = new Map<string, number>();
   /** Per held send, its files already on the host and the times the link dropped while they went. */
   private uploads = new Map<string, { put: Map<string, string>; drops: number }>();
+  /** Held calls put on the wire at least once since Realm started, which may have reached the host. */
+  private tried = new Set<string>();
+  private readonly startedAt = Date.now();
   private closed = false;
 
   constructor(private d: HostRouterDeps) {}
@@ -153,10 +156,22 @@ export class HostRouter {
     }
   }
 
-  /** Whether something for the session is on its way to its computer: the session being made there,
-   *  or a call held to send. Its computer can no longer change then (`sessions.setHost`). */
-  inFlight(sessionId: string): boolean {
-    return this.attaching.has(sessionId) || this.d.outbox.first(sessionId) !== null;
+  /**
+   * Takes out every call held for the session, so it can move to another computer with its sends
+   * (`sessions.setHost`). Null, with nothing taken, while the session is being made on its computer or
+   * when a held call may already be there: put on the wire, or held before Realm last started.
+   */
+  takeBack(sessionId: string): Held[] | null {
+    if (this.attaching.has(sessionId)) return null;
+    const held = this.d.outbox.all(sessionId);
+    if (held.some((h) => this.tried.has(h.id) || h.createdAt < this.startedAt)) return null;
+    for (const h of held) {
+      this.d.outbox.remove(h.id);
+      this.uploads.delete(h.id);
+    }
+    // A drain still dialing the old computer finds nothing to send, and the next one does not wait for it.
+    this.draining.delete(sessionId);
+    return held;
   }
 
   /** Lets go of the host session made for `sessionId`, which has not run yet, so its next call makes
@@ -260,7 +275,7 @@ export class HostRouter {
       // A link that is down redials while anything waits (`retryIfNeeded`), and drains on connecting.
       try { row = await this.ready(sessionId); } catch { return; }
       const c = this.open.get(row.hostId);
-      if (!c) return;
+      if (!c || !this.d.outbox.has(held.id)) return;
       if (held.method === "sessions.interrupt" && !this.forRunningTurn(sessionId, held, startedTurn)) {
         this.d.outbox.remove(held.id);
         continue;
@@ -280,10 +295,12 @@ export class HostRouter {
       }
       // Taken out before it goes, so a call that may have reached an older host is never sent again.
       if (!dedupes) this.d.outbox.remove(held.id);
+      this.tried.add(held.id);
       try {
         await c.call(held.method, params);
       } catch (e) {
         if (linkFailure(e)) {
+          if (e.code === "NOT_CONNECTED") this.tried.delete(held.id);
           if (!dedupes && e.code === "NOT_CONNECTED") this.d.outbox.put(held);
           else if (!dedupes) {
             this.settle(held);
@@ -296,6 +313,7 @@ export class HostRouter {
         continue;
       }
       this.uploads.delete(held.id);
+      this.tried.delete(held.id);
       if (held.method === "sessions.send") startedTurn = true;
       if (!dedupes) continue;
       this.d.outbox.remove(held.id);
@@ -375,6 +393,7 @@ export class HostRouter {
   private settle(held: Held): void {
     this.d.outbox.remove(held.id);
     this.uploads.delete(held.id);
+    this.tried.delete(held.id);
     if (held.method !== "sessions.setOptions") return;
     const was = (held.params.local as { was?: Options } | undefined)?.was ?? {};
     const now = this.d.session(held.sessionId);

@@ -39,6 +39,10 @@ export class HostOutboxStore {
     return r ? toHeld(r) : null;
   }
 
+  all(sessionId: string): Held[] {
+    return (this.db.prepare("SELECT * FROM host_outbox WHERE session_id = ? ORDER BY created_at, id").all(sessionId) as Row[]).map(toHeld);
+  }
+
   has(id: string): boolean {
     return this.db.prepare("SELECT 1 FROM host_outbox WHERE id = ?").get(id) !== undefined;
   }
