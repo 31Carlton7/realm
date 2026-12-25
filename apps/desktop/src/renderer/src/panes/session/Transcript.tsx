@@ -805,7 +805,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const past = card && scroller ? card.getBoundingClientRect().bottom
       - (scroller.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0)) : 0;
     col.toggleAttribute("data-fold-overflows", past > 1);
-    if (past > 1) card!.style.setProperty("--fold-past", `${past}px`);
+    if (card && past > 1) card.style.setProperty("--fold-past", `${past}px`);
     heldUnder.current = hide;
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });

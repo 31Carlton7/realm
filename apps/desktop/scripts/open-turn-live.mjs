@@ -259,8 +259,6 @@ const PROBE = `(() => {
       under: prompter === null || lowest === null ? null : r1(lowest - prompter), lowestCls,
       hiddenUnder: prompter === null || hiddenLowest === null ? null : r1(hiddenLowest - prompter), hiddenCls,
       card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving'), opacity: r1(+getComputedStyle(rowEl).opacity),
-        // How far the row's foot is past the prompter's top, by the column's own measure (the scroller's foot less its padding).
-        past: sc ? r1(rb.bottom - (sc.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(sc).paddingBottom) || 0))) : null,
         overflows: !!rowEl.parentElement?.hasAttribute('data-fold-overflows'), cut: r1(cut(getComputedStyle(rowEl))) } : null,
       // A card still asking, drawn while another folds: how far its foot paints below the prompter's top.
       askUnder: (() => { const a = rowEl?.hasAttribute('data-leaving') && document.querySelector('.transcript-col > .pending-request:not([data-leaving])'); return a && prompter !== null ? r1(a.getBoundingClientRect().bottom - prompter) : null; })(),
