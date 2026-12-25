@@ -53,6 +53,7 @@ on:
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
+          - floating-speed-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
@@ -130,7 +131,7 @@ jobs:
     name: Live (${{ inputs.script }})
     # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
     runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
-    timeout-minutes: 15
+    timeout-minutes: 85
     env:
       SCRIPT: ${{ inputs.script }}
       PARTS: ${{ inputs.parts }}
@@ -155,6 +156,32 @@ jobs:
 
       - run: pnpm build
 
+      # The floating panel speed check compares builds: this ref's app as out-b, and the same tree with
+      # the desktop sources of #1372's main (5ca4924fa) as out-a.
+      - name: Build main's app beside this one
+        if: inputs.script == 'floating-speed-live.mjs'
+        run: |
+          set -e
+          A=5ca4924fa82892c40cac9d0b76e18889f45b233c
+          mv apps/desktop/out apps/desktop/out-b
+          for v in s; do
+            python3 .github/speed/variants.py
+            git diff --stat
+            (cd apps/desktop && pnpm exec electron-vite build)
+            mv apps/desktop/out "apps/desktop/out-$v"
+            git checkout HEAD -- apps/desktop/src/renderer/src/components/PaneHost.tsx
+          done
+          git fetch --depth=1 origin "$A"
+          git diff --name-status "$A" HEAD -- apps/desktop/src
+          git diff --name-only --diff-filter=M "$A" HEAD -- apps/desktop/src | xargs git checkout "$A" --
+          git diff --name-only --diff-filter=A "$A" HEAD -- apps/desktop/src | xargs rm -f
+          git status --short
+          (cd apps/desktop && pnpm exec electron-vite build)
+          mv apps/desktop/out apps/desktop/out-a
+          git checkout HEAD -- apps/desktop/src
+          grep -l 'pane-view-radius' apps/desktop/out-a/renderer/assets/*.css apps/desktop/out-b/renderer/assets/*.css || true
+          grep -c 'setBorderRadius' apps/desktop/out-a/main/*.js apps/desktop/out-b/main/*.js || true
+
       # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
       # runs in, and Electron exits at launch without them. Xvfb is the screen the app draws on.
       - name: Let Electron start on Linux
@@ -177,6 +204,7 @@ jobs:
           mkdir -p "$OUT"
           # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
           if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
+          if [ "$SCRIPT" = floating-speed-live.mjs ]; then export LIVE_ORDER=a,a,b,s,s,b,a,b,s,a,a,s,b LIVE_RUNS=4 LIVE_DO=drag,trace; [ -n "$PARTS" ] && export LIVE_SWITCH="$PARTS"; fi
           run=(node "apps/desktop/scripts/$SCRIPT")
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
           "${run[@]}" 2>&1 | tee "$OUT/console.txt"
