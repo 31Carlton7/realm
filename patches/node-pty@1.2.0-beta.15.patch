@@ -1,0 +1,42 @@
+diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
+index af2d24c39deb60e77ad16e6b864f37a7ef58881c..a2361bca96aa3acde4b2f9fae262c025f3787f2a 100644
+--- a/lib/unixTerminal.js
++++ b/lib/unixTerminal.js
+@@ -77,6 +77,9 @@ var UnixTerminal = /** @class */ (function (_super) {
+                 // destroyed when this occurs.
+                 var timeout_1 = setTimeout(function () {
+                     timeout_1 = null;
++                    // A loop that stalled past the timeout may not have read the child's last
++                    // output yet, and destroying the socket would drop it (realm#1370).
++                    _this._drainUnread();
+                     // Destroying the socket now will cause the close event to fire
+                     _this._socket.destroy();
+                 }, DESTROY_SOCKET_TIMEOUT_MS);
+@@ -154,6 +157,27 @@ var UnixTerminal = /** @class */ (function (_super) {
+         enumerable: false,
+         configurable: true
+     });
++    /**
++     * Read what the pty holds and pass it on as data, without waiting for the loop. Stops after 1 MiB:
++     * a background job that ignored the hangup can keep writing for as long as it lives.
++     */
++    UnixTerminal.prototype._drainUnread = function () {
++        var buf = Buffer.alloc(64 * 1024);
++        var total = 0;
++        while (total < 1024 * 1024) {
++            var n = 0;
++            try {
++                n = fs.readSync(this._fd, buf, 0, buf.length, null);
++            }
++            catch (_a) {
++                return; // EAGAIN: nothing left; EIO: the other side is closed and empty
++            }
++            if (n <= 0)
++                return;
++            total += n;
++            this._socket.push(Buffer.from(buf.subarray(0, n)));
++        }
++    };
+     UnixTerminal.prototype._write = function (data) {
+         this._writeStream.write(data);
+     };
