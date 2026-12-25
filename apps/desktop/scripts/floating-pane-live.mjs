@@ -309,7 +309,7 @@ try {
         await sleep(1200);
         const png = await shoot2x(`${tag}-${name}-over-split.png`);
         const facts = await ev(`(() => { const f = document.querySelector(".workspace-frame"), r = f.getBoundingClientRect();
-          return { pageOpen: document.querySelector(".app").hasAttribute("data-page-open"), rimRight: getComputedStyle(f, "::after").right, frameRight: r.right, bottom: r.bottom }; })()`);
+          return { pageOpen: document.querySelector(".app").hasAttribute("data-page-open"), rimRight: getComputedStyle(document.querySelector(".main"), "::after").right, frameRight: r.right, bottom: r.bottom }; })()`);
         // Across the page near its foot, where nothing is drawn: the old rim end's column against its neighbours.
         const x0 = facts.frameRight - rimEnd, y = facts.bottom - 24;
         const seam = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
@@ -320,7 +320,7 @@ try {
         console.log(`${tag} ${name} over the split ${js({ ...facts, rimEnd, seam })}`);
         await crop(png, `${tag}-${name}-over-split-seam.png`, { x: x0 - 40, y: Math.max(0, y - 120), width: 80, height: 140 });
         if (AFTER) {
-          row(`${tag}: the ${name} page owns the rim, full width`, facts.pageOpen && facts.rimRight === "0px", facts);
+          row(`${tag}: the ${name} page owns the sheet, to the window's gap`, facts.pageOpen && facts.rimRight === "7px", facts);
           row(`${tag}: no stray line in the ${name} page where the split was`, rimEnd > 0 && seam.worst < 4, { rimEnd, seam });
         }
         await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
@@ -374,9 +374,9 @@ try {
     await until(() => ev(`!${BODY}`), 5_000, "the panel closed").catch(() => {});
     await sleep(900);
     await shoot2x(`${TAG}-${look.name}-closed.png`);
-    const rim = await ev(`({ rimEnd: document.querySelector(".workspace-frame").style.getPropertyValue("--rim-end"), right: getComputedStyle(document.querySelector(".workspace-frame"), "::after").right })`);
+    const rim = await ev(`({ rimEnd: document.querySelector(".workspace-frame").style.getPropertyValue("--rim-end"), right: getComputedStyle(document.querySelector(".main"), "::after").right })`);
     console.log(`${look.name} closed via ${toggle}: ${js(rim)}`);
-    if (AFTER) row(`${look.name}: closed, the rim runs to the window's edge as before`, rim.rimEnd === "" && rim.right === "0px", rim);
+    if (AFTER) row(`${look.name}: closed, the sheet ends at the window's gap`, rim.rimEnd === "" && rim.right === "7px", rim);
     await ev(`(() => { document.querySelector('[aria-label="Show side panel"]')?.click(); return true; })()`);
     await sleep(600);
   }
