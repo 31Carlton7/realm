@@ -327,6 +327,10 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-player .media-video:not([data-ratio], .video-failed) { opacity: 0; }
 .media-viewer-player .media-el { width: 100%; max-width: none; max-height: none; aspect-ratio: var(--video-ratio); background: transparent; }
 .media-viewer-player .media-audio { width: min(560px, 100%); background: var(--fill-1); }
+/* The rule above gives every .media-el the player's full width, which left the name no room and cut it
+   to "tone…". The sound's element takes what the name leaves; the name is cut only when it cannot fit. */
+.media-viewer-player .media-audio .media-el { width: auto; flex: 1 1 200px; }
+.media-viewer-player .media-audio-name { flex: 0 1 auto; }
 
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
    prompter's own column, so the answer reads where the next question is typed. */

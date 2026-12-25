@@ -324,6 +324,31 @@ try {
             const shown = await ev(`(() => { const v = document.querySelector(".media-viewer video"); return { visibility: getComputedStyle(v).visibility, opacity: getComputedStyle(v).opacity }; })()`);
             row(`${tag}: the clip's picture is drawn in the player (paused at 1 s)`, !!drawn && drawn.sd >= 40 && shown.visibility === "visible", { drawn, shown, video: vr, play });
           }
+          if (kind === "audio") {
+            const name = await ev(`(() => { const n = document.querySelector(".media-viewer .media-audio-name"); return n ? { text: n.textContent, scrollWidth: n.scrollWidth, clientWidth: n.clientWidth } : null; })()`);
+            row(`${tag}: the sound's whole name shows`, !!name && name.scrollWidth <= name.clientWidth, name);
+          }
+          if (kind === "video" || kind === "audio") {
+            // A click on the stage beside the clip, inside the player and outside the media's own box, closes the viewer.
+            const media = kind === "video" ? ".media-viewer .video-player" : ".media-viewer .media-audio";
+            const spot = await ev(`(() => { const P = document.querySelector(".media-viewer-player")?.getBoundingClientRect(), M = document.querySelector(${js(media)})?.getBoundingClientRect();
+              if (!P || !M) return null; const g = 6;
+              if (M.left - P.left > 2 * g) return { x: (P.left + M.left) / 2, y: (M.top + M.bottom) / 2 };
+              if (P.right - M.right > 2 * g) return { x: (M.right + P.right) / 2, y: (M.top + M.bottom) / 2 };
+              if (M.top - P.top > 2 * g) return { x: (M.left + M.right) / 2, y: (P.top + M.top) / 2 };
+              if (P.bottom - M.bottom > 2 * g) return { x: (M.left + M.right) / 2, y: (M.bottom + P.bottom) / 2 };
+              return null; })()`);
+            let gone = false;
+            if (spot) {
+              for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 });
+              gone = await until(() => ev(`!document.querySelector(".media-viewer")`), 3_000, "the viewer closed by a click beside the clip").then(() => true, () => false);
+            }
+            row(`${tag}: a click on the stage beside the clip closes the viewer`, gone, { spot });
+            if (gone) {
+              await ev(`(() => { const s = ${STORE}; s.getState().openViewer({ files: [{ path: ${js(files[kind])} }], spaceId: s.getState().activeSpaceId }); return true; })()`);
+              await opened(kind);
+            }
+          }
           // Closing: the first frame without the viewer is the split again.
           await watchFrames();
           await ev(`(() => { ${S}.closeViewer(); return true; })()`);
