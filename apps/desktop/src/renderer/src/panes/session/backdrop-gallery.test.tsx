@@ -73,12 +73,21 @@ describe("which backdrop a session shows", () => {
     expect(resolveBackdrop("haze", "s1", true, [])?.moves).toBe(true);
     expect(resolveBackdrop("dunes", "s1", true, [])?.moves).toBe(false);
     // A choice naming nothing that exists falls back to the default.
-    expect(resolveBackdrop("from-a-newer-build", "s1", false, [])?.key).toBe("sky-and-cliffs");
-    expect(resolveBackdrop("mine:gone", "s1", false, [])?.key).toBe("sky-and-cliffs");
+    expect(resolveBackdrop("from-a-newer-build", "s1", false, [])?.key).toBe("wave");
+    expect(resolveBackdrop("mine:gone", "s1", false, [])?.key).toBe("wave");
   });
 
-  it("is Sky in light and Webb's Cosmic Cliffs in dark by default", () => {
-    const pair = GALLERY.find((g) => g.id === DEFAULT_BACKGROUND)!;
+  it("is the wave from setup by default, first in the gallery, with a picture for each face", () => {
+    expect(DEFAULT_BACKGROUND).toBe("wave");
+    const wave = GALLERY[0]!;
+    expect(wave.id).toBe(DEFAULT_BACKGROUND);
+    expect(wave).toMatchObject({ name: "Wave", effect: "dither-color", motion: false });
+    expect(wave.light).not.toBe(wave.dark);
+    expect(wave.credit).toMatch(/Realm's setup artwork/);
+  });
+
+  it("pairs Sky in light with Webb's Cosmic Cliffs in dark in Sky and Cliffs", () => {
+    const pair = GALLERY.find((g) => g.id === "sky-and-cliffs")!;
     expect(pair.light).toBe(GALLERY.find((g) => g.id === "sky")!.light);
     expect(pair.dark).toBe(GALLERY.find((g) => g.id === "webb")!.dark);
     expect(pair.credit).toMatch(/NASA, ESA, CSA, STScI/);
@@ -171,10 +180,10 @@ describe("SessionBackdrop", () => {
 
   it("draws the default painting for a home that never chose, empty or mid-chat", async () => {
     const { container } = await mount({});
-    expect(container.querySelector("canvas.hero-backdrop")?.getAttribute("data-look")).toBe("sky-and-cliffs");
+    expect(container.querySelector("canvas.hero-backdrop")?.getAttribute("data-look")).toBe("wave");
     cleanup();
     const chat = await mount({}, false);
-    expect(chat.container.querySelector("canvas.hero-backdrop[data-phase=chat]")?.getAttribute("data-look")).toBe("sky-and-cliffs");
+    expect(chat.container.querySelector("canvas.hero-backdrop[data-phase=chat]")?.getAttribute("data-look")).toBe("wave");
   });
 
   it("draws nothing at all when Off, empty or mid-chat", async () => {
@@ -188,7 +197,7 @@ describe("SessionBackdrop", () => {
 
 describe("picture credits", () => {
   it("credits every shipped painting and photograph with its maker and source", () => {
-    const pictures = GALLERY.filter((g) => !g.credit.startsWith("Made for Realm"));
+    const pictures = GALLERY.filter((g) => !/^(Made for Realm|From Realm's setup artwork)/.test(g.credit));
     expect(pictures.map((g) => g.id)).toEqual(expect.arrayContaining(["brownell", "church", "webb", "cross", "van-gogh", "heade"]));
     for (const g of pictures) expect(g.credit).toMatch(/(CC0|NASA)/);
     // NASA's own credit lines, word for word, and nothing that reads as an endorsement.

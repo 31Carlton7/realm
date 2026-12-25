@@ -235,9 +235,9 @@ describe("Background", () => {
 
   it("shows the default painting chosen, saves a pick, and offers Motion only for a look that moves", async () => {
     const { api, store } = await appearance();
-    expect(grid().getByRole("radio", { name: "Sky and Cliffs" })).toBeChecked();
+    expect(grid().getByRole("radio", { name: "Wave" })).toBeChecked();
     // One row shows before Show all; the chosen look is in it, and the rest follow in order.
-    expect(grid().getAllByRole("radio").map((r) => (r as HTMLInputElement).value).slice(0, 3)).toEqual(["sky-and-cliffs", "off", "shuffle"]);
+    expect(grid().getAllByRole("radio").map((r) => (r as HTMLInputElement).value).slice(0, 3)).toEqual(["wave", "off", "shuffle"]);
     expect(screen.getByRole("switch", { name: "Background motion" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: `Show all ${GALLERY.length + 2}` }));
     fireEvent.click(grid().getByRole("radio", { name: "Haze, moves" }));
