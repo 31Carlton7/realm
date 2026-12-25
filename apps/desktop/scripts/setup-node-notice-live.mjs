@@ -175,7 +175,6 @@ try {
   fs.rmSync(fakeHome, { recursive: true, force: true });
 }
 
-// ── An install running: the stand-in npm's long line under Codex's row ──
 const installHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-setup-install-home-"));
 const stubBin = path.join(installHome, "bin");
 const stubPids = path.join(installHome, "npm-pids");
