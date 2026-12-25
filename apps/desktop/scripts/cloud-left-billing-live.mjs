@@ -233,7 +233,7 @@ async function main() {
   // space-delete
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   // The space page, from the palette's Open space.
-  await evalIn(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${process.platform === "darwin" ? "metaKey" : "ctrlKey"}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(`!!document.querySelector(".palette input")`), 5_000, "the palette");
   await evalIn(`(() => { const input = document.querySelector(".palette input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Open space");
