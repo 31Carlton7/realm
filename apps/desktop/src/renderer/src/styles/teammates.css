@@ -109,10 +109,11 @@
 .tm-cost-row[data-total] { font-weight: var(--t-weight-semibold); }
 .tm-cost-detail { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .tm-cost-value { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tm-cost-heavy { width: 100%; align-items: center; text-align: left; }
+/* Its hover fill reaches 8px past the rows' edges, so its words and its chevron stay on them. */
+.tm-cost-heavy { width: calc(100% + 16px); margin: 4px -8px; padding: 6px 8px; align-items: center; text-align: left; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.tm-cost-heavy:hover { background: var(--fill-2); }
 .tm-cost-heavy .tm-cost-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-cost-heavy > svg { flex: none; color: var(--ink-3); }
-.tm-cost-heavy:hover .tm-cost-label > :first-child { text-decoration: underline; text-underline-offset: 2px; }
 .tm-cost-rank .lbl, .tm-cost-rank .cap { display: block; }
 .tm-empty { margin: 4px 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 

@@ -140,16 +140,16 @@ export function TeamCost({ spaceId, members }: { spaceId: string; members: reado
             ...(u.tasks.sessions > 0 ? [`${u.tasks.sessions} ${u.tasks.sessions === 1 ? "session" : "sessions"} ${usageAmount(u.tasks)}`] : []),
             ...(wakeCount(u) > 0 ? [`woken ${times(wakeCount(u)).toLowerCase()}`] : []),
           ].join(" · ");
-          return <RankRow key={t.id} t={t} detail={detail} title={usageGap(wholeOf(u)) ?? undefined} value={usageAmount(wholeOf(u))} onOpen={() => run(() => openTeammate(t.id))} />;
+          return <RankRow key={t.id} t={t} detail={detail} value={usageAmount(wholeOf(u))} onOpen={() => run(() => openTeammate(t.id))} />;
         })}
       </div>
     </>
   );
 }
 
-function RankRow({ t, detail, title, value, onOpen }: { t: Teammate; detail: string; title?: string; value: string; onOpen: () => void }) {
+function RankRow({ t, detail, value, onOpen }: { t: Teammate; detail: string; value: string; onOpen: () => void }) {
   return (
-    <button type="button" className="sf-row sf-set" aria-label={`Open ${t.name}, ${value}`} title={title} onClick={onOpen}>
+    <button type="button" className="sf-row sf-set" aria-label={`Open ${t.name}, ${value}`} onClick={onOpen}>
       <TeammateIcon icon={t.icon} size={24} lead={t.lead} />
       <span className="txt"><span className="lbl"><b>{t.name}</b></span><span className="cap">{detail}</span></span>
       <span className="tm-cost-value">{value}</span>
