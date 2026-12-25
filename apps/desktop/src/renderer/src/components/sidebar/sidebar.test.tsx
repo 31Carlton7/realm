@@ -384,6 +384,7 @@ describe("the space's sessions", () => {
     const old = session("old", "s1", { title: "Old task", status: "idle", dispatchedBy: { kind: "agent_run", sessionId: "a" } });
     const { store } = await mount(home({
       sessions: [...home().sessions!, old],
+      delegatedRuns: { a: [{ sessionId: "old", startedAt: now - 120 * 60_000, detached: true, owned: true }] },
       delegatedChildren: { a: [{ session: old, goal: old.title, startedAt: now - 120 * 60_000, settledAt: now - 60 * 60_000, outcome: "done" as const, report: "Done.", activity: null }] },
     }));
     await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
