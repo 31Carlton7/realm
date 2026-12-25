@@ -181,11 +181,17 @@ const state = (s: Partial<StateMsg>) => s;
 const ICON = "data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQ";
 const browserItem = () => item("i1", "s1", { kind: "browser", refId: "b1", title: "Browser" });
 
-/** A frame and a little: long enough for a menu over a page to wait for the page to step aside. */
-const MENU_FRAME_MS = 20;
+/** Press something that opens a menu, and wait out a menu over a page: the page's still is taken, the
+ *  view steps aside on the next frame, and only then is the menu placed and shown. Each step is its
+ *  own render, so each gets its own `act`. */
+async function openOver(trigger: HTMLElement) {
+  await act(async () => { fireEvent.click(trigger); await vi.advanceTimersByTimeAsync(0); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+}
 /** Press a pane's ⋯ (the last one drawn, by default) and click the row named `name` in Realm's menu. */
 async function pickFromMore(name: string, more = screen.getAllByRole("button", { name: "More" }).at(-1)!) {
-  await act(async () => { fireEvent.click(more); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
+  await openOver(more);
   const row = [...screen.getByRole("menu", { name: "More" }).querySelectorAll<HTMLButtonElement>("button")]
     .find((b) => b.querySelector(".menu-label")?.textContent === name);
   expect(row, name).toBeTruthy();
@@ -1249,7 +1255,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   const settleMenu = () => act(async () => { await vi.advanceTimersByTimeAsync(200); });
   /** Press ⋯ and leave the menu up. */
   const openMenu = async () => {
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
+    await openOver(screen.getByRole("button", { name: "More" }));
     return screen.getByRole("menu", { name: "More" });
   };
   const rowNamed = (menu: HTMLElement, name: string) =>
@@ -1260,7 +1266,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     for (const name of path) {
       const row = rowNamed(menu, name);
       expect(row, name).toBeTruthy();
-      await act(async () => { fireEvent.click(row); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
+      await openOver(row);
       if (row.dataset.submenu !== undefined) menu = screen.getByRole("menu", { name });
     }
     await settleMenu();
@@ -1271,7 +1277,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   /** The rows of the submenu `name`, opened from a fresh ⋯ menu and then put away. */
   const submenuRows = async (name: string) => {
     const menu = await openMenu();
-    await act(async () => { fireEvent.click(rowNamed(menu, name)); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
+    await openOver(rowNamed(menu, name));
     const rows = rowsIn(screen.getByRole("menu", { name }));
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
