@@ -158,6 +158,9 @@ async function checkSet(label, title, count) {
   await sleep(1200);
   await away();
   await sleep(300);
+  /* A picture or a video draws its thumbnail once it is made; wait for it rather than measure the mark. */
+  const drawn = `${CARDS}.every((c) => !/\\.(png|mp4)$/.test(c.querySelector(".nm").textContent) || c.querySelector(".ft.thumb img")?.naturalWidth > 0)`;
+  await until(() => ev(drawn), 10_000, `${title} thumbnails`).catch(() => {});
   const clip = await setClip();
   await shot(`${label}-rest`, clip);
   const xs = [];
@@ -169,10 +172,11 @@ async function checkSet(label, title, count) {
     xs.push(rest.nameX);
     const thumb = await ev(`(() => { const img = ${CARDS}[${i}].querySelector(".ft.thumb img"); if (!img?.naturalWidth) return null; const r = img.getBoundingClientRect();
       return { drawn: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], natural: [img.naturalWidth, img.naturalHeight] }; })()`);
+    if (/\.(png|mp4)$/.test(rest.name.text)) row(`${label}: ${rest.name.text} draws its thumbnail`, !!thumb, { thumb });
     if (thumb) {
       const [w, h] = thumb.drawn, [nw, nh] = thumb.natural;
-      row(`${label}: ${rest.name.text} shows its picture whole, at its own shape, filling the tile on its long side`,
-        Math.abs(w / h - nw / nh) < 0.05 && Math.max(w, h) >= 43, thumb);
+      row(`${label}: ${rest.name.text} shows its picture whole, at its own shape, filling the 44px tile on its long side and never past it`,
+        Math.abs(w / h - nw / nh) < 0.05 && Math.max(w, h) >= 43 && Math.max(w, h) <= 44.5, thumb);
     }
     await mouse("mouseMoved", await onCard(i));
     await sleep(400);
