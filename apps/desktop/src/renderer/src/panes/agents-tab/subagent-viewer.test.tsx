@@ -67,10 +67,69 @@ describe("which sub-agent is showing", () => {
     expect(await viewer("Write the migration")).toBeInTheDocument();
   });
 
-  it("an id that names nothing any more is the overview, not an empty viewer", async () => {
-    await mount({ settings: { "ui.agentsShown": { se1: "gone" } } });
+  it("an id that names nothing any more says it is gone, and its Back goes to all of them", async () => {
+    const { store } = await mount({ settings: { "ui.agentsShown": { se1: "gone" } } });
+    const view = await screen.findByRole("region", { name: "Sub-agent" });
+    // THE MUTANT: the lookup left pending once both reads have answered, a loader that spins on.
+    expect(await within(view).findByRole("heading", { name: "This sub-agent is gone" })).toBeInTheDocument();
+    expect(view).toHaveTextContent("It isn't in its session anymore.");
+    expect(within(view).queryByRole("status", { name: "Finding this sub-agent" })).toBeNull();
+    fireEvent.click(within(view).getByText("Back to sub-agents", { selector: ".empty-state button" }));
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
     expect(await screen.findByRole("heading", { name: /^Sub-agents/ })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /^Sub-agent:/ })).toBeNull();
+  });
+});
+
+describe("a tab restored on a sub-agent the window has not found yet", () => {
+  /** The lead's transcript is read after the tab is drawn, and held in flight, as at launch. */
+  const restore = (events: SessionEvent[]) => mount({ settings: { "ui.agentsShown": { se1: "t1" } }, unread: ["se1"], before: (api) => {
+    api.data.sessionEvents.se1 = events.map((event, i) => ({ seq: i + 1, sessionId: "se1", event }));
+    api.delays["sessionEvents:se1"] = 60;
+  } });
+
+  it("shows the log's loader in the body while it is looked up, then the sub-agent once it is found", async () => {
+    await restore([launch("t1", "Audit the mapper")]);
+    const view = await screen.findByRole("region", { name: "Sub-agent" });
+    // THE MUTANT: render nothing while the lookup is pending, the blank body this replaces.
+    const loading = within(view).getByRole("status", { name: "Finding this sub-agent" });
+    expect(loading).toHaveClass("subagent-view-loading");
+    expect(loading.closest(".subagent-view-body")).not.toBeNull();
+    expect(loading.querySelector(".spinner")).toHaveAttribute("data-size", "32");
+    expect(within(view).getByRole("button", { name: "Back to sub-agents" })).toBeInTheDocument();
+    const found = await viewer("Audit the mapper");
+    expect(within(found).getByText("What it has done")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Finding this sub-agent" })).toBeNull();
+  });
+
+  it("says it is gone when the lead's transcript answers without it, and the loader goes", async () => {
+    await restore([]);
+    const view = await screen.findByRole("region", { name: "Sub-agent" });
+    expect(within(view).getByRole("status", { name: "Finding this sub-agent" })).toBeInTheDocument();
+    // THE MUTANT: fall back to the overview, so a restored tab on a deleted agent silently lands elsewhere.
+    expect(await within(view).findByRole("heading", { name: "This sub-agent is gone" })).toBeInTheDocument();
+    expect(within(view).queryByRole("status", { name: "Finding this sub-agent" })).toBeNull();
+  });
+});
+
+describe("the viewer's crumb", () => {
+  it("is a button that goes back as the chevron does", async () => {
+    const { store } = await mount({ shown: "se3" });
+    const head = (await viewer("Write the migration")).querySelector(".subagent-view-head") as HTMLElement;
+    const crumb = within(head).getByRole("button", { name: "Sub-agents" });
+    // Enter and Space activate a native <button> in the browser; jsdom has no default actions, so
+    // what is held here is that it IS one, in the tab order, wired to the chevron's way back.
+    expect(crumb.tagName).toBe("BUTTON");
+    expect(crumb).toHaveAttribute("type", "button");
+    expect(crumb.tabIndex).toBe(0);
+    expect(crumb).toHaveClass("subagent-ghost");
+    // THE MUTANT: the crumb left a span, or a button with no handler, so only the chevron goes back.
+    fireEvent.click(crumb);
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
+    expect(await screen.findByRole("heading", { name: /^Sub-agents/ })).toBeInTheDocument();
+    // And the chevron still does.
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    fireEvent.click(within(await viewer("Write the migration")).getByRole("button", { name: "Back to sub-agents" }));
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
   });
 });
 
