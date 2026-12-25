@@ -73,7 +73,7 @@ describe("team_list with space", () => {
     const { realm, projects, captain, builder, tools } = await boot();
     const ctx = { sessionId: captain.homeSessionId!, spaceId: realm.id };
     for (const space of [projects.id, "Projects", "projects"]) {
-      const listed = text(tools.teamList(ctx, { space }));
+      const listed = text(await tools.teamList(ctx, { space }));
       expect(listed).toContain(`The team in "Projects" (spaceId ${projects.id}):`);
       expect(listed).toContain(`- @builder — Builder: You build the projects. · idle`);
       expect(listed).toContain(`  id ${builder.id} · fake`);
@@ -84,12 +84,12 @@ describe("team_list with space", () => {
   it("is today's team_list for the caller's own space, for anyone", async () => {
     const { realm, scout, tools } = await boot();
     const ctx = { sessionId: scout.homeSessionId!, spaceId: realm.id };
-    expect(text(tools.teamList(ctx, { space: "Realm" }))).toBe(text(app.team.teamList(ctx)));
+    expect(text(await tools.teamList(ctx, { space: "Realm" }))).toBe(text(await app.team.teamList(ctx)));
   });
 
   it("refuses a teammate that is not the Lead, naming the space", async () => {
     const { realm, scout, tools } = await boot();
-    const r = tools.teamList({ sessionId: scout.homeSessionId!, spaceId: realm.id }, { space: "Projects" });
+    const r = await tools.teamList({ sessionId: scout.homeSessionId!, spaceId: realm.id }, { space: "Projects" });
     expect(r.isError).toBe(true);
     expect(text(r)).toBe(`refused: only a space's Lead, in its own chat, can read the team of another space ("Projects"), and you are @scout, not the Lead of "Realm".`);
   });
@@ -97,23 +97,23 @@ describe("team_list with space", () => {
   it("refuses one of the person's own sessions, naming the space", async () => {
     const { realm, tools } = await boot();
     const mine = personSession(realm.id);
-    expect(text(tools.teamList({ sessionId: mine.id, spaceId: realm.id }, { space: "Projects" })))
+    expect(text(await tools.teamList({ sessionId: mine.id, spaceId: realm.id }, { space: "Projects" })))
       .toBe(`refused: only a space's Lead, in its own chat, can read the team of another space ("Projects"), and this session is not a teammate's.`);
   });
 
   it("refuses the Lead outside its own chat", async () => {
     const { realm, captain, tools } = await boot();
     const task = app.sessions.create({ spaceId: realm.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "default", teammate: { id: captain.id, home: false } }).session;
-    expect(text(tools.teamList({ sessionId: task.id, spaceId: realm.id }, { space: "Projects" })))
+    expect(text(await tools.teamList({ sessionId: task.id, spaceId: realm.id }, { space: "Projects" })))
       .toBe(`refused: only a space's Lead, in its own chat, can read the team of another space ("Projects"), and you are @captain, in a task session rather than your own chat.`);
   });
 
   it("does not reach a space of another profile, even by its id", async () => {
     const { realm, elsewhere, captain, tools } = await boot();
-    const r = tools.teamList({ sessionId: captain.homeSessionId!, spaceId: realm.id }, { space: elsewhere.id });
+    const r = await tools.teamList({ sessionId: captain.homeSessionId!, spaceId: realm.id }, { space: elsewhere.id });
     expect(r.isError).toBe(true);
     expect(text(r)).toBe(`there is no space "${elsewhere.id}" in this profile. Spaces here: "Realm", "Projects", "Quiet" (space_teams lists each one's team).`);
-    expect(text(tools.teamList({ sessionId: captain.homeSessionId!, spaceId: realm.id }, { space: "Elsewhere" }))).toContain(`there is no space "Elsewhere" in this profile.`);
+    expect(text(await tools.teamList({ sessionId: captain.homeSessionId!, spaceId: realm.id }, { space: "Elsewhere" }))).toContain(`there is no space "Elsewhere" in this profile.`);
   });
 });
 

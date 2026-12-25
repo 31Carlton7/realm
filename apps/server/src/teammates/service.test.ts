@@ -228,7 +228,7 @@ describe("team_list", () => {
     await app.sessions.probe();
     const captain = app.team.create({ spaceId: space.id, name: "Captain", brief: "Releases.", agentKind: "claude" });
     app.team.create({ spaceId: space.id, name: "Scout", brief: "Scouts.", agentKind: "claude", model: "claude-sonnet-5-5" });
-    const listed = app.team.teamList({ sessionId: captain.homeSessionId!, spaceId: space.id }).content
+    const listed = (await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId: space.id })).content
       .flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
     expect(listed).toContain("@captain (you) — Captain: Releases. · idle · Claude Opus 5.5");
     expect(listed).toContain("@scout — Scout: Scouts. · idle · Claude Sonnet 5.5");

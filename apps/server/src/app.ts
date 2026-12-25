@@ -2004,6 +2004,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
     toolsChanged: () => mcpGateway.notifyToolsChanged(),
     requestedMode: (id) => agentRuns?.record(id)?.mode?.requested,
+    // Built below; no tool or window asks before the server is up.
+    usage: { teammates: (p) => usage!.teammates(p) },
   });
   mcpGateway.registerProvider(createTeammatesProvider({
     store: teammatesStore, teammates: team, mcp,
