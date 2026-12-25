@@ -926,7 +926,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); container-type: inline-size; }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
-.subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+/* The crumb goes back as the chevron does, so it is the chevron's ghost (its hover, press, squircle and
+   the focus ring every button wears) at the head's own type. */
+.subagent-view-parent { flex: none; padding: 0 var(--sp-1-5); font: inherit; color: var(--ink-2); }
 /* One line, said here and not only by the crumbs: the headings' `text-wrap: balance` sets wrapping
    back on for an h2, and a long title stacked up the head instead of ending in an ellipsis. */
 .subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

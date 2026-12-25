@@ -18,6 +18,15 @@
  *   return   once the log has risen, the side panel put away and shown again does not replay the rise
  *   harness  a harness agent of the lead's, and the closing row at the panel's narrowest
  *
+ * Three more run only when LIVE_PARTS names them:
+ *
+ *   restored  the Agents tab closed and opened again on a sub-agent with nothing of the lead's list
+ *             held, as a relaunch restores it, the list's read held 1.6 s: the body shows the loader,
+ *             never a blank, and then the sub-agent
+ *   gone      the same on an id the lead does not hold: the body says it is gone, with Back
+ *   crumb     the head's "Sub-agents" crumb at rest, under the pointer and with the keyboard's focus,
+ *             then Enter (dark) or Space (light) on it, which goes back to the list
+ *
  * Rosé Pine dark and One light, the side panel wide and at its narrowest. Every part samples the viewer
  * every frame or two and captures it; rows go to results.json and samples to samples.json in
  * LIVE_OUT_DIR. LIVE_PARTS picks parts.
@@ -308,6 +317,122 @@ try {
     await look(api, "dark");
     await panel(0.5);
   }
+
+  const PANEL = `document.querySelector('#side-panel .subagents')`;
+  const shotOf = async (name, sel, margin = 16) => {
+    const r = await ev(`(() => { const r = ${sel}?.getBoundingClientRect(); return r ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null; })()`);
+    if (!r) return null;
+    await app.screenshot(path.join(OUT, `${name}.png`), { x: Math.max(0, r.x - margin), y: Math.max(0, r.y - margin), width: Math.min(W - Math.max(0, r.x - margin), r.width + 2 * margin), height: Math.min(H, r.height + 2 * margin) });
+    return `${name}.png`;
+  };
+  /** What the lead's Agents tab shows: the list, a viewer, or neither (a blank body). */
+  const tabState = () => ev(`(() => { const p = ${PANEL}; if (!p) return null; const v = p.querySelector(':scope > .subagent-view');
+    const body = v?.querySelector('.subagent-view-body'); const sp = body?.querySelector('.subagent-view-loading .spinner');
+    const centre = sp ? (() => { const r = sp.getBoundingClientRect(), b = body.getBoundingClientRect(); return { dx: Math.round(r.x + r.width / 2 - (b.x + b.width / 2)), dy: Math.round(r.y + r.height / 2 - (b.y + b.height / 2)) }; })() : null;
+    return { list: !!p.querySelector(':scope > .subagents-scroll'), view: !!v, blank: !v && !p.querySelector(':scope > .subagents-scroll'),
+      title: v?.querySelector('.subagent-view-title')?.textContent ?? null, loader: sp ? Number(getComputedStyle(sp).opacity).toFixed(2) : null, centre,
+      gone: v?.querySelector('.empty-state-title')?.textContent ?? null, line: v?.querySelector('.empty-state-line')?.textContent ?? null,
+      back: !!v?.querySelector('.empty-state button'), log: !!body?.querySelector('.transcript-wrap') }; })()`);
+  /** The lead's Agents tab closed, its list dropped from the window, and the tab opened again on `id`:
+   *  what a relaunch restores, the tab mounting on a sub-agent before the lead's list is read. With
+   *  `hold`, that read waits for `window.__svListRelease()`. */
+  const restoreTab = async (id, hold) => {
+    await ev(`(() => { const st = ${STORE}.getState(); st.showSubagent(${js(lead)}, null);
+      const tab = st.items.find((i) => i.kind === 'agents' && i.refId === ${js(lead)});
+      return tab ? st.closeFromLayout(tab.id).then(() => true) : true; })()`);
+    await until(() => ev(`!${PANEL}`), 5_000, "the Agents tab closed");
+    await ev(`(() => { const s = ${STORE};
+      if (!window.__svLists) { const real = s.getState().loadSubagents; window.__svLists = real;
+        s.setState({ loadSubagents: async (lid) => { if (window.__svListHold) await window.__svListHold; return real(lid); } }); }
+      window.__svListHold = ${js(hold)} ? new Promise((r) => { window.__svListRelease = () => { window.__svListHold = null; r(); }; }) : null;
+      const st = s.getState(); const drop = (o) => { const c = { ...o }; delete c[${js(lead)}]; return c; };
+      s.setState({ subagents: drop(st.subagents), subagentsBefore: drop(st.subagentsBefore), subagentMisses: drop(st.subagentMisses) });
+      return true; })()`);
+    await ev(`${STORE}.getState().openAgentsTab(${js(lead)}, { childId: ${js(id)} }).then(() => true)`);
+  };
+
+  if (PARTS.has("restored")) {
+    for (const mode of ["dark", "light"]) {
+      await look(api, mode);
+      await panel(0.5);
+      const key = `restored-${mode}`;
+      await restoreTab(child, true);
+      const seen = [];
+      const t0 = Date.now();
+      let released = false;
+      const due = [300, 1200];
+      while (Date.now() - t0 < 3200) {
+        const t = Date.now() - t0;
+        if (!released && t >= 1600) { released = true; await ev(`(() => { window.__svListRelease?.(); return true; })()`); }
+        seen.push({ t, ...(await tabState()) });
+        if (due.length && t >= due[0]) { seen.at(-1).shot = await shotOf(`${key}-${String(due.shift()).padStart(4, "0")}ms-lookup`, PANEL); }
+        await sleep(16);
+      }
+      samples[key] = seen;
+      await sleep(600);
+      const found = await tabState();
+      await shotOf(`${key}-found`, PANEL);
+      const held = seen.filter((s) => s.t >= 250 && s.t < 1600);
+      row(`${key}: while the lookup is held, the body is the loader, never blank`, held.length > 0 && held.every((s) => s.view && !s.blank && s.loader !== null),
+        { samples: held.length, blank: held.filter((s) => s.blank).length, list: held.filter((s) => s.list).length, first: held[0] ?? null });
+      const shown = held.find((s) => Number(s.loader) > 0.05);
+      row(`${key}: the loader stands in the middle of the body`, !!shown && Math.abs(shown.centre.dx) <= 2 && Math.abs(shown.centre.dy) <= 2, shown?.centre ?? null);
+      row(`${key}: once the list is read, the sub-agent shows and the loader goes`, !!found?.view && found.loader === null && !!found.title, found);
+      write();
+    }
+  }
+
+  if (PARTS.has("gone")) {
+    for (const mode of ["dark", "light"]) {
+      await look(api, mode);
+      await panel(0.5);
+      const key = `gone-${mode}`;
+      await restoreTab("01ARZ3NDEKTSV4RRFFQ69G5TMX", false);
+      const s = await until(async () => { const x = await tabState(); return x && (x.gone || x.list) ? x : null; }, 8_000, "an answer").catch(() => null);
+      await sleep(600);
+      await shotOf(key, PANEL);
+      row(`${key}: a sub-agent the lead does not hold is said to be gone, with Back, and no loader`, s?.gone === "This sub-agent is gone" && s.back && s.loader === null, s);
+    }
+  }
+
+  if (PARTS.has("crumb")) {
+    const HEAD = `${VIEW}?.querySelector('.subagent-view-head')`;
+    const CRUMB = `${VIEW}?.querySelector('.subagent-view-parent')`;
+    for (const [mode, key0] of [["dark", "Enter"], ["light", " "]]) {
+      await look(api, mode);
+      await panel(0.5);
+      const key = `crumb-${mode}`;
+      await ev(`(() => { ${STORE}.getState().showSubagent(${js(lead)}, ${js(child)}); return true; })()`);
+      await until(() => ev(`!!${VIEW}?.querySelector('.subagent-view-title')`), 10_000, "the viewer");
+      await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: W - 4, y: H - 4 });
+      await sleep(500);
+      const at = await ev(`(() => { const e = ${CRUMB}; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), tag: e.tagName, w: Math.round(r.width), h: Math.round(r.height) }; })()`);
+      const paint = () => ev(`(() => { const e = ${CRUMB}; const c = getComputedStyle(e); return { bg: c.backgroundColor, outline: c.outlineStyle + ' ' + c.outlineColor + ' ' + c.outlineWidth, cursor: c.cursor, focusVisible: e.matches(':focus-visible') }; })()`);
+      const rest = await paint();
+      await shotOf(`${key}-0-rest`, HEAD, 12);
+      await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+      await sleep(500);
+      const hover = await paint();
+      await shotOf(`${key}-1-hover`, HEAD, 12);
+      await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: W - 4, y: H - 4 });
+      await sleep(400);
+      await ev(`(() => { ${CRUMB}.focus({ focusVisible: true }); return true; })()`);
+      await sleep(300);
+      const focus = await paint();
+      await shotOf(`${key}-2-focus`, HEAD, 12);
+      row(`${key}: the crumb is a button`, at.tag === "BUTTON", at);
+      row(`${key}: under the pointer it lightens and points`, hover.bg !== rest.bg && hover.cursor === "pointer", { rest, hover });
+      row(`${key}: with the keyboard's focus it wears the focus ring`, focus.focusVisible && !focus.outline.startsWith("none"), focus);
+      const code = key0 === "Enter" ? { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" } : { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " };
+      await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...code });
+      await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: code.key, code: code.code, windowsVirtualKeyCode: code.windowsVirtualKeyCode });
+      await sleep(700);
+      const after = await tabState();
+      await shotOf(`${key}-3-after-${code.code.toLowerCase()}`, PANEL);
+      row(`${key}: ${code.code} on the crumb goes back to the list`, !!after?.list && !after.view, after);
+    }
+  }
+
 
   if (PARTS.has("joined")) {
     await breakWire();
