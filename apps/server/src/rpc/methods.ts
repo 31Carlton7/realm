@@ -5,6 +5,7 @@ import { DAEMON_PROTOCOL, Methods, type ComputerRealm, type ComputerSetup, type 
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import type { ServerOwner } from "./cli-methods";
+import type { ComputerEdits } from "../computers/edit";
 import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
@@ -142,6 +143,8 @@ export type Deps = {
   cloud: CloudService;
   /** Setting Realm up on a computer (`computers/setup.ts`). */
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
+  /** The Edit window's reads and changes (`computers/edit.ts`). */
+  computerEdits?: ComputerEdits;
   /** Computers the person already has (`computers/existing.ts`): their SSH list, a first login, and
    *  adding one, which starts its setup. `log` is where its log file is. */
   existingComputers?: {
@@ -1502,6 +1505,18 @@ export function registerMethods(d: Deps): void {
     return existing().add({ name: p.name, spaceId: p.spaceId, ssh: p.ssh, hostKeys: p.hostKeys });
   });
   reg("computers.log", (p) => ({ path: existing().log(p.id) }));
+  const edits = () => {
+    if (!d.computerEdits) throw new RpcError("UNAVAILABLE", "this server cannot edit a computer");
+    return d.computerEdits;
+  };
+  reg("computers.state", (p) => edits().state(p.id));
+  reg("computers.start", (p) => edits().start(p.id));
+  reg("computers.stop", (p) => edits().stop(p.id));
+  reg("computers.edit", (p) => edits().edit(p.id, p.edit));
+  reg("computers.remove", async (p) => {
+    await edits().remove(p.id);
+    return {};
+  });
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

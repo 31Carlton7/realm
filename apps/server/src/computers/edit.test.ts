@@ -1,0 +1,152 @@
+import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
+import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
+import { describe, expect, it } from "vitest";
+import { FakeCloudProvider } from "../cloud/fake";
+import { CloudHostService } from "../cloud/hosts";
+import { CloudProviders } from "../cloud/provider";
+import { openDatabase } from "../db/database";
+import { CloudHostsStore } from "../store/cloud-hosts";
+import { ComputerSetupStore } from "../store/computer-setup";
+import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./drivers";
+import { ComputerEdits } from "./edit";
+
+function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean } = {}) {
+  const db = openDatabase(join(tempDir("realm-edit-"), "realm.db"));
+  const store = new CloudHostsStore(db);
+  const setups = new ComputerSetupStore(db);
+  const gcp = new FakeCloudProvider("gcp");
+  const blaxel = new FakeCloudProvider("blaxel");
+  const providers = new CloudProviders(cloudDrivers({ gcp, blaxel }));
+  const hosts = new CloudHostService(store, providers, () => 1_000);
+  const forgotten: string[] = [];
+  let clock = 5_000;
+  const edits = new ComputerEdits({
+    store, hosts,
+    driver: (id) => providers.driver(id) ?? ATTACH_DRIVERS.find((d) => d.id === id),
+    setup: (id) => setups.setup(id).state,
+    secrets: async () => o.held ?? { key: false, token: false },
+    forget: async (id) => { forgotten.push(id); },
+    guard: () => { if (o.hidden) throw new Error("disconnected"); },
+    clock: () => clock,
+  });
+  return { store, setups, gcp, blaxel, hosts, edits, forgotten, tick: (ms: number) => { clock += ms; } };
+}
+
+describe("ComputerEdits", () => {
+  it("asks the provider afresh, and says how long it has run and what it costs an hour", async () => {
+    const { hosts, gcp, edits, tick } = setup();
+    const made = await hosts.add("gcp", null);
+    tick(60_000);
+    const state = await edits.state(made.id);
+    expect(state).toMatchObject({
+      name: made.name, status: "running", since: 1_000, setup: "not-set-up",
+      options: { region: DEFAULT_CLOUD_HOST_SPECS.gcp.region, size: "e2-standard-4", diskGb: 100 },
+      price: { perHour: 0.1, perMonthStopped: 10 },
+    });
+    expect(state.driver.id).toBe("gcp");
+    expect(gcp.calls).toContain(`state ${made.providerRef}`);
+  });
+
+  it("reads a machine stopped behind Realm's back as stopped, from when Realm saw it", async () => {
+    const { hosts, gcp, edits, tick } = setup();
+    const made = await hosts.add("gcp", null);
+    gcp.idle(made.providerRef!);
+    tick(10_000);
+    expect(await edits.state(made.id)).toMatchObject({ status: "stopped", since: 15_000 });
+    tick(10_000);
+    // Seen stopped again: still stopped since the first time.
+    expect(await edits.state(made.id)).toMatchObject({ status: "stopped", since: 15_000 });
+  });
+
+  it("stops and starts a machine, and its uptime starts again", async () => {
+    const { hosts, gcp, edits, tick } = setup();
+    const made = await hosts.add("gcp", null);
+    tick(1_000);
+    expect(await edits.stop(made.id)).toMatchObject({ status: "stopped", since: 6_000 });
+    expect(gcp.machines.get(made.providerRef!)!.state).toBe("paused");
+    tick(1_000);
+    expect(await edits.start(made.id)).toMatchObject({ status: "running", since: 7_000 });
+    expect(gcp.calls.filter((c) => /^(start|pause) /.test(c))).toEqual([`pause ${made.providerRef}`, `start ${made.providerRef}`]);
+  });
+
+  it("refuses Stop where the driver cannot stop its computers", async () => {
+    const { hosts, blaxel, edits } = setup();
+    const made = await hosts.add("blaxel", null);
+    await expect(edits.stop(made.id)).rejects.toThrow(/cannot stop/);
+    expect(blaxel.calls.some((c) => c.startsWith("pause"))).toBe(false);
+  });
+
+  it("renames a VM and keeps its labels, without touching the instance", async () => {
+    const { hosts, gcp, edits, store } = setup();
+    const made = await hosts.add("gcp", null);
+    const state = await edits.edit(made.id, { name: "build-box", labels: { team: "web" } });
+    expect(state).toMatchObject({ name: "build-box", labels: { team: "web" } });
+    expect(store.get(made.id)!.name).toBe("build-box");
+    expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
+  });
+
+  it("refuses an option the driver fixes at create, before the provider is asked", async () => {
+    const { hosts, gcp, edits, store } = setup();
+    const made = await hosts.add("gcp", null);
+    await expect(edits.edit(made.id, { name: "renamed", options: { region: "europe-west1" } })).rejects.toThrow(/Region can only be chosen when/);
+    expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
+    expect(store.get(made.id)!.name).toBe(made.name);
+  });
+
+  it("changes a sandbox's memory through its provider, and its labels with it", async () => {
+    const { hosts, blaxel, edits } = setup();
+    const made = await hosts.add("blaxel", null);
+    const state = await edits.edit(made.id, { options: { size: "16384" }, labels: { team: "web" } });
+    expect(state.options.size).toBe("16384");
+    expect(blaxel.calls).toContain(`update ${made.providerRef}`);
+    expect(blaxel.machines.get(made.providerRef!)!.spec.blaxel?.labels).toEqual({ team: "web" });
+  });
+
+  it("refuses a rename where the driver cannot rename", async () => {
+    const { hosts, edits } = setup();
+    const made = await hosts.add("blaxel", null);
+    await expect(edits.edit(made.id, { name: "other" })).rejects.toThrow(/cannot rename/);
+  });
+
+  it("lists exactly what Remove deletes, and deletes it", async () => {
+    const { hosts, gcp, edits, forgotten, store } = setup({ held: { key: true, token: true } });
+    const made = await hosts.add("gcp", null);
+    expect((await edits.state(made.id)).removes).toEqual([
+      { what: "machine", label: `The machine ${made.name}`, detail: "e2-standard-4" },
+      { what: "disk", label: "Its disk, and every file on it", detail: "100 GB" },
+      { what: "key", label: "Realm's key for it, in your Keychain", detail: null },
+      { what: "token", label: "Its access token, in your Keychain", detail: null },
+    ]);
+    await edits.remove(made.id);
+    expect(gcp.machines.size).toBe(0);
+    expect(store.computer(made.id)).toBeNull();
+    expect(forgotten).toEqual([made.id]);
+  });
+
+  it("leaves a computer the person has alone on Remove, and says what stays", async () => {
+    const { store, edits, forgotten } = setup({ held: { key: true, token: false } });
+    store.insertAttached({ id: "h1", spaceId: null, name: "homelab", driver: EXISTING_DRIVER.id, ssh: { host: "192.0.2.4", port: 22, user: "dev" }, hostKeyFp: [] });
+    const state = await edits.state("h1");
+    expect(state).toMatchObject({ name: "homelab", status: null, price: null, options: {}, removes: [{ what: "key" }] });
+    expect(state.keeps).toMatch(/homelab and its files stay.*realm-h1/);
+    await edits.remove("h1");
+    expect(store.computer("h1")).toBeNull();
+    expect(forgotten).toEqual(["h1"]);
+  });
+
+  it("says when Realm on it is out of date or an update rolled back", async () => {
+    const { store, setups, edits } = setup();
+    store.insertAttached({ id: "h1", spaceId: null, name: "homelab", driver: EXISTING_DRIVER.id, ssh: { host: "192.0.2.4", port: 22, user: "dev" }, hostKeyFp: [] });
+    setups.setState("h1", "needs-update");
+    expect((await edits.state("h1")).setup).toBe("needs-update");
+    setups.setState("h1", "rolled-back");
+    expect((await edits.state("h1")).setup).toBe("rolled-back");
+  });
+
+  it("refuses a computer on a disconnected account", async () => {
+    const { hosts, edits } = setup({ hidden: true });
+    const made = await hosts.add("gcp", null);
+    await expect(edits.state(made.id)).rejects.toThrow(/disconnected/);
+  });
+});

@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ExistingCheck, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ComputerState, type ExistingCheck, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -336,6 +336,9 @@ export type FakeData = {
   /** How `computers.ssh.check` answers. By default a computer known to the person's known_hosts that
    *  answers with their key, running Linux. */
   computerCheck?: (ssh: SshTarget, hostKeys?: string[]) => ExistingCheck;
+  /** What `computers.state` answers, by host id. Start, Stop, Save and Remove change it as the
+   *  server would. */
+  computerStates?: Record<string, ComputerState>;
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -697,6 +700,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     computerDrivers: overrides.computerDrivers ?? fakeDrivers(overrides.cloud === undefined || overrides.cloud.aws !== null),
     sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
+    computerStates: overrides.computerStates ?? {},
     computerCheck: overrides.computerCheck ?? (() => ({ answered: true, hostKeys: ["ssh-ed25519 AAAAC3Nza"], fingerprints: ["SHA256:q3Vf9xTw"], keySource: "known_hosts", system: "Linux x86_64", problem: null })),
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
@@ -1296,6 +1300,31 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     computerSetup: async (id, from) => { calls.push(`computerSetup:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerSetupGet: async (id) => { calls.push(`computerSetupGet:${id}`); return { hostId: id, state: "not-set-up", steps: [] }; },
     computerLog: async (id) => { calls.push(`computerLog:${id}`); return { path: `/scratch/logs/computers/${id}.log` }; },
+    computerState: async (id) => {
+      calls.push(`computerState:${id}`);
+      const state = data.computerStates[id];
+      if (!state) throw new RpcError("NOT_FOUND", `no computer ${id}`);
+      return state;
+    },
+    computerStart: async (id) => {
+      calls.push(`computerStart:${id}`);
+      return (data.computerStates[id] = { ...data.computerStates[id]!, status: "running", since: Date.now() });
+    },
+    computerStop: async (id) => {
+      calls.push(`computerStop:${id}`);
+      return (data.computerStates[id] = { ...data.computerStates[id]!, status: "stopped", since: Date.now() });
+    },
+    computerEdit: async (id, edit) => {
+      calls.push(`computerEdit:${id}:${JSON.stringify(edit)}`);
+      const was = data.computerStates[id]!;
+      return (data.computerStates[id] = { ...was, name: edit.name ?? was.name, labels: edit.labels ?? was.labels, options: { ...was.options, ...edit.options } });
+    },
+    computerRemove: async (id) => {
+      calls.push(`computerRemove:${id}`);
+      delete data.computerStates[id];
+      data.cloud.hosts = data.cloud.hosts.filter((h) => h.id !== id);
+    },
+    computerUpdate: async (id, from) => { calls.push(`computerUpdate:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".

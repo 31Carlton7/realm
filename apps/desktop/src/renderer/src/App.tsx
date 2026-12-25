@@ -13,6 +13,7 @@ import { NewProfileSheet } from "./components/profiles/NewProfileSheet";
 import { ProfileWindowBridge } from "./components/profiles/ProfileWindowBridge";
 import { NewLectureSheet, WrapUpLectureSheet } from "./components/LectureSheets";
 import { AddComputerSheet } from "./components/AddComputerSheet";
+import { EditComputerSheet } from "./components/EditComputerSheet";
 import { SessionPlanSheet } from "./panes/session/SessionSummary";
 import { ShareSheet } from "./panes/session/share/ShareSheet";
 import { MoveSheet } from "./panes/session/MoveSheet";
@@ -489,6 +490,7 @@ function SheetHost() {
   if (sheet.kind === "whats-new") return <WhatsNewSheet />;
   if (sheet.kind === "new-lecture") return <NewLectureSheet />;
   if (sheet.kind === "add-computer") return <AddComputerSheet />;
+  if (sheet.kind === "edit-computer") return <EditComputerSheet />;
   if (sheet.kind === "wrap-up-lecture") return <WrapUpLectureSheet />;
   if (sheet.kind === "plynn-import") return <PlynnImportSheet />;
   if (sheet.kind === "session-plan") return <SessionPlanSheet sessionId={sheet.sessionId} planId={sheet.planId} />;

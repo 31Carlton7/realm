@@ -102,4 +102,11 @@ export class HostTokens {
     await this.secrets.set(hostTokenService(hostId), token);
     this.known.add(hostId);
   }
+
+  /** Drops the token wherever it is kept, for a computer that is removed. */
+  async delete(hostId: string): Promise<void> {
+    this.known.delete(hostId);
+    if (this.file.get(hostId) !== null) this.file.delete(hostId);
+    await this.secrets?.delete(hostTokenService(hostId));
+  }
 }
