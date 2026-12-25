@@ -21,6 +21,34 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-11",
+    title: "Realm v3.0.11",
+    date: "2026-12-23",
+    version: "v3.0.11",
+    area: "Release",
+    summary:
+      "Pictures and files stay with the session that made them, a long chat opens at its newest message, and the panes beside a session are solid over a wallpaper. The copy of Claude inside Realm can now run Claude Opus 5.6 and Claude Sonnet 5.6.",
+    short: "Files stay with their session, and Opus 5.6 and Sonnet 5.6 come to Realm's own Claude",
+    body: [
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "Pictures and files saved by one session should no longer show up under another session's turn, in \"Made in this turn\" or the Library. That includes two sessions working in the same space. When Realm can't tell which session made a file, it shows it on neither. This applies to new turns. Entries already listed under the wrong turn stay for now.",
+        "Opening a long chat could leave it well above its newest message, and opening a file beside a chat could do the same. Either way it stopped following new messages. A chat now opens at its newest message and keeps following new ones. If you had scrolled up, it leaves you where you were.",
+        "With a wallpaper on, the terminal, a computer, changes, the file viewer and other panes beside a session showed your desktop through them, and so did the thin line between a chat and the pane beside it. They are solid now. Sessions still show the wallpaper.",
+        "In a very narrow chat, the \"Implement with…\" button on a plan card ran past the card's right edge. The buttons stay inside the card now: the button drops to its icon when there isn't room for the words.",
+        "In a narrow chat, the line under the newest answer that shows how long it took and the time could wrap onto the top of the plan card below it. It now pushes the card down instead.",
+      ] },
+      { kind: "h", text: "Faster" },
+      { kind: "ul", items: [
+        "Sorting a large Library responds much faster.",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "The copy of Claude that comes inside Realm can now run Claude Opus 5.6 and Claude Sonnet 5.6, and both are in Realm's own model list. A Mac with an up-to-date Claude Code already had them. If the Claude Code on your Mac is too old, Realm now uses its own copy and keeps working, and Settings tells you which install it skipped, the version it needs and how to update it. Naming \"Opus\" or \"Sonnet\" as a sub-agent's model now means 5.6.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-10",
     title: "Realm v3.0.10",
     date: "2026-12-22",
