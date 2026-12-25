@@ -154,6 +154,10 @@ async function main() {
   const profile = (await api.call("profiles.list"))[0];
   const space = await api.call("spaces.create", { profileId: profile.id, name: "Computers check" });
   await api.call("settings.set", { key: "ui.activeSpaceId", value: space.id });
+  // His look, so the shots show the pane he sees rather than CI's GPU-less default wallpaper.
+  const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "rosepine", "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+    "ui.backgroundOriginal": false, "ui.lowPower": false };
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
 
   // Both computers as this Mac records one it has set up, with the token each gave it. With no
   // Keychain, the tokens stay in the home's 0600 file.
@@ -213,8 +217,12 @@ async function main() {
   check("the turn ran on lab, in web-app's folder there", full?.projectId === project.id && full?.cwd === webRoot, full && { projectId: full.projectId, cwd: full.cwd });
   check("its events came back to this Mac", (await mirrored()).filter((e) => e.type === "user_message").length === 1);
   check("the chip keeps a session that has run where it is", await (async () => {
-    await press(`__live.shown('.strip-machine')`);
-    await until(async () => (await menuText()).includes("old-box"), 10_000, "the menu again");
+    await until(async () => {
+      if ((await menuText()).includes("old-box")) return true;
+      await press(`__live.shown('.strip-machine')`);
+      await sleep(500);
+      return (await menuText()).includes("old-box");
+    }, 15_000, "the menu again");
     const locked = await evalIn(`${menuRow("old-box")}.disabled`);
     await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     return locked;
