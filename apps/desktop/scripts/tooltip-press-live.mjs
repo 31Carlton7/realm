@@ -127,6 +127,9 @@ const DIVIDERS = [
   { label: "side panel edge", selector: ".panehost > .panel-edge", dx: 140 },
   { label: "split divider", selector: ".view-main .resize-handle:not(.panel-edge)", dx: 110 },
   { label: "sidebar edge", selector: ".sb-resize", dx: 80 },
+  // Wider, over the chat, as the recording dragged it: over the side panel's web view the tooltip has
+  // no clear spot and hands its title back to the system's instead.
+  { label: "side panel edge dragged wider", selector: ".panehost > .panel-edge", dx: -140 },
 ];
 const DRAG_MOVES = 50;
 
@@ -278,7 +281,7 @@ try {
     await sleep(400);
     if (face === "dark") {
       for (const d of DIVIDERS) {
-        const tries = d === DIVIDERS[0] ? 3 : 1;
+        const tries = d.selector === DIVIDERS[0].selector ? 3 : 1;
         for (let n = 1; n <= tries; n++) {
           for (const delay of [50, 100, 150, 190]) judge(`${d.label}, timing, press ${delay} ms after landing, try ${n}`, await press(d, { ptr: cdpPtr, delay }), { person: true });
           judge(`${d.label}, hidden arrival, press 150 ms after, try ${n}`, await press(d, { ptr: cdpPtr, hidden: true }), { person: false });
@@ -290,8 +293,8 @@ try {
         }
       }
     }
-    const shot = path.join(outs[0], `${face}-side-panel-edge-after-blur-mid-drag.png`);
-    judge(`${face}: side panel edge, blur and refocus, picture`, await press(DIVIDERS[0], { ptr: cdpPtr, delay: 200, before: "blur", shot }), { person: true });
+    const shot = path.join(outs[0], `${face}-side-panel-edge-wider-after-blur-mid-drag.png`);
+    judge(`${face}: side panel edge, blur and refocus, picture`, await press(DIVIDERS[3], { ptr: cdpPtr, delay: 200, before: "blur", shot }), { person: true });
 
     if (linux && face === "dark") {
       try { execFileSync("xdotool", ["version"], { stdio: "ignore" }); } catch {
@@ -299,8 +302,7 @@ try {
       }
       const bounds = await main.eval(`(() => { const w = ${WIN}; w.show(); w.focus(); return w.getContentBounds(); })()`);
       const xPtr = makePointer("xdotool", bounds);
-      const d = DIVIDERS[0];
-      for (let n = 1; n <= 2; n++) {
+      for (const d of [DIVIDERS[0], DIVIDERS[3]]) for (let n = 1; n <= 2; n++) {
         judge(`xdotool: ${d.label}, quick approach, try ${n}`, await press(d, { ptr: xPtr, approach: 5, every: 12, delay: 20 }), { person: true });
         judge(`xdotool: ${d.label}, blur and refocus, then a press with no move, try ${n}`, await press(d, { ptr: xPtr, delay: 200, before: "blur" }), { person: true });
         judge(`xdotool: ${d.label}, a second drag straight after the first, try ${n}`, await press(d, { ptr: xPtr, delay: 600, second: true }), { person: true });
