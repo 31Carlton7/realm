@@ -99,7 +99,8 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   tabRefs?: TabRef[];
   /** The cards as read: kept on the transcript, their blocks and screenshots on the wire. */
   tabs?: GatheredTabs;
-  /** `note` carries FYIs. Kept with the message, so a retry of the turn knows it too (`turnHasFyis`). */
+  /** FYIs came with it, or with the turn it was steered into. Kept on the message, so a retry of the
+   *  turn knows it too (`turnHasFyis`). */
   withFyis?: true;
   /** The person sent it: set by the RPC methods the person's windows and phone call, and by nothing an
    *  agent can reach. A turn is the person's (`personStartedTurn`) only when every message in it is. */
@@ -993,6 +994,9 @@ export class SessionService {
    * the agent's first write would record a tree that never existed").
    */
   private async steer(id: string, msg: SendMessage): Promise<void> {
+    // Whether it joins the turn or replaces it, the FYIs that turn was given are still what the agent
+    // has just read. Asked before the interrupt, which ends the turn.
+    if (this.turnHasFyis(id)) msg = { ...msg, withFyis: true };
     const handle = this.live.get(id)?.handle;
     if (handle && steerInterrupts(this.get(id).agentKind)) await this.interruptAndSettle(id, handle);
     await this.deliver(id, msg, { checkpoint: false });
@@ -2556,8 +2560,7 @@ export class SessionService {
     const status = this.d.sessions.get(id)?.status;
     const midTurn = status === "running" || status === "waiting_permission" || this.written.has(id);
     this.written.add(id);
-    const mine = this.personTurns.get(id);
-    if (byPerson && (!midTurn || mine)) this.personTurns.set(id, { fyis: withFyis || mine?.fyis === true });
+    if (byPerson && (!midTurn || this.personTurns.has(id))) this.personTurns.set(id, { fyis: withFyis });
     else this.personTurns.delete(id);
   }
 
