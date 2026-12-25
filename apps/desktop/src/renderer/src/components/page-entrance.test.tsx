@@ -158,4 +158,22 @@ describe("an entrance's clock", () => {
       Reflect.deleteProperty(document, "timeline");
     }
   });
+
+  it("starts a page that replaces another at the frame of the click too", async () => {
+    // THE mutant: the overlay leaving a newly mounted page's entrance to start when it is first drawn.
+    const store = await mountPages();
+    await openPage(() => store.getState().openDestinationPage("library-page"));
+    const running = new WeakMap<Element, { startTime: number | null }>();
+    const animationOf = (el: Element) => running.get(el) ?? running.set(el, { startTime: null }).get(el)!;
+    Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value(this: Element) { return [animationOf(this)]; } });
+    Object.defineProperty(document, "timeline", { configurable: true, value: { currentTime: 1234 } });
+    try {
+      act(() => store.getState().openDestinationPage("connections-page"));
+      expect(shownPage()).toHaveClass("connections-page-pane");
+      expect(animationOf(shownPage()).startTime).toBe(1234);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "getAnimations");
+      Reflect.deleteProperty(document, "timeline");
+    }
+  });
 });

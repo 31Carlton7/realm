@@ -19,9 +19,11 @@
  *   3. Quick picks: five Settings sections and four Library sections clicked 50 ms apart, counting the
  *      animations running on the page at each frame (never more than one) and where it ends.
  *   4. Reduce motion: a Library section under prefers-reduced-motion: reduce, sampled and shot.
- *   5. Session switch: twenty-four switches between two sessions and a teammate's chat, each timed
+ *   5. Replay: a section picked on Library and Settings, read on the next frame with getAnimations():
+ *      the page's own entrance is running, and started at the pick rather than left over from before.
+ *   6. Session switch: twenty-four switches between two sessions and a teammate's chat, each timed
  *      from the call to the first frame showing another pane, with any animation started in the panes
- *      noted. LIVE_PARTS=switch runs only this part; the default is frames,switch.
+ *      noted. LIVE_PARTS picks the parts (frames, replay, switch); the default is all three.
  *
  * The tag is "after" when the branch has page-entrance.ts and "before" otherwise; a "before" run
  * records without failing. Results go to results-<tag>.json beside the frames, in LIVE_OUT_DIR.
@@ -41,8 +43,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const HEAD = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const FRAMES = [0, 33, 67, 100, 150, 200];
 const W = 1440, H = 900;
-/** LIVE_PARTS: frames (the surfaces, quick picks and Reduce motion) and switch; both by default. */
-const PARTS = new Set((process.env.LIVE_PARTS ?? "frames,switch").split(",").map((p) => p.trim()));
+/** LIVE_PARTS: frames (the surfaces, quick picks and Reduce motion), replay and switch; all by default. */
+const PARTS = new Set((process.env.LIVE_PARTS ?? "frames,replay,switch").split(",").map((p) => p.trim()));
 
 const results = { head: HEAD, tag: TAG, rows: [], samples: [], quick: [], reduced: null, switches: [] };
 const save = () => fs.writeFileSync(path.join(OUT, `results-${TAG}.json`), JSON.stringify(results, null, 2));
@@ -164,6 +166,12 @@ const PROBE = `(() => {
     seek: (ms) => new Promise((resolve) => {
       for (const a of window.__pe.held ?? []) a.currentTime = ms;
       requestAnimationFrame(() => requestAnimationFrame(() => resolve(read(shown()))));
+    }),
+    /** Makes the change and reads, on the next frame, the page's own animations and the clock at the click. */
+    restart: (what) => new Promise((resolve) => {
+      const clickedAt = document.timeline.currentTime;
+      go(what);
+      requestAnimationFrame(() => resolve({ clickedAt, anims: (shown()?.getAnimations() ?? []).map((a) => ({ name: a.animationName ?? 'script', state: a.playState, startTime: a.startTime })) }));
     }),
     release: () => { for (const a of window.__pe.held ?? []) a.finish?.(); window.__pe.held = []; return true; },
   };
@@ -325,6 +333,22 @@ try {
   await uncaption();
   await ev(`window.__pe.release()`);
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+  }
+
+  // ── Replay: the section's own entrance is running, started at the pick ──
+  if (PARTS.has("replay")) {
+    await api.call("settings.set", { key: "ui.theme", value: "dark" });
+    for (const [id, setup, pick] of [
+      ["library", () => open("openDestinationPage", ["library-page"]).then(() => clickRow("Files")), "Saved"],
+      ["settings", () => open("openDestinationPage", ["settings-page"]).then(() => clickRow("General")), "Appearance"],
+    ]) {
+      await setup();
+      const r = await ev(`window.__pe.restart(${JSON.stringify({ click: pick })})`);
+      const entrance = r.anims.find((a) => a.name === "rl-page-in");
+      row(`replay: ${id} ${pick} runs the entrance again, started at the pick`,
+        !!entrance && entrance.state === "running" && entrance.startTime !== null && entrance.startTime >= r.clickedAt, r);
+      await sleep(400);
+    }
   }
 
   // ── Session and teammate chat switch: timed, and nothing settles in ──
