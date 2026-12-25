@@ -18,6 +18,11 @@ const HOST_SCRIPT = [
   { on: "go", emit: [{ kind: "text" as const, text: "ran on the host" }, { kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
   // Long enough a turn that the test can read whose turn it is while it runs: a closed turn is no one's.
   { on: "[relay]", emit: [{ kind: "echo" as const }, { kind: "text" as const, text: "still working on it", paceMs: 60 }] },
+  // A job left running after the turn, whose end starts a turn by itself that asks before it runs a command.
+  { on: "[later]", emit: [
+    { kind: "background" as const, description: "Run the tests", runMs: 1_000, after: [{ kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
+    { kind: "text" as const, text: "running them in the background" },
+  ] },
 ];
 
 /** The other computer: a realm-server on its own home with a remote listener, as `realm serve --listen` boots one. */
@@ -404,5 +409,87 @@ it("keeps a session on its computer while it is being made there, and takes a fi
   } finally {
     c.close();
     await held.close();
+  }
+}, 30_000);
+
+it("lets the computer's link go once the turn is over, and reading its status does not dial it again", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) }, hostLinkIdleMs: 100 });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  const hostId = newId();
+  recordHost(mac, hostId, host.access!.port);
+  new TokenFile(macHome).set(hostId, token);
+  // Every client the computer sees from here on, as its idle stop counts them.
+  let most = 0;
+  host.rpc.onClients(() => { most = Math.max(most, host.rpc.clientCount); });
+  const c = await connect({ kind: "home", home: macHome });
+  try {
+    const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "Cloud space" });
+    const { session } = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: hostId });
+    const macEvents = () => mac.sessions.events(session.id, 0, 1000);
+    const echoes = () => macEvents().filter((e) => e.event.type === "assistant_text" && String((e.event.payload as { text?: string }).text).startsWith("echo:")).length;
+
+    await c.call("sessions.send", { id: session.id, text: "[relay] one" });
+    await waitFor(() => echoes() === 1 && mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    expect(most).toBeGreaterThan(0);
+    await waitFor(() => host.rpc.clientCount === 0, { timeout: 5_000 });
+
+    // What the Computers page, the machine chip and the Edit window read, again and again.
+    most = 0;
+    for (let i = 0; i < 3; i++) {
+      await c.call("hosts.list");
+      await c.call("computers.drivers");
+      await c.call("computers.setup.get", { id: hostId });
+      await c.call("cloud.status");
+      await c.call("computers.state", { id: hostId }).catch(() => {});
+      await c.call("sessions.get", { id: session.id }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(most).toBe(0);
+
+    // The next message dials again, goes once, and the link is let go after it.
+    await c.call("sessions.send", { id: session.id, text: "[relay] two" });
+    await waitFor(() => echoes() === 2 && mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    expect(texts(macEvents())).toEqual(["[relay] one", "[relay] two"]);
+    await waitFor(() => host.rpc.clientCount === 0, { timeout: 5_000 });
+  } finally {
+    c.close();
+  }
+}, 30_000);
+
+it("keeps the computer's link while a job the agent left running there can start a turn, and shows that turn's card", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) }, hostLinkIdleMs: 100 });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  const hostId = newId();
+  recordHost(mac, hostId, host.access!.port);
+  new TokenFile(macHome).set(hostId, token);
+  const c = await connect({ kind: "home", home: macHome });
+  try {
+    const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "Cloud space" });
+    const { session } = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: hostId });
+    const cards = () => mac.sessions.events(session.id, 0, 1000).filter((e) => e.event.type === "permission_request");
+
+    await c.call("sessions.send", { id: session.id, text: "[later] run the tests" });
+    // The card comes from a turn nobody sent, long after the one that started the job went idle.
+    await waitFor(() => cards().length === 1 && mac.sessions.get(session.id).status === "waiting_permission", { timeout: 10_000 });
+    expect(host.rpc.clientCount).toBeGreaterThan(0);
+
+    const { requestId } = cards()[0]!.event.payload as { requestId: string };
+    await c.call("sessions.respondPermission", { id: session.id, requestId, decision: "allow" });
+    await waitFor(() => mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    await waitFor(() => host.rpc.clientCount === 0, { timeout: 5_000 });
+  } finally {
+    c.close();
   }
 }, 30_000);

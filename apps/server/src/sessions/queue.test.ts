@@ -94,6 +94,19 @@ describe("mid-turn prompts", () => {
     expect(c.userMessages(session.id)).toEqual(["go"]);
     const { queued } = (await c.call("sessions.queued", { id: session.id })).result;
     expect(queued.map((q: { text: string }) => q.text)).toEqual(["queued"]);
+    // Another computer's Realm keeps its link while a message waits here, so the queue stays in view.
+    expect((await c.call("sessions.holding", { ids: [session.id] })).result.ids).toEqual([session.id]);
+    await c.call("sessions.dequeue", { id: session.id, queuedId: queued[0].id });
+    expect((await c.call("sessions.holding", { ids: [session.id] })).result.ids).toEqual([]);
+  });
+
+  it("names the session to another computer's Realm while its delegated agents have not reported back", async () => {
+    const { c, session } = await boot();
+    const deferred = (app.sessions as unknown as { d: { deferred: { register(leadId: string, members: { childId: string; title: string; startedAt: number }[], full: boolean): string } } }).d.deferred;
+    expect((await c.call("sessions.holding", { ids: [session.id] })).result.ids).toEqual([]);
+    // When they finish, their reports start a turn here by themselves.
+    deferred.register(session.id, [{ childId: "child-1", title: "Check the tests", startedAt: Date.now() }], false);
+    expect((await c.call("sessions.holding", { ids: [session.id] })).result.ids).toEqual([session.id]);
   });
 
   /* Stop then Enter, faster than the stopped turn settles: the turn is still unwinding, so the new

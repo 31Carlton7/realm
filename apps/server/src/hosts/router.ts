@@ -19,6 +19,10 @@ const INTERRUPT_WAIT_MS = 60_000;
 /** The largest file sent to a computer. It goes as base64 in one message, which has to stay under the
  *  100 MiB a WebSocket server takes by default. */
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** How long a link nothing needs stays open after its last use. A minute keeps a reply read and
+ *  answered, or a run of permission answers, on one link, and is small next to the 15 minutes a
+ *  computer can be set to stop after. */
+const IDLE_LINK_MS = 60_000;
 /** Drops of the link while a held message's files go, after which it goes without the ones left. */
 const UPLOAD_TRIES = 3;
 /** Failures after which the call may or may not have reached the host; any other is the host's answer. */
@@ -47,6 +51,7 @@ export type HostRouterDeps = {
   retryMs?: number;
   interruptWaitMs?: number;
   maxFileBytes?: number;
+  idleLinkMs?: number;
 };
 
 /**
@@ -90,6 +95,12 @@ export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goa
  * catch-up. Each carries a delivery id that a host at protocol 2 keeps (`HostDeliveries`), so a call
  * whose reply was lost is sent again and acts once. An older host keeps no ids, so a call that may
  * have reached it is never sent again: the transcript says it may not have gone.
+ *
+ * A link is let go once nothing needs it for `IDLE_LINK_MS`: no session there mid-turn or waiting on
+ * the person, nothing held for it or going out, no call such as `projects` in flight, and nothing
+ * there that can start a turn by itself (`holding`). A computer that stops when no client is connected
+ * (`IdleStop`) can then stop. An open session pane does not hold it; the next call dials again and
+ * catches up first.
  */
 export class HostRouter {
   private links = new Map<string, Promise<CtlClient>>();
@@ -111,6 +122,10 @@ export class HostRouter {
   private uploads = new Map<string, { put: Map<string, string>; drops: number }>();
   /** Held calls put on the wire at least once since Realm started, which may have reached the host. */
   private tried = new Set<string>();
+  /** Per host, the timer that lets its link go once nothing needs it. */
+  private idle = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Per host, calls such as `projects` waiting on its link. */
+  private using = new Map<string, number>();
   private readonly startedAt = Date.now();
   private closed = false;
 
@@ -182,38 +197,53 @@ export class HostRouter {
   }
 
   /** The projects Realm on a computer has, in every space there, one per folder. */
-  async projects(hostId: string): Promise<HostProject[]> {
-    const c = await this.link(hostId);
-    const spaces = await c.call<{ id: string }[]>("spaces.list");
-    const byPath = new Map<string, HostProject>();
-    for (const space of spaces) {
-      for (const p of await c.call<Project[]>("projects.list", { spaceId: space.id })) {
-        if (!byPath.has(p.rootPath)) byPath.set(p.rootPath, { id: p.id, name: p.name, path: p.rootPath, environmentId: null });
+  projects(hostId: string): Promise<HostProject[]> {
+    return this.use(hostId, async (c) => {
+      const spaces = await c.call<{ id: string }[]>("spaces.list");
+      const byPath = new Map<string, HostProject>();
+      for (const space of spaces) {
+        for (const p of await c.call<Project[]>("projects.list", { spaceId: space.id })) {
+          if (!byPath.has(p.rootPath)) byPath.set(p.rootPath, { id: p.id, name: p.name, path: p.rootPath, environmentId: null });
+        }
       }
-    }
-    return [...byPath.values()];
+      return [...byPath.values()];
+    });
   }
 
   /** Clones `url` on the computer, in the space there that holds `localSpaceId`'s sessions, made now
    *  when none is. The host's refusal (GIT_AUTH, PATH_TAKEN, BRANCH_NOT_PUSHED) keeps its code. */
-  async clone(hostId: string, localSpaceId: string, url: string, branch?: string): Promise<HostProject> {
-    const c = await this.link(hostId);
-    try {
-      const spaceId = this.d.store.remoteSpaceFor(hostId, localSpaceId) ?? await this.makeSpace(c, hostId, localSpaceId);
-      const p = await c.call<Project>("projects.clone", { spaceId, url, ...(branch ? { branch } : {}) });
-      return { id: p.id, name: p.name, path: p.rootPath, environmentId: null };
-    } catch (e) {
-      throw e instanceof CtlError ? new RpcError(e.code, e.message) : e;
-    }
+  clone(hostId: string, localSpaceId: string, url: string, branch?: string): Promise<HostProject> {
+    return this.use(hostId, async (c) => {
+      try {
+        const spaceId = this.d.store.remoteSpaceFor(hostId, localSpaceId) ?? await this.makeSpace(c, hostId, localSpaceId);
+        const p = await c.call<Project>("projects.clone", { spaceId, url, ...(branch ? { branch } : {}) });
+        return { id: p.id, name: p.name, path: p.rootPath, environmentId: null };
+      } catch (e) {
+        throw e instanceof CtlError ? new RpcError(e.code, e.message) : e;
+      }
+    });
   }
 
   /** Claude and Codex on the computer, as Realm there probes them. */
   async agents(hostId: string): Promise<ComputerAgent[]> {
-    const rows = await (await this.link(hostId)).call<{ kind: string; available: boolean; loggedIn: boolean | null }[]>("agents.probe", {});
+    const rows = await this.use(hostId, (c) => c.call<{ kind: string; available: boolean; loggedIn: boolean | null }[]>("agents.probe", {}));
     return (["claude", "codex"] as const).map((kind) => {
       const r = rows.find((row) => row.kind === kind);
       return { kind, available: r?.available ?? false, loggedIn: r?.loggedIn ?? null };
     });
+  }
+
+  /** `call` on the host's link, which is not let go while it runs. */
+  private async use<T>(hostId: string, call: (c: CtlClient) => Promise<T>): Promise<T> {
+    this.using.set(hostId, (this.using.get(hostId) ?? 0) + 1);
+    try {
+      return await call(await this.link(hostId));
+    } finally {
+      const left = this.using.get(hostId)! - 1;
+      if (left > 0) this.using.set(hostId, left);
+      else this.using.delete(hostId);
+      this.letGoLater(hostId);
+    }
   }
 
   private async makeSpace(c: CtlClient, hostId: string, localSpaceId: string): Promise<string> {
@@ -450,12 +480,15 @@ export class HostRouter {
     this.waits.clear();
     for (const r of this.retries.values()) if (r.timer) clearTimeout(r.timer);
     this.retries.clear();
+    for (const t of this.idle.values()) clearTimeout(t);
+    this.idle.clear();
     for (const l of this.links.values()) l.then((c) => c.close(), () => {});
     this.links.clear();
     this.open.clear();
   }
 
   private link(hostId: string): Promise<CtlClient> {
+    this.letGoLater(hostId);
     const open = this.links.get(hostId);
     if (open) return open;
     const l = this.connect(hostId);
@@ -463,6 +496,7 @@ export class HostRouter {
     l.then((c) => {
       this.open.set(hostId, c);
       this.retries.delete(hostId);
+      this.letGoLater(hostId);
       for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) void this.drain(w.sessionId);
     }, (e) => {
       if (this.links.get(hostId) === l) this.links.delete(hostId);
@@ -525,6 +559,53 @@ export class HostRouter {
     // Recorded before the seq moves: a crash between the two mirrors the event twice rather than never.
     this.d.emit(sessionId, e.event);
     if (!ephemeral) this.d.store.setMirroredSeq(sessionId, e.seq);
+  }
+
+  /** Starts the wait after which the host's link is let go, again from now. */
+  private letGoLater(hostId: string): void {
+    if (this.closed) return;
+    clearTimeout(this.idle.get(hostId));
+    const t = setTimeout(() => this.letGo(hostId), this.d.idleLinkMs ?? IDLE_LINK_MS);
+    t.unref?.();
+    this.idle.set(hostId, t);
+  }
+
+  /** Closes the host's link when nothing needs it, and looks again later when something does: a turn
+   *  that ends is noticed within one more wait. */
+  private letGo(hostId: string): void {
+    this.idle.delete(hostId);
+    const c = this.open.get(hostId);
+    if (this.closed || !c) return;
+    if (this.inUse(hostId)) { this.letGoLater(hostId); return; }
+    void this.holding(hostId, c).then((holding) => {
+      // A use of the link while the host answered started its own wait, which decides instead.
+      if (this.closed || this.open.get(hostId) !== c || this.idle.has(hostId)) return;
+      if (holding || this.inUse(hostId)) { this.letGoLater(hostId); return; }
+      this.open.delete(hostId);
+      this.links.delete(hostId);
+      this.d.log?.(`[host ${hostId}] link closed: nothing needed it`);
+      c.close();
+    });
+  }
+
+  /** Whether Realm there says a session of this Mac's can start a turn by itself: one whose agent left a
+   *  background job or a schedule running, or that is mid-turn by now. Only a connected client sees
+   *  that turn, and its permission cards. A host from before `sessions.holding`, or one that did not
+   *  answer, is taken to say yes, and keeps the link as it always did. */
+  private async holding(hostId: string, c: CtlClient): Promise<boolean> {
+    const ids = this.d.store.all().filter((r) => r.hostId === hostId).map((r) => r.remoteSessionId);
+    if (ids.length === 0) return false;
+    try {
+      return (await c.call<{ ids: string[] }>("sessions.holding", { ids })).ids.length > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Whether a session there is mid-turn, a call waits to go to it or is going, or a call is on its link. */
+  private inUse(hostId: string): boolean {
+    const on = (sessionId: string) => (this.d.store.get(sessionId)?.hostId ?? this.d.session(sessionId)?.host) === hostId;
+    return this.needed().has(hostId) || this.using.has(hostId) || [...this.draining.keys(), ...this.attaching.keys()].some(on);
   }
 
   private dropped(hostId: string, c: CtlClient): void {

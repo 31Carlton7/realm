@@ -2644,6 +2644,11 @@ export const Methods = {
   /** Drop a move queued behind the turn, or stop one under way before it commits (it rolls back
    *  as a failure would). `cancelled` is false when there was nothing left to stop. */
   "sessions.cancelMove": { params: z.object({ id: IdSchema }), result: z.object({ cancelled: z.boolean() }) },
+  /** Of `ids`, the sessions whose agent can act without being sent anything: mid-turn, waiting on
+   *  someone, or running work it started in the background or a schedule of its own. Another
+   *  computer's Realm asks before it lets its link here go, since a turn one of these starts by itself
+   *  reaches only a connected client. */
+  "sessions.holding": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ ids: z.array(IdSchema) }) },
   /** A session's stored events, oldest first: the first `limit` after `afterSeq` — or, with `beforeSeq`,
    *  the newest `limit` before it, which is how a transcript opens on its end and pages back as the
    *  reader scrolls up. `types` keeps only those kinds. */

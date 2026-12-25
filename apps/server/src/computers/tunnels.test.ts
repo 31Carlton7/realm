@@ -132,7 +132,7 @@ it("holds the tunnel while a link dialled through it is open, and lets it go whe
   const ssh = fakeSsh(["up"]);
   manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, idleMs: 300 });
   const closed: Array<() => void> = [];
-  const client = { onClose: (listener: () => void) => { closed.push(listener); } };
+  const client = { onClose: (listener: () => void) => { closed.push(listener); }, close: () => {} };
   let port = 0;
   expect(await manager.dialThrough("h1", async (p) => { port = p; return client; })).toBe(client);
   await sleep(700);
@@ -148,6 +148,28 @@ it("holds the tunnel while a link dialled through it is open, and lets it go whe
   await sleep(700);
   await manager.port("h1");
   expect(ssh.spawned).toHaveLength(3);
+});
+
+it("lets the tunnel go when Realm closes a link it dialled through it, whose close() tells no onClose listener", async () => {
+  const ssh = fakeSsh(["up"]);
+  manager = new TunnelManager({ resolve: async () => ({ link: link("10.0.0.5"), remotePort: 4318 }), spawn: ssh.spawn, idleMs: 300 });
+  const dialled = () => {
+    const closed: Array<() => void> = [];
+    return { closed, onClose: (listener: () => void) => { closed.push(listener); }, close: () => {} };
+  };
+  const a = await manager.dialThrough("h1", async () => dialled());
+  const b = await manager.dialThrough("h1", async () => dialled());
+  // One link closed, then dropping as well, gives back one hold, not two: the other still holds it.
+  a.close();
+  for (const listener of a.closed) listener();
+  await sleep(700);
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(1);
+
+  b.close();
+  await sleep(700);
+  await manager.port("h1");
+  expect(ssh.spawned).toHaveLength(2);
 });
 
 it("logs to the computer it is for each time its tunnel goes up or down, and why", async () => {
