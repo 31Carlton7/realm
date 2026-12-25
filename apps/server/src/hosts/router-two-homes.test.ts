@@ -312,10 +312,15 @@ it("runs an untouched session on the computer and project picked for it, and kee
     expect(host.sessions.get(remoteId)).toMatchObject({ projectId: made.id, cwd: root });
 
     await expect(c.call("sessions.setHost", { id: session.id, host: "local", project: null })).rejects.toMatchObject({ code: "SESSION_STARTED" });
-    // Back on this Mac, an untouched session keeps no project from the computer it left.
+    // One made on the computer as it was created is made again there once a project is picked for it.
     const other = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: hostId })).session;
+    await waitFor(() => mac.db.prepare("SELECT 1 FROM host_sessions WHERE session_id = ?").get(other.id) !== undefined, { timeout: 10_000 });
     await c.call("sessions.setHost", { id: other.id, host: hostId, project: projects[0] });
-    expect(await c.call("sessions.setHost", { id: other.id, host: "local", project: projects[0] })).toMatchObject({ host: "local", hostProject: null });
+    expect(mac.db.prepare("SELECT 1 FROM host_sessions WHERE session_id = ?").get(other.id)).toBeUndefined();
+    // Back on this Mac, an untouched session keeps no project from the computer it left.
+    const third = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake" })).session;
+    await c.call("sessions.setHost", { id: third.id, host: hostId, project: projects[0] });
+    expect(await c.call("sessions.setHost", { id: third.id, host: "local", project: projects[0] })).toMatchObject({ host: "local", hostProject: null });
   } finally {
     c.close();
   }
