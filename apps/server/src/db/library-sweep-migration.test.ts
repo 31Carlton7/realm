@@ -77,7 +77,7 @@ function homeAt3010(path: string): void {
   before.close();
 }
 
-/** v3.0.10's version: on main, the one before browsers.incognito (then pinned_paths_json, last); on the
+/** v3.0.10's version: on main, the one before browsers.incognito (then pinned_paths_json); on the
  *  3.0.x line, which has neither, the whole list. */
 const INCOGNITO = migrations.findIndex((m) => m.includes("ALTER TABLE browsers ADD COLUMN incognito"));
 const V3010 = INCOGNITO >= 0 ? INCOGNITO : migrations.length;
@@ -86,8 +86,7 @@ const columns = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_i
 
 it("updates a home from v3.0.10, through 3.0.11's sweep, to 3.1's migrations, and sweeps it once", async () => {
   if (INCOGNITO >= 0) {
-    expect(INCOGNITO).toBe(migrations.length - 2);
-    expect(migrations.at(-1)).toContain("ALTER TABLE document_workspaces ADD COLUMN pinned_paths_json");
+    expect(migrations[INCOGNITO + 1]).toContain("ALTER TABLE document_workspaces ADD COLUMN pinned_paths_json");
   }
   const path = join(tempDir("realm-library-sweep-update-"), "realm.db");
   homeAt3010(path);
