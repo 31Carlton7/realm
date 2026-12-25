@@ -700,10 +700,11 @@ export class AcpAdapter implements AgentAdapter {
             // A call the turn ended in the middle of (a stop, a refusal, a token limit) gets no update of
             // its own, and its card would spin until the session closed.
             const stopReason = str(obj(res).stopReason);
-            for (const e of mapper.closeOpenCalls(stopReason === "cancelled" ? "interrupted" : `turn ended without a result (${stopReason})`)) events.push(e);
+            const cancelled = stopReason === "cancelled";
+            for (const e of mapper.closeOpenCalls(cancelled ? "interrupted" : `turn ended without a result (${stopReason})`)) events.push(e);
             const failure = stopReasonError(stopReason);
             if (failure) events.push(sessionEvent("error", { message: failure }));
-            events.push(sessionEvent("status", { status: "idle" }));
+            events.push(sessionEvent("status", cancelled ? { status: "idle", interrupted: true } : { status: "idle" }));
           },
           (e) => {
             if (disposed) return; // the exit handler already reported why the turn died
