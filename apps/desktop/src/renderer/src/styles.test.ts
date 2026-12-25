@@ -2318,7 +2318,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
     expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--pane-corner)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--pane-corner)");
+    expect(bodiesFor(".panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--pane-corner)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
@@ -2646,7 +2646,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
     // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
-    for (const rim of [".workspace-frame::before", ".workspace-frame::after"]) {
+    for (const rim of [".workspace-frame::before", ".workspace-frame::after", ".main::after"]) {
       expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
     }
   });
