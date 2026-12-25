@@ -3,8 +3,9 @@
 # the scripted agent, so it needs no sign-in and touches nobody's data. Its rows and captures come back
 # as the artifact live-<script>.
 #
-# Need more than one check? Name them all in scripts, in one run: the app is installed and built once
-# and the checks run in turn, where a run each would build it every time and wait for a runner every time.
+# Need more than one check on a Mac? Name them all in scripts, in one run: the app is installed and built
+# once and the checks run in turn, where a run each would build it, and wait for a Mac, every time. Linux
+# runners are plentiful, so there a run each answers sooner, and a batch takes about half the machine time.
 #
 # Only checks that run quietly and need no macOS grant are listed: realm-keys-live.mjs needs an event
 # tap, and quick-chat-panel-live.mjs is seen on screen. The one exception is app-icon-live.mjs, seen on
@@ -12,7 +13,7 @@
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
-#   gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=back-home-live.mjs,pr-tab-live.mjs,web-loading-live.mjs
+#   gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=web-loading-live.mjs,icon-row-live.mjs,tab-drag-still-live.mjs
 #
 # A run of several (scripts/live-checks.mjs) is at most one job per OS. A check that fails, or is still
 # going after CHECK_MINUTES, does not stop the ones after it, and whatever it started is killed before the
@@ -145,9 +146,18 @@ env:
   LINUX_CHECKS: >-
     aws-gate-off-live.mjs
     back-home-live.mjs
+    browser-design-live.mjs
+    cloud-accounts-live.mjs
     cloud-machines-live.mjs
+    docs-library-live.mjs
+    documents-open-live.mjs
+    modal-over-web-live.mjs
+    picker-about-hover-live.mjs
+    pr-tab-live.mjs
+    settings-set-live.mjs
     sidebar-subagents-cap-live.mjs
     space-first-visit-live.mjs
+    subagent-loading-live.mjs
 
 jobs:
   plan:

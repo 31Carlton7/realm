@@ -20,13 +20,15 @@ node apps/desktop/scripts/lib/live-app.mjs apps/desktop/scripts/<name>-live.cjs
 
 ## On GitHub's runners
 
-Name every check you want in one run. The app is installed and built once, and the checks run in turn:
+Name every Mac check you want in one run. The app is installed and built once, and the checks run in turn:
 
 ```sh
-gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=back-home-live.mjs,pr-tab-live.mjs,web-loading-live.mjs
+gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=web-loading-live.mjs,icon-row-live.mjs,tab-drag-still-live.mjs
 gh run download <run id>
 ```
 
+- Batch for the Mac, where runs queue. On Linux a run each comes back sooner, and a batch uses about half
+  the machine time.
 - The list is split by where each check belongs, into at most one Linux job and one Mac job. GitHub runs
   five Mac jobs at once for everybody, so a run per check keeps other people's waiting.
 - One that fails, or is still going after 12 minutes, does not stop the rest. The run's summary is a table
