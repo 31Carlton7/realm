@@ -166,6 +166,26 @@ describe("a crash between saving a message and delivering it", () => {
     expect(silent.sent).toEqual([]);
   });
 
+  it("does not send again what a running turn has read", async () => {
+    // THE MUTANT: `readFromAgents` records the message and leaves its row.
+    const { home, server, id } = await boot();
+    await fromAgent(server, id, cto, "the build is green");
+    expect(server.sessions.readFromAgents(id)).toHaveLength(1);
+    expect(rows(server)).toBe(0);
+    const { fake } = await start(home);
+    expect(fake.sent).toEqual([]);
+  });
+
+  it("keeps a message whose Send now failed", async () => {
+    const { home, server, id } = await boot();
+    await mine(server, id, "then ship it");
+    const { server: next } = await start(home);
+    vi.spyOn(CheckpointService.prototype, "captureTurn").mockRejectedValueOnce(new Error("no disk"));
+    const [q] = await queued(next, id);
+    await expect(next.rpc.call("sessions.releaseQueued", { id, queuedId: q!.id })).rejects.toThrow("no disk");
+    expect(await queued(next, id)).toEqual([q]);
+  });
+
   it("puts a message back in the tray when its turn fails before it starts", async () => {
     // THE MUTANT: swallow the failure, as before, and the message is gone from the screen.
     const { server, id } = await boot();
