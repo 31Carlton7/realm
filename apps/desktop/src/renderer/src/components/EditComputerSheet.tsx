@@ -171,7 +171,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
           <input className="cc-inp" value={draft.name} maxLength={64} readOnly={!driver.capabilities.rename} data-ro={driver.capabilities.rename ? undefined : ""}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
         {labelled && <label className="cc-fld"><span className="cc-lb">{labelled.label}</span>
-          <input className="cc-inp" value={draft.labels} placeholder="team=web" spellCheck={false} onChange={(e) => setDraft({ ...draft, labels: e.target.value })} /></label>}
+          <input className="cc-inp" value={draft.labels} placeholder="team=web, stage=dev" spellCheck={false} onChange={(e) => setDraft({ ...draft, labels: e.target.value })} /></label>}
       </div>
       {typeof labels === "string" && <p className="cc-quiet" role="alert">{labels}</p>}
       {changeable.map((o) => {

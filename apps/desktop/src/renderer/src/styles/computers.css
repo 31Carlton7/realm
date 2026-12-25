@@ -122,4 +122,6 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .cc-gone > div { display: flex; align-items: center; gap: 10px; min-height: 36px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
 .cc-gone > div + div { border-top: var(--hairline-w) solid var(--line); }
-.cc-gone .cc-k { margin-left: auto; font-size: var(--t-small); font-variant-numeric: tabular-nums; }
+.cc-gone .cc-k { margin-left: auto; font-size: var(--t-small); }
+/* Tabular figures space out the hyphens in names like build-box and e2-standard-4. */
+.cc-status .cc-tx .cc-ln { font-variant-numeric: normal; }
