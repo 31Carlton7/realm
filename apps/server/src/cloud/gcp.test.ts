@@ -1,5 +1,5 @@
 import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import { GCP_DRIVER } from "../computers/drivers";
 import { gcpActiveAccount, gcpBillingAccounts, gcpProjects, GcpProvider, OS_LOGIN_REQUIRED, type Gcloud } from "./gcp";
@@ -241,7 +241,22 @@ describe("changing a VM's machine type", () => {
       "compute instances set-machine-type": new CtlError("CLOUD_PROVIDER_FAILED", REFUSED),
       "compute instances": null,
     });
-    await expect(new GcpProvider(g.run, () => "p").update(REF, small)).rejects.toThrow(REFUSED);
+    const taken = vi.fn();
+    await expect(new GcpProvider(g.run, () => "p").update(REF, small, taken)).rejects.toThrow(REFUSED);
+    expect(taken).not.toHaveBeenCalled();
+    expect(g.calls.map((c) => c[2])).toEqual(["describe", "stop", "set-machine-type", "start"]);
+  });
+
+  it("keeps the new type when the start after it fails, and passes Google's start error on as it wrote it", async () => {
+    const NO_ROOM = "ERROR: (gcloud.compute.instances.start) Could not fetch resource:\n - The zone 'projects/realm-hosts/zones/us-central1-a' does not have enough resources available to fulfill the request.  '(resource type:compute)'.";
+    const g = fakeGcloud({
+      "compute instances describe": RECORDED_VM,
+      "compute instances start": new CtlError("CLOUD_PROVIDER_FAILED", NO_ROOM),
+      "compute instances": null,
+    });
+    const taken: string[] = [];
+    await expect(new GcpProvider(g.run, () => "p").update(REF, small, () => taken.push(g.calls.at(-1)![2]!))).rejects.toThrow(NO_ROOM);
+    expect(taken).toEqual(["set-machine-type"]);
     expect(g.calls.map((c) => c[2])).toEqual(["describe", "stop", "set-machine-type", "start"]);
   });
 

@@ -124,8 +124,9 @@ export class CloudHostService {
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
     if (spec.provider !== host.provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a ${host.provider} machine`);
     const kept = host.provider === "blaxel" ? sandboxChange(host.spec, spec) : machineTypeChange(host.spec, spec);
-    await p.update(host.providerRef, kept);
-    this.store.setSpec(id, kept);
+    const save = () => this.store.setSpec(id, kept);
+    await p.update(host.providerRef, kept, save);
+    save();
     return this.store.get(id)!;
   }
 

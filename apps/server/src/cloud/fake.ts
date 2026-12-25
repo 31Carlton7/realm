@@ -74,9 +74,10 @@ export class FakeCloudProvider implements CloudProvider {
     return `https://console.fake.invalid/${this.id}/${ref}`;
   }
 
-  async update(ref: string, spec: CloudHostSpec): Promise<void> {
+  async update(ref: string, spec: CloudHostSpec, taken?: () => void): Promise<void> {
     this.calls.push(`update ${ref}`);
     this.machine(ref).spec = spec;
+    taken?.();
   }
 
   async start(ref: string): Promise<void> {

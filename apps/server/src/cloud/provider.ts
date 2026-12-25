@@ -35,8 +35,9 @@ export interface CloudProvider {
    *  the machine as it is made. */
   create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost>;
   /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
-   *  already refused a change to anything that can only be chosen at create. */
-  update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
+   *  already refused a change to anything that can only be chosen at create. `taken` is called once the
+   *  machine has the new spec, so a step after it that fails still leaves Realm's row matching the machine. */
+  update?(providerRef: string, spec: CloudHostSpec, taken?: () => void): Promise<void>;
   /** Whether the machine itself answers, for a provider whose control plane can say it is up first. */
   answers?(providerRef: string): Promise<boolean>;
   start(providerRef: string): Promise<void>;

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { BlaxelSandboxOptionsSchema, DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
+import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { cloudDrivers } from "../computers/drivers";
@@ -302,6 +303,18 @@ describe("CloudHostService", () => {
     expect(gcp.calls.at(-1)).toBe(`update ${made.providerRef}`);
     expect(changed.spec).toEqual({ ...made.spec, size: "e2-small" });
     expect(gcp.machines.get(made.providerRef!)!.spec.size).toBe("e2-small");
+  });
+
+  it("keeps a VM's new machine type when the provider took it and then failed to start it", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts } = setup(gcp);
+    const made = await hosts.add("gcp", null);
+    gcp.update = async (_ref: string, _spec: CloudHostSpec, taken?: () => void) => {
+      taken?.();
+      throw new CtlError("CLOUD_PROVIDER_FAILED", "zone has no room for e2-standard-8");
+    };
+    await expect(hosts.update(made.id, { ...made.spec, size: "e2-standard-8" })).rejects.toThrow("zone has no room for e2-standard-8");
+    expect(hosts.get(made.id)!.spec.size).toBe("e2-standard-8");
   });
 
   it("refuses to change a VM's region, disk or spot, and asks the provider nothing", async () => {
