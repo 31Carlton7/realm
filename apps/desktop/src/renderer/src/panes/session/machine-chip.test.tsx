@@ -137,7 +137,7 @@ describe("machine chip", () => {
     expect(store.getState().sessions.se1?.host).toBe("local");
     fireEvent.click(within(ask).getByRole("button", { name: "Use it anyway" }));
     await waitFor(() => expect(store.getState().sessions.se1?.host).toBe("h4"));
-    expect(api.calls).not.toContain("computerUpdate:h4");
+    expect(api.calls).not.toContain("computerUpdate:h4:");
   });
 
   it("updates Realm on an older computer when asked to, and shows the update going", async () => {
@@ -146,7 +146,7 @@ describe("machine chip", () => {
     const ask = await waitFor(() => screen.getByRole("dialog", { name: "Update Realm on lab first?" }));
     fireEvent.click(within(ask).getByRole("button", { name: "Update Realm on it" }));
     await waitFor(() => expect(store.getState().sheet).toEqual({ kind: "add-computer", hostId: "h4", name: "lab" }));
-    expect(api.calls).toContain("computerUpdate:h4");
+    expect(api.calls).toContain("computerUpdate:h4:");
     expect(store.getState().sessions.se1?.host).toBe("h4");
   });
 

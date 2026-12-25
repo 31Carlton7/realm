@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
@@ -36,6 +38,26 @@ function card(over: Partial<PendingPermission> = {}) {
 }
 
 const labels = (options: HTMLElement[]): (string | null)[] => options.map((o) => o.getAttribute("aria-label"));
+
+/** session.css's flat rules for a request's row, with motion on: comments, @media and @keyframes left out. */
+const ROW_RULES = [...readFileSync(join(__dirname, "../../styles/session.css"), "utf8")
+  .replace(/\/\*[\s\S]*?\*\//g, "").replace(/@[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
+  .matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .filter((m) => m[1]!.includes(".pending-request"))
+  .map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
+/** What the stylesheet gives a property on an element: the last matching rule's (each later rule here is
+ *  also the more specific), or undefined. jsdom lays nothing out, so this is the fade the card is given. */
+function drawn(el: Element, prop: string): string | undefined {
+  let value: string | undefined;
+  for (const rule of ROW_RULES) {
+    if (!el.matches(rule.selector)) continue;
+    for (const decl of rule.body.split(";")) {
+      const at = decl.indexOf(":");
+      if (decl.slice(0, at).trim() === prop) value = decl.slice(at + 1).trim();
+    }
+  }
+  return value;
+}
 
 describe("PermissionCard options", () => {
   it("says Allow always for an ordinary tool, whose always is the session", () => {
@@ -835,7 +857,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
     it("hides the working line added under the card in a short chat until it fits, and holds the scroll at 0", () => {
       // THE MUTANTS: the line drawn as it arrives, past the pane's end, behind the prompter for the
       // frames the fold takes to give its room back; or the card, pushed past the pane with it, left
-      // to finish its fade there.
+      // drawn there uncut.
       cardFoot(660);
       const { settle } = mount();
       fireEvent.click(option("Deny"));
@@ -995,9 +1017,9 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).not.toHaveAttribute("data-fold-overflows");
     });
 
-    it("lets the card fade in a long Allow, where it stays above the prompter and only the line under it runs past", () => {
-      // THE MUTANT: the fade ended whenever a row is held, so a long chat's card vanishes where a short
-      // chat's fades.
+    it("leaves the card whole in a long Allow, where it stays above the prompter and only the line under it runs past", () => {
+      // THE MUTANT: the card cut whenever a row is held, so a long chat's card loses part of its face
+      // where nothing covers it.
       cardFoot(view);
       height = 1200;
       const { settle } = mount();
@@ -1010,8 +1032,46 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).not.toHaveAttribute("data-fold-overflows");
     });
 
-    it("ends the card's fade in a long Deny, whose answer pushes the card itself past the pane", () => {
-      // THE MUTANT: the card left to fade past the pane's end, behind the prompter.
+    /** The leaving card's fade, as session.css draws it on the row in its state now. */
+    const fade = () => ({ opacity: drawn(wrapper()!, "opacity"), transition: drawn(wrapper()!, "transition"), clip: drawn(wrapper()!, "clip-path") });
+    const FADES = { opacity: "0", transition: "opacity var(--dur-exit) var(--ease-fade)" };
+    const CUT = "inset(0 0 var(--fold-past, 0px) 0)";
+
+    it("fades the card in a short Allow, whole, while the line added under it is held", () => {
+      // THE MUTANT: the leaving row's fade (`transition: opacity` on `[data-leaving]` in session.css)
+      // taken off, or the row never marked leaving, so the card goes to nothing on its first folding frame.
+      cardFoot(view - 80);
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+      expect(fade()).toEqual({ ...FADES, clip: undefined });
+      expect(top).toBe(0);
+    });
+
+    it("fades the card in a short Deny, whose answer pushes it behind the prompter, cut at the prompter's top", () => {
+      // THE MUTANT: the card pushed behind the prompter given `transition: none`, as it was, so its
+      // fade ends on the frame the answer lands and a short chat's Deny goes without fading.
+      cardFoot(660);
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+      expect(wrapper()!.style.getPropertyValue("--fold-past")).toBe("60px");
+      expect(fade()).toEqual({ ...FADES, clip: CUT });
+      expect(top).toBe(0);
+    });
+
+    it("fades the card in a long Deny, whose answer pushes the card itself past the pane, cut at the prompter's top", () => {
+      // THE MUTANT: the card pushed past the pane's end given `transition: none`, as it was, so a long
+      // chat's Deny vanishes where its Allow fades; or left uncut, fading behind the prompter.
       cardFoot(view + 85);
       height = 1200;
       mount();
@@ -1020,11 +1080,13 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(wrapper()).toHaveAttribute("data-leaving");
       expect(top).toBe(600);
       expect(col()).toHaveAttribute("data-fold-overflows");
+      expect(wrapper()!.style.getPropertyValue("--fold-past")).toBe("85px");
+      expect(fade()).toEqual({ ...FADES, clip: CUT });
     });
 
-    it("ends the card's fade once its foot is in the room the pane keeps under its rows for the prompter", () => {
+    it("cuts the card once its foot is in the room the pane keeps under its rows for the prompter", () => {
       // THE MUTANT: the scroller's padding left out, so a card behind the prompter but above the
-      // pane's foot keeps fading there.
+      // pane's foot is drawn there.
       cardFoot(view - 20);
       height = 1200;
       mount();
@@ -1035,7 +1097,7 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).toHaveAttribute("data-fold-overflows");
     });
 
-    it("lets the card fade while its foot stays above the room kept for the prompter", () => {
+    it("leaves the card whole while its foot stays above the room kept for the prompter", () => {
       // THE MUTANT: the room kept for the prompter counted twice, or the check made against the pane's foot.
       cardFoot(view - 65);
       height = 1200;
@@ -1047,9 +1109,9 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).not.toHaveAttribute("data-fold-overflows");
     });
 
-    it("ends the fade when the answer arrives after the hold was taken and pushes the card behind the prompter", () => {
+    it("cuts the card when the answer arrives after the hold was taken and pushes the card behind the prompter", () => {
       // THE MUTANT: the card checked only on the frame the hold starts, so a Deny's answer that lands
-      // after it never ends the fade.
+      // after it leaves the card drawn behind the prompter.
       cardFoot(view - 100);
       height = 1200;
       mount();
@@ -1062,9 +1124,9 @@ describe("a permission card in the transcript, arriving and leaving", () => {
       expect(col()).toHaveAttribute("data-fold-overflows");
     });
 
-    it("keeps fading a card whose foot is under the prompter's line by no more than a pixel", () => {
+    it("leaves whole a card whose foot is under the prompter's line by no more than a pixel", () => {
       // THE MUTANT: the pixel of tolerance taken away, so a foot a half pixel past the line, which
-      // is rounding, ends the fade.
+      // is rounding, is cut.
       cardFoot(view + 0.5);
       height = 1200;
       mount();

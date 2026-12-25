@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type ComputerRealm, type ComputerSetup, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -316,10 +316,17 @@ export type Api = TeammatesApi & {
   computerSetup(id: string, from?: SetupStepId): Promise<ComputerSetup>;
   computerSetupGet(id: string): Promise<ComputerSetup>;
   computerLog(id: string): Promise<{ path: string }>;
+  /** `computers.state`: what Edit shows about a computer now, its provider asked afresh. */
+  computerState(id: string): Promise<ComputerState>;
+  computerStart(id: string): Promise<ComputerState>;
+  computerStop(id: string): Promise<ComputerState>;
+  computerEdit(id: string, edit: ComputerEdit): Promise<ComputerState>;
+  /** `computers.remove`: deletes what `computerState(id).removes` lists. */
+  computerRemove(id: string): Promise<void>;
+  /** `computers.update`: Update Realm on it, or Try again from `from`. */
+  computerUpdate(id: string, from?: SetupStepId): Promise<ComputerSetup>;
   /** `computers.version`: Realm's version there, and how it fits this Mac's. */
   computerVersion(id: string): Promise<ComputerRealm>;
-  /** `computers.update`: updates Realm there to this Mac's version once no turn runs there. */
-  computerUpdate(id: string): Promise<ComputerSetup>;
   /** `computers.projects`: the projects Realm has on that computer. */
   computerProjects(id: string): Promise<{ projects: HostProject[] }>;
   /** Native folder picker; resolves null when cancelled. */
@@ -1163,6 +1170,8 @@ export type Sheet =
   /** The ways to add a computer sessions can run on, from the machine chip's "Add a computer…".
    *  With `hostId`, the window opens on that computer's setup. */
   | { kind: "add-computer"; hostId?: string; name?: string }
+  /** Edit computer: what is true of it now, and what its driver lets change. */
+  | { kind: "edit-computer"; hostId: string }
   /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
    *  what `computers.version` said of it. */
   | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }
@@ -2454,6 +2463,16 @@ export type AppState = TeammatesSlice & {
   retryComputerSetup(id: string, from: SetupStepId): Promise<void>;
   /** Opens the computer's log file in Documents. */
   openComputerLog(id: string): Promise<void>;
+  /** What Edit shows about a computer now, read afresh each time. */
+  readComputer(id: string): Promise<ComputerState>;
+  /** Start, Stop and Save from the Edit window. Each answers the computer's state after it, and reads
+   *  the lists that name it again. */
+  powerComputer(id: string, to: "start" | "stop"): Promise<ComputerState>;
+  editComputer(id: string, edit: ComputerEdit): Promise<ComputerState>;
+  /** Removes a computer from the Edit window, and the lists that showed it. */
+  removeComputer(id: string): Promise<void>;
+  /** Update Realm on a computer, or Try again from `from` after it rolled back. */
+  updateComputer(id: string, from?: SetupStepId): Promise<void>;
   loadHostProjects(hostId: string): Promise<void>;
   /** Puts an untouched session on another computer, asking first (`computer-older`) when Realm there
    *  does not match this Mac's. */
@@ -7004,6 +7023,23 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ sheet: null });
         await get().openDocumentPath(path);
       },
+      readComputer: (id) => api.computerState(id),
+      async powerComputer(id, to) {
+        const state = await (to === "start" ? api.computerStart(id) : api.computerStop(id));
+        await get().loadCloud();
+        return state;
+      },
+      async editComputer(id, edit) {
+        const state = await api.computerEdit(id, edit);
+        await Promise.all([get().loadCloud(), get().loadHosts()]);
+        return state;
+      },
+      async removeComputer(id) {
+        await api.computerRemove(id);
+        set({ sheet: null });
+        await Promise.all([get().loadCloud(), get().loadHosts()]);
+      },
+      async updateComputer(id, from) { get().applyComputerSetup(await api.computerUpdate(id, from)); },
       async loadHostProjects(hostId) {
         const { projects } = await api.computerProjects(hostId);
         set({ hostProjects: { ...get().hostProjects, [hostId]: projects } });

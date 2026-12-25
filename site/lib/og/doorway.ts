@@ -2,11 +2,11 @@ import { CARD } from "@/lib/og/layout"
 import { site } from "@/lib/site"
 
 /**
- * The Doorway share cards: the home page's, the Realm 3 article's and the tour's. Each is a finished
+ * The Doorway share cards: the home page's, the Realm 3 article's and each tour's. Each is a finished
  * picture with a short silent loop beside it that starts on the same frame (scripts/share-cards.mjs
  * draws both). Every other page's card is still drawn at build (lib/og/card.tsx).
  */
-export type DoorwayCard = "home" | "article" | "tour"
+export type DoorwayCard = "home" | "article" | "tour" | "tour-3-1"
 
 /**
  * A card's loop as og:video. Discord and Messages play one; every other network shows the picture. The

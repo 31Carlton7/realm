@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ComputerRealm, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ComputerRealm, type ComputerState, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -336,6 +336,9 @@ export type FakeData = {
   /** How `computers.ssh.check` answers. By default a computer known to the person's known_hosts that
    *  answers with their key, running Linux. */
   computerCheck?: (ssh: SshTarget, hostKeys?: string[]) => ExistingCheck;
+  /** What `computers.state` answers, by host id. Start, Stop, Save and Remove change it as the
+   *  server would. */
+  computerStates?: Record<string, ComputerState>;
   /** The computers after this Mac that `hosts.list` answers. None by default. */
   hosts?: Host[];
   /** What `computers.version` answers for each computer: the same as this Mac by default. */
@@ -703,6 +706,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     computerDrivers: overrides.computerDrivers ?? fakeDrivers(overrides.cloud === undefined || overrides.cloud.aws !== null),
     sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
+    computerStates: overrides.computerStates ?? {},
     hosts: overrides.hosts ?? [],
     computerRealm: overrides.computerRealm ?? {},
     hostProjects: overrides.hostProjects ?? {},
@@ -1305,8 +1309,32 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     computerSetup: async (id, from) => { calls.push(`computerSetup:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerSetupGet: async (id) => { calls.push(`computerSetupGet:${id}`); return { hostId: id, state: "not-set-up", steps: [] }; },
     computerLog: async (id) => { calls.push(`computerLog:${id}`); return { path: `/scratch/logs/computers/${id}.log` }; },
+    computerState: async (id) => {
+      calls.push(`computerState:${id}`);
+      const state = data.computerStates[id];
+      if (!state) throw new RpcError("NOT_FOUND", `no computer ${id}`);
+      return state;
+    },
+    computerStart: async (id) => {
+      calls.push(`computerStart:${id}`);
+      return (data.computerStates[id] = { ...data.computerStates[id]!, status: "running", since: Date.now() });
+    },
+    computerStop: async (id) => {
+      calls.push(`computerStop:${id}`);
+      return (data.computerStates[id] = { ...data.computerStates[id]!, status: "stopped", since: Date.now() });
+    },
+    computerEdit: async (id, edit) => {
+      calls.push(`computerEdit:${id}:${JSON.stringify(edit)}`);
+      const was = data.computerStates[id]!;
+      return (data.computerStates[id] = { ...was, name: edit.name ?? was.name, labels: edit.labels ?? was.labels, options: { ...was.options, ...edit.options } });
+    },
+    computerRemove: async (id) => {
+      calls.push(`computerRemove:${id}`);
+      delete data.computerStates[id];
+      data.cloud.hosts = data.cloud.hosts.filter((h) => h.id !== id);
+    },
+    computerUpdate: async (id, from) => { calls.push(`computerUpdate:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerVersion: async (id) => { calls.push(`computerVersion:${id}`); return data.computerRealm[id] ?? { version: "3.2.0", protocol: 2, fit: "same" }; },
-    computerUpdate: async (id) => { calls.push(`computerUpdate:${id}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerProjects: async (id) => { calls.push(`computerProjects:${id}`); return { projects: data.hostProjects[id] ?? [] }; },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
