@@ -7,7 +7,7 @@ import {
 import type { ProbeResult } from "@realm/adapters";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import { modeLabel, rank } from "../delegation/dispatch";
-import { askCard, refuseUnlessPersonTurn, type AgentWriteRule } from "../mcp/agent-gate";
+import { askCard, askCardIfFyis, refuseUnlessPersonTurn, type AgentWriteRule } from "../mcp/agent-gate";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { err, ok, parseArgs } from "../mcp/tool-result";
 import { modelNameOf } from "../sessions/handover";
@@ -29,12 +29,13 @@ import type { TeammatesService } from "./service";
  * - a folder is taken the way `space_create` takes one (`pickFolder`);
  * - a card, unless the caller is on Full access; and a card that shows even on Full access when the
  *   change lowers a teammate's model or effort, saying from what to what.
- *   Reordering the Team list is cosmetic and asks no card.
+ *   Reordering the Team list is cosmetic and asks no card;
+ * - in a turn that other agents' FYIs came with, every one of these asks, Full access or not (`askCard`).
  */
 export type TeamManageDeps = {
   team: Pick<TeammatesService, "create" | "update" | "archive" | "setLead" | "reorder" | "get" | "list" | "turnOrigin" | "teammateOf">;
   schedules: Pick<ScheduleService, "runNow">;
-  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean; probeCached(): { rows: ProbeResult[] } | null };
+  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean; turnHasFyis(id: string): boolean; probeCached(): { rows: ProbeResult[] } | null };
   broker: Pick<BrowserPermissionBroker, "gate">;
   /** The mode a new session on `kind` starts in when nobody named one (Settings' default). */
   defaultMode: (kind: AgentKind) => string;
@@ -65,7 +66,7 @@ export class TeamManageTools {
     }
     const model = modelNameOf(agentKind, input.model ?? null, this.probes());
     const title = `Add a teammate, ${input.name}${input.handle ? ` (@${normalizeHandle(input.handle)})` : ""}: ${model}, ${modeLabel(wanted)}${folder ? `, working in ${folder}` : ""}${input.lead ? ", as the Lead" : ""}${input.schedule?.cron ? `, on a clock ("${input.schedule.cron}")` : ""}`;
-    const denied = await askCard(this.d.broker, ctx.sessionId, { toolKey: "teammate_create", title, input: { ...input, ...(folder ? { folder } : {}), permissionMode: wanted } });
+    const denied = await askCard(this.d, ctx.sessionId, { toolKey: "teammate_create", title, input: { ...input, ...(folder ? { folder } : {}), permissionMode: wanted } });
     if (denied) return denied;
     let made: Teammate;
     try {
@@ -97,7 +98,7 @@ export class TeamManageTools {
     const lowered = this.lowered(target, change);
     const said = changeWords(target, { ...change, ...(folder !== undefined ? { folder } : {}) }, this.probes());
     const title = `Change @${target.handle}: ${said.join("; ")}`;
-    const denied = await askCard(this.d.broker, ctx.sessionId, {
+    const denied = await askCard(this.d, ctx.sessionId, {
       toolKey: "teammate_update", title: lowered.length > 0 ? `${title} — this LOWERS its ${lowered.join(" and ")}` : title,
       input: { to: target.handle, ...change, ...(folder !== undefined ? { folder } : {}) }, always: lowered.length > 0,
     });
@@ -123,7 +124,7 @@ export class TeamManageTools {
     const title = archived
       ? `Archive @${target.handle} (${target.name}): it leaves the Team list and the team tools${target.lead ? ", and the space has no Lead until you pick one" : ""}${target.schedule?.enabled ? ", and its clock stops" : ""}. Its sessions stay.`
       : `Bring @${target.handle} (${target.name}) back onto the Team list`;
-    const denied = await askCard(this.d.broker, ctx.sessionId, { toolKey: "teammate_archive", title, input: { to: target.handle, archived } });
+    const denied = await askCard(this.d, ctx.sessionId, { toolKey: "teammate_archive", title, input: { to: target.handle, archived } });
     if (denied) return denied;
     const now = this.d.team.archive(target.id, archived);
     return ok(archived
@@ -145,7 +146,7 @@ export class TeamManageTools {
     const title = target
       ? `Make @${target.handle} (${target.name}) the Lead${current ? `, in place of @${current.handle}` : ""}`
       : `Leave the space with no Lead (@${current!.handle} stops being the Lead)`;
-    const denied = await askCard(this.d.broker, ctx.sessionId, { toolKey: "teammate_set_lead", title, input: { to: target?.handle ?? null } });
+    const denied = await askCard(this.d, ctx.sessionId, { toolKey: "teammate_set_lead", title, input: { to: target?.handle ?? null } });
     if (denied) return denied;
     this.d.team.setLead(spaceId, target?.id ?? null);
     return ok(target ? `@${target.handle} is the Lead now${current ? `; @${current.handle} is not` : ""}.` : `The space has no Lead now; @${current!.handle} is not.`);
@@ -167,6 +168,9 @@ export class TeamManageTools {
     }
     const missing = listed.filter((t) => !order.some((o) => o.id === t.id));
     if (missing.length > 0) return err(`name every teammate on the Team list, top to bottom; missing: ${missing.map((t) => `@${t.handle}`).join(", ")}. ${nothing}`);
+    const as = order.map((o) => `@${listed.find((t) => t.id === o.id)!.handle}${o.group ? ` (${o.group})` : ""}`).join(", ");
+    const denied = await askCardIfFyis(this.d, ctx.sessionId, { toolKey: "teammate_reorder", title: `Reorder the Team list: ${as}`, input: { order: a.value.order } });
+    if (denied) return denied;
     const now = this.d.team.reorder({ spaceId: caller.session.spaceId, order });
     return ok(`The Team list is now: ${now.map((t) => `@${t.handle}${t.group ? ` (${t.group})` : ""}`).join(", ")}.`);
   }
@@ -179,7 +183,7 @@ export class TeamManageTools {
     const turn = this.personTurn(caller, { rule: "Clocks are run by hand", nothing }); if (turn) return turn;
     const target = this.find(caller.session.spaceId, a.value.to, false, nothing); if ("error" in target) return target.error;
     if (!target.schedule) return err(`@${target.handle} has no clock. teammate_update with schedule gives it one. ${nothing}`);
-    const denied = await askCard(this.d.broker, ctx.sessionId, { toolKey: "teammate_run_clock", title: `Run @${target.handle}'s clock now: "${target.schedule.prompt}" in its chat`, input: { to: target.handle } });
+    const denied = await askCard(this.d, ctx.sessionId, { toolKey: "teammate_run_clock", title: `Run @${target.handle}'s clock now: "${target.schedule.prompt}" in its chat`, input: { to: target.handle } });
     if (denied) return denied;
     try { this.d.schedules.runNow(target.schedule.id); } catch (e) { return err(`${e instanceof RpcError ? e.message : String(e)}. ${nothing}`); }
     return ok(`@${target.handle}'s clock ran: its prompt is a turn in its chat, session ${this.d.team.get(target.id).homeSessionId}. teammate_sessions shows the task sessions it starts.`);

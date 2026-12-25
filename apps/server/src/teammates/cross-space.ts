@@ -28,7 +28,7 @@ export const SPACE_ARG = {
 export type CrossSpaceDeps = {
   team: Pick<TeammatesService, "teamList" | "teamMessage" | "list" | "turnOrigin" | "teammateOf">;
   spaces: { get(id: string): Space | null; list(profileId: string): Space[] };
-  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean };
+  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean; turnHasFyis(id: string): boolean };
   broker: Pick<BrowserPermissionBroker, "gate">;
 };
 
@@ -79,7 +79,7 @@ export class CrossSpaceTeamTools {
       const who = normalizeHandle(rest.to) === "lead" ? `"${there.name}" has no Lead` : `there is no @${normalizeHandle(rest.to)} in "${there.name}"`;
       return err(`${who}. Teammates there: ${handles} (team_list with space "${there.name}" says what each does).${nothing}`);
     }
-    const denied = await askCard(this.d.broker, ctx.sessionId, {
+    const denied = await askCard(this.d, ctx.sessionId, {
       toolKey: "team_message",
       title: `Message @${target.handle} in another space, "${there.name}": "${clip(rest.message, 200)}"`,
       input: { space: there.name, spaceId: there.id, to: target.handle, message: rest.message, ...(rest.wait ? { wait: true } : {}) },

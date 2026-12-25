@@ -220,7 +220,7 @@ const TOOLS: Tool[] = [
     name: TEAM_SET_ACCESS_TOOL,
     description: [
       "Set a teammate's access (its permission mode, for its chat and its task sessions) when the person asks you to. Only the space's Lead, in its own chat, can use it, and only in a turn the person started:",
-      "a turn started by a teammate's message, a schedule, another session or Realm is refused. You cannot give more access than you have now, yourself included, and the read-only modes are not set here.",
+      "a turn started by a teammate's message, a schedule, another session or Realm is refused. You cannot give more access than you have now, yourself included, and the read-only modes are not set here. When other agents' FYIs came with the turn, the person answers a card first.",
       "Each change writes a line in your chat and in the teammate's saying what you changed, with an Undo for the person. A refused call changes nothing and says why.",
     ].join(" "),
     inputSchema: {
