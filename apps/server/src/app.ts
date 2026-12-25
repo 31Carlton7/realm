@@ -248,7 +248,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; idleStop: IdleStop | null; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -2302,6 +2302,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** The remote listener, once it is up (below, after the loopback socket). */
   let access: Access | null = null;
   let idleStop: IdleStop | null = null;
+  const offIdleStop: (() => void)[] = [];
   const owner = opts.owner ?? "app";
   const quickChats = new QuickChatEngines({ sessions, settings, registered: Object.keys(adapterRegistry) as AgentKind[], ...(opts.quickChat?.warmMs ? { warmMs: opts.quickChat.warmMs } : {}) });
   const liveAnswers = new LiveAnswers({ model: () => quickChats.model(), engine: opts.liveAnswers ?? null });
@@ -2528,6 +2529,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     phonePushes?.close();
     for (const off of offKeepAwake) off();
     keepAwake.close();
+    for (const off of offIdleStop) off();
     idleStop?.close();
     remote.close();
     await access?.close();
@@ -2561,12 +2563,17 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         log: (line) => console.error(line),
         now: opts.idleStop?.now,
       });
+      const watching = idleStop;
+      offIdleStop.push(
+        rpc.onClients(() => watching.touch()),
+        rpc.onBroadcast((event) => { if (event === "session.status") watching.touch(); }),
+      );
       idleStop.start(opts.idleStop?.tickMs);
     }
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway, idleStop,
     close: closeApp,
   };
 }

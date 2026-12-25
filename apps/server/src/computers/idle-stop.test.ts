@@ -69,6 +69,25 @@ describe("IdleStop", () => {
     expect(poweroffs).toEqual([48 * 60 * MIN + 30 * MIN + 1]);
   });
 
+  it("counts from a client or a turn too short for any tick to see", async () => {
+    const { idle, poweroffs, after } = watcher();
+    await after(20 * MIN);
+    idle.touch();
+    expect(await after(29 * MIN)).toBe(false);
+    expect(await after(1 * MIN)).toBe(true);
+    expect(poweroffs).toEqual([50 * MIN]);
+  });
+
+  it("counts again from when it is given new minutes between two looks", async () => {
+    const { state, poweroffs, after } = watcher({ minutes: 0 });
+    await after(1 * MIN);
+    state.minutes = 1;
+    expect(await after(30_000)).toBe(false);
+    expect(await after(59_999)).toBe(false);
+    expect(await after(1)).toBe(true);
+    expect(poweroffs).toEqual([2 * MIN + 30_000]);
+  });
+
   it("says why when it cannot power off, and tries again only after another quiet spell", async () => {
     const { poweroffs, lines, after } = watcher({ fails: true });
     expect(await after(30 * MIN)).toBe(false);

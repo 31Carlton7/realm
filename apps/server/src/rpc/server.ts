@@ -137,11 +137,18 @@ export class RpcServer {
   private ignored = new WeakMap<WebSocket, ReadonlySet<string>>();
   private listeners = new Set<BroadcastListener>();
   private remotes = new Set<RemoteListener>();
+  private clientsChanged = new Set<() => void>();
   private owner: ServerOwner = "app";
 
   /** Sockets open now, on either listener. */
   get clientCount(): number {
     return this.clients.size;
+  }
+
+  /** Runs `listener` each time a client connects or goes, on either listener. */
+  onClients(listener: () => void): () => void {
+    this.clientsChanged.add(listener);
+    return () => { this.clientsChanged.delete(listener); };
   }
 
   register<S extends ZodTypeAny>(name: string, schema: S, handler: Handler<S>): void {
@@ -256,7 +263,11 @@ export class RpcServer {
   /** One accepted socket, on either listener: every call it makes is made as `principal`. */
   private attach(ws: WebSocket, principal: Principal): void {
     this.clients.add(ws);
-    ws.on("close", () => this.clients.delete(ws));
+    for (const l of this.clientsChanged) l();
+    ws.on("close", () => {
+      this.clients.delete(ws);
+      for (const l of this.clientsChanged) l();
+    });
     ws.on("error", (err) => process.stderr.write(`[realm-server] client error: ${err.message}\n`));
     ws.on("message", (data) => void this.handle(ws, data.toString(), principal));
   }

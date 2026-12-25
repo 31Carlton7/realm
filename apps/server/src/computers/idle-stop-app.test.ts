@@ -13,14 +13,14 @@ const ticks = (n = 5) => new Promise((r) => setTimeout(r, TICK_MS * n));
 
 /** A computer as `realm serve --listen` boots one, with poweroff recorded and its clock in the test's
  *  hands, and the access token the Mac holds for it. */
-async function computer(o: { listen?: boolean } = {}) {
+async function computer(o: { listen?: boolean; tickMs?: number } = {}) {
   const home = tempDir("realm-idle-stop-");
   let clock = 0;
   const poweroffs: number[] = [];
   const app = await createApp({
     home, port: 0,
     ...(o.listen === false ? {} : { access: { listen: { host: "127.0.0.1", port: 0, tls: null, allowPlaintext: false } } }),
-    idleStop: { poweroff: async () => { poweroffs.push(clock); }, tickMs: TICK_MS, now: () => clock },
+    idleStop: { poweroff: async () => { poweroffs.push(clock); }, tickMs: o.tickMs ?? TICK_MS, now: () => clock },
   });
   apps.push(app);
   const out: string[] = [];
@@ -35,6 +35,7 @@ describe("stop when idle on a computer", () => {
     const { poweroffs, mac, later } = await computer();
     const client = await mac();
     await client.call("settings.set", { key: COMPUTER_IDLE_STOP_KEY, value: 1 });
+    await ticks();
     later(10 * 60_000);
     await ticks();
     expect(poweroffs).toEqual([]);
@@ -48,12 +49,41 @@ describe("stop when idle on a computer", () => {
     await vi.waitFor(() => expect(poweroffs).toEqual([10 * 60_000 + 60_000]));
   });
 
+  it("counts from a client or a turn too short for its tick to see", async () => {
+    // No tick of its own: each look is taken here.
+    const { app, mac, later } = await computer({ tickMs: 3_600_000 });
+    const idle = app.idleStop!;
+    const brief = async () => {
+      const client = await mac();
+      await vi.waitFor(() => expect(app.rpc.clientCount).toBe(1));
+      client.close();
+      await vi.waitFor(() => expect(app.rpc.clientCount).toBe(0));
+    };
+    const client = await mac();
+    await client.call("settings.set", { key: COMPUTER_IDLE_STOP_KEY, value: 1 });
+    client.close();
+    await vi.waitFor(() => expect(app.rpc.clientCount).toBe(0));
+    expect(await idle.tick()).toBe(false);
+
+    later(50_000);
+    await brief();
+    later(30_000);
+    expect(await idle.tick()).toBe(false);
+    later(20_000);
+    app.rpc.broadcast("session.status", { sessionId: "s1", status: "idle" } as never);
+    later(50_000);
+    expect(await idle.tick()).toBe(false);
+    later(10_000);
+    expect(await idle.tick()).toBe(true);
+  });
+
   it("stays on while a session there is working, with no client", async () => {
     const { app, poweroffs, mac, later } = await computer();
     const client = await mac();
     await client.call("settings.set", { key: COMPUTER_IDLE_STOP_KEY, value: 1 });
     client.close();
     vi.spyOn(app.sessions, "statusCounts").mockReturnValue({ working: 1, needsYou: 0 });
+    await ticks();
     later(10 * 60_000);
     await ticks();
     expect(poweroffs).toEqual([]);

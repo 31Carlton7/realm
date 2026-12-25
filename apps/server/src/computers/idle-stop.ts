@@ -24,6 +24,7 @@ export async function poweroff(): Promise<void> {
  */
 export class IdleStop {
   private quietSince: number;
+  private minutes: number;
   private stopping = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -38,6 +39,7 @@ export class IdleStop {
     now?: () => number;
   }) {
     this.quietSince = this.now();
+    this.minutes = this.read();
   }
 
   start(tickMs = IDLE_STOP_TICK_MS): void {
@@ -50,10 +52,20 @@ export class IdleStop {
     this.timer = null;
   }
 
+  /** Something happened there: a client came or went, or a turn started or ended. A look only every
+   *  tick would miss one shorter than a tick, so the quiet spell starts again now. */
+  touch(): void {
+    if (!this.stopping) this.quietSince = this.now();
+  }
+
   /** One look: powers off when it has been quiet long enough, and says whether it did. Turned off,
-   *  it counts as busy, so turning it on never stops a computer at once. */
+   *  or given new minutes, it starts counting again, so a change never stops a computer at once. */
   async tick(): Promise<boolean> {
-    const minutes = idleStopMinutes(this.d.settings.get(COMPUTER_IDLE_STOP_KEY));
+    const minutes = this.read();
+    if (minutes !== this.minutes) {
+      this.minutes = minutes;
+      this.touch();
+    }
     if (this.stopping || minutes === 0 || this.d.busy() || this.d.clients() > 0) {
       if (!this.stopping) this.quietSince = this.now();
       return false;
@@ -71,6 +83,10 @@ export class IdleStop {
       this.stopping = false;
       this.quietSince = this.now();
     }
+  }
+
+  private read(): number {
+    return idleStopMinutes(this.d.settings.get(COMPUTER_IDLE_STOP_KEY));
   }
 
   private now(): number {
