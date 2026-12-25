@@ -419,7 +419,10 @@ async function main() {
   await inView(`window.__keys.length = 0; true`);
   const fromPage = await mainEval(`(async () => {
     const { BrowserWindow, WebContentsView, webContents } = require("electron");
-    const win = BrowserWindow.getAllWindows()[0];
+    // The window holding the pane's view, which need not be the first: the quick chat panel is a window too.
+    const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.some((v) =>
+      v instanceof WebContentsView && v.webContents.getURL().startsWith(${JSON.stringify(SITE)})));
+    if (!win) return null;
     // Every hand-off of the keyboard to the window's own page, in order with the relay to the pane.
     const L = globalThis.__live; L.windowFocus = 0;
     const focus = win.webContents.focus.bind(win.webContents);
