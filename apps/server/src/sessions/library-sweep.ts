@@ -295,9 +295,11 @@ export async function* wrongTurnFiles(
       if (kept.has(f.path) || seen.has(f.stored)) continue;
       seen.add(f.stored);
       const { folders } = await others();
-      const group: WrongGroup | null = [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
+      // A second name is one whoever else indexed the file, or a later run, which no longer sees the other
+      // session's row this run takes out, would find it under `dataVolume` after all.
+      const group: WrongGroup | null = f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
+        : [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
         : folders.some((d) => within(f.path, d)) ? "otherFolder"
-        : f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
         : null;
       if (!group || !groups.includes(group)) continue;
       const why: KeptWhy | null = group === "dataVolume" ? null

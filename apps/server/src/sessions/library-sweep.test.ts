@@ -31,8 +31,8 @@ type Extra = { path: string; mtime: number; theirsWrote?: boolean };
 /** `extra` files are listed by the turn too, on disk with `mtime`, and written by the other session's
  *  Write (so it indexes them and was writing them) when `theirsWrote`. */
 function seed(
-  { theirsCwd = join(work, "theirs"), lastRows = false, filler = 0, ownCalls = [], earlierCalls = [], extra = [] }:
-  { theirsCwd?: string; lastRows?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[]; extra?: Extra[] } = {},
+  { theirsCwd = join(work, "theirs"), lastRows = false, filler = 0, ownCalls = [], earlierCalls = [], extra = [], theirsMade = [] }:
+  { theirsCwd?: string; lastRows?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[]; extra?: Extra[]; theirsMade?: string[] } = {},
 ) {
   const profileId = new ProfilesStore(db).create({ name: "P", icon: "x", color: "#000" }).id;
   const spaces = new SpacesStore(db, home);
@@ -65,6 +65,7 @@ function seed(
     if (theirsWrote) append("theirs", Math.min(T + 850, mtime - 10), "tool_call", { toolUseId: `x${i}`, name: "Write", input: { file_path: path, content: "" }, parentToolUseId: null });
   });
   append("theirs", T + 9_000, "status", { status: "idle" });
+  if (theirsMade.length > 0) append("theirs", T + 9_000, "files_made", { settledAt: T + 9_000, files: theirsMade.map((path) => ({ path, size: 3 })), totalFiles: theirsMade.length });
 
   // An earlier turn of mine, settled before this one began.
   earlierCalls.forEach((command, i) => bash("mine", T - 4_000 + i * 200, command));
@@ -158,6 +159,18 @@ describe("the #1271 Library sweep", () => {
     expect(result).toMatchObject({ files: 2, namedByOwnCall: 1, groups: { indexedElsewhere: 0, otherFolder: 1, dataVolume: 1 } });
   });
 
+  it("takes a second name out on the first run, though another session listed the file and the turn named it", async () => {
+    // The other session's turn listed the file too, and loses its row to the sweep: a second run no
+    // longer sees it indexed elsewhere, so the second name has to be gone after the first.
+    const secondName = join(work, "shared/second-name.png");
+    const { listed, madeSeq } = seed({ ownCalls: [`open ${secondName}`], theirsMade: [secondName] });
+    const first = await runLibrarySweep({ db, settings, home });
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).not.toContain(listed.dataVolume);
+    expect(first).toMatchObject({ groups: { dataVolume: 1 } });
+    db.prepare("DELETE FROM settings WHERE key = ?").run(LIBRARY_SWEEP_KEY);
+    expect(await found()).toEqual([]);
+  });
+
   it("keeps a file its own turn wrote into another session's folder", async () => {
     const theirFolder = join(work, "theirs/shot.png");
     seed({ ownCalls: [`screencapture "${theirFolder}"`] });
@@ -239,7 +252,7 @@ describe("the #1271 Library sweep", () => {
       }
     });
 
-        it("gives the ownership rules the mtime at the listed path too", async () => {
+    it("gives the ownership rules the mtime at the listed path too", async () => {
       // Its own call wrote it while it ran, so the rules give it to the turn: never a candidate at all.
       const theirs = `/tmp/${basename(work)}-theirs`;
       const listed = `${theirs}/mine-shot.png`;
@@ -255,7 +268,7 @@ describe("the #1271 Library sweep", () => {
       }
     });
 
-        it("gives the ownership rules the mtimes it is given too", async () => {
+    it("gives the ownership rules the mtimes it is given too", async () => {
       const read: string[] = [];
       await swept({}, async (path) => { read.push(path); return null; });
       expect(read).toContain(join(work, "mine/out/own.png"));
