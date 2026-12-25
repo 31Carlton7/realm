@@ -5,7 +5,8 @@
  *
  * Boots the built app quietly on a scratch home with the scripted agent and a FAKE gh (`REALM_GH_BIN` →
  * apps/server/scripts/fixtures/fake-gh.mjs), makes three teammates under stub names, shoots the empty
- * board, and writes a board of rows into the scratch realm.db, since a row's age cannot be waited for.
+ * board, and has one of them open a request, which must show with nothing pressed. The rest of the
+ * board is written into the scratch realm.db, since a row's age cannot be waited for.
  * Then, in light and dark, wide and narrow, it reads the groups and rows off the screen and checks that
  * no state wraps and nothing overflows. Last: the fold, a request whose checks fail while the page is
  * open, and Return on a row, which opens the request's tab.
@@ -68,8 +69,11 @@ fs.writeFileSync(file("fixture.json"), JSON.stringify({ auth: "ready", user: { l
 fs.writeFileSync(file("gh"), `#!/bin/sh\nFAKE_GH_FIXTURE='${file("fixture.json")}' FAKE_GH_LOG='${file("calls.jsonl")}' FAKE_GH_STEP='${file("step")}' exec '${process.execPath}' '${path.join(repoRoot, "apps/server/scripts/fixtures/fake-gh.mjs")}' "$@"\n`);
 fs.chmodSync(file("gh"), 0o755);
 
+fs.writeFileSync(file("script.json"), JSON.stringify([{ on: "open the request", emit: [
+  { kind: "tool", name: "Bash", input: { command: "gh pr create --fill" }, result: "https://github.com/acme/atlas/pull/212" }] }]));
+
 const app = await launchLiveApp({
-  name: "team-board", inspect: true, timeoutMs: 60_000, env: { REALM_GH_BIN: file("gh") },
+  name: "team-board", inspect: true, timeoutMs: 60_000, env: { REALM_GH_BIN: file("gh"), REALM_FAKE_SCRIPT: file("script.json") },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page, main } = app;
@@ -111,7 +115,7 @@ function seed(db, spaceId, { planner, builder, reviewer }) {
   };
   put(208, "Import a space from another Mac", builder, 190, { next: "person", verdict: "ready", verdictHead: HEAD, checks: "passed", note: "Try it on your own files before it merges" });
   put(null, "Pick a name for the new export format", planner, 1500, { next: "person" });
-  put(212, TITLE, builder, 6, { next: reviewer.id, checks: "running" });
+  db.prepare("UPDATE team_board SET next_id = ?, moved_at = ? WHERE pr_number = 212").run(reviewer.id, now - 6 * 60_000);
   put(205, "Show what each connection was last used for", builder, 47, { next: reviewer.id, checks: "passed", verdict: "needs fixes", verdictHead: "a".repeat(40), note: "Pushed again since" });
   put(210, "Sort the library by when a file was last opened, not when it was added", builder, 75, { next: builder.id, checks: "passed", verdict: "needs fixes", verdictHead: HEAD, note: "The empty folder loses its name" });
   put(211, "Read calendars in the background", planner, 22, { checks: "passed", conflicts: true });
@@ -153,6 +157,10 @@ try {
   const empty = await until(() => ev(`${BOARD}?.querySelector(".tm-empty")?.textContent`), 15_000, "the empty board");
   row("an empty board says what will show there", /until they are done/.test(empty), empty);
   await shot("empty");
+
+  await api.call("sessions.send", { id: team.builder.homeSessionId, text: "open the request" });
+  const added = await until(async () => { const r = (await board())?.groups[0]; return r?.[1][0]?.title === TITLE && r[1][0].state === "Checks running" ? r : null; }, 20_000, "the new row").catch(() => null);
+  row("a request a teammate opens shows on the open page, with nothing pressed", added?.[0] === "Nobody next" && added[1].length === 1, added ?? await board());
 
   const db = new DatabaseSync(path.join(app.home, "realm.db"), { timeout: 10_000 });
   seed(db, space.id, team);

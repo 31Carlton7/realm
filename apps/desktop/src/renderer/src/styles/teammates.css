@@ -121,6 +121,7 @@
    keep their width, the age in one column. */
 .tm-board .tm-caption { margin-top: 12px; }
 .tm-board .sf-sec + [role="group"] > .tm-caption { margin-top: 0; }
+.tm-board-row:focus-visible { border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); outline-offset: -2px; }
 .tm-board-row .lbl, .tm-board-row .cap { min-width: 0; }
 .tm-board-row .cap { display: block; }
 .tm-board-row .lbl > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
