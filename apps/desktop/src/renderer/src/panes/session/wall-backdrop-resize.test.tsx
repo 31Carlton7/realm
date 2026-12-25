@@ -92,24 +92,26 @@ describe("the wallpaper while its pane changes size", () => {
     expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 0px)");
   });
 
-  it("clips a pane that shrank in the frame it shrinks, and widens the clip only with the draw that fills it", async () => {
+  it("draws a pane that grew or shrank in the frame its size changes, clipped to its new size", async () => {
     const store = createAppStore(fakeApi({}));
     const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
     const { container } = render(<StoreContext.Provider value={store}><WallBackdrop backdrop={backdrop} /></StoreContext.Provider>);
     await act(async () => {});
     flush();
     const canvas = container.querySelector("canvas[data-wall]") as HTMLCanvasElement;
+    // The observer runs and no frame does.
     const observe = (w: number) => { width = w; for (const cb of observers) cb([], {} as ResizeObserver); };
-    const drawn = draws.length;
 
     observe(800);
-    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 200px)");
+    expect(draws.at(-1)).toEqual({ w: 800, h: 800 });
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
+    observe(1100);
+    expect(draws.at(-1)).toEqual({ w: 1100, h: 800 });
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 500px)");
+
+    // The observer's first call, or one with the size already drawn, draws nothing.
+    const drawn = draws.length;
+    observe(1100);
     expect(draws.length).toBe(drawn);
-    observe(1000);
-    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 200px)");
-    flush();
-    expect(draws.length).toBe(drawn);
-    expect([canvas.width, canvas.height]).toEqual([1000, 800]);
-    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 0px)");
   });
 });
