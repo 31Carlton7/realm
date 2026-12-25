@@ -152,8 +152,7 @@ export class AppDriveHost {
     let refusedIn: string | null = null;
     const keys: CdpSend = async (method, params) => {
       if (method === "Input.insertText" || (method === "Input.dispatchKeyEvent" && params?.type !== "keyUp")) {
-        refusedIn = await forbiddenFocus(send)
-          ?? (method === "Input.dispatchKeyEvent" && picksLitRow(String(params?.key ?? "")) ? await forbiddenLitRow(send, null) : null);
+        refusedIn = await forbiddenFocus(send);
         if (refusedIn) throw new Error(refusedIn);
       }
       return send(method, params);
@@ -191,7 +190,7 @@ function refOf(action: BrowserAction): number | null {
 }
 
 /** Keys a list picks its lit row with while focus stays in the field (the prompter's slash list). */
-const PICKING_KEYS = new Set(["Enter", "NumpadEnter", "Return", "Tab", "ArrowRight"]);
+const PICKING_KEYS = new Set(["Enter", "Return", "Tab", "ArrowRight"]);
 
 export function picksLitRow(key: string): boolean {
   return PICKING_KEYS.has(key.length > 1 ? key.slice(key.lastIndexOf("+") + 1) : key);

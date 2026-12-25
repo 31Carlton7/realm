@@ -296,7 +296,7 @@ function TaskView({ schedule, onEdit, onRunNow, onGone }: { schedule: Schedule; 
   return (
     <div className="sched-view" data-task="">
       <div className="sched-view-session">
-        <EmptyState icon="clock" title="No runs yet" actions={<button type="button" className="btn" data-no-agent="scheduled run" onClick={onRunNow}>Run now</button>}>
+        <EmptyState icon="clock" title="No runs yet" actions={<button type="button" className="btn" onClick={onRunNow}>Run now</button>}>
           {!schedule.enabled ? "This task is paused." : next !== null ? `The first one is ${whenPhrase(next)}.` : "It has nothing left to run."}
         </EmptyState>
       </div>

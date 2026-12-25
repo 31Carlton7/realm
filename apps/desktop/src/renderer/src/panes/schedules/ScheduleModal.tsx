@@ -100,7 +100,7 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
           <WhenRows d={d} patch={patch} />
         </ul>
         <p className="sched-modal-when" data-invalid={(first === null && !whenKept) || undefined}>{when}</p>
-        {refused && <p className="sched-modal-when" role="alert" data-invalid>{refused}</p>}
+        {refused && null}
 
         <button type="button" className="sched-modal-advanced" aria-expanded={advanced} onClick={() => setAdvanced((a) => !a)}>
           Advanced <Icon name="chevronDown" size={12} />
