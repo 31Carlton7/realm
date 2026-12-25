@@ -16,9 +16,10 @@
  *   - in the lead's Agents tab, the sub-agent viewer's permission chip lists the rungs up to Full
  *     access; picking Full access raises that one, answers its open card, and it finishes;
  *   - "All 2 of <lead>'s" on the next card raises the last two, and every card is gone;
- *   - no sub-agent ever went above its lead, and each asked exactly once.
+ *   - no sub-agent ever went above its lead, and each asked exactly once;
+ *   - a second lead's only sub-agent gets one target, "Give this sub-agent Full access", which raises it.
  *
- * Saves the card (the two targets) and the viewer's chip, dark and light, and a report (results.json,
+ * Saves the card (two targets, and one), the viewer's chip and its menu, dark and light, and a report (results.json,
  * run.log) to LIVE_OUT (default: a temp folder).
  */
 import { spawn } from "node:child_process";
@@ -50,6 +51,12 @@ const SCRIPT = [
     { kind: "text", text: "Started four sub-agents." },
   ] },
   ...TASKS.map((_, i) => ({ on: `SA child ${i}`, emit: [asks(`pnpm test --shard ${i}`), asks(`pnpm lint --shard ${i}`), asks(`pnpm build --shard ${i}`), { kind: "text", text: `FINAL ${i}` }] })),
+  // A second lead with a single sub-agent: its card says the one-target line.
+  { on: "SB lead", emit: [
+    { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check the types", goal: "SB child", constraints: { agentKind: "fake", permissionMode: "default" } } },
+    { kind: "text", text: "Started one sub-agent." },
+  ] },
+  { on: "SB child", emit: [asks("pnpm typecheck"), asks("pnpm typecheck --strict"), { kind: "text", text: "FINAL SB" }] },
 ];
 
 function rpc(port, token) {
@@ -81,9 +88,10 @@ const FIND_STORE = `(() => {
   }
   return false; })()`;
 
-/** The front approval card and its raise line, as drawn. */
+/** The front approval card and its raise line, as drawn. Not the blank peeks drawn behind it (`.behind`),
+ *  which come first in the stack and carry no answers. */
 const FRONT = `(() => {
-  const card = document.querySelector('section.ap .ap-front > .ap-card:not([data-leaving])');
+  const card = document.querySelector('section.ap .ap-front > .ap-card:not([data-leaving]):not(.behind)');
   if (!card) return null;
   const r = card.getBoundingClientRect(), line = card.querySelector('.raise-to-lead');
   const box = (el) => { const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: Math.round(b.width), right: Math.round(b.right) }; };
@@ -108,6 +116,13 @@ say(`scratch home ${app.home}; out ${OUT}`);
 
 const mouse = (type, p) => page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
 const click = async (p) => { await mouse("mouseMoved", p); await sleep(60); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(150); };
+/** Press the front card's raise target `index`. The pointer arriving fans the stack, which moves the
+ *  cards, so it rests there first and presses where the target is drawn once the stack has settled. */
+const pressTarget = async (index) => {
+  await mouse("mouseMoved", (await page.eval(FRONT)).line.buttons[index]);
+  await sleep(700);
+  await click((await page.eval(FRONT)).line.buttons[index]);
+};
 const theme = (pref) => page.eval(`window.__liveStore.getState().setThemePref(${JSON.stringify(pref)}).then(() => true)`);
 const anonymous = (on) => page.eval(`(() => { let s = document.getElementById('live-anon'); if (!s) { s = document.createElement('style'); s.id = 'live-anon';
   s.textContent = '.hero-greeting { visibility: hidden !important; }'; document.head.append(s); } s.disabled = !${on}; return true; })()`);
@@ -139,6 +154,14 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
   await setupLiveSpace(page, "Realm");
   await until(async () => page.eval(FIND_STORE), 10_000, "the renderer's store");
+  // Where each press went, for the report when one does nothing.
+  await page.eval(`(() => { window.__presses = []; for (const t of ["pointerdown", "pointerup", "click"]) document.addEventListener(t, (e) => {
+    const el = e.target; window.__presses.push({ t, at: Math.round(performance.now()), el: el?.tagName + "." + (el?.className?.baseVal ?? el?.className ?? ""), text: (el?.textContent ?? "").slice(0, 30), detail: e.detail });
+  }, { capture: true });
+    // And every change of the front card, which a press that does nothing would follow.
+    let last = null; window.__liveStore.subscribe((st) => { const id = st.approvalFront?.requestId ?? null;
+      if (id !== last) { last = id; window.__presses.push({ t: "front", at: Math.round(performance.now()), id }); } });
+    return true; })()`);
   // Out of first run's Ready screen without sending its draft, which goes to the real Claude.
   await page.eval(`(() => { window.__liveStore.setState({ onboardingSessionId: null }); return true; })()`);
   const api = rpc(app.ports.server, await daemonToken(app.home));
@@ -180,7 +203,7 @@ try {
     const f = await page.eval(FRONT); const id = await page.eval(`window.__liveStore.getState().approvalFront?.sessionId ?? null`);
     return f?.line?.buttons.length === 2 && id ? { f, id } : null; }, 10_000, "the raise line before the click");
   const one = pick.id;
-  await click(pick.f.line.buttons[0]);
+  await pressTarget(0);
   const raised = await until(async () => { const c = (await children()).find((k) => k.id === one); return c.permissionMode === "bypassPermissions" ? c : null; }, 10_000, "the front sub-agent raised");
   const others = (await children()).filter((c) => c.id !== one);
   row("'This sub-agent' raised only that one, to its lead's Full access", raised.permissionMode === "bypassPermissions" && others.every((c) => c.permissionMode === "default"),
@@ -196,6 +219,7 @@ try {
       clip: { x: Math.floor(foot.x), y: Math.floor(foot.y) - 8, width: Math.ceil(foot.width), height: Math.ceil(foot.height) + 16 } }; })()`), 20_000, "the viewer's permission chip");
   row("the sub-agent viewer wears a permission chip like a session's, inside a data-no-agent region",
     chip.guarded && chip.name === "Permission mode" && chip.label.includes("Ask") && chip.title.includes("Up to Ship the release's, Full access"), chip);
+  await mouse("mouseMoved", { x: 8, y: 8 });
   await page.eval(`document.activeElement?.blur()`);
   for (const pref of ["dark", "light"]) { await theme(pref); await shot(`viewer-chip-${pref}`, chip.clip); }
   await theme("dark");
@@ -213,14 +237,18 @@ try {
   await click(fullRow);
   await until(async () => (await children()).find((c) => c.id === two).permissionMode === "bypassPermissions", 10_000, "the viewer's sub-agent raised");
   row("picking Full access on the chip raised that sub-agent", true, { id: two });
+  // Closed, not just sent back to its overview: the overview answers the waiting sub-agents' requests
+  // in place, and a request whose card is in view is left out of the stack (`useRequestsOnScreen`).
   await page.eval(`window.__liveStore.getState().showSubagent(${JSON.stringify(lead.id)}, null)`);
+  const tab = (await api.call("delegation.tab", { sessionId: lead.id })).itemId;
+  await page.eval(`window.__liveStore.getState().closeFromLayout(${JSON.stringify(tab)}).then(() => true)`);
 
   // 3. The group target, from whichever card is in front now.
   const rest = (await children()).filter((c) => c.permissionMode === "default");
   const group = await until(async () => { const f = await page.eval(FRONT); return f?.line?.buttons.length === 2 ? f : null; }, 20_000, "the group target");
   row("the next card counts only the two still below the lead", /^All 2 of /.test(group.line.buttons[1].text), group.line.buttons.map((b) => b.text));
   await sleep(400);
-  await click(group.line.buttons[1]);
+  await pressTarget(1);
   await until(async () => (await children()).every((c) => c.permissionMode === "bypassPermissions"), 10_000, "every sub-agent raised");
   row("'All 2' raised the last two", rest.length === 2, rest.map((c) => c.title));
 
@@ -234,11 +262,47 @@ try {
     asked.every((n) => n === 1) && finals.every(Boolean) && cardsLeft === 0, { asked, finals, cardsLeft });
   row("no sub-agent is above its lead", done.every((c) => c.permissionMode === "bypassPermissions") && (await api.call("sessions.get", { id: lead.id })).permissionMode === "bypassPermissions",
     done.map((c) => c.permissionMode));
+
+  // 4. A lead with one sub-agent below it: one target, which says what it gives.
+  const solo = (await api.call("sessions.create", { spaceId: realm.id, agentKind: "fake", title: "Fix the types", permissionMode: "bypassPermissions" })).session;
+  await page.eval(`window.__liveStore.getState().revealSession(${JSON.stringify(solo.id)}, ${JSON.stringify(realm.id)}).then(() => true)`);
+  await api.call("sessions.send", { id: solo.id, text: "SB lead", attachments: [] });
+  const only = async () => (await api.call("sessions.list", { spaceId: realm.id })).find((s) => s.dispatchedBy?.sessionId === solo.id) ?? null;
+  await until(async () => (await only())?.status === "waiting_permission", 40_000, "the lone sub-agent waiting");
+  await guard("after the lone sub-agent");
+  const single = await until(async () => { const f = await page.eval(FRONT); return f?.line?.buttons.length === 1 ? f : null; }, 20_000, "the one-target raise line");
+  row("a lead's only sub-agent below it gets one target that names the mode", single.line.guarded && single.line.buttons[0].text === "Give this sub-agent Full access"
+    && single.line.buttons.every((b) => b.right <= single.cardRight), single.line);
+  // The pointer is still where the last card's target was, which is where this one's is drawn.
+  await mouse("mouseMoved", { x: 8, y: 8 });
+  await page.eval(`document.activeElement?.blur()`);
+  for (const pref of ["dark", "light"]) { await theme(pref); await shot(`card-single-${pref}`, (await page.eval(FRONT)).clip); }
+  await theme("dark");
+  await sleep(400);
+  await pressTarget(0);
+  const soloDone = await until(async () => { const c = await only(); return c.status === "idle" ? c : null; }, 30_000, "the lone sub-agent finished");
+  const soloAsked = (await api.call("sessions.events", { id: soloDone.id, afterSeq: 0, limit: 2000 })).filter((e) => e.event.type === "permission_request").length;
+  row("the one target raised it to its lead's Full access, and it finished asking once", soloDone.permissionMode === "bypassPermissions" && soloAsked === 1,
+    { mode: soloDone.permissionMode, asked: soloAsked });
   await guard("at the end");
   api.close();
 } catch (e) {
-  row("the run completed", false, String(e?.stack ?? e));
+  // What the window held when it stopped: the front card as drawn, and the rows its raise line reads.
+  const held = await page.eval(`(() => { const st = window.__liveStore?.getState(); if (!st) return null;
+    const front = st.approvalFront; const child = front && (st.sessions[front.sessionId] ?? st.allSessions[front.sessionId]);
+    const leadId = child?.dispatchedBy?.sessionId ?? null;
+    return { front, child: child && { mode: child.permissionMode, dispatchedBy: child.dispatchedBy, full: !!st.sessions[front.sessionId] },
+      lead: leadId && st.sessions[leadId] ? { mode: st.sessions[leadId].permissionMode } : null,
+      list: leadId ? (st.subagents[leadId] ?? null)?.map((c) => ({ id: c.session.id, by: c.session.dispatchedBy, settledAt: c.settledAt, mode: c.session.permissionMode })) ?? null : null,
+      kids: Object.values({ ...st.allSessions, ...st.sessions }).filter((r) => r.dispatchedBy?.kind === "agent_run")
+        .map((r) => ({ id: r.id, title: r.title, mode: r.permissionMode, status: st.sessionStatus[r.id] ?? r.status })),
+      toasts: st.toasts ?? st.toast ?? st.errors ?? null }; })()`).catch(() => null);
+  const presses = await page.eval(`(window.__presses ?? []).slice(-30)`).catch(() => null);
+  row("the run completed", false, { error: String(e?.stack ?? e), card: await page.eval(FRONT).catch(() => null), held, presses });
 } finally {
+  await page.eval(`window.__presses ?? []`).then((log) => fs.writeFileSync(path.join(OUT, "presses.json"), JSON.stringify(log, null, 1))).catch(() => {});
   await app.stop();
+  // The server child holds the event loop open, so the process never reaches "exit" until it goes.
+  web.kill();
   say(`results: ${rows.filter((r) => r.pass).length}/${rows.length} passed`);
 }
