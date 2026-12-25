@@ -164,12 +164,12 @@ jobs:
           set -e
           A=5ca4924fa82892c40cac9d0b76e18889f45b233c
           mv apps/desktop/out apps/desktop/out-b
-          for v in s; do
+          for v in c; do
             python3 .github/speed/variants.py
             git diff --stat
             (cd apps/desktop && pnpm exec electron-vite build)
             mv apps/desktop/out "apps/desktop/out-$v"
-            git checkout HEAD -- apps/desktop/src/renderer/src/components/PaneHost.tsx
+            git checkout HEAD -- apps/desktop/src
           done
           git fetch --depth=1 origin "$A"
           git diff --name-status "$A" HEAD -- apps/desktop/src
@@ -204,7 +204,7 @@ jobs:
           mkdir -p "$OUT"
           # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
           if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
-          if [ "$SCRIPT" = floating-speed-live.mjs ]; then export LIVE_ORDER=a,a,b,s,s,b,a,b,s,a,a,s,b LIVE_RUNS=4 LIVE_DO=drag,trace; [ -n "$PARTS" ] && export LIVE_SWITCH="$PARTS"; fi
+          if [ "$SCRIPT" = floating-speed-live.mjs ]; then export LIVE_ORDER=a,a,b,c,c,b,a,b,c,a,a,c,b,b,c,a LIVE_RUNS=4 LIVE_DO=drag,trace; [ -n "$PARTS" ] && export LIVE_SWITCH="$PARTS"; fi
           run=(node "apps/desktop/scripts/$SCRIPT")
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
           "${run[@]}" 2>&1 | tee "$OUT/console.txt"

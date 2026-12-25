@@ -525,6 +525,11 @@ async function launch(build, n) {
       for (let i = 0; i < RUNS; i++) { L.traced.push(await tracedDrag(offset)); await sleep(800); }
       console.log(`${tag} traced per move ${js(L.traced.map((d) => d.perMove))}`);
     }
+    // Where the rim ends against where the panes do, at rest after the drags.
+    L.rim = await page.eval(`(() => { const m = document.querySelector('.view-main')?.getBoundingClientRect().right;
+      return { writes: window.__rimWrites ?? null, corrections: window.__rimCorrections ?? null,
+        offPx: ['.workspace-frame', '.main'].map((q) => { const b = document.querySelector(q); return Math.round((b.getBoundingClientRect().right - m - (parseFloat(getComputedStyle(b).getPropertyValue('--rim-end')) || 0)) * 100) / 100; }) }; })()`);
+    console.log(`${tag} rim ${js(L.rim)}`);
     if (DO.has("resize")) {
       for (let i = 0; i < RUNS; i++) { L.resizes.push(await measuredResize()); await sleep(800); }
       console.log(`${tag} resize fps ${L.resizes.map((r) => r.framesPerSec).join(", ")}; wait ${L.resizes.map((r) => r.longestNoFrameMs).join(", ")}`);
