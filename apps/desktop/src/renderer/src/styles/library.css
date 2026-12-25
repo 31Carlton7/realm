@@ -589,6 +589,7 @@
 :root[data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before {
   background: color-mix(in srgb, #1c1d1f var(--pane-alpha), transparent);
 }
+:root[data-background-off][data-mode="dark"][data-theme="realm"] .main:has(.page-overlay .libpage)::before { background: #1c1d1f; }
 .sidebar .library-sidebar { padding-block-start: 13px; padding-inline-end: 13px; }
 .libpage .lp-head h1 { margin: 0; }
 .libpage { display: flex; flex-direction: column; }

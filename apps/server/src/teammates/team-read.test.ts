@@ -62,6 +62,71 @@ describe("team_list", () => {
   });
 });
 
+describe("team_list with query, and in a large team", () => {
+  const list = async (spaceId: string, sessionId: string, args: Record<string, unknown> = {}) => text(await app.team.teamList({ sessionId, spaceId }, args));
+  const handles = (listed: string) => [...listed.matchAll(/^- @([\w-]+)/gm)].map((m) => m[1]);
+
+  it("finds who owns something by handle, name or brief, best match first, showing the line that matched", async () => {
+    const { spaceId, make } = await boot();
+    const captain = make("Captain", { lead: true, brief: "You run the team." });
+    make("Scribe", { brief: "You write.\nYou own the release notes and the changelog." });
+    make("Release", { brief: "You ship every build." });
+    make("Scout", { brief: "You look things up in the docs." });
+    const found = await list(spaceId, captain.homeSessionId!, { query: "who owns the release notes?" });
+    expect(handles(found)).toEqual(["scribe", "release"]);
+    expect(found).toContain("@scribe — Scribe: You own the release notes and the changelog. · idle");
+    expect(handles(await list(spaceId, captain.homeSessionId!, { query: "@SCOUT" }))).toEqual(["scout"]);
+  });
+
+  it("finds a whole team that a word fits, and says who is here when nothing fits", async () => {
+    const { spaceId, make } = await boot();
+    const captain = make("Captain", { lead: true, brief: "Releases." });
+    make("Scout", { brief: "Checks releases." });
+    expect(handles(await list(spaceId, captain.homeSessionId!, { query: "release" }))).toEqual(["captain", "scout"]);
+    expect(await list(spaceId, captain.homeSessionId!, { query: "billing" })).toBe('No teammate here matches "billing". There are 2: @captain, @scout.');
+  });
+
+  it("gives eight teammates a full record each, and nine a line each", async () => {
+    const { spaceId, make } = await boot();
+    const captain = make("Captain", { lead: true });
+    for (let i = 1; i < 8; i++) make(`Mate ${i}`);
+    expect((await list(spaceId, captain.homeSessionId!)).match(/^ {2}id /gm)).toHaveLength(8);
+    make("Mate 8");
+    const nine = await list(spaceId, captain.homeSessionId!);
+    expect(handles(nine)).toHaveLength(9);
+    expect(nine).not.toMatch(/^ {2}id /m);
+    expect(nine).toContain("teammate_get reads one in full");
+  });
+});
+
+describe("what a teammate's chat is told about its team", () => {
+  it("lists up to eight others, a short line each, and past that names the Lead, the count and how to look", async () => {
+    const { make } = await boot();
+    const scout = make("Scout");
+    const lead = make("Captain", { lead: true, brief: `You lead. ${"And more. ".repeat(40)}` });
+    for (let i = 1; i < 8; i++) make(`Mate ${i}`);
+    const told = () => app.team.contextFor(scout.homeSessionId!)!;
+    const lines = told().split("\n").filter((l) => l.startsWith("- @"));
+    expect(lines).toHaveLength(8);
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThan(150);
+    const last = make("Mate 8");
+    expect(told()).toContain("- @captain is the Lead. 9 teammates work here besides you. team_list with `query`");
+    expect(told()).not.toContain("@mate-1");
+    // THE MUTANT: a teammate's brief or state in a large team's instructions, which every edit would rewrite.
+    const before = told();
+    app.team.update({ id: last.id, brief: "You do something else now." });
+    expect(told()).toBe(before);
+    expect(app.team.contextFor(lead.homeSessionId!)).toContain("- 9 teammates work here besides you.");
+  });
+
+  it("tells it to wait for its sessions without holding its chat, and to keep the chat for deciding", async () => {
+    const { make } = await boot();
+    const told = app.team.contextFor(make("Scout").homeSessionId!)!;
+    expect(told).toContain("agent_wait and `deferred: true`");
+    expect(told).toContain("Keep this chat for deciding and answering.");
+  });
+});
+
 describe("teammate_get", () => {
   it("reads one teammate in full, its whole brief and its clock's prompt, archived ones too", async () => {
     const { spaceId, make } = await boot();
