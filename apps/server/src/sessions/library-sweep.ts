@@ -51,11 +51,11 @@ const LIVE: ReadonlySet<unknown> = new Set(["running", "waiting_permission"]);
 const TURN_EVENTS_MAX = 5000;
 /** How long after this turn settled another session's events still count toward its reach. */
 const AFTER_SETTLE_MS = 5000;
-/** Rows read per page of a scan. */
-const PAGE = 500;
-/** Events looked through per query of a scan by type, which no index serves: a page of one rare type
- *  could otherwise read most of the table in one call. */
-const SPAN = 5000;
+/** Rows read per page of a scan, and events looked through per query of a scan by type, which no index
+ *  serves (a page of one rare type could otherwise read most of the table in one call). Each is one
+ *  synchronous read: on a home of long tool output, 500 rows or 5,000 events held the server 100–180 ms. */
+const PAGE = 125;
+const SPAN = 1250;
 
 /** `path` as the stored rows write it: off the Data volume, and `/tmp` and `/var` under `/private`.
  *  A folder gone from disk no longer resolves to that form by itself. */
