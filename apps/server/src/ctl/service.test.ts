@@ -72,7 +72,8 @@ describe("realm service", () => {
     expect(r.files.get(file)).toContain('ExecStart="/opt/node/bin/node" "/srv/realm/dist/realm.js" "serve" "--home" "/home/ada/Realm" "--listen" "127.0.0.1:7420"');
     expect(r.ran).toEqual([
       ["systemctl", "--user", "daemon-reload"],
-      ["systemctl", "--user", "enable", "--now", "realm.service"],
+      ["systemctl", "--user", "enable", "realm.service"],
+      ["systemctl", "--user", "restart", "realm.service"],
       ["loginctl", "show-user", "ada", "--property=Linger", "--value"],
     ]);
     expect(r.json.linger).toBe("on");

@@ -148,7 +148,10 @@ export async function installService(d: ServiceDeps, s: ServiceSpec): Promise<{ 
   if (d.platform === "linux") {
     d.writeFile(file, systemdUnit(s));
     await must(d.exec, "systemctl", ["--user", "daemon-reload"]);
-    await must(d.exec, "systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT]);
+    await must(d.exec, "systemctl", ["--user", "enable", SYSTEMD_UNIT]);
+    // Restarted rather than started, so a server already running picks up the unit just written: an
+    // update of Realm on a computer installs the service again from the new version.
+    await must(d.exec, "systemctl", ["--user", "restart", SYSTEMD_UNIT]);
     // A user's units stop when their last session ends, unless the user lingers.
     const user = d.env.USER || d.env.LOGNAME || osUsername();
     const { linger, advice } = await enableLinger(d.exec, user);

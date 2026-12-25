@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compareVersions } from "./cli";
 
 /**
  * The driver standard: what each kind of computer Realm can run sessions on says about itself, so
@@ -113,8 +114,10 @@ export type SshTarget = z.infer<typeof SshTargetSchema>;
 
 /** Bring-up's steps in the order they run (SPEC 2). A computer Realm makes starts at `create`; one the
  *  person already has starts at `connect` and has its key added. `claude` installs the Claude CLI; when
- *  only it fails, setup still finishes and Codex still works. */
-export const SetupStepIdSchema = z.enum(["create", "wait", "connect", "add-key", "install", "claude", "packages", "start", "token", "check"]);
+ *  only it fails, setup still finishes and Codex still works. An update (SPEC 2.2) runs `install`,
+ *  `claude`, `idle` (waits for no turn there), `start` and `check`, and `rollback` when either of the
+ *  last two fails. */
+export const SetupStepIdSchema = z.enum(["create", "wait", "connect", "add-key", "install", "claude", "packages", "idle", "start", "token", "check", "rollback"]);
 export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
 
 export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
@@ -131,12 +134,31 @@ export const SetupStepSchema = z.object({
 });
 export type SetupStep = z.infer<typeof SetupStepSchema>;
 
-export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update"]);
+/** `rolled-back`: an update failed its check and the computer is back on the version it had, which
+ *  still answers. The step that failed says why. */
+export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update", "rolled-back"]);
 export type SetupState = z.infer<typeof SetupStateSchema>;
 
 /** Where a computer's setup is: the whole run's state and each of its steps, in order. */
 export const ComputerSetupSchema = z.object({ hostId: z.string(), state: SetupStateSchema, steps: z.array(SetupStepSchema) });
 export type ComputerSetup = z.infer<typeof ComputerSetupSchema>;
+
+/** What Realm on a computer is next to this Mac's (SPEC 2.2): `same` version, `older` (update it),
+ *  `newer` with a protocol this Mac speaks (allowed), or newer with one it does not (`update-mac`). */
+export const RealmFitSchema = z.enum(["same", "older", "newer", "update-mac"]);
+export type RealmFit = z.infer<typeof RealmFitSchema>;
+
+export const ComputerRealmSchema = z.object({ version: z.string(), protocol: z.number(), fit: RealmFitSchema });
+export type ComputerRealm = z.infer<typeof ComputerRealmSchema>;
+
+type Realm = { version: string; protocol: number };
+
+export function realmFit(computer: Realm, mac: Realm): RealmFit {
+  const order = compareVersions(computer.version, mac.version);
+  if (order === 0) return "same";
+  if (order < 0) return "older";
+  return computer.protocol === mac.protocol ? "newer" : "update-mac";
+}
 
 /** An alias from the person's `~/.ssh/config` (and its Includes), with where `ssh -G` says it goes.
  *  `problem` says why Realm will not dial it, such as an alias that needs a ProxyCommand. */

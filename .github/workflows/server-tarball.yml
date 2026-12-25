@@ -13,7 +13,8 @@
 # realm-server-linux. The install file job dry-runs `pnpm release:server` on that artifact against the
 # placeholder address, then installs the tarball into bare containers from a stand-in address, with
 # downloads on and off (computers/install-file.live.test.ts). The setup job sets Realm up end to end on a
-# container running systemd and sshd (computers/setup.live.test.ts). The download job times fetching the tarball and the claude package one after the
+# container running systemd and sshd, then updates it to a newer version that fails its check and must roll back
+# (computers/setup.live.test.ts). The download job times fetching the tarball and the claude package one after the
 # other and side by side.
 name: Server tarball
 

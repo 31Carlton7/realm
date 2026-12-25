@@ -21,7 +21,7 @@ import { installFileName, type ServerInstall } from "./install-file";
 import { KnownHosts } from "./known-hosts";
 import { ComputerLog } from "./log";
 import { memorySecrets } from "./secrets";
-import { SetupRunner, systemInfoThrough } from "./setup";
+import { SetupRunner, busyThrough, systemInfoThrough } from "./setup";
 import { SSH, sshArgv, type SshLink } from "./ssh";
 import { SshAgent, makeSshKey } from "./ssh-keys";
 import { sshShell } from "./ssh-shell";
@@ -50,13 +50,17 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
   let link: SshLink;
   let tunnels: TunnelManager;
 
-  const runner = (install: ServerInstall) => new SetupRunner({
+  /** Not a release: this tarball under a newer name, served below. It unpacks and starts, and answers as
+   *  the version it really is, so an update to it fails its check. */
+  const NEWER = "99.0.0";
+  const runner = (install: ServerInstall, to = version) => new SetupRunner({
     store,
     shell: async () => sshShell(link),
     publicKey: async () => readFileSync(link.identityFile, "utf8"),
-    install: { version, files: install, base, cacheDir: join(home, "cache", "server") },
+    install: { version: to, files: install, base, cacheDir: join(home, "cache", "server") },
     saveToken: (hostId, token) => tokens.set(hostId, token),
     check: async (hostId) => systemInfoThrough(tunnels, hostId, (await tokens.get(hostId))!),
+    busy: async (hostId) => busyThrough(tunnels, hostId, (await tokens.get(hostId))!),
     emit: (e) => events.push(e),
     log: (id, text) => computerLog.write(id, text),
   });
@@ -70,9 +74,10 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     // The stand-in public address, on this runner's loopback, which the container cannot reach.
     server = createServer((req, res) => {
       const file = req.url?.match(/^\/realm\/server\/([^/]+)\/([^/]+)$/);
-      if (!file || file[1] !== version || !existsSync(join(dir!, file[2]!))) { res.writeHead(404).end(); return; }
+      const name = file?.[2]?.replace(`-${NEWER}-`, `-${version}-`);
+      if (!file || ![version, NEWER].includes(file[1]!) || !name || !existsSync(join(dir!, name))) { res.writeHead(404).end(); return; }
       res.writeHead(200);
-      createReadStream(join(dir!, file[2]!)).pipe(res);
+      createReadStream(join(dir!, name)).pipe(res);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as { port: number }).port}/realm/`;
@@ -153,6 +158,35 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     expect(logFile()).not.toContain(token.slice(4, 24));
     expect(statSync(computerLog.file("h1")).mode & 0o777).toBe(0o600);
     expect(existsSync(join(home, "host-tokens.json"))).toBe(false);
+  });
+
+  it("updates to a newer version that fails its check, and ends back on the version it had, saying so", async () => {
+    const tarball = files.sha256[installFileName(version, "x64")]!;
+    const r = runner({ ...files, sha256: { [installFileName(NEWER, "x64")]: tarball } }, NEWER);
+    r.start("h1", "update");
+    await r.settled("h1");
+    const setup = store.setup("h1");
+    expect(setup.state).toBe("rolled-back");
+    expect(states()).toMatchObject({ install: "done", claude: "done", idle: "done", start: "done", check: "failed", rollback: "done" });
+    expect(setup.steps.find((s) => s.step === "check")?.error).toBe(`Realm there is ${version}, and this Mac's is ${NEWER}`);
+
+    expect((await on("readlink .realm/app/current")).endsWith(`/.realm/app/${version}`)).toBe(true);
+    expect((await on("ls -A .realm/app")).split("\n").sort()).toEqual([version, "current"].sort());
+    expect(await on("systemctl --user is-active realm.service")).toBe("active");
+    expect(await on("systemctl --user cat realm.service | grep ^ExecStart=")).not.toContain(NEWER);
+    expect(await systemInfoThrough(tunnels, "h1", (await tokens.get("h1"))!)).toMatchObject({ version });
+
+    const log = logFile();
+    expect(log).toContain("idle: done, no turn running there");
+    expect(log).toContain(`start: Realm ${NEWER} in place of ${version}, which is kept to go back to`);
+    expect(log).toContain(`check: failed: Realm there is ${version}, and this Mac's is ${NEWER}`);
+    expect(log).toContain(`rollback: done, back on Realm ${version}`);
+  });
+
+  it("reads the version and protocol there as older than a newer Mac's, and keeps saying the update was rolled back", async () => {
+    const r = runner(files, NEWER);
+    expect(await r.version("h1")).toMatchObject({ version, fit: "older" });
+    expect(store.setup("h1").state).toBe("rolled-back");
   });
 
   it("leaves a file on the computer as it was when a copy to it is cut off halfway", async () => {

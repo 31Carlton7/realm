@@ -42,9 +42,11 @@ const STEPS: Record<SetupStepId, { name: string; line: string }> = {
   install: { name: "Install Realm", line: "Realm for Linux, into ~/.realm" },
   claude: { name: "Claude Code", line: "The Claude CLI, downloaded beside Realm" },
   packages: { name: "Packages", line: "git and ca-certificates, where they are missing" },
+  idle: { name: "Wait for idle", line: "Waits until no turn is running there" },
   start: { name: "Start", line: "realm serve as a user service, back on after a reboot" },
   token: { name: "Token", line: "An access token for this Mac, kept in your Keychain" },
   check: { name: "Check", line: "Opens the tunnel from this Mac and asks Realm there for its version" },
+  rollback: { name: "Roll back", line: "Puts back the version it had before" },
 };
 
 type View =

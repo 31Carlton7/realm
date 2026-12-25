@@ -27,17 +27,28 @@ describe("ComputerSetupStore", () => {
   it("keeps each step in run order, and starting again clears what the last run left on the steps it reruns", () => {
     const { store } = setup();
     expect(store.setup("h1")).toEqual({ hostId: "h1", state: "not-set-up", steps: [] });
-    store.begin("h1", ["connect", "install", "start"]);
+    store.begin("h1", ["connect", "install", "start"], true);
     store.step("h1", "start", { state: "failed", startedAt: 3, endedAt: 4, error: "linger is off", fix: "Run it" });
     store.step("h1", "connect", { state: "done", startedAt: 1, endedAt: 2, error: null, fix: null });
     store.setState("h1", "failed");
     expect(store.setup("h1").steps.map((s) => s.step)).toEqual(["connect", "install", "start"]);
 
-    store.begin("h1", ["start"]);
+    store.begin("h1", ["start"], false);
     expect(store.setup("h1")).toMatchObject({
       state: "setting-up",
       steps: [{ step: "connect", state: "done", startedAt: 1 }, { step: "install", state: "waiting" }, { step: "start", state: "waiting", error: null, fix: null, startedAt: null }],
     });
+  });
+
+  it("starting a run from its first step drops every step an earlier run left", () => {
+    const { store } = setup();
+    store.begin("h1", ["connect", "add-key", "install", "start", "check"], true);
+    store.setState("h1", "ready");
+    store.begin("h1", ["install", "idle", "start", "check", "rollback"], true);
+    expect(store.setup("h1").steps.map((s) => s.step)).toEqual(["install", "idle", "start", "check", "rollback"]);
+
+    store.begin("h1", ["connect", "install"], true);
+    expect(store.setup("h1").steps.map((s) => s.step)).toEqual(["connect", "install"]);
   });
 
   it("records what Connect and Start learned, each without clearing the other", () => {
@@ -50,10 +61,10 @@ describe("ComputerSetupStore", () => {
   it("fails a run a stopped server left setting up, at the step it was on, so Try again can start it", () => {
     const { db, store } = setup();
     new CloudHostsStore(db).insert({ id: "h2", spaceId: null, name: "done", spec });
-    store.begin("h1", ["connect", "install"]);
+    store.begin("h1", ["connect", "install"], true);
     store.step("h1", "connect", { state: "done", startedAt: 1, endedAt: 2, error: null, fix: null });
     store.step("h1", "install", { state: "running", startedAt: 3, endedAt: null, error: null, fix: null });
-    store.begin("h2", ["connect"]);
+    store.begin("h2", ["connect"], true);
     store.step("h2", "connect", { state: "done", startedAt: 1, endedAt: 2, error: null, fix: null });
     store.setState("h2", "ready");
     store.failInterrupted();
@@ -66,7 +77,7 @@ describe("ComputerSetupStore", () => {
 
   it("loses its steps with the computer", () => {
     const { db, store } = setup();
-    store.begin("h1", ["connect"]);
+    store.begin("h1", ["connect"], true);
     new CloudHostsStore(db).delete("h1");
     expect((db.prepare("SELECT COUNT(*) AS n FROM computer_setup_steps").get() as { n: number }).n).toBe(0);
   });
