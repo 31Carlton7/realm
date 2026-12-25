@@ -242,8 +242,9 @@ describe("first-run onboarding", () => {
     next(); next(); next();
     await waitFor(() => expect(setupStep()).toHaveTextContent("Ready"));
     act(() => store.getState().openSettingsPage("general"));
-    await waitFor(() => expect(container.querySelector(".settings-rail")).toBeInTheDocument());
-    expect(screen.getByRole("radio", { name: "Appearance" })).toBeInTheDocument();
+    // Settings is a lazy page: its first import can take longer than waitFor's default second on a cold, busy runner.
+    await waitFor(() => expect(container.querySelector(".settings-rail")).toBeInTheDocument(), { timeout: 4000 });
+    expect(await screen.findByRole("radio", { name: "Appearance" }, { timeout: 4000 })).toBeInTheDocument();
     act(() => store.getState().closePageOverlay());
     expect(setupStep()).toHaveTextContent("Ready");
   });
