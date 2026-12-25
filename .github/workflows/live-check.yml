@@ -183,7 +183,7 @@ jobs:
           mkdir -p "$OUT"
           # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
           if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
-          if [ "$SCRIPT" = sidebar-fold-live.mjs ]; then export LIVE_BUILDS=pre,pre-exp,main,exp LIVE_RUNS=2; fi
+          if [ "$SCRIPT" = sidebar-fold-live.mjs ]; then export LIVE_BUILDS="${PARTS:-pre,pre-exp,main,exp}" LIVE_RUNS=2; unset LIVE_PARTS; fi
           run=(node "apps/desktop/scripts/$SCRIPT")
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
           "${run[@]}" 2>&1 | tee "$OUT/console.txt"

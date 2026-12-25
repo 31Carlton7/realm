@@ -130,6 +130,9 @@ async function launch(build, run) {
   const row = { build, run, chats: {} };
   try {
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    // A runner may report Reduce Motion, which takes every transition off (motion.css), the fold's too.
+    row.reducedMotionBefore = await page.eval(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await main.eval(`require("electron").BrowserWindow.getAllWindows().sort((a, b) => b.getBounds().width * b.getBounds().height - a.getBounds().width * a.getBounds().height)[0].setSize(1600, 1000)`);
     await setupLiveSpace(page, "Realm");
     api = rpc(app.ports.server, await daemonToken(app.home));
@@ -148,8 +151,11 @@ async function launch(build, run) {
     await api.call("sessions.send", { id: long.session.id, text: "LONGCHAT" });
     await until(async () => (await idle(long.session.id)) && (await page.eval(`document.querySelectorAll('.transcript pre').length`)) >= BLOCKS, 240_000, "the long chat drawn");
     await until(() => page.eval(`!!document.querySelector('.sb-resize')`), 10_000, "the sidebar's edge");
+    // Read after a first toggle: from boot the column's change is a cut (App.tsx useSidebarCut), with no transition.
+    await page.eval(`(${STORE}.getState().toggleSidebar(), true)`); await sleep(1500);
+    await page.eval(`(${STORE}.getState().toggleSidebar(), true)`); await sleep(1500);
     row.durMove = await page.eval(`getComputedStyle(document.getElementById('app-sidebar')).transitionDuration`);
-    const foldMs = Math.max(200, parseFloat(row.durMove) * 1000);
+    const foldMs = Math.max(320, parseFloat(row.durMove) * 1000);
 
     await page.eval(`(() => { const tick = () => { console.timeStamp('f'); requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; })()`);
     const mouse = (type, x, y, buttons) => page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons: buttons ?? 0, clickCount: type === "mouseMoved" ? 0 : 1, pointerType: "mouse" });
@@ -178,7 +184,13 @@ async function launch(build, run) {
           const id = `${kind}${k}`; gestures.push({ id, kind });
           await mark(`g:${id}:start`);
           await page.eval(`(${STORE}.getState().toggleSidebar(), true)`);
-          await sleep(foldMs + 400);
+          // Halfway through the first one only: the read forces a layout, so it proves the fold moves
+          // without weighing on the other repetitions.
+          if (k === 0) {
+            await sleep(foldMs / 2);
+            gestures.at(-1).midWidth = await page.eval(`Math.round(document.getElementById('app-sidebar').getBoundingClientRect().width)`);
+            await sleep(foldMs / 2 + 400);
+          } else await sleep(foldMs + 400);
           await mark(`g:${id}:end`);
           await sleep(600);
         }
@@ -202,12 +214,13 @@ async function launch(build, run) {
       if (run === 1 && name === "long") fs.writeFileSync(path.join(outs[0], `${build}-${name}.trace.json.gz`), zlib.gzipSync(JSON.stringify({ traceEvents: events })));
       info.gestures = analyse(events, gestures);
       info.widthAfter = await page.eval(`Math.round(document.getElementById('app-sidebar').getBoundingClientRect().width)`);
-      for (const g of info.gestures) console.log(`${build} r${run} ${name} ${g.id}: ${g.error ?? `fps ${g.fps}, longest wait ${g.longestWaitMs}, elements med/max ${g.medElements}/${g.maxElements}, style med/max ${g.medStyleMs}/${g.maxStyleMs}, layout ${g.medLayoutMs}/${g.maxLayoutMs}, script ${g.medScriptMs}/${g.maxScriptMs}, worst ${js({ ...g.worstFrame })}`}`);
+      for (const g of info.gestures) console.log(`${build} r${run} ${name} ${g.id}${g.midWidth != null ? ` (mid width ${g.midWidth})` : ""}: ${g.error ?? `fps ${g.fps}, longest wait ${g.longestWaitMs}, elements med/max ${g.medElements}/${g.maxElements}, style med/max ${g.medStyleMs}/${g.maxStyleMs}, layout ${g.medLayoutMs}/${g.maxLayoutMs}, script ${g.medScriptMs}/${g.maxScriptMs}, worst ${js({ ...g.worstFrame })}`}`);
     }
   } finally {
     api?.close();
     await app.stop();
   }
+  console.log(`${build} r${run}: reduced motion before ${row.reducedMotionBefore}, fold transition ${row.durMove}`);
   return row;
 }
 
