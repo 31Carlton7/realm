@@ -121,6 +121,7 @@ on:
           - team-fyi-live.mjs
           - teammate-cost-live.mjs
           - tab-drag-still-live.mjs
+          - title-band-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs

@@ -41,6 +41,7 @@ interface Window {
       opening(): Promise<boolean>;
       blurDismisses?(): Promise<boolean>;
       onShown(cb: () => void): () => void;
+      onHidden?(cb: () => void): () => void;
       shortcut(): Promise<import("@realm/contracts").QuickChatShortcutState>;
       setShortcut(chord: string | null): Promise<import("@realm/contracts").QuickChatShortcutState>;
       setHideFromSharing(on: boolean): void;
