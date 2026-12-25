@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { WallBackdrop } from "./WallBackdrop";
+import { WALL_SETTLE_MS, WallBackdrop } from "./WallBackdrop";
 import { wallSample } from "./wall-gl";
 import type { Backdrop } from "./backdrop-gallery";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -35,6 +35,7 @@ const resizeTo = (w: number) => {
 };
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   width = 1000;
   observers = [];
   frames = [];
@@ -54,31 +55,41 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
 });
 
 describe("the wallpaper while its pane changes size", () => {
-  it("keeps its canvas at the window's size, draws the pane's part and clips to it, working each sample's levels out once", async () => {
+  it("is the pane's size at rest, and the window's while the pane changes size, drawing the pane's part and clipping to it", async () => {
     const store = createAppStore(fakeApi({}));
     const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
     const { container } = render(<StoreContext.Provider value={store}><WallBackdrop backdrop={backdrop} /></StoreContext.Provider>);
     await act(async () => {});
     flush();
     const canvas = container.querySelector("canvas[data-wall]") as HTMLCanvasElement;
-    expect([canvas.width, canvas.height]).toEqual([1600, 1000]);
+    expect([canvas.width, canvas.height]).toEqual([1000, 800]);
     expect(draws.at(-1)).toEqual({ w: 1000, h: 800 });
-    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 600px)");
+    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 0px)");
 
-    let resized = 0;
+    const sizes: number[][] = [];
     const set = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width")!.set!;
-    vi.spyOn(canvas, "width", "set").mockImplementation(function (this: HTMLCanvasElement, v: number) { resized++; set.call(this, v); });
-    for (const w of [900, 800, 900, 1000, 900, 800]) resizeTo(w);
-    expect(resized).toBe(0);
+    vi.spyOn(canvas, "width", "set").mockImplementation(function (this: HTMLCanvasElement, v: number) { sizes.push([v]); set.call(this, v); });
+    for (const w of [900, 800, 900, 1000, 900, 800]) { resizeTo(w); vi.advanceTimersByTime(WALL_SETTLE_MS - 50); }
+    // One resize, to the window's size, at the first move; none after.
+    expect(sizes).toEqual([[1600]]);
     expect(draws.slice(-6)).toEqual([900, 800, 900, 1000, 900, 800].map((w) => ({ w, h: 800 })));
     expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
     // 1000, 900 and 800 wide: three sample sizes, each sampled once.
     expect(wallSample).toHaveBeenCalledTimes(3);
+
+    // Still for WALL_SETTLE_MS: back to the pane's size, drawn whole.
+    vi.advanceTimersByTime(50);
+    flush();
+    expect(sizes).toEqual([[1600], [800]]);
+    expect([canvas.width, canvas.height]).toEqual([800, 800]);
+    expect(draws.at(-1)).toEqual({ w: 800, h: 800 });
+    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 0px)");
   });
 
   it("clips a pane that shrank in the frame it shrinks, and widens the clip only with the draw that fills it", async () => {
@@ -92,12 +103,13 @@ describe("the wallpaper while its pane changes size", () => {
     const drawn = draws.length;
 
     observe(800);
-    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
+    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 200px)");
     expect(draws.length).toBe(drawn);
     observe(1000);
-    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
+    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 200px)");
     flush();
-    expect(draws.at(-1)).toEqual({ w: 1000, h: 800 });
-    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 600px)");
+    expect(draws.length).toBe(drawn);
+    expect([canvas.width, canvas.height]).toEqual([1000, 800]);
+    expect(canvas.style.clipPath).toBe("inset(0px 0px 0px 0px)");
   });
 });

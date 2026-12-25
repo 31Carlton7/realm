@@ -7,6 +7,8 @@ import { pictureFor } from "./backdrop-picture";
 
 /** A frame every 1/12 s is plenty for a drift on a 24 s loop (effect.js's driftWallpaper). */
 const DRIFT_FPS = 12;
+/** How long a pane's size holds still before its canvas goes back from the window's size to the pane's. */
+export const WALL_SETTLE_MS = 300;
 /** The width the picture is sampled at for its levels; the percentiles do not depend on the size. */
 const LEVELS_WIDTH = 480;
 
@@ -71,9 +73,11 @@ function letGo(url: string) {
  * and while the document is hidden. The renderer, and the WebGL context with it, lives only while the
  * pane is shown.
  *
- * The canvas is the window's size, held to the pane's bottom-right corner and clipped to the pane, and
- * the picture is drawn into the pane's part of it. Resizing a WebGL canvas waits on the GPU, a few ms
- * each time, so a pane that changes size (the side panel's divider dragged) only moves the clip.
+ * While the pane changes size (a divider dragged) the canvas is the window's size, held to the pane's
+ * bottom-right corner and clipped to the pane, and the picture is drawn into the pane's part of it:
+ * resizing a WebGL canvas waits on the GPU, a few ms each time, so each move only moves the clip. Once
+ * the size has held still for WALL_SETTLE_MS the canvas is the pane's size again, so the panes of a
+ * split do not each hold a window's worth of pixels.
  *
  * `settle` fades it in over the empty session's picture (the dock's move, `--dur-wallpaper`);
  * `onSettled` says the picture under it can go.
@@ -107,11 +111,17 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       const css = `inset(${top}px 0px 0px ${left}px)`;
       if (canvas.style.clipPath !== css) canvas.style.clipPath = css;
     };
-    /** The pane's size in device px, with the canvas sized to the window (and to the pane, if larger)
-     *  and clipped to the pane. */
+    /** Whether the canvas is the window's size, while the pane changes size. */
+    let wide = false;
+    let narrow = 0;
+    /** The pane's size the canvas was last fitted to, in device px. */
+    let fitted = { w: 0, h: 0 };
+    /** The pane's size in device px, with the canvas sized to the pane, or to the window (and to the
+     *  pane, if larger) while the pane changes size, and clipped to the pane. */
     const fit = () => {
       const { w, h, dpr } = paneSize();
-      const W = Math.max(w, Math.round(window.innerWidth * dpr)), H = Math.max(h, Math.round(window.innerHeight * dpr));
+      fitted = { w, h };
+      const W = wide ? Math.max(w, Math.round(window.innerWidth * dpr)) : w, H = wide ? Math.max(h, Math.round(window.innerHeight * dpr)) : h;
       if (canvas.width !== W || canvas.height !== H) {
         canvas.width = W;
         canvas.height = H;
@@ -127,6 +137,11 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const tighten = () => {
       const { w, h, dpr } = paneSize();
       clipTo(Math.max(clip[0]!, (canvas.height - h) / dpr), Math.max(clip[1]!, (canvas.width - w) / dpr));
+    };
+    /** The clip to the pane on the canvas as it is: for a pane back at the size last drawn, with nothing to draw. */
+    const clipToPane = () => {
+      const { w, h, dpr } = paneSize();
+      clipTo((canvas.height - h) / dpr, (canvas.width - w) / dpr);
     };
     // Sized before its context is made, so the context's first buffer is the one it keeps.
     fit();
@@ -179,7 +194,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
         queued = 0;
         const box = pane.getBoundingClientRect();
         const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting()]);
-        if (key !== painted || drifting()) { painted = key; paint(performance.now()); } else fit();
+        if (key !== painted || drifting()) { painted = key; paint(performance.now()); } else clipToPane();
         if (!raf && drifting()) raf = requestAnimationFrame(tick);
       });
     };
@@ -206,7 +221,15 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       };
       Object.assign(window, { __wall: { stats, bench } });
     }
-    const resize = new ResizeObserver(() => { tighten(); refresh(); });
+    const resize = new ResizeObserver(() => {
+      const { w, h } = paneSize();
+      if (w === fitted.w && h === fitted.h) return;
+      tighten();
+      wide = true;
+      window.clearTimeout(narrow);
+      narrow = window.setTimeout(() => { wide = false; painted = ""; refresh(); }, WALL_SETTLE_MS);
+      refresh();
+    });
     resize.observe(pane);
     const watch = new MutationObserver(() => { pal = readPalette(root); refresh(); void load().catch(() => {}); });
     watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "data-quiet", "data-low-power-mode", "style"] });
@@ -219,6 +242,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       cancelAnimationFrame(raf);
       cancelAnimationFrame(queued);
       window.clearTimeout(timer);
+      window.clearTimeout(narrow);
       resize.disconnect();
       watch.disconnect();
       reduce?.removeEventListener?.("change", refresh);
