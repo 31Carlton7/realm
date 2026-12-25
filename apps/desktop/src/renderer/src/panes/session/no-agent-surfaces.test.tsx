@@ -162,11 +162,6 @@ const SURFACES = [
     on: 'control this Mac`}',
   },
   {
-    what: "a server's sign-in routes",
-    file: "apps/desktop/src/renderer/src/components/sidebar/McpSignInSheet.tsx",
-    on: 'className="form signin-routes"',
-  },
-  {
     what: "servers imported from other tools",
     file: "apps/desktop/src/renderer/src/panes/connections/ImportServersSheet.tsx",
     on: 'disabled={busy || checked.size === 0} onClick={add}',
@@ -208,6 +203,14 @@ describe("surfaces no agent may act in", () => {
     const row = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/Composer.tsx"), "utf8")
       .split("\n").find((line) => line.includes("checked: current === m.id"));
     expect(row).toContain('noAgent: "permission mode"');
+  });
+
+  it("leaves a server's sign-in routes open to agents, who are meant to finish sign-ins", () => {
+    // No MCP tool signs a server in, so the sheet is the only way an agent finishes one.
+    const element = readFileSync(repoFile("apps/desktop/src/renderer/src/components/sidebar/McpSignInSheet.tsx"), "utf8")
+      .split("\n").find((line) => line.includes('className="form signin-routes"') && line.includes("<"));
+    expect(element).toBeDefined();
+    expect(element).not.toContain(NO_AGENT_ATTR);
   });
 
   it("names the attribute main actually looks for", () => {
