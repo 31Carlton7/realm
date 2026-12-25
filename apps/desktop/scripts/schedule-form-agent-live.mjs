@@ -117,8 +117,10 @@ try {
   const shot = async (name, region) => { const file = path.join(out, `${name}.png`); await app.screenshot(file, region); console.log(`shot ${file}`); };
 
   // The Scheduled tasks page, as the person opens it.
-  await ev(`(() => { const b = [...document.querySelectorAll('.app-rail .rail-btn')].find((b) => b.getAttribute('aria-label') === 'Scheduled tasks');
-    if (b.getAttribute('aria-pressed') !== 'true') b.click(); return true; })()`);
+  const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  await until(() => ev(`!!${STORE}`), 15_000, "the store");
+  await ev(`(async () => { await ${STORE}.getState().openDestinationPage("schedules-page"); return true; })()`);
   await until(() => ev(`!!document.querySelector('.schedules-page')`), 15_000, "the Scheduled tasks page");
 
   /* ── 1. Create ─────────────────────────────────────────────────────────────────────────────── */
