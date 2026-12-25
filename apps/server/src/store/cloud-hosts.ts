@@ -1,7 +1,7 @@
 import type { Db } from "../db/database";
 import {
-  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, CloudProviderIdSchema,
-  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState,
+  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, CloudProviderIdSchema, SshTargetSchema,
+  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type SshTarget,
 } from "@realm/contracts";
 import { now } from "./rows";
 
@@ -12,15 +12,17 @@ type Row = {
   account: string | null; account_id: string | null;
 };
 
-/** Null for a row whose provider this build has never heard of: it cannot drive that host, and a
- *  list that throws on it would hide every host it can. */
+/** Null for a row this build cannot read, a provider id or a spec it has never heard of: it cannot
+ *  drive that host, and a list that throws on it would hide every host it can. Whether a driver for
+ *  the id is registered is the caller's to check (`CloudProviders.driver`). */
 function toHost(r: Row): CloudHost | null {
   const provider = CloudProviderIdSchema.safeParse(r.provider);
-  if (!provider.success) return null;
+  const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+  if (!provider.success || !spec.success) return null;
   const state = CloudHostStateSchema.safeParse(r.last_state);
   return {
     id: r.id, provider: provider.data, spaceId: r.space_id, name: r.name, region: r.region,
-    spec: CloudHostSpecSchema.parse(JSON.parse(r.spec_json)),
+    spec: spec.data,
     providerRef: r.provider_ref,
     endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)),
     realmVersion: r.realm_version,
@@ -41,9 +43,9 @@ export class CloudHostsStore {
    *  stored account it is made on, null for the CLI sign-in. */
   insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec; account?: string | null; accountId?: string | null }): CloudHost {
     const t = now();
-    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, account, account_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, input.accountId ?? null, t, t);
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, driver, space_id, name, region, spec_json, account, account_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.id, input.spec.provider, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, input.accountId ?? null, t, t);
     return this.get(input.id)!;
   }
 
@@ -66,6 +68,20 @@ export class CloudHostsStore {
   get(id: string): CloudHost | null {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
     return r ? toHost(r) : null;
+  }
+
+  /** Where Realm logs in to the computer, null for one it has never been told how to reach. */
+  sshTarget(id: string): SshTarget | null {
+    const r = this.db.prepare("SELECT ssh_json FROM cloud_hosts WHERE id = ?").get(id) as { ssh_json: string | null } | undefined;
+    return r?.ssh_json ? SshTargetSchema.parse(JSON.parse(r.ssh_json)) : null;
+  }
+
+  /** Where Realm logs in to the computer and the port realm serve listens on there, null until
+   *  setup has recorded both. */
+  ssh(id: string): { target: SshTarget; remotePort: number } | null {
+    const r = this.db.prepare("SELECT ssh_json, remote_port FROM cloud_hosts WHERE id = ?").get(id) as { ssh_json: string | null; remote_port: number | null } | undefined;
+    if (!r?.ssh_json || r.remote_port === null) return null;
+    return { target: SshTargetSchema.parse(JSON.parse(r.ssh_json)), remotePort: r.remote_port };
   }
 
   /** Every host, oldest first, whatever space it was made for — the running-hosts indicator's list. */

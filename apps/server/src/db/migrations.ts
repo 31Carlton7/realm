@@ -70,6 +70,22 @@ const browsersIncognitoMigration = "ALTER TABLE browsers ADD COLUMN incognito IN
 /** The Documents strip's pinned tabs (3.1, `DocumentWorkspaceSchema.pinnedPaths`), beside the tabs. */
 const documentsPinnedMigration = "ALTER TABLE document_workspaces ADD COLUMN pinned_paths_json TEXT NOT NULL DEFAULT '[]';";
 
+/** Computers Realm sets up and reaches over SSH (3.2). Each `cloud_hosts` column is its own ALTER, so `migrationAdds` can
+ *  skip one a home already has. `driver` is the registry id the row is driven by; every row before it
+ *  is driven by its provider's driver. The JSON columns hold no secret or key material. */
+const cloudHostDriverMigration = "ALTER TABLE cloud_hosts ADD COLUMN driver TEXT;";
+const cloudHostDriverBackfill = "UPDATE cloud_hosts SET driver = provider WHERE driver IS NULL;";
+const cloudHostOptionsMigration = "ALTER TABLE cloud_hosts ADD COLUMN options_json TEXT;";
+const cloudHostSshMigration = "ALTER TABLE cloud_hosts ADD COLUMN ssh_json TEXT;";
+const cloudHostKeyMigration = "ALTER TABLE cloud_hosts ADD COLUMN host_key_fp TEXT;";
+const cloudHostOsMigration = "ALTER TABLE cloud_hosts ADD COLUMN os TEXT;";
+const cloudHostArchMigration = "ALTER TABLE cloud_hosts ADD COLUMN arch TEXT;";
+const cloudHostRemotePortMigration = "ALTER TABLE cloud_hosts ADD COLUMN remote_port INTEGER;";
+/** not-set-up | setting-up | ready | failed | needs-update. No row before it has had Realm set up on it. */
+const cloudHostSetupStateMigration = "ALTER TABLE cloud_hosts ADD COLUMN setup_state TEXT NOT NULL DEFAULT 'not-set-up';";
+const cloudHostLabelsMigration = "ALTER TABLE cloud_hosts ADD COLUMN labels_json TEXT;";
+const cloudHostRunningSinceMigration = "ALTER TABLE cloud_hosts ADD COLUMN running_since INTEGER;";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1524,6 +1540,55 @@ export const migrations: string[] = [
   sessionPlanSeqBackfill,
   browsersIncognitoMigration,
   documentsPinnedMigration,
+  cloudHostDriverMigration,
+  cloudHostDriverBackfill,
+  cloudHostOptionsMigration,
+  cloudHostSshMigration,
+  cloudHostKeyMigration,
+  cloudHostOsMigration,
+  cloudHostArchMigration,
+  cloudHostRemotePortMigration,
+  cloudHostSetupStateMigration,
+  cloudHostLabelsMigration,
+  cloudHostRunningSinceMigration,
+  // Each computer's bring-up steps and how each went, read by the Add modal while it sets up:
+  // waiting | running | done | failed | skipped. Found by its text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS computer_setup_steps (
+    host_id TEXT NOT NULL REFERENCES cloud_hosts(id) ON DELETE CASCADE,
+    step TEXT NOT NULL,
+    state TEXT NOT NULL,
+    started_at INTEGER,
+    ended_at INTEGER,
+    error TEXT,
+    fix TEXT,
+    PRIMARY KEY (host_id, step));
+  `,
+  // Sends, answers and interrupts for a session on another computer, held while the link is down and
+  // sent in order when it is back. `delivery_id` lets the computer refuse a second copy. Found by its
+  // text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS host_outbox (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    method TEXT NOT NULL,
+    params_json TEXT NOT NULL,
+    delivery_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS host_outbox_session ON host_outbox(session_id, created_at);
+  `,
+  // On the computer: the delivery ids it has acted on for each Mac (`client`), with the result it gave,
+  // kept until that Mac confirms the reply, so a resend returns the first result instead of acting
+  // twice. Found by its text. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS host_deliveries (
+    client TEXT NOT NULL,
+    delivery_id TEXT NOT NULL,
+    method TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (client, delivery_id));
+  `,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1535,6 +1600,16 @@ export const migrationAdds = new Map<string, [string, string]>([
   [sessionPlanSeqMigration, ["sessions", "plan_seq"]],
   [browsersIncognitoMigration, ["browsers", "incognito"]],
   [documentsPinnedMigration, ["document_workspaces", "pinned_paths_json"]],
+  [cloudHostDriverMigration, ["cloud_hosts", "driver"]],
+  [cloudHostOptionsMigration, ["cloud_hosts", "options_json"]],
+  [cloudHostSshMigration, ["cloud_hosts", "ssh_json"]],
+  [cloudHostKeyMigration, ["cloud_hosts", "host_key_fp"]],
+  [cloudHostOsMigration, ["cloud_hosts", "os"]],
+  [cloudHostArchMigration, ["cloud_hosts", "arch"]],
+  [cloudHostRemotePortMigration, ["cloud_hosts", "remote_port"]],
+  [cloudHostSetupStateMigration, ["cloud_hosts", "setup_state"]],
+  [cloudHostLabelsMigration, ["cloud_hosts", "labels_json"]],
+  [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1551,4 +1626,15 @@ export const migrationReads = new Map<string, [string, string][]>([
   [sessionPlanSeqBackfill, [["sessions", "plan_seq"], ["session_events", "payload_json"], ["event_tool_names", "tool"]]],
   [browsersIncognitoMigration, [["browsers", "id"]]],
   [documentsPinnedMigration, [["document_workspaces", "id"]]],
+  [cloudHostDriverMigration, [["cloud_hosts", "id"]]],
+  [cloudHostOptionsMigration, [["cloud_hosts", "id"]]],
+  [cloudHostSshMigration, [["cloud_hosts", "id"]]],
+  [cloudHostKeyMigration, [["cloud_hosts", "id"]]],
+  [cloudHostOsMigration, [["cloud_hosts", "id"]]],
+  [cloudHostArchMigration, [["cloud_hosts", "id"]]],
+  [cloudHostRemotePortMigration, [["cloud_hosts", "id"]]],
+  [cloudHostSetupStateMigration, [["cloud_hosts", "id"]]],
+  [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
+  [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
+  [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
 ]);

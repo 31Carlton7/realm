@@ -80,10 +80,6 @@
    a box around empty space, in a place where the thing being operated on is the column beside it.
    The line above is this control's focus state instead. */
 .sb-resize:focus-visible { outline: none; }
-/* The drag leaves the sidebar almost immediately — the pointer spends it over the panes, each of
-   which has its own cursor and its own text to select. Held on the document for the length of the
-   gesture, the way react-resizable-panels does it for the pane dividers. */
-:root[data-sidebar-resizing] * { cursor: col-resize !important; user-select: none !important; }
 /* Pane bars are in the title row, above the shared frame. Leave that row outside the rim. */
 :root { --frame-top: 40px; --frame-border: 1px; }
 .app::before {

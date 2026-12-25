@@ -81,6 +81,7 @@ on:
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-stack-live.mjs
+          - real-screen-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
@@ -93,6 +94,7 @@ on:
           - space-team-icons-live.mjs
           - skipped-claude-live.mjs
           - subagent-tables-live.mjs
+          - tab-drag-still-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
@@ -162,6 +164,10 @@ jobs:
         env:
           LIVE_OUT: ${{ env.OUT }}
           LIVE_OUT_DIR: ${{ env.OUT }}
+          # real-screen-live.mjs takes the screen: fine on a runner no one is at.
+          LIVE_FRONT: ${{ inputs.script == 'real-screen-live.mjs' && '1' || '' }}
+          REALM_LIVE_SEEN_OK: ${{ inputs.script == 'real-screen-live.mjs' && 'CI runner, nobody at the screen' || '' }}
+          LIVE_SHOT_DIR: ${{ env.OUT }}/shots
         run: |
           set -o pipefail
           mkdir -p "$OUT"

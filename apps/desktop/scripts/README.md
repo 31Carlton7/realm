@@ -67,7 +67,7 @@ one anyway, for a run the person asked to see.
 
 | Check | Why |
 | --- | --- |
-| `real-screen-live.mjs` with `LIVE_FRONT=1` | native material, menus, Quick Look and Share are captured with `screencapture` |
+| `real-screen-live.mjs` with `LIVE_FRONT=1` (`LIVE_ONLY=submenus`: just the menus whose rows open a submenu) | native material, menus, Quick Look and Share are captured with `screencapture` |
 | `security-codes-live.mjs` with `LIVE_FRONT=1` | the code menu and the pane under it are native, captured with `screencapture` |
 | `pane-material-live.mjs` | the sidebar material is composited by the window server |
 | `about-links-live.mjs` | the About panel is a native NSPanel |

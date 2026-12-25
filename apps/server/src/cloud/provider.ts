@@ -1,6 +1,7 @@
 import type {
-  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, CloudProviderId,
+  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind,
 } from "@realm/contracts";
+import type { MachineDriverFactory } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
 
 /** What create made: the provider's id for the machine, and where its realm-server answers when the
@@ -13,7 +14,8 @@ export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | n
  * own device, and Codex auth is never copied off the Mac.
  */
 export interface CloudProvider {
-  readonly id: CloudProviderId;
+  /** Its driver id (`computers/drivers.ts`). */
+  readonly id: string;
   /** `stop` hosts are started and stopped by Realm or their own idle timer; `standby` hosts pause and
    *  wake by themselves, so `start` and `pause` do nothing for them. */
   readonly pauseKind: CloudPauseKind;
@@ -39,19 +41,33 @@ export interface CloudProvider {
   estimate(spec: CloudHostSpec): CloudEstimate;
 }
 
-/** The providers this build can drive, by id: `providers` as the CLI sign-in, and `forAccount` as an
- *  account Realm stores. One not registered is refused by name. */
+/** The providers this build can drive, by id: each driver's `forAccount(null)` as the CLI sign-in,
+ *  and `forAccount(accountId)` as an account Realm stores. One not registered is refused by name. */
 export class CloudProviders {
-  private byId = new Map<CloudProviderId, CloudProvider>();
+  private byId = new Map<string, MachineDriverFactory>();
 
-  constructor(providers: CloudProvider[], private forAccount?: (accountId: string) => CloudProvider | undefined) {
-    for (const p of providers) this.byId.set(p.id, p);
+  constructor(drivers: MachineDriverFactory[]) {
+    for (const d of drivers) this.byId.set(d.id, d);
   }
 
-  get(id: CloudProviderId, accountId: string | null = null): CloudProvider {
-    const p = accountId === null ? this.byId.get(id) : this.forAccount?.(accountId);
+  get(id: string, accountId: string | null = null): CloudProvider {
+    const p = this.byId.get(id)?.forAccount(accountId);
     if (!p) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run hosts on ${id} yet`);
     if (p.id !== id) throw new CtlError("CLOUD_SPEC_MISMATCH", `That account is on ${p.id}, not ${id}`);
     return p;
+  }
+
+  driver(id: string): MachineDriverFactory | undefined {
+    return this.byId.get(id);
+  }
+
+  /** The drivers a new computer can be made with in this run: without REALM_AWS_HOSTS=1, not AWS. */
+  offered(): MachineDriverFactory[] {
+    return [...this.byId.values()].filter((d) => d.offered?.() ?? true);
+  }
+
+  offers(id: string): boolean {
+    const d = this.byId.get(id);
+    return d !== undefined && (d.offered?.() ?? true);
   }
 }
