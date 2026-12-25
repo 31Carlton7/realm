@@ -759,20 +759,28 @@ enum TranscriptLayout {
     /// The whole reply of each finished turn, keyed by the answer the turn ends on (the one row of its
     /// words left out of the fold). An answer written in pieces between tool calls is one answer to the
     /// person who pastes it, so its Copy takes every piece; a turn still going has no Copy yet, because
-    /// it would take half of what is coming.
+    /// it would take half of what is coming. A turn the goal started itself arrives as a notice, not a
+    /// sent message, and starts a reply of its own all the same. An answer a stop cut off is never sent
+    /// final, so it still reads as streaming; once its turn has closed it is finished, and copies.
     static func replies(_ rows: [TranscriptRow], settled: Bool) -> [String: String] {
         var replies: [String: String] = [:]
-        for turn in turns(rows) where turn.upperBound < rows.count || settled {
-            var said: [String] = []
-            var final: String?
-            for index in turn {
-                guard case .assistant(let text, _) = rows[index].content, !text.isEmpty else { continue }
-                said.append(text)
-                final = rows[index].key
+        var said: [String] = []
+        var final: String?
+        func close() {
+            if let final {
+                replies[final] = said.count == 1 ? said[0] : said.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n\n")
             }
-            guard let final else { continue }
-            replies[final] = said.count == 1 ? said[0] : said.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n\n")
+            said = []
+            final = nil
         }
+        for row in rows {
+            if case .user = row.content { close(); continue }
+            if row.goalTurn != nil { close(); continue }
+            guard case .assistant(let text, _) = row.content, !text.isEmpty else { continue }
+            said.append(text)
+            final = row.key
+        }
+        if settled { close() }
         return replies
     }
 

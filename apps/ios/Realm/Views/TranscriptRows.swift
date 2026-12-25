@@ -27,10 +27,12 @@ struct TranscriptRowView: View {
         case .assistant(let text, let streaming):
             VStack(alignment: .leading, spacing: 8) {
                 MarkdownView(text)
-                if streaming {
-                    LiveLine(word: "Writing")
-                } else if let reply = turnReplies[row.key] {
+                // A reply is only handed over for a turn that has closed, so a row still marked
+                // streaming that has one was cut off by a stop: it is finished, and copies.
+                if let reply = turnReplies[row.key] {
                     MessageCopyButton(text: reply)
+                } else if streaming {
+                    LiveLine(word: "Writing")
                 }
             }
         case .tool(_, _, let state, _) where row.teammateCall != nil:

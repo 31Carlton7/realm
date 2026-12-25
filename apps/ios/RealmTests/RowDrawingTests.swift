@@ -452,6 +452,12 @@ struct TranscriptLayoutTests {
                     Self.row("a1", .assistant(text: "It is **here**.", streaming: false)), Self.user("u2"), Self.said("b1")]
         #expect(TranscriptLayout.replies(rows, settled: false) == ["a1": "Looking first.\n\nIt is **here**."])
         #expect(TranscriptLayout.replies(rows, settled: true) == ["a1": "Looking first.\n\nIt is **here**.", "b1": "Done"])
+        // A turn the goal started itself is a reply of its own, and an answer a stop cut off (never
+        // sent final, so still streaming) copies once its turn has closed.
+        let goal = TranscriptRow(key: "g1", seq: 1, content: .notice(text: "Goal continued"), goalTurn: .continuation)
+        let goaled = [Self.user("u1"), Self.said("a1"), goal, Self.row("c1", .assistant(text: "Cut off mid", streaming: true))]
+        #expect(TranscriptLayout.replies(goaled, settled: false) == ["a1": "Done"])
+        #expect(TranscriptLayout.replies(goaled, settled: true) == ["a1": "Done", "c1": "Cut off mid"])
     }
 
     /// Finished, everything on the way to the answer folds, and the answer stands.
