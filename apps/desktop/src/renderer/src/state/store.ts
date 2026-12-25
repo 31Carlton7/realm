@@ -3071,7 +3071,7 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; group?: DelegationGroup }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup }): void;
   retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
@@ -8980,7 +8980,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         readRunningSubagents(sessionId);
       },
       retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
-      applyDelegationChanged({ sessionId, running, childId, group }) {
+      applyDelegationChanged({ sessionId, running, childId, placesOnly, group }) {
         const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
         if (group && groups) {
           const index = groups.findIndex((entry) => entry.id === group.id);
@@ -8990,6 +8990,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           else groups.push(group);
         }
         setDelegation(sessionId, running, groups);
+        // Only the line moved up: no row of the list changed.
+        if (placesOnly) return;
         // The same moment is a change in the lead's list of sub-agents — one began, settled, or was
         // collected — wherever that list is being read: its Agents tab, or its transcript's lines.
         if (!get().subagents[sessionId] && !get().transcripts[sessionId]) return;

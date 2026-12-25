@@ -20,13 +20,14 @@ afterEach(async () => { await app?.close(); app = undefined!; });
 
 const SCRIPT: FakeScript = [
   { on: "open the pr", emit: [{ kind: "call", tool: "realm-agent__agent_start", input: { goal: "Open the search PR", title: "search pr" } }, { kind: "text", text: "Started it." }] },
+  { on: "HOLD", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 60" }, result: "done", holdMs: 60_000 }] },
   { on: "Open the search PR", emit: [{ kind: "tool", name: "Bash", input: { command: "gh pr create --fill" }, result: "https://github.com/acme/app/pull/42" }, { kind: "text", text: "Opened it." }] },
 ];
 
-async function boot() {
+async function boot(atOnce?: number) {
   const home = tempDir("realm-team-read-");
   const fake = new FakeAdapter({ script: SCRIPT, delayMs: 2 });
-  app = await createApp({ home, port: 0, adapters: { fake, claude: fake }, agentRun: { fallbackKind: "fake" } });
+  app = await createApp({ home, port: 0, adapters: { fake, claude: fake }, agentRun: { fallbackKind: "fake", atOnce } });
   const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
   const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "Realm", icon: "folder" });
   const make = (name: string, extra: Record<string, unknown> = {}): Teammate =>
@@ -166,6 +167,17 @@ describe("teammate_sessions", () => {
     expect(listed).toContain(`@captain's task sessions (1), newest first.`);
     expect(listed).toContain(`- "${task!.title}" (${task!.id}) · idle · last active `);
     expect(listed).toContain(" · PR #42 https://github.com/acme/app/pull/42");
+  });
+
+  it("says which are waiting for the Mac and where in line, as team_list counts them", async () => {
+    const { spaceId, make } = await boot(1);
+    const captain = make("Captain", { lead: true, permissionMode: "bypassPermissions" });
+    const ctx = { sessionId: captain.homeSessionId!, spaceId };
+    for (const goal of ["HOLD", "one", "two"]) await app.agentRuns.start(ctx, { goal, title: goal });
+    const listed = text(await app.team.teammateSessions(ctx, { to: "captain" }));
+    expect(listed).toMatch(/"captain - one" \(\w+\) · waiting for the Mac, next in line/);
+    expect(listed).toMatch(/"captain - two" \(\w+\) · waiting for the Mac, 2nd in line/);
+    expect(text(app.team.teamList(ctx))).toContain(" · 2 tasks waiting for the Mac (the first next in line)");
   });
 });
 

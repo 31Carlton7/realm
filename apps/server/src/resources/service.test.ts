@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MachineMemory, MemoryPressure } from "@realm/contracts";
 import { readFileSync } from "node:fs";
 import { APP_METRICS_TIMEOUT_MS, OTHERS_TTL_MS, PRESSURE_EVERY_MS, ResourceService, SHELL_TOOL, SNAPSHOT_TTL_MS } from "./service";
-import { RESOURCES_ADAPTIVE_KEY } from "@realm/contracts";
+import { AGENTS_AT_ONCE_KEY, RESOURCES_ADAPTIVE_KEY } from "@realm/contracts";
 import { realMachineProbe, type MachineProbe, type ProcRow } from "./machine";
 import type { Owners } from "./attribute";
 
@@ -183,6 +183,23 @@ describe("what the policies ask of it", () => {
     level = "warn";
     await s.machine();
     expect(s.adapt(30)).toBe(10);
+  });
+
+  it("says how many sub-agents may work at once: fewer as memory shortens, or the person's own number whatever it does", async () => {
+    let level: MemoryPressure = "normal";
+    const { probe } = fakeMachine({ pressure: () => level });
+    const settings = new Map<string, unknown>();
+    const s = new ResourceService({ probe, owners, app: async () => null, settings: { get: (k) => settings.get(k) } });
+    expect(s.agentsAtOnce()).toBe(6); // nothing read yet
+    await s.machine();
+    expect(s.agentsAtOnce()).toBe(8);
+    level = "warn";
+    await s.machine();
+    expect(s.agentsAtOnce()).toBe(4);
+    settings.set(AGENTS_AT_ONCE_KEY, 12);
+    expect(s.agentsAtOnce()).toBe(12);
+    settings.set(AGENTS_AT_ONCE_KEY, 1);
+    expect(s.agentsAtOnce()).toBe(2);
   });
 
   it("finds the engines still running a command their agent backgrounded", async () => {

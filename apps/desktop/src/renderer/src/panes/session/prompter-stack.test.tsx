@@ -64,6 +64,17 @@ describe("the folded line", () => {
     expect(line()!.querySelector(".prompter-stack-roll")!.textContent).toBe("· 1 needs you · 1 running · 1 done");
   });
 
+  it("says who is waiting for the Mac, and each one's place in the sheet, with no clock on it", () => {
+    mount({ groups: [group(member("x"), member("y"))], subagents: [{ ...child("x", "held"), place: 3, startedAt: 0 }, child("y", "working")] });
+    expect(line()).toHaveAccessibleName(/^2 sub-agents · 1 running · 1 waiting for the Mac, 1m \d+s$/);
+    fireEvent.click(line()!);
+    const row = stack().querySelector<HTMLElement>('[data-agent-id="x"]')!;
+    expect(row.querySelector(".stack-agent-step")).toHaveTextContent("Waiting for the Mac · 3rd in line");
+    // THE MUTANTS: a spinner on work that has not begun, and a clock counting it.
+    expect(row.querySelector(".spinner")).toBeNull();
+    expect(row.querySelector(".stack-agent-time")).toBeEmptyDOMElement();
+  });
+
   it("puts both on one line with a rule between them", () => {
     // THE MUTANT: the queue dropped from the line once agents are there too.
     mount({ queued: [queuedOne("a"), queuedOne("b")], groups: [group(member("x"))] });
@@ -251,9 +262,9 @@ describe("a row's name and step", () => {
 });
 
 describe("the row order and the settle", () => {
-  it("ranks needs-you, then running, then ended, keeping start order within each", () => {
-    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", d: "queued", e: "stopped" };
-    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "a", "e"]);
+  it("ranks needs-you, then running, then in line, then ended, keeping start order within each", () => {
+    const states: Record<string, SubagentState> = { a: "done", b: "working", c: "waiting", h: "held", d: "queued", e: "stopped" };
+    expect(stackOrder(Object.keys(states), (id) => states[id]!)).toEqual(["c", "b", "d", "h", "a", "e"]);
   });
 
   const placed = (...rows: [string, number, string][]) => new Map(rows.map(([id, top, state]) => [id, { top, state }]));

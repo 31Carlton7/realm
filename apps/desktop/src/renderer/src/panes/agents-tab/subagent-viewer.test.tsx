@@ -31,11 +31,11 @@ const under = (parent: string, id: string, name: string, input: Record<string, u
 const result = (id: string, content: string, isError = false) => sessionEvent("tool_result", { toolUseId: id, content, isError });
 
 async function mount(over: { shown?: string; settings?: Record<string, unknown>; transcripts?: Record<string, SessionEvent[]>;
-  status?: Record<string, "idle" | "running" | "waiting_permission">; children?: DelegatedChild[];
+  status?: Record<string, "idle" | "running" | "waiting_permission">; children?: DelegatedChild[]; place?: number;
   /** Sessions whose transcript the window has not read yet, and a hook on the api before anything renders. */
   unread?: string[]; before?: (api: ReturnType<typeof fakeApi>, store: ReturnType<typeof createAppStore>) => void } = {}) {
   const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: { se1: over.children ?? CHILDREN },
-    delegatedRuns: { se1: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true }] }, settings: over.settings });
+    delegatedRuns: { se1: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true, place: over.place }] }, settings: over.settings });
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
     transcripts: Object.fromEntries(Object.entries({ se1: [], se2: [], se3: [], ...over.transcripts }).filter(([id]) => !over.unread?.includes(id)).map(([id, evs]) => [id, { lastSeq: evs.length, t: reduceAll(evs) }])),
@@ -77,6 +77,23 @@ describe("which sub-agent is showing", () => {
     fireEvent.click(within(view).getByText("Back to sub-agents", { selector: ".empty-state button" }));
     await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
     expect(await screen.findByRole("heading", { name: /^Sub-agents/ })).toBeInTheDocument();
+  });
+});
+
+describe("a sub-agent waiting its turn", () => {
+  it("shows its brief and its place, can be stopped, and becomes its log when it begins", async () => {
+    const { api, store } = await mount({ shown: "se2", status: { se2: "idle" }, place: 1 });
+    const view = await viewer("Write the tests");
+    expect(view.querySelector(".subagent-status-pill")).toHaveTextContent(/^Waiting for the Mac · next in line$/);
+    // THE MUTANT: its empty log drawn, a blank page under a head that says it is waiting.
+    expect(within(view).getByRole("region", { name: "What it was asked" })).toHaveTextContent("Write the tests");
+    expect(view).toHaveTextContent("It starts by itself when its turn comes.");
+    fireEvent.click(within(view).getByRole("button", { name: "Stop Write the tests" }));
+    await waitFor(() => expect(api.calls).toContain("interrupt:se2"));
+
+    act(() => store.setState({ sessionStatus: { ...store.getState().sessionStatus, se2: "running" }, delegatedRuns: { se1: [{ sessionId: "se2", startedAt: Date.now(), detached: true, owned: true }] } }));
+    expect(view).not.toHaveTextContent("It starts by itself");
+    expect(view.querySelector(".subagent-status-pill")).toHaveTextContent(/^Running/);
   });
 });
 

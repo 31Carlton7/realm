@@ -21,7 +21,7 @@ import { useElapsed } from "../session/use-elapsed";
 import { ReportFold } from "./ReportFold";
 import { SubagentBrief } from "./SubagentBrief";
 import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
-import { childTitle, isLive, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
+import { childTitle, isLive, isTicking, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
 /**
  * One sub-agent, opened in its lead's Agents tab: what it is, where it stands, what it is doing and
@@ -107,13 +107,13 @@ export function useAsSubagent(session: Session | undefined, blocks: readonly Blo
   const id = session?.id ?? "";
   const leadId = session?.dispatchedBy?.sessionId ?? null;
   const loaded = useApp((s) => (leadId ? s.subagents[leadId] !== undefined : false));
-  const inFlight = useApp((s) => (leadId ? s.delegatedRuns[leadId]?.some((r) => r.sessionId === id) ?? false : false));
+  const own = useApp((s) => (leadId ? s.delegatedRuns[leadId]?.find((r) => r.sessionId === id) : undefined));
   const loadSubagents = useApp((s) => s.loadSubagents);
   const run = useApp((s) => s.run);
   useEffect(() => { if (leadId && !loaded) run(() => loadSubagents(leadId)); }, [leadId, loaded, loadSubagents, run]);
   const child = useSubagent(leadId, session ? id : null).found?.child ?? null;
   const brief = useAskedFor(child?.goal ?? null, blocks, { beside: id, environmentId: session?.environmentId ?? "", cwd: session?.cwd ?? "" });
-  const state = child ? subagentState(child, status, inFlight) : null;
+  const state = child ? subagentState(child, status, own) : null;
   const failed = state === "failed" || state === "timeout";
   const report = useMemo(() => (child?.report && state && !isLive(state) ? { id, failed } : null), [child, state, id, failed]);
   return { brief, report };
@@ -141,8 +141,8 @@ export function useAskedFor(goal: string | null, blocks: readonly Block[] | unde
     : null), [want, first, files, env, kind, model, title, teammate]);
 }
 
-function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving, onArrived, children, onKeyDownCapture }: {
-  leadId: string; title: string; state: SubagentState; elapsed: number; context: string; actions?: ReactNode; foot?: ReactNode;
+function Frame({ leadId, title, state, elapsed, place, context, actions, foot, arriving, onArrived, children, onKeyDownCapture }: {
+  leadId: string; title: string; state: SubagentState; elapsed: number; place?: number; context: string; actions?: ReactNode; foot?: ReactNode;
   /** The log was waited for: it opens with the page's rise when it comes, once. `onArrived` when the
    *  rise is over, so a tab shown again (which restarts a CSS animation) does not play it again. */
   arriving?: boolean; onArrived?: () => void; children: ReactNode;
@@ -155,7 +155,7 @@ function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving
           <Icon name="chevronRight" size={14} />
           <h2 className="subagent-view-title" title={`${title} · ${context}`}>{title}</h2>
         </BackCrumbs>
-        <SubagentStatusPill state={state} elapsed={elapsed} />
+        <SubagentStatusPill state={state} elapsed={elapsed} place={place} />
         <span className="visually-hidden">{context}</span>
         <span className="subagent-view-head-actions">{actions}</span>
       </header>
@@ -265,7 +265,7 @@ const NO_REQUESTS = emptyTranscript().pendingPermissions;
 function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: string; leadId: string; child: DelegatedChild; onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void }) {
   const id = child.session.id;
   const live = useApp((s) => s.sessionStatus[id]);
-  const inFlight = useApp((s) => s.delegatedRuns[leadId]?.some((r) => r.sessionId === id) ?? false);
+  const own = useApp((s) => s.delegatedRuns[leadId]?.find((r) => r.sessionId === id));
   const transcript = useApp((s) => s.transcripts[id]?.t);
   const lead = useApp((s) => s.sessions[leadId] ?? s.allSessions[leadId]);
   const env = useApp((s) => s.environments[child.session.environmentId]);
@@ -294,8 +294,8 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
     return () => { live = false; };
   }, [loaded, id, openSession, store, reads]);
   useTranscriptHold(id);
-  const state = subagentState(child, live, inFlight);
-  const ticking = isLive(state);
+  const state = subagentState(child, live, own);
+  const ticking = isTicking(state);
   const runningFor = useElapsed(child.startedAt, ticking);
   const elapsed = ticking ? runningFor : subagentElapsed(child, state, Date.now());
   const kind = child.session.agentKind;
@@ -304,10 +304,10 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const teammate = useTeammateOf(leadId);
   const from = { kind, model: sessionModelLabel(kind, child.session.model, probe), title: lead?.title, teammate };
   const brief = useAskedFor(child.goal, transcript?.blocks, { beside: leadId, environmentId: child.session.environmentId, cwd: child.session.cwd }, from);
-  const report = !ticking ? child.report : null;
+  const report = !isLive(state) ? child.report : null;
   const mode = sessionModeOf(child.session.permissionMode);
   const working = status === "running" ? runLabelFor(transcript?.run?.startedAt ?? 0, mode, false, undefined, transcript?.run?.runLabelPool).present : null;
-  const stoppable = state === "working" || state === "waiting";
+  const stoppable = state === "held" || state === "working" || state === "waiting";
   // Stop sits at the end of the log's closing row; until there is a log, in the head beside Open.
   const stop = stoppable ? <StopButton id={id} title={title} /> : null;
   const result = report ? <Result id={id} text={report} failed={state === "failed" || state === "timeout"} /> : null;
@@ -317,15 +317,16 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   </>;
   const openChild = useOpenChild();
   return (
-    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture}
+    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} place={own?.place} onKeyDownCapture={onKeyDownCapture}
       arriving={arriving} onArrived={() => setArriving(false)}
       context={[`${from.model} on ${AGENT_META[kind].label}`, whereLabel(env)?.text].filter(Boolean).join(" · ")}
-      actions={<>{!transcript && stop}<button type="button" className="subagent-ghost subagent-ghost-icon subagent-view-open"
+      actions={<>{!transcript && state !== "held" && stop}<button type="button" className="subagent-ghost subagent-ghost-icon subagent-view-open"
         aria-label="Open as session" title="Open as its own session" onClick={() => openChild(id)}>
         <Icon name="external" size={16} />
       </button></>}
       foot={<ChildFoot leadId={leadId} child={child} title={title} />}>
-      {transcript
+      {state === "held" ? <HeldLog goal={child.goal} from={from}>{afterMessages}</HeldLog>
+        : transcript
         ? <Transcript transcript={transcript} sessionStatus={status} visible focused={false} cwd={child.session.cwd || null}
           mode={mode} requestsOwnEscape={false} brief={brief} scrollKey={subagentKey(id)}
           afterMessages={afterMessages} workingLine={false} collectedReport={report}
@@ -335,6 +336,19 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
           ? <FailedRead onRetry={() => setReads((n) => n + 1)}>{result}</FailedRead>
           : <div className="subagent-view-loading" role="status" aria-label="Reading its log"><Spinner size={32} /></div>}
     </Frame>
+  );
+}
+
+/** A child in line for the Mac has no log yet: what it will be asked, and that nothing more is needed. */
+function HeldLog({ goal, from, children }: { goal: string | null; from: BriefSource; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  useDissolve(scroller);
+  return (
+    <div className="subagent-view-log" ref={scroller}>
+      {goal && <AskedFor text={writtenGoal(goal)} from={from} />}
+      <p className="subagent-view-empty">It starts by itself when its turn comes.</p>
+      {children}
+    </div>
   );
 }
 
