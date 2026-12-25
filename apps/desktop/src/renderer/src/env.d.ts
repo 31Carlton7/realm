@@ -3,12 +3,6 @@ interface ScrollPhaseMessage { phase: string; momentum: string; dx: number; dy: 
 /** Mirrors PickedFile in the preload: `size` and `name` are for the prompter's own checks; only
  *  `path` and `mime` ever reach `sessions.send`. */
 interface PickedFile { path: string; mime: string; name: string; size: number }
-/** One row of a menu the OS draws — mirrors `NativeMenuItem` in main/native-menu.ts, the other end of
- *  the call. A row with an `id` answers it when chosen; a row without one is a line of information. */
-type NativeMenuItem =
-  | { type: "separator" }
-  | { separator: true }
-  | { id?: string; label: string; enabled?: boolean; checked?: boolean; accelerator?: string; toolTip?: string; icon?: string; iconColor?: boolean; submenu?: NativeMenuItem[] };
 interface Window {
   realm: {
     port: number; home: string;
@@ -95,12 +89,6 @@ interface Window {
     isWindowFullScreen?(): Promise<boolean>;
     setMenuKeybindings?(rules: unknown[]): void;
     onAppCommand?(cb: (command: string) => void): () => void;
-    /** OS menus (main/native-menu.ts): the chosen row's id, or null. Optional: absent in jsdom, where
-     *  `Menu` draws its own. */
-    popupMenu?(items: NativeMenuItem[], at: { x: number; y: number }): Promise<string | null>;
-    closeMenu?(): Promise<void>;
-    /** REALM_HTML_MENUS=1: the app's `Menu` draws its own, for a live script to drive over CDP. */
-    htmlMenus?: boolean;
     /** `process.platform` from the preload. Absent in jsdom, which has no bridge — every reader has
      *  to treat "unknown" as "no window material" rather than guessing macOS. */
     platform?: string;

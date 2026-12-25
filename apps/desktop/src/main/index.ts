@@ -86,7 +86,7 @@ import { installedEditors, openInEditor } from "./editors";
 import { InstalledApps, applicationDirs } from "./installed-apps";
 import { registerKeyWindowQuery, wireKeyWindow } from "./key-window";
 import { registerFullScreenQuery, wireFullScreen } from "./full-screen";
-import { popupNativeMenu, registerNativeMenus } from "./native-menu";
+import { popupNativeMenu } from "./native-menu";
 import { PasswordAutofill } from "./password-autofill";
 import { SecurityCodes, SecurityCodesSetting, codeSourcesFor } from "./security-codes";
 import { AgentSignins } from "./agent-signins";
@@ -1344,7 +1344,6 @@ const HISTORY_MENU_MAX = 12;
  */
 registerKeyWindowQuery();
 registerFullScreenQuery();
-registerNativeMenus();
 /* Every chord the person's keybindings claim belongs to the page, in every webContents — the
    window's renderer, where the keybinding layer's `when` clauses decide, and a browser pane's page,
    which keeps ⌘B for its own bold. Decided per keystroke, so copy, paste, undo, quit and the rest

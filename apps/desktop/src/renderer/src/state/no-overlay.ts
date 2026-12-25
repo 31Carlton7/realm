@@ -132,6 +132,24 @@ export function placeAnchored(i: AnchoredInput): AnchoredPlacement {
   };
 }
 
+/**
+ * A submenu's spot: right of its menu with its first row level with the row that opened it, as an
+ * OS submenu stands, or left of the menu where the right side runs off the window or onto a browser
+ * view. Null where neither side is clear; the caller then places it as an anchored surface.
+ */
+export function placeBeside(i: {
+  menu: { left: number; right: number }; top: number; size: Size; win: Size; gap: number; margin: number; avoid: readonly Rect[];
+}): { left: number; top: number } | null {
+  const { size, win, margin } = i;
+  const top = Math.max(margin, Math.min(i.top, win.height - size.height - margin));
+  for (const left of [i.menu.right + i.gap, i.menu.left - i.gap - size.width]) {
+    if (left < margin || left + size.width > win.width - margin) continue;
+    const box = { x: left, y: top, width: size.width, height: size.height };
+    if (!i.avoid.some((b) => b.width > 0 && b.height > 0 && intersects(box, b))) return { left, top };
+  }
+  return null;
+}
+
 /** The whole pixels free above and below an anchor: inside the window's margins, and under `top`.
  *  Whole, because a surface capped at a fraction lays out a pixel taller and no longer fits. */
 export function roomAround(anchor: Rect, winHeight: number, gap: number, margin: number, top = 0): { above: number; below: number } {

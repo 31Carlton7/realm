@@ -39,10 +39,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   /** Main's DevTools for b1, as `DevToolsDock` keeps them, and the rects the pane gave their view. */
   let devtoolsOpen = false;
   const devtoolsBounds: { id: string; rect: { x: number; y: number; width: number; height: number }; visible: boolean }[] = [];
-  /** What the next ⋯ menu is built from, and which row the "user" picks when it pops. */
+  /** What the next ⋯ menu is built from. */
   let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null };
-  let menuChoice: string | null = null;
-  const menus: { items: NativeMenuItem[]; at: { x: number; y: number } }[] = [];
   let screenshotDir: string | null = "/tmp/space/screenshots";
   let screenshotResult: BrowserScreenshotSaved = { ok: true, path: "/tmp/space/screenshots/example.com-2026-10-01T19-30-05.png", name: "example.com-2026-10-01T19-30-05.png", size: 2048 };
   let cleared = true;
@@ -93,7 +91,6 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onPasskey: (cb) => { passkeyCbs.add(cb); return () => passkeyCbs.delete(cb); },
     onPassword: (cb) => { passwordCbs.add(cb); return () => passwordCbs.delete(cb); },
     answerPasswordOffer: async (id, offerId, answer) => { calls.push(`password:${id}:${offerId}:${answer}`); return true; },
-    popupMenu: async (items, at) => { menus.push({ items, at }); calls.push(`menu:${Math.round(at.x)},${Math.round(at.y)}`); return menuChoice; },
     menuState: async (id) => { calls.push(`menu-state:${id}`); return menuState; },
     goToIndex: async (id, index) => { calls.push(`go-to-index:${id}:${index}`); },
     find: async (id, query, step) => { calls.push(`find:${id}:${query}:${step}`); },
@@ -147,10 +144,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     settlePick: (el: BrowserPickedElement | null) => { pickResolve?.(el); pickResolve = null; },
     ask: (a: DesignAsk | null) => { askResolve?.(a); askResolve = null; },
     settleAnnotate: (r: BrowserAnnotateResult) => { annotateResolve?.(r); annotateResolve = null; },
-    menus,
     setMenuState: (m: Partial<BrowserMenuState>) => { menuState = { ...menuState, ...m }; },
-    /** The row the next ⋯ menu answers with — what the user clicks in the OS's menu. */
-    choose: (id: string | null) => { menuChoice = id; },
     setScreenshotDir: (d: string | null) => { screenshotDir = d; },
     setScreenshotResult: (r: BrowserScreenshotSaved) => { screenshotResult = r; },
     setCleared: (c: boolean) => { cleared = c; },
@@ -1216,9 +1210,9 @@ describe("BrowserPane — design mode", () => {
 /**
  * Plan 26 W7 — the ⋯ menu and what it opens.
  *
- * The menu itself is the OS's: these tests stand in for main by answering `popupMenu` with the row a
- * user would click, and pin what the pane does with that answer. What they also pin is the rule the
- * whole feature is built around — nothing the menu opens is drawn over the page.
+ * The menu is Realm's own (`Menu`): these tests click the row a person would, and pin what the pane
+ * does with it. What they also pin is the rule the whole feature is built around: nothing the menu
+ * opens is drawn over the page.
  */
 describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   paneTestEnv();
@@ -1238,29 +1232,57 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     act(() => f.emit(state({ url: "https://example.com/login", title: "Sign in" })));
     return { f, store, ...view };
   };
-  /** Press ⋯ and answer the OS's menu with `id` — the row a user would click, or null for Escape. */
-  const choose = async (f: ReturnType<typeof fakeBridges>, id: string | null) => {
-    f.choose(id);
+  /** Let the menu's exit and whatever the row started run out. */
+  const settleMenu = () => act(async () => { await vi.advanceTimersByTimeAsync(200); });
+  /** Press ⋯ and leave the menu up. */
+  const openMenu = async () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); await vi.advanceTimersByTimeAsync(0); });
+    return screen.getByRole("menu", { name: "More" });
   };
-  const rowsOf = (items: NativeMenuItem[]) => items as { label?: string; checked?: boolean; submenu?: { label?: string; checked?: boolean }[] }[];
+  const rowNamed = (menu: HTMLElement, name: string) =>
+    [...menu.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.querySelector(".menu-label")?.textContent === name)!;
+  /** Press ⋯ and click the row a person would: its name, or a submenu's name and then a row in it. */
+  const choose = async (...path: string[]) => {
+    let menu = await openMenu();
+    for (const name of path) {
+      const row = rowNamed(menu, name);
+      expect(row, name).toBeTruthy();
+      await act(async () => { fireEvent.click(row); await vi.advanceTimersByTimeAsync(0); });
+      if (row.dataset.submenu !== undefined) menu = screen.getByRole("menu", { name });
+    }
+    await settleMenu();
+  };
+  /** A menu's rows as drawn: a name, "—" for a line, and "✓ " before a ticked one. */
+  const rowsIn = (menu: HTMLElement) => [...menu.querySelector(".menu-list")!.children].map((el) =>
+    el.classList.contains("menu-sep") ? "—" : `${el.getAttribute("aria-checked") === "true" ? "✓ " : ""}${el.querySelector(".menu-label")?.textContent ?? ""}`);
+  /** The rows of the submenu `name`, opened from a fresh ⋯ menu and then put away. */
+  const submenuRows = async (name: string) => {
+    const menu = await openMenu();
+    await act(async () => { fireEvent.click(rowNamed(menu, name)); await vi.advanceTimersByTimeAsync(0); });
+    const rows = rowsIn(screen.getByRole("menu", { name }));
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
+    await settleMenu();
+    return rows;
+  };
 
-  it("⋯ is the chrome's last control, and its menu is the OS's: nothing opens in this window's DOM", async () => {
+  it("⋯ is the chrome's last control, and opens Realm's menu, built from what main reads off the view", async () => {
     const { f, container } = await mount();
-    expect(container.querySelector(".browser-chrome")!.lastElementChild).toHaveAccessibleName("More");
-    await choose(f, null);
+    expect(container.querySelector(".browser-chrome > button:last-of-type")).toHaveAccessibleName("More");
+    const menu = await openMenu();
     expect(f.calls).toContain("menu-state:b1");
-    // Anchored at the button's bottom-left (the mocked rect: x 10, bottom 440), like the trail menu.
-    expect(f.calls).toContain("menu:10,440");
-    expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 4)).toEqual(["Open in incognito tab", "Open in default browser", "—", "Find in page…"]);
-    // Dismissed: nothing ran.
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "true");
+    expect(rowsIn(menu).slice(0, 4)).toEqual(["Open in incognito tab", "Open in default browser", "—", "Find in page…"]);
+    // Pressed again, it goes, and nothing ran.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); });
+    await settleMenu();
+    expect(screen.queryByRole("menu")).toBeNull();
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });
 
   it("Find in page opens a strip ABOVE the view — never inside it, where the page would cover it", async () => {
-    const { f, container } = await mount();
-    await choose(f, "find");
+    const { container } = await mount();
+    await choose("Find in page…");
     const strip = container.querySelector(".browser-find")!;
     const host = container.querySelector(".browser-view-host")!;
     expect(strip).toBeInTheDocument();
@@ -1274,7 +1296,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
 
   it("typing searches the page, Return steps forward, ⇧Return back, and the count is the page's", async () => {
     const { f } = await mount();
-    await choose(f, "find");
+    await choose("Find in page…");
     const field = screen.getByRole("textbox", { name: "Find in page" });
     fireEvent.change(field, { target: { value: "sign" } });
     expect(f.calls.at(-1)).toBe("find:b1:sign:start");
@@ -1295,7 +1317,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
 
   it("a navigation ends the search: the next step starts a new one rather than continuing a dead session", async () => {
     const { f } = await mount();
-    await choose(f, "find");
+    await choose("Find in page…");
     const field = screen.getByRole("textbox", { name: "Find in page" });
     fireEvent.change(field, { target: { value: "item" } });
     act(() => f.found({ activeMatchOrdinal: 2, matches: 4 }));
@@ -1307,7 +1329,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
 
   it("Escape closes the strip and takes the page's highlight with it", async () => {
     const { f } = await mount();
-    await choose(f, "find");
+    await choose("Find in page…");
     const field = screen.getByRole("textbox", { name: "Find in page" });
     fireEvent.change(field, { target: { value: "sign" } });
     const ev = createEvent.keyDown(field, { key: "Escape" });
@@ -1345,31 +1367,30 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   it("Open in <browser> asks main for the view's own page, and writes nothing to the pane's row", async () => {
     const { f } = await mount();
     const before = f.updates.length;
-    await choose(f, "open-external");
+    await choose("Open in default browser");
     expect(f.calls).toContain("open-external:b1");
     expect(f.updates).toHaveLength(before);
     expect(document.querySelector(".toast")).toBeNull();
     // Main refuses anything but http and https; the pane says so rather than doing nothing.
     f.bridges.host.openExternal = async () => false;
-    await choose(f, "open-external");
+    await choose("Open in default browser");
     expect(document.querySelector(".toast")).toHaveTextContent("Only web pages can open in another browser.");
   });
 
   it("Print, Zoom and History reach the view they were chosen for", async () => {
     const { f } = await mount();
-    await choose(f, "print");
-    await choose(f, "zoom:in");
-    await choose(f, "zoom:reset");
-    f.setMenuState({ back: [{ index: 0, label: "Home" }], forward: [{ index: 2, label: "Docs" }] });
-    await choose(f, "history:0");
+    await choose("Print…");
+    await choose("Zoom in");
+    f.setMenuState({ zoom: 1.25, back: [{ index: 0, label: "Home" }], forward: [{ index: 2, label: "Docs" }] });
+    await choose("Actual size (125%)");
+    await choose("History", "Home");
     expect(f.calls).toEqual(expect.arrayContaining(["print:b1", "zoom:b1:in", "zoom:b1:reset", "go-to-index:b1:0"]));
-    const history = rowsOf(f.menus.at(-1)!.items).find((r) => r.label === "History")!.submenu!;
-    expect(history.map((r) => [r.label, r.checked ?? false])).toEqual([["Docs", false], ["Sign in", true], ["Home", false]]);
+    expect(await submenuRows("History")).toEqual(["Docs", "✓ Sign in", "Home"]);
   });
 
   it("Take a screenshot saves into the space's folder and lands in the session's prompter", async () => {
     const { f, store } = await mount();
-    await choose(f, "screenshot");
+    await choose("Take a screenshot");
     expect(f.calls).toContain("screenshot-dir:s1");
     expect(f.calls).toContain("screenshot:b1:/tmp/space/screenshots");
     expect(store.getState().pendingAttachments.se1).toEqual([{
@@ -1380,8 +1401,8 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   });
 
   it("…with no session to take it, it is still saved, and the receipt says where", async () => {
-    const { f, store } = await mount({ withSession: false });
-    await choose(f, "screenshot");
+    const { store } = await mount({ withSession: false });
+    await choose("Take a screenshot");
     expect(store.getState().pendingAttachments).toEqual({});
     expect(screen.getByRole("status")).toHaveTextContent("Saved example.com-2026-10-01T19-30-05.png to screenshots/");
   });
@@ -1389,7 +1410,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   it("…and a capture that failed says why instead of attaching nothing", async () => {
     const { f, store } = await mount();
     f.setScreenshotResult({ ok: false, error: "The page had nothing on screen to capture." });
-    await choose(f, "screenshot");
+    await choose("Take a screenshot");
     expect(store.getState().pendingAttachments.se1 ?? []).toEqual([]);
     expect(screen.getByRole("status")).toHaveTextContent("nothing on screen");
   });
@@ -1400,12 +1421,11 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
       blocked: [{ id: "bd_1", name: "week-3.pdf", ts: 1 }],
       saved: [{ id: "sd_1", name: "report.pdf", path: "/tmp/proj/downloads/report.pdf", ts: 2 }],
     });
-    await choose(f, "download:save:bd_1");
+    expect(await submenuRows("Downloads")).toEqual(["Save week-3.pdf", "—", "Show report.pdf in Finder"]);
+    await choose("Downloads", "Save week-3.pdf");
     expect(f.calls).toContain("save:b1:bd_1:/tmp/proj/downloads");
-    await choose(f, "download:show:sd_1");
+    await choose("Downloads", "Show report.pdf in Finder");
     expect(f.calls).toContain("reveal:/tmp/proj/downloads/report.pdf");
-    const downloads = rowsOf(f.menus[0]!.items).find((r) => r.label === "Downloads")!.submenu!;
-    expect(downloads.map((r) => r.label ?? "—")).toEqual(["Save week-3.pdf", "—", "Show report.pdf in Finder"]);
     expect(screen.queryByText(/Nothing is at/)).toBeNull();
   });
 
@@ -1414,7 +1434,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // the click would do nothing at all — the report that started the reveal fix.
     const { f } = await mount();
     f.setMenuState({ blocked: [], saved: [{ id: "sd_2", name: "old.pdf", path: "/tmp/gone/old.pdf", ts: 3 }] });
-    await choose(f, "download:show:sd_2");
+    await choose("Downloads", "Show old.pdf in Finder");
     expect(f.calls).toContain("reveal:/tmp/gone/old.pdf");
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByText("Nothing is at /tmp/gone/old.pdf. It may have been moved or deleted.")).toBeTruthy();
@@ -1423,13 +1443,13 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   it("Clear browsing data says so only when it happened — main asks first, and Cancel is a no", async () => {
     const { f } = await mount();
     f.setCleared(false);
-    await choose(f, "clear-data");
+    await choose("Clear browsing data…");
     // Main is told WHICH pane, because the partition it clears is that pane's profile's.
     expect(f.calls).toContain("clear-data:b1");
     expect(screen.queryByRole("status")).toBeNull();
     expect(f.calls).not.toContain("clear-history:p1");
     f.setCleared(true);
-    await choose(f, "clear-data");
+    await choose("Clear browsing data…");
     expect(screen.getByRole("status")).toHaveTextContent("This profile's browser panes are signed out");
     // …and the pages it showed go too, or the address field would go on suggesting them — the pane's
     // own profile's pages, which the server names.
@@ -1437,10 +1457,10 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   });
 
   it("Open in incognito tab opens this page's address in a new incognito tab", async () => {
-    const { f, store } = await mount();
+    const { store } = await mount();
     const open = vi.fn(async () => {});
     store.setState({ openInIncognito: open });
-    await choose(f, "open-incognito");
+    await choose("Open in incognito tab");
     expect(open).toHaveBeenCalledWith("https://example.com/login");
   });
 
@@ -1449,36 +1469,34 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
        person would open the other profile and find themselves signed out. */
     const { f } = await mount();
     f.setMenuState({ shareTargets: [{ id: "p2", name: "School" }] });
-    await choose(f, "share-signin:p2");
+    await choose("Share this site's sign-in with", "School");
     expect(f.calls).toContain("share-signin:b1:p2");
     expect(screen.getByRole("status")).toHaveTextContent("Shared example.com's sign-in with School.");
     f.setShareResult({ ok: true, profileName: "School", host: "example.com", copied: 0 });
-    await choose(f, "share-signin:p2");
+    await choose("Share this site's sign-in with", "School");
     expect(screen.getByRole("status")).toHaveTextContent("This pane has no sign-in for example.com, so nothing was shared with School.");
     f.setShareResult({ ok: false, error: "That profile no longer exists." });
-    await choose(f, "share-signin:p2");
+    await choose("Share this site's sign-in with", "School");
     expect(screen.getByRole("status")).toHaveTextContent("That profile no longer exists.");
   });
 
   it("Device size reaches the view, and the pane's ground frames the device's box", async () => {
     const { f, container } = await mount();
-    await choose(f, "device:phone");
+    await choose("Device size", "iPhone · 390px");
     expect(f.calls).toContain("set-device:b1:phone");
     // Main answers on the state channel — which is also how a pane that remounts learns it.
     act(() => f.emit(state({ url: "https://example.com/login", title: "Sign in", device: "phone" })));
     expect(container.querySelector(".browser-view-host")).toHaveAttribute("data-device", "phone");
-    await choose(f, null);
-    const sizes = rowsOf(f.menus.at(-1)!.items).find((r) => r.label === "Device size")!.submenu!;
-    expect(sizes.find((r) => r.checked)?.label).toBe("iPhone · 390px");
-    await choose(f, "device:none");
+    expect((await submenuRows("Device size")).filter((r) => r.startsWith("✓ "))).toEqual(["✓ iPhone · 390px"]);
+    await choose("Device size", "Fit the pane");
     expect(f.calls).toContain("set-device:b1:null");
     act(() => f.emit(state({ url: "https://example.com/login", title: "Sign in", device: null })));
     expect(container.querySelector(".browser-view-host")).not.toHaveAttribute("data-device");
   });
 
   it("Browser settings opens Settings on Sign-ins", async () => {
-    const { f, store } = await mount();
-    await choose(f, "settings");
+    const { store } = await mount();
+    await choose("Browser settings");
     expect(store.getState().pageOverlay?.kind).toBe("settings-page");
     expect(store.getState().settingsPageTab).toBe("signins");
   });

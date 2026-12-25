@@ -37,7 +37,7 @@ export function MachineChip({ hosts, current, onAddComputer, onPick }: { hosts: 
   const here = hosts.find((h) => h.id === current);
   const name = here?.name ?? (current === LOCAL_HOST ? "This Mac" : "Another computer");
   return (
-    <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" inApp menuClassName="machine-menu"
+    <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" menuClassName="machine-menu"
       icon={<HostMark logo={here ? markOf(here) : "apple"} size={12} />} label={name}
       items={machineMenuItems(hosts, current, onAddComputer, onPick)} />
   );

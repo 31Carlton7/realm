@@ -70,7 +70,7 @@ const listNames = (names: readonly string[]): string =>
 /** Borderless ghost chip that opens a Menu, upward unless placed down (§4 control row). With nothing to pick it is not a
  *  control at all but a label — an agent whose CLI owns model choice still deserves its model named,
  *  and a disabled button would leave the tab order and be announced as unavailable. */
-export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, inApp, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
+export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
   /** A glyph's name, or a mark drawn by the caller — the space chip wears the space's own icon. */
   icon?: string | ReactNode;
   /** The glyph's rung: 12 beside the under-strip's 11px labels, 14 on the control row, where it sits
@@ -86,8 +86,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
   pending?: boolean;
   /** A class beside the chip's own, for a chip the stylesheet places. */
   className?: string;
-  /** Draw the menu in the app rather than as an OS menu, for rows with a second line (`Menu`'s `inApp`). */
-  inApp?: boolean; menuClassName?: string }) {
+  menuClassName?: string }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // A sibling of chip-label, never inside it: chip-label truncates with an ellipsis, which needs a
@@ -109,7 +108,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
         <span className="chip-label">{label}</span>
         {caret === true ? <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" /> : caret}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} inApp={inApp} className={menuClassName} />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} className={menuClassName} />}
     </>
   );
 }
@@ -396,11 +395,8 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * drawn as Codex draws its own — sections under a quiet head, and each row a glyph, a name and a line
  * saying what it does.
  *
- * In-app rather than the OS's (`Menu`'s `inApp`): an OS menu row has no second voice, and the rows
- * here are the ones that need one — Plan and Ask are only worth choosing between when the row says
- * what each withholds. What the
- * OS menu gave is kept by the drawn one: arrows, Home/End, Return, Escape, focus going back to the
- * "+", and placement clear of a browser pane's native view, which composites over anything drawn.
+ * Plan and Ask are only worth choosing between when the row says what each withholds, so every row
+ * here carries its line.
  *
  * Three sections. **Add** is what goes with the message or into the space: files (⌘U, bound in
  * the keymap in keys/ — the hint here is visual), a folder, a part of Realm itself (Select in Realm, the
@@ -489,7 +485,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
         {addIcon ?? <Icon name="add" size={16} />}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" inApp className="plus-menu" />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" className="plus-menu" />}
     </>
   );
 }
@@ -1954,7 +1950,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} onPick={canSwitchAgent ? onPickHost : undefined} />}
         {session.host !== LOCAL_HOST ? (
           <ChipMenu ariaLabel="Project" icon="folder" iconSize={14} label={session.hostProject?.name ?? "No project yet"} items={hostProjectItems} className="strip-host-project"
-            menuClassName="machine-menu" inApp title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
+            menuClassName="machine-menu" title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
         ) : (<>
         <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />

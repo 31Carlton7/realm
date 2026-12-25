@@ -109,7 +109,7 @@ export function CloudMachinesSection() {
 
   /** The CLI sign-in's ⋯: Disconnect, saying what it keeps. */
   const disconnectMenu = (provider: CloudAddProvider, name: string, signedIn: boolean) => (
-    <MoreMenu name={name} inApp items={[{
+    <MoreMenu name={name} items={[{
       label: "Disconnect", icon: <Icon name="unlink" size={14} />, disabled: busy !== null, onSelect: () => setDisconnecting(provider),
       detail: signedIn ? "Hides its machines until you reconnect." : "Deletes Realm's key from your Keychain.",
     }]} />
@@ -180,7 +180,7 @@ export function CloudMachinesSection() {
               : making ? "Making the machine…" : "Add a machine"}
           </button>
         )}
-        <MoreMenu name={acc.name} inApp items={[
+        <MoreMenu name={acc.name} items={[
           ...(acc.disconnected ? [] : [{
             label: "Disconnect", icon: <Icon name="unlink" size={14} />, disabled: busy !== null, onSelect: () => setDisconnectingStored(acc),
             detail: "Hides its machines until you reconnect.",
@@ -558,8 +558,8 @@ function AccountCap({ detail, state, warn, busy, title }: { detail?: string; sta
   );
 }
 
-/** A row's ⋯ and the menu it opens. `inApp` draws the rows' lines under their names. */
-function MoreMenu({ name, items, inApp }: { name: string; items: MenuItem[]; inApp?: boolean }) {
+/** A row's ⋯ and the menu it opens. */
+function MoreMenu({ name, items }: { name: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -568,7 +568,7 @@ function MoreMenu({ name, items, inApp }: { name: string; items: MenuItem[]; inA
         aria-label={`More for ${name}`} onClick={() => setOpen((v) => !v)}>
         <Icon name="more" size={14} />
       </button>
-      {open && <Menu anchorRef={button} align="right" label={`Actions for ${name}`} inApp={inApp} className={inApp ? "machine-menu" : undefined}
+      {open && <Menu anchorRef={button} align="right" label={`Actions for ${name}`} className="machine-menu"
         onClose={() => setOpen(false)} items={items} />}
     </>
   );

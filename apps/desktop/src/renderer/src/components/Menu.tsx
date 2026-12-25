@@ -1,11 +1,8 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
 import { useDissolve } from "./ScrollFades";
 import { ListRow } from "./ListRow";
 import { Popover, usePopover } from "./Popover";
-import { currentZoom } from "../theme/zoom";
-import { acceleratorFor, menuLabelText, nativeMenuPoint, rasteriseIcon } from "./native-menu";
 
 export type MenuItem =
   | { kind?: "item"; label: ReactNode; onSelect: () => void; disabled?: boolean; title?: string; checked?: boolean; checkIcon?: IconName; danger?: boolean;
@@ -15,15 +12,13 @@ export type MenuItem =
       icon?: ReactNode;
       /** Right-aligned shortcut hint, e.g. "⌘W". Purely visual — the binding lives in the keymap (keys/). */
       kbd?: string;
-      /** A quiet line after the label saying what the row does — "Attach files to this message". The
-       *  in-app menu draws it as the row's description; an OS menu row has no second voice, so there it
-       *  rides the row's tooltip instead. */
+      /** A quiet line after the label saying what the row does — "Attach files to this message",
+       *  drawn as the row's description. */
       detail?: string;
       /** Selecting keeps the menu open (two-step confirms rebuild their items in place). */
       keepOpen?: boolean;
-      /** A row no agent may press, named as `app_act`'s refusal names it (`data-no-agent`): one that
-       *  starts something only the person may start. Drawn in the app only — an OS menu row is out of
-       *  an agent's reach already. */
+      /** A row no agent may press, named as `app_act`'s refusal names it (`data-no-agent`): a grant, a
+       *  deletion, a sign-out, a publish, anything only the person may press. */
       noAgent?: string }
   /** A row that opens more rows beside it — "Group sessions by › Project". `value` is the choice in
    *  force, quiet at the row's end, so the menu says it without being opened further. */
@@ -47,12 +42,8 @@ if (typeof document !== "undefined") {
 const isRow = (it: MenuItem | undefined): it is MenuRow => it !== undefined && it.kind !== "separator" && it.kind !== "header" && it.kind !== "submenu";
 const isSubmenu = (it: MenuItem | undefined): it is SubmenuRow => it?.kind === "submenu";
 
-/** The row an OS menu answered with: its id is the path of indices down to it, "3" or "0.1". */
-function rowAt(items: MenuItem[], path: string): MenuItem | undefined {
-  const [head, ...rest] = path.split(".");
-  const it = items[Number(head)];
-  return rest.length > 0 && isSubmenu(it) ? rowAt(it.items, rest.join(".")) : it;
-}
+/** How long a pause ends a typed name, so the next letter starts a new one, as in a Mac menu. */
+const TYPE_SELECT_MS = 1000;
 
 /** Small popup menu, rendered in a portal with fixed positioning so no ancestor overflow can clip
  *  it. Anchor it to a control via `anchorRef` (opens below, flips above near the bottom edge — or
@@ -60,141 +51,38 @@ function rowAt(items: MenuItem[], path: string): MenuItem | undefined {
  *  place it at a point via `at` (context menus). Closes on outside pointerdown, Escape, or select.
  *
  *  Keyboard-first (U-M10/A-H3): the first enabled item is focused on open; ArrowUp/Down cycle with
- *  wrap, Home/End jump, Enter/Space select. Focus returns to where it was on close — the element
- *  focused at mount (normally the trigger), or `returnFocusRef` when the caller knows better.
+ *  wrap, Home/End jump, Enter/Space select, and a letter goes to the next row that starts with it
+ *  (letters typed in a run spell the start of one name). Focus returns to where it was on close —
+ *  the element focused at mount (normally the trigger), or `returnFocusRef` when the caller knows
+ *  better.
  *  Items with a `checked` boolean render as menuitemcheckbox with aria-checked and a check icon. */
 type MenuProps = {
   items: MenuItem[]; onClose: () => void;
   at?: { x: number; y: number }; anchorRef?: RefObject<HTMLElement | null>;
   returnFocusRef?: RefObject<HTMLElement | null>;
   align?: "left" | "right"; placement?: "down" | "up"; label?: string;
-  /**
-   * Draw this menu in the app even where an OS menu is on offer.
-   *
-   * For a menu whose rows explain themselves — a section head, and a line after each label saying
-   * what it does — which is the one thing an OS menu cannot carry: its rows have no second voice. The
-   * prompter's "+" is that menu. What the OS menu would have given is kept: the arrows, Home/End,
-   * Return, Escape and focus going home, and placement clear of a browser pane's native view (the
-   * popover hook's), since a page composites over anything the window draws.
-   */
-  inApp?: boolean;
   /** A class for the drawn surface, for the one menu that needs a width of its own. */
   className?: string;
 };
 
-/** In the app, an OS menu; where there is no bridge to one (jsdom, a browser, a live script that set
- *  REALM_HTML_MENUS), the menu draws itself. Decided once per menu, by what the window offers — or by
- *  the caller, with `inApp`. */
+/** Realm's own menu, drawn in the window: the one every caller gets. */
 export function Menu(props: MenuProps) {
-  return window.realm?.popupMenu && !window.realm.htmlMenus && !props.inApp ? <NativeMenu {...props} /> : <HtmlMenu {...props} />;
-}
-
-/**
- * The menu as an OS menu (main/native-menu.ts). Everything a Mac menu is comes with it — the system's
- * material, type-to-select, opening over a browser pane's native view — and nothing about the rows
- * changes for the callers: the same items, the same `onSelect`, the same `keepOpen`.
- *
- * The rows are rendered, hidden, inside the app's own tree and READ from there, rather than flattened
- * from the item objects. A label is a React node that may need the app's context to render, and the
- * icons are components; the DOM they produce is the one thing both kinds have in common.
- *
- * `keepOpen` is a two-step confirm or a view change that rebuilds the items in place. An OS menu
- * cannot change under the pointer, so the pick closes it, the caller rebuilds, and it opens again at
- * the same anchor — `round` is what says "again".
- */
-function NativeMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left" }: MenuProps) {
-  const rowsRef = useRef<HTMLDivElement>(null);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const [round, setRound] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    let showing = false;
-    // Deferred a task so StrictMode's mount-unmount-mount cancels the first open before it reaches
-    // main: two OS menus for one click is not something a cleanup can take back.
-    const timer = setTimeout(async () => {
-      const current = itemsRef.current;
-      const describe = (list: MenuItem[], prefix: string): Promise<NativeMenuItem[]> => Promise.all(list.map(async (it, i): Promise<NativeMenuItem> => {
-        if (it.kind === "separator") return { separator: true };
-        // A section head is a line of information: drawn, never chosen (main/native-menu.ts).
-        if (it.kind === "header") return { label: it.label, enabled: false };
-        // Its path as its id: the OS answers with the id of the row chosen (main/native-menu.ts).
-        const id = prefix + String(i);
-        const row = rowsRef.current?.querySelector(`[data-path="${id}"]`);
-        const picture = row?.querySelector<HTMLImageElement>(":scope > [data-icon] img[data-app-icon]");
-        const svg = row?.querySelector<SVGSVGElement>(":scope > [data-icon] svg");
-        const icon = picture?.src ?? (svg ? await rasteriseIcon(svg).catch(() => undefined) : undefined);
-        const label = row?.querySelector(":scope > [data-label]") ? menuLabelText(row.querySelector(":scope > [data-label]")!) : "";
-        const drawn = { ...(icon ? { icon } : {}), ...(picture ? { iconColor: true } : {}) };
-        // An OS menu row has no quiet end of its own, so the choice in force rides its name.
-        if (isSubmenu(it)) {
-          return { label: it.value ? `${label} · ${it.value}` : label, enabled: !it.disabled, submenu: await describe(it.items, `${id}.`), ...drawn };
-        }
-        const accelerator = it.kbd ? acceleratorFor(it.kbd) : undefined;
-        return {
-          id, label,
-          enabled: !it.disabled,
-          ...(it.checked !== undefined ? { checked: it.checked } : {}),
-          ...(it.title || it.detail ? { toolTip: it.title ?? it.detail } : {}),
-          ...(accelerator ? { accelerator } : {}),
-          ...drawn,
-        };
-      }));
-      const spec = await describe(current, "");
-      if (!live) return;
-      const anchor = anchorRef?.current?.getBoundingClientRect();
-      const point = at ?? (anchor ? nativeMenuPoint(anchor, align, spec, currentZoom()) : { x: 0, y: 0 });
-      showing = true;
-      const picked = await window.realm.popupMenu!(spec, point);
-      showing = false;
-      if (!live) return;
-      const it = picked === null ? undefined : rowAt(current, picked);
-      if (isRow(it)) {
-        it.onSelect();
-        if (it.keepOpen) { setRound((r) => r + 1); return; }
-      }
-      returnFocusRef?.current?.focus();
-      onCloseRef.current();
-    }, 0);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-      if (showing) void window.realm.closeMenu?.();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one OS menu per round; items are read live
-  }, [round]);
-
-  // Portalled like the drawn menu, so the hidden rows never land inside a button or a list that
-  // could not hold them; a portal still carries the app's context to the labels.
-  const hidden = (list: MenuItem[], prefix: string): ReactNode => list.map((it, i) => !isRow(it) && !isSubmenu(it)
-    ? null
-    : (
-      <div key={i} data-path={prefix + String(i)}>
-        <span data-icon="">{it.icon}</span><span data-label="">{it.label}</span>
-        {isSubmenu(it) && hidden(it.items, `${prefix}${i}.`)}
-      </div>
-    ));
-  return createPortal(
-    <div ref={rowsRef} hidden aria-hidden="true" data-native-menu="">{hidden(items, "")}</div>,
-    document.body,
-  );
+  return <HtmlMenu {...props} />;
 }
 
 /** `byKey`: the keyboard opened it, so the keyboard goes into it. */
-type OpenSubmenu = { index: number; at: { x: number; y: number }; byKey: boolean };
+type OpenSubmenu = { index: number; beside: { left: number; right: number; top: number }; byKey: boolean };
 
-function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className, submenu = false, focusOnOpen = true }: MenuProps & {
-  /** Opened from a row of another menu: ArrowLeft goes back to it. */
-  submenu?: boolean;
+function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className, submenu, focusOnOpen = true }: MenuProps & {
+  /** Opened from a row of another menu, beside it (the menu's edges and the row's top): ArrowLeft
+   *  goes back to it. */
+  submenu?: { left: number; right: number; top: number };
   /** Take the keyboard on opening. A submenu the pointer opened leaves it on the row it opened from. */
   focusOnOpen?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
-  const popover = usePopover({ anchorRef, at, align, placement, onClose, returnFocusRef, exit: true });
+  const popover = usePopover({ anchorRef, at, beside: submenu, align, placement, onClose, returnFocusRef, exit: true });
   const { ref, pos, close, room } = popover;
   /* As tall as the roomier side of its control, as the model picker is, not the stylesheet's 60vh,
      which scrolled Appearance's Import menu, "Describe a theme…" under the dissolve, in a window with
@@ -227,11 +115,11 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   const openSubmenu = (index: number, row: HTMLButtonElement, byKey: boolean) => {
     const surface = ref.current;
     if (!surface) return;
-    const edge = surface.getBoundingClientRect().right;
+    const box = surface.getBoundingClientRect();
     const pad = parseFloat(getComputedStyle(surface).paddingTop) || 0;
     subAnchor.current = row;
     subReturn.current = row;
-    setSub({ index, at: { x: edge + 4, y: row.getBoundingClientRect().top - pad }, byKey });
+    setSub({ index, beside: { left: box.left, right: box.right, top: row.getBoundingClientRect().top - pad }, byKey });
   };
   const closeSubmenu = (next: HTMLElement) => {
     if (!sub) return;
@@ -250,11 +138,32 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     // The arrows leaving a row with its submenu open take the submenu away.
     if (b) closeSubmenu(b);
   };
+  /** The name being typed, and when its last letter came. */
+  const typed = useRef({ text: "", at: 0 });
+  /** A letter typed goes to the next row whose name starts with it; letters in a run spell more of
+   *  one name. Rows that are off are skipped, as `buttons` never holds them. */
+  const typeSelect = (key: string, bs: HTMLButtonElement[], cur: number): void => {
+    const now = Date.now();
+    const text = (now - typed.current.at < TYPE_SELECT_MS ? typed.current.text : "") + key.toLowerCase();
+    typed.current = { text, at: now };
+    const name = (b: HTMLButtonElement) => (b.querySelector(".menu-label")?.textContent ?? "").trim().toLowerCase();
+    // One letter moves on from the row it is on, so pressing it again steps through the rows it starts.
+    const from = text.length === 1 ? cur + 1 : Math.max(cur, 0);
+    for (let k = 0; k < bs.length; k++) {
+      const b = bs[(from + k) % bs.length]!;
+      if (name(b).startsWith(text)) { focusItem(bs.indexOf(b)); return; }
+    }
+  };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     setResting(false);
     const bs = buttons(); if (bs.length === 0) return;
     const cur = bs.indexOf(document.activeElement as HTMLButtonElement);
-    if (e.key === "ArrowDown") { e.preventDefault(); focusItem(cur + 1); }
+    const typing = Date.now() - typed.current.at < TYPE_SELECT_MS && typed.current.text !== "";
+    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key !== " " || typing)) {
+      e.preventDefault();
+      typeSelect(e.key, bs, cur);
+    }
+    else if (e.key === "ArrowDown") { e.preventDefault(); focusItem(cur + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); focusItem(cur - 1); }
     else if (e.key === "Home") { e.preventDefault(); focusItem(0); }
     else if (e.key === "End") { e.preventDefault(); focusItem(bs.length - 1); }
@@ -262,6 +171,13 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     else if (e.key === "ArrowRight" && bs[cur]?.dataset.submenu !== undefined) { e.preventDefault(); openSubmenu(Number(bs[cur]!.dataset.submenu), bs[cur]!, true); }
     else if (e.key === "ArrowLeft" && submenu) { e.preventDefault(); close(); }
   };
+
+  /* A click into a browser pane's page, or into another app, takes the window's focus and puts the
+     menu away, as an OS menu goes. The renderer never hears a press inside a page, only the blur. */
+  useEffect(() => {
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  }, [close]);
 
   /** Whether ANY item carries a glyph. One reserved slot for the whole menu, or none — see `icon`. */
   const anyIcon = items.some((it) => (isRow(it) || isSubmenu(it)) && it.icon !== undefined);
@@ -336,8 +252,8 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     </Popover>
     {/* Beside the menu rather than inside it, so its keys are its own and never this menu's too. */}
     {sub && isSubmenu(opened) && (
-      <HtmlMenu items={subItems} at={sub.at} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
-        onClose={() => setSub(null)} submenu focusOnOpen={sub.byKey} />
+      <HtmlMenu items={subItems} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
+        onClose={() => setSub(null)} submenu={sub.beside} focusOnOpen={sub.byKey} />
     )}
     </>
   );

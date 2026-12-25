@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { placeAnchored, roomAround } from "../state/no-overlay";
-import { useBrowserRects } from "../state/store";
+import { intersects, placeAnchored, placeBeside, roomAround } from "../state/no-overlay";
+import { useAppStoreMaybe, useBrowserRects } from "../state/store";
 import { prefersReducedMotion } from "../reduced-motion";
 
 export type PopoverPosition = { left: number; top: number; origin: string };
@@ -63,11 +63,14 @@ function holds(s: Open, target: Node): boolean {
  * still hit-testable is worse than no exit at all. Surfaces that enter instantly close instantly:
  * enter and exit are one decision per surface, not two.
  */
-export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placement = "down", onClose, onEscape, returnFocusRef, exit = false, exitMs = EXIT_MS, onPlace, withinPane = false }: {
+export function useAnchoredPopover({ ref, anchorRef, at, beside, align = "left", placement = "down", onClose, onEscape, returnFocusRef, exit = false, exitMs = EXIT_MS, onPlace, withinPane = false }: {
   ref: RefObject<HTMLElement | null>;
   anchorRef?: RefObject<HTMLElement | null>;
   /** Place at a point instead of against an anchor (context menus). */
   at?: { x: number; y: number };
+  /** Place beside a menu, level with `top` (a submenu): right of it, or left where the right is not
+   *  clear. `anchorRef` is then the row it opened from. */
+  beside?: { left: number; right: number; top: number };
   align?: "left" | "right";
   placement?: "down" | "up";
   onClose: () => void;
@@ -103,6 +106,16 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
   const browserRects = useBrowserRects();
   const onPlaceRef = useRef(onPlace);
   onPlaceRef.current = onPlace;
+  /* Where no spot round the anchor is clear of every browser view (a page filling the window beside a
+     folded sidebar, or a column too narrow for the surface), the views step aside as they do for a
+     sheet (`useModalLayer`), each leaving a still of its page, and the surface waits for them to go
+     before it shows. No row is ever drawn under a page. Once asked, they stay aside until it closes:
+     coming back would put the surface's spot in question again. */
+  const store = useAppStoreMaybe();
+  const [covered, setCovered] = useState(false);
+  const coveredRef = useRef(false);
+  useLayoutEffect(() => (covered ? store?.getState().openModalLayer() : undefined), [covered, store]);
+  const besideLeft = beside?.left, besideRight = beside?.right, besideTop = beside?.top;
 
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
@@ -119,6 +132,19 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
          all 0), and there the rect is the size. */
       const box = el.getBoundingClientRect();
       const width = el.offsetWidth || box.width, height = el.offsetHeight || box.height;
+      const win = { width: window.innerWidth, height: window.innerHeight };
+      const views = browserRects.filter((b) => b.width > 0 && b.height > 0);
+      if (coveredRef.current && views.length > 0) return;
+      const stepAside = () => { coveredRef.current = true; setCovered(true); };
+      if (besideLeft !== undefined && besideRight !== undefined && besideTop !== undefined) {
+        const beside = { menu: { left: besideLeft, right: besideRight }, top: besideTop, size: { width, height }, win, gap: 4, margin: MARGIN };
+        const spot = placeBeside({ ...beside, avoid: views });
+        if (spot) {
+          setPos((prev) => prev && prev.left === spot.left && prev.top === spot.top ? prev : { ...spot, origin: "top left" });
+          return;
+        }
+        if (placeBeside({ ...beside, avoid: [] })) { stepAside(); return; }
+      }
       const a = at ? { x: at.x, y: at.y, width: 0, height: 0 } : anchorRef?.current?.getBoundingClientRect();
       if (!a) { setPos({ left: MARGIN, top: MARGIN, origin: "top left" }); return; }
       const top = withinPane && !at ? anchorRef?.current?.closest(".panel-body")?.getBoundingClientRect().top ?? 0 : 0;
@@ -128,11 +154,12 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
       const placed = placeAnchored({
         anchor: { x: a.x, y: a.y, width: a.width, height: a.height },
         size: { width, height },
-        win: { width: window.innerWidth, height: window.innerHeight },
+        win,
         align, placement: at ? "down" : placement, gap: at ? 0 : 4, margin: MARGIN,
-        avoid: browserRects, top,
+        avoid: views, top,
       });
-      if (!at) {
+      if (views.some((b) => intersects({ x: placed.left, y: placed.top, width, height }, b))) { stepAside(); return; }
+      if (!at && besideTop === undefined) {
         const r = roomAround(a, window.innerHeight, 4, MARGIN, top);
         setRoom((prev) => prev && prev.above === r.above && prev.below === r.below ? prev : r);
       }
@@ -159,7 +186,7 @@ export function useAnchoredPopover({ ref, anchorRef, at, align = "left", placeme
     const ro = new ResizeObserver(() => flushSync(place));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [ref, at, anchorRef, align, placement, browserRects, withinPane]);
+  }, [ref, at, anchorRef, besideLeft, besideRight, besideTop, align, placement, browserRects, withinPane]);
 
   // Focus restore. The target is captured once at mount, before any roving focus moves into the
   // surface, so it is the trigger unless the caller overrides it. It runs exactly once: an exiting

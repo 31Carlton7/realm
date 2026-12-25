@@ -10,7 +10,7 @@ import { NewTabPage } from "./NewTabPage";
 import { forgetStartUrl, incognitoStartUrl, noteBrowserRow } from "./incognito";
 import { BrowserConnecting, BrowserErrorPage } from "./BrowserErrorPage";
 import { PageIcon } from "../../components/PageIcon";
-import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuChoice } from "./browser-menu";
+import { browserMenuItems, type BrowserMenuChoice } from "./browser-menu";
 import { Inspector } from "./design/Inspector";
 import { Versions } from "./design/Versions";
 import { changeRequest, changesCss, isLocalPage } from "./design/changes";
@@ -26,6 +26,7 @@ import { holdLinkSkin } from "./link-skin";
 import { DevToolsSplit } from "./DevToolsSplit";
 import { yieldViewTo } from "../../state/no-overlay";
 import { ListRow } from "../../components/ListRow";
+import { Menu } from "../../components/Menu";
 
 
 const NO_ACTIONS: BrowserActionTick[] = [];
@@ -542,7 +543,10 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const pane = paneRef.current?.getBoundingClientRect();
     if (field && pane) setSuggestEdges({ left: Math.max(0, field.left - pane.left), right: Math.max(0, pane.right - field.right) });
   }, [listOpen]);
-  const [menuOpen, setMenuOpen] = useState(false);
+  /** What the ⋯ menu is built from while it is up, read off the view as it opens. */
+  const [menu, setMenu] = useState<BrowserMenuState | null>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const menuOpening = useRef(false);
   const lastAction = actions.length > 0 ? actions[actions.length - 1]! : null;
   // The bubble main shows over the page for a hovered link wears this window's theme.
   useEffect(() => holdLinkSkin(getBrowserBridges().host.setLinkSkin), []);
@@ -902,23 +906,16 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     }
   };
 
-  /* The ⋯ menu. The OS's, popped by main at this button's bottom-left — the history menu's mechanism,
-     with rows built here from facts main reads off the view as the menu opens. Window coordinates are
-     DIPs, and the renderer's rect is CSS px, so a zoomed window would otherwise drop the menu off the
-     button. */
-  const openMenu = async (e: ReactMouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const zoom = window.realm?.zoomFactor?.() ?? 1;
-    const { host } = getBrowserBridges();
-    setMenuOpen(true);
+  /* The ⋯ menu, with rows built from facts main reads off the view as it opens. Pressed again while
+     it is up, it goes, as `Menu` leaves a press on its own anchor to the anchor. */
+  const toggleMenu = async () => {
+    if (menu) { setMenu(null); return; }
+    if (menuOpening.current) return;
+    menuOpening.current = true;
     try {
-      const menu = await host.menuState(browserId);
-      const items = browserMenuItems({ ...menu, hasPage: hasUrl, current: state?.title?.trim() || url, device: state?.device ?? null });
-      const choice = parseBrowserMenuChoice(await host.popupMenu(items, { x: r.left * zoom, y: r.bottom * zoom }));
-      setMenuOpen(false);
-      if (choice) await runMenuChoice(choice, menu);
+      setMenu(await getBrowserBridges().host.menuState(browserId));
     } finally {
-      setMenuOpen(false);
+      menuOpening.current = false;
     }
   };
 
@@ -996,13 +993,18 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
           title="DevTools (⌥⌘I)" disabled={!showsPage && !devtools.open} onClick={devtools.toggle}>
           <Icon name="code" size={16} />
         </button>
-        {/* Last in the row, where a browser keeps its menu. The menu is the OS's (see `openMenu`), so
-            nothing in this pane's DOM ever opens over the view; the button is lit while it is up. */}
-        <button className="icon-btn browser-more" aria-label="More" data-on={menuOpen || undefined}
+        {/* Last in the row, where a browser keeps its menu; the button is lit while it is up. */}
+        <button ref={moreRef} className="icon-btn browser-more" aria-label="More" data-on={menu !== null || undefined}
+          aria-haspopup="menu" aria-expanded={menu !== null}
           title="More: find, print, zoom, screenshot, downloads, history"
-          onClick={(e) => { void openMenu(e); }}>
+          onClick={() => { void toggleMenu(); }}>
           <Icon name="more" size={16} />
         </button>
+        {menu && (
+          <Menu anchorRef={moreRef} align="right" label="More" onClose={() => setMenu(null)}
+            items={browserMenuItems({ ...menu, hasPage: hasUrl, current: state?.title?.trim() || url, device: state?.device ?? null },
+              (choice) => { void runMenuChoice(choice, menu); })} />
+        )}
       </div>
       {/* Under the field it belongs to and ABOVE the view, pushing the page down while it is up —
           never a dropdown over the page, which the view would paint over (W2.3). Rows keep the
