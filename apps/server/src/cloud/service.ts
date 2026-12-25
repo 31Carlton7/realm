@@ -1,4 +1,4 @@
-import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver } from "@realm/contracts";
+import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
 import { ATTACH_DRIVERS, awsHostsOn } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
@@ -44,6 +44,8 @@ export class CloudService {
     disconnected: DisconnectedAccounts;
     /** The accounts Realm stores beside each CLI sign-in. */
     accounts?: CloudAccounts;
+    /** Where setting Realm up on a host is. */
+    setup?: (hostId: string) => SetupState;
   }) {}
 
   async status(): Promise<CloudStatus> {
@@ -60,7 +62,7 @@ export class CloudService {
       // A row of a driver this build does not have is left out.
       hosts: this.d.hosts.list().flatMap((h) => {
         const driver = this.d.hosts.providers.driver(h.provider);
-        return driver && !this.hidden(h) ? [{ ...h, driver: { name: driver.name, logo: driver.logo } }] : [];
+        return driver && !this.hidden(h) ? [{ ...h, driver: { name: driver.name, logo: driver.logo }, ...(this.d.setup ? { setup: this.d.setup(h.id) } : {}) }] : [];
       }),
       disconnectedAccounts: this.d.disconnected.list(),
       accounts: (this.d.accounts?.list() ?? [])
@@ -81,6 +83,47 @@ export class CloudService {
         ...stored.filter((a) => a.provider === meta.id && !this.d.disconnected.has(a.provider, a.name, a.id)).map((a) => ({ id: a.id, label: a.name })),
       ],
     }))];
+  }
+
+  /**
+   * `computers.made`: what each connected account holds with Realm's `made-by=realm` label that no
+   * row here holds, a disk or volume whose machine has a row counting as held. Only providers that can
+   * list it are asked, and a disconnected account is not asked at all. Read-only: nothing is deleted.
+   */
+  async made(): Promise<{ made: MadeByRealm[]; problems: string[] }> {
+    const rows = this.d.hosts.list();
+    const held = new Set(rows.flatMap((h) => (h.providerRef === null ? [] : [`${h.provider}:${h.providerRef}`])));
+    const asks: { provider: string; accountId: string | null; label: string | null }[] = [];
+    for (const driver of this.d.hosts.providers.offered()) {
+      if (driver.forAccount(null)) asks.push({ provider: driver.id, accountId: null, label: null });
+      for (const a of this.d.accounts?.list() ?? []) {
+        if (a.provider === driver.id && !this.d.disconnected.has(a.provider, a.name, a.id)) asks.push({ provider: a.provider, accountId: a.id, label: a.name });
+      }
+    }
+    const made: MadeByRealm[] = [];
+    const problems: string[] = [];
+    await Promise.all(asks.map(async (ask) => {
+      const p = this.d.hosts.providers.get(ask.provider, ask.accountId);
+      if (!p.listMade) return;
+      try {
+        const account = ask.label ?? (await p.connect()).label;
+        if (ask.accountId === null && this.d.disconnected.has(ask.provider, account)) return;
+        for (const thing of await p.listMade()) {
+          if (held.has(`${ask.provider}:${thing.of ?? thing.ref}`)) continue;
+          const { of: _, ...rest } = thing;
+          made.push({ ...rest, provider: ask.provider, accountId: ask.accountId, account });
+        }
+      } catch (e) {
+        problems.push(`Could not ask ${ask.label ?? this.d.hosts.providers.driver(ask.provider)?.name ?? ask.provider}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }));
+    made.sort((a, b) => a.provider.localeCompare(b.provider) || a.account.localeCompare(b.account) || a.name.localeCompare(b.name));
+    return { made, problems };
+  }
+
+  /** At server start, `CloudHostService.recover`, leaving a row on a disconnected account as it is. */
+  recover(found: (id: string) => void): Promise<void> {
+    return this.d.hosts.recover(found, (h) => this.hidden(h));
   }
 
   /** A host made on a disconnected account: left out of every list and never dialled, but kept,

@@ -27,6 +27,7 @@
 .sf-set .lbl { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); display: flex; align-items: center; gap: 6px; }
 .sf-set .lbl b { font-weight: var(--t-weight-medium); }
 .sf-set .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf-set .cap.wrap { white-space: normal; text-wrap: pretty; }
 .sf-set .time { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .sf-set .go { color: var(--ink-3); }
 button.sf-set { border: 0; background: none; color: inherit; font: inherit; }

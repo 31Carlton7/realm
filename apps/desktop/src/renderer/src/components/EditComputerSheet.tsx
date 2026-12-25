@@ -250,7 +250,7 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
 }
 
 /** Remove, in the window's place: exactly what goes, and what stays. */
-function RemoveConfirm({ computer, onCancel }: { computer: ComputerState; onCancel: () => void }) {
+export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState; onCancel: () => void }) {
   const removeComputer = useApp((s) => s.removeComputer);
   const run = useApp((s) => s.run);
   const [removing, setRemoving] = useState(false);

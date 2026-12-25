@@ -80,7 +80,7 @@ import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders, type CloudProvider } from "./cloud/provider";
-import { FakeCloudProvider } from "./cloud/fake";
+import { fakeProvider } from "./cloud/fake";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
 import { ComputerEdits } from "./computers/edit";
 import { checkExisting, fingerprint, remoteSuggestions, sshConfigHosts } from "./computers/existing";
@@ -1020,7 +1020,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   };
   // A live check names the providers it wants stood in for by machines that make and bill nothing.
   const fakeCloud = new Set((process.env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()));
-  const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? new FakeCloudProvider(id) : real);
+  const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
   const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
   const cloudHostService = new CloudHostService(cloudHosts, cloudProviders);
   const cloud = new CloudService({
@@ -1030,6 +1030,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
     hosts: cloudHostService,
+    setup: (hostId) => computerSetup.setup(hostId).state,
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
@@ -1058,6 +1059,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   const computerSetup = new ComputerSetupStore(db);
   computerSetup.failInterrupted();
+  // An add the app quit during: a machine found by name goes on from Wait, so Try again cannot make a second one.
+  void cloud.recover((hostId) => {
+    if (!computerSetup.setup(hostId).steps.some((s) => s.step === "create")) return;
+    const at = Date.now();
+    computerSetup.step(hostId, "create", { state: "done", startedAt: null, endedAt: at, error: null, fix: null });
+    computerSetup.step(hostId, "wait", { state: "failed", startedAt: null, endedAt: at, error: "Realm quit while this computer was being made. It was made.", fix: "Try again from Wait." });
+    computerSetup.setState(hostId, "failed");
+  }).catch((e: Error) => console.error(`[cloud] could not look up machines left being made: ${e.message}`));
   const computerEdits = new ComputerEdits({
     store: cloudHosts, hosts: cloudHostService,
     driver: (id) => {

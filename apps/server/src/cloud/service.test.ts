@@ -310,6 +310,57 @@ describe("computers.drivers", () => {
     expect(machine.machines.size).toBe(0);
   });
 
+  it("lists what Realm made that no row holds, with its price and console link, and never what a row holds", async () => {
+    const machine = new FakeCloudProvider("fakecloud");
+    const fake: MachineDriverFactory = {
+      id: "fakecloud", kind: "machine", name: "Fake Cloud", logo: "cloud", options: [], presets: [],
+      capabilities: { stop: true, resize: "none", growDisk: "none", spot: false, gpu: false, idleStop: "none", rename: false, shell: "ssh", link: "ssh-tunnel" },
+      forAccount: (accountId) => (accountId === null ? machine : undefined),
+    };
+    const { cloud } = setup({}, [fake]);
+    const spec = { ...DEFAULT_CLOUD_HOST_SPECS.gcp, provider: "fakecloud" as CloudHostSpec["provider"] };
+    await cloud.add("fakecloud", null, spec);
+    const lost = machine.leave("realm-lost", spec);
+    const listMade = machine.listMade.bind(machine);
+    machine.listMade = async () => [...await listMade(),
+      { kind: "disk", name: "realm-held-disk", ref: "d-1", of: "fakecloud-1", perHour: null, perMonth: 10, consoleUrl: null },
+      { kind: "volume", name: "realm-gone-home", ref: "v-1", of: "fakecloud-99", perHour: null, perMonth: 5, consoleUrl: null }];
+
+    expect(await cloud.made()).toEqual({ problems: [], made: [
+      { provider: "fakecloud", accountId: null, account: "fake-fakecloud", kind: "volume", name: "realm-gone-home", ref: "v-1", perHour: null, perMonth: 5, consoleUrl: null },
+      { provider: "fakecloud", accountId: null, account: "fake-fakecloud", kind: "machine", name: "realm-lost", ref: lost, perHour: 0.1, perMonth: 10, consoleUrl: `https://console.fake.invalid/fakecloud/${lost}` },
+    ] });
+
+    machine.listMade = async () => { throw new Error("rate limited"); };
+    expect(await cloud.made()).toEqual({ made: [], problems: ["Could not ask Fake Cloud: rate limited"] });
+
+    // A disconnected sign-in is not asked.
+    const gcp = new FakeCloudProvider("gcp");
+    gcp.leave("realm-lost", DEFAULT_CLOUD_HOST_SPECS.gcp);
+    const other = setup({}, [{ ...fake, id: "gcp", forAccount: (accountId) => (accountId === null ? gcp : undefined) }]);
+    expect((await other.cloud.made()).made).toHaveLength(1);
+    new DisconnectedAccounts(other.settings).add("gcp", "fake-gcp");
+    expect(await other.cloud.made()).toEqual({ made: [], problems: [] });
+  });
+
+  it("at start, leaves a machine being made on a disconnected account as it is", async () => {
+    const cli = new FakeCloudProvider("gcp");
+    const stored = new FakeCloudProvider("gcp");
+    const { cloud, settings, store } = setup({}, [{ ...cloudDrivers({ gcp: cli })[0]!, forAccount: (accountId) => (accountId === null ? cli : stored) }]);
+    for (const [id, account, accountId] of [["a-cli", "fake-gcp", null], ["b-work", "work", "work"], ["c-home", "home", "home"]] as const) {
+      store.insert({ id, spaceId: null, name: `realm-${id}`, spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account, accountId });
+      store.setState(id, "creating", 1);
+    }
+    const disconnected = new DisconnectedAccounts(settings);
+    disconnected.add("gcp", "fake-gcp");
+    disconnected.add("gcp", "work", "work");
+    await cloud.recover(() => {});
+    expect(store.get("a-cli")?.lastState).toBe("creating");
+    expect(store.get("b-work")?.lastState).toBe("creating");
+    expect(store.get("c-home")).toMatchObject({ lastState: "failed", neverMade: true });
+    expect([...cli.calls, ...stored.calls].filter((c) => c.startsWith("find"))).toEqual(["find realm-c-home"]);
+  });
+
   it("says each driver links the way its endpoint is dialled today", () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))

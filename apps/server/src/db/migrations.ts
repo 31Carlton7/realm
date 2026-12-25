@@ -87,6 +87,9 @@ const cloudHostLabelsMigration = "ALTER TABLE cloud_hosts ADD COLUMN labels_json
 const cloudHostRunningSinceMigration = "ALTER TABLE cloud_hosts ADD COLUMN running_since INTEGER;";
 /** A session on another computer: the project there it runs in (`HostProject`, as JSON), or null. */
 const sessionHostProjectMigration = "ALTER TABLE sessions ADD COLUMN host_project_json TEXT;";
+/** 1 once a failed create's provider, asked for the machine by name, said it has none. A failed row
+ *  from before it may have been made. */
+const cloudHostNeverMadeMigration = "ALTER TABLE cloud_hosts ADD COLUMN never_made INTEGER NOT NULL DEFAULT 0;";
 
 export const migrations: string[] = [
   // v1
@@ -1628,6 +1631,7 @@ export const migrations: string[] = [
   CREATE INDEX IF NOT EXISTS team_board_open ON team_board(pr_key) WHERE state = 'open';
   `,
   sessionHostProjectMigration,
+  cloudHostNeverMadeMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1650,6 +1654,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostLabelsMigration, ["cloud_hosts", "labels_json"]],
   [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
   [sessionHostProjectMigration, ["sessions", "host_project_json"]],
+  [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1677,5 +1682,6 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
   [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
   [sessionHostProjectMigration, [["sessions", "id"]]],
+  [cloudHostNeverMadeMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
 ]);

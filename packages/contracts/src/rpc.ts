@@ -2,7 +2,7 @@ import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
-import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
+import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
 import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
@@ -2357,6 +2357,9 @@ export const Methods = {
   /** Removes a computer and deletes what `computers.state` says Remove deletes: a machine Realm made and
    *  its disk, and Realm's key and token for it. A computer the person has is left as it is. */
   "computers.remove": { params: z.object({ id: IdSchema }), result: z.object({}) },
+  /** Everything on each connected account labelled `made-by=realm` that no computer here holds, read
+   *  from the providers that can list it. `problems` names an account that could not be asked. */
+  "computers.made": { params: z.object({}), result: z.object({ made: z.array(MadeByRealmSchema), problems: z.array(z.string()) }) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

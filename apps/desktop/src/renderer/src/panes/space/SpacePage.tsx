@@ -149,7 +149,12 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
   const run = useApp((s) => s.run);
   const [name, setName] = useState(space?.name ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const cloud = useApp((s) => s.cloud);
+  const loadCloud = useApp((s) => s.loadCloud);
+  // Deleting a space leaves its computers running, so its confirm names them.
+  useEffect(() => { if (confirmDelete) void run(() => loadCloud()); }, [confirmDelete, run, loadCloud]);
   if (!space) return null;
+  const computers = cloud?.hosts.filter((h) => h.spaceId === space.id).map((h) => h.name) ?? [];
 
   const commitName = () => { const n = name.trim(); if (n && n !== space.name) run(() => updateSpace({ id: space.id, name: n })); else setName(space.name); };
   return (
@@ -195,7 +200,12 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
         <div className="sf-row sf-set danger-zone">
           {confirmDelete ? (
             <>
-              <div className="txt"><div className="lbl">Delete “{space.name}” and its items?</div></div>
+              <div className="txt">
+                <div className="lbl">Delete “{space.name}” and its items?</div>
+                {computers.length > 0 && (
+                  <div className="cap wrap">Its computers keep running and billing: {computers.join(", ")}. Remove them from Settings ▸ Devices.</div>
+                )}
+              </div>
               <button type="button" className="sf-btn secondary" onClick={() => setConfirmDelete(false)}>Cancel</button>
               {/* No sheet to close (the page dies with the space): deleteSpace removes the space, its
                   items — this page included — and activates a neighbour. */}
