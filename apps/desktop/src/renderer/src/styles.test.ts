@@ -2651,6 +2651,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // …but not the viewer's own, which is portalled inside `.app` (12-25: its video was controls over nothing).
+    expect(css).toContain("body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }");
     // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
     for (const rim of [".workspace-frame::before", ".workspace-frame::after", ".main::after"]) {
       expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));

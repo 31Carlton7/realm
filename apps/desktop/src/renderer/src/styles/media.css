@@ -399,6 +399,9 @@ span.media-viewer-from { align-self: center; }
    nothing: the frames are behind a full-window overlay. Scoped to the app's own tree, because the
    viewer's exchange is a transcript too and its frames are the point. */
 body[data-media-viewer] .app .media-el { visibility: hidden; }
+/* The viewer is portalled into the frame's own content box (`main.main`, inside `.app`), so its own
+   player is shown back: hidden, a video in the viewer was its controls over an empty stage (12-25). */
+body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }
 
 /* An embedded ![](…) sits in the prose that referred to it, so it keeps a paragraph's rhythm rather
    than the strip's. The placeholder span is display:block for the same reason — it holds a frame. */
