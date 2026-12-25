@@ -95,7 +95,8 @@ export function ImportServersSheet({ spaceId, spaceName, initialAddTo, onClose }
       </div>
       <div className="sheet-actions">
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn primary" disabled={busy || checked.size === 0} onClick={add}>
+        {/* data-no-agent: each server added is more an agent can reach, and the person's to add. */}
+        <button type="button" className="btn primary" disabled={busy || checked.size === 0} onClick={add} data-no-agent="connection reach">
           {busy ? "Adding…" : checked.size === 1 ? "Add 1 server" : `Add ${checked.size} servers`}
         </button>
       </div>

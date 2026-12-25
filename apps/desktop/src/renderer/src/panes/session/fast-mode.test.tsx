@@ -99,6 +99,15 @@ describe("the prompter's fast-mode bolt", () => {
     expect(screen.getByRole("dialog", { name: "Model picker" })).toBeInTheDocument();
   });
 
+  it("is the person's to switch: fast mode bills the plan at a higher rate", async () => {
+    // THE MUTANT: the row drawn without its mark, so an agent driving the window turns it on.
+    await mount([]);
+    await openPicker();
+    expect(bolt()).toHaveAttribute("data-no-agent", "fast mode");
+    // The model rows beside it stay open to an agent.
+    expect(screen.getByRole("dialog", { name: "Model picker" }).closest("[data-no-agent]")).toBeNull();
+  });
+
   it("is absent where Realm has no way to ask the harness at all", async () => {
     // Never a disabled bolt for an engine with no such concept: there is nothing to do about it.
     await mount([], { agentKind: "fake" });

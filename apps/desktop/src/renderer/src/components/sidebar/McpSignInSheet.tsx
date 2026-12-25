@@ -87,7 +87,9 @@ function SignInRoutes({ server, options, reason, recheck, onDone }: { server: Mc
 
   const provider = options.provider;
   return (
-    <div className="form signin-routes">
+    /* data-no-agent: each route signs the server in with the person's own account (gh's, a token, an
+       app), which an agent driving the window must not do for itself. */
+    <div className="form signin-routes" data-no-agent="connection sign-in">
       {reason && <p className="settings-note">{provider
         ? `${provider} issues no client to apps it has not met, so there is no browser sign-in to start. Sign in one of these ways instead.`
         : `${server.name} issues no client to apps it has not met. Give Realm a token it accepts, or an app of your own.`}</p>}

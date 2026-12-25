@@ -810,7 +810,9 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
       {fast && (
         <>
           <div className="hr" />
-          <ListRow as="button" type="button" className={`fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
+          {/* data-no-agent: fast mode bills the person's plan at a higher rate for the same work, a
+              spend an agent driving the window does not get to choose. */}
+          <ListRow as="button" type="button" data-no-agent="fast mode" className={`fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
             aria-pressed={fast.on && !unavailable} aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
             onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
             <span ref={bolt} className={`hi mp-bolt${fast.on && !unavailable ? " bolt" : ""}`}><Icon name="flash" /></span>

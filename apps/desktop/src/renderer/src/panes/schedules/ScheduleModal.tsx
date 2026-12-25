@@ -2,6 +2,7 @@ import { Icon } from "@realm/ui";
 import { useState } from "react";
 import type { Schedule, Space } from "@realm/contracts";
 import { Sheet } from "../../components/Sheet";
+import { appDriver } from "../../app-drive-lease";
 import { FALLBACK_AGENT, useApp } from "../../state/store";
 import { ScheduleRunPicker, useRunCatalog } from "./ScheduleRunPicker";
 import { constraintsOf, draftOf, draftValid, exprOf, firstRun, whenPhrase, type Draft } from "./schedule-model";
@@ -47,7 +48,8 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
   const whenKept = kept !== null && exprOf(d) === kept;
   const valid = draftValid(d, Date.now(), kept);
   const submit = () => {
-    if (!valid || saving) return;
+    // The form submits on Return as well as from the button, and the button's mark does not cover that.
+    if (!valid || saving || appDriver()) return;
     // The goal goes as typed — whitespace and all — because it is somebody's standing instructions.
     const body = {
       title: d.title.trim(), goal: d.goal, cron: editing && whenKept ? editing.cron : exprOf(d)!,
@@ -74,7 +76,11 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
     <Sheet title={editing ? "Edit task" : "Schedule a task"} onClose={onClose} width={520}
       footer={<>
         <button type="button" className="btn" onClick={onClose}>Cancel</button>
-        <button type="button" className="btn primary" disabled={!valid || saving} onClick={submit}>{editing ? "Save" : "Create"}</button>
+        {/* data-no-agent: what this saves runs unattended in the permission the task names, and a new task
+            starts in Full access. An agent pressing Create would make a Full access task without touching
+            the permission, and Save would let it rewrite the orders of one. The schedule tools are an
+            agent's way in, with their own limits. */}
+        <button type="button" className="btn primary" disabled={!valid || saving} onClick={submit} data-no-agent="scheduled task">{editing ? "Save" : "Create"}</button>
       </>}>
       <form className="form sched-modal" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <input className="sched-modal-name" aria-label="Task name" placeholder="Task name" maxLength={200}

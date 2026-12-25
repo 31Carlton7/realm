@@ -51,7 +51,9 @@ export function BuiltInTools({ spaceId }: { spaceId: string }) {
                   </div>
                   <div className="end">
                     {p.offered === true ? (
-                      <input type="checkbox" role="switch" className="switch" aria-label={`${name} in this space`} checked={p.enabled}
+                      /* data-no-agent: a toolset switched on is more an agent here can reach (this Mac, Realm's
+                         own window), which an agent driving the window must not give itself. */
+                      <input type="checkbox" role="switch" className="switch" aria-label={`${name} in this space`} checked={p.enabled} data-no-agent="connection reach"
                         onChange={(e) => run(() => setMcpProviderEnabled(spaceId, p.name, e.target.checked))} />
                     ) : (
                       <span className="scope" title={p.offered === false ? `This space's switch is kept, and comes back as it was once ${p.needs ?? "what it needs"} is on this Mac.` : undefined}>
@@ -96,7 +98,8 @@ function SignInSwitch({ spaceId }: { spaceId: string }) {
             <div className="a">Realm opens the terminal and the sign-in page. Turn this on and it also presses Approve, on that page only, for a few minutes.</div>
           </div>
           <div className="end">
-            <input type="checkbox" role="switch" className="switch" aria-label="Approve agent CLI logins in this space" checked={enabled}
+            {/* data-no-agent: on, Realm presses Approve on a sign-in page for the person. */}
+            <input type="checkbox" role="switch" className="switch" aria-label="Approve agent CLI logins in this space" checked={enabled} data-no-agent="sign-in approval"
               onChange={(e) => {
                 const next = e.target.checked;
                 setEnabled(next); // answer the gesture now; the write is the slow part
