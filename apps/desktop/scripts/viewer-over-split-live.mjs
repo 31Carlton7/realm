@@ -268,8 +268,10 @@ try {
           if (kind === "video") {
             const video = `document.querySelector(".media-viewer video")`;
             await until(() => ev(`${video}.hasAttribute("poster")`), 8_000, "the clip's poster").catch(() => {});
+            // preload="metadata" decodes no frame of its own, so without the poster the player is empty until
+            // a seek asks for one; wait for that frame to be on screen.
             await ev(`new Promise((done) => { const v = ${video}; v.removeAttribute("poster");
-              if (v.currentTime === 0) return done(true); v.addEventListener("seeked", () => done(true), { once: true }); v.currentTime = 0; })`);
+              v.requestVideoFrameCallback(() => done(true)); setTimeout(() => done(false), 5000); v.currentTime = 0; })`);
             await sleep(400);
             if (await ev(`${video}.hasAttribute("poster")`)) throw new Error(`${tag}: the clip's poster came back over its opening frame`);
           }
