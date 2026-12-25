@@ -1579,6 +1579,7 @@ export function registerMethods(d: Deps): void {
   reg("sessions.move", (p) => d.sessions.move(p.id, { to: p.to, keepSourceChanges: p.keepSourceChanges, when: p.when }));
   reg("sessions.cancelMove", (p) => ({ cancelled: d.sessions.cancelMove(p.id) }));
   reg("sessions.streaming", (p) => d.sessions.streaming(p.id));
+  reg("sessions.holding", async (p) => ({ ids: await d.sessions.holding(p.ids) }));
   reg("sessions.events", (p) => d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types }));
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));

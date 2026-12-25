@@ -43,6 +43,10 @@ class FakeHost {
   listing: Promise<void> = Promise.resolve();
   /** Each `sessions.send` waits for this before it answers. */
   sending: Promise<void> = Promise.resolve();
+  /** Each `sessions.create` waits for this before it answers. */
+  creating: Promise<void> = Promise.resolve();
+  /** The sessions `sessions.holding` names: ones with a background job or a schedule running there. */
+  holding: string[] = [];
   /** Links ever dialled. */
   dials = 0;
 
@@ -72,6 +76,7 @@ class FakeHost {
         if (method === "files.put") await this.putting;
         if (method === "spaces.list") await this.listing;
         if (method === "sessions.send") await this.sending;
+        if (method === "sessions.create") await this.creating;
         // A link closed under a call fails it, as a closed socket fails what it was waiting on.
         if (!open) throw new CtlError("DISCONNECTED", "the Realm server closed the connection");
         if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
@@ -83,6 +88,7 @@ class FakeHost {
         if (method === "spaces.list") return Object.keys(this.projects).map((id) => ({ id })) as T;
         if (method === "projects.list") return this.projects[params.spaceId as string] as T;
         if (method === "sessions.create") return { session: { id: "remote-1" } } as T;
+        if (method === "sessions.holding") return { ids: (params.ids as string[]).filter((i) => this.holding.includes(i)) } as T;
         if (method === "projects.clone") {
           if (this.cloneRefusal) throw new CtlError(this.cloneRefusal, "acme/private-app needs a sign-in to clone");
           return { id: "cloned", name: "web-app", rootPath: "/home/realm/realm/web-app" } as T;
@@ -131,7 +137,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle", more: { idleL
 
 const messages = (evs: SessionEvent[]) => evs.map((e) => (e.payload as { message?: string }).message);
 /** The engine calls the host was sent, without the reads and confirmations around them. */
-const engineCalls = (host: FakeHost) => host.calls.filter((c) => c.method.startsWith("sessions.") && c.method !== "sessions.events" && c.method !== "sessions.create");
+const engineCalls = (host: FakeHost) => host.calls.filter((c) => c.method.startsWith("sessions.") && !["sessions.events", "sessions.create", "sessions.holding"].includes(c.method));
 const sent = (outbox: HostOutboxStore, id: string) => () => outbox.first(id) === null;
 
 describe("HostRouter", () => {
@@ -569,6 +575,49 @@ describe("HostRouter", () => {
       await router.ready(id);
       await sleep(200);
       expect(host.clients).toHaveLength(1);
+    });
+
+    it("keeps the link while the agent there has a background job running, and lets it go once the job ends", async () => {
+      const host = new FakeHost();
+      const { id, outbox } = setup(host, "idle", { idleLinkMs: 40 });
+      await router.send(id, "run the tests in the background", [], "auto");
+      await waitFor(sent(outbox, id));
+      host.holding = ["remote-1"];
+      await sleep(250);
+      expect(host.clients).toHaveLength(1);
+
+      // The job ends, and the turn it starts by itself waits on a permission card: still held.
+      host.broadcast(host.recordEvent(sessionEvent("status", { status: "waiting_permission" })));
+      host.holding = [];
+      await sleep(250);
+      expect(host.clients).toHaveLength(1);
+
+      host.broadcast(host.recordEvent(sessionEvent("status", { status: "idle" })));
+      await waitFor(() => host.clients.length === 0);
+      expect(host.dials).toBe(1);
+    });
+
+    it("keeps the link to a host that does not know sessions.holding, as it did before", async () => {
+      const host = new FakeHost();
+      host.refuseMethod = "sessions.holding";
+      const { id } = setup(host, "idle", { idleLinkMs: 30 });
+      await router.ready(id);
+      await sleep(200);
+      expect(host.clients).toHaveLength(1);
+    });
+
+    it("keeps the link while the session is being made there, longer than the wait", async () => {
+      const host = new FakeHost();
+      let made!: () => void;
+      host.creating = new Promise((r) => { made = r; });
+      const { id } = setup(host, "idle", { idleLinkMs: 30 });
+      const row = router.ready(id);
+      await sleep(150);
+      expect(host.clients).toHaveLength(1);
+      made();
+      expect((await row).remoteSessionId).toBe("remote-1");
+      await waitFor(() => host.clients.length === 0);
+      expect(host.dials).toBe(1);
     });
 
     it("keeps the link while a held call waits to go, and closes it once it has gone", async () => {

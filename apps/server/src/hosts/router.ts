@@ -97,9 +97,10 @@ export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goa
  * have reached it is never sent again: the transcript says it may not have gone.
  *
  * A link is let go once nothing needs it for `IDLE_LINK_MS`: no session there mid-turn or waiting on
- * the person, nothing held for it or going out, and no call such as `projects` in flight. A computer
- * that stops when no client is connected (`IdleStop`) can then stop. An open session pane does not
- * hold it; the next call dials again and catches up first.
+ * the person, nothing held for it or going out, no call such as `projects` in flight, and nothing
+ * there that can start a turn by itself (`holding`). A computer that stops when no client is connected
+ * (`IdleStop`) can then stop. An open session pane does not hold it; the next call dials again and
+ * catches up first.
  */
 export class HostRouter {
   private links = new Map<string, Promise<CtlClient>>();
@@ -576,10 +577,29 @@ export class HostRouter {
     const c = this.open.get(hostId);
     if (this.closed || !c) return;
     if (this.inUse(hostId)) { this.letGoLater(hostId); return; }
-    this.open.delete(hostId);
-    this.links.delete(hostId);
-    this.d.log?.(`[host ${hostId}] link closed: nothing needed it`);
-    c.close();
+    void this.holding(hostId, c).then((holding) => {
+      // A use of the link while the host answered started its own wait, which decides instead.
+      if (this.closed || this.open.get(hostId) !== c || this.idle.has(hostId)) return;
+      if (holding || this.inUse(hostId)) { this.letGoLater(hostId); return; }
+      this.open.delete(hostId);
+      this.links.delete(hostId);
+      this.d.log?.(`[host ${hostId}] link closed: nothing needed it`);
+      c.close();
+    });
+  }
+
+  /** Whether Realm there says a session of this Mac's can start a turn by itself: one whose agent left a
+   *  background job or a schedule running, or that is mid-turn by now. Only a connected client sees
+   *  that turn, and its permission cards. A host from before `sessions.holding`, or one that did not
+   *  answer, is taken to say yes, and keeps the link as it always did. */
+  private async holding(hostId: string, c: CtlClient): Promise<boolean> {
+    const ids = this.d.store.all().filter((r) => r.hostId === hostId).map((r) => r.remoteSessionId);
+    if (ids.length === 0) return false;
+    try {
+      return (await c.call<{ ids: string[] }>("sessions.holding", { ids })).ids.length > 0;
+    } catch {
+      return true;
+    }
   }
 
   /** Whether a session there is mid-turn, a call waits to go to it or is going, or a call is on its link. */

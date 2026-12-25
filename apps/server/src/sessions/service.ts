@@ -2193,6 +2193,17 @@ export class SessionService {
     return shells?.has(id) ?? false;
   }
 
+  /** Of `ids`, the sessions mid-turn or waiting on someone, or whose engine holds a background
+   *  sub-agent, a backgrounded shell command or a schedule: each of those can start a turn by itself. */
+  async holding(ids: string[]): Promise<string[]> {
+    const shells = await this.d.backgroundShells?.().catch(() => null);
+    return ids.filter((id) => {
+      const status = this.d.sessions.get(id)?.status;
+      return status === "running" || status === "waiting_permission" || (this.background.get(id)?.size ?? 0) > 0
+        || shells?.has(id) === true || (this.crons.get(id) ?? 0) > 0 || this.wakeups.has(id);
+    });
+  }
+
   /** Whether a session other than `exceptId` is mid-turn in that checkout. */
   private otherTurnIn(environmentId: string, exceptId: string): boolean {
     return this.d.sessions.listAll().some((o) => o.id !== exceptId && o.environmentId === environmentId && (o.status === "running" || o.status === "waiting_permission"));
