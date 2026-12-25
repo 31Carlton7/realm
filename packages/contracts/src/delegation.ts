@@ -53,8 +53,8 @@ export type AgentRunConstraints = z.infer<typeof AgentRunConstraintsSchema>;
  * spawns is depth 1, and at `MAX_DELEGATION_DEPTH` the `agent_run` family disappears from the
  * toolset entirely.
  *
- * It is a budget rather than a wall: the bound on fork-bombing lives on concurrency
- * (`MAX_RUNS_PER_PARENT` and `MAX_RUNS_TOTAL` in the delegation engine), and the services keep a
+ * It is a budget rather than a wall: the bound on fork-bombing lives on concurrency (`agentsAtOnce`,
+ * which the delegation engine holds every sub-agent past in line), and the services keep a
  * `maxDepth` override so a deeper budget stays one constant away.
  *
  * One is the value because the user asked for one orchestrator per tree (2026-10-08): only the main
@@ -104,7 +104,7 @@ export const DelegationGroupSchema = z.object({
     files: z.array(z.string()).optional(),
     /** The pull request the report links to; absent when it links none. Its status is `codeReview.watch`'s. */
     pr: PrRefSchema.optional(),
-    /** From the child session's start to its settle; null while it runs. */
+    /** From when the child began, not when it joined the line, to its settle; null while it runs. */
     elapsedMs: z.number().int().nonnegative().nullable().optional(),
   })),
 });
@@ -138,6 +138,9 @@ export const DelegatedRunSchema = z.object({
    *  a child it spawned. A peer was doing its own work before the question and is not the parent's
    *  to stop, so calling it a sub-agent would be wrong in both directions. */
   owned: z.boolean(),
+  /** Its place in line, from 1, while it waits for the Mac: as many sub-agents are working as the
+   *  machine runs at once, and its goal has not gone out. Absent once it has begun. */
+  place: z.number().int().positive().optional(),
 });
 export type DelegatedRun = z.infer<typeof DelegatedRunSchema>;
 

@@ -103,6 +103,7 @@ export class AskService {
   private unaskable(s: Session, askerId: string): string | null {
     if (this.d.delegated.isChild(s.id)) {
       if (this.d.delegated.parentOf?.(s.id) !== askerId) return "it is a delegated agent working on one goal for another session";
+      if (this.d.engine.awaitsGoal(s.id)) return "it is your sub-agent and is waiting for the Mac, so it has not begun; it starts by itself, and agent_wait collects its report";
       // The asker's own sub-agent — one it started, or a teammate it was given — once the run is over.
       // Mid-run, a question would interrupt the task it was started on, and its answer would come back
       // as that task's report.

@@ -40,6 +40,14 @@ export function subagentState(child: Pick<DelegatedChild, "session" | "outcome" 
   return status === "ended" ? "failed" : "stopped";
 }
 
+/** Where a sub-agent waiting for the Mac stands: "next in line", "3rd in line". */
+export function placeInLine(place: number): string {
+  if (place === 1) return "next in line";
+  const tens = place % 100, ones = place % 10;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : ones === 1 ? "st" : ones === 2 ? "nd" : ones === 3 ? "rd" : "th";
+  return `${place}${suffix} in line`;
+}
+
 /** The head of what Realm adds under a teammate's brief: where the session stands, for the agent. */
 export const TEAMMATE_CONTEXT_HEAD = "# Joining as a teammate";
 

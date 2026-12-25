@@ -11,7 +11,7 @@ import { WRITE_TOOL_NAMES, bareToolName, writtenPathOf, type DelegatedRun, type 
  * The engine owns two things and nothing else:
  *
  *   - **The run registry** — the delegated runs of each PARENT session, across every tool, and the
- *     caps on how many may exist. `SessionService.interrupt`'s one `parentInterrupted` call cancels
+ *     line they wait in when the machine is already running as many as it should. `SessionService.interrupt`'s one `parentInterrupted` call cancels
  *     all of them. In memory, deliberately: an in-flight MCP call cannot outlive the process.
  *   - **The settle wait** — `drain()`, the `live-agent-check` idiom scoped to events after `fromSeq`,
  *     plus `watch()`, which runs that same drain in the BACKGROUND for a detached run.
@@ -24,22 +24,13 @@ import { WRITE_TOOL_NAMES, bareToolName, writtenPathOf, type DelegatedRun, type 
  * sentence. They are not any more: `agent_start` leaves a run in the registry while its parent goes
  * on doing other things. Every predicate that meant *blocked* — the browser agent's refusal, the
  * reviewer's, and `ask`'s askability check on a PEER — must keep meaning blocked, so `hasRun`
- * counts only NON-detached runs and detached ones are invisible to it. The new predicate
- * `atCapacity` is the one that counts everything, because a cap is about machines running, not
- * about who is waiting.
+ * counts only NON-detached runs and detached ones are invisible to it.
+ *
+ * **The line.** How many sub-agents work at once is the machine's to say (`atOnce`), and one past that
+ * is not refused: it waits its turn. There is one line for the whole of Realm. A sub-agent a person
+ * started goes first; the rest take turns between leads, oldest first within a lead, so one teammate's
+ * twenty tasks do not hold up another's one. A run that has begun is never stopped to make room.
  */
-/** How many runs one parent may have going at once (`agent_start`'s cap). Four rather than "as many
- *  as you like": every child is a real agent process with its own context window and its own
- *  worktree, and the point of a cap is that a fan-out mistake costs one refusal instead of a laptop. */
-export const MAX_RUNS_PER_PARENT = 4;
-
-/** The engine-wide ceiling, across every parent and every tool. `MAX_RUNS_PER_PARENT` alone does not
- *  bound the tree: with a depth budget, four children each spawning four grandchildren is twenty
- *  processes from one prompt. This is the guard that makes the depth budget safe to hand out, and it
- *  is deliberately the smaller-feeling number — hitting it is a refusal an agent can read and retry,
- *  whereas the failure it prevents is the machine going away. */
-export const MAX_RUNS_TOTAL = 12;
-
 /** How often a child idle on background work is asked again whether that work is still running, and
  *  how long work that ended without waking the child is given to wake it. Each read can be a `ps`. */
 export const BACKGROUND_RECHECK_MS = 1000;
@@ -48,8 +39,15 @@ export class DelegationEngine {
   /** The runs of each parent session — see the class doc comment. A parent with none holds no entry
    *  (`end` prunes the empty array), so `runs.size` is the number of parents currently delegating. */
   private readonly runs = new Map<string, ActiveRun[]>();
-  private readonly maxPerParent: number;
-  private readonly maxTotal: number;
+  /** The runs waiting their turn, oldest first: what starts each one, and what settles one that never
+   *  starts. A run leaves it when a slot is its own, or when it is stopped or deleted. */
+  private readonly line = new Map<ActiveRun, Waiter>();
+  /** Slots taken for runs still being set up (`reserve`). */
+  private reserved = 0;
+  /** When each lead's last run began, as a count: whose turn it is next. */
+  private readonly served = new Map<string, number>();
+  private turns = 0;
+  private closed = false;
 
   constructor(private readonly d: {
     sessions: {
@@ -59,18 +57,16 @@ export class DelegationEngine {
        *  background. Absent, a turn that ends is the run's end, as it was before this was read. */
       holdsBackgroundWork?(id: string): Promise<boolean>;
     };
-    /** Tests tighten these to one and two so a cap is reachable without spawning four fake agents. */
-    caps?: { perParent?: number; total?: number };
+    /** How many runs may work at once, read each time a slot is given out, because it follows the
+     *  machine (`agentsAtOnce`). Absent, nothing ever waits. */
+    atOnce?: () => number;
     /** Called with a parent whose live set just changed — a run began, settled, or was collected.
      *  The engine announces the CHANGE and nothing else: the listener reads the new set back off
      *  `liveRuns`, so there is still exactly one description of who is waiting on what, and nobody
      *  can be handed a snapshot the registry has already moved past. Optional, and its failures are
      *  swallowed (`announce`), because a delegation must not be abortable by whoever is watching. */
-    onChange?: (parentSessionId: string, childSessionId?: string) => void;
-  }) {
-    this.maxPerParent = d.caps?.perParent ?? MAX_RUNS_PER_PARENT;
-    this.maxTotal = d.caps?.total ?? MAX_RUNS_TOTAL;
-  }
+    onChange?: (parentSessionId: string, childSessionId?: string, placesOnly?: true) => void;
+  }) {}
 
   private list(parentSessionId: string): ActiveRun[] {
     return this.runs.get(parentSessionId) ?? [];
@@ -89,10 +85,12 @@ export class DelegationEngine {
   }
 
   /** Whether this session is either end of a run still executing — a parent waiting on a child, or the
-   *  child itself. What the idle-engine reaper asks before it stops a session's engine. */
+   *  child itself. What the idle-engine reaper asks before it stops a session's engine. A run still in
+   *  line is not executing: its child has no engine yet, and keeping an idle lead's up for it would hold
+   *  the very memory the run is waiting for. */
   involves(sessionId: string): boolean {
     for (const runs of this.runs.values()) {
-      if (runs.some((r) => r.done === null && (r.parentSessionId === sessionId || r.childSessionId === sessionId))) return true;
+      if (runs.some((r) => r.done === null && r.place === undefined && (r.parentSessionId === sessionId || r.childSessionId === sessionId))) return true;
     }
     return false;
   }
@@ -106,8 +104,8 @@ export class DelegationEngine {
     return false;
   }
 
-  /** The parent's runs that are still EXECUTING — a settled-but-unclaimed detached run holds a
-   *  result, not a machine, so it is not counted against the cap and is not listed here. */
+  /** The parent's runs that have not SETTLED: the ones at work and the ones still in line. A
+   *  settled-but-unclaimed detached run holds a result, not a machine, and is not listed here. */
   running(parentSessionId: string): ActiveRun[] {
     return this.list(parentSessionId).filter((r) => r.done === null);
   }
@@ -115,8 +113,8 @@ export class DelegationEngine {
   /** A listener's failure is its own. `begin` is called on the delegation's happy path and `watch`'s
    *  settle runs unobserved in the background: a throw from either would abort a real run over a
    *  notification nobody needed. */
-  private announce(parentSessionId: string, childSessionId?: string): void {
-    try { this.d.onChange?.(parentSessionId, childSessionId); } catch { /* the registry is unaffected; the listener resyncs */ }
+  private announce(parentSessionId: string, childSessionId?: string, placesOnly?: true): void {
+    try { this.d.onChange?.(parentSessionId, childSessionId, placesOnly); } catch { /* the registry is unaffected; the listener resyncs */ }
   }
 
   /** The parent's live runs as the renderer reads them (`DelegatedRunSchema`). Derived here rather
@@ -125,6 +123,7 @@ export class DelegationEngine {
   liveRuns(parentSessionId: string): DelegatedRun[] {
     return this.running(parentSessionId).map((r) => ({
       sessionId: r.childSessionId, startedAt: r.startedAt, detached: r.detached, owned: r.interruptOnCancel,
+      ...(r.place !== undefined ? { place: r.place } : {}),
     }));
   }
 
@@ -134,26 +133,150 @@ export class DelegationEngine {
     return [...this.list(parentSessionId)];
   }
 
-  private totalRunning(): number {
-    let n = 0;
-    for (const list of this.runs.values()) for (const r of list) if (r.done === null) n += 1;
+  /* ---------------------------------------- the line ----------------------------------------- */
+
+  /** How many runs hold a slot. A question to a peer started no agent, so it holds none; nor does a run
+   *  whose child is waiting on the person, which can sit for hours and is not what loads the machine. */
+  private occupied(): number {
+    let n = this.reserved;
+    for (const list of this.runs.values()) {
+      for (const r of list) if (r.done === null && r.place === undefined && r.interruptOnCancel && r.pausedSince == null) n += 1;
+    }
     return n;
   }
 
-  /**
-   * Whether a new run would exceed a cap — the check `agent_start`/`agent_run` make in place of the
-   * old `hasRun`. Returns the reason so the caller can word a refusal that says WHICH ceiling was hit
-   * (a per-parent cap is "wait for one of yours"; the global one is "the machine is busy"), or null
-   * when there is room.
-   */
-  atCapacity(parentSessionId: string): { scope: "parent" | "total"; limit: number } | null {
-    if (this.running(parentSessionId).length >= this.maxPerParent) return { scope: "parent", limit: this.maxPerParent };
-    if (this.totalRunning() >= this.maxTotal) return { scope: "total", limit: this.maxTotal };
-    return null;
+  /** Take a slot for a run about to be set up, or null when it has to wait its turn (`queue`). The
+   *  answer gives the slot back: call it once the run has begun, or was refused after all. */
+  reserve(): (() => void) | null {
+    if (this.line.size > 0 || this.occupied() >= this.limit()) return null;
+    this.reserved += 1;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.reserved -= 1;
+      this.advance();
+    };
+  }
+
+  private limit(): number {
+    return this.d.atOnce?.() ?? Number.POSITIVE_INFINITY;
   }
 
   /**
-   * Register a run. The caller has already checked `hasRun`/`atCapacity` and refused; this is the write.
+   * Register a run that waits its turn. `start` is called once, when a slot is its own, and resolves
+   * when the run settles; it asks `launch` just before the goal goes out. `run.settled` resolves however
+   * the run ends, begun or not.
+   */
+  queue(parentSessionId: string, targetSessionId: string, start: (run: ActiveRun) => Promise<SettledRun>, opts: { detached?: boolean; byPerson?: boolean } = {}): ActiveRun {
+    const run = this.build(parentSessionId, targetSessionId, opts);
+    run.settled = new Promise((resolve) => {
+      this.line.set(run, { start, settle: (s) => { this.finish(run, s); resolve(s); } });
+    });
+    run.place = this.line.size;
+    this.runs.set(parentSessionId, [...this.list(parentSessionId), run]);
+    this.announce(parentSessionId, targetSessionId);
+    this.advance();
+    return run;
+  }
+
+  /** The line in the order it will be served: a person's own sub-agents, then one from each lead in
+   *  turn, starting with the lead that has gone longest without one. */
+  waiting(): ActiveRun[] {
+    const byLead = new Map<string, ActiveRun[]>();
+    const order: ActiveRun[] = [];
+    for (const run of this.line.keys()) {
+      if (run.byPerson) order.push(run);
+      else byLead.set(run.parentSessionId, [...(byLead.get(run.parentSessionId) ?? []), run]);
+    }
+    const leads = [...byLead].sort(([a], [b]) => (this.served.get(a) ?? 0) - (this.served.get(b) ?? 0)).map(([, runs]) => runs);
+    for (let i = 0; leads.some((runs) => i < runs.length); i++) for (const runs of leads) if (runs[i]) order.push(runs[i]!);
+    return order;
+  }
+
+  /** Whether this session is a child whose goal has not gone out: still in line, or being set up. */
+  awaitsGoal(childSessionId: string): boolean {
+    return this.unbegun(childSessionId) !== undefined;
+  }
+
+  private unbegun(childSessionId: string): ActiveRun | undefined {
+    for (const runs of this.runs.values()) {
+      const run = runs.find((r) => r.childSessionId === childSessionId && r.done === null && (r.place !== undefined || r.starting));
+      if (run) return run;
+    }
+    return undefined;
+  }
+
+  /** Give every free slot to the next in line. Called whenever a slot may have come free: a run ended,
+   *  its child began waiting on the person, or the machine can run more than it could. */
+  advance(): void {
+    if (this.closed || this.line.size === 0) return;
+    while (this.line.size > 0 && this.occupied() < this.limit()) this.grant(this.waiting()[0]!);
+    const moved = new Set<string>();
+    this.waiting().forEach((run, i) => {
+      if (run.place === i + 1) return;
+      run.place = i + 1;
+      moved.add(run.parentSessionId);
+    });
+    for (const parent of moved) this.announce(parent, undefined, true);
+  }
+
+  private grant(run: ActiveRun): void {
+    const { start, settle } = this.line.get(run)!;
+    this.line.delete(run);
+    delete run.place;
+    run.starting = true;
+    run.startedAt = Date.now();
+    this.tookTurn(run);
+    void start(run).then(settle, (e: unknown) => settle(neverBegan("failed", `It could not start: ${e instanceof Error ? e.message : String(e)}`)));
+    this.announce(run.parentSessionId, run.childSessionId);
+  }
+
+  /** A sub-agent the person started is not the lead's turn. */
+  private tookTurn(run: ActiveRun): void {
+    if (run.interruptOnCancel && !run.byPerson) this.served.set(run.parentSessionId, ++this.turns);
+  }
+
+  /** The run's goal is about to go out, and its working time starts now. Answers how it ended instead
+   *  when it was stopped, or its child deleted, while it was being set up: then nothing is sent. */
+  launch(run: ActiveRun): SettledRun | null {
+    run.starting = false;
+    run.startedAt = Date.now();
+    return run.cut ? neverBegan(run.cut) : null;
+  }
+
+  /** A child was stopped or deleted. When its goal has not gone out there is no turn to stop, so its run
+   *  is settled here; one that is at work settles off its own transcript (`drain`). */
+  dropWaiting(childSessionId: string, outcome: "stopped" | "gone"): void {
+    const run = this.unbegun(childSessionId);
+    if (run) this.cut(run, outcome);
+  }
+
+  private cut(run: ActiveRun, outcome: DelegationOutcome): void {
+    const waiter = this.line.get(run);
+    // It has a slot and is being set up: `launch` reads this before the goal goes out.
+    if (!waiter) { run.cut ??= outcome; return; }
+    this.line.delete(run);
+    delete run.place;
+    waiter.settle(neverBegan(outcome));
+  }
+
+  private finish(run: ActiveRun, settled: SettledRun): void {
+    if (run.done === null) {
+      run.done = settled;
+      this.announce(run.parentSessionId, run.childSessionId);
+    }
+    this.advance();
+  }
+
+  /** The server is stopping: nothing in line starts from here on. */
+  close(): void {
+    this.closed = true;
+  }
+
+  /**
+   * Register a run that begins now. The caller has already checked `hasRun` and refused, or taken a slot
+   * (`reserve`); this is the write.
    *
    * `interruptOnCancel` defaults TRUE so every delegation call site is byte-unchanged: a delegated
    * child is ours, and a stop on the parent must not leave a ghost agent running. Plan 20's ask
@@ -164,15 +287,20 @@ export class DelegationEngine {
    * `watch` rather than under the caller's own await.
    */
   begin(parentSessionId: string, targetSessionId: string, opts: { interruptOnCancel?: boolean; detached?: boolean; byPerson?: boolean } = {}): ActiveRun {
-    const run: ActiveRun = {
+    const run = this.build(parentSessionId, targetSessionId, opts);
+    this.tookTurn(run);
+    this.runs.set(parentSessionId, [...this.list(parentSessionId), run]);
+    this.announce(parentSessionId, run.childSessionId);
+    return run;
+  }
+
+  private build(parentSessionId: string, targetSessionId: string, opts: { interruptOnCancel?: boolean; detached?: boolean; byPerson?: boolean }): ActiveRun {
+    return {
       parentSessionId, childSessionId: targetSessionId, cancelled: false, startedAt: Date.now(),
       interruptOnCancel: opts.interruptOnCancel ?? true,
       detached: opts.detached ?? false, done: null, settled: null,
       ...(opts.byPerson ? { byPerson: true } : {}),
     };
-    this.runs.set(parentSessionId, [...this.list(parentSessionId), run]);
-    this.announce(parentSessionId, run.childSessionId);
-    return run;
   }
 
   /**
@@ -199,11 +327,11 @@ export class DelegationEngine {
     // `release` (the parent session was deleted) reaches here for EVERY session, almost none of
     // which ever delegated. Nothing changed, so nothing is announced.
     if (held.length === 0) return;
-    if (!run) { this.runs.delete(parentSessionId); this.announce(parentSessionId); return; }
-    const rest = held.filter((r) => r !== run);
-    if (rest.length === 0) this.runs.delete(parentSessionId);
-    else this.runs.set(parentSessionId, rest);
-    this.announce(parentSessionId, run.childSessionId);
+    const rest = run ? held.filter((r) => r !== run) : [];
+    if (rest.length > 0) this.runs.set(parentSessionId, rest);
+    else { this.runs.delete(parentSessionId); this.served.delete(parentSessionId); }
+    this.announce(parentSessionId, run?.childSessionId);
+    this.advance();
   }
 
   /** The PARENT was interrupted: ALL its delegated runs are cancelled and their children interrupted
@@ -222,6 +350,7 @@ export class DelegationEngine {
       // started it is stopped.
       if (opts.spareDetached && run.detached) continue;
       run.cancelled = true;
+      if (run.place !== undefined || run.starting) { this.cut(run, "interrupted"); continue; }
       // A delegated CHILD is ours to stop. A PEER being asked a question is not: it was doing its own
       // work before the question arrived and is still doing it, and stopping it because the ASKER was
       // stopped would destroy work nobody asked to cancel. Cancelling the wait is the whole action.
@@ -246,8 +375,7 @@ export class DelegationEngine {
       // Read before `done` is set, so whoever collects the run gets the files with the rest of it.
       const worktreeFiles = opts.worktreeFiles ? await opts.worktreeFiles().catch(() => null) : null;
       const settled = worktreeFiles ? { ...s, worktreeFiles } : s;
-      run.done = settled;
-      this.announce(run.parentSessionId, run.childSessionId);
+      this.finish(run, settled);
       return settled;
     });
     // drain resolves for every outcome rather than throwing, but an unobserved promise that somehow
@@ -499,7 +627,9 @@ export class DelegationEngine {
       if (lastStatus === "waiting_permission") pausedSince ??= Date.now();
       else if (pausedSince !== null) { const span = Date.now() - pausedSince; deadline += span; run.pausedMs = (run.pausedMs ?? 0) + span; pausedSince = null; }
       // Kept on the run as well, so the lead's Agents tab can say how much of the budget is spent.
+      const heldOnPerson = pausedSince !== null && run.pausedSince == null;
       run.pausedSince = pausedSince;
+      if (heldOnPerson) this.advance();
       if (pausedSince === null && Date.now() >= deadline) {
         if (grace && askedAt === null) {
           askedAt = Date.now();
@@ -525,8 +655,8 @@ export class DelegationEngine {
  *
  * `settled` is the background drain's promise (set by `watch`); `done` is its result, written when
  * that promise resolves. `done !== null` is the difference between a run that is still burning a
- * process and one that is only holding a report nobody has collected — which is why the caps count
- * `done === null` and `agent_status` reads both.
+ * process and one that is only holding a report nobody has collected — which is why a slot is held
+ * while `done === null` and `agent_status` reads both.
  */
 export type ActiveRun = {
   /** The registry's key, carried on the run as well. `watch` resolves in the background holding only
@@ -535,9 +665,15 @@ export type ActiveRun = {
   parentSessionId: string;
   childSessionId: string;
   cancelled: boolean;
-  /** When `begin` registered the run — wall clock, because its only reader is a human watching a
-   *  duration tick up in a pane. */
+  /** When the run began, or joined the line while it is waiting — wall clock, because its only reader
+   *  is a human watching a duration tick up in a pane. */
   startedAt: number;
+  /** Its place in line, from 1, while it waits its turn. Absent once a slot is its own. */
+  place?: number;
+  /** It has a slot, and its worktree and session are being set up: the goal has not gone out. */
+  starting?: boolean;
+  /** How it ended when it was cut short in that moment (`launch`). */
+  cut?: DelegationOutcome;
   interruptOnCancel: boolean;
   detached: boolean;
   /** A person started it — a teammate added from the prompter — rather than the parent's agent. The
@@ -567,7 +703,16 @@ export type SettledRun = {
   /** Set when a turn of the child's ended with background work still running: whether that work had
    *  finished when the run settled, or was still running. */
   background?: "settled" | "running";
+  /** Set when its goal never went out, and why. */
+  neverBegan?: string;
 };
+
+type Waiter = { start: (run: ActiveRun) => Promise<SettledRun>; settle: (settled: SettledRun) => void };
+
+/** How a run that never began reads to whoever collects it. */
+export function neverBegan(outcome: DelegationOutcome, why = "It was still waiting for the Mac and never began."): SettledRun {
+  return { outcome, finalText: null, lastStatus: null, texts: [], editedFiles: [], neverBegan: why };
+}
 
 /** Every file changed in `path` since the commit `base`. */
 export type WorktreeFiles = { files: string[]; path: string; base: string };

@@ -447,6 +447,9 @@ export class SessionService {
      *  active goal, a durable run, a delegation either end of it. The idle
      *  reaper never stops an engine this answers true for. */
     keepEngine?: (sessionId: string) => boolean;
+    /** Whether this session is a sub-agent whose goal has not gone out yet (it is waiting for the Mac).
+     *  A message sent to it is queued behind the goal, which is what tells it who it is. */
+    awaitsGoal?: (sessionId: string) => boolean;
     /** Whether a delegation is waiting on this session's report, so a plan it finishes goes back as
      *  that report instead of waiting for the person to approve it. Absent, every plan asks. */
     handsBackPlan?: (sessionId: string) => boolean;
@@ -648,6 +651,14 @@ export class SessionService {
     if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, relayedOf(msg));
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
+    if (this.d.awaitsGoal?.(id)) {
+      msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      if (this.d.awaitsGoal(id)) {
+        this.enqueue(id, msg);
+        this.tellMessage(id, msg, true);
+        return;
+      }
+    }
     let prepared = false;
     if (mode === "queue" && this.preparing.has(id)) {
       msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);

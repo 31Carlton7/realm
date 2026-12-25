@@ -92,7 +92,9 @@ export async function resolveEnvironment(
     base?: string | undefined;
     /** Start from the latest main branch when that leaves none of the source's commits behind
      *  (`WorktreeService.startPoint`); otherwise a fresh worktree starts at the source's HEAD. */
-    fromMain?: boolean },
+    fromMain?: boolean;
+    /** Check the request and make nothing: the worktree is made when the worker starts. */
+    later?: boolean },
   environments: EnvironmentDeps,
   /** The caller's own words. `what` names the worker in the worktree-failure message; `ownership` is
    *  the whole "X runs only in …" clause, because a delegated agent runs in its CALLER's space while
@@ -114,7 +116,7 @@ export async function resolveEnvironment(
     if (env.spaceId !== spaceId) return refuse(`refused: that environment belongs to another space — ${words.ownership}.`);
     return resolved({ environmentId: env.id, created: null });
   }
-  if (wantsWorktree) {
+  if (wantsWorktree && !opts.later) {
     const title = typeof opts.newWorktree === "string" ? opts.newWorktree : opts.worktreeTitle;
     let created: Environment;
     let start: WorktreeStart | null = null;

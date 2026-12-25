@@ -29,7 +29,7 @@ function setup(o: { stoppable?: boolean; attached?: boolean } = {}) {
     simulators: { idleCandidates: () => ["SIM-A"], sweepIdle: async (x) => { calls.push(`simulators:${x.minutes}`); return ["SIM-A"]; } },
     laya: { stoppable: () => o.stoppable ?? true, stopIdle: async () => { calls.push("laya"); return true; }, idleChanged: () => calls.push("laya-window") },
     browsers: () => (o.attached === false ? null : { call: async (_op, p) => { calls.push(`browsers:${p.hiddenMs}:${p.keepHidden}`); return { discarded: ["b-hidden"], kept: [] }; } }),
-    browserPolicyChanged: () => calls.push("browser-policy"),
+    agents: { atOnce: () => 8, changed: () => {} }, browserPolicyChanged: () => calls.push("browser-policy"),
   });
   return { c, calls, settings };
 }
