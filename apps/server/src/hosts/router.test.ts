@@ -32,6 +32,8 @@ class FakeHost {
   refuseMethod: string | null = null;
   /** The host's projects, by the space they are in. */
   projects: Record<string, { id: string; name: string; rootPath: string }[]> = {};
+  /** The code `projects.clone` is refused with, as git's failure there is. */
+  cloneRefusal: string | null = null;
 
   record(type: "error", message: string): StoredSessionEvent {
     return this.recordEvent(sessionEvent(type, { message }));
@@ -64,6 +66,11 @@ class FakeHost {
         if (method === "spaces.list") return Object.keys(this.projects).map((id) => ({ id })) as T;
         if (method === "projects.list") return this.projects[params.spaceId as string] as T;
         if (method === "sessions.create") return { session: { id: "remote-1" } } as T;
+        if (method === "projects.clone") {
+          if (this.cloneRefusal) throw new CtlError(this.cloneRefusal, "acme/private-app needs a sign-in to clone");
+          return { id: "cloned", name: "web-app", rootPath: "/home/realm/realm/web-app" } as T;
+        }
+        if (method === "agents.probe") return [{ kind: "fake", available: true, loggedIn: null }, { kind: "claude", available: true, loggedIn: true }] as T;
         if (method === "sessions.events") {
           const page = this.events.filter((e) => e.seq > (params.afterSeq as number));
           this.duringRead?.(); this.duringRead = null;
@@ -167,6 +174,36 @@ describe("HostRouter", () => {
     expect(await router.projects("h1")).toEqual([
       { id: "a", name: "web-app", path: "/home/realm/web-app", environmentId: null },
       { id: "c", name: "api", path: "/srv/api", environmentId: null },
+    ]);
+  });
+
+  it("clones a repo on a host into the space there that holds this space's sessions, making it once", async () => {
+    const host = new FakeHost();
+    const { id, local } = setup(host);
+    const spaceId = local.session.spaceId;
+    expect(await router.clone("h1", spaceId, "https://github.com/acme/web-app.git", "feature")).toEqual({ id: "cloned", name: "web-app", path: "/home/realm/realm/web-app", environmentId: null });
+    expect(host.calls.find((c) => c.method === "projects.clone")?.params).toEqual({ spaceId: "remote-space", url: "https://github.com/acme/web-app.git", branch: "feature" });
+    expect(host.calls.find((c) => c.method === "spaces.create")?.params).toMatchObject({ deliveryId: `space:${spaceId}` });
+    // Once a session there holds the space, a clone goes to it with no new space asked for.
+    await router.ready(id);
+    host.calls = [];
+    await router.clone("h1", spaceId, "https://github.com/acme/api.git");
+    expect(host.calls.map((c) => c.method)).toEqual(["projects.clone"]);
+    expect(host.calls[0]!.params).toEqual({ spaceId: "remote-space", url: "https://github.com/acme/api.git" });
+  });
+
+  it("keeps the host's code when it refuses a clone, so a sign-in can be offered", async () => {
+    const host = new FakeHost();
+    host.cloneRefusal = "GIT_AUTH";
+    const { local } = setup(host);
+    await expect(router.clone("h1", local.session.spaceId, "https://github.com/acme/private-app.git")).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("needs a sign-in") });
+  });
+
+  it("answers Claude and Codex on a host, and a CLI it has not got as not there", async () => {
+    setup(new FakeHost());
+    expect(await router.agents("h1")).toEqual([
+      { kind: "claude", available: true, loggedIn: true },
+      { kind: "codex", available: false, loggedIn: null },
     ]);
   });
 

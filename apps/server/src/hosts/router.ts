@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { sessionEvent, type AskAnswers, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { sessionEvent, type AskAnswers, type ComputerAgent, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
@@ -171,6 +171,28 @@ export class HostRouter {
       }
     }
     return [...byPath.values()];
+  }
+
+  /** Clones `url` on the computer, in the space there that holds `localSpaceId`'s sessions, made now
+   *  when none is. The host's refusal (GIT_AUTH, PATH_TAKEN, BRANCH_NOT_PUSHED) keeps its code. */
+  async clone(hostId: string, localSpaceId: string, url: string, branch?: string): Promise<HostProject> {
+    const c = await this.link(hostId);
+    try {
+      const spaceId = this.d.store.remoteSpaceFor(hostId, localSpaceId) ?? await this.makeSpace(c, hostId, localSpaceId);
+      const p = await c.call<Project>("projects.clone", { spaceId, url, ...(branch ? { branch } : {}) });
+      return { id: p.id, name: p.name, path: p.rootPath, environmentId: null };
+    } catch (e) {
+      throw e instanceof CtlError ? new RpcError(e.code, e.message) : e;
+    }
+  }
+
+  /** Claude and Codex on the computer, as Realm there probes them. */
+  async agents(hostId: string): Promise<ComputerAgent[]> {
+    const rows = await (await this.link(hostId)).call<{ kind: string; available: boolean; loggedIn: boolean | null }[]>("agents.probe", {});
+    return (["claude", "codex"] as const).map((kind) => {
+      const r = rows.find((row) => row.kind === kind);
+      return { kind, available: r?.available ?? false, loggedIn: r?.loggedIn ?? null };
+    });
   }
 
   private async makeSpace(c: CtlClient, hostId: string, localSpaceId: string): Promise<string> {

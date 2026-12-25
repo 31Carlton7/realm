@@ -190,3 +190,19 @@ export const ExistingCheckSchema = z.object({
   problem: z.string().nullable(),
 });
 export type ExistingCheck = z.infer<typeof ExistingCheckSchema>;
+
+/** What a session's own checkout would clone on another computer ("Clone this space's repo"): its
+ *  `origin` as an address that computer can fetch without this Mac's keys, the branch, and how many
+ *  commits the branch has that `origin` does not, which a clone there would not get. */
+export const CloneSourceSchema = z.object({ url: z.string(), repo: z.string(), branch: z.string(), ahead: z.number().int() });
+export type CloneSource = z.infer<typeof CloneSourceSchema>;
+
+/** The sign-ins a computer can be given, each once, in a terminal over SSH: an agent's own login, or
+ *  GitHub's (`gh`), which git there then uses for private repos. */
+export const ComputerSignInSchema = z.enum(["claude", "codex", "github"]);
+export type ComputerSignIn = z.infer<typeof ComputerSignInSchema>;
+
+/** An agent on a computer as Realm there probes it: whether its CLI is there, and signed in (null
+ *  when the CLI did not say). */
+export const ComputerAgentSchema = z.object({ kind: z.enum(["claude", "codex"]), available: z.boolean(), loggedIn: z.boolean().nullable() });
+export type ComputerAgent = z.infer<typeof ComputerAgentSchema>;

@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerRealm, type ComputerSetup, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
+import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
 import type { ServerOwner } from "./cli-methods";
 import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
@@ -144,6 +145,13 @@ export type Deps = {
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
   /** The projects Realm on a computer has (`HostRouter.projects`). */
   hostProjects?: (hostId: string) => Promise<HostProject[]>;
+  /** Cloning onto a computer and signing in there (`HostRouter.clone`, `HostRouter.agents`, and a
+   *  terminal over SSH). */
+  computerWork?: {
+    clone(hostId: string, spaceId: string, url: string, branch?: string): Promise<HostProject>;
+    agents(hostId: string): Promise<ComputerAgent[]>;
+    signIn(hostId: string, spaceId: string, what: ComputerSignIn): Promise<{ terminalId: string; itemId: string }>;
+  };
   /** Computers the person already has (`computers/existing.ts`): their SSH list, a first login, and
    *  adding one, which starts its setup. `log` is where its log file is. */
   existingComputers?: {
@@ -847,6 +855,13 @@ export function registerMethods(d: Deps): void {
 
   reg("projects.list", (p) => d.projects.list(p.spaceId));
   reg("projects.create", (p) => { const r = d.projects.create(p); rpc.broadcast("items.changed", { spaceId: r.spaceId }); return r; });
+  reg("projects.clone", async (p) => {
+    const rootPath = p.path ?? cloneFolder(p.url);
+    const { defaultBranch } = await cloneRepo({ url: p.url, into: rootPath, branch: p.branch });
+    const r = d.projects.findByRoot(rootPath, p.spaceId) ?? d.projects.create({ spaceId: p.spaceId, name: basename(rootPath), rootPath, defaultBranch });
+    rpc.broadcast("items.changed", { spaceId: r.spaceId });
+    return r;
+  });
   reg("projects.open", (p) => {
     const opened = openProject({ profiles: d.profiles, spaces: d.spaces, projects: d.projects, environments: d.environments }, p);
     if (opened.createdSpace) rpc.broadcast("spaces.changed", {});
@@ -1496,6 +1511,14 @@ export function registerMethods(d: Deps): void {
     if (!d.hostProjects) throw new RpcError("UNAVAILABLE", "this server cannot reach another computer");
     return { projects: await d.hostProjects(p.id) };
   });
+  const work = () => {
+    if (!d.computerWork) throw new RpcError("UNAVAILABLE", "this server cannot reach another computer");
+    return d.computerWork;
+  };
+  reg("computers.clone", (p) => work().clone(p.id, p.spaceId, httpsUrl(p.url), p.branch));
+  reg("computers.cloneSource", (p) => cloneSource(d.sessions.get(p.sessionId).cwd));
+  reg("computers.agents", (p) => work().agents(p.id));
+  reg("computers.signIn", (p) => work().signIn(p.id, p.spaceId, p.what));
   reg("computers.update", (p) => d.computerSetup.update(p.id, p.from));
   const existing = () => {
     if (!d.existingComputers) throw new RpcError("UNAVAILABLE", "this server cannot add a computer");
