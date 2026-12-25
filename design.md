@@ -1370,7 +1370,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   with a tab for each kind on the one segmented control, or just the list where there is one kind. The
   line and the open sheet's head are one button at one size, corner and inset, so whatever opened it
   folds it and focus stays on it; only the tabs over the head take a press of their own (the owner,
-  12-25: the fold was a small chevron while the line it came from was the whole width). Its
+  12-25: the fold was a small chevron while the line it came from was the whole width). The rows rise
+  to where that line was, so a second press there, the pointer still, folds it too and never sends. Its
   rows stand on the sheet's own fill, with no fill of their own at rest, under the pointer or in a
   drag, and a hairline between one row and the next. Needs you is a yellow mark and a yellow word,
   never a tinted row (the owner, 12-21: "use a line divider between each of these to separate them").

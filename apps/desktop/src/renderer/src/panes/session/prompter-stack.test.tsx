@@ -22,13 +22,13 @@ const group = (...members: DelegationGroup["members"]): DelegationGroup =>
 const child = (id: string, state: SubagentState) => ({ id, state }) as unknown as SessionSubagent;
 
 let sessionN = 0;
-function mount(props: { queued?: QueuedPrompt[]; groups?: DelegationGroup[]; subagents?: SessionSubagent[]; onOpenSubagent?: (id: string) => void }) {
+function mount(props: { queued?: QueuedPrompt[]; groups?: DelegationGroup[]; subagents?: SessionSubagent[]; onOpenSubagent?: (id: string) => void; onSend?: () => void }) {
   const store = createAppStore(fakeApi({}));
   const sessionId = `stack-${++sessionN}`;
   const tree = (p: typeof props) => (
     <StoreContext.Provider value={store}>
       <PrompterStack sessionId={sessionId} queued={p.queued ?? []} running groups={p.groups ?? []} subagents={p.subagents}
-        onOpenSubagent={p.onOpenSubagent} queue={<ul className="the-queue"><li>queued rows</li></ul>} />
+        onOpenSubagent={p.onOpenSubagent} queue={<ul className="the-queue"><li>queued rows<button type="button" onClick={p.onSend}>Send now</button></li></ul>} />
     </StoreContext.Provider>
   );
   const view = render(tree(props));
@@ -251,6 +251,108 @@ describe("the sheet", () => {
     mount({ groups: [group(member("a"), member("b"))], subagents: [child("a", "working"), child("b", "done")] });
     expect(stack().querySelectorAll("[data-agent-id]")).toHaveLength(2);
     expect(within(stack()).queryByRole("button", { name: /Show \d+ ended/ })).toBeNull();
+  });
+});
+
+describe("a second press where the line was", () => {
+  const SPOT = { clientX: 600, clientY: 400 };
+  /** A press as the pointer makes it. A click from a key is `fireEvent.click` alone, whose `detail` is 0. */
+  const press = (el: HTMLElement, at = SPOT, pointerType = "mouse") => {
+    fireEvent.pointerDown(el, { ...at, pointerType });
+    const focuses = fireEvent.mouseDown(el, { ...at, detail: 1 });
+    fireEvent.pointerUp(el, { ...at, pointerType });
+    fireEvent.click(el, { ...at, detail: 1 });
+    return focuses;
+  };
+  const sendNow = () => within(stack()).getByRole("button", { name: "Send now" });
+
+  it("sends nothing and folds the stack, leaving focus on the line", () => {
+    // THE MUTANTS: the hold never armed, or the click let through to the button under it.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    press(line()!);
+    expect(isOpen()).toBe(true);
+    expect(press(sendNow())).toBe(false);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("does not open a sub-agent from its arrow", () => {
+    const onOpen = vi.fn();
+    mount({ groups: [group(member("child-1", "Check the tests"))], onOpenSubagent: onOpen });
+    press(line()!);
+    press(within(stack()).getByRole("button", { name: "Open Check the tests" }));
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("still holds after a move of 4px, and sends on the first press after 5px, even back at the spot", () => {
+    // THE MUTANTS: any move at all lets go, or no move ever does.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    press(line()!);
+    fireEvent.pointerMove(window, { clientX: 604, clientY: 400 });
+    press(sendNow());
+    expect(onSend).not.toHaveBeenCalled();
+    press(line()!);
+    fireEvent.pointerMove(window, { clientX: 605, clientY: 400 });
+    expect(press(sendNow())).toBe(true);
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("holds a press that began at the spot and drifted before it was let go", () => {
+    // THE MUTANT: the hold read at the click, which the drift has already lifted.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    press(line()!);
+    fireEvent.pointerDown(sendNow(), SPOT);
+    fireEvent.pointerMove(window, { clientX: 620, clientY: 400 });
+    fireEvent.click(sendNow(), { clientX: 620, clientY: 400, detail: 1 });
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it.each(["touch", "pen"])("takes a %s tap elsewhere, which no move comes before, and holds one at the spot", (kind) => {
+    // THE MUTANT: only pointermove lets go, so a finger's first tap on Send now folds the stack.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    press(line()!, SPOT, kind);
+    press(sendNow(), SPOT, kind);
+    expect(onSend).not.toHaveBeenCalled();
+    press(line()!, SPOT, kind);
+    press(sendNow(), { clientX: 600, clientY: 360 }, kind);
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a key press Send now straight after a click opened it, even after a held press", () => {
+    // THE MUTANT: `detail` not read, so Return on the button folds the stack.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    press(line()!);
+    fireEvent.pointerDown(sendNow(), SPOT);
+    fireEvent.click(sendNow());
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("holds nothing when a key opened it", () => {
+    // THE MUTANT: armed on every opening, the key's click counted as one at 0,0.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    fireEvent.click(line()!);
+    press(sendNow(), { clientX: 0, clientY: 0 });
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets the spot when it closes", () => {
+    // THE MUTANT: the spot kept past the fold, so a stack a key opens next holds the pointer's press.
+    const onSend = vi.fn();
+    mount({ queued: [queuedOne("a")], onSend });
+    press(line()!);
+    press(line()!);
+    expect(isOpen()).toBe(false);
+    fireEvent.click(line()!);
+    press(sendNow());
+    expect(onSend).toHaveBeenCalledTimes(1);
   });
 });
 

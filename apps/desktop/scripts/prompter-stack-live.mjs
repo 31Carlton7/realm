@@ -16,6 +16,8 @@
  * Each width also measures the line and the open head against the stack's edges and the card under it,
  * presses them with the real pointer and the keyboard, and shoots both under the pointer (`box-*` rows and
  * shots). LIVE_FILM=header records the head being clicked open and shut with a drawn pointer instead.
+ * Each width also presses the folded line's chevron twice with the pointer still, which must send nothing
+ * and fold the box, then moves the pointer and presses the same row button, which must work.
  * On CI, where only LIVE_PARTS reaches the check, three more parts stand for these: "box" runs the box
  * alone, "filmheader" films the head, and "before" tags the run before.
  */
@@ -342,6 +344,10 @@ const lineState = () => ev(`(() => { const s = ${STACK}; const l = s.querySelect
 async function moveTo(p) { await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y }); await sleep(350); }
 async function press(p) {
   await moveTo(p);
+  await pressStill(p);
+}
+/* A press with no move before it: the pointer is already there. */
+async function pressStill(p) {
   await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", clickCount: 1 });
   await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", clickCount: 1 });
   await sleep(700);
@@ -366,6 +372,32 @@ async function shootHover(selector, name) {
   await sleep(400);
   await crop(name);
   await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+}
+
+/* The chevron pressed twice with the pointer still: the second lands on a row's button, which must do
+   nothing, and folds the box. Then the pointer moves away and back, and the same button works. The two
+   store actions those buttons call are swapped for a list, so nothing is sent for real. */
+async function secondPress(tag, mix) {
+  await ev(`(() => { const st = ${STORE}; const { releaseQueuedPrompt, openAgentsTabFor } = st.getState(); window.__pressed = []; window.__real = { releaseQueuedPrompt, openAgentsTabFor };
+    st.setState({ releaseQueuedPrompt: async (_, id) => { window.__pressed.push("send " + id); }, openAgentsTabFor: async (_, o) => { window.__pressed.push("open " + o?.childId); } }); return true; })()`);
+  const pressed = () => ev(`window.__pressed`);
+  const chevron = await ev(`(() => { const r = ${STACK}.querySelector(".prompter-stack-end svg").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  await press(chevron);
+  const opened = await lineState();
+  const under = await at(chevron);
+  row(`${tag}: a press on the chevron opens the box and leaves a row's button under the pointer`, opened.open && /queue-send|stack-agent-open/.test(under.cls ?? ""), { opened, under });
+  await pressStill(chevron);
+  const second = await lineState();
+  const held = await pressed();
+  row(`${tag}: a second press with the pointer still does nothing to the row and folds the box`, !second.open && second.focused && held.length === 0, { second, held });
+  await pressStill(chevron);
+  const again = await lineState();
+  await moveTo({ x: chevron.x - 40, y: chevron.y });
+  await press(chevron);
+  const works = await pressed();
+  row(`${tag}: once the pointer has moved, the first press on that button works`, again.open && works.length === 1 && works[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { again, works });
+  await ev(`(() => { ${STORE}.setState(window.__real); document.activeElement?.blur(); return true; })()`);
+  await fold();
 }
 
 async function shootBox(t, width, mix) {
@@ -435,6 +467,7 @@ async function shootBox(t, width, mix) {
   row(`${tag}: Return opens and Space folds, focus on the one button throughout`, kOpen.open && kOpen.focused && kOpen.expanded === "true" && !kShut.open && kShut.focused && kShut.expanded === "false", { kOpen, kShut });
   await ev(`(() => { document.activeElement?.blur(); return true; })()`);
   await fold();
+  await secondPress(tag, BOX_MIXES[mix]);
   await idle();
 }
 
