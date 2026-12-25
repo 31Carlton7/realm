@@ -52,6 +52,7 @@ const ROWS: { file: string; row: string; mark: string }[] = [
   { file: "panes/simulator/SimulatorBar.tsx", row: `label: "Copy the device's clipboard"`, mark: `noAgent: "clipboard"` },
   { file: "panes/simulator/SimulatorBar.tsx", row: `label: "Open the clipboard's link on the device"`, mark: `noAgent: "clipboard"` },
   { file: "panes/simulator/SimulatorBar.tsx", row: "${permission} for ${app.name}`", mark: `noAgent: "device permission"` },
+  { file: "panes/simulator/SimulatorBar.tsx", row: `label: "Launch with this Mac's webcam"`, mark: `noAgent: "webcam"` },
   { file: "panes/machine/MachineBar.tsx", row: "overflow.map((a): MenuItem =>", mark: "noAgent: a.noAgent" },
   { file: "panes/machine/MachineBar.tsx", row: `noAgent: on ?`, mark: `"machine stop"` },
   { file: "panes/machine/MachineBar.tsx", row: "title={a.title}", mark: "data-no-agent={a.noAgent}" },

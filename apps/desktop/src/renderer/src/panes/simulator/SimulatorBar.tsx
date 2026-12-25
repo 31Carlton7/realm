@@ -449,7 +449,7 @@ function useAppRows(simulatorId: string, physical: boolean, up: () => void) {
          launches it. A web page in Safari cannot see the feed however it is started: WebKit captures
          in its own process, and the injector is only in this one. */
       { label: "Launch with a camera feed", onSelect: () => act({ kind: "camera", bundleId: app.bundleId, source: { kind: "placeholder" } }) },
-      { label: "Launch with this Mac's webcam", onSelect: () => act({ kind: "camera", bundleId: app.bundleId, source: { kind: "webcam", name: null } }) },
+      { label: "Launch with this Mac's webcam", noAgent: "webcam", onSelect: () => act({ kind: "camera", bundleId: app.bundleId, source: { kind: "webcam", name: null } }) },
       {
         label: "Launch with a picture or video…",
         onSelect: () => run(async () => {
