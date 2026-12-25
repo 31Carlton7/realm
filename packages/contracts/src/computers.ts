@@ -264,3 +264,13 @@ export type ComputerSignIn = z.infer<typeof ComputerSignInSchema>;
  *  when the CLI did not say). */
 export const ComputerAgentSchema = z.object({ kind: z.enum(["claude", "codex"]), available: z.boolean(), loggedIn: z.boolean().nullable() });
 export type ComputerAgent = z.infer<typeof ComputerAgentSchema>;
+
+/** What a session on another computer holds that has not reached it. `sends` are the messages waiting
+ *  to send, listed while the link to the computer is down; `stopped` is whether that computer's
+ *  provider said it is stopped, so the prompter offers Start instead of waiting on its own. */
+export const SessionHeldSchema = z.object({
+  hostId: z.string(),
+  stopped: z.boolean(),
+  sends: z.array(z.object({ id: z.string(), text: z.string(), createdAt: z.number() })),
+});
+export type SessionHeld = z.infer<typeof SessionHeldSchema>;

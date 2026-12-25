@@ -1428,3 +1428,7 @@
    the drawn text takes the pointer: the button and the words' box are not targets, so blank space is not. */
 .composer-understrip .understrip-pr-words { min-width: 5.2em; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
 .composer-understrip .understrip-pr-words > span { pointer-events: auto; }
+/* Under the card, on the under-strip's inset: the session's computer, when it needs the person to act. */
+.composer-host-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 0 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.composer-host-note > svg { flex: none; color: var(--ink-3); }
+.composer-host-note > .btn-quiet { flex: none; white-space: nowrap; }
