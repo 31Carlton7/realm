@@ -369,13 +369,26 @@ describe("the space's sessions", () => {
     await list.findByRole("button", { name: "Task l1 — Working" });
     const names = () => [...document.querySelectorAll(".sb-subagent-row")].map((r) => r.getAttribute("aria-label"));
     expect(names()).toEqual(["Task l1 — Working", "Task l2 — Working", "Task d1 — Done", "Task d2 — Done", "Task d3 — Done"]);
-    const showAll = list.getByRole("button", { name: "Show all 9" });
+    const showAll = list.getByRole("button", { name: "Show all 9 sub-agents" });
     expect(document.querySelectorAll(".sb-subagent-row")[4]!.nextElementSibling).toBe(showAll);
     fireEvent.click(list.getByRole("button", { name: "Task d2 — Done" }));
     await waitFor(() => expect(store.getState().agentsShown.a).toBe("d2"));
     fireEvent.click(showAll);
     await waitFor(() => expect(store.getState().agentsShown.a).toBeUndefined());
     expect(api.calls).toContain("agentsTab:a");
+  });
+
+  it("says Show all 1 sub-agent when the only one finished long ago and is not listed", async () => {
+    // THE MUTANT: the plural kept for a count of one.
+    const now = Date.now();
+    const old = session("old", "s1", { title: "Old task", status: "idle", dispatchedBy: { kind: "agent_run", sessionId: "a" } });
+    const { store } = await mount(home({
+      sessions: [...home().sessions!, old],
+      delegatedChildren: { a: [{ session: old, goal: old.title, startedAt: now - 120 * 60_000, settledAt: now - 60 * 60_000, outcome: "done" as const, report: "Done.", activity: null }] },
+    }));
+    await act(async () => { await store.getState().refreshDelegatedRuns("a"); });
+    fireEvent.click(await within(section("Versed")).findByRole("button", { name: /^Alpha/ }));
+    expect(await screen.findByRole("button", { name: "Show all 1 sub-agent" })).toBeTruthy();
   });
 
   it("draws no Show all under a session whose sub-agents all fit", async () => {
