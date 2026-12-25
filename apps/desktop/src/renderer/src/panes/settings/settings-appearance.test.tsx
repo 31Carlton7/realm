@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PAGE_REF_IDS, REDUCED_MOTION_KEY, type BackgroundImage } from "@realm/contracts";
 import { CODE_SIZE_RANGE, DEFAULT_PANE_ALPHA, PANE_ALPHA_RANGE, UI_SIZE_RANGE, paneAlphaFromGround } from "@realm/ui";
 import { SettingsPage } from "./SettingsPage";
@@ -122,6 +122,17 @@ describe("Sidebar and pane translucency", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("hides the pane's control while the background is Off, where the panes are solid", async () => {
+    vi.stubGlobal("realm", { platform: "darwin" });
+    try {
+      const { store } = await appearance({ settings: { "ui.background": "off" } });
+      expect(screen.queryByRole("slider", { name: "Pane transparency" })).toBeNull();
+      expect(screen.getByRole("slider", { name: "Sidebar transparency" })).toBeInTheDocument();
+      await act(async () => { await store.getState().setBackground("wave"); });
+      expect(screen.getByRole("slider", { name: "Pane transparency" })).toBeInTheDocument();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it("a home saved under one control keeps the panes it had, and stops following the sidebar after", async () => {
     /* The previous schema, by hand: the sidebar's number and no pane number at all. THE read-only
        carry-over mutant: derive the pane on every boot without writing it, and the panes go on
@@ -235,9 +246,9 @@ describe("Background", () => {
 
   it("shows the default painting chosen, saves a pick, and offers Motion only for a look that moves", async () => {
     const { api, store } = await appearance();
-    expect(grid().getByRole("radio", { name: "Sky and Cliffs" })).toBeChecked();
+    expect(grid().getByRole("radio", { name: "Wave" })).toBeChecked();
     // One row shows before Show all; the chosen look is in it, and the rest follow in order.
-    expect(grid().getAllByRole("radio").map((r) => (r as HTMLInputElement).value).slice(0, 3)).toEqual(["sky-and-cliffs", "off", "shuffle"]);
+    expect(grid().getAllByRole("radio").map((r) => (r as HTMLInputElement).value).slice(0, 3)).toEqual(["wave", "off", "shuffle"]);
     expect(screen.getByRole("switch", { name: "Background motion" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: `Show all ${GALLERY.length + 2}` }));
     fireEvent.click(grid().getByRole("radio", { name: "Haze, moves" }));

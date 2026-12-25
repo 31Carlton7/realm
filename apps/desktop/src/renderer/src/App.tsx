@@ -377,6 +377,7 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
   const themeBubble = useApp((s) => s.themeBubble);
+  const background = useApp((s) => s.background);
   const booted = useApp((s) => s.booted);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
@@ -387,6 +388,8 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
     const root = document.documentElement;
     root.toggleAttribute("data-theme-bubble", themeBubble);
   }, [themeBubble]);
+  // With no picture behind them the panes stand on a solid ground (other-02.css).
+  useEffect(() => { document.documentElement.toggleAttribute("data-background-off", background === "off"); }, [background]);
   // xterm reads its font once, at construction, so a terminal already on screen would keep the old
   // face. A plain effect, not a layout one: it has to run AFTER useApplyTheme has written
   // --font-mono, because the hub reads the computed value off :root.
