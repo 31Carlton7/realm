@@ -87,6 +87,8 @@
 .made-row[hidden] { display: none; }
 .fc.icon, .fc-more {
   --fc-pad: var(--sp-1-5) var(--sp-0-5) var(--sp-2);
+  /* No end slot: a shelf icon has no actions beside it, and its square and name centre in the cell. */
+  --fc-end: var(--sp-0-5);
   flex-direction: column; align-items: center; gap: var(--sp-1-5); min-height: 0; padding: var(--fc-pad);
   border: 0; background: none; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k));
 }
