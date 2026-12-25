@@ -950,7 +950,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
   };
   const jump = useCallback((top: number, instant?: boolean) => jumpRef.current(top, instant), []);
 
-  /* A warm pane behind the one on screen sits in a `display: none` slot (warm-panes.ts) and can still be
+  /* A warm pane behind the one on screen sits in a hidden slot (warm-panes.ts) and can still be
      streaming. Every follow below reads and writes its scroller, a forced layout per delta for a box
      nobody can see, so a hidden pane leaves its scroller alone and this effect catches it up when
      `visible` comes back. */

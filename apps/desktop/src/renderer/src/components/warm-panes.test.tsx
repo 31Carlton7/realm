@@ -4,6 +4,7 @@ import { sessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { Main } from "../App";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
+import { cascaded } from "../test-utils/cascade";
 import { nextWarmPanes, WARM_SESSIONS } from "./warm-panes";
 
 const all = () => true;
@@ -96,6 +97,36 @@ describe("switching back to a session the pane showed", () => {
     act(() => { void store.getState().revealSession("a", "s1"); });
     expect(shownPane()).toBe(alpha);
     expect(alpha?.textContent).toContain("Streamed while hidden");
+  });
+
+  it("keeps the session it hid laid out under the one showing, drawing nothing and taking no clicks", async () => {
+    const { store } = await mount();
+    await act(async () => { await store.getState().revealSession("a", "s1"); });
+    await waitFor(() => expect(shownPane()?.textContent).toContain("Answered in Alpha"));
+    const alpha = shownPane()!.closest(".pane-slot")!;
+    await act(async () => { await store.getState().revealSession("b", "s1"); });
+    await waitFor(() => expect(shownPane()?.textContent).toContain("Answered in Bravo"));
+    const bravo = shownPane()!.closest(".pane-slot")!;
+
+    // THE MUTANT: `display: none` for every hidden slot again. Going back to a long chat then lays
+    // out every row of it in the frame that shows it.
+    expect(alpha.hasAttribute("hidden")).toBe(true);
+    expect(cascaded(alpha, "display")).toBe("flex");
+    expect(cascaded(alpha, "content-visibility")).toBe("hidden");
+    expect(cascaded(alpha, "position")).toBe("absolute");
+    expect(cascaded(alpha, "pointer-events")).toBe("none");
+    expect(cascaded(bravo, "content-visibility")).toBeUndefined();
+    expect(cascaded(bravo, "position")).toBeUndefined();
+  });
+
+  it("still takes a hidden browser tab out of the layout", () => {
+    // A browser's page is a native view placed from its slot's box, so its slot keeps no box.
+    const body = document.createElement("div");
+    body.className = "panel-body";
+    body.innerHTML = '<div class="pane-slot" hidden><div class="browser-pane"></div></div>';
+    document.body.append(body);
+    expect(cascaded(body.firstElementChild!, "display")).toBe("none");
+    body.remove();
   });
 
   it("mounts no more than WARM_SESSIONS session panes in a leaf", async () => {

@@ -122,10 +122,11 @@ const sidebarBox = (): Box | null => {
 };
 
 /** Which prompters the tray keeps clear of: every one, only those in the page that is up (the page covers
- *  the rest), or none (the drop targets, which are drawn the size of the folded tray). */
+ *  the rest), or none (the drop targets, which are drawn the size of the folded tray). A chat a pane
+ *  keeps behind the one showing is laid out where that one is but not drawn, so its prompter is not one. */
 type Lift = "all" | "page" | "none";
 const docksFor = (lift: Lift): Box[] => lift === "none" ? [] : [...document.querySelectorAll(LIFTS)]
-  .filter((d) => lift === "all" || d.closest(".page-overlay"))
+  .filter((d) => (lift === "all" || d.closest(".page-overlay")) && !d.closest(".pane-slot[hidden]"))
   .map(boxOf).filter((b) => b.width > 0 && b.height > 0);
 
 /**

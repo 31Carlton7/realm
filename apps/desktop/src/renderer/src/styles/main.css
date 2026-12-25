@@ -293,6 +293,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-slot { flex: 1; min-width: 0; min-height: 0; display: flex; }
 /* A side pane's browser tab behind the one showing: mounted, so its view lives, and out of the flow. */
 .pane-slot[hidden] { display: none; }
+/* A chat the pane keeps behind the one showing (warm-panes.ts) stays laid out, at the size it is shown
+   at, and draws nothing. Under `display: none` its boxes were thrown away, and going back to a long chat
+   built them all again in one frame. Out of the flow, so it takes no room from the one showing, and
+   `pointer-events: none` because its own box lies over that one's. */
+.panel-body > .pane-slot[hidden]:has(> .session-pane) { display: flex; position: absolute; inset: 0; content-visibility: hidden; pointer-events: none; }
 /* Over a wallpaper a session's ground is the canvas its wall is laid on, so every tab of the side panel
    stands on the canvas, whatever its kind; with no wall it paints nothing and shows the panes' sheet,
    as the session does (the owner, 12-22: the machine tab was see-through beside the Documents pane). */
