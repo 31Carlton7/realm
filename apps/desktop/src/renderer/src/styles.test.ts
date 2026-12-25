@@ -6015,6 +6015,9 @@ describe("what stacks over the prompter, and its drop state", () => {
     // wraps out of sight whole instead of ending in "8…".
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
     expect(narrow).not.toMatch(/\.prompter-stack-agents b \{[^}]*text-overflow/);
+    // Wrapped out of sight, the word kept its width in the count's box: "8", a gap, then "· 1 needs you".
+    // THE MUTANT: `visibility: hidden` for `display: none`, and the gap is back.
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
     // THE MUTANT: Fold's `margin-left: auto` gone, so with the time out of the layout it sits right after
     // the tabs instead of at the head's right edge.
     expect(narrow).toMatch(/\.prompter-stack-head \.prompter-stack-fold \{\s*margin-left: auto/);

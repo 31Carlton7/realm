@@ -138,6 +138,27 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   const body = useRef<HTMLDivElement>(null);
   useDissolve(body);
 
+  // On a narrow pane the agent word wraps out of sight inside the count's box, which keeps the width
+  // the word left behind. Taken out of the layout instead, the roll follows the count with no gap.
+  const folded = useRef<HTMLButtonElement>(null);
+  const agentsPart = useRef<HTMLSpanElement>(null);
+  const lineShown = !open || empty;
+  useLayoutEffect(() => {
+    const button = folded.current;
+    const part = agentsPart.current;
+    const count = part?.querySelector<HTMLElement>(".prompter-stack-agent-count");
+    const word = part?.querySelector<HTMLElement>(".prompter-stack-agent-word");
+    if (!button || !part || !count || !word) return;
+    const fit = () => {
+      part.removeAttribute("data-word-hidden");
+      if (word.offsetTop > count.offsetTop) part.setAttribute("data-word-hidden", "");
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [lineShown, agents, agentWords, roll, queuedWords, othersWords]);
+
   if (empty && !leaving) return null;
   const line = empty ? last.current : { queuedWords, othersWords, agentWords, roll, time, agents, hasQueued };
   const both = line.agents && line.hasQueued;
@@ -190,7 +211,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
         </div>
       </div>
       {(!open || empty) && (
-        <button type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
+        <button ref={folded} type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
           aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
           {line.hasQueued && (
             <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
@@ -198,8 +219,8 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
           {line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
           {both && <span className="prompter-stack-rule" aria-hidden="true" />}
           {line.agents && (
-            <span className="prompter-stack-part prompter-stack-agents">
-              <Spinner size={14} /><b><span>{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
+            <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
+              <Spinner size={14} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
             </span>
           )}
           <span className="prompter-stack-end">
