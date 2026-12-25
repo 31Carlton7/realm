@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { allowedChecks, planJobs, runCheck, runChecks, startedBy } from "./live-checks.mjs";
 
@@ -68,6 +68,9 @@ describe.skipIf(process.platform === "win32")("running checks", () => {
   const node = (code: string) => [process.execPath, "-e", code];
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const strays: number[] = [];
+  // On a runner, a printed ::error would mark the test job with a failure that isn't one.
+  beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
   afterEach(() => { for (const pid of strays.splice(0)) if (alive(pid)) process.kill(pid, "SIGKILL"); });
   /** Starts a process in a group of its own, as the app starts its server, and prints its pid. */
   const detach = `const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" }); c.unref(); console.log("pid " + c.pid);`;
