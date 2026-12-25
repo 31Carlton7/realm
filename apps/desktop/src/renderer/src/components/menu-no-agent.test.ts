@@ -36,6 +36,7 @@ const ROWS: { file: string; row: string; mark: string }[] = [
   { file: "panes/schedules/SchedulesPage.tsx", row: `label: "Run now"`, mark: `noAgent: "scheduled run"` },
   { file: "panes/schedules/SchedulesPage.tsx", row: `label: "Delete task…"`, mark: "danger: true" },
   { file: "panes/schedules/SchedulesPage.tsx", row: "Really delete ${schedule.title}?", mark: "danger: true" },
+  { file: "panes/schedules/ScheduleRunPicker.tsx", row: "label: m.label, checked: m.id === mode", mark: `noAgent: "permission mode"` },
   { file: "panes/code-review/PrColumn.tsx", row: `label: "Sign in again in a terminal…"`, mark: `noAgent: "GitHub sign-in"` },
   { file: "panes/connections/ConnectionDetail.tsx", row: `label: "Sign out"`, mark: `noAgent: "connection sign-out"` },
   { file: "panes/connections/ConnectionDetail.tsx", row: `label: "Every space"`, mark: `noAgent: "connection reach"` },

@@ -298,6 +298,19 @@ describe("the Schedule a task modal", () => {
     expect(store.getState().schedules.s1![0]!.permissionMode).toBe("acceptEdits");
   });
 
+  it("keeps a task's permission from agents, and leaves the picker's other choices open to them", async () => {
+    /* THE MUTANTS: a choice drawn without its mark, so an agent raises a task to Full access; and the
+       mark on the whole picker, so an agent can no longer pick a model, a level or fast mode. */
+    await mount();
+    const { picker } = await openPicker();
+    const marked = [...picker.querySelectorAll("[data-no-agent]")];
+    expect(marked.map((el) => [el.textContent, el.getAttribute("data-no-agent")])).toEqual([
+      ["Ask each time", "permission mode"], ["Accept edits", "permission mode"], ["Full access", "permission mode"],
+    ]);
+    for (const open of [within(picker).getByRole("option", { name: "Claude Opus 5" }), within(picker).getByRole("slider", { name: "Effort" }),
+      within(picker).getByRole("button", { name: "Fast mode" })]) expect(open.closest("[data-no-agent]")).toBeNull();
+  });
+
   it("offers the scripted agent where this Realm runs one, as the checks that drive the app need", async () => {
     await mount();
     const { picker } = await openPicker();

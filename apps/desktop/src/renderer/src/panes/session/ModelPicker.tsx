@@ -30,8 +30,8 @@ const LIST_FLOOR = 32 * 3 + 22;
 
 /** Controls the prompter's control row could not fit: when its left group overflows, the permission
  *  chip collapses into this popover as a labelled group instead of wrapping the row. Items mirror the
- *  chip's own menu items exactly — same labels, same handlers. */
-export type OverflowGroup = { label: string; items: { label: string; checked?: boolean; onSelect: () => void }[] };
+ *  chip's own menu items exactly — same labels, same handlers. `noAgent` is a menu row's own (Menu.tsx). */
+export type OverflowGroup = { label: string; items: { label: string; checked?: boolean; noAgent?: string; onSelect: () => void }[] };
 
 /** How a session that has run moves to another agent (`sessions.switchAgent`). The new agent starts
  *  fresh with a summary of this conversation, so a pick that would change the agent asks first.
@@ -733,7 +733,7 @@ function Segments({ label, items }: { label: string; items: OverflowGroup["items
       <span className="mp-seg-label">{label}</span>
       <div className="seg mp-seg">
         {items.map((it, i) => (
-          <button key={i} type="button" className="seg-opt mp-seg-opt" aria-pressed={!!it.checked} onClick={it.onSelect}>{it.label}</button>
+          <button key={i} type="button" className="seg-opt mp-seg-opt" aria-pressed={!!it.checked} data-no-agent={it.noAgent} onClick={it.onSelect}>{it.label}</button>
         ))}
       </div>
     </div>
