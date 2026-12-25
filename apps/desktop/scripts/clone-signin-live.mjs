@@ -241,9 +241,9 @@ async function main() {
 
   // menu
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Ranking model", projectId: opened.project.id, environmentId: opened.environment.id });
-  // The window learns of the session first, then of its move to lab, so the chip never shows a host it missed.
+  // sessions.setHost tells no window, so the move goes through the window's store, as the machine chip's does.
   await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
-  await api.call("sessions.setHost", { id: session.id, host: labId, project: null });
+  await evalIn(`${STORE}.getState().setSessionHost(${js(session.id)}, ${js(labId)}, null).then(() => true)`);
   const source = await api.call("computers.cloneSource", { sessionId: session.id });
   check("this space's repo is the public one, at its branch, with nothing only here", source?.url === PUBLIC_REPO && source.repo === "octocat/Hello-World" && source.ahead === 0, source);
   await until(async () => {
