@@ -1,4 +1,4 @@
-import { TeamAccessModeSchema, TeammateIconSchema, TeammatePermissionModeSchema, failureReason, newId, SHELL_TOOL_NAMES, sessionOutcome, teammateHandle, teammateIconFromSeed, type AgentKind, type OutcomeEvent, type SessionOutcome, type SessionStatus, type TeamAccessMode, type TeammateIcon, type TeammatePermissionMode } from "@realm/contracts";
+import { TeamAccessModeSchema, TeammateIconSchema, TeammatePermissionModeSchema, failureReason, newId, openedPrUrls, SHELL_TOOL_NAMES, sessionOutcome, teammateHandle, teammateIconFromSeed, type AgentKind, type OutcomeEvent, type SessionOutcome, type SessionStatus, type TeamAccessMode, type TeammateIcon, type TeammatePermissionMode } from "@realm/contracts";
 import type { Db } from "../db/database";
 import { decodePayload, payloadSql, type StoredPayload } from "../store/event-payload";
 import { now } from "../store/rows";
@@ -310,6 +310,33 @@ export class TeammatesStore {
       const message = e ? (JSON.parse(e.payload_json) as { message?: string }).message ?? "" : "";
       return { kind: "failed", reason: failureReason(message) };
     }
+    return sessionOutcome(await this.ghEvents(sessionId, 0, lastSeq, () => true));
+  }
+
+  /** The pull requests each session is known to have opened, and how far its log has been read for them. */
+  private opened = new Map<string, { upTo: number; urls: string[] }>();
+
+  /**
+   * The addresses of the pull requests a session opened with `gh pr create`, oldest first. Its log is read
+   * once: asking again reads only what was written since, from the first create still waiting for its
+   * answer while the session works.
+   */
+  async openedPrs(sessionId: string, status: SessionStatus): Promise<string[]> {
+    const lastSeq = this.newestSeq(sessionId);
+    const kept = this.opened.get(sessionId) ?? { upTo: 0, urls: [] };
+    if (lastSeq <= kept.upTo) return kept.urls;
+    const events = await this.ghEvents(sessionId, kept.upTo, lastSeq, (command) => command.includes("gh pr create"));
+    const answered = new Set(events.flatMap((e) => (e.type === "tool_result" ? [e.payload.toolUseId] : [])));
+    const waiting = status === "running" || status === "waiting_permission"
+      ? events.find((e) => e.type === "tool_call" && !answered.has(e.payload.toolUseId)) : undefined;
+    const urls = [...new Set([...kept.urls, ...openedPrUrls(events)])];
+    this.opened.set(sessionId, { upTo: waiting ? waiting.seq - 1 : lastSeq, urls });
+    return urls;
+  }
+
+  /** The session's shell calls that ran `gh` on a pull request or a release, whose text `wanted` takes, and
+   *  the result that answered each, in the order they were written, after `after` and up to `lastSeq`. */
+  private async ghEvents(sessionId: string, after: number, lastSeq: number, wanted: (text: string) => boolean): Promise<(OutcomeEvent & { seq: number })[]> {
     // A text call is matched in SQL. A compressed one is matched on its `event_tool_names` name first,
     // so a call that is not a shell is never inflated, and a shell's is inflated once, here.
     const callsIn = this.db.prepare(`SELECT ev.seq, ev.payload_json FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
@@ -317,16 +344,16 @@ export class TeammatesStore {
         ELSE ev.payload_json LIKE '%gh pr %' OR ev.payload_json LIKE '%gh release create%' END
       ORDER BY ev.seq`);
     const calls: { seq: number; text: string }[] = [];
-    for await (const [from, to] of this.slices(sessionId, "tool_call", 0, lastSeq)) {
+    for await (const [from, to] of this.slices(sessionId, "tool_call", after, lastSeq)) {
       for (const c of callsIn.all(sessionId, from, to) as { seq: number; payload_json: StoredPayload }[]) {
-        if (typeof c.payload_json === "string") { calls.push({ seq: c.seq, text: c.payload_json }); continue; }
+        if (typeof c.payload_json === "string") { if (wanted(c.payload_json)) calls.push({ seq: c.seq, text: c.payload_json }); continue; }
         // One that does not inflate is skipped, as `realm_event_payload` skips it.
         let text: string;
         try { text = decodePayload(c.payload_json); } catch { continue; }
-        if (likeGh(text)) calls.push({ seq: c.seq, text });
+        if (likeGh(text) && wanted(text)) calls.push({ seq: c.seq, text });
       }
     }
-    if (calls.length === 0) return null;
+    if (calls.length === 0) return [];
     const answer = this.db.prepare(`SELECT seq, ${PAYLOAD} AS payload_json FROM session_events
       WHERE session_id = ? AND type = 'tool_result' AND seq > ? AND seq <= ? AND json_extract(${PAYLOAD}, '$.toolUseId') = ? ORDER BY seq LIMIT 1`);
     const events: (OutcomeEvent & { seq: number })[] = [];
@@ -338,7 +365,7 @@ export class TeammatesStore {
         if (r) { events.push({ seq: r.seq, type: "tool_result", payload: JSON.parse(r.payload_json) }); break; }
       }
     }
-    return sessionOutcome(events.sort((a, b) => a.seq - b.seq));
+    return events.sort((a, b) => a.seq - b.seq);
   }
 
   /** The session's events of `type` after `after` and up to `upTo`, as seq ranges of `sliceRows` events
