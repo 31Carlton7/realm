@@ -12,6 +12,7 @@ import { useItemContextMenu } from "../../components/sidebar/ItemContextMenu";
 import { useMinuteClock } from "../settings/usage/PlanCard";
 import { age } from "../code-review/code-review-model";
 import type { PaneProps } from "../registry";
+import { CostSection } from "./TeammateCost";
 import {
   doneDays, firstRows, headline, liveWork, macResources, plainTitle, resourcesLine, sessionTree, stopLabel, todayLine,
   type MacResource, type MacResourceKind, type SessionNode,
@@ -34,8 +35,8 @@ const RESOURCE_ICON: Record<MacResourceKind, IconName> = {
  * what it stops. Now is the live work, the session waiting on you first with Answer, then each
  * working session with its current step and how long it has run. Done is the finished work by day,
  * each row ending in what it produced, as far as its log recorded one. On this Mac lists the
- * terminals, devices and browser tabs its sessions hold, each with Open and Stop. Wide, Done stands
- * beside the other two; narrow, it comes before On this Mac.
+ * terminals, devices and browser tabs its sessions hold, each with Open and Stop. Cost is what it came
+ * to and who woke it. Wide, Done stands beside the other three; narrow, it comes right after Now.
  *
  * Bold is unread, the spinner is working, and amber is only for needs you and failed.
  */
@@ -152,6 +153,7 @@ export function ComputerPane({ item }: PaneProps) {
       )}
     </section>
   );
+  const costSection = <CostSection teammate={teammate} now={now} />;
   const macSection = (
     <section className="tm-section" aria-label="On this Mac">
       <h3 className="tm-caption">On this Mac</h3>
@@ -186,10 +188,10 @@ export function ComputerPane({ item }: PaneProps) {
       </header>
       {wide ? (
         <div className="tm-columns">
-          <div className="tm-column">{nowSection}{macSection}</div>
+          <div className="tm-column">{nowSection}{costSection}{macSection}</div>
           <div className="tm-column">{doneSection}</div>
         </div>
-      ) : <>{nowSection}{doneSection}{macSection}</>}
+      ) : <>{nowSection}{doneSection}{costSection}{macSection}</>}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, CloudProviderId } from "@realm/contracts";
+import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import type { CloudProvider, CreatedHost } from "./provider";
 
@@ -26,7 +26,7 @@ export class FakeCloudProvider implements CloudProvider {
   async connect(): Promise<CloudAccount> {
     this.calls.push("connect");
     if (this.opts.signedIn === false) throw new CtlError("CLOUD_SIGNED_OUT", `not signed in to ${this.id}`);
-    return { provider: this.id as CloudProviderId, label: `fake-${this.id}`, regions: ["fake-region-1"] };
+    return { provider: this.id, label: `fake-${this.id}`, regions: ["fake-region-1"] };
   }
 
   async create(name: string, spec: CloudHostSpec): Promise<CreatedHost> {

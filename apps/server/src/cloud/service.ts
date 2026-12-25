@@ -58,7 +58,10 @@ export class CloudService {
       aws: aws && { ...aws, ...await key("aws") },
       blaxel: { ...this.blaxelStatus(), ...blaxelKey },
       // A row of a driver this build does not have is left out.
-      hosts: this.d.hosts.list().filter((h) => this.d.hosts.providers.driver(h.provider) && !this.hidden(h)),
+      hosts: this.d.hosts.list().flatMap((h) => {
+        const driver = this.d.hosts.providers.driver(h.provider);
+        return driver && !this.hidden(h) ? [{ ...h, driver: { name: driver.name, logo: driver.logo } }] : [];
+      }),
       disconnectedAccounts: this.d.disconnected.list(),
       accounts: (this.d.accounts?.list() ?? [])
         .filter((a) => a.provider !== "aws" || awsHostsOn())

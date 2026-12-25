@@ -1,6 +1,6 @@
 import {
   AGENT_META, USAGE_BUCKETS, USAGE_DIMENSIONS, USAGE_RANGES, defaultBucketFor, formatTokens, formatUsd,
-  parseUsageBudget, planLabel, totalTokens,
+  parseUsageBudget, totalTokens,
   type UsageBreakdownRow, type UsageBucketKind, type UsageBudget, type UsageDimension, type UsageOutside, type UsageRangeId, type UsageSummary,
 } from "@realm/contracts";
 import { Icon } from "@realm/ui";
@@ -11,6 +11,7 @@ import { Sparkline, seriesColor } from "./Charts";
 import { SpendChart, type SpendSeries } from "./SpendChart";
 import { ActivityCalendar } from "./ActivityCalendar";
 import { PlanCard } from "./PlanCard";
+import { basisLine } from "./basis-line";
 import { CloudSpendCard } from "./CloudSpendCard";
 
 /**
@@ -161,14 +162,6 @@ export function UsagePanel() {
       )}
     </div>
   );
-}
-
-/** What a dollar on this page is. Worded for the plan the reader is actually on, where Realm knows it. */
-function basisLine(claudePlan: string | null): string {
-  const plan = planLabel("claude", claudePlan);
-  return plan
-    ? `Priced at API list rates. On ${plan} that is what the work would have cost, not what you pay.`
-    : "Priced at API list rates — what the work would have cost, not a bill.";
 }
 
 /** The first read, before any figure exists: the strip's own shape, so nothing moves when it lands. */

@@ -1212,6 +1212,7 @@ export function registerMethods(d: Deps): void {
   // The Undo on a `team_set_access` line: the person's, like Team access below.
   reg("teammates.undoAccess", (p, ctx) => { fromTheOwner(ctx); return d.team.undoAccess(p.id, p.from, p.to); });
   reg("teammates.sessions", (p) => d.team.sessions(p.id));
+  reg("teammates.usage", (p) => d.team.usage(p));
 
   reg("runs.list", (p) => d.runs.list(p));
   reg("runs.get", (p) => d.runs.get(p.id));
