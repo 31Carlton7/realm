@@ -141,7 +141,8 @@ async function closeEdit(name) {
  *  press before then is undone. */
 async function save(name) {
   await press(button("Save", dialog(name)));
-  await until(() => evalIn(`${button("Save", dialog(name))}.disabled`), 10_000, "the save taken");
+  // Save is disabled while it runs too; the row's "changed" goes only once the saved state is in.
+  await until(() => evalIn(`!${dialog(name)}.querySelector('.cc-togrow').textContent.includes("changed")`), 10_000, "the save taken");
 }
 
 /** Realm on build-box's own setting, read there. */
