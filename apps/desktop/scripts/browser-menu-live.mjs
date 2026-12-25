@@ -218,7 +218,10 @@ async function main() {
      reach, so the first array an entry of its shape is pushed onto is kept, to say who holds Escape. */
   await evalIn(c, `(() => { const push = Array.prototype.push;
     Array.prototype.push = function (...xs) { const x = xs[0];
-      if (!window.__opened && x && typeof x === "object" && "surface" in x && "anchor" in x) window.__opened = this;
+      if (x && typeof x === "object" && "surface" in x && "anchor" in x) {
+        window.__opened ??= this;
+        if (this === window.__opened) window.__mounts = [...(window.__mounts ?? []), x.anchor?.current?.getAttribute?.('aria-label') ?? null];
+      }
       return push.apply(this, xs); };
     return true; })()`);
 
@@ -331,7 +334,8 @@ async function main() {
     menus: document.querySelectorAll('.popover.menu').length, popovers: [...document.querySelectorAll('.popover')].map((p) => p.getAttribute('aria-label') || p.className),
     keys: window.__keys ?? null,
     opened: window.__opened?.map((e) => ({ label: e.surface.current?.getAttribute?.('aria-label') ?? null, cls: e.surface.current?.className ?? null,
-      connected: !!e.surface.current?.isConnected, anchor: e.anchor?.current?.getAttribute?.('aria-label') ?? e.anchor?.current?.className ?? null })) ?? null })`);
+      connected: !!e.surface.current?.isConnected, anchor: e.anchor?.current?.getAttribute?.('aria-label') ?? e.anchor?.current?.className ?? null })) ?? null,
+    mounts: window.__mounts ?? null })`);
   const watchKeys = () => evalIn(c, `(() => { window.__keys = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
@@ -410,6 +414,13 @@ async function main() {
   const dark = () => evalIn(c, `!document.querySelector('.browser-more').hasAttribute('data-on') && !${MORE_MENU}`);
   const menuGone = () => until(dark, 3_000, "the menu gone").then(() => true, () => false);
   check("dismissed with Escape, the menu goes and the button goes dark", await menuGone(), await keyState());
+  if (!(await dark())) {
+    // Which part does not answer: the same key made in the page, on the focused row and on the window.
+    await evalIn(c, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
+    note("after a synthetic Escape on the focused row", await keyState());
+    await evalIn(c, `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
+    note("after a synthetic Escape on the window", await keyState());
+  }
   // A menu left up by a failed row above would make the press below close it rather than open one.
   if (!(await dark())) { await pressMore(); await until(dark, 3_000, "the menu put away").catch(() => {}); }
   // Escape the moment the menu is asked for, as a fast typist would: pressed, then the key, no wait.

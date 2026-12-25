@@ -135,8 +135,8 @@ async function composite(tag) {
       return { file: ${JSON.stringify(file)}, size: img.getSize(), scale };
     })()`);
   }
-  return main.eval(`(async () => {
-    // The console's require is in scope until the first await, and not after.
+  // The console's require is not in scope inside an async function, so it is handed in.
+  return main.eval(`(async (require) => {
     const { BrowserWindow, desktopCapturer, screen } = require("electron"), fs = require("fs");
     const size = screen.getPrimaryDisplay().size;
     const [src] = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: size });
@@ -145,7 +145,7 @@ async function composite(tag) {
     globalThis.__shot = { img, scale: img.getSize().width / size.width, content: w.getContentBounds(), zoom: w.webContents.getZoomFactor() };
     fs.writeFileSync(${JSON.stringify(file)}, img.toPNG());
     return { file: ${JSON.stringify(file)}, size: img.getSize(), scale: globalThis.__shot.scale };
-  })()`);
+  })(require)`);
 }
 /** Of each box (renderer px, inset by 3 px from its edge), how many pixels of the last picture are magenta. */
 const magenta = (boxes) => main.eval(`(() => {

@@ -245,7 +245,7 @@ try {
   }
 
   /* ── 2. A short narrow window: a long menu stays in it and scrolls ────────────────────────── */
-  await main.eval(`${WIN}.setContentSize(820, 420)`);
+  await main.eval(`${WIN}.setContentSize(1000, 420)`); // short, and still wide enough for the side pane
   await sleep(700);
   await press(MORE);
   await until(async () => (await menus()).some((m) => m.label === "More"), 5_000, "the browser's ⋯ in a short window");
