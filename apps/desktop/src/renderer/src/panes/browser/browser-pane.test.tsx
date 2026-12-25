@@ -181,6 +181,19 @@ const state = (s: Partial<StateMsg>) => s;
 const ICON = "data:image/x-icon;base64,AAABAAEAEBAAAAEAIABoBAAAFgAAACgAAAAQ";
 const browserItem = () => item("i1", "s1", { kind: "browser", refId: "b1", title: "Browser" });
 
+/** A frame and a little: long enough for a menu over a page to wait for the page to step aside. */
+const MENU_FRAME_MS = 20;
+/** Press a pane's ⋯ (the last one drawn, by default) and click the row named `name` in Realm's menu. */
+async function pickFromMore(name: string, more = screen.getAllByRole("button", { name: "More" }).at(-1)!) {
+  await act(async () => { fireEvent.click(more); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
+  const row = [...screen.getByRole("menu", { name: "More" }).querySelectorAll<HTMLButtonElement>("button")]
+    .find((b) => b.querySelector(".menu-label")?.textContent === name);
+  expect(row, name).toBeTruthy();
+  await act(async () => { fireEvent.click(row!); await vi.advanceTimersByTimeAsync(200); });
+}
+/** The chrome's only popup is ⋯, whose menu is Realm's and keeps clear of the page. */
+const popupsIn = (root: ParentNode) => [...root.querySelectorAll(".browser-chrome [aria-haspopup]")].map((b) => b.getAttribute("aria-label"));
+
 /**
  * What a pane test needs before it can render, in one place: fake timers (and frames) for the bounds
  * sync and the persist debounce, a stub ResizeObserver (jsdom has none), and a fixed rect — jsdom has no layout, so
@@ -219,8 +232,8 @@ describe("BrowserPane", () => {
     expect(screen.getByLabelText("Forward")).toBeDisabled();
     expect(screen.getByLabelText("Reload")).toBeDisabled(); // nothing loaded yet
     expect(screen.getByLabelText("Address")).toBeInTheDocument();
-    // W2's invariant starts here: the browser chrome must never grow a dropdown.
-    expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
+    // W2's invariant starts here: the browser chrome grows no dropdown but ⋯, whose menu keeps off the page.
+    expect(popupsIn(container)).toEqual(["More"]);
   });
 
   it("creates the native view from the persisted row (url + the space's allowlist)", async () => {
@@ -946,7 +959,7 @@ describe("action ticker + driving dot (W4)", () => {
     await settle();
     act(() => store.getState().applyBrowserAction({ browserId: "b1", text: "Scroll the page on example.com", ok: true, ts: 1 }));
     expect(container.querySelector(".browser-chrome .browser-ticker")).toBeInTheDocument();
-    expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
+    expect(popupsIn(container)).toEqual(["More"]);
   });
 });
 
@@ -1236,7 +1249,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   const settleMenu = () => act(async () => { await vi.advanceTimersByTimeAsync(200); });
   /** Press ⋯ and leave the menu up. */
   const openMenu = async () => {
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
     return screen.getByRole("menu", { name: "More" });
   };
   const rowNamed = (menu: HTMLElement, name: string) =>
@@ -1247,7 +1260,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     for (const name of path) {
       const row = rowNamed(menu, name);
       expect(row, name).toBeTruthy();
-      await act(async () => { fireEvent.click(row); await vi.advanceTimersByTimeAsync(0); });
+      await act(async () => { fireEvent.click(row); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
       if (row.dataset.submenu !== undefined) menu = screen.getByRole("menu", { name });
     }
     await settleMenu();
@@ -1258,7 +1271,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
   /** The rows of the submenu `name`, opened from a fresh ⋯ menu and then put away. */
   const submenuRows = async (name: string) => {
     const menu = await openMenu();
-    await act(async () => { fireEvent.click(rowNamed(menu, name)); await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { fireEvent.click(rowNamed(menu, name)); await vi.advanceTimersByTimeAsync(MENU_FRAME_MS); });
     const rows = rowsIn(screen.getByRole("menu", { name }));
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
     await act(async () => { fireEvent.keyDown(window, { key: "Escape" }); });
@@ -1581,7 +1594,7 @@ describe("BrowserPane — address suggestions (Plan 26 W7c)", () => {
     expect(host.contains(list)).toBe(false);
     expect(list.parentElement).toBe(host.closest(".browser-body")!.parentElement);
     expect(list.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector(".browser-chrome [aria-haspopup]")).toBeNull();
+    expect(popupsIn(container)).toEqual(["More"]);
   });
 
   it("↓ moves onto a row and Return opens that page", async () => {
@@ -1677,9 +1690,7 @@ describe("BrowserPane — Recently visited on a blank tab (Plan 26 W6)", () => {
     const section = screen.queryByRole("region", { name: "Recently visited" });
     return section ? within(section).getAllByRole("button").map((b) => b.textContent) : null;
   };
-  const clearData = async () => {
-    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "More" }).at(-1)!); await vi.advanceTimersByTimeAsync(0); });
-  };
+  const clearData = () => pickFromMore("Clear browsing data…");
 
   it("each page wears the icon it last showed, and one that showed none the browser's glyph", async () => {
     const f = fakeBridges();
@@ -1722,7 +1733,6 @@ describe("BrowserPane — Recently visited on a blank tab (Plan 26 W6)", () => {
   it("Clear browsing data takes the list down once main has cleared — and a Cancel leaves it", async () => {
     // THE mutant: keep the list as it was read. The page would go on naming what was just forgotten.
     const { f } = await mount();
-    f.choose("clear-data");
     f.setCleared(false);
     await clearData();
     expect(listed()).toEqual(["Delta careers", "Getting started"]);
@@ -1742,7 +1752,6 @@ describe("BrowserPane — Recently visited on a blank tab (Plan 26 W6)", () => {
     </>);
     await settle();
     expect(container.querySelectorAll(".new-tab-section[aria-label='Recently visited']")).toHaveLength(2);
-    f.choose("clear-data");
     await clearData(); // the second pane's ⋯
     expect(container.querySelectorAll(".new-tab-section[aria-label='Recently visited']")).toHaveLength(0);
   });
@@ -1775,16 +1784,13 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
     return { f, store, ...view };
   };
   /** Annotate lives in the ⋯ menu: its row arms it, and pressing it again while armed ends it. */
-  const press = async (f: ReturnType<typeof fakeBridges>) => {
-    f.choose("annotate");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); await vi.advanceTimersByTimeAsync(0); });
-  };
+  const press = () => pickFromMore("Pin elements to send together");
 
   it("arms from the ⋯ menu with where its screenshot goes, and the row again ends it", async () => {
     const { f } = await mount();
-    await press(f);
+    await press();
     expect(f.calls).toContain("annotate:b1:/tmp/space/screenshots");
-    await press(f);
+    await press();
     expect(f.calls).toContain("cancel-annotate:b1");
   });
 
@@ -1792,7 +1798,7 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
     /* THE mutant: one chip per pin. Three pins would be three chips in the prompter, and the thing the
        user did — mark three places on one page as one remark — would be lost in the draft. */
     const { f, store } = await mount();
-    await press(f);
+    await press();
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1), el(2), el(3)], shot: SHOT }); await vi.advanceTimersByTimeAsync(0); });
     const st = store.getState();
     expect(st.drafts.se1).toBe("@[3 annotations] ");
@@ -1805,7 +1811,7 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
 
   it("a Send whose page would not draw still lands its pins, naming no screenshot", async () => {
     const { f, store } = await mount();
-    await press(f);
+    await press();
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1)], shot: null }); await vi.advanceTimersByTimeAsync(0); });
     expect(store.getState().drafts.se1).toBe("@[1 annotation] ");
     expect(store.getState().draftElements.se1![0]).not.toHaveProperty("shot");
@@ -1814,18 +1820,18 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
 
   it("a page that navigates says its pins went with it; a close the user chose says nothing", async () => {
     const { f } = await mount();
-    await press(f);
+    await press();
     await act(async () => { f.settleAnnotate({ outcome: "left" }); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole("status")).toHaveTextContent("The page changed, so its pins were cleared.");
     // Arming again takes the pane's last receipt down; only a new one would put one back.
-    await press(f);
+    await press();
     await act(async () => { f.settleAnnotate({ outcome: "closed" }); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("a Send with nowhere to go says so rather than dropping the pins", async () => {
     const { f, store } = await mount({ withSession: false });
-    await press(f);
+    await press();
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1)], shot: SHOT }); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole("status")).toHaveTextContent("open a session pane in this group first");
     expect(store.getState().drafts).toEqual({});
@@ -1834,7 +1840,7 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
   it("a draft that cannot carry that many more elements refuses the whole annotation, and says so", async () => {
     const { f, store } = await mount();
     for (let i = 0; i < 7; i++) store.getState().addElementChip("se1", { ...el(10 + i), name: `Pick ${i}` });
-    await press(f);
+    await press();
     await act(async () => { f.settleAnnotate({ outcome: "sent", elements: [el(1), el(2)], shot: SHOT }); await vi.advanceTimersByTimeAsync(0); });
     expect(store.getState().draftElements.se1).toHaveLength(7);
     expect(store.getState().pendingAttachments.se1 ?? []).toEqual([]);
@@ -1843,7 +1849,7 @@ describe("BrowserPane — annotate (Plan 26 W7d)", () => {
 
   it("closing the pane takes the page's pins and toolbar down with it", async () => {
     const { f, unmount } = await mount();
-    await press(f);
+    await press();
     await act(async () => { unmount(); });
     expect(f.calls).toContain("cancel-annotate:b1");
   });
