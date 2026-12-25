@@ -1417,9 +1417,16 @@ export function registerMethods(d: Deps): void {
   reg("sessions.get", (p) => d.sessions.get(p.id));
   // `userDispatched` (W2's ⌘⇧↩) maps to the ONE origin a client may claim; the agent origins are
   // recorded by the server-side tools that create those children, never over RPC.
+  // A session made over an access token is another machine's: a Mac's link to this computer is the
+  // one client that makes them. Marked here rather than by a param the Mac sends, so that every Mac,
+  // older ones included, gets the refusal from a computer that has it.
   reg("sessions.create", (p, ctx) => {
     refuseWhileDraining("start a session");
-    return once(ctx, p.deliveryId, "sessions.create", () => d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }));
+    return once(ctx, p.deliveryId, "sessions.create", () => {
+      const made = d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null });
+      if (ctx.principal.startsWith("token:")) d.sessions.markMadeThroughLink(made.session.id);
+      return made;
+    });
   });
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
   reg("sessions.send", async (p, ctx) => {

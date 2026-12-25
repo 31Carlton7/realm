@@ -221,6 +221,13 @@ export class SessionsStore {
       .run(spaceId, environmentId, projectId, now(), id);
     return this.get(id)!;
   }
+  /** Marks a session another machine made through its access token (`sessions.create` over a link). */
+  markMadeThroughLink(id: string): void {
+    this.db.prepare("UPDATE sessions SET made_through_link = 1 WHERE id = ?").run(id);
+  }
+  madeThroughLink(id: string): boolean {
+    return (this.db.prepare("SELECT made_through_link FROM sessions WHERE id = ?").get(id) as { made_through_link: number } | undefined)?.made_through_link === 1;
+  }
   /** Point the session at its terminal's item, or clear it. Deliberately not part of `update`: the
    *  column is owned by SessionService.openTerminal, and SQLite clears it on its own (ON DELETE SET
    *  NULL) when the item goes. */

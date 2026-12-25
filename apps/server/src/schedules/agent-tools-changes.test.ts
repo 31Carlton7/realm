@@ -27,6 +27,7 @@ import { ScheduleService } from "./service";
  *   - the rank cap dropped                       → "never gives a task more access than the session asking has"
  *   - a goal written into a task above the caller → "never puts its words into a task that runs with more access"
  *   - provenance not written by schedule_create  → "records the session that made it"
+ *   - a Mac's session on a computer not refused   → "refuses what would start work there on its own"
  */
 
 const NOW = new Date(2026, 10, 27, 9);
@@ -44,6 +45,7 @@ let mode: string;
 let answer: "allow" | "deny";
 let cards: { toolName: string; title: string; input: Record<string, unknown> }[];
 let runs: string[];
+let linked: Set<string>;
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -61,6 +63,7 @@ beforeEach(() => {
   });
   personTurn = true;
   fyis = false;
+  linked = new Set();
   mode = "default";
   answer = "allow";
   cards = [];
@@ -75,7 +78,7 @@ beforeEach(() => {
   });
   provider = createScheduleAgentProvider({
     schedules, mcp: { providerEnabled: () => true }, broker,
-    sessions: { get: () => ({ agentKind: "fake", model: "fake", effort: null, fastMode: false, permissionMode: mode }), personStartedTurn: () => personTurn, turnHasFyis: () => fyis },
+    sessions: { get: () => ({ agentKind: "fake", model: "fake", effort: null, fastMode: false, permissionMode: mode }), personStartedTurn: () => personTurn, turnHasFyis: () => fyis, madeThroughLink: (id: string) => linked.has(id) },
     turnOrigin: () => "a schedule (\"Nightly\")",
   });
 });
@@ -128,6 +131,39 @@ describe("in a turn the person did not start", () => {
     expect(schedules.get(mine)).toMatchObject({ title: "Sweep", enabled: true });
     expect(runs).toEqual([]);
     expect(cards).toEqual([]);
+  });
+});
+
+describe("in a session a Mac made on this computer", () => {
+  it("refuses what would start work there on its own, and still lists, renames, pauses and deletes", async () => {
+    const mine = await madeBy(ME);
+    linked.add(ME);
+    const created = await call("schedule_create", { title: "Later", goal: "G", cron: "0 9 * * 1" });
+    expect(created.isError).toBe(true);
+    expect(text(created)).toBe("refused: this session runs on a computer your Mac connects to, where scheduled work wouldn't show in your Realm. Ask for it in a session on your Mac instead; it will run on your Mac. Nothing was scheduled.");
+    for (const [tool, args, nothing] of [["schedule_run_now", { id: mine }, "Nothing ran."], ["schedule_resume", { id: mine }, "Nothing changed."],
+      ["schedule_update", { id: mine, enabled: true }, "Nothing changed."], ["schedule_update", { id: mine, cron: "0 10 * * *" }, "Nothing changed."],
+      ["schedule_update", { id: mine, at: "2026-12-01T09:00" }, "Nothing changed."]] as const) {
+      const res = await call(tool, args);
+      expect(res.isError, tool).toBe(true);
+      expect(text(res), tool).toMatch(new RegExp(`^refused: this session runs on a computer your Mac connects to.* ${nothing}$`));
+    }
+    expect(schedules.list(spaceId).map((s) => s.title)).toEqual(["Sweep"]);
+    expect(schedules.get(mine)).toMatchObject({ cron: "0 9 * * *" });
+    expect(runs).toEqual([]);
+
+    expect(text(await call("schedule_list", {}))).toContain(`Sweep [id ${mine}]`);
+    expect((await call("schedule_update", { id: mine, title: "Old sweep" })).isError).toBe(false);
+    expect((await call("schedule_pause", { id: mine })).isError).toBe(false);
+    expect(schedules.get(mine)).toMatchObject({ title: "Old sweep", enabled: false });
+    expect((await call("schedule_delete", { id: mine })).isError).toBe(false);
+    expect(schedules.list(spaceId)).toEqual([]);
+  });
+
+  it("leaves a session made on the computer itself free to schedule", async () => {
+    linked.add(OTHER);
+    await madeBy(ME);
+    expect(schedules.list(spaceId).map((s) => s.title)).toEqual(["Sweep"]);
   });
 });
 

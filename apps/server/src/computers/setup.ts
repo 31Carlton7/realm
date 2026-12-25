@@ -129,12 +129,13 @@ export class SetupRunner {
 
   /** Starts setup from `from`, or the first step, unless one is already running for the computer.
    *  Answers the steps as they stand once it has started. Trying again from a step goes on with the
-   *  run on record, so an update is tried again as an update, with its wait for idle and its rollback. */
+   *  run on record, so an update is tried again as an update, with its wait for idle and its rollback.
+   *  An update that went back is tried again from its first step, since Rollback undid the ones before. */
   start(hostId: string, kind: SetupKind, from?: SetupStepId): ComputerSetup {
     if (!this.running.has(hostId)) {
       const steps = SETUP_STEPS[kind];
-      const at = from === undefined ? 0 : steps.indexOf(from);
-      if (at < 0 || from === "rollback") throw new CtlError("USAGE", `${KIND_NAME[kind]} has no ${from} step`);
+      if (from === "rollback" || (from !== undefined && !steps.includes(from))) throw new CtlError("USAGE", `${KIND_NAME[kind]} has no ${from} step`);
+      const at = from === undefined || (kind === "update" && this.d.store.setup(hostId).state === "rolled-back") ? 0 : steps.indexOf(from);
       if (at > 0) {
         const wasUpdate = this.d.store.setup(hostId).steps.some((s) => s.step === "idle");
         if (wasUpdate && kind !== "update") throw new CtlError("USAGE", "The last run on this computer was an update, so try it again with computers.update");

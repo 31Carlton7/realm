@@ -7,7 +7,7 @@ import {
 import type { ProbeResult } from "@realm/adapters";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import { modeLabel, rank } from "../delegation/dispatch";
-import { askCard, askCardIfFyis, refuseUnlessPersonTurn, type AgentWriteRule } from "../mcp/agent-gate";
+import { askCard, askCardIfFyis, refuseThroughLink, refuseUnlessPersonTurn, type AgentWriteRule } from "../mcp/agent-gate";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { err, ok, parseArgs } from "../mcp/tool-result";
 import { modelNameOf } from "../sessions/handover";
@@ -35,7 +35,7 @@ import type { TeammatesService } from "./service";
 export type TeamManageDeps = {
   team: Pick<TeammatesService, "create" | "update" | "archive" | "setLead" | "reorder" | "get" | "list" | "turnOrigin" | "teammateOf">;
   schedules: Pick<ScheduleService, "runNow">;
-  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean; turnHasFyis(id: string): boolean; probeCached(): { rows: ProbeResult[] } | null };
+  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean; turnHasFyis(id: string): boolean; madeThroughLink(id: string): boolean; probeCached(): { rows: ProbeResult[] } | null };
   broker: Pick<BrowserPermissionBroker, "gate">;
   /** The mode a new session on `kind` starts in when nobody named one (Settings' default). */
   defaultMode: (kind: AgentKind) => string;
@@ -52,6 +52,7 @@ export class TeamManageTools {
   async create(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeammateCreateArgsSchema, raw); if ("error" in a) return a.error;
     const nothing = "Nothing was made.";
+    const linked = refuseThroughLink(this.d.sessions, ctx.sessionId, { what: "a teammate's chat and the work it starts", nothing }); if (linked) return linked;
     const caller = this.caller(ctx, "add a teammate", nothing); if ("error" in caller) return caller.error;
     const turn = this.personTurn(caller, { rule: "Teammates are added", nothing }); if (turn) return turn;
     const input = a.value;
@@ -86,6 +87,11 @@ export class TeamManageTools {
     const target = teammateByHandle(this.d.team.list(caller.session.spaceId), to);
     if (!target) return err(`there is no @${normalizeHandle(to)} here. Teammates here: ${this.d.team.list(caller.session.spaceId).map((t) => `@${t.handle}`).join(", ") || "none"}. ${nothing}`);
     if (Object.keys(change).length === 0) return err(`name at least one thing to change. ${nothing}`);
+    // A new clock, a new time or turning one on schedules turns; a new prompt or pausing does not.
+    const clock = change.schedule;
+    if (clock && (!target.schedule || clock.cron !== undefined || clock.enabled === true)) {
+      const linked = refuseThroughLink(this.d.sessions, ctx.sessionId, { what: "the turns a teammate's clock starts", nothing }); if (linked) return linked;
+    }
     if (change.permissionMode !== undefined && change.permissionMode !== target.permissionMode) {
       const capped = this.capped(caller, change.permissionMode, `@${target.handle}`, nothing); if (capped) return capped;
     }
@@ -179,6 +185,7 @@ export class TeamManageTools {
   async runClock(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeammateGetArgsSchema, raw); if ("error" in a) return a.error;
     const nothing = "Nothing ran.";
+    const linked = refuseThroughLink(this.d.sessions, ctx.sessionId, { what: "the turn a teammate's clock starts", nothing }); if (linked) return linked;
     const caller = this.caller(ctx, "run a teammate's clock", nothing); if ("error" in caller) return caller.error;
     const turn = this.personTurn(caller, { rule: "Clocks are run by hand", nothing }); if (turn) return turn;
     const target = this.find(caller.session.spaceId, a.value.to, false, nothing); if ("error" in target) return target.error;

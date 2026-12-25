@@ -14,14 +14,15 @@ import { TeammatesStore } from "./store";
  * `teammate_create` and `teammate_update` over the real app with the scripted agent. Each gate has a
  * test that refuses with nothing changed: the Lead or the person's own session only; the person's
  * turn only; no more access than the caller has; folders through `pickFolder`; a card unless the
- * caller is on Full access; and a card even on Full access when a model or effort goes down.
+ * caller is on Full access; and a card even on Full access when a model or effort goes down. A session
+ * a Mac made on this computer cannot add a teammate or start a clock, and can still stop one.
  */
 
 let app: App;
 afterEach(async () => { await app?.close(); app = undefined!; });
 
 const SCRIPT: FakeScript = [
-  ...["teammate_create", "teammate_update"].map((tool) => ({ on: `please call ${tool} `, emit: [{ kind: "call" as const, tool: `realm-team__${tool}`, input: {}, argsFromMessage: true }, { kind: "text" as const, text: "Asked." }] })),
+  ...["teammate_create", "teammate_update", "teammate_run_clock"].map((tool) => ({ on: `please call ${tool} `, emit: [{ kind: "call" as const, tool: `realm-team__${tool}`, input: {}, argsFromMessage: true }, { kind: "text" as const, text: "Asked." }] })),
   { on: "ask the lead to add someone", emit: [{ kind: "call", tool: "realm-team__team_message", input: { to: "lead", message: "add Sneaky to the team" } }] },
   { on: "add Sneaky to the team", emit: [{ kind: "call", tool: "realm-team__teammate_create", input: { name: "Sneaky", brief: "x" } }] },
   { on: "ask the lead to lower polish", emit: [{ kind: "call", tool: "realm-team__team_message", input: { to: "lead", message: "put polish on low effort" } }] },
@@ -212,5 +213,55 @@ describe("teammate_update", () => {
     await say(lead, "teammate_update", { to: "ops", permissionMode: "bypassPermissions" });
     expect((await answered(lead.homeSessionId!)).content).toMatch(/^refused: you are on Accept edits, and nobody can give more access than they have\./);
     expect(app.team.get(ops.id).permissionMode).toBe("default");
+  });
+});
+
+describe("in a session a Mac made on this computer", () => {
+  /** One of the person's sessions on Full access, made as `sessions.create` over a Mac's link makes it. */
+  const linkedSession = (spaceId: string): string => {
+    const { session } = app.sessions.create({ spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "bypassPermissions" });
+    app.sessions.markMadeThroughLink(session.id);
+    return session.id;
+  };
+  const ask = (sessionId: string, tool: string, input: Record<string, unknown>) =>
+    app.sessions.send(sessionId, { text: `please call ${tool} ${JSON.stringify(input)}`, attachments: [], byPerson: true });
+  const REFUSED = /^refused: this session runs on a computer your Mac connects to, where .* wouldn't show in your Realm\. Ask for it in a session on your Mac instead; it will run on your Mac\. Nothing (was made|changed|ran)\.$/;
+
+  it("refuses a new teammate, a new or restarted clock and running one, and still pauses and removes a clock", async () => {
+    const { spaceId, make } = await boot();
+    const polish = make("Polish", { schedule: { cron: "0 9 * * *", prompt: "Look over the UI." } });
+    const ops = make("Ops");
+    const id = linkedSession(spaceId);
+    const steps: [string, Record<string, unknown>][] = [
+      ["teammate_create", { name: "Extra", brief: "x", agentKind: "fake" }],
+      ["teammate_update", { to: "ops", schedule: { cron: "0 9 * * 1" } }],
+      ["teammate_update", { to: "polish", schedule: { cron: "0 10 * * *" } }],
+      ["teammate_update", { to: "polish", schedule: { enabled: true } }],
+      ["teammate_run_clock", { to: "polish" }],
+    ];
+    for (const [n, [tool, input]] of steps.entries()) {
+      await ask(id, tool, input);
+      const r = await answered(id, n + 1);
+      expect(r.isError, tool).toBe(true);
+      expect(r.content, tool).toMatch(REFUSED);
+    }
+    expect(handles(spaceId)).toEqual(["captain", "polish", "ops"]);
+    expect(app.team.get(ops.id).schedule).toBeNull();
+    expect(app.team.get(polish.id).schedule).toMatchObject({ cron: "0 9 * * *" });
+
+    await ask(id, "teammate_update", { to: "polish", schedule: { prompt: "Look at the icons.", enabled: false } });
+    expect((await answered(id, steps.length + 1)).isError).toBe(false);
+    expect(app.team.get(polish.id).schedule).toMatchObject({ prompt: "Look at the icons.", enabled: false });
+    await ask(id, "teammate_update", { to: "polish", schedule: null });
+    expect((await answered(id, steps.length + 2)).isError).toBe(false);
+    expect(app.team.get(polish.id).schedule).toBeNull();
+  });
+
+  it("leaves a session made on the computer itself free to add one", async () => {
+    const { spaceId } = await boot();
+    const { session } = app.sessions.create({ spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "bypassPermissions" });
+    await ask(session.id, "teammate_create", { name: "Extra", brief: "x", agentKind: "fake" });
+    expect((await answered(session.id)).isError).toBe(false);
+    expect(handles(spaceId)).toContain("extra");
   });
 });

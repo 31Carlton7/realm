@@ -221,7 +221,7 @@ describe("Edit computer sheet", () => {
     await waitFor(() => expect(api.calls).toContain("computerUpdate:h1:"));
   });
 
-  it("says an update rolled back and why, and tries again from the step that failed", async () => {
+  it("says an update rolled back and why, and tries the whole update again", async () => {
     const { api, sheet } = await mount(computer({ setup: "rolled-back" }), (a) => {
       a.computerSetupGet = async (id) => ({ hostId: id, state: "rolled-back", steps: [
         { step: "install", state: "done", startedAt: 1, endedAt: 2, error: null, fix: null },
@@ -231,7 +231,7 @@ describe("Edit computer sheet", () => {
     });
     expect(await sheet.findByText("Realm there did not answer its check. build-box is back on the version it had.")).toBeInTheDocument();
     fireEvent.click(sheet.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(api.calls).toContain("computerUpdate:h1:check"));
+    await waitFor(() => expect(api.calls).toContain("computerUpdate:h1:"));
   });
 
   it("names exactly what Remove deletes before it does, and closes once it is gone", async () => {

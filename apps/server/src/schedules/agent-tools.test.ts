@@ -71,7 +71,7 @@ beforeEach(() => {
       list: (spaceId: string) => rows.filter((r) => r.spaceId === spaceId),
     } as never,
     mcp: { providerEnabled: () => enabled },
-    sessions: { get: (id: string) => { if (id !== ctx.sessionId || !caller) throw new Error("no such session"); return caller; }, personStartedTurn: () => true, turnHasFyis: () => false },
+    sessions: { get: (id: string) => { if (id !== ctx.sessionId || !caller) throw new Error("no such session"); return caller; }, personStartedTurn: () => true, turnHasFyis: () => false, madeThroughLink: () => false },
   });
 });
 
@@ -247,7 +247,7 @@ describe("one source of truth", () => {
     const spaceId = new SpacesStore(db, home).create({ profileId, name: "Alpha", icon: "folder" }).id;
     const schedules = new ScheduleService({ store: new SchedulesStore(db), runs: { create: () => { throw new Error("no firing here"); }, latestForSchedule: () => null }, rpc: { broadcast: () => {} } });
     const real = createScheduleAgentProvider({ schedules, mcp: { providerEnabled: () => true },
-      sessions: { get: () => ({ agentKind: "fake", model: "fake", effort: null, fastMode: true, permissionMode: "default" }), personStartedTurn: () => true, turnHasFyis: () => false } });
+      sessions: { get: () => ({ agentKind: "fake", model: "fake", effort: null, fastMode: true, permissionMode: "default" }), personStartedTurn: () => true, turnHasFyis: () => false, madeThroughLink: () => false } });
     const res = await real.call({ sessionId: "sess-1", spaceId }, "schedule_create", { title: "Weekly review", goal: "Write the status update.", cron: "0 16 * * 5" });
     expect(res.isError).toBe(false);
     const [listed] = schedules.list(spaceId);
