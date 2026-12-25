@@ -1,5 +1,5 @@
 import type {
-  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind,
+  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, MadeByRealm,
 } from "@realm/contracts";
 import type { MachineDriverFactory } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
@@ -7,6 +7,13 @@ import { CtlError } from "../ctl/errors";
 /** What create made: the provider's id for the machine, and where its realm-server answers when the
  *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins). */
 export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null };
+
+/** A machine found by the name Realm gave it, for a create that threw or never returned. */
+export type FoundHost = CreatedHost & { state: CloudHostState };
+
+/** One thing on the account labelled `made-by=realm`. `of` is the machine a disk, volume or spot
+ *  request belongs to, by its provider ref. */
+export type MadeThing = Pick<MadeByRealm, "kind" | "name" | "ref" | "perHour" | "perMonth" | "consoleUrl"> & { of: string | null };
 
 /**
  * One cloud account Realm can make hosts on. Credentials are the user's own CLI sign-in (gcloud,
@@ -39,6 +46,12 @@ export interface CloudProvider {
   accessHeaders?(providerRef: string): Promise<Record<string, string>>;
   /** List prices, no network: an estimate for a host nobody has made yet. */
   estimate(spec: CloudHostSpec): CloudEstimate;
+  /** The machine named `name`, null when the provider has none. */
+  findByName?(name: string): Promise<FoundHost | null>;
+  /** Everything on the account carrying Realm's `made-by=realm` label. */
+  listMade?(): Promise<MadeThing[]>;
+  /** The machine's page in the provider's own console. */
+  consoleUrl?(providerRef: string): string;
 }
 
 /** The providers this build can drive, by id: each driver's `forAccount(null)` as the CLI sign-in,

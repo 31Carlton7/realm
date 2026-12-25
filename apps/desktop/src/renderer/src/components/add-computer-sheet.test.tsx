@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { CloudStatus, ComputerSetup, ExistingCheck, SetupStep } from "@realm/contracts";
+import type { CloudStatus, ComputerSetup, ComputerState, ExistingCheck, SetupStep } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, fakeDrivers, type FakeData } from "../state/store.test-fakes";
 import { AddComputerSheet } from "./AddComputerSheet";
@@ -304,6 +304,51 @@ describe("Add a computer: one you already have", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Show the log" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("openDocumentPath:") && c.endsWith("/logs/computers/h1.log"))).toBe(true));
     expect(store.getState().sheet).toBeNull();
+  });
+
+  it("puts Stop first when setup fails on a machine that is running, saying what it costs an hour", async () => {
+    const vm: ComputerState = {
+      id: "m1", name: "build-box", driver: fakeDrivers(true).find((d) => d.id === "gcp")!, account: null, options: {},
+      status: "running", since: 1, setup: "failed", labels: {}, price: { perHour: 0.13, perMonthStopped: 10 },
+      removes: [{ what: "machine", label: "The machine build-box", detail: "e2-standard-4" }], keeps: null,
+    };
+    const { api, store } = await mount({ computerStates: { m1: vm } });
+    store.getState().applyComputerSetup({ hostId: "m1", state: "failed", steps: [
+      { step: "create", state: "done", startedAt: 0, endedAt: 1000, error: null, fix: null },
+      { step: "wait", state: "done", startedAt: 1000, endedAt: 2000, error: null, fix: null },
+      { step: "connect", state: "failed", startedAt: 2000, endedAt: 3000, error: "The computer refused Realm's login", fix: null },
+    ] });
+    cleanup();
+    store.getState().openSheet({ kind: "add-computer", hostId: "m1", name: "build-box" });
+    render(<StoreContext.Provider value={store}><AddComputerSheet /></StoreContext.Provider>);
+    const dialog = within(screen.getByRole("dialog", { name: "Setting up build-box" }));
+    const status = within(await dialog.findByRole("status"));
+    expect(status.getByText("Running, $0.13 an hour")).toBeInTheDocument();
+    expect(status.getAllByRole("button").map((b) => b.textContent)).toEqual(["Stop", "Try again from Connect", "Remove…"]);
+    // Try again is offered once, after Stop.
+    expect(dialog.getAllByRole("button", { name: "Try again from Connect" })).toHaveLength(1);
+    fireEvent.click(status.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(api.calls).toContain("computerStop:m1"));
+    await waitFor(() => expect(dialog.queryByText("Running, $0.13 an hour")).toBeNull());
+    expect(dialog.getByRole("button", { name: "Try again from Connect" })).toHaveClass("primary");
+  });
+
+  it("offers Remove from the same place, naming what it deletes", async () => {
+    const vm: ComputerState = {
+      id: "m1", name: "build-box", driver: fakeDrivers(true).find((d) => d.id === "gcp")!, account: null, options: {},
+      status: "running", since: 1, setup: "failed", labels: {}, price: { perHour: 0.13, perMonthStopped: 10 },
+      removes: [{ what: "machine", label: "The machine build-box", detail: "e2-standard-4" }], keeps: null,
+    };
+    const { api, store } = await mount({ computerStates: { m1: vm } });
+    store.getState().applyComputerSetup({ hostId: "m1", state: "failed", steps: [{ step: "connect", state: "failed", startedAt: 0, endedAt: 1, error: "refused", fix: null }] });
+    cleanup();
+    store.getState().openSheet({ kind: "add-computer", hostId: "m1", name: "build-box" });
+    render(<StoreContext.Provider value={store}><AddComputerSheet /></StoreContext.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove…" }));
+    const confirm = within(screen.getByRole("dialog", { name: "Remove build-box?" }));
+    expect(confirm.getByText("The machine build-box")).toBeInTheDocument();
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    await waitFor(() => expect(api.calls).toContain("computerRemove:m1"));
   });
 
   it("follows the setup as the server reports it, and says it is ready at step 4", async () => {

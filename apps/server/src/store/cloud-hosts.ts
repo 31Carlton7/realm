@@ -11,7 +11,7 @@ type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
   provider_ref: string | null; endpoint_json: string | null; realm_version: string | null;
   last_state: string; last_state_at: number | null; created_at: number; updated_at: number;
-  account: string | null; account_id: string | null;
+  account: string | null; account_id: string | null; never_made: number;
 };
 
 /** A row as Edit reads it, whatever kind of computer it is. */
@@ -37,7 +37,7 @@ function toHost(r: Row): CloudHost | null {
     lastState: state.success ? state.data : "unknown",
     lastStateAt: r.last_state_at,
     createdAt: r.created_at, updatedAt: r.updated_at,
-    account: r.account, accountId: r.account_id,
+    account: r.account, accountId: r.account_id, neverMade: r.never_made === 1,
   };
 }
 
@@ -140,6 +140,11 @@ export class CloudHostsStore {
       .run(providerRef, endpoint === null ? null : JSON.stringify(endpoint), realmVersion, now(), id);
   }
 
+  /** Its provider was asked for it by name and said it has no such machine. */
+  setNeverMade(id: string): void {
+    this.db.prepare("UPDATE cloud_hosts SET never_made = 1, updated_at = ? WHERE id = ?").run(now(), id);
+  }
+
   setSpec(id: string, spec: CloudHostSpec): void {
     this.db.prepare("UPDATE cloud_hosts SET spec_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(spec), now(), id);
   }
@@ -151,9 +156,11 @@ export class CloudHostsStore {
       .run(state, at, now(), state, at, id);
   }
 
-  /** What its provider says now, which moves the state's time only when the state itself changed. */
+  /** What its provider says now, which moves the state's time only when the state itself changed. A
+   *  machine being removed stays `destroying` while it is still there: only Remove ends that. */
   observe(id: string, state: CloudHostState, at: number): void {
-    if (this.get(id)?.lastState !== state) this.setState(id, state, at);
+    const was = this.get(id)?.lastState;
+    if (was !== state && was !== "destroying") this.setState(id, state, at);
   }
 
   /** When it last started, while it runs; null when stopped or never seen running. */

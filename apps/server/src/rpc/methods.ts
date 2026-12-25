@@ -1507,6 +1507,7 @@ export function registerMethods(d: Deps): void {
   reg("cloud.accounts.remove", (p) => d.cloud.removeAccount(p.id));
   reg("cloud.accounts.setDefault", (p) => d.cloud.setDefaultAccount(p.provider, p.id));
   reg("computers.drivers", () => d.cloud.drivers());
+  reg("computers.made", () => d.cloud.made());
   reg("computers.setup", (p) => d.computerSetup.start(p.id, p.from));
   reg("computers.setup.get", (p) => d.computerSetup.get(p.id));
   reg("computers.version", (p) => d.computerSetup.version(p.id));
