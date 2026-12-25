@@ -399,7 +399,10 @@ try {
     const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: `Atlas task ${i + 1}`, permissionMode: "default" });
     ids.push(session.id);
   }
-  await until(() => ev(`document.querySelectorAll('.item-list .item-row').length >= 6`), 20_000, "the sidebar's rows");
+  await until(() => ev(`document.querySelectorAll('.item-list .item-row').length >= 5`), 20_000, "the sidebar's rows");
+  // The list shows its newest few; the sweep wants all of them.
+  await ev(`(() => { const b = [...document.querySelectorAll('button')].find((e) => /^Show all/.test(e.textContent.trim())); b?.click(); return !!b; })()`);
+  await until(() => ev(`document.querySelectorAll('.item-list .item-row').length >= 20`), 10_000, "every session's row");
   // Two sessions open as tabs of one pane, so one tab is in the background.
   for (const title of ["Atlas task 1", "Atlas task 2"]) {
     await ev(`(() => { const r = [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})); r?.click(); return !!r; })()`);
