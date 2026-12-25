@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, PAGE_REF_IDS, type CloudStatus, type ComputerState, type MadeByRealm } from "@realm/contracts";
 import { afterEach } from "vitest";
 import { SettingsPage } from "./SettingsPage";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -524,5 +524,80 @@ describe("Settings ▸ Devices ▸ Cloud machines with accounts Realm stores", (
     await devices({ cloud: { ...base, disconnectedAccounts: [{ provider: "blaxel", account: "old-team", disconnectedAt: 1 }] } });
     expect(machines().getByText("No machines on a connected account.")).toBeInTheDocument();
     expect(machines().getByText("Machines on a disconnected account come back when you reconnect it.")).toBeInTheDocument();
+  });
+});
+
+describe("Settings ▸ Devices: machines left billing", () => {
+  const host = (over: Partial<CloudStatus["hosts"][number]> = {}): CloudStatus["hosts"][number] => ({
+    id: "h1", provider: "gcp", spaceId: null, name: "build-box", region: "us-central1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp,
+    providerRef: "gcp-1", endpoint: null, realmVersion: null, lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1,
+    account: "stub@example.invalid", accountId: null, driver: { name: "Google Cloud", logo: "googleCloud" }, ...over,
+  });
+  const orphan = (over: Partial<MadeByRealm> = {}): MadeByRealm => ({
+    provider: "gcp", accountId: null, account: "stub@example.invalid", kind: "machine", name: "realm-left-behind", ref: "gcp-9",
+    perHour: 0.13, perMonth: 10, consoleUrl: "https://console.fake.invalid/gcp/gcp-9", ...over,
+  });
+  const cloudWith = (hosts: CloudStatus["hosts"], accounts: CloudStatus["accounts"] = []) => ({ ...fakeApi().data.cloud, hosts, accounts });
+  const vmState = (): ComputerState => ({
+    id: "h1", name: "build-box", driver: fakeApi().data.computerDrivers.find((d) => d.id === "gcp")!, account: null, options: {},
+    status: "running", since: 1, setup: "failed", labels: {}, price: { perHour: 0.13, perMonthStopped: 10 }, removes: [], keeps: null,
+  });
+  const rowOf = (name: string) => within(machines().getByText(name, { selector: ".settings-row-name" }).closest("li")!);
+
+  it("says a Remove that stopped short may still be billing, links to the machine there, and tries again", async () => {
+    const { api } = await devices({ cloud: cloudWith([host({ lastState: "destroying", removeUnfinished: { consoleUrl: "https://console.fake.invalid/gcp/gcp-1" } })]) });
+    expect(caption(machines(), "build-box")).toBe("Default · us-central1 · Removing may not have finished");
+    expect(rowOf("build-box").getByText(/build-box may still be billing\./)).toBeInTheDocument();
+    expect(rowOf("build-box").getByRole("link", { name: "See it on Google Cloud" })).toHaveAttribute("href", "https://console.fake.invalid/gcp/gcp-1");
+    fireEvent.click(rowOf("build-box").getByRole("button", { name: "Try Remove again" }));
+    await machines().findByText("No cloud machines yet.");
+    expect(api.calls).toContain("cloudRemoveHost:h1");
+  });
+
+  it("says a machine whose create made nothing was never made", async () => {
+    await devices({ cloud: cloudWith([host({ providerRef: null, lastState: "failed" })]) });
+    expect(caption(machines(), "build-box")).toBe("Default · us-central1 · Never made");
+  });
+
+  it("puts Stop first on a running machine whose setup failed, then Try again and Remove", async () => {
+    const { api, store } = await devices({ cloud: cloudWith([host({ setup: "failed" })]), computerStates: { h1: vmState() } });
+    expect(caption(machines(), "build-box")).toBe("Default · us-central1 · Running · setup failed");
+    const buttons = rowOf("build-box").getAllByRole("button").map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
+    expect(buttons).toEqual(["Stop", "Try again", "Remove", "More for build-box"]);
+    fireEvent.click(rowOf("build-box").getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(api.calls).toContain("computerStop:h1"));
+    fireEvent.click(rowOf("build-box").getByRole("button", { name: "Try again" }));
+    expect(store.getState().sheet).toEqual({ kind: "add-computer", hostId: "h1", name: "build-box" });
+  });
+
+  it("lists what Realm made and lost track of, read-only, with its price and its page on the provider", async () => {
+    const { api } = await devices({ made: { made: [orphan(), orphan({ kind: "volume", name: "realm-gone-home", ref: "v-1", perHour: null, perMonth: 5, consoleUrl: null })], problems: ["Could not ask stub-team: offline"] } });
+    expect(api.calls).toContain("computerMade");
+    const list = within(await screen.findByRole("list", { name: "Made by Realm, not in this list" }));
+    expect(list.getByText("realm-left-behind")).toBeInTheDocument();
+    expect(caption(list, "realm-left-behind")).toBe("Machine · stub@example.invalid · $0.13 an hour");
+    expect(caption(list, "realm-gone-home")).toBe("Volume · stub@example.invalid · $5.00 a month");
+    expect(list.getByRole("link", { name: "See it on Google Cloud" })).toHaveAttribute("href", "https://console.fake.invalid/gcp/gcp-9");
+    expect(list.getByText("Could not ask stub-team: offline")).toBeInTheDocument();
+    // Realm offers no delete for them: no button, no ⋯, nothing that removes.
+    expect(list.queryAllByRole("button")).toEqual([]);
+    expect(list.queryByText(/Remove|Delete/)).toBeNull();
+  });
+
+  it("shows no such section when nothing is left behind", async () => {
+    await devices();
+    expect(screen.queryByRole("list", { name: "Made by Realm, not in this list" })).toBeNull();
+  });
+
+  it("lists what is still on an account in its Remove confirm, and still lets it go", async () => {
+    const acct: CloudStatus["accounts"][number] = { id: "acct-1", provider: "gcp", name: "stub-project", method: "key", project: "stub-project", addedAt: 1, disconnected: false };
+    const { api } = await devices({ cloud: cloudWith([], [acct]), made: { made: [orphan({ accountId: "acct-1", account: "stub-project" }), orphan({ name: "realm-elsewhere", ref: "gcp-8" })], problems: [] } });
+    await pick(gcp(), "stub-project", "Remove");
+    const sheet = within(screen.getByRole("dialog", { name: "Remove stub-project?" }));
+    expect(sheet.getByText("Google Cloud still has this, made by Realm. Removing the account does not delete it, and Realm will no longer see it.")).toBeInTheDocument();
+    const left = within(sheet.getByRole("list", { name: "Still on the account" }));
+    expect(left.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["realm-left-behindMachine · stub-project · $0.13 an hourSee it on Google Cloud"]);
+    fireEvent.click(sheet.getByRole("button", { name: "Remove account" }));
+    await waitFor(() => expect(api.calls).toContain("cloudRemoveAccount:acct-1"));
   });
 });

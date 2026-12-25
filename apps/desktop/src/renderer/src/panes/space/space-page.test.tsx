@@ -3,7 +3,7 @@ import { render, screen, act, fireEvent, waitFor, within } from "@testing-librar
 import { SpacePage } from "./SpacePage";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, checkpoint, externalSkillRow, item, runAttempt, runRow, session, shipRow, skillRow, teammate, type FakeData } from "../../state/store.test-fakes";
-import type { Environment } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudStatus, type Environment } from "@realm/contracts";
 
 /** The page pane as PaneHost mounts it: an item whose refId is the SPACE id (Plan 12 W3). */
 const pageItem = (spaceId: string) => item(`pg-${spaceId}`, spaceId, { kind: "space-page", title: "Overview", refId: spaceId });
@@ -764,6 +764,28 @@ describe("SpacePage · Skills", () => {
     fireEvent.change(await screen.findByRole("searchbox", { name: "Search skills" }), { target: { value: "our" } });
     expect(screen.getByRole("button", { name: "ours" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "shared" })).toBeNull();
+  });
+});
+
+describe("SpacePage · Delete leaves its computers", () => {
+  const vm = (id: string, name: string, spaceId: string | null): CloudStatus["hosts"][number] => ({
+    id, provider: "gcp", spaceId, name, region: "us-central1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp, providerRef: `gcp-${id}`, endpoint: null,
+    realmVersion: null, lastState: "running", lastStateAt: 1, createdAt: 1, updatedAt: 1, account: null, accountId: null,
+  });
+
+  it("says its computers keep running and billing, and names them", async () => {
+    const cloud = { ...fakeApi().data.cloud, hosts: [vm("h1", "build-box", "s1"), vm("h2", "sandbox-ui", "s1"), vm("h3", "elsewhere", "s2")] };
+    await mount({ cloud });
+    fireEvent.click(screen.getByRole("button", { name: "Delete space…" }));
+    expect(await screen.findByText("Its computers keep running and billing: build-box, sandbox-ui. Remove them from Settings ▸ Devices.")).toBeInTheDocument();
+  });
+
+  it("says nothing about computers when the space has none", async () => {
+    const { api } = await mount({ cloud: { ...fakeApi().data.cloud, hosts: [vm("h3", "elsewhere", "s2")] } });
+    fireEvent.click(screen.getByRole("button", { name: "Delete space…" }));
+    await waitFor(() => expect(api.calls).toContain("cloudStatus"));
+    expect(screen.getByText(/and its items\?/)).toBeInTheDocument();
+    expect(screen.queryByText(/keep running and billing/)).toBeNull();
   });
 });
 

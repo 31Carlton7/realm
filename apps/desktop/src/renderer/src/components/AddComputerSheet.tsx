@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import type { CloudHostSpec, CloudStatus, ComputerDriver, ComputerSetup, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
+import type { CloudHostSpec, CloudStatus, ComputerDriver, ComputerSetup, ComputerState, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
 import { cloudAccount, cloudAddCopy, defaultStoredAccount, isCloudAddProvider, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
+import { RemoveConfirm } from "./EditComputerSheet";
 import { RadioMark } from "./Radio";
 import { useDissolve } from "./ScrollFades";
 import { Sheet } from "./Sheet";
@@ -407,8 +408,11 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [running]);
-  const logo = drivers?.find((d) => d.kind === "attach")?.logo ?? "linux";
+  const failed = setup?.state === "failed";
+  const machine = useStranded(hostId, failed);
+  const logo = machine.computer?.driver.logo ?? drivers?.find((d) => d.kind === "attach")?.logo ?? "linux";
   const showLog = <button type="button" className="btn sm ghost" onClick={() => void run(() => openComputerLog(hostId))}>Show the log</button>;
+  if (machine.removing && machine.computer) return <RemoveConfirm computer={machine.computer} onCancel={() => machine.setRemoving(false)} />;
 
   if (setup?.state === "ready") {
     return (
@@ -420,22 +424,60 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
     );
   }
 
-  const failed = setup?.state === "failed";
+  const failedStep = setup?.steps.find((s) => s.state === "failed");
+  const retry = (step: SetupStepId, primary: boolean) => (
+    <button type="button" className={`btn sm${primary ? " primary" : ""}`} onClick={() => void run(() => retryComputerSetup(hostId, step))}>Try again from {STEPS[step].name}</button>
+  );
+  const billing = machine.computer?.status === "running" ? machine.computer.price : null;
   return (
-    <Frame title={`Setting up ${name}`} step="3 of 4" mark={<HostMark logo={logo} size={22} />} body={
+    <Frame title={`Setting up ${name}`} step="3 of 4" mark={<HostMark logo={logo} size={22} />} body={<>
+      {failed && billing && (
+        // It bills while it runs and nothing uses it, so Stop comes before Try again.
+        <Status tone="you" glyph={<Icon name="alert" size={18} />} title={`Running, $${billing.perHour.toFixed(2)} an hour`}
+          line="Setup stopped, and it bills while it runs. Stop it until you try again."
+          act={<>
+            <button type="button" className="btn sm primary" disabled={machine.stopping} onClick={machine.stop}>
+              {machine.stopping ? <Spinner size={14} /> : <Icon name="stop" size={14} className="cc-filled" />}Stop
+            </button>
+            {failedStep && retry(failedStep.step, false)}
+            <button type="button" className="btn sm ghost" onClick={() => machine.setRemoving(true)}>Remove…</button>
+          </>} />
+      )}
       <div className="cc-steps">
         {setup === undefined ? <StepRow step={{ step: "connect", state: "running", startedAt: null, endedAt: null, error: null, fix: null }} now={now} /> : setup.steps.map((s) => (
           <StepRow key={s.step} step={s} now={now} fix={s.state === "failed" ? (
-            <FixBlock step={s} retry={<button type="button" className="btn sm primary" onClick={() => void run(() => retryComputerSetup(hostId, s.step))}>Try again from {STEPS[s.step].name}</button>} log={showLog} />
+            <FixBlock step={s} retry={billing ? null : retry(s.step, true)} log={showLog} />
           ) : undefined} />
         ))}
       </div>
-    } foot={<>
+    </>} foot={<>
       <span className="cc-price">{failed ? "Nothing is removed. Steps that worked are kept." : "You can close this. Setup carries on."}</span>
       {!failed && showLog}
       <button type="button" className="btn lg" onClick={onClose}>Close</button>
     </>} />
   );
+}
+
+/** A computer Realm made whose setup failed: what its provider says now, read once the failure
+ *  shows, and its Stop and Remove. One the person already had has no provider and reads as null. */
+function useStranded(hostId: string, failed: boolean) {
+  const readComputer = useApp((s) => s.readComputer);
+  const powerComputer = useApp((s) => s.powerComputer);
+  const run = useApp((s) => s.run);
+  const [computer, setComputer] = useState<ComputerState | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  useEffect(() => {
+    if (!failed) return;
+    let live = true;
+    readComputer(hostId).then((c) => { if (live && c.driver.kind === "machine") setComputer(c); }, () => {});
+    return () => { live = false; };
+  }, [hostId, failed, readComputer]);
+  const stop = () => {
+    setStopping(true);
+    run(() => powerComputer(hostId, "stop").then(setComputer).finally(() => setStopping(false)));
+  };
+  return { computer, stopping, stop, removing, setRemoving };
 }
 
 function StepRow({ step, now, fix }: { step: SetupStep; now: number; fix?: ReactNode }) {
@@ -455,7 +497,7 @@ function StepRow({ step, now, fix }: { step: SetupStep; now: number; fix?: React
   );
 }
 
-function FixBlock({ step, retry, log }: { step: SetupStep; retry: ReactNode; log: ReactNode }) {
+function FixBlock({ step, retry, log }: { step: SetupStep; retry: ReactNode | null; log: ReactNode }) {
   const { text, command } = splitFix(step.fix ?? "");
   return (
     <div className="cc-fix">

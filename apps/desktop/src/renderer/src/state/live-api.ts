@@ -103,6 +103,7 @@ export const liveApi = (): Api => ({
   computerStop: (id) => rpc().call("computers.stop", { id }),
   computerEdit: (id, edit) => rpc().call("computers.edit", { id, edit }),
   computerRemove: async (id) => { await rpc().call("computers.remove", { id }); },
+  computerMade: () => rpc().call("computers.made", {}),
   computerUpdate: (id, from) => rpc().call("computers.update", { id, ...(from ? { from } : {}) }),
   systemInfo: async () => { const i = await rpc().call("system.info", {}); return { userName: i.userName, detachedSince: i.detachedSince }; },
   pickFolder: () => window.realm.pickFolder(),
