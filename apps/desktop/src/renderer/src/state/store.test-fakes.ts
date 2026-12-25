@@ -1780,6 +1780,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const entries = data.savedEntries.filter((e) => data.savedTurns[e.sessionId]?.includes(e.seq));
       return { entries, total: entries.length };
     },
+    raiseToLead: async (ids, allow) => { calls.push(`raiseToLead:${ids.join(",")}${allow ? `:${allow.requestId}` : ""}`); return { raised: [] }; },
     respondPermission: async (id, requestId, decision, _answers, scope) => { calls.push(`respondPermission:${id}:${requestId}:${decision}${scope ? `:${scope}` : ""}`); },
     setSessionOptions: async (id, o) => {
       calls.push(`setSessionOptions:${id}`);

@@ -312,13 +312,13 @@ function AttachmentRow({ kind, attachments, onRemove }: {
   );
 }
 
-const permissionLabel = (id: string) => PERMISSION_MODES.find((m) => m.id === id)?.label ?? id;
+export const permissionLabel = (id: string) => PERMISSION_MODES.find((m) => m.id === id)?.label ?? id;
 /** The word a narrow prompter keeps for each rung. Full access keeps its whole name: it is the rung
  *  that takes a gate away, and the one a reader must not have to decode. */
 const PERMISSION_SHORT: Record<string, string> = { default: "Ask", acceptEdits: "Edits" };
 /** The permission chip's words, long and short, both in the DOM: the pane's own width picks one in
  *  styles.css, so a narrow row says less and never goes without the mode. */
-function PermissionWords({ id }: { id: string }) {
+export function PermissionWords({ id }: { id: string }) {
   const long = permissionLabel(id);
   const short = PERMISSION_SHORT[id];
   if (!short) return <>{long}</>;
@@ -330,7 +330,7 @@ function PermissionWords({ id }: { id: string }) {
 const PERMISSION_ICON: Record<(typeof PERMISSION_MODES)[number]["id"], IconName> = {
   default: "shieldCheck", acceptEdits: "shieldValidated", bypassPermissions: "shieldAlert",
 };
-const permissionIcon = (id: string): IconName => PERMISSION_ICON[id as keyof typeof PERMISSION_ICON] ?? "shieldQuestion";
+export const permissionIcon = (id: string): IconName => PERMISSION_ICON[id as keyof typeof PERMISSION_ICON] ?? "shieldQuestion";
 const MODE_LABEL: Record<SessionMode, string> = { build: "Build", plan: "Plan", ask: "Ask", goal: "Goal" };
 /** `search` for Ask, not the session bubble: the mode is reading and searching, and the bubble is
  *  already what a session row is. */
