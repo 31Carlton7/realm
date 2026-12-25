@@ -8,14 +8,15 @@ import { RpcError } from "../store/rows";
 
 const CLONE_TIMEOUT_MS = 15 * 60_000;
 
-/** `url` as an address another computer can fetch without this Mac's SSH keys: `git@host:owner/repo`
- *  and `ssh://git@host/owner/repo` become `https://host/owner/repo`. Anything else is left as it is. */
+/** `url` as an address another computer can fetch without this Mac's SSH keys or logins: `git@host:owner/repo`
+ *  and `ssh://git@host/owner/repo` become `https://host/owner/repo`, and an https address loses the user
+ *  and token in it. Anything else is left as it is. */
 export function httpsUrl(url: string): string {
   const scp = /^[\w.-]+@([\w.-]+):(?!\/)(.+)$/.exec(url);
   if (scp) return `https://${scp[1]}/${scp[2]}`;
   const ssh = /^ssh:\/\/(?:[^@/]+@)?([^:/]+)(?::\d+)?\/(.+)$/.exec(url);
   if (ssh) return `https://${ssh[1]}/${ssh[2]}`;
-  return url;
+  return url.replace(/^(https?:\/\/)[^/@]*@/i, "$1");
 }
 
 /** `owner/repo` for an address, or the last part of its path when it has no owner. */
@@ -52,7 +53,7 @@ async function origin(dir: string): Promise<string | null> {
 export async function cloneRepo(o: { url: string; into: string; branch?: string }): Promise<{ defaultBranch: string }> {
   if (existsSync(o.into) && readdirSync(o.into).length > 0) {
     const there = await origin(o.into);
-    if (there === null || httpsUrl(there) !== httpsUrl(o.url)) throw new RpcError("PATH_TAKEN", `${o.into} is already there, and is not a clone of ${o.url}`);
+    if (there === null || httpsUrl(there) !== httpsUrl(o.url)) throw new RpcError("PATH_TAKEN", `${o.into} is already there, and is not a clone of ${repoPath(o.url)}`);
   } else {
     try {
       await git(["clone", ...(o.branch ? ["--branch", o.branch] : []), "--", o.url, o.into], undefined, CLONE_TIMEOUT_MS);
@@ -60,7 +61,7 @@ export async function cloneRepo(o: { url: string; into: string; branch?: string 
       const stderr = String((e as { stderr?: unknown }).stderr ?? e);
       if (AUTH_FAILED.test(stderr)) throw new RpcError("GIT_AUTH", `${repoPath(o.url)} needs a sign-in to clone: it is private, or not there`);
       if (o.branch && /Remote branch .* not found/i.test(stderr)) throw new RpcError("BRANCH_NOT_PUSHED", `${o.branch} is not on ${repoPath(o.url)} yet. Push your branch first.`);
-      throw new RpcError("CLONE_FAILED", `git could not clone ${o.url}: ${stderr.trim().split("\n").pop()}`);
+      throw new RpcError("CLONE_FAILED", `git could not clone ${repoPath(o.url)}: ${stderr.trim().split("\n").pop()}`);
     }
   }
   try {

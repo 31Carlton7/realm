@@ -33,6 +33,8 @@ class FakeHost {
   dropEvery: string | null = null;
   /** This method's calls are refused by the host, as a card that is already closed is. */
   refuseMethod: string | null = null;
+  /** Each `files.put` waits for this before it answers. */
+  putting: Promise<void> = Promise.resolve();
   /** The host's projects, by the space they are in. */
   projects: Record<string, { id: string; name: string; rootPath: string }[]> = {};
   /** The code `projects.clone` is refused with, as git's failure there is. */
@@ -60,6 +62,7 @@ class FakeHost {
       call: async <T,>(method: string, params: Record<string, unknown> = {}) => {
         if (!open) throw new CtlError("NOT_CONNECTED", "the connection to the Realm server is closed");
         this.calls.push({ method, params });
+        if (method === "files.put") await this.putting;
         if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
         if (method === this.refuseMethod) throw new CtlError("SESSION_NOT_LIVE", "the request is stale");
         if (method === "system.info") return { protocol: this.protocol } as T;
@@ -283,6 +286,25 @@ describe("HostRouter", () => {
     await waitFor(() => host.clients.length > 0);
     await new Promise((r) => setTimeout(r, 50));
     expect(engineCalls(host)).toEqual([]);
+  });
+
+  it.each([["goes up", null], ["is refused", "files.put"]])("sends nothing to the old host, nor a note, when a message is taken back while its file %s", async (_, refuse) => {
+    const host = new FakeHost();
+    host.refuseMethod = refuse;
+    const { id, emitted } = setup(host);
+    const file = join(tempDir("realm-router-file-"), "notes.txt");
+    writeFileSync(file, "hi");
+    await router.ready(id);
+    let answer = () => {};
+    host.putting = new Promise((r) => { answer = r; });
+    await router.send(id, "read this", [{ path: file, mime: "text/plain" }], "auto");
+    await waitFor(() => host.calls.some((c) => c.method === "files.put"));
+    expect(router.takeBack(id)?.map((h) => h.params.text)).toEqual(["read this"]);
+    router.forget(id);
+    answer();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engineCalls(host)).toEqual([]);
+    expect(messages(emitted)).toEqual([]);
   });
 
   it("keeps a call held before Realm started, which it cannot tell went or not", () => {

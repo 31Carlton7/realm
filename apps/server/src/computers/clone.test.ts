@@ -18,6 +18,13 @@ describe("httpsUrl", () => {
     expect(httpsUrl("/srv/git/web-app.git")).toBe("/srv/git/web-app.git");
   });
 
+  it("leaves the user and token out of an https address", () => {
+    expect(httpsUrl("https://me:ghp_secret@github.com/acme/web-app.git")).toBe("https://github.com/acme/web-app.git");
+    expect(httpsUrl("https://me@github.com/acme/web-app")).toBe("https://github.com/acme/web-app");
+    expect(httpsUrl("http://me:pw@127.0.0.1:8080/acme/web-app.git")).toBe("http://127.0.0.1:8080/acme/web-app.git");
+    expect(repoPath("https://me:ghp_secret@github.com/acme/web-app.git")).toBe("acme/web-app");
+  });
+
   it("names the repo and its folder", () => {
     expect(repoPath("git@github.com:acme/web-app.git")).toBe("acme/web-app");
     expect(repoPath("https://github.com/acme/web-app/")).toBe("acme/web-app");
@@ -83,6 +90,24 @@ describe("cloneRepo", () => {
     await expect(cloneRepo({ url, into: join(dir, "private-app") })).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("acme/private-app") });
   });
 
+  it("keeps the address, and the login in it, out of a failed clone's message", async () => {
+    server = createServer((_req, res) => { res.writeHead(404); res.end(); });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    const url = `http://me:ghp_secret@127.0.0.1:${(server.address() as AddressInfo).port}/acme/web-app.git`;
+    const failed = await cloneRepo({ url, into: join(dir, "missing") }).catch((e: Error & { code: string }) => e);
+    expect(failed).toMatchObject({ code: "CLONE_FAILED", message: expect.stringContaining("git could not clone acme/web-app: ") });
+    expect((failed as Error).message).not.toContain("ghp_secret");
+  });
+
+  it("refuses a folder cloned from another address without naming the login in either", async () => {
+    const into = join(dir, "other-login");
+    git(dir, "clone", "-q", origin, into);
+    git(into, "remote", "set-url", "origin", "https://github.com/acme/other.git");
+    const taken = await cloneRepo({ url: "https://me:ghp_secret@github.com/acme/web-app.git", into }).catch((e: Error) => e);
+    expect(taken).toMatchObject({ code: "PATH_TAKEN", message: expect.stringContaining("is not a clone of acme/web-app") });
+    expect((taken as Error).message).not.toContain("ghp_secret");
+  });
+
   it("reads what Clone this space's repo would clone, and what the clone would miss", async () => {
     const here = join(dir, "here");
     git(dir, "clone", "-q", origin, here);
@@ -92,6 +117,8 @@ describe("cloneRepo", () => {
     git(here, "add", "new.txt");
     git(here, "commit", "-q", "-m", "second");
     await expect(cloneSource(here)).resolves.toEqual({ url: "https://github.com/acme/web-app.git", repo: "acme/web-app", branch: "feature", ahead: 1 });
+    git(here, "remote", "set-url", "origin", "https://me:ghp_secret@github.com/acme/web-app.git");
+    await expect(cloneSource(here)).resolves.toMatchObject({ url: "https://github.com/acme/web-app.git", repo: "acme/web-app" });
     await expect(cloneSource(origin)).resolves.toBeNull();
   });
 });

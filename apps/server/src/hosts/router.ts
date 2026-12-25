@@ -288,11 +288,13 @@ export class HostRouter {
         params = { id: row.remoteSessionId, ...wire, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),
           ...(dedupes ? { deliveryId: held.deliveryId, ...(confirmed.length > 0 ? { confirmedDeliveries: confirmed } : {}) } : {}) };
       } catch (e) {
-        if (linkFailure(e)) return;
+        if (linkFailure(e) || !this.d.outbox.has(held.id)) return;
         this.settle(held);
         this.note(sessionId, this.refusal(held, row.hostId, e));
         continue;
       }
+      // Taken back while its files went up: it goes from the computer the session moved to.
+      if (!this.d.outbox.has(held.id)) return;
       // Taken out before it goes, so a call that may have reached an older host is never sent again.
       if (!dedupes) this.d.outbox.remove(held.id);
       this.tried.add(held.id);
