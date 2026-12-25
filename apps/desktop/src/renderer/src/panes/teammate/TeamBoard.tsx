@@ -1,10 +1,10 @@
 import { Icon, TeammateIcon } from "@realm/ui";
 import { useEffect, useId, useState } from "react";
-import { BOARD_PERSON, type BoardRow, type Teammate } from "@realm/contracts";
+import type { BoardRow, Teammate } from "@realm/contracts";
 import { Spinner } from "../../components/Spinner";
+import { useNow } from "../../components/sidebar/use-sidebar-model";
 import { useApp } from "../../state/store";
 import { age } from "../code-review/code-review-model";
-import { useNow } from "../../components/sidebar/use-sidebar-model";
 import { boardClosed, boardGroups, boardMark, staleVerdict } from "./board-model";
 
 /**
@@ -32,15 +32,12 @@ export function TeamBoard({ spaceId, members }: { spaceId: string; members: read
     <section className="tm-board" aria-label="Board">
       <div className="sf-sec"><span className="t">Board</span>{open > 0 && <span className="n">{open}</span>}</div>
       {open === 0 && <p className="tm-empty">Pull requests your teammates open, and work they add, show here until they are done.</p>}
-      {groups.map(({ next, rows: waiting }) => {
-        const label = next === null ? "Nobody next" : next === BOARD_PERSON ? "Waiting on you" : `Waiting on ${(next as Teammate).name}`;
-        return (
-          <div key={next === null ? "" : next === BOARD_PERSON ? BOARD_PERSON : (next as Teammate).id} role="group" aria-label={label}>
-            <h3 className="tm-caption">{label}</h3>
-            {drawn(waiting)}
-          </div>
-        );
-      })}
+      {groups.map((g) => (
+        <div key={g.next} role="group" aria-label={g.label}>
+          <h3 className="tm-caption">{g.label}</h3>
+          {drawn(g.rows)}
+        </div>
+      ))}
       {closed.length > 0 && (
         <div className="fold tm-board-closed">
           <button type="button" className="tm-more" aria-expanded={showClosed} aria-controls={closedId} onClick={() => setShowClosed((v) => !v)}>
@@ -78,7 +75,7 @@ function Row({ row, owner, now }: { row: BoardRow; owner: Teammate | undefined; 
 
   return (
     <button type="button" className="sf-row sf-set tm-board-row" onClick={open}
-      aria-label={[`${row.pr ? `#${row.pr.number} ` : ""}${row.title}`, `${words}, ${stood}`, owner && `owner ${owner.name}`, under].filter(Boolean).join(". ")}>
+      aria-label={[`${row.pr ? `#${row.pr.number} ` : ""}${row.title}`, words, stood, owner && `owner ${owner.name}`, under].filter(Boolean).join(", ")}>
       {owner ? <TeammateIcon icon={owner.icon} size={24} lead={owner.lead} /> : <span className="tm-board-unowned"><Icon name={row.pr ? "pullRequest" : "session"} size={16} /></span>}
       <span className="txt">
         <span className="lbl">{row.pr && <span className="tm-board-number">#{row.pr.number}</span>}<b>{row.title}</b></span>

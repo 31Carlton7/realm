@@ -1,7 +1,7 @@
 import { BOARD_PERSON, boardActor, boardState, verdictStale, type BoardRow, type Teammate } from "@realm/contracts";
 
-/** The open rows waiting on one of the people here: `next` is a teammate, the person, or null for nobody. */
-export type BoardGroup = { next: Teammate | typeof BOARD_PERSON | null; rows: BoardRow[] };
+/** The open rows that wait on one teammate, on the person (`BOARD_PERSON`), or on nobody (null). */
+export type BoardGroup = { next: string | null; label: string; rows: BoardRow[] };
 
 /**
  * A space's open rows by who acts next: the person's first, then each teammate's in the Team list's
@@ -11,15 +11,15 @@ export type BoardGroup = { next: Teammate | typeof BOARD_PERSON | null; rows: Bo
 export function boardGroups(rows: readonly BoardRow[], members: readonly Teammate[]): BoardGroup[] {
   const known = new Set([BOARD_PERSON, ...members.map((t) => t.id)]);
   const open = rows.filter((r) => r.state === "open").sort((a, b) => a.movedAt - b.movedAt || a.id - b.id);
-  const waitingOn = (id: string | null) => open.filter((r) => {
+  const group = (next: string | null, label: string): BoardGroup => ({ next, label, rows: open.filter((r) => {
     const actor = boardActor(r);
-    return (actor !== null && known.has(actor) ? actor : null) === id;
-  });
+    return (actor !== null && known.has(actor) ? actor : null) === next;
+  }) });
   return [
-    { next: BOARD_PERSON, rows: waitingOn(BOARD_PERSON) },
-    ...members.map((t) => ({ next: t, rows: waitingOn(t.id) })),
-    { next: null, rows: waitingOn(null) },
-  ].filter((g) => g.rows.length > 0) as BoardGroup[];
+    group(BOARD_PERSON, "Waiting on you"),
+    ...members.map((t) => group(t.id, `Waiting on ${t.name}`)),
+    group(null, "Nobody next"),
+  ].filter((g) => g.rows.length > 0);
 }
 
 /** What merged, closed or was done, the latest first. */

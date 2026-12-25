@@ -43,14 +43,14 @@ describe("the board's groups", () => {
 
   it("gives failed checks to the owner, whoever is next, and a teammate put away to nobody", () => {
     const groups = boardGroups([boardRow(1, "s1", { pr: pr(1), ownerId: "cto", next: BOARD_PERSON, checks: "failed" }), boardRow(2, "s1", { next: "gone" })], [lead, cto]);
-    expect(groups.map((g) => [g.next && typeof g.next === "object" ? g.next.id : g.next, g.rows.map((r) => r.id)])).toEqual([["cto", [1]], [null, [2]]]);
+    expect(groups.map((g) => [g.next, g.rows.map((r) => r.id)])).toEqual([["cto", [1]], [null, [2]]]);
   });
 });
 
 describe("a row", () => {
   it("says its number, title, owner, state, how long it has stood so and its note", async () => {
     await mount([boardRow(1, "s1", { pr: pr(7), title: "Faster search", ownerId: "cto", checks: "failed", movedAt: ago(125), note: "Flaky on Linux" })]);
-    const row = board().getByRole("button", { name: "#7 Faster search. Checks failed, 2h. owner CTO. Flaky on Linux" });
+    const row = board().getByRole("button", { name: "#7 Faster search, Checks failed, 2h, owner CTO, Flaky on Linux" });
     expect(row).toHaveTextContent("#7Faster searchFlaky on LinuxChecks failed2h");
   });
 
