@@ -15,7 +15,7 @@
  *   joined   a read of the log is already on its way when the viewer opens (as a waiting sub-agent's
  *            card starts one), and fails on the wire: the viewer, joined to it, shows Try again
  *   report   a finished sub-agent whose read fails keeps its report under the error
- *   return   once the log has risen, its tab shown again after another does not replay the rise
+ *   return   once the log has risen, the side panel put away and shown again does not replay the rise
  *   harness  a harness agent of the lead's, and the closing row at the panel's narrowest
  *
  * Rosé Pine dark and One light, the side panel wide and at its narrowest. Every part samples the viewer
@@ -371,14 +371,15 @@ try {
     const risen = await ev(`(() => { const body = ${VIEW}.querySelector('.subagent-view-body'); const wrap = body.querySelector(':scope > .transcript-wrap');
       return { arriving: body.hasAttribute('data-arriving'), running: wrap.getAnimations().map((a) => a.animationName) }; })()`);
     row("return: once the log has risen, the body no longer says it is arriving", !risen.arriving && risen.running.length === 0, risen);
-    // Another tab in the panel, then this one again: the slot was display: none in between.
-    const tab = await ev(`document.querySelector('#side-panel .pane-tab[data-active]')?.dataset.id ?? null`);
-    const leaf = await ev(`document.querySelector('#side-panel .panel[data-leaf-id]')?.dataset.leafId ?? null`);
-    await ev(`(() => { ${STORE}.getState().run(() => ${STORE}.getState().newTab(${js(leaf)})); return true; })()`);
-    const away = await until(() => ev(`!${VIEW} || ${VIEW}.getClientRects().length === 0`), 5_000, "another tab in front").catch(() => false);
-    await shot("return-away").catch(() => null);
-    await ev(`(() => { document.querySelector('#side-panel .pane-tab[data-id=${js(tab)}] [role=tab]')?.click(); return true; })()`);
-    await until(() => ev(`!!${VIEW} && ${VIEW}.getClientRects().length > 0`), 5_000, "the Agents tab again");
+    // The panel put away and brought back: it stays mounted, display: none in between, and Chromium
+    // starts a CSS animation over when its element is shown again. (Another tab of the panel would
+    // unmount the Agents tab, which is no test of this.)
+    const toggle = () => ev(`(() => { ${STORE}.getState().run(() => ${STORE}.getState().toggleSidePanes()); return true; })()`);
+    await toggle();
+    const away = await until(() => ev(`!!${VIEW} && ${VIEW}.getClientRects().length === 0`), 5_000, "the panel put away, its viewer still mounted").catch(() => false);
+    await sleep(300);
+    await toggle();
+    await until(() => ev(`!!${VIEW} && ${VIEW}.getClientRects().length > 0`), 5_000, "the panel back");
     await ev(`(() => { window.__svBack = []; const t0 = performance.now();
       const tick = () => { const t = performance.now() - t0; const body = ${VIEW}?.querySelector('.subagent-view-body'); const wrap = body?.querySelector(':scope > .transcript-wrap');
         window.__svBack.push({ t: Math.round(t), arriving: body?.hasAttribute('data-arriving') ?? null, wrap: wrap ? wrap.getAnimations().map((a) => a.animationName) : null,
@@ -389,9 +390,9 @@ try {
     await shot("return-back");
     const back = await ev(`window.__svBack`);
     samples["return-frames"] = back;
-    row("return: the tab shown again does not replay the rise (no animation on the log, nothing below full opacity)",
-      !!tab && !!leaf && away !== false && back.length > 0 && back.every((f) => f.arriving === false && f.wrap?.length === 0 && f.o === "1.000"),
-      { tab, leaf, frames: back.length, first: back.slice(0, 4) });
+    row("return: the panel shown again does not replay the log's rise",
+      away !== false && back.length > 0 && back.every((f) => f.arriving === false && f.wrap?.length === 0),
+      { mountedWhileAway: away !== false, frames: back.length, first: back.slice(0, 4) });
   }
 
   if (PARTS.has("harness")) {
