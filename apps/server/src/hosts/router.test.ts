@@ -267,6 +267,13 @@ describe("HostRouter", () => {
     await waitFor(sent(outbox, id));
   });
 
+  it("keeps a call held before Realm started, which it cannot tell went or not", () => {
+    const { id, outbox } = setup(new FakeHost());
+    outbox.put({ id: "before", sessionId: id, method: "sessions.send", params: { text: "hello" }, deliveryId: "d1", createdAt: Date.now() - 60_000 });
+    expect(router.takeBack(id)).toBeNull();
+    expect(outbox.first(id)?.id).toBe("before");
+  });
+
   it("sends a call again, with the same delivery id, when the link drops before its reply", async () => {
     const host = new FakeHost();
     const { id, outbox } = setup(host);
