@@ -1,37 +1,178 @@
 [
   {
-    "name": "slow-dark-wide: while it loads the loader is in the middle of the body",
-    "pass": false,
+    "name": "the window does not ask for reduced motion",
+    "pass": null,
+    "observed": false
+  },
+  {
+    "name": "slow-dark-wide: the log opens with the page's rise and fade (rl-page-in), with no loader over it",
+    "pass": true,
+    "observed": [
+      {
+        "t": 329,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
+        "t": 333,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
+        "t": 381,
+        "o": "0.692",
+        "tr": "0px 1.851px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 223
+      },
+      {
+        "t": 412,
+        "o": "0.899",
+        "tr": "0px 0.608789px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 222
+      },
+      {
+        "t": 484,
+        "o": "0.993",
+        "tr": "0px 0.0442966px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 693,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 710,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 725,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 741,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 774,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 790,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 806,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 827,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      },
+      {
+        "t": 841,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 221
+      }
+    ]
+  },
+  {
+    "name": "slow-dark-wide: once risen, its newest message does not move",
+    "pass": true,
     "observed": {
-      "from": null,
-      "centre": null,
-      "view": null
+      "tops": [
+        221
+      ],
+      "frames": 13
+    }
+  },
+  {
+    "name": "slow-dark-wide: while it loads the loader is in the middle of the body",
+    "pass": true,
+    "observed": {
+      "from": 420,
+      "centre": {
+        "dx": 0,
+        "dy": 0
+      },
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      }
     }
   },
   {
     "name": "slow-dark-wide: no closing row while there is no log",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "rows": 23
+      "rows": 0
     }
   },
   {
     "name": "slow-dark-wide: Stop is in reach in the head while it loads, not clipped",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "x": 1411,
-      "y": 81,
+      "x": 1365,
+      "y": 49,
       "w": 28,
       "h": 28,
-      "where": "row",
-      "insetRight": 0
+      "where": "head",
+      "insetRight": 46
     }
   },
   {
     "name": "slow-dark-wide: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1541
+      "from": 1758
     }
   },
   {
@@ -43,40 +184,6 @@
         221
       ]
     }
-  },
-  {
-    "name": "slow-dark-wide: the arrival's frames (opacity, translate, newest message's top)",
-    "pass": false,
-    "observed": [
-      {
-        "t": 1541,
-        "o": "0.999",
-        "tr": "none",
-        "last": 221,
-        "fromBottom": 0
-      },
-      {
-        "t": 1909,
-        "o": "0.999",
-        "tr": "none",
-        "last": 221,
-        "fromBottom": 0
-      },
-      {
-        "t": 2184,
-        "o": "0.999",
-        "tr": "none",
-        "last": 221,
-        "fromBottom": 0
-      },
-      {
-        "t": 2439,
-        "o": "0.999",
-        "tr": "none",
-        "last": 221,
-        "fromBottom": 0
-      }
-    ]
   },
   {
     "name": "slow-dark-wide: the closing row sits inside the log, inset from the panel's edges",
@@ -92,38 +199,174 @@
     }
   },
   {
-    "name": "slow-dark-narrow: while it loads the loader is in the middle of the body",
-    "pass": false,
+    "name": "slow-dark-narrow: the log opens with the page's rise and fade (rl-page-in), with no loader over it",
+    "pass": true,
+    "observed": [
+      {
+        "t": 71,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 263
+      },
+      {
+        "t": 112,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 263
+      },
+      {
+        "t": 117,
+        "o": "0.574",
+        "tr": "0px 2.55704px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 260
+      },
+      {
+        "t": 124,
+        "o": "0.737",
+        "tr": "0px 1.57916px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 259
+      },
+      {
+        "t": 140,
+        "o": "0.851",
+        "tr": "0px 0.892342px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 258
+      },
+      {
+        "t": 156,
+        "o": "0.915",
+        "tr": "0px 0.509277px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 258
+      },
+      {
+        "t": 202,
+        "o": "0.953",
+        "tr": "0px 0.283649px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 225,
+        "o": "0.994",
+        "tr": "0px 0.0367447px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 241,
+        "o": "0.998",
+        "tr": "0px 0.0126298px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 257,
+        "o": "0.999",
+        "tr": "0px 0.00400655px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 396,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 424,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 427,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 439,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      }
+    ]
+  },
+  {
+    "name": "slow-dark-narrow: once risen, its newest message does not move",
+    "pass": true,
     "observed": {
-      "from": null,
-      "centre": null,
-      "view": null
+      "tops": [
+        257
+      ],
+      "frames": 31
+    }
+  },
+  {
+    "name": "slow-dark-narrow: while it loads the loader is in the middle of the body",
+    "pass": true,
+    "observed": {
+      "from": 261,
+      "centre": {
+        "dx": 0,
+        "dy": 0
+      },
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      }
     }
   },
   {
     "name": "slow-dark-narrow: no closing row while there is no log",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "rows": 70
+      "rows": 0
     }
   },
   {
     "name": "slow-dark-narrow: Stop is in reach in the head while it loads, not clipped",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "x": 1411,
-      "y": 81,
+      "x": 1365,
+      "y": 49,
       "w": 28,
       "h": 28,
-      "where": "row",
-      "insetRight": 0
+      "where": "head",
+      "insetRight": 46
     }
   },
   {
     "name": "slow-dark-narrow: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1532
+      "from": 1534
     }
   },
   {
@@ -150,38 +393,174 @@
     }
   },
   {
-    "name": "slow-light-wide: while it loads the loader is in the middle of the body",
-    "pass": false,
+    "name": "slow-light-wide: the log opens with the page's rise and fade (rl-page-in), with no loader over it",
+    "pass": true,
+    "observed": [
+      {
+        "t": 40,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
+        "t": 53,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
+        "t": 68,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
+        "t": 81,
+        "o": "0.269",
+        "tr": "0px 4.38716px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 225
+      },
+      {
+        "t": 98,
+        "o": "0.540",
+        "tr": "0px 2.76208px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 224
+      },
+      {
+        "t": 109,
+        "o": "0.718",
+        "tr": "0px 1.6901px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 223
+      },
+      {
+        "t": 124,
+        "o": "0.823",
+        "tr": "0px 1.0638px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 222
+      },
+      {
+        "t": 139,
+        "o": "0.897",
+        "tr": "0px 0.617006px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 222
+      },
+      {
+        "t": 175,
+        "o": "0.970",
+        "tr": "0px 0.177501px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 196,
+        "o": "0.984",
+        "tr": "0px 0.0931032px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 212,
+        "o": "0.993",
+        "tr": "0px 0.0411372px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 254,
+        "o": "0.999",
+        "tr": "0px 0.0050797px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 260,
+        "o": "1.000",
+        "tr": "0px 0.00114932px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 271,
+        "o": "1.000",
+        "tr": "0px 2.4854e-05px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      }
+    ]
+  },
+  {
+    "name": "slow-light-wide: once risen, its newest message does not move",
+    "pass": true,
     "observed": {
-      "from": null,
-      "centre": null,
-      "view": null
+      "tops": [
+        221
+      ],
+      "frames": 35
+    }
+  },
+  {
+    "name": "slow-light-wide: while it loads the loader is in the middle of the body",
+    "pass": true,
+    "observed": {
+      "from": 248,
+      "centre": {
+        "dx": 0,
+        "dy": 0
+      },
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      }
     }
   },
   {
     "name": "slow-light-wide: no closing row while there is no log",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "rows": 56
+      "rows": 0
     }
   },
   {
     "name": "slow-light-wide: Stop is in reach in the head while it loads, not clipped",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "x": 1411,
-      "y": 81,
+      "x": 1365,
+      "y": 49,
       "w": 28,
       "h": 28,
-      "where": "row",
-      "insetRight": 0
+      "where": "head",
+      "insetRight": 46
     }
   },
   {
     "name": "slow-light-wide: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1682
+      "from": 1794
     }
   },
   {
@@ -208,48 +587,174 @@
     }
   },
   {
-    "name": "slow-light-narrow: while it loads the loader is in the middle of the body",
-    "pass": false,
+    "name": "slow-light-narrow: the log opens with the page's rise and fade (rl-page-in), with no loader over it",
+    "pass": true,
+    "observed": [
+      {
+        "t": 305,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 263
+      },
+      {
+        "t": 412,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 263
+      },
+      {
+        "t": 426,
+        "o": "0.852",
+        "tr": "0px 0.886261px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 258
+      },
+      {
+        "t": 436,
+        "o": "0.916",
+        "tr": "0px 0.505683px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 258
+      },
+      {
+        "t": 479,
+        "o": "0.952",
+        "tr": "0px 0.289769px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 516,
+        "o": "0.996",
+        "tr": "0px 0.026487px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 595,
+        "o": "1.000",
+        "tr": "0px 0.0023593px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 635,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 685,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 746,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 802,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 893,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      },
+      {
+        "t": 992,
+        "o": "0.999",
+        "tr": "none",
+        "name": "rl-page-in",
+        "anim": null,
+        "last": 257
+      }
+    ]
+  },
+  {
+    "name": "slow-light-narrow: once risen, its newest message does not move",
+    "pass": true,
     "observed": {
-      "from": null,
-      "centre": null,
-      "view": null
+      "tops": [
+        257
+      ],
+      "frames": 6
+    }
+  },
+  {
+    "name": "slow-light-narrow: while it loads the loader is in the middle of the body",
+    "pass": true,
+    "observed": {
+      "from": 246,
+      "centre": {
+        "dx": 0,
+        "dy": 0
+      },
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      }
     }
   },
   {
     "name": "slow-light-narrow: no closing row while there is no log",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "rows": 54
+      "rows": 0
     }
   },
   {
     "name": "slow-light-narrow: Stop is in reach in the head while it loads, not clipped",
-    "pass": false,
+    "pass": true,
     "observed": {
-      "x": 1411,
-      "y": 81,
+      "x": 1365,
+      "y": 49,
       "w": 28,
       "h": 28,
-      "where": "row",
-      "insetRight": 0
+      "where": "head",
+      "insetRight": 46
     }
   },
   {
     "name": "slow-light-narrow: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1510
+      "from": 1961
     }
   },
   {
     "name": "slow-light-narrow: it lands at its newest message and nothing moves once it has risen",
-    "pass": true,
+    "pass": false,
     "observed": {
-      "fromBottom": 0,
-      "lastTops": [
-        257
-      ]
+      "fromBottom": null,
+      "lastTops": []
     }
   },
   {
@@ -257,7 +762,7 @@
     "pass": true,
     "observed": {
       "x": 1147,
-      "y": 542,
+      "y": 543,
       "w": 264,
       "h": 28,
       "insetLeft": 28,
@@ -275,12 +780,231 @@
   },
   {
     "name": "failed-dark-wide: a failed read says so with Try again, and no loader or closing row",
-    "pass": false,
-    "observed": null
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": true,
+      "log": false,
+      "arriving": true,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": null,
+      "stop": {
+        "x": 1365,
+        "y": 49,
+        "w": 28,
+        "h": 28,
+        "where": "head",
+        "insetRight": 46
+      }
+    }
   },
   {
-    "name": "the check ran to its end",
-    "pass": false,
-    "observed": "Error: TypeError: Cannot read properties of undefined (reading 'click')\n    at <anonymous>:1:144\n    at <anonymous>:1:169\n    at Object.eval (file:///Users/runner/work/realm/realm/apps/desktop/scripts/lib/live-app.mjs:353:37)\n    at async file:///Users/runner/work/realm/realm/apps/desktop/scripts/subagent-loading-live.mjs:252:7"
+    "name": "failed-dark-wide: Try again reads it, and the log shows",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": true,
+      "arriving": true,
+      "logOpacity": "0.856",
+      "logTranslate": "0px 0.863779px",
+      "fromBottom": 0,
+      "lastTop": 222,
+      "row": {
+        "x": 914,
+        "y": 499,
+        "w": 497,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "stop": {
+        "x": 1383,
+        "y": 499,
+        "w": 28,
+        "h": 28,
+        "where": "row",
+        "insetRight": 28
+      }
+    }
+  },
+  {
+    "name": "failed-light-narrow: a failed read says so with Try again, and no loader or closing row",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": true,
+      "log": false,
+      "arriving": true,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": null,
+      "stop": {
+        "x": 1365,
+        "y": 49,
+        "w": 28,
+        "h": 28,
+        "where": "head",
+        "insetRight": 46
+      }
+    }
+  },
+  {
+    "name": "failed-light-narrow: Try again reads it, and the log shows",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": true,
+      "arriving": true,
+      "logOpacity": "0.000",
+      "logTranslate": "0px 6px",
+      "fromBottom": 0,
+      "lastTop": 263,
+      "row": {
+        "x": 1147,
+        "y": 548,
+        "w": 264,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "stop": {
+        "x": 1383,
+        "y": 548,
+        "w": 28,
+        "h": 28,
+        "where": "row",
+        "insetRight": 28
+      }
+    }
+  },
+  {
+    "name": "harness-dark-wide: no loader, and its closing row inside the log, inset from the edges",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": false,
+      "arriving": false,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": {
+        "x": 914,
+        "y": 209,
+        "w": 497,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "stop": null
+    }
+  },
+  {
+    "name": "harness-dark-narrow: no loader, and its closing row inside the log, inset from the edges",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": false,
+      "arriving": false,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": {
+        "x": 1147,
+        "y": 247,
+        "w": 264,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "stop": null
+    }
+  },
+  {
+    "name": "harness-light-narrow: no loader, and its closing row inside the log, inset from the edges",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": false,
+      "arriving": false,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": {
+        "x": 1147,
+        "y": 247,
+        "w": 264,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "stop": null
+    }
   }
 ]

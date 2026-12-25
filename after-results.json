@@ -9,47 +9,47 @@
     "pass": true,
     "observed": [
       {
+        "t": 110,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
+        "t": 126,
+        "o": "0.000",
+        "tr": "0px 6px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 227
+      },
+      {
         "t": 137,
-        "o": "0.000",
-        "tr": "0px 6px",
-        "name": "rl-page-in",
-        "anim": "running",
-        "last": 227
-      },
-      {
-        "t": 169,
-        "o": "0.000",
-        "tr": "0px 6px",
-        "name": "rl-page-in",
-        "anim": "running",
-        "last": 227
-      },
-      {
-        "t": 181,
-        "o": "0.311",
-        "tr": "0px 4.13459px",
+        "o": "0.288",
+        "tr": "0px 4.26944px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 225
       },
       {
-        "t": 216,
-        "o": "0.868",
-        "tr": "0px 0.79261px",
+        "t": 151,
+        "o": "0.550",
+        "tr": "0px 2.69724px",
         "name": "rl-page-in",
         "anim": "running",
-        "last": 222
+        "last": 224
       },
       {
-        "t": 253,
-        "o": "0.959",
-        "tr": "0px 0.247299px",
+        "t": 241,
+        "o": "0.951",
+        "tr": "0px 0.295382px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 221
       },
       {
-        "t": 549,
+        "t": 414,
         "o": "0.999",
         "tr": "none",
         "name": "rl-page-in",
@@ -57,66 +57,66 @@
         "last": 221
       },
       {
-        "t": 581,
+        "t": 434,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 605,
+        "t": 445,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 620,
+        "t": 462,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 634,
+        "t": 469,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 656,
+        "t": 501,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 669,
+        "t": 505,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 685,
+        "t": 520,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       },
       {
-        "t": 708,
+        "t": 544,
         "o": "0.999",
         "tr": "none",
-        "name": "rl-page-in",
+        "name": "none",
         "anim": null,
         "last": 221
       }
@@ -129,14 +129,14 @@
       "tops": [
         221
       ],
-      "frames": 14
+      "frames": 29
     }
   },
   {
     "name": "slow-dark-wide: while it loads the loader is in the middle of the body",
     "pass": true,
     "observed": {
-      "from": 678,
+      "from": 399,
       "centre": {
         "dx": 0,
         "dy": 0
@@ -169,10 +169,21 @@
     }
   },
   {
+    "name": "slow-dark-wide: a head under 440px drops the pill's time, and one wider keeps it",
+    "pass": true,
+    "observed": {
+      "w": 553,
+      "titleClipped": false,
+      "elapsedShown": true,
+      "pill": 103,
+      "pillText": "Needs you · 8s"
+    }
+  },
+  {
     "name": "slow-dark-wide: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1764
+      "from": 1735
     }
   },
   {
@@ -203,7 +214,7 @@
     "pass": true,
     "observed": [
       {
-        "t": 48,
+        "t": 28,
         "o": "0.000",
         "tr": "0px 6px",
         "name": "rl-page-in",
@@ -211,7 +222,7 @@
         "last": 263
       },
       {
-        "t": 53,
+        "t": 49,
         "o": "0.000",
         "tr": "0px 6px",
         "name": "rl-page-in",
@@ -219,97 +230,97 @@
         "last": 263
       },
       {
-        "t": 62,
-        "o": "0.000",
-        "tr": "0px 6px",
-        "name": "rl-page-in",
-        "anim": "running",
-        "last": 263
-      },
-      {
-        "t": 69,
-        "o": "0.999",
-        "tr": "none",
-        "name": "rl-page-in",
-        "anim": "running",
-        "last": 257
-      },
-      {
-        "t": 84,
-        "o": "0.338",
-        "tr": "0px 3.97464px",
+        "t": 63,
+        "o": "0.349",
+        "tr": "0px 3.90747px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 261
       },
       {
-        "t": 115,
-        "o": "0.569",
-        "tr": "0px 2.58346px",
+        "t": 74,
+        "o": "0.545",
+        "tr": "0px 2.73279px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 260
       },
       {
-        "t": 128,
-        "o": "0.753",
-        "tr": "0px 1.48416px",
+        "t": 88,
+        "o": "0.726",
+        "tr": "0px 1.64441px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 259
+      },
+      {
+        "t": 104,
+        "o": "0.843",
+        "tr": "0px 0.943147px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 258
       },
       {
-        "t": 138,
-        "o": "0.832",
-        "tr": "0px 1.00626px",
+        "t": 120,
+        "o": "0.907",
+        "tr": "0px 0.559878px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 258
       },
       {
-        "t": 147,
-        "o": "0.903",
-        "tr": "0px 0.584548px",
-        "name": "rl-page-in",
-        "anim": "running",
-        "last": 258
-      },
-      {
-        "t": 158,
-        "o": "0.945",
-        "tr": "0px 0.327866px",
+        "t": 137,
+        "o": "0.949",
+        "tr": "0px 0.304538px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 175,
-        "o": "0.970",
-        "tr": "0px 0.177515px",
+        "t": 155,
+        "o": "0.973",
+        "tr": "0px 0.161429px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 191,
-        "o": "0.984",
-        "tr": "0px 0.0946965px",
+        "t": 170,
+        "o": "0.986",
+        "tr": "0px 0.0867221px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 227,
+        "t": 188,
         "o": "0.994",
-        "tr": "0px 0.0379751px",
+        "tr": "0px 0.0378392px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 251,
+        "t": 203,
         "o": "0.997",
-        "tr": "0px 0.0162324px",
+        "tr": "0px 0.0159632px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 221,
+        "o": "0.999",
+        "tr": "0px 0.00468022px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 257
+      },
+      {
+        "t": 238,
+        "o": "1.000",
+        "tr": "0px 0.000681412px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
@@ -323,14 +334,14 @@
       "tops": [
         257
       ],
-      "frames": 36
+      "frames": 39
     }
   },
   {
     "name": "slow-dark-narrow: while it loads the loader is in the middle of the body",
     "pass": true,
     "observed": {
-      "from": 330,
+      "from": 243,
       "centre": {
         "dx": 0,
         "dy": 0
@@ -363,10 +374,21 @@
     }
   },
   {
+    "name": "slow-dark-narrow: a head under 440px drops the pill's time, and one wider keeps it",
+    "pass": true,
+    "observed": {
+      "w": 320,
+      "titleClipped": true,
+      "elapsedShown": false,
+      "pill": 81,
+      "pillText": "Needs you · 13s"
+    }
+  },
+  {
     "name": "slow-dark-narrow: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1539
+      "from": 1548
     }
   },
   {
@@ -397,7 +419,7 @@
     "pass": true,
     "observed": [
       {
-        "t": 184,
+        "t": 67,
         "o": "0.000",
         "tr": "0px 6px",
         "name": "rl-page-in",
@@ -405,7 +427,7 @@
         "last": 227
       },
       {
-        "t": 225,
+        "t": 80,
         "o": "0.000",
         "tr": "0px 6px",
         "name": "rl-page-in",
@@ -413,99 +435,99 @@
         "last": 227
       },
       {
-        "t": 251,
-        "o": "0.368",
-        "tr": "0px 3.79068px",
+        "t": 91,
+        "o": "0.000",
+        "tr": "0px 6px",
         "name": "rl-page-in",
         "anim": "running",
-        "last": 225
+        "last": 227
       },
       {
-        "t": 258,
-        "o": "0.617",
-        "tr": "0px 2.29711px",
+        "t": 132,
+        "o": "0.591",
+        "tr": "0px 2.4514px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 223
       },
       {
-        "t": 272,
-        "o": "0.762",
-        "tr": "0px 1.42589px",
+        "t": 146,
+        "o": "0.821",
+        "tr": "0px 1.07162px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 222
       },
       {
-        "t": 295,
-        "o": "0.867",
-        "tr": "0px 0.799836px",
+        "t": 162,
+        "o": "0.898",
+        "tr": "0px 0.61335px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 222
       },
       {
-        "t": 383,
-        "o": "0.926",
-        "tr": "0px 0.445337px",
+        "t": 187,
+        "o": "0.940",
+        "tr": "0px 0.358444px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 221
       },
       {
-        "t": 393,
-        "o": "0.998",
-        "tr": "0px 0.0111252px",
+        "t": 196,
+        "o": "0.967",
+        "tr": "0px 0.195338px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 221
       },
       {
-        "t": 409,
+        "t": 211,
+        "o": "0.983",
+        "tr": "0px 0.100514px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 227,
+        "o": "0.992",
+        "tr": "0px 0.0476854px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 245,
+        "o": "0.997",
+        "tr": "0px 0.0189048px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 221
+      },
+      {
+        "t": 259,
         "o": "0.999",
-        "tr": "0px 0.00303166px",
+        "tr": "0px 0.00653658px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 221
       },
       {
-        "t": 427,
+        "t": 277,
         "o": "1.000",
-        "tr": "0px 0.000285362px",
+        "tr": "0px 0.00121307px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 221
       },
       {
-        "t": 441,
-        "o": "0.999",
-        "tr": "none",
+        "t": 294,
+        "o": "1.000",
+        "tr": "0px 3.60599e-05px",
         "name": "rl-page-in",
-        "anim": null,
-        "last": 221
-      },
-      {
-        "t": 455,
-        "o": "0.999",
-        "tr": "none",
-        "name": "rl-page-in",
-        "anim": null,
-        "last": 221
-      },
-      {
-        "t": 476,
-        "o": "0.999",
-        "tr": "none",
-        "name": "rl-page-in",
-        "anim": null,
-        "last": 221
-      },
-      {
-        "t": 489,
-        "o": "0.999",
-        "tr": "none",
-        "name": "rl-page-in",
-        "anim": null,
+        "anim": "running",
         "last": 221
       }
     ]
@@ -517,14 +539,14 @@
       "tops": [
         221
       ],
-      "frames": 24
+      "frames": 37
     }
   },
   {
     "name": "slow-light-wide: while it loads the loader is in the middle of the body",
     "pass": true,
     "observed": {
-      "from": 253,
+      "from": 259,
       "centre": {
         "dx": 0,
         "dy": 0
@@ -557,10 +579,21 @@
     }
   },
   {
+    "name": "slow-light-wide: a head under 440px drops the pill's time, and one wider keeps it",
+    "pass": true,
+    "observed": {
+      "w": 553,
+      "titleClipped": false,
+      "elapsedShown": true,
+      "pill": 107,
+      "pillText": "Needs you · 17s"
+    }
+  },
+  {
     "name": "slow-light-wide: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1943
+      "from": 1731
     }
   },
   {
@@ -591,7 +624,7 @@
     "pass": true,
     "observed": [
       {
-        "t": 53,
+        "t": 23,
         "o": "0.000",
         "tr": "0px 6px",
         "name": "rl-page-in",
@@ -599,7 +632,7 @@
         "last": 263
       },
       {
-        "t": 75,
+        "t": 37,
         "o": "0.000",
         "tr": "0px 6px",
         "name": "rl-page-in",
@@ -607,97 +640,97 @@
         "last": 263
       },
       {
-        "t": 93,
-        "o": "0.323",
-        "tr": "0px 4.06325px",
+        "t": 44,
+        "o": "0.284",
+        "tr": "0px 4.29598px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 261
       },
       {
-        "t": 105,
-        "o": "0.568",
-        "tr": "0px 2.58923px",
+        "t": 61,
+        "o": "0.552",
+        "tr": "0px 2.68583px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 260
       },
       {
-        "t": 126,
+        "t": 77,
         "o": "0.732",
-        "tr": "0px 1.60571px",
+        "tr": "0px 1.60851px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 259
       },
       {
-        "t": 148,
-        "o": "0.862",
-        "tr": "0px 0.830388px",
+        "t": 93,
+        "o": "0.838",
+        "tr": "0px 0.971554px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 258
       },
       {
-        "t": 158,
-        "o": "0.948",
-        "tr": "0px 0.311661px",
+        "t": 111,
+        "o": "0.910",
+        "tr": "0px 0.537517px",
+        "name": "rl-page-in",
+        "anim": "running",
+        "last": 258
+      },
+      {
+        "t": 128,
+        "o": "0.950",
+        "tr": "0px 0.30023px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 172,
+        "t": 143,
         "o": "0.972",
-        "tr": "0px 0.168733px",
+        "tr": "0px 0.168441px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 192,
+        "t": 161,
         "o": "0.986",
-        "tr": "0px 0.0825271px",
+        "tr": "0px 0.0820116px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 206,
+        "t": 178,
         "o": "0.994",
-        "tr": "0px 0.0358673px",
+        "tr": "0px 0.0374621px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 223,
+        "t": 202,
         "o": "0.998",
-        "tr": "0px 0.0139419px",
+        "tr": "0px 0.0145352px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 239,
+        "t": 213,
         "o": "0.999",
-        "tr": "0px 0.00398014px",
+        "tr": "0px 0.00433074px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
       },
       {
-        "t": 256,
+        "t": 228,
         "o": "1.000",
-        "tr": "0px 0.000570287px",
-        "name": "rl-page-in",
-        "anim": "running",
-        "last": 257
-      },
-      {
-        "t": 272,
-        "o": "1.000",
-        "tr": "0px 1.79816e-06px",
+        "tr": "0px 0.000734181px",
         "name": "rl-page-in",
         "anim": "running",
         "last": 257
@@ -711,14 +744,14 @@
       "tops": [
         257
       ],
-      "frames": 38
+      "frames": 37
     }
   },
   {
     "name": "slow-light-narrow: while it loads the loader is in the middle of the body",
     "pass": true,
     "observed": {
-      "from": 240,
+      "from": 258,
       "centre": {
         "dx": 0,
         "dy": 0
@@ -751,10 +784,21 @@
     }
   },
   {
+    "name": "slow-light-narrow: a head under 440px drops the pill's time, and one wider keeps it",
+    "pass": true,
+    "observed": {
+      "w": 320,
+      "titleClipped": true,
+      "elapsedShown": false,
+      "pill": 81,
+      "pillText": "Needs you · 22s"
+    }
+  },
+  {
     "name": "slow-light-narrow: the log arrives and the loader goes",
     "pass": true,
     "observed": {
-      "from": 1539
+      "from": 1523
     }
   },
   {
@@ -808,6 +852,14 @@
       "fromBottom": null,
       "lastTop": null,
       "row": null,
+      "head": {
+        "w": 553,
+        "titleClipped": true,
+        "elapsedShown": true,
+        "pill": 110,
+        "pillText": "Needs you · 28s"
+      },
+      "report": false,
       "stop": {
         "x": 1365,
         "y": 49,
@@ -846,6 +898,14 @@
         "insetRight": 28,
         "inLog": true
       },
+      "head": {
+        "w": 553,
+        "titleClipped": false,
+        "elapsedShown": true,
+        "pill": 110,
+        "pillText": "Needs you · 28s"
+      },
+      "report": false,
       "stop": {
         "x": 1383,
         "y": 504,
@@ -876,6 +936,14 @@
       "fromBottom": null,
       "lastTop": null,
       "row": null,
+      "head": {
+        "w": 320,
+        "titleClipped": true,
+        "elapsedShown": false,
+        "pill": 81,
+        "pillText": "Needs you · 31s"
+      },
+      "report": false,
       "stop": {
         "x": 1365,
         "y": 49,
@@ -901,8 +969,201 @@
       "failed": false,
       "log": true,
       "arriving": true,
-      "logOpacity": "0.946",
-      "logTranslate": "0px 0.323584px",
+      "logOpacity": "0.000",
+      "logTranslate": "0px 6px",
+      "fromBottom": 0,
+      "lastTop": 263,
+      "row": {
+        "x": 1147,
+        "y": 548,
+        "w": 264,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "head": {
+        "w": 320,
+        "titleClipped": true,
+        "elapsedShown": false,
+        "pill": 81,
+        "pillText": "Needs you · 31s"
+      },
+      "report": false,
+      "stop": {
+        "x": 1383,
+        "y": 548,
+        "w": 28,
+        "h": 28,
+        "where": "row",
+        "insetRight": 28
+      }
+    }
+  },
+  {
+    "name": "joined-dark-wide: while the read it joined is on its way, the loader",
+    "pass": true,
+    "observed": {
+      "firstRead": "failed: sessions.tail.held-back"
+    }
+  },
+  {
+    "name": "joined-dark-wide: that read failing shows Try again, with no loader or closing row",
+    "pass": true,
+    "observed": {
+      "firstRead": "failed: sessions.tail.held-back",
+      "from": 1113,
+      "last": {
+        "t": 2579,
+        "view": {
+          "x": 886,
+          "y": 41,
+          "w": 553,
+          "h": 859
+        },
+        "loader": null,
+        "loaderCentre": null,
+        "failed": true,
+        "log": false,
+        "arriving": true,
+        "logOpacity": null,
+        "logTranslate": null,
+        "fromBottom": null,
+        "lastTop": null,
+        "row": null,
+        "head": {
+          "w": 553,
+          "titleClipped": true,
+          "elapsedShown": true,
+          "pill": 110,
+          "pillText": "Needs you · 38s"
+        },
+        "report": false,
+        "stop": {
+          "x": 1365,
+          "y": 49,
+          "w": 28,
+          "h": 28,
+          "where": "head",
+          "insetRight": 46
+        }
+      }
+    }
+  },
+  {
+    "name": "joined-dark-wide: Try again reads it, and the log shows",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": true,
+      "arriving": true,
+      "logOpacity": "0.972",
+      "logTranslate": "0px 0.165196px",
+      "fromBottom": 0,
+      "lastTop": 221,
+      "row": {
+        "x": 914,
+        "y": 498,
+        "w": 497,
+        "h": 28,
+        "insetLeft": 28,
+        "insetRight": 28,
+        "inLog": true
+      },
+      "head": {
+        "w": 553,
+        "titleClipped": false,
+        "elapsedShown": true,
+        "pill": 110,
+        "pillText": "Needs you · 38s"
+      },
+      "report": false,
+      "stop": {
+        "x": 1383,
+        "y": 498,
+        "w": 28,
+        "h": 28,
+        "where": "row",
+        "insetRight": 28
+      }
+    }
+  },
+  {
+    "name": "joined-light-narrow: while the read it joined is on its way, the loader",
+    "pass": true,
+    "observed": {
+      "firstRead": "failed: sessions.tail.held-back"
+    }
+  },
+  {
+    "name": "joined-light-narrow: that read failing shows Try again, with no loader or closing row",
+    "pass": true,
+    "observed": {
+      "firstRead": "failed: sessions.tail.held-back",
+      "from": 1108,
+      "last": {
+        "t": 2418,
+        "view": {
+          "x": 1119,
+          "y": 41,
+          "w": 320,
+          "h": 859
+        },
+        "loader": null,
+        "loaderCentre": null,
+        "failed": true,
+        "log": false,
+        "arriving": true,
+        "logOpacity": null,
+        "logTranslate": null,
+        "fromBottom": null,
+        "lastTop": null,
+        "row": null,
+        "head": {
+          "w": 320,
+          "titleClipped": true,
+          "elapsedShown": false,
+          "pill": 81,
+          "pillText": "Needs you · 43s"
+        },
+        "report": false,
+        "stop": {
+          "x": 1365,
+          "y": 49,
+          "w": 28,
+          "h": 28,
+          "where": "head",
+          "insetRight": 46
+        },
+        "shot": "joined-light-narrow-2400ms.png"
+      }
+    }
+  },
+  {
+    "name": "joined-light-narrow: Try again reads it, and the log shows",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": false,
+      "log": true,
+      "arriving": true,
+      "logOpacity": "0.971",
+      "logTranslate": "0px 0.175263px",
       "fromBottom": 0,
       "lastTop": 257,
       "row": {
@@ -914,6 +1175,14 @@
         "insetRight": 28,
         "inLog": true
       },
+      "head": {
+        "w": 320,
+        "titleClipped": true,
+        "elapsedShown": false,
+        "pill": 81,
+        "pillText": "Needs you · 43s"
+      },
+      "report": false,
       "stop": {
         "x": 1383,
         "y": 542,
@@ -922,6 +1191,114 @@
         "where": "row",
         "insetRight": 28
       }
+    }
+  },
+  {
+    "name": "report-dark-wide: a finished sub-agent's failed read keeps its report under the error",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 886,
+        "y": 41,
+        "w": 553,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": true,
+      "log": false,
+      "arriving": true,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": null,
+      "head": {
+        "w": 553,
+        "titleClipped": false,
+        "elapsedShown": true,
+        "pill": 85,
+        "pillText": "Done · <1s"
+      },
+      "report": true,
+      "stop": null
+    }
+  },
+  {
+    "name": "report-light-narrow: a finished sub-agent's failed read keeps its report under the error",
+    "pass": true,
+    "observed": {
+      "view": {
+        "x": 1119,
+        "y": 41,
+        "w": 320,
+        "h": 859
+      },
+      "loader": null,
+      "loaderCentre": null,
+      "failed": true,
+      "log": false,
+      "arriving": true,
+      "logOpacity": null,
+      "logTranslate": null,
+      "fromBottom": null,
+      "lastTop": null,
+      "row": null,
+      "head": {
+        "w": 320,
+        "titleClipped": true,
+        "elapsedShown": false,
+        "pill": 58,
+        "pillText": "Done · <1s"
+      },
+      "report": true,
+      "stop": null
+    }
+  },
+  {
+    "name": "return: once the log has risen, the body no longer says it is arriving",
+    "pass": true,
+    "observed": {
+      "arriving": false,
+      "running": []
+    }
+  },
+  {
+    "name": "return: the panel shown again does not replay the log's rise",
+    "pass": true,
+    "observed": {
+      "mountedWhileAway": true,
+      "frames": 28,
+      "first": [
+        {
+          "t": 16,
+          "arriving": false,
+          "wrap": [],
+          "o": "0.999",
+          "tr": "none"
+        },
+        {
+          "t": 30,
+          "arriving": false,
+          "wrap": [],
+          "o": "0.999",
+          "tr": "none"
+        },
+        {
+          "t": 37,
+          "arriving": false,
+          "wrap": [],
+          "o": "0.999",
+          "tr": "none"
+        },
+        {
+          "t": 56,
+          "arriving": false,
+          "wrap": [],
+          "o": "0.999",
+          "tr": "none"
+        }
+      ]
     }
   },
   {
@@ -952,6 +1329,14 @@
         "insetRight": 28,
         "inLog": true
       },
+      "head": {
+        "w": 553,
+        "titleClipped": false,
+        "elapsedShown": true,
+        "pill": 91,
+        "pillText": "Running · 1s"
+      },
+      "report": false,
       "stop": null
     }
   },
@@ -983,6 +1368,14 @@
         "insetRight": 28,
         "inLog": true
       },
+      "head": {
+        "w": 320,
+        "titleClipped": true,
+        "elapsedShown": false,
+        "pill": 71,
+        "pillText": "Running · 2s"
+      },
+      "report": false,
       "stop": null
     }
   },
@@ -1014,6 +1407,14 @@
         "insetRight": 28,
         "inLog": true
       },
+      "head": {
+        "w": 320,
+        "titleClipped": true,
+        "elapsedShown": false,
+        "pill": 71,
+        "pillText": "Running · 4s"
+      },
+      "report": false,
       "stop": null
     }
   }
