@@ -18,6 +18,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** Getting a runner from checkout to built app takes 2 to 5 minutes. */
 const SETUP_MINUTES = 8;
 
+/** Holds usercustomize.py, which python3 loads as it starts. */
+const PYTHON_DIR = fileURLToPath(new URL("live-checks-python", import.meta.url));
+
 /** The checks the workflow offers: the options of its `script` input. */
 export function allowedChecks(workflow) {
   const input = /^ {6}script:\n((?: {8}.*\n)+)/m.exec(workflow)?.[1] ?? "";
@@ -107,7 +110,7 @@ export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000
   const child = spawn(command[0], command.slice(1), {
     detached: true, // a process group of its own, for the SIGTERM below
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ...env, TMPDIR: temp, LIVE_CHECK_ID: id },
+    env: { ...process.env, PYTHONPATH: PYTHON_DIR, ...env, TMPDIR: temp, LIVE_CHECK_ID: id },
   });
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk) => { process.stdout.write(chunk); log.write(chunk); });

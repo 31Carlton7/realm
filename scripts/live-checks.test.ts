@@ -112,6 +112,12 @@ describe.skipIf(process.platform === "win32")("running checks", () => {
     expect(alive(pidIn(out))).toBe(false);
   }, 20_000);
 
+  it("has python3 take an address as its own name, with no lookup", async () => {
+    const out = join(tempDir("realm-live-checks-"), "out");
+    await runCheck(["python3", "-c", "import socket; print(socket.getfqdn('127.0.0.1'))"], { out, limitMs: 10_000 });
+    expect(readFileSync(join(out, "console.txt"), "utf8")).toBe("127.0.0.1\n");
+  }, 20_000);
+
   it("gives each check a temp folder of its own and removes it after", async () => {
     const dir = tempDir("realm-live-checks-");
     const code = `const f = require("node:fs"), t = require("node:os").tmpdir(); f.writeFileSync(t + "/left", ""); console.log(t)`;
