@@ -263,7 +263,9 @@ async function launch(build, n) {
         && (await page.eval(`(() => { const t = window.__drag.shown('.transcript'); return !!t && window.__drag.isChat(t, ${js(chat.trigger)}, ${js(chat.end)}); })()`)), 240_000, `the ${chat.name} chat drawn`);
       await sleep(600);
       if (chat.page) {
-        await openSideTool(page, null, "New tab");
+        // ⌘⇧B is the Mac's; elsewhere the store's own call, the one the side pane's "+" makes.
+        if (process.platform === "darwin") await openSideTool(page, null, "New tab");
+        else await page.eval(`(async () => { await ${STORE}.getState().newBrowser(null, { sessionId: ${js(chat.id)} }); return true; })()`);
         await until(() => page.eval(`!!window.__drag.shown('.browser-pane input[aria-label=Address]')`), 20_000, "address field");
         const loaded = () => main.eval(`require("electron").webContents.getAllWebContents().some((c) => c.getURL() === ${js(chat.url)} && !c.isLoading())`);
         await sleep(800);
