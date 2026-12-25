@@ -120,6 +120,7 @@ on:
           - team-fyi-live.mjs
           - teammate-cost-live.mjs
           - tab-drag-still-live.mjs
+          - tooltip-press-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
@@ -175,6 +176,7 @@ env:
     sidebar-subagents-cap-live.mjs
     space-first-visit-live.mjs
     subagent-loading-live.mjs
+    tooltip-press-live.mjs
 
 jobs:
   plan:
