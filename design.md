@@ -1521,6 +1521,10 @@ state change.
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
   another kind still settles in.
+- A page settles in when it opens and again for each of its sections, because a section is another
+  place (Settings' Appearance, the Library's Skills, a space's Team, a request picked for review). A
+  filter or a sort of the list already shown is the same place, and cuts, and so is a run or a session
+  picked to read: its transcript is seen a hundred times a day.
 - Do not animate content merely because it scrolled into view.
 - Do not add parallax, auto-scrolling marquees, simulated typing, or decorative pulsing.
 - Respect reduced-motion and reduced-transparency preferences. Realm's own Reduce motion setting is
