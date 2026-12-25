@@ -596,8 +596,9 @@ async function main() {
   // ── 8b. Open in <the Mac's browser> ───────────────────────────────────────────────────────────
   // Moved in place first (no load, no new entry), so the address main hands on is the view's own
   // and not the one the pane last loaded. openExternal is stubbed above: nothing opens on screen.
-  await inView(`history.replaceState(null, "", "/#moved"); true`);
+  // Moved once the menu is up and read: an address held for longer is a visit, which 11 would list.
   const xMenu = await openMenu();
+  await inView(`history.replaceState(null, "", "/#moved"); true`);
   const xRow = xMenu.rows.find((r) => (r.label ?? "").startsWith("Open in ") && r.label !== "Open in incognito tab");
   note("Open in", xRow?.label);
   check("the menu offers the page in the Mac's own browser, by name or as the default", !!xRow?.enabled, xRow);
@@ -773,7 +774,9 @@ async function main() {
     // Attachments are picture squares that print no name, so each is read by the path it carries.
     const files = [...(pane?.querySelectorAll('.composer-attach-item:not([data-overflow]) > .attach-tile') ?? [])].map((t) => t.dataset.path ?? "");
     return draft.includes("@[3 annotations]") ? { draft, files, toast: document.querySelector('.toast[data-front] .toast-text')?.textContent ?? null } : null; })()`), 5_000, "the chip in the prompter").catch(() => null);
-  check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft);
+  check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft ?? await evalIn(c, `(() => {
+    const s = ${STORE}.getState(); return { toasts: [...document.querySelectorAll('.toast-text')].map((t) => t.textContent), drafts: s.drafts,
+      sessions: s.items.filter((i) => i.kind === "session").map((i) => [i.refId, i.title]), focused: s.focusedLeafId }; })()`));
   check("…with the capture of the pins attached beside it", !!landed?.files.some((f) => f.includes(capture ?? "nothing")), landed?.files);
   check("…and a receipt that names the chip and the session", landed?.toast === `Added 3 annotations to ${TITLE}.`, landed?.toast);
   await shot(c, "annotate-prompter");
