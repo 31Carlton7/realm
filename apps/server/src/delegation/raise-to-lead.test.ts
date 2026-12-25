@@ -84,7 +84,7 @@ describe("giving a sub-agent its lead's access", () => {
     const answer = app.sessions.events(child.id, 0, 500).map((e) => e.event)
       .find((e) => e.type === "permission_response" && e.payload.requestId === child.requestId);
     expect(answer?.type === "permission_response" && answer.payload.decision).toBe("allow");
-    await waitFor(() => app.sessions.events(child.id, 0, 500).some((e) => e.event.type === "assistant_text" && JSON.stringify(e.event.payload).includes("FINAL: checked")), 10_000);
+    await waitFor(() => app.sessions.events(child.id, 0, 500).some((e) => e.event.type === "assistant_text" && JSON.stringify(e.event.payload).includes("FINAL: checked")), { timeout: 10_000 });
     expect(app.sessions.openPermissionRequestIds(child.id)).toEqual([]);
     const asked = app.sessions.events(child.id, 0, 500).filter((e) => e.event.type === "permission_request");
     expect(asked).toHaveLength(1);
@@ -99,7 +99,7 @@ describe("giving a sub-agent its lead's access", () => {
     expect(reply.result!.raised.map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
     for (const c of [a, b]) {
       expect(app.sessions.get(c.id).permissionMode).toBe("bypassPermissions");
-      await waitFor(() => app.sessions.openPermissionRequestIds(c.id).length === 0 && app.sessions.get(c.id).status !== "waiting_permission", 10_000);
+      await waitFor(() => app.sessions.openPermissionRequestIds(c.id).length === 0 && app.sessions.get(c.id).status !== "waiting_permission", { timeout: 10_000 });
     }
   }, 20_000);
 
