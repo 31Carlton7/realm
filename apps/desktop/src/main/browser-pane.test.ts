@@ -29,6 +29,7 @@ class FakeView {
   setBackgroundColor() {}
   setVisible() {}
   setBounds(r: typeof this.bounds) { this.bounds = r; }
+  setBorderRadius() {}
   getBounds() { return this.bounds; }
 }
 

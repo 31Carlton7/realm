@@ -4,7 +4,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
 import { rollup } from "../agents-tab/subagent-state";
-import { queueWhen } from "./ComposerQueue";
+import { fromOthers, stackWhen } from "./ComposerQueue";
 import { delegationGroupSize } from "./DelegationGroupCard";
 import { memberState, SubagentList, waitMembers } from "./DelegationWaitTray";
 import type { SessionSubagent } from "./session-subagents";
@@ -100,9 +100,13 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   const elapsed = useElapsed(startedAt, agents);
   const time = agents ? formatDuration(elapsed) : null;
   const roll = rollup(states);
-  const queuedWords = `${queued.length} queued`;
+  const others = queued.filter((q) => q.from);
+  const own = queued.length - others.length;
+  // The person's own messages, or other agents' where only those wait. With both, the line counts each.
+  const queuedWords = own > 0 ? `${own} queued` : others.length > 0 ? fromOthers(others) : "";
+  const othersWords = own > 0 && others.length > 0 ? fromOthers(others) : null;
   const agentWords = delegationGroupSize(members.length);
-  const when = queueWhen(queued.filter((q) => !q.afterGroupId).length, running);
+  const when = stackWhen(queued, running);
 
   // The last line drawn, kept so an emptied stack can sink behind the card rather than vanish.
   const empty = !agents && !hasQueued;
@@ -113,8 +117,8 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
     setWasEmpty(empty);
     setLeaving(empty);
   }
-  const last = useRef({ queuedWords, agentWords, roll, time, agents, hasQueued });
-  if (!empty) last.current = { queuedWords, agentWords, roll, time, agents, hasQueued };
+  const last = useRef({ queuedWords, othersWords, agentWords, roll, time, agents, hasQueued });
+  if (!empty) last.current = { queuedWords, othersWords, agentWords, roll, time, agents, hasQueued };
   useEffect(() => {
     if (!leaving) return;
     const t = setTimeout(() => setLeaving(false), EXIT_MS);
@@ -135,7 +139,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   useDissolve(body);
 
   if (empty && !leaving) return null;
-  const line = empty ? last.current : { queuedWords, agentWords, roll, time, agents, hasQueued };
+  const line = empty ? last.current : { queuedWords, othersWords, agentWords, roll, time, agents, hasQueued };
   const both = line.agents && line.hasQueued;
   const one: StackTab = line.agents ? "agents" : "queued";
   const head = both ? (
@@ -145,7 +149,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
         <button key={kind} type="button" role="tab" className="seg-opt" aria-selected={shownTab === kind}
           aria-controls={ids[kind]} data-selected={shownTab === kind || undefined} onClick={() => pick(kind)}>
           {kind === "agents" ? "Sub-agents" : "Queued"}
-          <span className="prompter-stack-n">{kind === "agents" ? members.length : queued.length}</span>
+          <span className="prompter-stack-n">{kind === "agents" ? members.length : own || others.length}</span>
         </button>
       ))}
     </div>
@@ -187,10 +191,11 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
       </div>
       {(!open || empty) && (
         <button type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
-          aria-label={[line.hasQueued && line.queuedWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
+          aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
           {line.hasQueued && (
             <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
           )}
+          {line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
           {both && <span className="prompter-stack-rule" aria-hidden="true" />}
           {line.agents && (
             <span className="prompter-stack-part prompter-stack-agents">

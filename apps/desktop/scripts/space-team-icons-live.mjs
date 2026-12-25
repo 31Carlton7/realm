@@ -89,7 +89,8 @@ try {
     await until(() => ev(`!!${VISIBLE('.space-page-pane [aria-label="Open Planner"]')}`), 20_000, "the Team page");
     await sleep(800);
 
-    const page_ = await ev(marksIn(PANE));
+    // The first card is the Team list; the Cost card under it draws the same marks again.
+    const page_ = await ev(marksIn(`${PANE}?.querySelector(".sf-card")`));
     const side = await ev(marksIn(`document.querySelector(".sidebar")`));
     const letters = await ev(`[...${PANE}.querySelectorAll(".sf-tm-mark")].length`);
     row(`${mode}: the Team page draws each teammate's mark as the sidebar does, the star on the Lead only`,

@@ -2092,7 +2092,7 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-workspace__realm_capabilities",
       // Sizes and names of what is using the Mac's memory, and advice; it changes nothing. A prompt
       // in front of it would only teach an agent to skip the check before a build.
-      "mcp__realm__realm-workspace__machine_status",
+      "mcp__realm__realm-workspace__machine_status", "mcp__realm__realm-workspace__pr_wait", "mcp__realm__realm-workspace__pr_status",
       "mcp__realm__realm-agent__agent_peers",
       "mcp__realm__realm-agent__agent_status",
       "mcp__realm__realm-schedule__schedule_list",
@@ -2100,7 +2100,7 @@ describe("read-only gateway allowedTools (Plan 11 W4)", () => {
       "mcp__realm__realm-docs__docs_read",
       "mcp__realm__realm-docs__docs_state",
       "mcp__realm__realm-team__team_list", "mcp__realm__realm-team__teammate_get", "mcp__realm__realm-team__teammate_sessions",
-      "mcp__realm__realm-team__space_teams",
+      "mcp__realm__realm-team__space_teams", "mcp__realm__realm-team__team_board",
       "mcp__realm__realm-memory__memory_index",
       "mcp__realm__realm-memory__memory_read",
       "mcp__realm__realm-memory__memory_search",

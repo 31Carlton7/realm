@@ -21,6 +21,8 @@ import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite,
 import type { FailoverHooks } from "./failover";
 import { relayedOf, type HostRouter } from "../hosts/router";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
+import type { QueueStore } from "./queue-store";
+import { agentMessages, composeTurn, fyiNote, fyisFor, nextTurn, placed, queueRank, turnLabel, type QueuedMessage } from "./inbox";
 import { handOver, modeAfterSwitch, modelNameOf } from "./handover";
 import { moveFallbackKey, moveInFlightKey, movePrefaceKey, placeOf, runMove, undoInterruptedMove, type MoveFallback, type MoveInFlight, type MovePlan } from "./move";
 import type { Rehomed } from "../accounts/service";
@@ -76,6 +78,18 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
    *  was given. On the wire after the user's text, and never on the transcript, which keeps what the
    *  user typed. */
   note?: string;
+  /** Said under the message instead of `note` when it shares a turn with other agents' messages, whose
+   *  way to answer is said once for all of them (`composeTurn`). */
+  batchNote?: string;
+  /** Its sender is blocked until the turn it starts ends, and takes that turn's final text as the
+   *  answer (`team_message` with `wait`). */
+  awaited?: true;
+  /** It starts no turn and ends no wait (`leaveFyi`). */
+  fyi?: true;
+  /** Realm's team board wrote it (`TeammatesService.fromBoard`). */
+  board?: true;
+  /** The queue row it came from, which goes when the message reaches the transcript (`QueueStore`). */
+  queuedId?: string;
   designEdit?: true;
   /** Another session's agent typed it into this session's prompter while driving Realm's window
    *  (`windowSender`); `from` names that session. The agent is told so at the wire (`windowDriveNote`). */
@@ -85,6 +99,9 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   tabRefs?: TabRef[];
   /** The cards as read: kept on the transcript, their blocks and screenshots on the wire. */
   tabs?: GatheredTabs;
+  /** FYIs came with it, or with the turn it was steered into. Kept on the message, so a retry of the
+   *  turn knows it too (`turnHasFyis`). */
+  withFyis?: true;
   /** The person sent it: set by the RPC methods the person's windows and phone call, and by nothing an
    *  agent can reach. A turn is the person's (`personStartedTurn`) only when every message in it is. */
   byPerson?: boolean;
@@ -98,7 +115,6 @@ export const isFromSomeone = (msg: Pick<SendMessage, "byPerson" | "from">): bool
 
 /** What a queued message runs on — see `SendMessage.runsWith`. */
 export type QueuedRun = { agentKind: AgentKind; model: string | null; effort: string | null; fastMode: boolean };
-type QueuedMessage = { prompt: Omit<QueuedPrompt, "held">; msg: SendMessage };
 
 /* The placeholder a session wears until its first message names it. Not "<Agent> session": the
  * agent is already shown on the row, and repeating it there says nothing about WHICH session this
@@ -221,8 +237,9 @@ export class SessionService {
    *  engine started on its own, which is what a wakeup firing is. */
   private realmTurn = new Set<string>();
   /** Sessions whose turn in flight the person started, and that nothing but the person has written
-   *  into since. Cleared when the turn settles, so a turn the engine starts on its own is nobody's. */
-  private personTurns = new Set<string>();
+   *  into since. Cleared when the turn settles, so a turn the engine starts on its own is nobody's.
+   *  `fyis`: other agents' FYIs came with it. */
+  private personTurns = new Map<string, { fyis: boolean }>();
   private designLocks = new Set<string>();
   private designWakes = new Map<string, boolean>();
   private designEdits = new Map<string, {
@@ -240,22 +257,15 @@ export class SessionService {
   private preparingFollowUps = new Map<string, Promise<void>>();
   private reapTimer: ReturnType<typeof setInterval> | null = null;
   /**
-   * Messages waiting for the current turn to end, oldest first, per session.
+   * Messages waiting for the current turn to end, in the order they go (`placed`), per session.
    *
-   * In memory rather than in SQLite, deliberately. A queue exists only because a turn is in flight,
-   * and after a restart none is — `markStaleOnBoot` has already put every row back to `idle`. A
-   * persisted queue would therefore drain the moment the app came up, sending messages the user
-   * queued yesterday and has stopped expecting. It survives what it needs to survive: a pane closed
-   * and reopened, a window reloaded, a client disconnecting, all of which leave the server up.
-   *
-   * **The daemon settles this rather than reopening it.** Every case the queue needs to survive is
-   * one where the server stays up, and a server that now outlives the app stays up through strictly
-   * more of them — closing the window no longer ends the process at all. The only thing left that
-   * clears this map is a real server restart, and after one there is no in-flight turn by
-   * construction, so there is nothing a persisted queue could correctly drain into. If unsent text
-   * is ever wanted across a restart it is drafts AND the queue together, restored as drafts — text
-   * the user can look at and send — never as a queue that sends itself. Unsent text is already not
-   * durable anywhere: `drafts` is renderer memory.
+   * Each is on disk too (`QueueStore`), and comes back after a restart (`restoreQueues`). A queue
+   * exists only because a turn is in flight and after a restart none is, so one that simply drained
+   * would send, the moment the app came up, what the person queued yesterday and has stopped
+   * expecting. So the two kinds come back differently: another agent's message goes out by itself,
+   * since its sender was told it had been sent and nobody would send it again, and the person's waits
+   * in the tray (`QueuedPrompt.restored`) until they send or remove it. `queuedFor` leaves those out:
+   * nothing that asks what goes next, or whether a chat is busy, counts them.
    */
   private queued = new Map<string, QueuedMessage[]>();
   /** The queued message someone is editing, per session (`sessions.holdQueued`). The drain stops at
@@ -447,6 +457,11 @@ export class SessionService {
      *  active goal, a durable run, a delegation either end of it. The idle
      *  reaper never stops an engine this answers true for. */
     keepEngine?: (sessionId: string) => boolean;
+    /** Whether this session is a sub-agent whose goal has not gone out yet (it is waiting for the Mac).
+     *  A message sent to it is queued behind the goal, which is what tells it who it is. */
+    awaitsGoal?: (sessionId: string) => boolean;
+    /** Whether this is a sub-agent that was stopped before its goal went out (`AgentRunService.neverBegan`). */
+    neverBegan?: (sessionId: string) => boolean;
     /** Whether a delegation is waiting on this session's report, so a plan it finishes goes back as
      *  that report instead of waiting for the person to approve it. Absent, every plan asks. */
     handsBackPlan?: (sessionId: string) => boolean;
@@ -464,6 +479,8 @@ export class SessionService {
      *  (`AgentRunService.uncollectedNote`). Empty, or absent, when there are none. */
     uncollectedNote?: (sessionId: string) => string;
     deferred?: DeferredDelegation;
+    /** The queue on disk. Absent, a restart clears it. */
+    queueStore?: QueueStore;
     liveDelegatedRuns?: (id: string) => import("@realm/contracts").DelegatedRun[];
     passMentions?: (id: string, text: string, refs: MentionRef[]) => Promise<MentionRef[]>;
     /** A teammate's home session is told who it is and who its team is on every start
@@ -648,6 +665,14 @@ export class SessionService {
     if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, relayedOf(msg));
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
+    if (this.d.awaitsGoal?.(id)) {
+      msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
+      if (this.d.awaitsGoal(id)) {
+        this.enqueue(id, msg);
+        this.tellMessage(id, msg, true);
+        return;
+      }
+    }
     let prepared = false;
     if (mode === "queue" && this.preparing.has(id)) {
       msg = await this.preparePrompt(id, msg, opts.forwardMentions === true);
@@ -891,7 +916,7 @@ export class SessionService {
   }
 
   /**
-   * Put a message at the back of the queue and tell the prompter.
+   * Put a message in the queue, in its place, and tell the prompter.
    *
    * The `SendMessage` is kept whole beside the wire shape rather than rebuilt from it at drain time:
    * `mentions` and `elements` are part of what the user composed, and a queue that dropped them
@@ -900,9 +925,54 @@ export class SessionService {
   private enqueue(id: string, msg: SendMessage): void {
     const queued = this.withQueuedOptions(id, msg);
     const { model, effort, fastMode } = queued.runsWith;
-    const prompt = { id: newId(), text: msg.text, attachments: msg.attachments, ts: Date.now(), model, effort, fastMode };
-    this.queued.set(id, [...(this.queued.get(id) ?? []), { prompt, msg: queued }]);
+    queued.queuedId ??= newId();
+    const prompt = { id: queued.queuedId, text: msg.text, attachments: msg.attachments, ts: Date.now(), model, effort, fastMode };
+    this.setQueue(id, placed(this.queued.get(id) ?? [], { prompt, msg: queued }));
     this.broadcastQueue(id);
+  }
+
+  /** Leave `msg` for the session to read at the top of its next turn, whatever starts that one. */
+  leaveFyi(id: string, msg: SendMessage): void {
+    this.get(id);
+    const queuedId = newId();
+    this.setQueue(id, [...(this.queued.get(id) ?? []), {
+      prompt: { id: queuedId, text: msg.text, attachments: msg.attachments, ts: Date.now(), fyi: true }, msg: { ...msg, fyi: true, queuedId },
+    }]);
+    this.broadcastQueue(id);
+  }
+
+  private setQueue(id: string, queue: QueuedMessage[]): void {
+    if (queue.length === 0) this.queued.delete(id); else this.queued.set(id, queue);
+    this.d.queueStore?.save(id, queue);
+  }
+
+  /** Take messages off the queue for a turn. Their rows stay until the turn has said them. */
+  private takeQueued(id: string, taken: readonly QueuedMessage[]): void {
+    const left = (this.queued.get(id) ?? []).filter((w) => !taken.includes(w));
+    if (left.length === 0) this.queued.delete(id); else this.queued.set(id, left);
+  }
+
+  /** The turn failed before it said these: put them back where they were, for the next turn or a Send now. */
+  private giveBack(id: string, taken: readonly QueuedMessage[]): void {
+    if (this.closing) return; // the database may be shut, and the rows are still there for the next server
+    const back = taken.filter((w) => this.d.queueStore?.has(w.prompt.id));
+    if (back.length === 0) return;
+    const rest = (this.queued.get(id) ?? []).filter((w) => !back.some((b) => b.prompt.id === w.prompt.id));
+    this.setQueue(id, [...back, ...rest]);
+    this.broadcastQueue(id);
+  }
+
+  /** The queues the last server left, at boot, ahead of anything queued since it began. Other agents'
+   *  messages go out once their chat is idle, which after `markStaleOnBoot` is now. What was sent to a
+   *  sub-agent that never got its goal waits for the person, as their own do: it was to follow that goal,
+   *  and is no work by itself. */
+  restoreQueues(): void {
+    for (const [id, queue] of this.d.queueStore?.restore() ?? []) {
+      const saved = this.d.neverBegan?.(id) ? queue.map((w) => ({ ...w, prompt: { ...w.prompt, restored: true as const } })) : queue;
+      const since = (this.queued.get(id) ?? []).filter((q) => !saved.some((r) => r.prompt.id === q.prompt.id));
+      this.queued.set(id, [...saved, ...since]);
+      this.wakeScheduler(id);
+    }
   }
 
   private withQueuedOptions(id: string, msg: SendMessage): SendMessage & { runsWith: QueuedRun } {
@@ -924,6 +994,9 @@ export class SessionService {
    * the agent's first write would record a tree that never existed").
    */
   private async steer(id: string, msg: SendMessage): Promise<void> {
+    // Whether it joins the turn or replaces it, the FYIs that turn was given are still what the agent
+    // has just read. Asked before the interrupt, which ends the turn.
+    if (this.turnHasFyis(id)) msg = { ...msg, withFyis: true };
     const handle = this.live.get(id)?.handle;
     if (handle && steerInterrupts(this.get(id).agentKind)) await this.interruptAndSettle(id, handle);
     await this.deliver(id, msg, { checkpoint: false });
@@ -960,19 +1033,23 @@ export class SessionService {
   }
 
   /**
-   * Send the oldest queued message, if there is one. Called on the settle — the transition INTO idle
-   * — which is the moment the turn that was blocking it ended.
+   * Send what goes next, if anything waits. Called on the settle — the transition INTO idle — which
+   * is the moment the turn that was blocking it ended.
    *
-   * One message per settle, not the whole queue: each queued message is its own turn, and draining
-   * three of them into one `handle.send` would merge three things the user asked separately. The next
-   * settle takes the next one, which is also what keeps the queue draining if the user queues more
-   * while a drained message is running.
+   * One of the person's messages per settle, not the whole queue: each is its own turn, and draining
+   * three of them into one `handle.send` would merge three things the user asked separately. Other
+   * agents' messages are the opposite case, and go together (`nextTurn`). The next settle takes the
+   * next, which is also what keeps the queue draining if more is queued meanwhile.
+   *
+   * The person's messages, and one whose sender is blocked on the answer, go ahead of sub-agents'
+   * reports. One being edited holds what is behind it in the queue, and never the reports.
    */
   private wakeScheduler(id: string, drainOrdinary = true): boolean {
     if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
     const heldId = this.queueHolds.get(id)?.queuedId;
     const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
-    const [next, ...rest] = drainOrdinary ? this.queued.get(id) ?? [] : [];
+    const waiting = drainOrdinary ? this.queuedFor(id) : [];
+    const [next] = waiting;
     if (!deferred && !next) return false;
     if (this.turnActive(id)) return true;
     const session = this.d.sessions.get(id);
@@ -984,15 +1061,18 @@ export class SessionService {
       this.wakeAfterPrepare.set(id, drainOrdinary || this.wakeAfterPrepare.get(id) === true);
       return true;
     }
-    if (deferred) {
+    const personsFollowUp = deferred?.kind === "follow-up" && deferred.message.byPerson === true;
+    const ahead = next !== undefined && next.prompt.id !== heldId && waiting.some((w) => queueRank(w.msg) <= (personsFollowUp ? 0 : 1));
+    if (deferred && !ahead) {
       void this.reserveTurn(id, () => this.deliverDeferred(id)).catch((error) => {
         if (!this.closing && this.d.sessions.get(id)) console.error("[delegation] Could not deliver a deferred turn", error);
       });
     } else if (next) {
       // A held ordinary message keeps its place at the front of that queue.
       if (next.prompt.id === heldId) { this.drainOwed.add(id); return true; }
-      void this.reserveTurn(id, () => this.deliver(id, next.msg, { queued: next })).catch(() => {});
-      if (rest.length === 0) this.queued.delete(id); else this.queued.set(id, rest);
+      const turn = nextTurn(waiting, heldId);
+      void this.reserveTurn(id, () => this.deliver(id, composeTurn(turn), { queued: turn })).catch(() => this.giveBack(id, turn));
+      this.takeQueued(id, turn);
       this.broadcastQueue(id);
     }
     return true;
@@ -1025,7 +1105,23 @@ export class SessionService {
 
   /** What this session still has waiting to go out. Read by goal mode, which stands down when the
    *  user has typed something: their message is the next turn, and the goal picks up behind it. */
-  queuedFor(id: string): { prompt: Omit<QueuedPrompt, "held">; msg: SendMessage }[] { return this.queued.get(id) ?? []; }
+  queuedFor(id: string): QueuedMessage[] { return (this.queued.get(id) ?? []).filter((w) => !w.prompt.restored && !w.msg.fyi); }
+
+  /**
+   * Take the other agents' messages off the queue for the turn that is running, which is about to read
+   * them (`agent_wait`). Each goes on the transcript here, as it would have when its own turn began,
+   * and the turn stops being the person's: it now holds words the person did not write.
+   */
+  readFromAgents(id: string): QueuedMessage[] {
+    if (!this.turnActive(id)) return [];
+    const read = agentMessages(this.queuedFor(id), this.queueHolds.get(id)?.queuedId);
+    if (read.length === 0) return [];
+    this.notePersonTurn(id, false);
+    for (const w of read) this.publishServerEvent(id, this.userMessage(w.msg, { joined: true }), { update: this.unqueue(w.msg) });
+    this.takeQueued(id, read);
+    this.broadcastQueue(id);
+    return read;
+  }
 
   /**
    * Hold one queued message while it is edited, or let it go — see `sessions.holdQueued`. Answers
@@ -1056,7 +1152,8 @@ export class SessionService {
    */
   editQueued(id: string, queuedId: string, text: string, attachments?: { path: string; mime: string }[], sender: WindowSender = { byPerson: true }): boolean {
     this.get(id);
-    const w = this.queuedFor(id).find((x) => x.prompt.id === queuedId);
+    const queue = this.queued.get(id) ?? [];
+    const w = queue.find((x) => x.prompt.id === queuedId);
     const deferred = this.d.deferred?.queued(id).find((x) => x.id === queuedId);
     const old = w?.msg ?? deferred?.message;
     if (!old) { this.letGoQueued(id, queuedId); return false; }
@@ -1070,8 +1167,11 @@ export class SessionService {
       ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
       ...(old.mentionRefs ? { mentionRefs: keepLiveRefs(text, old.mentionRefs) } : {}) };
     if (w) {
+      const rank = queueRank(w.msg);
       w.msg = msg;
       w.prompt = { ...w.prompt, text, attachments: files };
+      // An agent's rewrite of the person's message goes when an agent's message does.
+      this.setQueue(id, queueRank(msg) === rank ? queue : placed(queue.filter((x) => x !== w), w));
     } else {
       this.d.deferred!.edit(id, queuedId, msg);
     }
@@ -1113,7 +1213,7 @@ export class SessionService {
     if (!waiting) return;
     const left = waiting.filter((w) => !w.msg.goal);
     if (left.length === waiting.length) return;
-    if (left.length === 0) this.queued.delete(id); else this.queued.set(id, left);
+    this.setQueue(id, left);
     // A hold on a goal turn just dropped has nothing left to hold.
     const hold = this.queueHolds.get(id);
     if (hold && !left.some((w) => w.prompt.id === hold.queuedId)) this.letGoQueued(id, hold.queuedId);
@@ -1134,7 +1234,8 @@ export class SessionService {
     if (!waiting) return;
     const left = waiting.filter((w) => w.prompt.id !== queuedId);
     if (left.length === waiting.length) return;
-    if (left.length === 0) this.queued.delete(id); else this.queued.set(id, left);
+    this.d.queueStore?.remove(queuedId);
+    this.setQueue(id, left);
     this.broadcastQueue(id);
     // Dropped while held: what was waiting behind it is next, and owed the drain it was stopping.
     this.letGoQueued(id, queuedId);
@@ -1156,9 +1257,9 @@ export class SessionService {
     if (at < 0) return;
     left.splice(at, 0, moving);
     if (left.every((w, i) => w === waiting[i])) return;
-    this.queued.set(id, left);
+    this.setQueue(id, left);
     this.broadcastQueue(id);
-    if (this.queueHolds.get(id)?.queuedId !== left[0]!.prompt.id) this.payOwedDrain(id);
+    if (this.queueHolds.get(id)?.queuedId !== this.queuedFor(id)[0]?.prompt.id) this.payOwedDrain(id);
   }
 
   /**
@@ -1182,13 +1283,13 @@ export class SessionService {
     const waiting = this.queued.get(id) ?? [];
     const held = waiting.find((w) => w.prompt.id === queuedId);
     if (!held) return; // the drain got there first
-    const left = waiting.filter((w) => w !== held);
-    if (left.length === 0) this.queued.delete(id); else this.queued.set(id, left);
+    this.takeQueued(id, [held]);
     // This message IS the next turn, so a drain its hold was stopping is not owed as well — paying it
     // would send the one behind it at the same moment.
     this.letGoQueued(id, queuedId, { payDrain: false });
     this.broadcastQueue(id);
-    await this.send(id, held.msg, "steer");
+    const { fyi: _sentNow, ...msg } = held.msg;
+    try { await this.send(id, msg, "steer"); } catch (e) { this.giveBack(id, [held]); throw e; }
   }
 
   queuedPrompts(id: string): QueuedPrompt[] {
@@ -1211,7 +1312,9 @@ export class SessionService {
 
   private wireQueue(id: string): QueuedPrompt[] {
     const held = this.queueHolds.get(id)?.queuedId;
-    const ordinary = (this.queued.get(id) ?? []).map((w) => ({ ...w.prompt, held: w.prompt.id === held }));
+    const ordinary = (this.queued.get(id) ?? []).map((w) => ({
+      ...w.prompt, held: w.prompt.id === held, ...(w.msg.from && !w.msg.byPerson ? { from: w.msg.from } : {}),
+    }));
     const deferred: QueuedPrompt[] = (this.d.deferred?.queued(id) ?? []).map((w) => ({
       id: w.id, text: w.message.text, attachments: w.message.attachments, ts: w.ts, held: w.id === held,
       afterGroupId: w.groupId, deferredStatus: w.status, model: w.message.runsWith?.model,
@@ -1270,8 +1373,10 @@ export class SessionService {
   }
 
   /** Everything a typed message earns on its way to the adapter. Reached only from `send` and from
-   *  the two paths that have already chosen — a caller that came here has passed the queue gate. */
-  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage } = {}): Promise<void> {
+   *  the two paths that have already chosen — a caller that came here has passed the queue gate.
+   *  `queued`: what the queue gave this turn, `msg` being all of it as the engine is sent it. */
+  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage[] } = {}): Promise<void> {
+    const batch = opts.queued && opts.queued.length > 1 ? opts.queued : null;
     await this.measuring.get(id);
     // A message on its way is activity: the sweep must not stop this engine while the awaits below run.
     if (this.live.has(id)) this.lastActive.set(id, Date.now());
@@ -1282,7 +1387,7 @@ export class SessionService {
     // than fired off: a capture racing the agent's first write would record a tree that never existed.
     // It reports its own failures and returns null — a checkpoint is a safety net, and a safety net
     // that can refuse a message is a worse failure than not having one.
-    if (!msg.designEdit && opts.checkpoint !== false) await this.checkpointTurn(id, msg.text);
+    if (!msg.designEdit && opts.checkpoint !== false) await this.checkpointTurn(id, batch ? turnLabel(batch) : msg.text);
     // An app the message mentions is granted BEFORE the handle starts, so a session that starts on
     // this message lists the computer tools from its first read of them.
     await this.grantMentionedApps(id, msg);
@@ -1301,7 +1406,7 @@ export class SessionService {
     if (this.nativeTaskTurnActive(id)) {
       if (msg.designEdit) throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "Wait for the current turn to finish in this checkout.");
       if (opts.queued) {
-        this.queued.set(id, [opts.queued, ...(this.queued.get(id) ?? [])]);
+        this.setQueue(id, [...opts.queued, ...(this.queued.get(id) ?? [])]);
         this.broadcastQueue(id);
       } else {
         this.enqueue(id, msg);
@@ -1311,6 +1416,10 @@ export class SessionService {
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
     this.noteTurnOn(id);
     const handle = this.ensureLive(id, undefined, msg.text);
+    // A message steered into a running turn starts none, so the FYIs wait for the one that does.
+    const fyis = opts.checkpoint === false ? { read: [], old: [] } : this.waitingFyis(id);
+    const left = fyiNote(fyis);
+    if (left) msg = { ...msg, note: `${msg.note ?? ""}${left}`, withFyis: true };
     // A start that carried a restore's fork can be refused at fork time, before the model sees a word
     // of this message — so the message is held until that boot proves itself, and re-sent plainly if it
     // does not. Only on this path: `deliverInterjection` and `resendTurn` do their own bookkeeping, and
@@ -1333,18 +1442,13 @@ export class SessionService {
     // and chain position — those are per-turn, not per-session.
     if (opts.deferred || msg.designEdit) this.d.failover?.cancel(id);
     else this.d.failover?.turnStarted(id, msg);
-    if (opts.deferred?.kind !== "reports") this.maybeTitleFrom(id, msg.text);
-    // The transcript records what the USER wrote — `@mac` and all. Only the wire below is rewritten.
-    // Named things ride beside the text, as the chips they were; their files are not `attachments`,
-    // which stay the files the user attached — the chip already shows a mentioned file.
-    const refs = this.mentionedRefs(msg);
-    this.notePersonTurn(id, msg.byPerson === true);
+    if (opts.deferred?.kind !== "reports") this.maybeTitleFrom(id, batch ? batch[0]!.msg.text : msg.text);
+    this.notePersonTurn(id, msg.byPerson === true, msg.withFyis);
     const work = opts.deferred;
     if (work) this.deferredTurns.set(id, { work, failed: false });
-    this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
-      ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
-      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(refs.length ? { refs } : {}),
-      ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) }));
+    if (this.closing) return; // nothing is recorded from here on, so what was queued stays saved
+    for (const [i, said] of (batch?.map((w) => w.msg) ?? [msg]).entries()) this.onEvent(id, this.userMessage(said, { work, joined: i > 0 }), this.unqueue(said));
+    this.sayFyis(id, fyis);
     try {
       const prompt = this.resolveMentions(id, msg);
       if (work?.kind === "reports" && handle.sendDelegationReports) await handle.sendDelegationReports(prompt.text);
@@ -1353,6 +1457,39 @@ export class SessionService {
       if (!this.statusActive(id)) this.written.delete(id);
       throw error;
     }
+  }
+
+  private waitingFyis(id: string): ReturnType<typeof fyisFor> {
+    return fyisFor(this.queued.get(id) ?? [], Date.now(), this.queueHolds.get(id)?.queuedId);
+  }
+
+  /** The turn was told these: the ones it reads go on the transcript, and all of them off the queue. The
+   *  turn stays whoever's it was, as it does when it reads another chat with a tool. */
+  private sayFyis(id: string, { read, old }: ReturnType<typeof fyisFor>): void {
+    if (read.length + old.length === 0) return;
+    for (const w of read) this.onEvent(id, this.userMessage(w.msg, { joined: true }), this.unqueue(w.msg));
+    for (const w of old) this.d.queueStore?.remove(w.prompt.id);
+    this.takeQueued(id, [...read, ...old]);
+    this.broadcastQueue(id);
+  }
+
+  /**
+   * The transcript records what the USER wrote — `@mac` and all. Only the wire is rewritten. Named
+   * things ride beside the text, as the chips they were; their files are not `attachments`, which stay
+   * the files the user attached — the chip already shows a mentioned file.
+   */
+  private userMessage(msg: SendMessage, { work, joined }: { work?: DeferredDelivery; joined: boolean }): SessionEvent {
+    const refs = this.mentionedRefs(msg);
+    return sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
+      ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
+      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(msg.fyi ? { fyi: msg.fyi } : {}), ...(msg.board ? { board: msg.board } : {}), ...(refs.length ? { refs } : {}),
+      ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) });
+  }
+
+  /** What takes a message's queue row away, in the transaction that records it. */
+  private unqueue(msg: SendMessage): (() => void) | undefined {
+    const { queuedId } = msg;
+    return queuedId === undefined ? undefined : () => this.d.queueStore?.remove(queuedId);
   }
 
   /** The refs the message really carries: a declared ref whose `@[label]` is not in the text is a
@@ -1398,7 +1535,7 @@ export class SessionService {
     const handle = this.ensureLive(id, undefined, msg.text);
     this.noteRealmTurn(id);
     this.written.add(id);
-    if (msg.byPerson === true) this.personTurns.add(id); else this.personTurns.delete(id);
+    if (msg.byPerson === true) this.personTurns.set(id, { fyis: msg.withFyis === true }); else this.personTurns.delete(id);
     await handle.send(this.resolveMentions(id, msg));
   }
 
@@ -1526,9 +1663,11 @@ export class SessionService {
     this.refuseDuringDesign(id);
     // This turn is the peer's, so failover has nothing of the user's to replay if it fails.
     this.d.failover?.cancel(id);
+    const fyis = this.turnActive(id) ? { read: [], old: [] } : this.waitingFyis(id);
     this.notePersonTurn(id, false);
     this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from }));
-    await handle.send({ text: msg.text + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
+    this.sayFyis(id, fyis);
+    await handle.send({ text: msg.text + fyiNote(fyis) + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
     this.tellMessage(id, msg, false);
     return { interrupted };
   }
@@ -2199,7 +2338,7 @@ export class SessionService {
     this.d.failover?.release(id);
     // And the memory block its starts were frozen to.
     this.d.memory.forgetSession(id);
-    // Nothing left to send into. No broadcast: the session's own row is going away with it.
+    // Nothing left to send into; its saved rows go with the session's. No broadcast: the session's own row is going away with it.
     this.queued.delete(id);
     clearTimeout(this.queueHolds.get(id)?.timer);
     this.queueHolds.delete(id);
@@ -2353,7 +2492,7 @@ export class SessionService {
   private quiet(id: string): boolean {
     const row = this.d.sessions.get(id);
     if (!row || this.turnActive(id) || this.preparing.has(id)) return false;
-    if ((this.queued.get(id)?.length ?? 0) > 0 || this.queueHolds.has(id) || this.drainOwed.has(id)) return false;
+    if (this.queuedFor(id).length > 0 || this.queueHolds.has(id) || this.drainOwed.has(id)) return false;
     if (this.turnStarted.has(id) || this.measuring.has(id) || this.forkInFlight.has(id) || this.rewindTurns.has(id)) return false;
     for (const a of this.asked.values()) if (a.sessionId === id) return false;
     if ((this.background.get(id)?.size ?? 0) > 0) return false;
@@ -2411,13 +2550,17 @@ export class SessionService {
    *  session, a goal or the engine itself started. */
   personStartedTurn(id: string): boolean { return this.personTurns.has(id); }
 
+  /** Other agents' FYIs came with the person's turn in flight, so a tool only their turn may use asks
+   *  them first (`askCard`). */
+  turnHasFyis(id: string): boolean { return this.personTurns.get(id)?.fyis === true; }
+
   /** A message is going into the session: it starts a turn when none is in flight, and joins the one
    *  that is when one is, which then stays the person's only if this message is the person's too. */
-  private notePersonTurn(id: string, byPerson: boolean): void {
+  private notePersonTurn(id: string, byPerson: boolean, withFyis = false): void {
     const status = this.d.sessions.get(id)?.status;
     const midTurn = status === "running" || status === "waiting_permission" || this.written.has(id);
     this.written.add(id);
-    if (byPerson && (!midTurn || this.personTurns.has(id))) this.personTurns.add(id);
+    if (byPerson && (!midTurn || this.personTurns.has(id))) this.personTurns.set(id, { fyis: withFyis });
     else this.personTurns.delete(id);
   }
 
@@ -2595,12 +2738,14 @@ export class SessionService {
    * was read to its last event read. The recap lands after ten quiet minutes, by which time the person
    * has usually read the reply, and without this it marked the session unread again: "Done" on the
    * phone's Home and the sidebar's dot, for nothing new.
+   *
+   * `update` runs in the event's own transaction.
    */
-  publishServerEvent(id: string, ev: SessionEvent, o: { keepsRead?: boolean } = {}): void {
+  publishServerEvent(id: string, ev: SessionEvent, o: { keepsRead?: boolean; update?: () => void } = {}): void {
     const row = this.d.sessions.get(id);
     if (!row) return;
     const wasRead = o.keepsRead === true && row.seenSeq >= row.lastEventSeq;
-    const stored = this.persist(id, ev);
+    const stored = this.persist(id, ev, o.update);
     // The same hook the agent's own events go through. A generated event that skipped it would be on
     // the rail for the panes and invisible to everything that LISTENS to the rail — which is how the
     // summary would have reached the transcript and never reached the notification about it.
@@ -3305,7 +3450,8 @@ export class SessionService {
     else if (ev.type === "assistant_text") seen.finalText = ev.payload.text;
   }
 
-  private onEvent(id: string, raw: SessionEvent): void {
+  /** `update` runs in the transaction that records the event. */
+  private onEvent(id: string, raw: SessionEvent, update?: () => void): void {
     if (this.closing) return; // shutdown: the row keeps its last real status; markStaleOnBoot resets it
     if (raw.type !== "assistant_delta") this.deltas.flush(id);
     const before = this.d.sessions.get(id);
@@ -3477,7 +3623,7 @@ export class SessionService {
       if (ev.type === "assistant_text" && this.streamed.get(id)?.messageId === ev.payload.messageId) this.streamed.delete(id);
       if (ev.type === "status" && (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error")) this.streamed.delete(id);
       const stored = storedSettle ?? this.persist(id, ev, delivery && ev.type === "user_message" && ev.payload.delegation
-        ? () => this.d.deferred!.markSending(delivery.work) : undefined);
+        ? () => this.d.deferred!.markSending(delivery.work) : update);
       this.d.rpc.broadcast("session.event", { ...stored, ephemeral: false });
       // What a chat holds, said between turns, is nothing new to read (`publishServerEvent`'s `keepsRead`).
       if ((ev.type === "compacted" || ev.type === "usage") && before.status === "idle" && !this.written.has(id) && before.seenSeq >= before.lastEventSeq) this.markSeen(id, stored.seq);

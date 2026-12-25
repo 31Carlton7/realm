@@ -16,7 +16,8 @@ export function announceDelegation(
   engine: Pick<DelegationEngine, "liveRuns">,
   parentSessionId: string,
   childSessionId?: string,
+  placesOnly?: true,
 ): void {
   if (!IdSchema.safeParse(parentSessionId).success) return;
-  rpc.broadcast("delegation.changed", { sessionId: parentSessionId, running: engine.liveRuns(parentSessionId), ...(childSessionId ? { childId: childSessionId } : {}) });
+  rpc.broadcast("delegation.changed", { sessionId: parentSessionId, running: engine.liveRuns(parentSessionId), ...(childSessionId ? { childId: childSessionId } : {}), ...(placesOnly ? { placesOnly } : {}) });
 }

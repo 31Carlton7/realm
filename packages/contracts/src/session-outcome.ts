@@ -61,6 +61,20 @@ export function sessionOutcome(events: readonly OutcomeEvent[]): SessionOutcome 
   return release ?? pr;
 }
 
+/** The addresses of every pull request the `gh pr create` calls in a session's log opened, oldest first. */
+export function openedPrUrls(events: readonly OutcomeEvent[]): string[] {
+  const creating = new Set<string>();
+  const urls = new Set<string>();
+  for (const e of events) {
+    if (e.type === "tool_call") {
+      if (SHELL_TOOL_NAMES.has(bare(e.payload.name)) && /\bgh pr create\b/.test(shellCommandOf(e.payload.input))) creating.add(e.payload.toolUseId);
+    } else if (creating.has(e.payload.toolUseId) && !e.payload.isError) {
+      for (const [url] of e.payload.content.matchAll(new RegExp(PR_URL, "g"))) urls.add(url);
+    }
+  }
+  return [...urls];
+}
+
 /** The first line of an error, short enough to sit under a row. */
 export function failureReason(message: string): string {
   const line = message.trim().split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";

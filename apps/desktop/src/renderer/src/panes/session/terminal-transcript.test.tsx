@@ -56,6 +56,15 @@ describe("Terminal view", () => {
     expect(document.querySelector(".t-text code")!.textContent).toBe("ready");
   });
 
+  it("says whose words a message is, and that an fyi was not asked", () => {
+    terminal([
+      { kind: "user", text: "check this", from: { sessionId: "s2", title: "Reviewer" }, ts: 1 },
+      { kind: "user", text: "the icon is in", from: { sessionId: "s3", title: "@design" }, fyi: true, ts: 2 },
+      { kind: "user", text: "Team board: #7 merged.", from: { sessionId: "s1", title: "Realm" }, board: true, ts: 3 },
+    ]);
+    expect([...document.querySelectorAll(".t-user .q")].map((e) => e.textContent)).toEqual(["Reviewer: ", "FYI from @design: ", "From the team board: "]);
+  });
+
   it("folds a thought to how long it took, and opens it in place", () => {
     terminal([
       { kind: "thinking", messageId: "m0", text: "Wait on the ready event.", ts: 1_000 },

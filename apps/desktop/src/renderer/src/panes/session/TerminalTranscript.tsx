@@ -16,7 +16,7 @@ import { fileDiffsFor, parseUnifiedDiff, type DiffLine } from "./rich/diff";
 import { grammarForPath, highlightToHtml } from "./rich/highlight";
 import { useRichLibs } from "./rich/rich-libs";
 import { formatTokens } from "./SessionUsage";
-import { goalTurnLabel, type Block } from "./transcript-model";
+import { creditOf, goalTurnLabel, type Block } from "./transcript-model";
 import type { FileLinkContext } from "./file-links";
 import type { TurnEdits } from "./turn-edits";
 import { tildePath } from "../documents/home-model";
@@ -383,7 +383,7 @@ export function TerminalLines({ items, blocks, sessionStatus, busy, cwd, waiting
             return (
               <div key={key} className="t-block t-user" data-prompt={key}>
                 <span className="g" aria-hidden="true">&gt;</span>
-                <div className="x">{b.from && <span className="q">{b.from.title}: </span>}{userWords(b)}</div>
+                <div className="x">{b.from && <span className="q">{b.fyi || b.board ? creditOf(b, b.from.title) : b.from.title}: </span>}{userWords(b)}</div>
                 <span className="ts">{stamp(b.ts)}</span>
               </div>
             );

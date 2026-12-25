@@ -95,7 +95,45 @@
 .tm-resource-actions { flex: none; display: flex; align-items: center; gap: 2px; min-width: 104px; }
 .tm-open { color: var(--ink); }
 .tm-machine-note { margin: 8px 8px 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+/* Cost: the range beside the caption, then one figure to a row on a shared right edge. The same figures
+   head the space's Team page, one row to a teammate. */
+.tm-cost-head { display: flex; align-items: center; gap: 6px; min-height: var(--h-sm); margin: 8px 0 6px; }
+.tm-cost-head > .tm-caption { margin: 0; padding-right: 0; }
+.tm-cost-head > .tm-cost-range { margin-left: auto; }
+.tm-cost-range { height: var(--h-sm); flex: none; }
+.tm-cost-range > label { padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
+.tm-cost-basis { flex: none; display: inline-flex; color: var(--ink-3); }
+.tm-cost-row, .tm-cost-heavy { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; font-size: var(--t-body); line-height: var(--t-body-line); color: var(--ink); }
+.tm-cost-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tm-cost-row:not([data-total]) > .tm-cost-label > :first-child { color: var(--ink-2); }
+.tm-cost-row[data-total] { font-weight: var(--t-weight-semibold); }
+.tm-cost-detail { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.tm-cost-value { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Its hover fill reaches 8px past the rows' edges, so its words and its chevron stay on them. */
+.tm-cost-heavy { width: calc(100% + 16px); margin: 4px -8px; padding: 6px 8px; align-items: center; text-align: left; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); }
+.tm-cost-heavy:hover { background: var(--fill-2); }
+.tm-cost-heavy .tm-cost-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-cost-heavy > svg { flex: none; color: var(--ink-3); }
+.tm-cost-rank .lbl, .tm-cost-rank .cap { display: block; }
 .tm-empty { margin: 4px 8px; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+
+/* The board on a space's Team page: the title takes the slack and is cut first; the state and the age
+   keep their width, the age in one column. */
+.tm-board .tm-caption { margin-top: 12px; }
+.tm-board .sf-sec + [role="group"] > .tm-caption { margin-top: 0; }
+.tm-board-row:focus-visible { border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); outline-offset: -2px; }
+.tm-board-row .lbl, .tm-board-row .cap { min-width: 0; }
+.tm-board-row .cap { display: block; }
+.tm-board-row .lbl > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-board-number { flex: none; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tm-board-unowned { flex: none; display: grid; place-items: center; width: 24px; height: 24px; color: var(--ink-2); }
+.tm-board-state { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.tm-board-state[data-tone="ok"] > :first-child { color: var(--green); }
+.tm-board-state[data-tone="bad"] > :first-child { color: var(--red); }
+.tm-board-state[data-tone="wait"] > :first-child { color: var(--orange); }
+.tm-board-row .time { flex: none; min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+.tm-board-closed { --fold-gap: 4px; margin-top: 8px; }
+.tm-board-closed > .tm-more { margin-top: 0; }
 
 /* New teammate: the icon maker as Grok draws it — the big preview, the eight shapes in the chosen
    colour, the twelve colours — beside the name, then what it does, then one card of the rest. */

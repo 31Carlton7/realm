@@ -676,9 +676,14 @@ Rules:
   carries the decision on an opaque `--canvas`, with no blur, so it keeps the same readable face as
   the artwork changes (the owner, 12-05: no transparent elements for now).
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
-  bunch of different options… custom images would be really cool"), and it is on by default. Its
-  default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
-  picture at night, because a new session is a place passed through on the way to work. The picture
+  bunch of different options… custom images would be really cool"), and it is on by default, setup
+  included: first run never turns it off. Its default is the blue and pink wave from setup's agent
+  step, printed through the colour-kept dither, lighter by day and deeper at night (the owner, 12-24:
+  "this beautiful blue and pink wave"), because a new session is a place passed through on the way
+  to work. Once a chat begins every gallery look is theme tint; there is no choice to keep a look's
+  own colours there. With the background Off the panes are never see-through: every session, page
+  and side pane stands on the theme's canvas, solid, and the prompter with it, because a pane showing
+  the desktop with nothing on it reads as unfinished (12-24). The picture
   stays for the whole chat (the owner, 11-15: "persistent through the chats, but keep the blur a bit
   minimal so we have a clean effect") and its colour does not: the first message settles the same
   picture behind the transcript on the dock's move, in one colour, the theme canvas's own hue, so
@@ -797,8 +802,16 @@ Every corner sits on one ladder of five rungs and a pill:
 - `--r-xl`, 28: sheets, the palette, the space switcher, the prompter, your own message
 - `--r-pill`: a switch, a status pill, send, avatars, dots. A true capsule.
 
-`--r-frame`, 16, is the one corner off the ladder: the window frame's two top corners, where the
-card's rung read as too round at window scale. A corner written as a number is the failure. Five
+`--r-frame`, 16, is the window's own corner, the Mac's, curve and all (the owner, 12-24). Inside it,
+every pane wears one corner off the ladder, `--pane-corner`: 8 on the window's curve (`--corner-frame`)
+rather than the ladder's 60 %. The rim, the sidebar, the session, the floating side panel and a page
+all read it, on all four of the panel's corners, so a sheet beside another reads as the same corner
+and none is picked per place (the owner chose the small one everywhere, 12-24, over a larger corner
+with only the window-edge ones nested). The side panel floats on the frame's colour with a gap round
+it, as the sidebar does. A picture laid under a pane or a page stops at that corner, clipped by the
+box that owns the corner. A page over the panes is the whole column, so the rim's outline is the
+page's and runs full width; the rim ending at the chat stood in the page as a stray line. A corner
+written as a number is the failure. Five
 rungs are few enough to remember and to check in review, and menus sit high on the ladder because
 the owner asked for fewer radii and higher ones, menus most of all (12-01).
 
@@ -1359,6 +1372,10 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   drag, and a hairline between one row and the next. Needs you is a yellow mark and a yellow word,
   never a tinted row (the owner, 12-21: "use a line divider between each of these to separate them").
   This replaces the 12-04 call that the wait tray keep its own fill, a step apart from the card.
+  What the person queued stands apart from what other agents did: theirs fold into one row under the
+  person's ("6 from teammates"), quieter than the person's words and opening to who sent each, however
+  many there are. A message that outlived a restart says "From before the restart" and waits to be sent
+  or removed: words the person has stopped expecting never go by themselves.
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,
@@ -1520,7 +1537,14 @@ state change.
 - A swap that keeps its ground is a cut. A session's picture is its pane's ground, so a pane switched
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
-  another kind still settles in.
+  another kind still settles in. What stands on the ground may still rise: a session's rows replay
+  their entrance as its pane comes back, and a new session's greeting takes the same rise, so a
+  session opens the same way whether it is new or not (the owner, 12-24). The prompter holds still
+  through both, with the keyboard in it from the first frame.
+- A page settles in when it opens and again for each of its sections, because a section is another
+  place (Settings' Appearance, the Library's Skills, a space's Team, a request picked for review). A
+  filter or a sort of the list already shown is the same place, and cuts, and so is a run or a session
+  picked to read: its transcript is seen a hundred times a day.
 - Do not animate content merely because it scrolled into view.
 - Do not add parallax, auto-scrolling marquees, simulated typing, or decorative pulsing.
 - Respect reduced-motion and reduced-transparency preferences. Realm's own Reduce motion setting is
@@ -1740,9 +1764,9 @@ state change.
   three dots"). A click in that column while a file is open in the viewer closes the viewer and goes
   there, because a click that changes only what the viewer covers reads as a dead control.
 - A destination page is left the way it was reached — Home or the lit rail button, a session in the
-  sidebar, the column's Back — or with Escape, which goes back to where you were. Its bar is its name
-  and nothing else (the owner, 10-05): a × at the bar's far end was one more way out, away from the
-  ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
+  sidebar, the column's Back, the current space's tile in the rail — or with Escape, which goes back
+  to where you were. Its bar is its name and nothing else (the owner, 10-05): a × at the bar's far
+  end was one more way out, away from the ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
   page — Settings, a profile's or a space's settings — because nothing on the rail is lit to put that
   page away. A page the rail opened has the rail for that (the owner, 10-05: "I think it might only be
   necessary to keep it on the settings page"), and its column is headed by the page's name instead, the

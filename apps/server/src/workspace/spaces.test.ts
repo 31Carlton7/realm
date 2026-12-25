@@ -46,6 +46,7 @@ function setup(o: Opts = {}) {
     projects: { create: (input) => { calls.projects.push({ spaceId: input.spaceId, name: input.name, rootPath: input.rootPath }); return { id: `proj${calls.projects.length}` }; } },
     sessions: {
       personStartedTurn: () => o.personTurn !== false,
+      turnHasFyis: () => false,
       publishServerEvent: (sessionId, ev) => { calls.notices.push({ sessionId, ev }); },
     },
     turnOrigin: () => "a message from @polish",

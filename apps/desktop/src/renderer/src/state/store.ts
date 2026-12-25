@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type DriverId, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -304,6 +304,8 @@ export type Api = TeammatesApi & {
    *  first name for the hero greeting. One call: boot wants both labels at the same moment. */
   systemInfo(): Promise<{ userName: string; detachedSince: number | null }>;
   listHosts(): Promise<Host[]>;
+  /** `computers.drivers`: the kinds of computer this server can make, each with its accounts. */
+  computerDrivers(): Promise<ComputerDriver[]>;
   /** Native folder picker; resolves null when cancelled. */
   pickFolder(): Promise<string | null>;
   /** Native multi-select file picker; resolves [] when cancelled. */
@@ -482,19 +484,19 @@ export type Api = TeammatesApi & {
   cloudStatus(): Promise<CloudStatus>;
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
   /** `accountId` is a stored account, or `cli`; the provider's default account when left out. */
-  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus>;
+  cloudAddHost(provider: DriverId, spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus>;
   cloudUpdateHost(id: string, spec: CloudHostSpec): Promise<CloudStatus>;
   cloudHostAnswers(id: string): Promise<{ answers: boolean }>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   /** Stops using the account the provider's CLI is signed in to and deletes Realm's own Keychain key
    *  for it, if any. The CLI stays signed in. */
-  cloudDisconnect(provider: "gcp" | "aws" | "blaxel", accountId?: string): Promise<CloudStatus>;
-  cloudReconnect(provider: "gcp" | "aws" | "blaxel", account: string, accountId?: string): Promise<CloudStatus>;
+  cloudDisconnect(provider: CloudAccountProvider, accountId?: string): Promise<CloudStatus>;
+  cloudReconnect(provider: CloudAccountProvider, account: string, accountId?: string): Promise<CloudStatus>;
   /** Accounts Realm stores beside each CLI sign-in: added by browser sign-in or key, removed with
    *  their Keychain item and config folder. */
   cloudAddAccount(input: CloudAccountAdd): Promise<CloudStatus>;
   cloudRemoveAccount(id: string): Promise<CloudStatus>;
-  cloudSetDefaultAccount(provider: "gcp" | "aws" | "blaxel", id: string): Promise<CloudStatus>;
+  cloudSetDefaultAccount(provider: CloudAccountProvider, id: string): Promise<CloudStatus>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
   layaSetMode(mode: LayaMode): Promise<LayaStatus>;
@@ -1009,8 +1011,6 @@ export const SETTING_LAST_AGENT = LAST_AGENT_SETTING;
 export const SETTING_LAST_MODELS = "ui.lastModels";
 /** Whether the app keeps its decorative motion off for good. See `lowPower`. */
 const SETTING_LOW_POWER = "ui.lowPower";
-/** Whether a background keeps its own colours in a session rather than the 3.0 wallpaper treatment. See `backgroundOriginal`. */
-const SETTING_BACKGROUND_ORIGINAL = "ui.backgroundOriginal";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
@@ -1232,9 +1232,6 @@ export type AppState = TeammatesSlice & {
   background: string;
   /** Whether a background that can move does (`ui.backgroundMotion`). On by default. */
   backgroundMotion: boolean;
-  /** Whether a background keeps its own colours once a chat has begun (`ui.backgroundOriginal`),
-   *  rather than turning black and white in the theme's hue. Off by default: Theme tint. */
-  backgroundOriginal: boolean;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
@@ -1951,6 +1948,9 @@ export type AppState = TeammatesSlice & {
   quickChatPos: { x: number; y: number } | null;
   /** The computers a session can run on (`hosts.list`), for the machine chip. Empty until `loadHosts`. */
   hosts: Host[];
+  /** The drivers `computers.drivers` lists, read once with the first `loadHosts`: what Add a computer
+   *  and Settings ▸ Devices name and draw each kind of computer by. Null until then. */
+  computerDrivers: ComputerDriver[] | null;
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
    *  the space, not the person" rather than as a blank to print. */
@@ -2153,7 +2153,6 @@ export type AppState = TeammatesSlice & {
   setLowPower(v: boolean): Promise<void>;
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
-  setBackgroundOriginal(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
   setConfirmDelete(v: boolean): Promise<void>;
@@ -2415,6 +2414,7 @@ export type AppState = TeammatesSlice & {
   setSpacesOpen(open: boolean): void;
   openSheet(sheet: Sheet): void;
   loadHosts(): Promise<void>;
+  loadComputerDrivers(): Promise<void>;
   closeSheet(): void;
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
@@ -2468,8 +2468,9 @@ export type AppState = TeammatesSlice & {
   /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
    *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
    *  which is when the promise settles. After that, events after the last known seq are fetched and
-   *  reduced. */
-  openSession(id: string): Promise<void>;
+   *  reduced. A second open while a read is on its way returns at once and reads nothing; with `join`
+   *  it settles with that read instead, and fails if it fails. */
+  openSession(id: string, opts?: { join?: boolean }): Promise<void>;
   /** Say these sessions' transcripts are on screen, so the window keeps them; the function returned
    *  lets go. One nothing holds is dropped after a grace (`transcript-retention.ts`). */
   holdTranscripts(ids: readonly string[]): () => void;
@@ -2591,18 +2592,18 @@ export type AppState = TeammatesSlice & {
   cloud: CloudStatus | null;
   loadCloud(): Promise<void>;
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
-  addCloudHost(provider: "gcp" | "aws" | "blaxel", spec?: CloudHostSpec, accountId?: string): Promise<void>;
+  addCloudHost(provider: DriverId, spec?: CloudHostSpec, accountId?: string): Promise<void>;
   updateCloudHost(id: string, spec: CloudHostSpec): Promise<void>;
   /** Machines restarting after a memory change, until the machine itself answers, and those that did
    *  not answer within CLOUD_RESTART_LIMIT_MS. */
   cloudRestarts: Record<string, "restarting" | "unreachable">;
   awaitCloudRestart(id: string): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
-  disconnectCloud(provider: "gcp" | "aws" | "blaxel", accountId?: string): Promise<void>;
-  reconnectCloud(provider: "gcp" | "aws" | "blaxel", account: string, accountId?: string): Promise<void>;
+  disconnectCloud(provider: CloudAccountProvider, accountId?: string): Promise<void>;
+  reconnectCloud(provider: CloudAccountProvider, account: string, accountId?: string): Promise<void>;
   addCloudAccount(input: CloudAccountAdd): Promise<void>;
   removeCloudAccount(id: string): Promise<void>;
-  setDefaultCloudAccount(provider: "gcp" | "aws" | "blaxel", id: string): Promise<void>;
+  setDefaultCloudAccount(provider: CloudAccountProvider, id: string): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;
   deleteLayaLog(): Promise<void>;
@@ -3076,7 +3077,7 @@ export type AppState = TeammatesSlice & {
   refreshDelegatedRuns(sessionId: string): Promise<void>;
   /** The `delegation.changed` handler. The payload is the WHOLE set, so it replaces rather than
    *  merges; an empty one drops the key instead of parking an empty array nobody will clear. */
-  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; group?: DelegationGroup }): void;
+  applyDelegationChanged(payload: { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true; group?: DelegationGroup }): void;
   retryDelegationReports(sessionId: string, groupId: string): Promise<void>;
   /** Re-read a lead's newest page of sub-agents into `subagents`, keeping the older pages held. */
   refreshSubagents(sessionId: string): Promise<void>;
@@ -4283,6 +4284,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** Persisted events that arrive while openSession is fetching; replayed after the fetch so order is kept. */
     const loading = new Map<string, StoredSessionEvent[]>();
+    /** Each of those reads, for an open that asks to `join` it. */
+    const reading = new Map<string, Promise<void>>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
     /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
@@ -5452,7 +5455,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundOriginal: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5469,7 +5472,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -5480,7 +5483,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, backgroundOriginal] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5499,7 +5502,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(BACKGROUND_MOTION_SETTING),
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
-          api.getSetting(SETTING_BACKGROUND_ORIGINAL),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5528,7 +5530,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
-          backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
+          themeBubble: themeBubble === true,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -6132,10 +6134,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ backgroundMotion: v });
         await api.setSetting(BACKGROUND_MOTION_SETTING, v);
       },
-      async setBackgroundOriginal(v) {
-        set({ backgroundOriginal: v });
-        await api.setSetting(SETTING_BACKGROUND_ORIGINAL, v);
-      },
       async setThemeBubble(v) {
         set({ themeBubble: v });
         await api.setSetting(SETTING_THEME_BUBBLE, v);
@@ -6238,7 +6236,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
         await get().setDefaultAgent(agentKind);
         await get().keepOnboardingPending();
-        if (await api.getSetting(BACKGROUND_SETTING) == null) await get().setBackground("off");
         const firstDraft = folder ? "Read the README and tell me how to run the tests." : "Help me plan the first task for this project.";
         await openNewSpace({ name, icon, color, profileId, folder, agentKind, firstDraft }, onboardingSpace);
         if (get().sidebarCollapsed) await get().toggleSidebar();
@@ -6938,7 +6935,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // Same one-slot rule the palette and the sheets keep: two overlays are never on screen at once.
       setSpacesOpen(open) { set(open ? { spacesOpen: true, paletteOpen: false, sheet: null } : { spacesOpen: false }); },
       openSheet(sheet) { set({ sheet, paletteOpen: false, spacesOpen: false }); },
-      async loadHosts() { set({ hosts: await api.listHosts() }); },
+      async loadHosts() {
+        void get().loadComputerDrivers().catch(() => {});
+        set({ hosts: await api.listHosts() });
+      },
+      // The list changes only with the server's build and its environment, so one read is enough.
+      async loadComputerDrivers() {
+        if (get().computerDrivers === null) set({ computerDrivers: await api.computerDrivers() });
+      },
       closeSheet() { set({ sheet: null }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/
       // sheet subscribers only re-place on real movement, not on every rAF echo.
@@ -7131,12 +7135,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // first pending permission of a focused pane (U-H4). There is nothing further to open.
         return get().revealSession(sid, spaceOf(sid));
       },
-      async openSession(id) {
+      async openSession(id, opts) {
         // A read of this log's end already on its way is waited for rather than made twice.
         const ahead = prefetching.get(id);
         if (ahead) await ahead;
-        if (loading.has(id)) return;
+        if (loading.has(id)) return opts?.join ? reading.get(id) : undefined;
         loading.set(id, []);
+        let done!: () => void, fail!: (e: unknown) => void;
+        const opening = new Promise<void>((resolve, reject) => { done = resolve; fail = reject; });
+        opening.catch(() => {}); // nobody may have joined it
+        reading.set(id, opening);
         // Buffered deltas are discarded rather than replayed onto the transcript this rebuilds: the
         // fetch re-derives it from persisted events and the reply streaming now, which is the same
         // text those deltas were spelling out.
@@ -7186,7 +7194,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (opened) get().run(() => get().refreshScripts(opened.spaceId));
           foldRead(id, read, withStreamed(id, loading.get(id) ?? [], streaming), early ? early.earlier : read.earlier);
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
-        } finally { loading.delete(id); }
+        } catch (e) {
+          fail(e);
+          throw e;
+        } finally {
+          loading.delete(id);
+          if (reading.get(id) === opening) reading.delete(id);
+          done();
+        }
         // Read with nothing holding it (a store action reading a log to act on it), it starts its grace.
         if (!retention.isHeld(id)) sweepTranscripts();
         // The rest of the tail, read in front of the end already on screen.
@@ -8978,7 +8993,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         readRunningSubagents(sessionId);
       },
       retryDelegationReports(sessionId, groupId) { return api.retryDelegationReports(sessionId, groupId); },
-      applyDelegationChanged({ sessionId, running, childId, group }) {
+      applyDelegationChanged({ sessionId, running, childId, placesOnly, group }) {
         const groups = group ? [...(get().delegationGroups[sessionId] ?? [])] : undefined;
         if (group && groups) {
           const index = groups.findIndex((entry) => entry.id === group.id);
@@ -8988,6 +9003,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           else groups.push(group);
         }
         setDelegation(sessionId, running, groups);
+        // Only the line moved up: no row of the list changed.
+        if (placesOnly) return;
         // The same moment is a change in the lead's list of sub-agents — one began, settled, or was
         // collected — wherever that list is being read: its Agents tab, or its transcript's lines.
         if (!get().subagents[sessionId] && !get().transcripts[sessionId]) return;

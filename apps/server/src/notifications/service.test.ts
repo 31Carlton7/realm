@@ -323,6 +323,7 @@ describe("NotificationsService — when the work is done", () => {
   let rows: Record<string, Session>;
   let goal: Goal["status"] | null;
   let queued: boolean;
+  let held: string | null;
   let relayed: RelayedNotification[];
 
   const lead = (status: Session["status"]) => (rows[LEAD] = session({ id: LEAD, title: "Ship the release", status }));
@@ -334,12 +335,12 @@ describe("NotificationsService — when the work is done", () => {
   const done = () => feed().filter((n) => n.category === "session_done");
 
   beforeEach(() => {
-    rows = {}; goal = null; queued = false; relayed = [];
+    rows = {}; goal = null; queued = false; held = null; relayed = [];
     svc = new NotificationsService({ store, settings, rpc: { broadcast: () => {} } as unknown as RpcServer,
       relay: { send: (n: RelayedNotification) => relayed.push(n) } as unknown as NotificationRelay,
       sessions: { get: (id) => rows[id] ?? null, listDispatchedBy: (id) => Object.values(rows).filter((s) => s.dispatchedBy?.sessionId === id) },
       goals: { get: (id) => (id === LEAD && goal ? { status: goal } as Goal : null) },
-      queued: (id) => id === LEAD && queued });
+      queued: (id) => id === LEAD && queued, awaitsGoal: (id) => id === held });
   });
 
   it("is the default: a lead settling while its sub-agent runs says nothing, and nothing leaves the Mac", () => {
@@ -347,6 +348,16 @@ describe("NotificationsService — when the work is done", () => {
     settle(lead("running"), "idle");
     expect(done()).toHaveLength(0);
     expect(relayed).toHaveLength(0);
+  });
+
+  it("a sub-agent still in line for the Mac is work to come, though its row says idle", () => {
+    child("idle");
+    held = CHILD;
+    settle(lead("running"), "idle");
+    expect(done()).toHaveLength(0);
+    held = null;
+    settle(lead("running"), "idle");
+    expect(done()).toHaveLength(1);
   });
 
   it("the sub-agent finishing under an idle lead is the lead's work done: one row, for the lead", () => {

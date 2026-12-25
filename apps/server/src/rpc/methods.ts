@@ -68,6 +68,7 @@ import type { CloudSpendService } from "../cloud-spend/service";
 import type { GraphifyService } from "../graphify/service";
 import type { RunService } from "../runs/service";
 import type { ScheduleService } from "../schedules/service";
+import type { BoardStore } from "../teammates/board-store";
 import type { TeammatesService } from "../teammates/service";
 import type { ReviewService } from "../delegation/review";
 import type { CodeReviewService } from "../code-review/service";
@@ -131,6 +132,7 @@ export type Deps = {
   /** The agents a person adds to a session from its prompter's "+". Optional where a test builds the
    *  methods without the delegation stack. */
   teammates?: Teammates;
+  board: BoardStore;
   laya: LayaService;
   /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
   cloud: CloudService;
@@ -1212,6 +1214,8 @@ export function registerMethods(d: Deps): void {
   // The Undo on a `team_set_access` line: the person's, like Team access below.
   reg("teammates.undoAccess", (p, ctx) => { fromTheOwner(ctx); return d.team.undoAccess(p.id, p.from, p.to); });
   reg("teammates.sessions", (p) => d.team.sessions(p.id));
+  reg("teammates.usage", (p) => d.team.usage(p));
+  reg("teams.board", (p) => { if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId); return d.board.list(p.spaceId, true); });
 
   reg("runs.list", (p) => d.runs.list(p));
   reg("runs.get", (p) => d.runs.get(p.id));

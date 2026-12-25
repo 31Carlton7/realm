@@ -22,6 +22,7 @@ import { ScheduleService } from "./service";
  *   - the person's-turn check dropped            → "refuses every change in a turn the person did not start"
  *   - the card dropped for someone else's        → "asks the user before changing a schedule this session did not make"
  *   - delete's card skipped on Full access       → "asks before deleting someone else's even on Full access"
+ *   - own schedules not carded when FYIs came with the turn → "asks before changing even its own when FYIs came with the turn"
  *   - own schedules carded, or others' not       → "changes its own with no card" / "asks the user before …"
  *   - the rank cap dropped                       → "never gives a task more access than the session asking has"
  *   - a goal written into a task above the caller → "never puts its words into a task that runs with more access"
@@ -38,6 +39,7 @@ let otherSpaceId: string;
 let schedules: ScheduleService;
 let provider: RealmToolProvider;
 let personTurn: boolean;
+let fyis: boolean;
 let mode: string;
 let answer: "allow" | "deny";
 let cards: { toolName: string; title: string; input: Record<string, unknown> }[];
@@ -58,6 +60,7 @@ beforeEach(() => {
     rpc: { broadcast: () => {} },
   });
   personTurn = true;
+  fyis = false;
   mode = "default";
   answer = "allow";
   cards = [];
@@ -67,12 +70,12 @@ beforeEach(() => {
       if (ev.type !== "permission_request") return;
       const p = ev.payload as { requestId: string; toolName: string; title: string; input: Record<string, unknown> };
       cards.push({ toolName: p.toolName, title: p.title, input: p.input });
-      queueMicrotask(() => broker.resolve(p.requestId, answer));
+      queueMicrotask(() => broker.resolve(p.requestId, answer, undefined, undefined, "person"));
     },
   });
   provider = createScheduleAgentProvider({
     schedules, mcp: { providerEnabled: () => true }, broker,
-    sessions: { get: () => ({ agentKind: "fake", model: "fake", effort: null, fastMode: false, permissionMode: mode }), personStartedTurn: () => personTurn },
+    sessions: { get: () => ({ agentKind: "fake", model: "fake", effort: null, fastMode: false, permissionMode: mode }), personStartedTurn: () => personTurn, turnHasFyis: () => fyis },
     turnOrigin: () => "a schedule (\"Nightly\")",
   });
 });
@@ -140,6 +143,17 @@ describe("a schedule this session made", () => {
     expect(text(await call("schedule_delete", { id: mine }))).toContain("Deleted \"Inbox sweep\"");
     expect(schedules.get(mine)).toBeNull();
     expect(cards).toEqual([]);
+  });
+
+  it("asks before changing even its own when FYIs came with the turn", async () => {
+    mode = "bypassPermissions";
+    const id = await madeBy(ME);
+    fyis = true;
+    answer = "deny";
+    expect(text(await call("schedule_update", { id, goal: "Sweep twice." }))).toContain("denied");
+    expect(text(await call("schedule_delete", { id }))).toContain("denied");
+    expect(cards.map((c) => c.toolName)).toEqual(["schedule_update", "schedule_delete"]);
+    expect(schedules.get(id)!.goal).toBe("Sweep the inbox.");
   });
 
   it("takes `at` as a one-shot, and refuses both `at` and `cron`", async () => {

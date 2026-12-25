@@ -8,7 +8,7 @@ import { prefersReducedMotion } from "../../reduced-motion";
 import { latestDoing, type SessionActivity } from "../../state/session-activity";
 import { useApp } from "../../state/store";
 import { StateMark } from "../agents-tab/StateMark";
-import { isLive, OUTCOME_STATE, reportSummary, STATE_LABEL, type SubagentState } from "../agents-tab/subagent-state";
+import { isLive, OUTCOME_STATE, placeInLine, reportSummary, STATE_LABEL, type SubagentState } from "../agents-tab/subagent-state";
 import { delegationGroupSize } from "./DelegationGroupCard";
 import { shownTakeaway } from "./delegation-takeaway";
 import type { SessionSubagent } from "./session-subagents";
@@ -32,8 +32,8 @@ export function waitMembers(groups: readonly DelegationGroup[]): WaitMember[] {
   });
 }
 
-/** What needs you, then what is working, then what has ended, each in the order it was started. */
-const RANK: Record<SubagentState, number> = { waiting: 0, working: 1, queued: 1, done: 2, failed: 2, timeout: 2, stopped: 2, cancelled: 2 };
+/** What needs you, then what is working, then what is in line for the Mac, then what has ended, each in the order it was started. */
+const RANK: Record<SubagentState, number> = { waiting: 0, working: 1, queued: 1, held: 2, done: 3, failed: 3, timeout: 3, stopped: 3, cancelled: 3 };
 
 /** The rows' order: by `RANK`, keeping the waits' own order within a rank. A sorted copy. */
 export function stackOrder<T>(members: readonly T[], stateOf: (member: T) => SubagentState): T[] {
@@ -77,6 +77,7 @@ function useLastSaid(doing: SessionActivity | null): string | null {
 function Mark({ state }: { state: SubagentState }) {
   switch (state) {
     case "working": case "queued": return <Spinner size={14} />;
+    case "held": return <Icon name="clock" size={16} />;
     case "waiting": return <StateMark state="waiting" />;
     case "done": return <Icon name="check" size={16} />;
     case "failed": case "timeout": return <Icon name="alertCircle" size={16} />;
@@ -101,7 +102,8 @@ function AgentRow({ leadId, member, child, name, now, onOpen }: {
   const label = state === "working" || state === "queued" ? null : member.outcome === "gone" ? "Unavailable" : STATE_LABEL[state];
   const takeaway = member.takeaway || member.summary ? shownTakeaway(member, label) : "";
   const step: PlainStep | null =
-    state === "waiting" ? (doing?.icon === "lock" ? { text: doing.text } : plainStep(null, doing, said))
+    state === "held" ? (child?.place !== undefined ? { text: placeInLine(child.place) } : null)
+    : state === "waiting" ? (doing?.icon === "lock" ? { text: doing.text } : plainStep(null, doing, said))
     : state === "done" ? (takeaway ? { text: takeaway } : null)
     : state === "failed" || state === "timeout" ? (fetched?.note ? { text: fetched.note }
       : doing?.icon === "errorCircle" ? { text: doing.text } : summary ? { text: summary } : null)
@@ -119,7 +121,7 @@ function AgentRow({ leadId, member, child, name, now, onOpen }: {
         {!label && !step && STATE_LABEL[state]}
       </span>
       <span className="stack-agent-time" aria-live="off">
-        {child && formatDuration(Math.max(0, (child.endedAt ?? now) - child.startedAt))}
+        {child && state !== "held" && formatDuration(Math.max(0, (child.endedAt ?? now) - child.startedAt))}
       </span>
       {onOpen && member.outcome !== "gone" && (
         <button type="button" className="stack-agent-open" aria-label={`Open ${name}`}

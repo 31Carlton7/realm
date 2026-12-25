@@ -148,6 +148,12 @@ describe("exportSessionMarkdown", () => {
     ]) });
     expect(md).toContain("## Asked by Reviewer");
     expect(md).not.toContain("## User");
+    const told = exportSessionMarkdown({ ...base, title: "S", transcript: t([
+      { kind: "user", text: "Team board: #7 merged.", from: { sessionId: "s1", title: "Realm" }, board: true, fyi: true, ts: 1 },
+      { kind: "user", text: "the icon is in", from: { sessionId: "s2", title: "@design" }, fyi: true, ts: 2 },
+    ]) });
+    expect(told).toContain("## From the team board\n\nTeam board: #7 merged.");
+    expect(told).toContain("## FYI from @design");
   });
 
   it("summarises a tool call rather than dumping its payload", () => {

@@ -124,6 +124,9 @@ describe("listedSessions — what the sidebar lists as a row", () => {
     expect(unreadOf(grandchild)).toBe(false);
     // The live status is what counts, not the row's copy of it.
     expect(unreadOf({ ...working, sessionStatus: { ...working.sessionStatus, c1: "idle" } })).toBe(true);
+    // One in line for the Mac is idle by its row, and still to come.
+    expect(unreadOf({ ...working, sessionStatus: { ...working.sessionStatus, c1: "idle" },
+      delegatedRuns: { lead: [{ sessionId: "c1", startedAt: 0, detached: true, owned: true, place: 1 }] } })).toBe(false);
     // A session that only names another (a fork) is nobody's sub-agent, and holds nothing back.
     expect(unreadOf(seed([lead, { id: "f", space: "hw", status: "running", session: { dispatchedBy: { kind: "fork", sessionId: "lead" } } }]))).toBe(true);
   });
@@ -250,6 +253,13 @@ describe("sidebarSubagents", () => {
     expect(SUBAGENT_ROWS).toBe(5);
     expect(ids(r)).toEqual(["q1", "w1", "e2", "e3", "e4"]);
     expect(r.hidden).toBe(1);
+  });
+
+  it("keeps the ones at work above the ones in line for the Mac, which are listed as they will start", () => {
+    // THE MUTANT: every live one by when it was asked for. Five in line push out the ones running, and
+    // the last in line heads them.
+    const line = Array.from({ length: 5 }, (_, i): Agent => ({ ...working(`h${i}`, NOW + i), state: "held", place: i + 1 }));
+    expect(ids(sidebarSubagents([...line, working("w", NOW - 60 * MIN), ended("e", NOW - MIN)], NOW))).toEqual(["w", "h0", "h1", "h2", "h3"]);
   });
 
   it("leaves out what finished longer ago than the window, however few are left", () => {
