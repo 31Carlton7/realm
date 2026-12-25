@@ -222,6 +222,19 @@ describe("the #1271 Library sweep", () => {
       expect(kept).toEqual([{ path: late, group: "otherFolder", why: "folderWrite" }]);
     });
 
+    it("gives the ownership rules the mtimes it is given too", async () => {
+      const read: string[] = [];
+      await swept({}, async (path) => { read.push(path); return null; });
+      expect(read).toContain(join(work, "mine/out/own.png"));
+    });
+
+    it("takes nothing from a cwd that is the home", async () => {
+      const path = join(home, "renders/a.png");
+      seed({ ownCalls: ["python3 tools/render.py"], extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
+      db.prepare("UPDATE environments SET path = ? WHERE id = 'env-mine'").run(home);
+      expect((await found()).flatMap((t) => t.files)).toContainEqual(expect.objectContaining({ path, group: "indexedElsewhere" }));
+    });
+
     it("counts them apart from the files the turn named", async () => {
       const path = join(work, "mine/renders/a.png");
       seed({ ownCalls: [`screencapture -x ${join(work, "shared/theirs-wrote.png")}`], extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
