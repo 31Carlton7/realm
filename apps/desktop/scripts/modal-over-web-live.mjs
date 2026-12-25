@@ -97,7 +97,7 @@ try {
     await sleep(400);
     const before = await viewShown();
     // From the palette: a new session's ready space has no rail, and so no What's new button.
-    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: 4, key: "k", code: "KeyK", windowsVirtualKeyCode: 75 });
+    for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: process.platform === "darwin" ? 4 : 2, key: "k", code: "KeyK", windowsVirtualKeyCode: 75 });
     await until(() => page.eval(`!!document.querySelector('.palette input')`), 5_000, "the palette");
     await page.eval(`(() => { const input = document.querySelector('.palette input');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "What's new");
