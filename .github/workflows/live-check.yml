@@ -74,6 +74,7 @@ on:
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
+          - hover-all-live.mjs
           - hover-audit-live.mjs
           - hover-fade-live.mjs
           - hover-reveal-live.mjs
