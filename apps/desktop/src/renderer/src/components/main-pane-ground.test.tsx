@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { BACKGROUND_SETTING, ItemKindSchema, openInSidePane, type BackgroundImage, type Layout } from "@realm/contracts";
+import { BACKGROUND_SETTING, DEFAULT_BACKGROUND, ItemKindSchema, openInSidePane, type BackgroundImage, type Layout } from "@realm/contracts";
 import { PaneHost } from "./PaneHost";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   setBrowserBridgesForTests(fakeBrowserBridges());
 });
-afterEach(() => { cleanup(); setBrowserBridgesForTests(null); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); setBrowserBridgesForTests(null); vi.unstubAllGlobals(); document.documentElement.removeAttribute("data-background-off"); });
 
 /** A session in the split and, beside it, `kind` as a pane of the split or a tab of the side panel. */
 async function mount(kind: string, background: string, place: "main" | "panel" = "main") {
@@ -144,5 +144,55 @@ describe("the divider beside the session stands on the canvas over a wallpaper (
   it("with no wallpaper it is the line alone, on the panes' sheet", async () => {
     await mount("machine", "off");
     expect(divider().some((g) => g.includes("--canvas"))).toBe(false);
+  });
+});
+
+describe("an empty pane of the split stands on the canvas over a background", () => {
+  /** A session and, beside it, a pane with nothing open in it, on the background `pref`. App sets the
+   *  root's attribute from the same setting, so it is set here by hand. */
+  async function mountEmpty(pref: string, onNewSessionHere?: (leafId: string) => void) {
+    document.documentElement.toggleAttribute("data-background-off", pref === "off");
+    const lead = item("i-lead", "s1", { kind: "session", refId: "lead", title: "Lead" });
+    const api = fakeApi({ items: { s1: [lead] }, sessions: [session("lead", "s1")], settings: { [BACKGROUND_SETTING]: pref } });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    const layout: Layout = { type: "split", id: "S", dir: "row", sizes: [50, 50], children: [{ type: "leaf", id: "L1", itemId: lead.id }, { type: "leaf", id: "L2", itemId: null }] };
+    render(
+      <StoreContext.Provider value={store}>
+        <PaneHost layout={layout} items={store.getState().items} focusedLeafId="L1" onFocus={() => {}} onClose={() => {}} onSplit={() => {}} onNewSessionHere={onNewSessionHere} />
+      </StoreContext.Provider>,
+    );
+  }
+
+  /** Every ground painted from the empty pane's message up to its pane, nearest first. */
+  function groundsUnderEmpty(): string[][] {
+    const pane = document.querySelector(".view-main .panel[data-empty]");
+    const message = pane?.querySelector(".empty-state");
+    if (!pane || !message) throw new Error("no empty pane in the split");
+    const out: string[][] = [];
+    for (let el: Element | null = message; el && el !== pane.parentElement; el = el.parentElement) {
+      const values = groundsOn(el);
+      if (values.length) out.push(values);
+    }
+    return out;
+  }
+
+  // THE MUTANTS: the empty pane's canvas rule deleted, so on the default wave it shows the bare window
+  // (black under light ink on Linux); or the rule kept on with the background Off.
+  for (const [what, onNew] of [["with its New session button", () => {}], ["without it", undefined]] as const) {
+    it(`an empty pane ${what} takes the canvas on the default background`, async () => {
+      await mountEmpty(DEFAULT_BACKGROUND, onNew);
+      expect(groundsUnderEmpty()).toEqual([["var(--canvas)"]]);
+    });
+  }
+
+  it("an empty pane takes the canvas on a wallpaper", async () => {
+    await mountEmpty("sky-and-cliffs", () => {});
+    expect(groundsUnderEmpty()).toEqual([["var(--canvas)"]]);
+  });
+
+  it("an empty pane paints nothing with the background Off, where the panes' sheet is the canvas", async () => {
+    await mountEmpty("off", () => {});
+    expect(groundsUnderEmpty()).toEqual([]);
   });
 });

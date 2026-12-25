@@ -51,6 +51,7 @@ on:
           - documents-open-live.mjs
           - edge-band-live.mjs
           - effort-sparks-live.mjs
+          - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
