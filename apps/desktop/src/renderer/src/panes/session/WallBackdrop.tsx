@@ -68,12 +68,22 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const pane = canvas?.parentElement;
     if (!shown || !canvas || !pane) return;
     const root = document.documentElement;
+    const paneSize = () => {
+      const box = pane.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      return { w: Math.round(box.width * dpr), h: Math.round(box.height * dpr), dpr };
+    };
+    /** The clip's top and left inset, in CSS px. */
+    let clip = [0, 0];
+    const clipTo = (top: number, left: number) => {
+      clip = [top, left];
+      const css = `inset(${top}px 0px 0px ${left}px)`;
+      if (canvas.style.clipPath !== css) canvas.style.clipPath = css;
+    };
     /** The pane's size in device px, with the canvas sized to the window (and to the pane, if larger)
      *  and clipped to the pane. */
     const fit = () => {
-      const box = pane.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
+      const { w, h, dpr } = paneSize();
       const W = Math.max(w, Math.round(window.innerWidth * dpr)), H = Math.max(h, Math.round(window.innerHeight * dpr));
       if (canvas.width !== W || canvas.height !== H) {
         canvas.width = W;
@@ -81,9 +91,15 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
         canvas.style.width = `${W / dpr}px`;
         canvas.style.height = `${H / dpr}px`;
       }
-      const clip = `inset(${(H - h) / dpr}px 0px 0px ${(W - w) / dpr}px)`;
-      if (canvas.style.clipPath !== clip) canvas.style.clipPath = clip;
+      clipTo((H - h) / dpr, (W - w) / dpr);
       return { w, h, dpr };
+    };
+    /** A pane that shrank is clipped to its new size in the frame it shrinks, before the redraw a frame
+     *  later, so a middle pane of a split never shows its picture past its left edge. A pane that grew
+     *  keeps the old clip until that redraw: the strip it gained has nothing drawn in it yet. */
+    const tighten = () => {
+      const { w, h, dpr } = paneSize();
+      clipTo(Math.max(clip[0]!, (canvas.height - h) / dpr), Math.max(clip[1]!, (canvas.width - w) / dpr));
     };
     // Sized before its context is made, so the context's first buffer is the one it keeps.
     fit();
@@ -161,7 +177,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       };
       Object.assign(window, { __wall: { stats, bench } });
     }
-    const resize = new ResizeObserver(refresh);
+    const resize = new ResizeObserver(() => { tighten(); refresh(); });
     resize.observe(pane);
     const watch = new MutationObserver(() => { pal = readPalette(root); refresh(); void load().catch(() => {}); });
     watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "data-quiet", "data-low-power-mode", "style"] });
