@@ -193,6 +193,7 @@ async function main() {
   await until(async () => (await dialogText("Add a computer")).includes("lab, gpu-rig and 1 more in ~/.ssh/config"), 15_000, "the SSH list on step 1");
   const order = await evalIn(`[...${dialog("Add a computer")}.querySelectorAll('.cc-nm')].map((n) => n.textContent)`);
   check("step 1 puts the computers you have before the providers, and no AWS", order[0] === "From your SSH config" && order[1] === "Type an address" && !order.includes("AWS"), order);
+  await until(async () => !(await dialogText("Add a computer")).includes("Checking your sign-in"), 15_000, "the providers' sign-ins");
   await shots("1-choose", "Add a computer");
 
   await press(rowNamed("From your SSH config"));

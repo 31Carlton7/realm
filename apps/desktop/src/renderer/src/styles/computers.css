@@ -16,7 +16,7 @@
   padding: 0 var(--sp-6) var(--sp-5); --fade-top-h: 24px; --fade-h: 28px; }
 .cc-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4) var(--sp-6); flex: none; }
 .cc-price { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; text-wrap: balance; }
-.cc-lede { margin: calc(-1 * var(--sp-1-5)) 0 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); text-wrap: balance; }
+.cc-lede { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); text-wrap: balance; }
 .cc-quiet { margin: 0; padding: 0 var(--sp-1); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); text-wrap: balance; }
 .cc-linkline { margin: 0; display: flex; }
 
