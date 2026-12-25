@@ -1196,7 +1196,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">Asked by <AskerToken from={b.from} /></span>}
+                  {b.from && <span className="msg-user-from">{b.board ? "From Realm" : <>{b.fyi ? "FYI from" : "Asked by"} <AskerToken from={b.from} /></>}</span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}

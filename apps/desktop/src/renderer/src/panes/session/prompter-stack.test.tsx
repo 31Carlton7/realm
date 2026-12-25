@@ -65,6 +65,16 @@ describe("the folded line", () => {
     expect(line()).toHaveAccessibleName("2 from teammates");
   });
 
+  it("does not promise that an fyi goes when this turn ends", () => {
+    const from = { sessionId: "h", title: "@cto", teammateId: "t" };
+    const when = () => stack().querySelector(".prompter-stack-meta")!.textContent;
+    const fyi = { ...queuedOne("a"), from, fyi: true as const };
+    const { rerender } = mount({ queued: [fyi] });
+    expect(when()).toBe("read with the next turn");
+    rerender({ queued: [fyi, { ...queuedOne("b"), from }] });
+    expect(when()).toBe("sends when this turn ends");
+  });
+
   it("counts only the sub-agents, with their states, when only they wait", () => {
     mount({ groups: [group(member("x"), member("y"), member("z"))], subagents: [child("x", "waiting"), child("y", "working"), child("z", "done")] });
     expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);

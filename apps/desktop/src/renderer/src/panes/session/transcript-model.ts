@@ -17,6 +17,10 @@ export type Block =
        *  alone: the note Realm appended for the agent is taken out of it, and kept here. */
       scheduled?: { task: string; note: string; scheduleId?: string };
       afterResults?: true;
+      /** Nobody asked for an answer to it: another agent left it for this turn. */
+      fyi?: true;
+      /** Realm's team board wrote it, and `from` is this chat. */
+      board?: true;
       /** The `user_message` event this is, by its seq, when the log was read from the server: what a
        *  saved turn names (saved-turns.ts in contracts). Absent on a transcript built from bare events. */
       seq?: number; ts: number }
@@ -386,7 +390,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         return { ...t, blocks, promptHint: null, summary: null };
       }
       const scheduled = e.payload.scheduled;
-      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
+      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.fyi ? { fyi: true } : {}), ...(e.payload.board ? { board: true } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
       return { ...t, blocks, promptHint: null, summary: null };
     }
     case "assistant_delta": {

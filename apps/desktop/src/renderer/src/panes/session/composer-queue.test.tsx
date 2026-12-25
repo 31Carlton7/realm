@@ -700,7 +700,7 @@ describe("a message from before a restart", () => {
 it("an fyi names its sender and what it waits for, and has no place in the order", async () => {
   const from = { sessionId: "s-cto", title: "@cto", teammateId: "t-cto" };
   const { api } = await mount([prompt("f1", "From @cto: #12 merged", { from, fyi: true })]);
-  expect(rows()[0]!.querySelector(".queue-status")?.textContent).toBe("@cto · FYI, read with the next turn");
+  expect(rows()[0]!.querySelector(".queue-status")?.textContent).toBe("@cto · FYI, next turn");
   expect(rows()[0]!.querySelector(".queue-grip")).toBeNull();
   fireEvent.click(rows()[0]!.querySelector(".queue-send")!);
   await waitFor(() => expect(api.calls).toContain("releaseQueued:se1:f1"));

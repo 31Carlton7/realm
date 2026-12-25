@@ -63,6 +63,10 @@ export function queueWhen(own: readonly QueuedPrompt[], running: boolean): strin
     : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
 }
 
+/** When the queue goes, for the stack's head: the person's own, or other agents' where only those wait. */
+export const stackWhen = (queued: readonly QueuedPrompt[], running: boolean): string =>
+  (queued.length > 0 && queued.every((q) => q.fyi) ? "read with the next turn" : queueWhen(queued.filter((q) => !q.from), running));
+
 /** How many messages other agents have waiting, in words: teammates when they all are. */
 export function fromOthers(others: readonly QueuedPrompt[]): string {
   const team = others.every((q) => q.from?.teammateId);
@@ -388,7 +392,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
               ) : q.restored ? (
                 <span className="queue-status"><Icon name="clock" size={12} />From before the restart</span>
               ) : q.from ? (
-                <span className="queue-status queue-from"><Icon name="team" size={12} /><span>{q.fyi ? `${q.from.title} · FYI, read with the next turn` : q.from.title}</span></span>
+                <span className="queue-status queue-from"><Icon name="team" size={12} /><span>{q.fyi ? `${q.from.title} · FYI, next turn` : q.from.title}</span></span>
               ) : lone ? (
                 <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
               ) : stack && !leaving ? (
