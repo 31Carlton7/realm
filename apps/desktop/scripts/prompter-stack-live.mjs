@@ -378,8 +378,8 @@ async function shootHover(selector, name) {
    nothing, and folds the box. Then the pointer moves away and back, and the same button works. The two
    store actions those buttons call are swapped for a list, so nothing is sent for real. */
 async function secondPress(tag, mix) {
-  await ev(`(() => { const st = ${STORE}; const { releaseQueuedPrompt, openAgentsTabFor } = st.getState(); window.__pressed = []; window.__real = { releaseQueuedPrompt, openAgentsTabFor };
-    st.setState({ releaseQueuedPrompt: async (_, id) => { window.__pressed.push("send " + id); }, openAgentsTabFor: async (_, o) => { window.__pressed.push("open " + o?.childId); } }); return true; })()`);
+  await ev(`(() => { const st = ${STORE}; const { releaseQueuedPrompt, openAgentsTab } = st.getState(); window.__pressed = []; window.__real = { releaseQueuedPrompt, openAgentsTab };
+    st.setState({ releaseQueuedPrompt: async (_, id) => { window.__pressed.push("send " + id); }, openAgentsTab: async (_, o) => { window.__pressed.push("open " + o?.childId); } }); return true; })()`);
   const pressed = () => ev(`window.__pressed`);
   const chevron = await ev(`(() => { const r = ${STACK}.querySelector(".prompter-stack-end svg").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   await press(chevron);
