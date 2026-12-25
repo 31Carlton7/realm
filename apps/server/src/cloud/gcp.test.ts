@@ -1,7 +1,8 @@
 import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
 import { CtlError } from "../ctl/errors";
-import { gcpActiveAccount, gcpBillingAccounts, gcpProjects, GcpProvider, type Gcloud } from "./gcp";
+import { GCP_DRIVER } from "../computers/drivers";
+import { gcpActiveAccount, gcpBillingAccounts, gcpProjects, GcpProvider, OS_LOGIN_REQUIRED, type Gcloud } from "./gcp";
 
 /** A gcloud that answers from a table keyed by its first words, and keeps every call it was asked. */
 function fakeGcloud(answers: Record<string, unknown | Error>) {
@@ -18,6 +19,16 @@ function fakeGcloud(answers: Record<string, unknown | Error>) {
 }
 
 const REF = "projects/realm-hosts/zones/us-central1-a/instances/realm-h1";
+const ZONE_URL = "https://www.googleapis.com/compute/v1/projects/realm-hosts/zones/us-central1-a";
+/** `compute instances describe` and `list` as gcloud answers them, cut to what Realm reads, ids scrubbed. */
+const RECORDED_VM = {
+  name: "realm-h1", zone: ZONE_URL, status: "RUNNING",
+  machineType: `${ZONE_URL}/machineTypes/e2-standard-4`,
+  labels: { "made-by": "realm" },
+  disks: [{ boot: true, deviceName: "persistent-disk-0", diskSizeGb: "100", source: `${ZONE_URL}/disks/realm-h1` }],
+  scheduling: { provisioningModel: "STANDARD", automaticRestart: true },
+  networkInterfaces: [{ networkIP: "10.128.0.2", accessConfigs: [{ name: "external-nat", natIP: "203.0.113.7", type: "ONE_TO_ONE_NAT" }] }],
+};
 const signedIn = { "auth list": [{ account: "someone@example.com", status: "ACTIVE" }] };
 
 describe("reading the gcloud sign-in", () => {
@@ -46,25 +57,48 @@ describe("reading the gcloud sign-in", () => {
 });
 
 describe("GcpProvider", () => {
-  it("makes the default VM in the chosen project, on demand, with OS Login and the idle-stop minutes", async () => {
-    const g = fakeGcloud({ ...signedIn, "compute instances create": [{ name: "realm-h1" }] });
+  it("makes the default VM with OS Login off, guest attributes on, project keys shut out, no service account and the computer's key", async () => {
+    const g = fakeGcloud({ ...signedIn, "resource-manager org-policies describe": {}, "compute instances create": [{ name: "realm-h1" }], "compute disks add-labels": null });
     const gcp = new GcpProvider(g.run, () => "realm-hosts");
     expect(await gcp.connect()).toEqual({ provider: "gcp", label: "realm-hosts", regions: ["us-central1"] });
-    expect(await gcp.create("realm-h1", DEFAULT_CLOUD_HOST_SPECS.gcp)).toEqual({ providerRef: REF, endpoint: null });
-    expect(g.calls.at(-1)).toEqual([
-      "compute", "instances", "create", "realm-h1", "--project=realm-hosts", "--zone=us-central1-a",
-      "--machine-type=e2-standard-4", "--boot-disk-size=100GB", "--boot-disk-type=pd-balanced",
-      "--image-family=debian-12", "--image-project=debian-cloud", "--labels=made-by=realm",
-      "--metadata=enable-oslogin=TRUE,realm-idle-stop-minutes=30",
+    expect(await gcp.create("realm-h1", DEFAULT_CLOUD_HOST_SPECS.gcp, { sshPublicKey: "ssh-ed25519 AAAAC3NzaKEY realm-h1\n" })).toEqual({ providerRef: REF, endpoint: null });
+    expect(g.calls.slice(1)).toEqual([
+      ["resource-manager", "org-policies", "describe", "compute.requireOsLogin", "--project=realm-hosts", "--effective"],
+      [
+        "compute", "instances", "create", "realm-h1", "--project=realm-hosts", "--zone=us-central1-a",
+        "--machine-type=e2-standard-4", "--boot-disk-size=100GB", "--boot-disk-type=pd-balanced",
+        "--image-family=debian-12", "--image-project=debian-cloud", "--labels=made-by=realm",
+        "--no-service-account", "--no-scopes",
+        "--metadata=enable-oslogin=FALSE,enable-guest-attributes=TRUE,block-project-ssh-keys=TRUE,ssh-keys=realm:ssh-ed25519 AAAAC3NzaKEY realm-h1",
+      ],
+      ["compute", "disks", "add-labels", "realm-h1", "--project=realm-hosts", "--zone=us-central1-a", "--labels=made-by=realm"],
     ]);
   });
 
   it("asks for spot capacity only when the spec does, stopping rather than deleting on a reclaim", async () => {
-    const g = fakeGcloud({ "compute instances create": null });
+    const g = fakeGcloud({ "resource-manager": {}, "compute instances create": null, "compute disks": null });
     await new GcpProvider(g.run, () => "p").create("realm-h2", { ...DEFAULT_CLOUD_HOST_SPECS.gcp, spot: true, idleStopMinutes: null });
-    expect(g.calls[0]).toContain("--provisioning-model=SPOT");
-    expect(g.calls[0]).toContain("--instance-termination-action=STOP");
-    expect(g.calls[0]).toContain("--metadata=enable-oslogin=TRUE");
+    const create = g.calls.find((c) => c[2] === "create")!;
+    expect(create).toContain("--provisioning-model=SPOT");
+    expect(create).toContain("--instance-termination-action=STOP");
+    expect(create).toContain("--metadata=enable-oslogin=FALSE,enable-guest-attributes=TRUE,block-project-ssh-keys=TRUE");
+  });
+
+  it("stops before making anything in a project that enforces OS Login, and goes on where the policy cannot be read", async () => {
+    const enforced = fakeGcloud({ "resource-manager org-policies describe": { constraint: "constraints/compute.requireOsLogin", booleanPolicy: { enforced: true } } });
+    await expect(new GcpProvider(enforced.run, () => "p").create("realm-h3", DEFAULT_CLOUD_HOST_SPECS.gcp)).rejects.toThrow(OS_LOGIN_REQUIRED);
+    expect(enforced.calls.some((c) => c[2] === "create")).toBe(false);
+    const unreadable = fakeGcloud({
+      "resource-manager": new CtlError("CLOUD_PROVIDER_FAILED", "PERMISSION_DENIED: Permission 'orgpolicy.policy.get' denied"),
+      "compute instances create": null, "compute disks": null,
+    });
+    await new GcpProvider(unreadable.run, () => "p").create("realm-h3", DEFAULT_CLOUD_HOST_SPECS.gcp);
+    expect(unreadable.calls.some((c) => c[2] === "create")).toBe(true);
+  });
+
+  it("still answers the machine it made when its boot disk cannot be labelled", async () => {
+    const g = fakeGcloud({ "resource-manager": {}, "compute instances create": null, "compute disks add-labels": new CtlError("CLOUD_PROVIDER_FAILED", "Required 'compute.disks.setLabels' permission") });
+    expect(await new GcpProvider(g.run, () => "realm-hosts").create("realm-h1", DEFAULT_CLOUD_HOST_SPECS.gcp)).toEqual({ providerRef: REF, endpoint: null });
   });
 
   it("refuses to make a machine before a project is chosen, and says how to sign in", async () => {
@@ -97,6 +131,71 @@ describe("GcpProvider", () => {
     expect(await new GcpProvider(gone.run, () => "p").state(REF)).toBeNull();
     const denied = fakeGcloud({ "compute instances describe": new CtlError("CLOUD_PROVIDER_FAILED", "Required 'compute.instances.get' permission") });
     await expect(new GcpProvider(denied.run, () => "p").state(REF)).rejects.toThrow(/permission/);
+  });
+
+  it("logs in at the VM's external address as realm, and has none while it has no address", async () => {
+    const vm = (natIP?: string) => fakeGcloud({ "compute instances describe": { ...RECORDED_VM, networkInterfaces: [{ accessConfigs: natIP ? [{ natIP }] : [] }] } }).run;
+    expect(await new GcpProvider(vm("203.0.113.7"), () => "p").target(REF)).toEqual({ host: "203.0.113.7", port: 22, user: "realm" });
+    expect(await new GcpProvider(vm(), () => "p").target(REF)).toBeNull();
+  });
+
+  it("reads host keys from guest attributes, none before the guest agent has written them", async () => {
+    const g = fakeGcloud({ "compute instances get-guest-attributes": [
+      { namespace: "hostkeys", key: "ssh-ed25519", value: "AAAAC3NzaHOSTED25519" },
+      { namespace: "hostkeys", key: "ecdsa-sha2-nistp256", value: "AAAAE2VjZHOSTECDSA\n" },
+    ] });
+    expect(await new GcpProvider(g.run, () => "p").hostKeys(REF)).toEqual(["ssh-ed25519 AAAAC3NzaHOSTED25519", "ecdsa-sha2-nistp256 AAAAE2VjZHOSTECDSA"]);
+    expect(g.calls[0]).toEqual(["compute", "instances", "get-guest-attributes", "realm-h1", "--project=realm-hosts", "--zone=us-central1-a", "--query-path=hostkeys/"]);
+    const none = fakeGcloud({ "compute instances get-guest-attributes": new CtlError("CLOUD_PROVIDER_FAILED", "ERROR: (gcloud.compute.instances.get-guest-attributes) NOT_FOUND: The resource 'projects/p/zones/z/instances/realm-h1/guestAttributes/hostkeys/' was not found") });
+    expect(await new GcpProvider(none.run, () => "p").hostKeys(REF)).toEqual([]);
+    const denied = fakeGcloud({ "compute instances get-guest-attributes": new CtlError("CLOUD_PROVIDER_FAILED", "Required 'compute.instances.getGuestAttributes' permission") });
+    await expect(new GcpProvider(denied.run, () => "p").hostKeys(REF)).rejects.toThrow(/permission/);
+  });
+
+  it("finds a machine Realm made by its name, in the zone it is in, and nothing for a name it has not", async () => {
+    const g = fakeGcloud({ "compute instances list": [{ ...RECORDED_VM, zone: "https://www.googleapis.com/compute/v1/projects/realm-hosts/zones/us-central1-a", status: "STAGING" }] });
+    expect(await new GcpProvider(g.run, () => "realm-hosts").findByName("realm-h1")).toEqual({ providerRef: REF, endpoint: null, state: "starting" });
+    expect(g.calls[0]).toEqual(["compute", "instances", "list", "--project=realm-hosts", "--filter=name=realm-h1 AND labels.made-by=realm"]);
+    expect(await new GcpProvider(fakeGcloud({ "compute instances list": [] }).run, () => "realm-hosts").findByName("realm-h1")).toBeNull();
+    expect(await new GcpProvider(fakeGcloud({ "compute instances list": [{ ...RECORDED_VM, name: "realm-h10" }] }).run, () => "realm-hosts").findByName("realm-h1")).toBeNull();
+  });
+
+  it("lists every VM and every disk labelled made-by=realm, a VM's own disk once, with prices and console links", async () => {
+    const g = fakeGcloud({
+      "compute instances list": [RECORDED_VM, { ...RECORDED_VM, name: "realm-spot", status: "TERMINATED", scheduling: { provisioningModel: "SPOT" } }],
+      "compute disks list": [
+        { name: "realm-h1", zone: ZONE_URL, sizeGb: "100", users: [`${ZONE_URL}/instances/realm-h1`] },
+        { name: "realm-left", zone: ZONE_URL, sizeGb: "50" },
+        { name: "realm-gone", zone: ZONE_URL, sizeGb: "20", users: [`${ZONE_URL}/instances/realm-other`] },
+      ],
+    });
+    const made = await new GcpProvider(g.run, () => "realm-hosts").listMade();
+    expect(g.calls).toContainEqual(["compute", "instances", "list", "--filter=labels.made-by=realm", "--project=realm-hosts"]);
+    expect(g.calls).toContainEqual(["compute", "disks", "list", "--filter=labels.made-by=realm", "--project=realm-hosts"]);
+    expect(made).toEqual([
+      { kind: "machine", name: "realm-h1", ref: REF, of: null, perHour: 0.134, perMonth: 10,
+        consoleUrl: "https://console.cloud.google.com/compute/instancesDetail/zones/us-central1-a/instances/realm-h1?project=realm-hosts" },
+      { kind: "machine", name: "realm-spot", ref: "projects/realm-hosts/zones/us-central1-a/instances/realm-spot", of: null, perHour: 0.08, perMonth: 10,
+        consoleUrl: "https://console.cloud.google.com/compute/instancesDetail/zones/us-central1-a/instances/realm-spot?project=realm-hosts" },
+      { kind: "disk", name: "realm-left", ref: "projects/realm-hosts/zones/us-central1-a/disks/realm-left", of: null, perHour: null, perMonth: 5,
+        consoleUrl: "https://console.cloud.google.com/compute/disksDetail/zones/us-central1-a/disks/realm-left?project=realm-hosts" },
+      { kind: "disk", name: "realm-gone", ref: "projects/realm-hosts/zones/us-central1-a/disks/realm-gone", of: "projects/realm-hosts/zones/us-central1-a/instances/realm-other",
+        perHour: null, perMonth: 2, consoleUrl: "https://console.cloud.google.com/compute/disksDetail/zones/us-central1-a/disks/realm-gone?project=realm-hosts" },
+    ]);
+  });
+
+  it("lists nothing before a project is chosen, and asks gcloud nothing", async () => {
+    const g = fakeGcloud({});
+    expect(await new GcpProvider(g.run, () => null).listMade()).toEqual([]);
+    expect(g.calls).toEqual([]);
+  });
+
+  it("has a list price for every preset Add offers", () => {
+    const gcp = new GcpProvider(fakeGcloud({}).run, () => "p");
+    expect(GCP_DRIVER.presets.map((p) => [p.id, gcp.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.gcp, ...p.options }).runningPerHour])).toEqual([
+      ["small", 0.067], ["medium", 0.134], ["large", 0.268],
+    ]);
+    expect(gcp.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "e2-micro" }).runningPerHour).toBe(0.0084);
   });
 
   it("prices the default shape at list price, spot cheaper, a stopped one by its disk", () => {
