@@ -149,9 +149,12 @@
 /* The gap's colour, from the rim down: the title row above it is the window's, as beside the sidebar. */
 .panehost[data-panel="beside"] > .view-panel { background: linear-gradient(var(--chrome-ground) 0 0) 0 var(--frame-top) / 100% 100% no-repeat; }
 .panehost[data-panel="beside"] > .view-panel > .panel > .panel-body {
-  /* Less the frame's own 1 pt where it already stands: the rim's line above, its side, and the divider. */
-  margin: calc(var(--pane-gap) - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
-  border: var(--frame-border) solid var(--line-strong); background: var(--canvas); background-clip: padding-box;
+  /* Its top line is the rim's, level with the sidebar's (the owner, 12-24): no gap above, the border on
+     the rim's own 1 pt. The other sides keep the gap, less the frame's 1 pt beside them and the divider.
+     The line is the rim's colour over the rim's ground, `--page`, so it reads as the sidebar's. */
+  margin: calc(0px - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
+  border: var(--frame-border) solid var(--line-strong);
+  background: linear-gradient(var(--canvas) 0 0) padding-box, linear-gradient(var(--page) 0 0) border-box;
   border-radius: var(--pane-corner) var(--pane-corner-edge) var(--pane-corner-edge) var(--pane-corner);
   corner-shape: var(--corner-frame); overflow: clip; box-shadow: var(--shadow-frame);
   --pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));

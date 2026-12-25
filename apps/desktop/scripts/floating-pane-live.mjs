@@ -225,7 +225,8 @@ try {
             console.log(`${tag} top-right corner from the pixels ${js(corner)}`);
             if (AFTER) {
               const want = ver.nest === 0 ? 16 : 8;
-              row(`${tag}: the gap is 8 pt on top, right and bottom, and to the chat`, !!facts && Object.values(facts.gap).every((g) => Math.abs(g - 8) <= 0.5), facts?.gap);
+              // The top line is the rim's (gap 0), level with the sidebar's; the gap is on the other three sides.
+              row(`${tag}: the top is on the rim's line, and the gap is 8 pt right, bottom and to the chat`, !!facts && Math.abs(facts.gap.top) <= 0.5 && ["right", "bottom", "left"].every((k) => Math.abs(facts.gap[k] - 8) <= 0.5), facts?.gap);
               row(`${tag}: the divider keeps its hit area and cursor`, facts?.divider?.cursor === "col-resize" && facts.divider.hit.join() === "-3px,-3px", facts?.divider);
               // superellipse(1.89) is |x|^3.7 + |y|^3.7 = 1 over the extent, so the curve crosses the
               // diagonal 1 - 2^(-1/3.7) of the extent in from the box's corner. The first pixel off the

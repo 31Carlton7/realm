@@ -29,7 +29,7 @@
      sidebar. `--pane-nest` picks its corners by the window's: 0 gives every corner the window's
      radius, 1 takes the gap off the two beside the window's edge, so they sit concentric in it. */
   --pane-gap: 8px;
-  --pane-nest: 1;
+  --pane-nest: 0;
   --pane-corner: var(--sq-frame);
   --pane-corner-edge: calc((var(--r-frame) - var(--pane-gap) * var(--pane-nest)) * var(--frame-extent));
 
