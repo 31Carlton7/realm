@@ -342,7 +342,7 @@ export class SessionService {
    *  read against to learn which of it is masked. */
   private asked = new Map<string, { sessionId: string; card: AskCard }>();
   /** On a computer: the sessions Macs mirror here, and which of those show their sub-agents. */
-  readonly macLeads = new MacLeads();
+  readonly macLeads = new MacLeads((id) => this.d.sessions.get(id)?.dispatchedBy?.sessionId ?? null);
   /** Requests `allowInFullAccess` answered, until the adapter's own response to each comes through. */
   private allowedInFullAccess = new Set<string>();
   /** Masked answers, kept out of every event and call record (see `secret-answers.ts`). */
@@ -3551,10 +3551,10 @@ export class SessionService {
     // the feed or another window. A no-op for every session that was never asked a secret. Then the
     // view a call drew, if it drew one, rides on its result from here on.
     const ev = this.withView(id, this.secrets.scrub(id, raw));
-    const lead = before.dispatchedBy?.sessionId;
-    if (ev.type === "permission_request" && lead && this.macLeads.tellOldMac(lead, id)) {
-      this.onEvent(lead, sessionEvent("error", { message: `Sub-agent "${before.title}" is waiting for an answer on this computer. Update Realm on your Mac to see and answer it there.` }));
-    }
+    const oldMacLead = ev.type === "permission_request" ? this.macLeads.oldMacLead(id) : null;
+    // An error line is the one kind every Mac shows, but nothing failed: it goes on the rail as is,
+    // never past the delivery, failover and goal checks `onEvent` runs an error through.
+    if (oldMacLead) this.publishServerEvent(oldMacLead, sessionEvent("error", { message: `Sub-agent "${before.title}" is waiting for an answer on this computer. Update Realm on your Mac to see and answer it there.` }));
     if (ev.type === "permission_request" && ev.payload.ask) this.asked.set(ev.payload.requestId, { sessionId: id, card: ev.payload.ask });
     else if (ev.type === "permission_response") this.asked.delete(ev.payload.requestId);
     else if (ev.type === "background_task") this.noteBackground(id, ev.payload.toolUseId, ev.payload.status);

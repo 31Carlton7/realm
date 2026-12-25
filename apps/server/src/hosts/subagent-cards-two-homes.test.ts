@@ -1,7 +1,7 @@
 // Sub-agents a hosted session starts on its computer, seen from the Mac. Two homes as in
 // router-two-homes.test.ts: the fake agent plays the lead on the computer, calling agent_start,
 // agent_run, agent_review or browser_agent_run through its real gateway there, and the child.
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -147,6 +147,25 @@ it("adopts only its own sessions' children: another Mac's session there, and the
   expect(mac.sessions.statusCounts().needsYou).toBe(1);
 }, 40_000);
 
+const OLD_MAC_LINE = "Update Realm on your Mac";
+
+it("a sub-agent's own sub-agent shows on the Mac under it, and nothing tells an up-to-date Mac to update", async () => {
+  const { host, mac, c, lead, remoteLead } = await rig();
+  await c.call("sessions.send", { id: lead, text: "start-perm" });
+  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 15_000 });
+  const child = childOn(mac, lead)!;
+  const remoteChild = childOn(host, remoteLead)!;
+
+  const spaceId = host.sessions.get(remoteLead).spaceId;
+  const grandchild = host.sessions.create({ spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title: "Grandchild", dispatchedBy: { sessionId: remoteChild.id, kind: "agent_run" } }).session;
+  await host.sessions.send(grandchild.id, { text: "CHILDPERM", attachments: [] });
+  await waitFor(() => childOn(mac, child.id)?.status === "waiting_permission", { timeout: 10_000 });
+  expect(cardOf(mac, childOn(mac, child.id)!.id)?.payload.requestId).toBe(cardOf(host, grandchild.id)!.payload.requestId);
+
+  for (const id of [remoteLead, remoteChild.id]) expect(notes(host, id).filter((m) => m.includes(OLD_MAC_LINE))).toEqual([]);
+  for (const id of [lead, child.id]) expect(notes(mac, id).filter((m) => m.includes(OLD_MAC_LINE))).toEqual([]);
+}, 40_000);
+
 it("a card a child raised while the link was down shows after the next dial", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();
   // Nothing holds the new session's link, so the Mac lets it go.
@@ -197,11 +216,33 @@ it("a Mac too old for sub-agent cards is told on the lead's transcript, by the c
   const space = await old.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "Old" });
   const { session } = await old.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake" });
   await old.call("sessions.events", { id: session.id, afterSeq: 0 });
+  // `onEvent` is where an error marks a delivery failed and counts towards stopping a goal.
+  const pumped = vi.spyOn(host.sessions as unknown as { onEvent: (id: string, ev: SessionEvent) => void }, "onEvent");
   await old.call("sessions.send", { id: session.id, text: "start-perm" });
 
   await waitFor(() => childOn(host, session.id)?.status === "waiting_permission", { timeout: 15_000 });
   await waitFor(() => notes(host, session.id).some((m) => m.includes("Update Realm on your Mac")), { timeout: 5_000 });
   expect(notes(host, session.id).find((m) => m.includes("Update Realm on your Mac"))).toBe('Sub-agent "Perm child" is waiting for an answer on this computer. Update Realm on your Mac to see and answer it there.');
+  // A note, not a failure: it never went down the error path.
+  expect(pumped.mock.calls.filter(([id, ev]) => id === session.id && ev.type === "error")).toEqual([]);
   // And it holds that Mac's link, which is how the line reaches it.
   expect(await host.sessions.holding([session.id])).toEqual([session.id]);
+}, 40_000);
+
+it("a remote client reading the computer's own session is not a Mac: its sub-agent's card writes nothing on it", async () => {
+  const { host, home } = await computer();
+  const out: string[] = [];
+  expect(await runCtl(["token", "create", "laptop", "--json", "--home", home], { out: (s) => out.push(s), err: () => {}, env: {}, cwd: "/", connect, serve: async () => {} })).toBe(0);
+  const remote = await connect({ kind: "url", url: `ws://127.0.0.1:${host.access!.port}`, token: JSON.parse(out[0]!).token, ca: null, allowPlaintext: true });
+  clients.push(remote);
+  const profile = await host.rpc.call("profiles.create", { name: "W" }) as { id: string };
+  const space = await host.rpc.call("spaces.create", { profileId: profile.id, name: "Own" }) as { id: string };
+  const own = host.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title: "The computer's own" }).session;
+  await remote.call("sessions.events", { id: own.id, afterSeq: 0 });
+
+  const child = host.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title: "Its child", dispatchedBy: { sessionId: own.id, kind: "agent_run" } }).session;
+  await host.sessions.send(child.id, { text: "CHILDPERM", attachments: [] });
+  await waitFor(() => host.sessions.get(child.id).status === "waiting_permission", { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 200));
+  expect(notes(host, own.id).filter((m) => m.includes(OLD_MAC_LINE))).toEqual([]);
 }, 40_000);

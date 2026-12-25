@@ -1589,8 +1589,9 @@ export function registerMethods(d: Deps): void {
   reg("sessions.holding", async (p) => ({ ids: await d.sessions.holding(p.ids) }));
   reg("sessions.children", (p) => ({ sessions: d.sessions.childrenFor(p.ids) }));
   reg("sessions.events", (p, ctx) => {
-    // A Mac reads each session it mirrors here (`HostRouter.catchUp`).
-    if (ctx.principal.startsWith("token:")) d.sessions.macLeads.mirror([p.id]);
+    // A Mac reads each session it mirrors here (`HostRouter.catchUp`). Only one made over a link is a
+    // Mac's: a `realm remote` reading the computer's own sessions mirrors nothing.
+    if (ctx.principal.startsWith("token:") && d.sessions.madeThroughLink(p.id)) d.sessions.macLeads.mirror([p.id]);
     return d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types });
   });
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
