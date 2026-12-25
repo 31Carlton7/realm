@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { tempDir } from "@realm/test-utils";
 import type { AgentKind, AgentSignIn } from "@realm/contracts";
 import { AgentSignInService, loginCommand, type LoginCommand } from "./signin-service";
@@ -213,6 +215,33 @@ exit 1`);
       stall.mockRestore();
     }
   });
+
+  it.runIf(process.platform === "linux")("still closes the pty when a writer that ignores the hangup outlives the CLI", async () => {
+    /* A job left writing for good (`yes`, a `nohup tail -f`) refills the pty as fast as the exit
+       read drains it, so an unbounded read would hold the thread for as long as the job lives. The
+       pty runs in its own node so that a read that never stops fails on the timeout instead of
+       hanging the runner. */
+    const p = program(String.raw`
+trap '' HUP
+yes &
+echo $! > "$(dirname "$0")/writer"
+exit 0`);
+    const script = `
+      const pty = require(${JSON.stringify(createRequire(import.meta.url).resolve("node-pty"))});
+      const t = pty.spawn(${JSON.stringify(p.command.file)}, [], {});
+      // Stands in for Realm's own data handler, which runs on every chunk the read passes on.
+      t.onData(() => { const end = performance.now() + 1; while (performance.now() < end); });
+      t.onExit(() => process.exit(0));`;
+    try {
+      await promisify(execFile)(process.execPath, ["-e", script], { timeout: 10_000 });
+    } finally {
+      const writer = join(p.dir, "writer");
+      if (existsSync(writer)) {
+        const pid = Number(readFileSync(writer, "utf8"));
+        if (alive(pid)) process.kill(pid, "SIGKILL");
+      }
+    }
+  }, 20_000);
 
   it("fails rather than claiming success when the CLI exits cleanly but the probe still says signed out", async () => {
     const p = program("echo 'Login successful.'");

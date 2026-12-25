@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   node-pty@1.2.0-beta.15:
-    hash: fd6f200c2105bb63eb532cea1f9269e0203116d989d3dacbc038e422eafdd759
+    hash: 90984764aed8f56af61025e72ff4f28c1c4d4ce14f2ced7dcef79139c2a1536a
     path: patches/node-pty@1.2.0-beta.15.patch
 
 importers:
@@ -283,7 +283,7 @@ importers:
         version: 0.16.47
       node-pty:
         specifier: 1.2.0-beta.15
-        version: 1.2.0-beta.15(patch_hash=fd6f200c2105bb63eb532cea1f9269e0203116d989d3dacbc038e422eafdd759)
+        version: 1.2.0-beta.15(patch_hash=90984764aed8f56af61025e72ff4f28c1c4d4ce14f2ced7dcef79139c2a1536a)
       papaparse:
         specifier: ^5.7.0
         version: 5.7.0
@@ -9409,7 +9409,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.2.0-beta.15(patch_hash=fd6f200c2105bb63eb532cea1f9269e0203116d989d3dacbc038e422eafdd759):
+  node-pty@1.2.0-beta.15(patch_hash=90984764aed8f56af61025e72ff4f28c1c4d4ce14f2ced7dcef79139c2a1536a):
     dependencies:
       node-addon-api: 7.1.1
 

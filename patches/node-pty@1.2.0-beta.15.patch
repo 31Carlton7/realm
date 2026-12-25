@@ -1,5 +1,5 @@
 diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
-index af2d24c39deb60e77ad16e6b864f37a7ef58881c..1d1f288757bbe674227505f4bd705f190b74a7c8 100644
+index af2d24c39deb60e77ad16e6b864f37a7ef58881c..a2361bca96aa3acde4b2f9fae262c025f3787f2a 100644
 --- a/lib/unixTerminal.js
 +++ b/lib/unixTerminal.js
 @@ -77,6 +77,9 @@ var UnixTerminal = /** @class */ (function (_super) {
@@ -12,14 +12,18 @@ index af2d24c39deb60e77ad16e6b864f37a7ef58881c..1d1f288757bbe674227505f4bd705f19
                      // Destroying the socket now will cause the close event to fire
                      _this._socket.destroy();
                  }, DESTROY_SOCKET_TIMEOUT_MS);
-@@ -154,6 +157,22 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -154,6 +157,27 @@ var UnixTerminal = /** @class */ (function (_super) {
          enumerable: false,
          configurable: true
      });
-+    /** Read whatever the pty holds and pass it on as data, without waiting for the loop. */
++    /**
++     * Read what the pty holds and pass it on as data, without waiting for the loop. Stops after 1 MiB:
++     * a background job that ignored the hangup can keep writing for as long as it lives.
++     */
 +    UnixTerminal.prototype._drainUnread = function () {
 +        var buf = Buffer.alloc(64 * 1024);
-+        for (;;) {
++        var total = 0;
++        while (total < 1024 * 1024) {
 +            var n = 0;
 +            try {
 +                n = fs.readSync(this._fd, buf, 0, buf.length, null);
@@ -29,6 +33,7 @@ index af2d24c39deb60e77ad16e6b864f37a7ef58881c..1d1f288757bbe674227505f4bd705f19
 +            }
 +            if (n <= 0)
 +                return;
++            total += n;
 +            this._socket.push(Buffer.from(buf.subarray(0, n)));
 +        }
 +    };
