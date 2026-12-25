@@ -4778,9 +4778,13 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ sessionTerminals });
       }
     };
+    /** A side effect of something else — a session opening, focusing, going idle or moving — so a
+     *  failure is logged and not toasted: a red toast over an approval card for a branch chip the
+     *  person never asked about reads as their Allow failing. The Changes pane, which the person
+     *  does ask, still reports its own (DiffPane's `refreshDiff`). */
     const refreshGitFor = (sessionId: string) => {
       const cwd = get().sessions[sessionId]?.cwd;
-      if (cwd) get().run(() => Promise.all([get().refreshGitInfo(cwd), readDiff(cwd)]));
+      if (cwd) Promise.all([get().refreshGitInfo(cwd), readDiff(cwd)]).catch((e: unknown) => console.warn(`[git] refresh for ${cwd} failed:`, e));
     };
     /** App icons asked of main and not yet answered, so a list re-rendering while they are on their
      *  way does not ask for them again. */
