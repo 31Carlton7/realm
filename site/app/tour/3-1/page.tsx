@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   openGraph: { ...siteOpenGraph, title: TITLE, description: DESCRIPTION, url: "/tour/3-1", videos: [doorwayVideo("tour-3-1")] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 }
 
 /**
