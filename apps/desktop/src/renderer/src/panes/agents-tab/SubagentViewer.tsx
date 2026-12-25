@@ -7,7 +7,7 @@ import { Spinner } from "../../components/Spinner";
 import { useDissolve } from "../../components/ScrollFades";
 import { useScrollMemory } from "../scroll-memory";
 import type { FileLinkContext } from "../session/file-links";
-import { useApp } from "../../state/store";
+import { useApp, useAppStore } from "../../state/store";
 import { useTranscriptHold } from "../../state/use-transcript-hold";
 import { harnessState, labelOf, useOpenChild } from "../session/DelegatedRuns";
 import { Markdown } from "../session/Markdown";
@@ -140,10 +140,11 @@ export function useAskedFor(goal: string | null, blocks: readonly Block[] | unde
     : null), [want, first, files, env, kind, model, title, teammate]);
 }
 
-function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving, children, onKeyDownCapture }: {
+function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving, onArrived, children, onKeyDownCapture }: {
   leadId: string; title: string; state: SubagentState; elapsed: number; context: string; actions?: ReactNode; foot?: ReactNode;
-  /** The log was waited for: it opens with the page's rise when it comes. */
-  arriving?: boolean; children: ReactNode;
+  /** The log was waited for: it opens with the page's rise when it comes, once. `onArrived` when the
+   *  rise is over, so a tab shown again (which restarts a CSS animation) does not play it again. */
+  arriving?: boolean; onArrived?: () => void; children: ReactNode;
   onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => void;
 }) {
   const showSubagent = useApp((s) => s.showSubagent);
@@ -162,7 +163,8 @@ function Frame({ leadId, title, state, elapsed, context, actions, foot, arriving
         <span className="visually-hidden">{context}</span>
         <span className="subagent-view-head-actions">{actions}</span>
       </header>
-      <div className="subagent-view-body" data-arriving={arriving || undefined}><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
+      <div className="subagent-view-body" data-arriving={arriving || undefined}
+        onAnimationEnd={arriving ? (e) => { if ((e.target as Element).parentElement === e.currentTarget) onArrived?.(); } : undefined}><SubagentToolLedger.Provider value>{children}</SubagentToolLedger.Provider></div>
       {foot}
     </section>
   );
@@ -238,16 +240,23 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const run = useApp((s) => s.run);
   // A child nobody has opened has no transcript in this window yet; the viewer is what reads it, and
   // from then on its events stream into it as they would into a pane. A read that fails says so in
-  // the body, with Try again, rather than leaving the loader up.
+  // the body, with Try again, rather than leaving the loader up. It joins a read already on its way
+  // (a waiting sub-agent's card reads it too), and one that ends with no log, its tab closed under
+  // it, is a failed read as well.
+  const store = useAppStore();
   const loaded = transcript !== undefined;
-  const [waited] = useState(!loaded);
+  const [arriving, setArriving] = useState(!loaded);
   const [readFailed, setReadFailed] = useState(false);
   const [reads, setReads] = useState(0);
   useEffect(() => {
     if (loaded) return;
+    let live = true;
     setReadFailed(false);
-    openSession(id).catch((e: unknown) => { console.error(e); setReadFailed(true); });
-  }, [loaded, id, openSession, reads]);
+    openSession(id, { join: true }).then(
+      () => { if (live && !store.getState().transcripts[id]) setReadFailed(true); },
+      (e: unknown) => { console.error(e); if (live) setReadFailed(true); });
+    return () => { live = false; };
+  }, [loaded, id, openSession, store, reads]);
   useTranscriptHold(id);
   const state = subagentState(child, live, inFlight);
   const ticking = isLive(state);
@@ -265,13 +274,15 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
   const stoppable = state === "working" || state === "waiting";
   // Stop sits at the end of the log's closing row; until there is a log, in the head beside Open.
   const stop = stoppable ? <StopButton id={id} title={title} /> : null;
+  const result = report ? <Result id={id} text={report} failed={state === "failed" || state === "timeout"} /> : null;
   const afterMessages = <>
-    {report && <Result id={id} text={report} failed={state === "failed" || state === "timeout"} />}
+    {result}
     <BackToLead leadId={tabLeadId} working={working} stop={stop} />
   </>;
   const openChild = useOpenChild();
   return (
-    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture} arriving={waited}
+    <Frame leadId={tabLeadId} title={title} state={state} elapsed={elapsed} onKeyDownCapture={onKeyDownCapture}
+      arriving={arriving} onArrived={() => setArriving(false)}
       context={[`${from.model} on ${AGENT_META[kind].label}`, whereLabel(env)?.text].filter(Boolean).join(" · ")}
       actions={<>{!transcript && stop}<button type="button" className="subagent-ghost subagent-ghost-icon subagent-view-open"
         aria-label="Open as session" title="Open as its own session" onClick={() => openChild(id)}>
@@ -285,10 +296,13 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
           onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
           onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))} />
         : readFailed
-          ? <EmptyState icon="alert" title="Couldn't read its log"
-            actions={<button type="button" className="btn" onClick={() => setReads((n) => n + 1)}>Try again</button>}>
-            Its transcript didn't load.
-          </EmptyState>
+          ? <div className="subagent-view-failed">
+            <EmptyState icon="alert" title="Couldn't read its log"
+              actions={<button type="button" className="btn" onClick={() => setReads((n) => n + 1)}>Try again</button>}>
+              Nothing it did is lost. Try again asks for it again.
+            </EmptyState>
+            {result}
+          </div>
           : <div className="subagent-view-loading" role="status" aria-label="Reading its log"><Spinner size={32} /></div>}
     </Frame>
   );
