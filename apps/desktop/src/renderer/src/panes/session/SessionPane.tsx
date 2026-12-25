@@ -415,6 +415,10 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const hostProjects = useApp((s) => s.hostProjects[sessionHost] ?? null);
   // The project chip on another computer lists what Realm has there, read again each time it goes there.
   useEffect(() => { if (sessionHost !== LOCAL_HOST) loadHostProjects(sessionHost).catch(() => {}); }, [sessionHost, loadHostProjects]);
+  const loadCloneSource = useApp((s) => s.loadCloneSource);
+  const cloneSource = useApp((s) => s.cloneSources[id] ?? null);
+  // What "Clone this space's repo" would clone: this Mac's checkout, read when the session goes there.
+  useEffect(() => { if (sessionHost !== LOCAL_HOST) loadCloneSource(id).catch(() => {}); }, [sessionHost, id, loadCloneSource]);
   const moveSessionToNewWorktree = useApp((s) => s.moveSessionToNewWorktree);
   // A plain folder has no worktrees, so its prompter offers none (store.ts, `spaceIsPlainFolder`).
   // Until git has answered for the space's checkout the prompter offers none either, and holds the
@@ -939,6 +943,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             hosts={hosts} onAddComputer={() => openSheet({ kind: "add-computer" })} userName={userName} environments={spaceEnvironments}
             onPickHost={(hostId) => run(() => pickSessionHost(id, hostId))} hostProjects={hostProjects}
             onPickHostProject={(project) => run(() => setSessionHost(id, session.host, project))}
+            cloneSource={cloneSource}
+            onCloneRepo={(source) => openSheet({ kind: "clone-repo", sessionId: id, hostId: session.host, name: hosts.find((h) => h.id === session.host)?.name ?? "that computer", ...(source ? { source } : {}) })}
             onSelectEnvironment={(envId) => run(() => setSessionEnvironment(id, envId))}
             onNewWorktree={checkoutGit === "repo" ? () => run(() => moveSessionToNewWorktree(id)) : undefined}
             workspacePending={checkoutGit === "unknown"}

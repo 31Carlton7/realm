@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ComputerRealm, type ComputerState, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloneSource, type CloudHost, type CloudStatus, type ComputerAgent, type ComputerDriver, type ComputerRealm, type ComputerState, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -347,6 +347,12 @@ export type FakeData = {
   computerRealm?: Record<string, ComputerRealm>;
   /** What `computers.projects` answers for each computer: none by default. */
   hostProjects?: Record<string, HostProject[]>;
+  /** What `computers.cloneSource` answers: none by default. */
+  cloneSource?: CloneSource | null;
+  /** How `computers.clone` answers: a project named for the repo by default. Throw to refuse. */
+  computerClone?: (id: string, url: string, branch?: string) => HostProject;
+  /** What `computers.agents` answers for each computer: neither signed in by default. */
+  computerAgents?: Record<string, ComputerAgent[]>;
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -713,6 +719,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     hosts: overrides.hosts ?? [],
     computerRealm: overrides.computerRealm ?? {},
     hostProjects: overrides.hostProjects ?? {},
+    cloneSource: overrides.cloneSource ?? null,
+    computerClone: overrides.computerClone ?? ((_id, url) => { const name = url.replace(/\.git$/, "").split("/").pop()!; return { id: `cloned-${name}`, name, path: `/home/realm/realm/${name}`, environmentId: null }; }),
+    computerAgents: overrides.computerAgents ?? {},
     computerCheck: overrides.computerCheck ?? (() => ({ answered: true, hostKeys: ["ssh-ed25519 AAAAC3Nza"], fingerprints: ["SHA256:q3Vf9xTw"], keySource: "known_hosts", system: "Linux x86_64", problem: null })),
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
@@ -1340,6 +1349,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     computerUpdate: async (id, from) => { calls.push(`computerUpdate:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerVersion: async (id) => { calls.push(`computerVersion:${id}`); return data.computerRealm[id] ?? { version: "3.2.0", protocol: 2, fit: "same" }; },
     computerProjects: async (id) => { calls.push(`computerProjects:${id}`); return { projects: data.hostProjects[id] ?? [] }; },
+    computerClone: async (id, spaceId, url, branch) => { calls.push(`computerClone:${id}:${spaceId}:${url}:${branch ?? ""}`); return data.computerClone(id, url, branch); },
+    computerCloneSource: async (sessionId) => { calls.push(`computerCloneSource:${sessionId}`); return data.cloneSource; },
+    computerAgents: async (id) => { calls.push(`computerAgents:${id}`); return data.computerAgents[id] ?? [{ kind: "claude", available: true, loggedIn: false }, { kind: "codex", available: true, loggedIn: false }]; },
+    computerSignIn: async (id, spaceId, what) => {
+      calls.push(`computerSignIn:${id}:${spaceId}:${what}`);
+      const it = item(`i${++n}`, spaceId, { title: "Terminal" }); (data.items[spaceId] ??= []).push(it);
+      return { terminalId: it.refId, itemId: it.id };
+    },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".
