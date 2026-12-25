@@ -12,9 +12,6 @@
   /* The Library list's video badge (library.css), worn by a video on the shelf. */
   --file-media-ink: #fff;
   --file-video-badge-ground: rgb(0 0 0 / 0.45);
-  /* The Library thumbnail's inner line (library.css). */
-  --shadow-file-thumbnail: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
-  --shadow-file-thumbnail-dark: inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
   /* The end slot: room for the two actions, kept whether or not they show. */
   --fc-end: calc(var(--h-sm) * 2 + var(--sp-0-5) + var(--sp-2));
   --fc-pad: var(--sp-1-5) var(--sp-2);
@@ -41,14 +38,13 @@
 .fc .ft[data-kind="html"], .fc .ft[data-kind="code"] { color: var(--accent-ink); background: var(--accent-tint); }
 .fc .ft[data-kind="xls"] { color: var(--green); background: var(--green-tint); }
 /* A picture or video fills the same squircle tile as every other file, cropped as the Library's tiles
-   are: anchored to the top, because a screenshot's top is what names it, and centred across. A thin
-   line inside its edge, the Library thumbnail's, keeps a white page from melting into a light ground. */
-.fc .ft.thumb { background: var(--file-thumb-ground); overflow: hidden; }
+   are: anchored to the top, because a screenshot's top is what names it, and centred across. A hairline
+   inside its edge keeps a white page from melting into a light ground; it is an outline, not the
+   Library's inset shadow, because a file card wears no lit edge (flat-controls.test.ts). */
+.fc .ft.thumb { background: var(--file-thumb-ground); overflow: hidden; outline: 1px solid var(--line); outline-offset: -1px; }
 /* Laid out over the tile as the Library's picture is, and free of the transcript's own picture rule
    (`.md img`: its height, corner and outline), which would stretch it below the tile. */
 .fc .ft.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 0; outline: none; }
-.fc .ft.thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--shadow-file-thumbnail); }
-:root[data-mode="dark"] .fc .ft.thumb::after { box-shadow: var(--shadow-file-thumbnail-dark); }
 .fc .file-state { font-weight: var(--t-weight-medium); }
 /* A card that opens is two buttons on one face: the open button fills it, and Reveal in Finder stands
    over its end. The open button keeps the end slot clear at rest and under the pointer alike. */
