@@ -96,3 +96,17 @@ export type DriverAccount = z.infer<typeof DriverAccountSchema>;
 /** One entry of `computers.drivers`: a driver this build offers, with the accounts connected for it. */
 export const ComputerDriverSchema = DriverMetaSchema.extend({ accounts: z.array(DriverAccountSchema) });
 export type ComputerDriver = z.infer<typeof ComputerDriverSchema>;
+
+/** A host, user or alias ssh takes as a word of its own: one that starts with "-" would be read as an
+ *  option, and whitespace or a control character could split or end it. */
+const SshWordSchema = z.string().regex(/^[^-\s\p{Cc}][^\s\p{Cc}]*$/u, "must not start with \"-\" or hold spaces or control characters");
+
+/** Where Realm logs in to a computer over SSH, as `cloud_hosts.ssh_json` keeps it. `alias` is a Host
+ *  from the person's `~/.ssh/config`, resolved with `ssh -G` for its HostName, User, Port and ProxyJump. */
+export const SshTargetSchema = z.object({
+  host: SshWordSchema,
+  port: z.number().int().min(1).max(65535),
+  user: SshWordSchema,
+  alias: SshWordSchema.optional(),
+});
+export type SshTarget = z.infer<typeof SshTargetSchema>;

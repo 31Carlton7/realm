@@ -53,10 +53,13 @@ export type CloudPauseKind = z.infer<typeof CloudPauseKindSchema>;
  *   - `tailnet` — `realm serve --tailscale` on the host; the Mac dials its tailnet name. No port open.
  *   - `preview` — an HTTPS URL the provider serves in front of a port in the sandbox (blaxel). The
  *     provider terminates TLS, so Realm's access token is the only lock on it.
+ *   - `ssh-tunnel`: realm serve listens on the host's 127.0.0.1 only; the Mac reaches it through an
+ *     `ssh -L` the tunnel manager keeps (`computers/tunnels.ts`), to the row's SSH target and remote port.
  */
 export const CloudHostEndpointSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("tailnet"), hostname: z.string().min(1), port: z.number().int().min(1).max(65535) }),
   z.object({ kind: z.literal("preview"), url: z.string().url() }),
+  z.object({ kind: z.literal("ssh-tunnel") }),
 ]);
 export type CloudHostEndpoint = z.infer<typeof CloudHostEndpointSchema>;
 
