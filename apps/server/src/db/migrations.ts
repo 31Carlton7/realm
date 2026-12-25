@@ -92,11 +92,11 @@ const sessionHostProjectMigration = "ALTER TABLE sessions ADD COLUMN host_projec
 const cloudHostNeverMadeMigration = "ALTER TABLE cloud_hosts ADD COLUMN never_made INTEGER NOT NULL DEFAULT 0;";
 /** Computers set up before setup recorded how they are reached. Every computer setup runs on is
  *  reached through its SSH tunnel. */
+const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind":"ssh-tunnel"}'
+  WHERE endpoint_json IS NULL AND setup_state IN ('ready', 'needs-update', 'rolled-back');`;
 /** 1 for a session another machine made through its access token: a Mac's link to this computer. Work
  *  such a session starts on its own here never shows on that Mac (`refuseThroughLink`). */
 const sessionThroughLinkMigration = "ALTER TABLE sessions ADD COLUMN made_through_link INTEGER NOT NULL DEFAULT 0;";
-const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind":"ssh-tunnel"}'
-  WHERE endpoint_json IS NULL AND setup_state IN ('ready', 'needs-update', 'rolled-back');`;
 
 export const migrations: string[] = [
   // v1

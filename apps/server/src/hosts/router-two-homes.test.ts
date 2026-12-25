@@ -15,6 +15,10 @@ const apps: App[] = [];
 afterEach(async () => { for (const a of apps.splice(0)) await a.close().catch(() => {}); });
 
 const HOST_SCRIPT = [
+  // A lead whose sub-agent puts work on the clock. Ahead of "go", which a delegated agent's prompt
+  // ("Accomplish this goal") would match first.
+  { on: "[delegate]", emit: [{ kind: "call" as const, tool: "realm-agent__agent_start", input: { goal: "[sub-schedule] the review", constraints: { agentKind: "fake" } } }] },
+  { on: "[sub-schedule]", emit: [{ kind: "call" as const, tool: "realm-schedule__schedule_create", input: { title: "Weekly review", goal: "Write the status update.", cron: "0 9 * * 1" } }] },
   { on: "go", emit: [{ kind: "text" as const, text: "ran on the host" }, { kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
   // Long enough a turn that the test can read whose turn it is while it runs: a closed turn is no one's.
   { on: "[relay]", emit: [{ kind: "echo" as const }, { kind: "text" as const, text: "still working on it", paceMs: 60 }] },
@@ -544,6 +548,37 @@ it("refuses a schedule from a session the Mac made on the computer, across a res
     } finally {
       own.close();
     }
+  } finally {
+    c.close();
+  }
+}, 30_000);
+
+it("refuses a schedule from a sub-agent that a session the Mac made on the computer started", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) } });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  recordHost(mac, "host1", host.access!.port);
+  new TokenFile(macHome).set("host1", token);
+  const c = await connect({ kind: "home", home: macHome });
+  const results = (id: string) => host.sessions.events(id, 0, 1000).filter((e) => e.event.type === "tool_result").map((e) => e.event.payload as { content: string; isError: boolean });
+  const childOf = (id: string) => host.sessions.listAll().find((s) => s.dispatchedBy?.sessionId === id);
+  try {
+    const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "Cloud space" });
+    const { session } = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: "host1" });
+    await c.call("sessions.send", { id: session.id, text: "[delegate]" });
+    await waitFor(() => host.sessions.listAll().some((s) => host.sessions.madeThroughLink(s.id)), { timeout: 10_000 });
+    const lead = host.sessions.listAll().find((s) => host.sessions.madeThroughLink(s.id))!;
+    await waitFor(() => { const child = childOf(lead.id); return !!child && results(child.id).length === 1; }, { timeout: 10_000 });
+    const child = childOf(lead.id)!;
+    expect(host.sessions.madeThroughLink(child.id)).toBe(true);
+    expect(results(child.id)[0]).toMatchObject({ isError: true });
+    expect(results(child.id)[0]!.content).toContain("Ask for it in a session on your Mac instead");
+    expect(host.db.prepare("SELECT title FROM schedules").all()).toEqual([]);
   } finally {
     c.close();
   }

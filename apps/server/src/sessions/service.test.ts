@@ -88,6 +88,19 @@ describe("SessionService over rpc", () => {
     c.close();
   });
 
+  it("a session started by one a Mac made through its link is marked too, and so is the one that one starts", async () => {
+    const { sp } = await boot();
+    const make = (dispatchedBy: { kind: "agent_run" | "fork"; sessionId: string } | null) =>
+      app.sessions.create({ spaceId: sp.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, dispatchedBy }).session.id;
+    const viaLink = make(null);
+    app.sessions.markMadeThroughLink(viaLink);
+    const child = make({ kind: "agent_run", sessionId: viaLink });
+    const grandchild = make({ kind: "fork", sessionId: child });
+    const own = make(null);
+    const ownChild = make({ kind: "agent_run", sessionId: own });
+    expect([viaLink, child, grandchild, own, ownChild].map((id) => app.sessions.madeThroughLink(id))).toEqual([true, true, true, false, false]);
+  });
+
   it("sessions.listAll answers list rows, a fraction of the whole sessions sessions.listAllFull answers", async () => {
     const { c, sp } = await boot();
     for (let i = 0; i < 20; i++) {

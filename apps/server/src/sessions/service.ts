@@ -630,6 +630,9 @@ export class SessionService {
     // A named mode travels verbatim; null (the instant-create paths) is the user's configured default.
     const permissionMode = input.permissionMode ?? resolveDefaultPermissionMode(input.agentKind, this.d.settings.get(DEFAULT_PERMISSION_MODE_KEY));
     const session = this.d.sessions.create({ spaceId: input.spaceId, projectId: project?.id ?? null, agentKind: input.agentKind, model: input.model, effort: input.effort, permissionMode, environmentId: env.id, title, dispatchedBy: input.dispatchedBy ?? null, teammate: input.teammate ?? null, host: input.host });
+    // What a session a Mac made starts here is out of that Mac's sight too, however many steps down.
+    const parent = input.dispatchedBy?.sessionId;
+    if (parent && this.d.sessions.madeThroughLink(parent)) this.d.sessions.markMadeThroughLink(session.id);
     /* An UNLISTED session gets no item, and so appears in no list anywhere — see `sessions.create`'s
        schema for what that is for. No broadcast either: nothing about this space's items changed,
        and telling every client otherwise would have them all re-fetch to find that out. */

@@ -18,7 +18,7 @@ const session = (extra: Partial<Session> = {}): Session => ({
   terminalItemId: null, dispatchedBy: null, createdAt: 1, updatedAt: 1, ...extra,
 } as Session);
 
-type Opts = { caller?: Partial<Session>; allow?: boolean; userDefault?: string; child?: boolean; onScreen?: boolean; placeFails?: boolean };
+type Opts = { caller?: Partial<Session>; allow?: boolean; userDefault?: string; child?: boolean; throughLink?: boolean; onScreen?: boolean; placeFails?: boolean };
 
 function setup(o: Opts = {}) {
   const caller = session(o.caller);
@@ -36,6 +36,7 @@ function setup(o: Opts = {}) {
       get: () => caller,
       create: (input) => { calls.created.push(input); return { session: session({ id: "sess-new", ...input, title: input.title || "New session" } as Partial<Session>), itemId: "i-new" }; },
       send: async (id, msg) => { calls.sent.push({ id, msg }); },
+      madeThroughLink: () => o.throughLink ?? false,
     },
     items: { findByRefId: (refId) => (refId === ME ? { id: "i-me", spaceId: SPACE, kind: "session", title: "", sortOrder: 0, pinned: false, archived: false, refId, createdAt: 1, updatedAt: 1 } : null) },
     spaces: { get: () => ({ id: SPACE, profileId: PROFILE, name: "Live", icon: "", color: "#000000", sortOrder: 0, folderPath: "/s", groups: null, layout: null, activeItemId: null, createdAt: 1, updatedAt: 1 }) },
@@ -106,6 +107,16 @@ describe("session_open", () => {
     const r = await s.call({ prompt: "x" });
     expect(r.isError).toBe(true);
     expect(text(r)).toContain("a delegated agent may not open sessions");
+    expect(s.calls.gates).toEqual([]);
+    expect(s.calls.created).toEqual([]);
+  });
+
+  it("refuses a session a Mac made through its link before asking anyone, and says to open it from the Mac", async () => {
+    const s = setup({ throughLink: true });
+    const r = await s.call({ prompt: "x" });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("Ask for it in a session on your Mac instead");
+    expect(text(r)).toContain("Nothing was opened.");
     expect(s.calls.gates).toEqual([]);
     expect(s.calls.created).toEqual([]);
   });
