@@ -129,18 +129,24 @@ export class TunnelManager {
     for (const hostId of [...this.tunnels.keys()]) this.close(hostId, "closed, Realm is stopping");
   }
 
-  /** `dial` on the tunnel's port, holding the tunnel until the client closes so the idle close never
-   *  cuts a live link. */
-  async dialThrough<C extends { onClose(listener: () => void): void }>(hostId: string, dial: (port: number) => Promise<C>): Promise<C> {
+  /** `dial` on the tunnel's port, holding the tunnel until the client is closed or drops, so the idle
+   *  close never cuts a live link. A client's own `close()` does not call its `onClose` listeners, so
+   *  the hold is given back there too. */
+  async dialThrough<C extends { onClose(listener: () => void): void; close(): void }>(hostId: string, dial: (port: number) => Promise<C>): Promise<C> {
     this.hold(hostId);
+    let client: C;
     try {
-      const client = await dial(await this.port(hostId));
-      client.onClose(() => this.release(hostId));
-      return client;
+      client = await dial(await this.port(hostId));
     } catch (e) {
       this.release(hostId);
       throw e;
     }
+    let held = true;
+    const letGo = () => { if (held) { held = false; this.release(hostId); } };
+    client.onClose(letGo);
+    const close = client.close.bind(client);
+    client.close = () => { letGo(); close(); };
+    return client;
   }
 
   private tunnel(hostId: string): Tunnel {

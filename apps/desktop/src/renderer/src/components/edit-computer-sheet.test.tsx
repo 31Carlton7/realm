@@ -94,7 +94,7 @@ describe("Edit computer sheet", () => {
   it("changes when a computer with Realm on it stops itself, and saves it as minutes", async () => {
     const { api, sheet } = await mount(computer());
     expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeChecked();
-    expect(sheet.getByText("No session running, no terminal busy and no one connected.")).toBeInTheDocument();
+    expect(sheet.getByText("No turn running or waiting on you, and no terminal busy. A session left open does not count.")).toBeInTheDocument();
     const after = sheet.getByRole("combobox", { name: "Stop when idle after" });
     expect(after).toHaveValue("30");
     expect(within(after).getByRole("option", { name: "After 1 hour" })).toBeInTheDocument();

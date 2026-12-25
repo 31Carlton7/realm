@@ -33,7 +33,8 @@ export class IdleStop {
     /** Whether a session there is working or waiting on someone, a run is going, or a terminal is
      *  running something other than its shell. */
     busy: () => boolean;
-    /** Clients connected to realm serve, this Mac's tunnel among them. */
+    /** Clients connected to realm serve. A Mac's Realm stays connected only while it has work there
+     *  (`HostRouter`), so a session left open on it does not count. */
     clients: () => number;
     poweroff: () => Promise<void>;
     log: (line: string) => void;

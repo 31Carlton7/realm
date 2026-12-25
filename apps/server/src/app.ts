@@ -980,6 +980,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Stop when idle (`computers/idle-stop.ts`), which watches only on a Linux computer serving others
    *  (`access`). A test hands in its own poweroff, tick and clock, and gets the watcher anywhere. */
   idleStop?: { poweroff?: () => Promise<void>; tickMs?: number; now?: () => number };
+  /** How long `HostRouter` keeps a computer's link open once nothing needs it. A test shortens it. */
+  hostLinkIdleMs?: number;
   /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
    *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
    *  passes them, from what the app handed over. */
@@ -1805,6 +1807,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     emit: (id, ev) => sessions.emitExternal(id, ev),
     restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),
+    idleLinkMs: opts.hostLinkIdleMs,
   });
   const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {

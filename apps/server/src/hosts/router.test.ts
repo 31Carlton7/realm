@@ -39,6 +39,12 @@ class FakeHost {
   projects: Record<string, { id: string; name: string; rootPath: string }[]> = {};
   /** The code `projects.clone` is refused with, as git's failure there is. */
   cloneRefusal: string | null = null;
+  /** Each `spaces.list` waits for this before it answers. */
+  listing: Promise<void> = Promise.resolve();
+  /** Each `sessions.send` waits for this before it answers. */
+  sending: Promise<void> = Promise.resolve();
+  /** Links ever dialled. */
+  dials = 0;
 
   record(type: "error", message: string): StoredSessionEvent {
     return this.recordEvent(sessionEvent(type, { message }));
@@ -53,6 +59,7 @@ class FakeHost {
   }
   dial(): CtlClient {
     if (this.refuse) throw new Error("ECONNREFUSED");
+    this.dials++;
     const listeners = new Set<(e: string, p: unknown) => void>();
     const onClose: (() => void)[] = [];
     let open = true;
@@ -63,6 +70,10 @@ class FakeHost {
         if (!open) throw new CtlError("NOT_CONNECTED", "the connection to the Realm server is closed");
         this.calls.push({ method, params });
         if (method === "files.put") await this.putting;
+        if (method === "spaces.list") await this.listing;
+        if (method === "sessions.send") await this.sending;
+        // A link closed under a call fails it, as a closed socket fails what it was waiting on.
+        if (!open) throw new CtlError("DISCONNECTED", "the Realm server closed the connection");
         if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
         if (method === this.refuseMethod) throw new CtlError("SESSION_NOT_LIVE", "the request is stale");
         if (method === "system.info") return { protocol: this.protocol } as T;
@@ -95,7 +106,7 @@ let db: Db;
 let router: HostRouter;
 afterEach(() => { router?.close(); db?.close(); });
 
-function setup(host: FakeHost, status: Session["status"] = "idle") {
+function setup(host: FakeHost, status: Session["status"] = "idle", more: { idleLinkMs?: number; log?: (line: string) => void } = {}) {
   const home = tempDir("realm-router-");
   db = openDatabase(join(home, "realm.db"));
   const profile = new ProfilesStore(db).create({ name: "W", icon: "user", color: "#000" });
@@ -113,6 +124,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle") {
     // The mirror row takes the host's status as the real one does.
     emit: (_sid, ev) => { emitted.push(ev); if (ev.type === "status") local.session = { ...local.session, status: ev.payload.status }; },
     restoreOptions: (_sid, o) => { local.session = { ...local.session, ...o }; },
+    ...more,
   });
   return { id, store, outbox, emitted, local };
 }
@@ -530,5 +542,113 @@ describe("HostRouter", () => {
     local.session = { ...local.session, status: "waiting_permission" };
     router.resume();
     await waitFor(() => host.clients.length === 1);
+  });
+
+  describe("letting a link go", () => {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    it("closes the link once the turn has ended and nothing is held, and keeps it while the turn runs", async () => {
+      const host = new FakeHost();
+      const { id, outbox } = setup(host, "idle", { idleLinkMs: 40 });
+      await router.send(id, "hello", [], "auto");
+      await waitFor(sent(outbox, id));
+      host.broadcast(host.recordEvent(sessionEvent("status", { status: "running" })));
+      await sleep(200);
+      expect(host.clients).toHaveLength(1);
+
+      host.broadcast(host.recordEvent(sessionEvent("status", { status: "idle" })));
+      await waitFor(() => host.clients.length === 0);
+      // Nothing dials it again on its own.
+      await sleep(200);
+      expect(host.dials).toBe(1);
+    });
+
+    it("keeps the link while a permission card waits on the person", async () => {
+      const host = new FakeHost();
+      const { id } = setup(host, "waiting_permission", { idleLinkMs: 40 });
+      await router.ready(id);
+      await sleep(200);
+      expect(host.clients).toHaveLength(1);
+    });
+
+    it("keeps the link while a held call waits to go, and closes it once it has gone", async () => {
+      const host = new FakeHost();
+      let open!: () => void;
+      host.putting = new Promise((r) => { open = r; });
+      const home = tempDir("realm-router-file-");
+      const file = join(home, "a.txt");
+      writeFileSync(file, "hi");
+      const { id, outbox } = setup(host, "idle", { idleLinkMs: 40 });
+      await router.send(id, "with a file", [{ path: file, mime: "text/plain" }], "auto");
+      await sleep(200);
+      expect(host.clients).toHaveLength(1);
+      expect(outbox.first(id)).not.toBeNull();
+      open();
+      await waitFor(sent(outbox, id));
+      await waitFor(() => host.clients.length === 0);
+    });
+
+    it("keeps the link while a call to an older host is going, which is out of the outbox by then", async () => {
+      const host = new FakeHost();
+      host.protocol = 1;
+      let answer!: () => void;
+      host.sending = new Promise((r) => { answer = r; });
+      const { id, outbox, emitted } = setup(host, "idle", { idleLinkMs: 30 });
+      await router.send(id, "hello", [], "auto");
+      await waitFor(() => engineCalls(host).some((c) => c.method === "sessions.send"));
+      expect(outbox.first(id)).toBeNull();
+      await sleep(150);
+      answer();
+      await waitFor(() => host.clients.length === 0);
+      expect(messages(emitted).filter((m) => m?.startsWith("May not have sent"))).toEqual([]);
+    });
+
+    it("waits again from each use of an open link", async () => {
+      const host = new FakeHost();
+      const { id } = setup(host, "idle", { idleLinkMs: 300 });
+      await router.ready(id);
+      await sleep(200);
+      await router.ready(id);
+      await sleep(200);
+      expect(host.clients).toHaveLength(1);
+      await waitFor(() => host.clients.length === 0);
+      expect(host.dials).toBe(1);
+    });
+
+    it("keeps the link while a call such as projects is on it, longer than the wait", async () => {
+      const host = new FakeHost();
+      host.projects = { s1: [{ id: "p1", name: "web", rootPath: "/home/realm/web" }] };
+      let answer!: () => void;
+      host.listing = new Promise((r) => { answer = r; });
+      setup(host, "idle", { idleLinkMs: 30 });
+      const projects = router.projects("h1");
+      await sleep(150);
+      answer();
+      expect(await projects).toEqual([{ id: "p1", name: "web", path: "/home/realm/web", environmentId: null }]);
+      await waitFor(() => host.clients.length === 0);
+    });
+
+    it("sends a message held just as the link closes once, on a link dialled again, after catching up", async () => {
+      const host = new FakeHost();
+      let sendNow = false;
+      let local: { id: string } | null = null;
+      const { id, outbox, emitted } = setup(host, "idle", {
+        idleLinkMs: 30,
+        log: (line) => {
+          // The send lands in the same tick the router decides to close the link.
+          if (sendNow && line.includes("link closed")) { sendNow = false; void router.send(local!.id, "right after", [], "auto"); }
+        },
+      });
+      local = { id };
+      await router.send(id, "first", [], "auto");
+      await waitFor(sent(outbox, id));
+      host.record("error", "said while no link was open");
+      sendNow = true;
+      await waitFor(() => host.dials === 2);
+      await waitFor(sent(outbox, id));
+      expect(engineCalls(host).filter((c) => c.method === "sessions.send").map((c) => c.params.text)).toEqual(["first", "right after"]);
+      expect(messages(emitted)).toContain("said while no link was open");
+      await waitFor(() => host.clients.length === 0);
+    });
   });
 });
