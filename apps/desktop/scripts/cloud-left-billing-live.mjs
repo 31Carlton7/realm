@@ -203,7 +203,14 @@ async function main() {
 
   // space-delete
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
-  await press(`document.querySelector('[aria-label="Open Computers check"]')`);
+  // The space page, from the palette's Open space.
+  await evalIn(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await until(() => evalIn(`!!document.querySelector(".palette input")`), 5_000, "the palette");
+  await evalIn(`(() => { const input = document.querySelector(".palette input");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Open space");
+    input.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await until(() => evalIn(`(() => { const hit = [...document.querySelectorAll(".palette-list [role=option]")].find((o) => o.querySelector(".palette-label")?.textContent.trim() === "Open space");
+    if (!hit) return false; hit.click(); return true; })()`), 5_000, "the palette's Open space");
   await until(() => evalIn(`!!document.querySelector('.space-page-pane')`), 10_000, "the space page");
   await evalIn(`document.querySelector('.space-page-pane input[type=radio][value="general"]')?.click(), true`);
   await until(() => evalIn(`!!${button("Delete space…")}`), 10_000, "the space's General tab");
