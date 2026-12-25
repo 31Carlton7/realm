@@ -77,6 +77,52 @@ describe("a space's lists changing", () => {
     await vi.waitFor(() => expect(api.calls).toContain("listScripts:s2"));
   });
 
+  it("puts in the rows a change carries, and reads neither list again", async () => {
+    // THE MUTANT: the listener that reads both lists whatever the event says. One page title in a
+    // space of a few hundred sessions was megabytes, to every window.
+    const { api, store, handlers } = await listening();
+    // Only a space whose list this window has read since the socket came up can take a row in place
+    // of a read; the first change in one it never read still reads it.
+    await store.getState().refreshItems("s2");
+    api.calls.length = 0;
+    const made = item("i-new", "s2", { kind: "session", refId: "new" });
+    handlers.get("items.changed")!({ spaceId: "s2", item: made, session: session("new", "s2", { title: "Made elsewhere" }) });
+    handlers.get("items.changed")!({ spaceId: "s1", item: { ...item("i1", "s1"), title: "Renamed" } });
+    expect(store.getState().items.map((i) => [i.id, i.title])).toEqual([["i1", "Renamed"], ["i-new", made.title]]);
+    expect(store.getState().sessions["new"]?.title).toBe("Made elsewhere");
+    expect(store.getState().sessionSpace["new"]).toBe("s2");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.calls.filter((c) => c.startsWith("listItems") || c.startsWith("listSessions"))).toEqual([]);
+  });
+
+  it("reads the space again when a row lands while its list is already being read", async () => {
+    // THE MUTANT: putting the row in regardless. The read out was answered before the row was
+    // written and lands after it, so the window is left showing the title from before.
+    const { api, store, handlers } = await listening();
+    const renamed = { ...item("i1", "s1"), title: "Renamed", updatedAt: 5 };
+    let reads = 0;
+    api.listItems = async () => {
+      if (reads++ > 0) return [renamed];
+      await new Promise((r) => setTimeout(r, 20));
+      return [item("i1", "s1")];
+    };
+    const slow = store.getState().refreshItems("s1");
+    handlers.get("items.changed")!({ spaceId: "s1", item: renamed });
+    await slow;
+    await vi.waitFor(() => expect(store.getState().items.find((i) => i.id === "i1")?.title).toBe("Renamed"));
+    expect(reads).toBe(2);
+  });
+
+  it("reads the space for a row that moved, was archived or was reordered", async () => {
+    // THE MUTANT: a row put in wherever it says it is. Taking an archived or deleted item off the
+    // screen is the read's job (`refreshItems` prunes), so these still go through it.
+    const { api, handlers } = await listening();
+    api.calls.length = 0;
+    handlers.get("items.changed")!({ spaceId: "s1", item: { ...item("i1", "s1"), archived: true } });
+    await vi.waitFor(() => expect(api.calls).toContain("listItems:s1"));
+    expect(api.calls).toContain("listSessions:s1");
+  });
+
   it("ignores another profile's spaces — this window does not hold them", async () => {
     const { api, handlers, off } = await listening();
     api.calls.length = 0;

@@ -2619,7 +2619,17 @@ export const Events = {
   "laya.changed": LayaStatusSchema,
   "profiles.changed": z.object({}),
   "spaces.changed":   z.object({}),
-  "items.changed":    z.object({ spaceId: IdSchema }),
+  /**
+   * A space's lists changed: its items, and with them its sessions.
+   *
+   * A sender that knows exactly which rows were written or added says so: `item` is the row as
+   * `items.list` gives it, `session` as `sessions.list` does, and together they are ALL that changed,
+   * so a window puts them into the lists it holds instead of reading both lists again — in a space of
+   * a few hundred sessions that read is megabytes, to every window, for one page title. With neither,
+   * the event says only "read this space again", which is what anything removed, moved, reordered or
+   * changed in bulk still sends.
+   */
+  "items.changed":    z.object({ spaceId: IdSchema, item: ItemSchema.optional(), session: SessionSchema.optional() }),
   /** A browser was closed — by a window, an agent, any caller of `browsers.close`. Its row and item are
    *  gone, and the window holding its view shuts the page down: only a window's own close path did. */
   "browsers.closed":  z.object({ browserId: IdSchema }),

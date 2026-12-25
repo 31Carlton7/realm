@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type Item, type DesignElement, type DesignRun } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -615,7 +615,7 @@ export class SessionService {
     if (this.hosted(session)) this.d.hostRouter!.ready(session.id).catch(() => {});
     if (input.unlisted) return { session, itemId: null };
     const item = this.d.items.create({ spaceId: input.spaceId, kind: "session", title, refId: session.id });
-    this.d.rpc.broadcast("items.changed", { spaceId: input.spaceId });
+    this.d.rpc.broadcast("items.changed", { spaceId: input.spaceId, item, session });
     return { session, itemId: item.id };
   }
 
@@ -2617,13 +2617,19 @@ export class SessionService {
     const title = titleFromMessage(text); if (!title) return;
     this.d.sessions.update({ id, title });
     const item = this.d.items.findByRefId(id);
-    if (item) { this.d.items.update({ id: item.id, title }); this.d.rpc.broadcast("items.changed", { spaceId: item.spaceId }); }
+    if (item) this.titled(id, this.d.items.update({ id: item.id, title }));
     // Fire-and-forget: git work must never delay (or fail) the message that carried the title.
     // `renameBranch` swallows its own failures and returns null when any of its conditions says no.
     void this.renameWorktreeBranch(s.environmentId, title);
     // Same fire-and-forget shape: the sidebar already has the raw-first-line title above, this just
     // swaps in a nicer one a little later, if a title generator is configured at all.
     if (this.d.titleGenerator) void this.upgradeTitle(id, title, text);
+  }
+
+  /** Tell every window a session and its item were just renamed, with both rows: every session is
+   *  titled at least once, and no window should read the space's lists over for it. */
+  private titled(id: string, item: Item): void {
+    this.d.rpc.broadcast("items.changed", { spaceId: item.spaceId, item, session: this.d.sessions.get(id) ?? undefined });
   }
 
   /** A title a delegation tool gave a session it created — `heuristic`, cut from `text` — upgraded to
@@ -2641,7 +2647,7 @@ export class SessionService {
     const item = this.d.items.findByRefId(id);
     if (item && item.title !== expected) return false;
     this.d.sessions.update({ id, title });
-    if (item) { this.d.items.update({ id: item.id, title }); this.d.rpc.broadcast("items.changed", { spaceId: item.spaceId }); }
+    if (item) this.titled(id, this.d.items.update({ id: item.id, title }));
     return true;
   }
 
@@ -2657,7 +2663,7 @@ export class SessionService {
       const item = this.d.items.findByRefId(id);
       if (item && item.title !== heuristicTitle) return;
       this.d.sessions.update({ id, title });
-      if (item) { this.d.items.update({ id: item.id, title }); this.d.rpc.broadcast("items.changed", { spaceId: item.spaceId }); }
+      if (item) this.titled(id, this.d.items.update({ id: item.id, title }));
     } catch { /* a nicer title is a nicety; it never fails a turn */ }
   }
 

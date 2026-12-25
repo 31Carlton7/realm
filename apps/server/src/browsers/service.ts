@@ -73,7 +73,9 @@ export class BrowserService {
       changed = true;
     }
     if (row.favicon !== (before?.favicon ?? "")) changed = true;
-    if (changed) this.d.rpc.broadcast("items.changed", { spaceId: item.spaceId });
+    // The row rides along (read again: it carries the title and the icon just written), so no window
+    // reads the space's lists over for one page's title — an agent browsing changes one every navigation.
+    if (changed) this.d.rpc.broadcast("items.changed", { spaceId: item.spaceId, item: this.d.items.get(item.id) ?? undefined });
   }
 
   /**
