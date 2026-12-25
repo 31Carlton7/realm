@@ -53,6 +53,7 @@ on:
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
+          - floating-chat-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
