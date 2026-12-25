@@ -1785,8 +1785,8 @@ export class SessionService {
     this.onEvent(id, sessionEvent("feedback", { messageId, rating }));
   }
   async setOptions(id: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<Session> {
-    // The one door every change of mode comes through, from a person or not: a sub-agent is never
-    // set above the session that started it (`aboveLead`). Checked before anything moves.
+    // Invariant: a sub-agent is never set above the session that started it (`aboveLead`), whoever
+    // asks. Checked before anything moves. (A harness switch, `switchOver`, writes its mode apart.)
     if (o.permissionMode !== undefined) {
       const refused = this.d.browserAgents?.modeRefusal?.(id, o.permissionMode) ?? null;
       if (refused) throw new RpcError("FORBIDDEN", refused);
