@@ -791,8 +791,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
      be drawn past the pane's end, behind the prompter, and shown on the working line's own fade once
      they fit or the card has gone. A row already under the card when it was answered was seen there,
      and is left alone. The card itself, pushed behind the prompter by the reply drawn above it (a
-     Deny's answer), ends its fade there and then (`data-fold-overflows`). A card still above the
-     prompter, with only the held rows past it, fades as it does anywhere.
+     Deny's answer), keeps its fade and is cut at the prompter's top (`data-fold-overflows`, by
+     `--fold-past`), so the part behind the prompter is never drawn there.
      Marked on the elements themselves: it changes on the frames the fold runs, and a render per frame
      would be the whole transcript's. */
   const heldUnder = useRef(false);
@@ -801,9 +801,11 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     const col = colRef.current;
     if (!col || (!hide && !heldUnder.current)) return;
     // The prompter's top is the scroller's foot, less the room the scroller keeps under its rows for it.
-    const card = hide ? [...col.querySelectorAll(LEAVING_ROWS)].at(-1) : undefined;
-    col.toggleAttribute("data-fold-overflows", !!card && !!scroller && card.getBoundingClientRect().bottom - 1
-      > scroller.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0));
+    const card = hide ? [...col.querySelectorAll<HTMLElement>(LEAVING_ROWS)].at(-1) : undefined;
+    const past = card && scroller ? card.getBoundingClientRect().bottom
+      - (scroller.getBoundingClientRect().bottom - (parseFloat(getComputedStyle(scroller).paddingBottom) || 0)) : 0;
+    col.toggleAttribute("data-fold-overflows", past > 1);
+    if (card && past > 1) card.style.setProperty("--fold-past", `${past}px`);
     heldUnder.current = hide;
     if (hide) col.querySelectorAll<HTMLElement>(UNDER_LEAVING).forEach((row) => { if (!seenUnder.current.has(row) && !row.dataset.underCard) row.dataset.underCard = "held"; });
     else col.querySelectorAll<HTMLElement>(':scope > [data-under-card="held"]').forEach((row) => { row.dataset.underCard = "shown"; });

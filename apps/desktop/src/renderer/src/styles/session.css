@@ -1912,10 +1912,11 @@ button.edit-file:hover { background: var(--fill-2); }
 @keyframes rl-request-fold { from { height: var(--leave-h); } to { height: 0; padding-top: 0; } }
 /* The rows added under a folding card (Transcript's `holdUnder`): hidden while they would
    be drawn behind the prompter, and in on the working line's own fade once they fit. The card, when it
-   is pushed behind the prompter itself, ends its fade at once. */
+   is pushed behind the prompter itself, fades as it does anywhere, cut at the prompter's top
+   (`--fold-past`, how far its foot runs past it). */
 .transcript-col > [data-under-card="held"] { opacity: 0; animation: none; }
 .transcript-col > [data-under-card="shown"] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
-.transcript-col[data-fold-overflows] > .pending-request[data-leaving] { transition: none; }
+.transcript-col[data-fold-overflows] > .pending-request[data-leaving] { clip-path: inset(0 0 var(--fold-past, 0px) 0); }
 /* The option answered with, held down while its card leaves: the press's own fill. */
 .permission-option[data-chosen] { background: var(--fill-3); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
