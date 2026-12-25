@@ -84,6 +84,7 @@ on:
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
+          - session-open-motion-live.mjs
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
