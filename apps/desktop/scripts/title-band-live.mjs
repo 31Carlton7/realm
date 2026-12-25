@@ -193,12 +193,13 @@ try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`(() => { ${WIN}.setContentSize(${W}, ${H}); return true; })()`);
   ({ W, H } = await ev(`({ W: innerWidth, H: innerHeight })`));
-  if (await ev(`getComputedStyle(document.querySelector(".sb-resize"), "::before").content === "none"`)) { TAG = "before"; AFTER = false; }
-  console.log(`window ${W}x${H} tag ${TAG}`);
   await setupLiveSpace(page, "Realm");
   await page.send("Page.reload");
   await sleep(1000);
   await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  await until(() => ev(`!!document.querySelector(".sb-resize")`), 10_000, "the sidebar");
+  if (await ev(`getComputedStyle(document.querySelector(".sb-resize"), "::before").content === "none"`)) { TAG = "before"; AFTER = false; }
+  console.log(`window ${W}x${H} tag ${TAG}`);
   await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await ev(`(async () => { try { await window.realm?.motion?.set?.("off"); } catch {} return true; })()`);
   // The window's material is not in a CDP capture; the theme's page stands in for it.
