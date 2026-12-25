@@ -86,9 +86,9 @@ export function teammateUsage(input: {
     let at = 0;
     for (const d of usageDeltas(s.samples, series)) {
       if (d.ts < from || d.ts > to) continue;
-      measured = true;
       // Its input still holds what was cached, so how much of it was new is unknown.
       if (!d.cacheSplit) { partial = true; continue; }
+      measured = true;
       const seq = d.seq ?? 0;
       while (at < messages.length && messages[at]! < seq) at++;
       const message = at > 0 ? messages[at - 1]! : 0;

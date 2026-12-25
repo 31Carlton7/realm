@@ -135,6 +135,20 @@ describe("UsageService.teammates", () => {
     expect([rover!.newTokens, rover!.chat.unmeasuredSessions, usageAmount(rover!.chat)]).toEqual([null, 1, "not reported"]);
   });
 
+  it("leaves out of new text a Codex event that never said how much of its input was cached", async () => {
+    session("rover", "rover", { home: true, agentKind: "codex", model: "acme-9" });
+    event("rover", at(15), "usage", { costUsd: 0, inputTokens: 90_000, outputTokens: 1, numTurns: 1 });
+    const [rover] = await service().teammates({ ids: ["rover"], ...today });
+    expect([rover!.newTokens, rover!.newTokensPartial, usageAmount(rover!.chat)]).toEqual([null, false, "not known"]);
+  });
+
+  it("does not bill today for a late copy of a turn from before midnight", async () => {
+    usage("chat", at(14, 23, 50), { cost: 1, input: 100 });
+    usage("chat", at(14, 23, 59), { cost: 5, input: 500 });
+    usage("chat", at(15, 0, 1), { cost: 1, input: 100 });
+    expect((await one()).chat.costUsd).toBe(0);
+  });
+
   it("answers in the order asked, with a teammate that did nothing at a known nothing", async () => {
     usage("chat", at(15), { cost: 1, input: 1 });
     const all = await service().teammates({ ids: ["rover", "scout"], ...today });
