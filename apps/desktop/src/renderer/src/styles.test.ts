@@ -2276,7 +2276,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const rim = bodiesFor(".workspace-frame::after").join(" ");
     expect(rim).toContain("inset: var(--frame-top) 0 0");
     expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
-    expect(rim).toContain("border-radius: var(--sq-frame) var(--sq-frame) 0 0");
+    expect(rim).toContain("border-radius: var(--pane-corner) var(--pane-corner) 0 0");
     expect(rim).toContain("corner-shape: var(--corner-frame)");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
@@ -2286,8 +2286,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
-    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
+    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--pane-corner)");
+    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--pane-corner)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }

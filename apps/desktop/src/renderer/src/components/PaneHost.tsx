@@ -428,6 +428,7 @@ export function PaneHost(p: PaneHostProps) {
         <div className="panel" data-leaf-id={n.id} data-item={n.itemId ?? undefined} data-focused={n.id === p.focusedLeafId || undefined}
           data-tabbed={tabs ? true : undefined} data-window-top={top || undefined}
           data-first-leaf={n.id === firstLeafId || undefined} data-top-right={topRight.has(n.id) || undefined}
+          data-rim-right={(floating && n.id === mainTopRightId) || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}
           data-over-wall={overWall && !isPanel && item && item.kind !== "session" ? true : undefined}

@@ -10,28 +10,24 @@
   --r-pill: 999px;
   --r-circle: 50%;
   /* The window's corner, the Mac's own (macOS 27.3, measured 12-24): 16 pt, its smoothing drawn as a
-     superellipse(1.89) over 1.71 times the radius, 0.27 px off the system's mask at 2x.
-     A superellipse keeps its shape at any size, so a corner nested inside it is the same curve over a
-     smaller radius. The sidebar's corner, the panes' and the floating side panel's all read it. */
+     superellipse(1.89) over 1.71 times the radius, 0.27 px off the system's mask at 2x. */
   --r-frame: 16px;
   --frame-extent: 1.71;
   --corner-frame: superellipse(1.89);
+  /* Every pane's corner (the owner, 12-24): the sidebar's, the session's, the side panel's and a page's.
+     8 pt on the window's curve, which a superellipse keeps at any size, so it is drawn over 1.71 times
+     the radius as the window's is. */
+  --pane-corner: calc(8px * var(--frame-extent));
 
   --sq-k: 1.78;
   --sq-sm: calc(var(--r-sm) * 1.6);
   --sq-md: calc(var(--r-md) * 1.6);
   --sq-lg: calc(var(--r-lg) * 1.6);
   --sq-xl: calc(var(--r-xl) * 1.6);
-  --sq-frame: calc(var(--r-frame) * var(--frame-extent));
   /* The machine's screen keeps the painter's curve at the window's radius: panes/machine/fit.ts clips its canvas to it. */
   --sq-screen: calc(var(--r-frame) * 1.6);
-  /* The side panel floats (the owner, 12-24): a gap round it, on the frame's colour, as beside the
-     sidebar. `--pane-nest` picks its corners by the window's: 0 gives every corner the window's
-     radius, 1 takes the gap off the two beside the window's edge, so they sit concentric in it. */
+  /* The side panel floats (the owner, 12-24): a gap round it, on the frame's colour, as beside the sidebar. */
   --pane-gap: 8px;
-  --pane-nest: 0;
-  --pane-corner: var(--sq-frame);
-  --pane-corner-edge: calc((var(--r-frame) - var(--pane-gap) * var(--pane-nest)) * var(--frame-extent));
 
   /* Fits for Chromium borders and backdrop clips. The painter uses the radius itself. */
   --corner-sm: superellipse(0.94);

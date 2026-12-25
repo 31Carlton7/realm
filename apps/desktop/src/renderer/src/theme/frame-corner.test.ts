@@ -1,36 +1,56 @@
 import { describe, expect, it } from "vitest";
 import { readStyles, readTokens } from "../test-utils/read-styles";
 
-/** The window's corner is the Mac's own (the owner, 12-24): 16 pt, drawn as superellipse(1.89) over
- *  1.71 times the radius, which matched the system's mask to 0.27 px at 2x (macOS 27.3). The sidebar,
- *  the panes and the floating side panel read that one value, so they cannot drift apart.
- *  THE MUTANTS: the side panel's corner on its own number or curve; the frame back on the painter's
- *  60% curve; the edge corners not nested by the gap, or nested by default; the panel's top off the rim's line;
- *  its line over the gap's colour instead of the rim's ground; the native view's radius off the panel's. */
+/** Every pane's corner is one value (the owner, 12-24): 8 pt on the Mac's window curve, superellipse(1.89)
+ *  over 1.71 times the radius, so 13.68 px. The rim, the sidebar, the session and the floating side panel
+ *  read it, and a page's wall and a pane's picture are clipped to it.
+ *  THE MUTANTS: any pane corner on its own number or curve; the value back at the window's 16 pt; a
+ *  second switch for the panel's edge corners; the panel's top off the rim's line; its line darker than
+ *  the sidebar's; the rim ending at the chat under a page; a picture running past the corner. */
 const tokens = readTokens();
-const css = readStyles();
+const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
 const token = (name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(tokens)?.[1]?.replace(/\s+/g, " ").trim();
-const px = (name: string) => Number(/^([\d.]+)px$/.exec(token(name) ?? "")?.[1]);
+/** The declarations of every flat rule that lists `selector` among its comma-separated parts. */
 const rule = (selector: string) => {
-  const at = css.indexOf(`${selector} {`);
-  expect(at, `no rule for \`${selector}\``).toBeGreaterThanOrEqual(0);
-  return css.slice(css.indexOf("{", at) + 1, css.indexOf("}", at)).replace(/\s+/g, " ").trim();
+  const bodies = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter((m) => m[1]!.split(",").map((s) => s.replace(/\s+/g, " ").trim()).includes(selector))
+    .map((m) => m[2]!.replace(/\s+/g, " ").trim());
+  expect(bodies.length, `no rule for \`${selector}\``).toBeGreaterThan(0);
+  return bodies.join(" ");
 };
 
 const panel = '.panehost[data-panel="beside"] > .view-panel > .panel > .panel-body';
+const corner = "var(--pane-corner)";
 
-describe("the window's corner", () => {
-  it("is 16 pt on the Mac's curve, as one value", () => {
-    expect(token("--r-frame")).toBe("16px");
+describe("the panes' corner", () => {
+  it("is 8 pt on the window's curve, as one value", () => {
+    expect(token("--pane-corner")).toBe("calc(8px * var(--frame-extent))");
     expect(token("--frame-extent")).toBe("1.71");
     expect(token("--corner-frame")).toBe("superellipse(1.89)");
-    expect(token("--sq-frame")).toBe("calc(var(--r-frame) * var(--frame-extent))");
+    expect(8 * Number(token("--frame-extent"))).toBeCloseTo(13.68);
+    // The window's own corner is the Mac's and stays as measured.
+    expect(token("--r-frame")).toBe("16px");
   });
 
-  it("is the sidebar's and the panes' corner", () => {
-    expect(rule(".sidebar::before")).toContain("border-top-left-radius: var(--sq-frame); corner-shape: var(--corner-frame);");
-    expect(rule(".panel[data-top-right] > .panel-body")).toContain("border-top-right-radius: var(--sq-frame); corner-shape: var(--corner-frame);");
+  it("is the one corner the rim, the sidebar, the session and the side panel read", () => {
+    expect(rule(".workspace-frame::before")).toContain(`border-radius: ${corner} ${corner} 0 0; corner-shape: var(--corner-frame);`);
+    expect(rule(".workspace-frame::after")).toContain(`border-radius: ${corner} ${corner} 0 0; corner-shape: var(--corner-frame);`);
+    expect(rule(".sidebar::before")).toContain(`border-top-left-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    expect(rule(".main::before")).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    expect(rule(".panel[data-top-right] > .panel-body")).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    const body = rule(panel);
+    expect(body).toContain(`border-radius: ${corner};`);
+    expect(body).toContain("corner-shape: var(--corner-frame);");
+  });
+
+  it("has no second value or switch left beside it", () => {
+    for (const gone of ["--pane-nest", "--pane-corner-edge", "--sq-frame"]) {
+      expect(tokens, gone).not.toContain(gone);
+      expect(css, gone).not.toContain(gone);
+    }
+    // Every pane corner in the frame reads the token, not a number.
+    expect(css).not.toMatch(/border(?:-top-(?:left|right))?-radius:\s*13\.68px/);
   });
 });
 
@@ -39,31 +59,38 @@ describe("the floating side panel's edge", () => {
     expect(rule(panel)).toContain("margin: calc(0px - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));");
   });
 
-  it("draws the rim's line over the rim's ground, so it reads as the sidebar's in either mode", () => {
-    expect(rule(".workspace-frame::after")).toContain("border: var(--frame-border) solid var(--line-strong);");
-    expect(rule(".workspace-frame::before")).toContain("border: var(--frame-border) solid var(--page);");
+  it("draws the sidebar's own light line over the rim's ground", () => {
+    expect(rule(".sidebar::before")).toContain("border-right: var(--frame-border) solid var(--line);");
     const body = rule(panel);
-    expect(body).toContain("border: var(--frame-border) solid var(--line-strong);");
+    expect(body).toContain("border: var(--frame-border) solid var(--line);");
     expect(body).toContain("background: linear-gradient(var(--canvas) 0 0) padding-box, linear-gradient(var(--page) 0 0) border-box;");
+  });
+
+  it("cuts the web page's native view to the panel's corner, inside its line", () => {
+    expect(rule(panel)).toContain("--pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));");
   });
 });
 
-describe("the floating side panel's corners", () => {
-  it("are the window's, on the window's curve", () => {
-    expect(token("--pane-corner")).toBe("var(--sq-frame)");
-    const body = rule(panel);
-    expect(body).toContain("border-radius: var(--pane-corner) var(--pane-corner-edge) var(--pane-corner-edge) var(--pane-corner);");
-    expect(body).toContain("corner-shape: var(--corner-frame);");
+describe("a page over a split", () => {
+  it("takes the rim's outline full width, so no stray line stands where the split was", () => {
+    // THE MUTANT: the rim kept at `--rim-end` under a page: its edge runs down the page at the chat's end.
+    for (const box of [".workspace-frame::before", ".workspace-frame::after", ".main::before"]) {
+      expect(rule(box)).toContain("right: var(--rim-end);");
+      expect(rule(`.app[data-page-open] ${box}`), box).toContain("right: 0;");
+    }
   });
+});
 
-  it("beside the window's edge, are the window's by default and concentric in its corner when nested", () => {
-    expect(token("--pane-corner-edge")).toBe("calc((var(--r-frame) - var(--pane-gap) * var(--pane-nest)) * var(--frame-extent))");
-    expect(token("--pane-nest")).toBe("0");
-    const edge = (nest: number) => px("--r-frame") - px("--pane-gap") * nest;
-    expect([px("--pane-gap"), edge(0), edge(1)]).toEqual([8, 16, 8]);
-  });
-
-  it("cut the web page's native view to the panel's larger corner, inside its line", () => {
-    expect(rule(panel)).toContain("--pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));");
+describe("a picture at the pane's corner", () => {
+  it("is clipped to the corner, beside the floating panel and under a page", () => {
+    // THE MUTANT: the session beside the floating panel, or a page's wall, left unclipped: the picture
+    // runs square past the rim's round corner.
+    for (const box of [".panel[data-top-right] > .panel-body", ".panel[data-rim-right] > .panel-body", ".page-overlay .page-wall-host"]) {
+      const body = rule(box);
+      expect(body, box).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
+    }
+    for (const box of [".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body", ".app[data-sidebar-folded] .page-overlay .page-wall-host"]) {
+      expect(rule(box), box).toContain(`border-top-left-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
+    }
   });
 });

@@ -4,7 +4,7 @@
   --ob-preview-radius: 5px;
   --ob-preview-line-radius: 2px;
   --ob-preview-composer-radius: 4px;
-  --ob-inner-frame-radius: calc(var(--sq-frame) - var(--ob-frame-line));
+  --ob-inner-frame-radius: calc(var(--pane-corner) - var(--ob-frame-line));
   --ob-import-tick: 110ms;
   --ob-rail-selection: inset 0 0 0 1px var(--line-strong);
   --ob-dialog-scrim: rgb(0 0 0 / 0.28);
@@ -93,7 +93,7 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-frame {
   position: absolute; left: 52px; top: 40px; right: 0; bottom: 0; display: flex; overflow: hidden;
   border: var(--ob-frame-line) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: var(--corner-frame);
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
   background: var(--page); box-shadow: var(--shadow-frame);
 }
 
@@ -486,7 +486,7 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   -webkit-app-region: initial;
   border: var(--ob-frame-line) solid var(--line-strong);
   border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0;
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0;
   corner-shape: var(--corner-frame);
   background: var(--ob-frame-face);
   box-shadow: var(--shadow-frame);
