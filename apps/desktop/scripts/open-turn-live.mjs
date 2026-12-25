@@ -15,8 +15,8 @@
  * chat Deny, long chat Allow, long chat Deny, a long chat whose turn ends while the card folds (the Bash
  * call answers at once and the closing line follows), a long chat Deny under Reduce motion, a long chat
  * scrolled up mid-chat before the press (the card answered off screen), and a long chat Deny filmed in
- * One light and in Rose Pine dark. The short chats run Allow and Deny under Reduce motion too, and a
- * Deny in Rose Pine dark. A long chat Allow is filmed in both too, and a long chat in which a second card
+ * One light and in Rose Pine dark. The short chats run Allow and Deny under Reduce motion too, and
+ * Allow and Deny in Rose Pine dark. A long chat Allow is filmed in both too, and a long chat in which a second card
  * asks while the first folds (`OT twice`), in both. The motion-on short chats and the filmed Denies run the screencast, which
  * slows the frames it films. LIVE_PARTS names the scenarios to run; unset runs them all. Boots the BUILT app hidden
  * on a scratch HOME and home, fake engine standing in for every agent (nothing billed), focus
@@ -334,6 +334,7 @@ try {
     { name: "short-deny", chat: "short", answer: "Deny", text: "OT deny" },
     { name: "short-allow-reduce", chat: "short", answer: "Allow", text: "OT allow", reduce: true, quiet: true },
     { name: "short-deny-reduce", chat: "short", answer: "Deny", text: "OT deny", reduce: true, quiet: true },
+    { name: "short-allow-dark", chat: "short", answer: "Allow", text: "OT allow", dark: true },
     { name: "short-deny-dark", chat: "short", answer: "Deny", text: "OT deny", dark: true },
     { name: "long-allow", chat: "long", answer: "Allow", text: "OT allow", quiet: true },
     { name: "long-deny", chat: "long", answer: "Deny", text: "OT deny", quiet: true },
