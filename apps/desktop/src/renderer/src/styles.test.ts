@@ -2655,6 +2655,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const rim of [".workspace-frame::before", ".workspace-frame::after", ".main::after"]) {
       expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
     }
+    /* Over a split it is one sheet on the canvas (12-25): THE mutants are the chat's rim ending at the
+       side panel inside the viewer, the stage on the panes' see-through ground, and the viewer running
+       past the sheet into the gaps (viewer-over-split-live.mjs). */
+    const sheetEnd = "--sheet-end: calc(var(--pane-gap) - var(--frame-border))";
+    expect(bodiesFor("body[data-media-viewer] .main::before").join(";")).toContain(sheetEnd);
+    expect(bodiesFor("body[data-media-viewer] .main::after").join(";")).toContain(sheetEnd);
+    expect(bodiesFor("body[data-media-viewer] .main::before").join(";")).toMatch(/(^|;)\s*background: var\(--canvas\)/);
+    expect(bodiesFor(".main > .media-viewer").join(" ")).toContain(bodiesFor(".main > .page-overlay").join(" "));
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {

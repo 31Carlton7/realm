@@ -155,6 +155,14 @@ body[data-media-viewer] .main > :not(.media-viewer), body[data-media-viewer] .qu
    the panes have rather than the head's canvas painted across it (the owner, 12-24). */
 body[data-media-viewer] .workspace-frame::before, body[data-media-viewer] .workspace-frame::after,
 body[data-media-viewer] .main::after { z-index: var(--z-media-viewer-chrome); }
+/* Over a split the panes are two sheets, the chat's and the side panel's, but the viewer is one file:
+   its sheet runs the whole column to the window's gap, as a page's does (sidebar.css), and its ground is
+   the theme's canvas, so a video or a sound stands on the face a picture does rather than on the
+   window's material. The viewer keeps inside that sheet, and its head and stage take its corners
+   (12-25: the chat's rim, its corner and the strip beside it were drawn across the video). */
+body[data-media-viewer] .main::before, body[data-media-viewer] .main::after { --sheet-end: calc(var(--pane-gap) - var(--frame-border)); }
+body[data-media-viewer] .main::before { background: var(--canvas); }
+.main > .media-viewer { inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0; }
 /* The window's back and forward stay in view: they are the title bar's, and the viewer's crumb starts after them. */
 body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 /* The title bar's row (30-image-viewer .crumb): the window's back and forward ride above it, so it starts after them. */
@@ -169,7 +177,7 @@ body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 /* Opaque, on the canvas the picture stands on, so the head and the stage read as one sheet and nothing
    of the window shows through the row (the owner, 12-05: no transparent surfaces for now). */
 .media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; background: var(--canvas);
-  padding: 0 12px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame); padding: 0 12px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
 .media-viewer-head button { -webkit-app-region: no-drag; }
 /* The name is the one item of unbounded length in the row, so it alone yields; the count and the
    size beside it are a few characters that always fit. */
@@ -188,7 +196,8 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; }
 /* The file takes whatever the prompter and its exchange leave. No floor: a floor taller than what a
    short window leaves pushed the prompter off the window's foot, and the picture fits any box. */
-.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; padding-bottom: calc(var(--viewer-chat-h) + 8px); }
+.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; padding-bottom: calc(var(--viewer-chat-h) + 8px);
+  border-radius: 0 0 var(--pane-corner) var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
 /* A picture's canvas runs on under the prompter, which floats over it. */
 .media-viewer-stagewrap:has(.media-viewer-picture) { padding-bottom: 0; }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
