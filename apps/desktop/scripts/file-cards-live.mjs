@@ -11,8 +11,8 @@
  * card that fails when hover changes the card's box, the name it shows, or the top of whatever sits
  * below it, when its meta line runs onto a second line or names the session's space, and a row per
  * picture that fails when its thumbnail has not loaded, does not fill the file tile's box and corner
- * with object-fit cover, or, when tall, does not keep its top. A row per set fails when two
- * names in it start at different x. A fourth reply names a picture outside the checkout, whose meta
+ * with object-fit cover, has no hairline laid over it, or, when tall, does not keep its top. A row
+ * per set fails when two names in it start at different x. A fourth reply names a picture outside the checkout, whose meta
  * line must say its folder. Then it films the pointer moving slowly over every row and both of its
  * buttons, from CDP screencast frames, into `film/`.
  */
@@ -178,7 +178,7 @@ async function checkSet(label, title, count) {
         return { x: r.left, w: r.width, h: r.height, corner: cs.borderTopLeftRadius + " " + cs.getPropertyValue("corner-shape") }; };
       const file = [...c.closest(".fcs").querySelectorAll(".ft:not(.thumb)")][0]; const img = c.querySelector(".ft.thumb img");
       return { width: innerWidth, file: file ? box(file) : null, thumb: img?.naturalWidth ? { ...box(img.parentElement), img: box(img),
-        fit: getComputedStyle(img).objectFit, position: getComputedStyle(img).objectPosition, natural: [img.naturalWidth, img.naturalHeight] } : null }; })()`);
+        fit: getComputedStyle(img).objectFit, line: getComputedStyle(img.parentElement, "::after").outlineStyle, position: getComputedStyle(img).objectPosition, natural: [img.naturalWidth, img.naturalHeight] } : null }; })()`);
     if (tiles.file) fileTiles.set(tiles.width, tiles.file);
     const { thumb } = tiles;
     if (/\.(png|mp4)$/.test(rest.name.text)) row(`${label}: ${rest.name.text} draws its thumbnail`, !!thumb, { thumb });
@@ -188,6 +188,7 @@ async function checkSet(label, title, count) {
       row(`${label}: ${rest.name.text} fills the file tile's box and corner, cropped to cover it`,
         !!file && [thumb, thumb.img].every((b) => near(b.x, file.x) && near(b.w, file.w) && near(b.h, file.h)) && thumb.corner === file.corner && thumb.fit === "cover",
         { thumb, file });
+      row(`${label}: ${rest.name.text} wears its hairline over the picture, not under it`, thumb.line === "solid", { line: thumb.line });
       if (thumb.natural[1] > thumb.natural[0]) row(`${label}: ${rest.name.text}, a tall picture, keeps its top`, thumb.position.endsWith(" 0%"), { position: thumb.position, natural: thumb.natural });
     }
     await mouse("mouseMoved", await onCard(i));

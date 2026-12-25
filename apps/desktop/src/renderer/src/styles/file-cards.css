@@ -41,10 +41,12 @@
    are: anchored to the top, because a screenshot's top is what names it, and centred across. A hairline
    inside its edge keeps a white page from melting into a light ground; it is an outline, not the
    Library's inset shadow, because a file card wears no lit edge (flat-controls.test.ts). */
-.fc .ft.thumb { background: var(--file-thumb-ground); overflow: hidden; outline: 1px solid var(--line); outline-offset: -1px; }
+.fc .ft.thumb { background: var(--file-thumb-ground); overflow: hidden; }
 /* Laid out over the tile as the Library's picture is, and free of the transcript's own picture rule
    (`.md img`: its height, corner and outline), which would stretch it below the tile. */
 .fc .ft.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 0; outline: none; }
+/* The hairline lies over the picture: on the tile itself the positioned picture paints over it. */
+.fc .ft.thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; outline: 1px solid var(--line); outline-offset: -1px; }
 .fc .file-state { font-weight: var(--t-weight-medium); }
 /* A card that opens is two buttons on one face: the open button fills it, and Reveal in Finder stands
    over its end. The open button keeps the end slot clear at rest and under the pointer alike. */
