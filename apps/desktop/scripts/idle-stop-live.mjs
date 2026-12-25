@@ -13,6 +13,8 @@
  *   off       its switch turned off and saved: Realm on build-box is told 0, never.
  *   stopped   build-box stopped: the row asks for it to be started first.
  *   not set up  another VM Realm has not set up has no idle stop field at all.
+ *   add       Add a computer ▸ Google Cloud: the confirm has the row, on after 30 minutes; picked 1 hour,
+ *             the machine made has 60. gcloud on the PATH is a stand-in that only names a project.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
@@ -33,6 +35,18 @@ const check = (name, ok, detail) => {
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-idle-stop-"));
 const KEY = "computers.idleStopMinutes";
+
+/* The stand-in gcloud answers only what Google Cloud's status reads; the machine itself is the fake's. */
+const bin = path.join(scratch, "bin");
+fs.mkdirSync(bin, { recursive: true });
+fs.writeFileSync(path.join(bin, "gcloud"), `#!${process.execPath}
+const said = process.argv.slice(2).filter((a) => a !== "--format=json" && a !== "--quiet").join(" ");
+const out = (v) => { process.stdout.write(JSON.stringify(v)); process.exit(0); };
+if (said.startsWith("auth list")) out([{ account: "you@example.com", status: "ACTIVE" }]);
+if (said.startsWith("billing accounts list")) out([{ name: "billingAccounts/000000-AAAAAA-000000", displayName: "Google Cloud credits", open: true }]);
+if (said.startsWith("billing projects list")) out([{ projectId: "realm-hosts", billingEnabled: true }]);
+process.stderr.write("stand-in gcloud has no answer for: " + said + "\\n"); process.exit(2);
+`, { mode: 0o755 });
 
 function rpc(port, token) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
@@ -159,7 +173,7 @@ async function main() {
   app = await launchLiveApp({
     name: "idle-stop", inspect: true, rendererUrl, timeoutMs: 60_000,
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { HOME: path.join(scratch, "mac-user"), XDG_CONFIG_HOME: path.join(scratch, "mac-user", ".config"), SHELL: "/usr/bin/false", SSH_AUTH_SOCK: "",
+    env: { HOME: path.join(scratch, "mac-user"), XDG_CONFIG_HOME: path.join(scratch, "mac-user", ".config"), SHELL: "/usr/bin/false", SSH_AUTH_SOCK: "", PATH: `${bin}:${process.env.PATH}`,
       REALM_FAKE_CLOUD: "gcp", REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
   });
   api = rpc(app.ports.server, await daemonToken(app.home));
@@ -235,6 +249,33 @@ async function main() {
   await openEdit("web-box");
   check("not set up: a VM Realm has not set up has no idle stop field", !(await dialogText("web-box")).includes("Stop when idle"), await dialogText("web-box"));
   await closeEdit("web-box");
+
+  // add
+  await api.call("cloud.gcp.choose", { billingAccount: "000000-AAAAAA-000000", project: "realm-hosts" });
+  const before = new Set((await api.call("cloud.status")).hosts.map((h) => h.id));
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Train the ranking model" });
+  await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await until(() => evalIn(`!document.querySelector('input[name="settings-page-tab"]')`), 5_000, "Settings put away");
+  await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
+  await press(`document.querySelector('[data-session="${session.id}"]')`);
+  await until(() => evalIn(`!!document.querySelector('.strip-machine')`), 20_000, "the machine chip");
+  await press(`document.querySelector('.strip-machine')`);
+  await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
+  await press(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer'))`);
+  const gcpRow = `[...document.querySelectorAll('[aria-label="Make a new one"] button.cc-row')].find((r) => r.querySelector('.cc-nm')?.textContent === "Google Cloud")`;
+  await until(() => evalIn(`!!${gcpRow} && !${gcpRow}.disabled`), 15_000, "Google Cloud ready to add");
+  await press(gcpRow);
+  const ADD = "Add a Google Cloud machine?";
+  await until(() => evalIn(`!!${ROW(ADD)}`), 5_000, "the confirm with its row");
+  check("add: the confirm has the Stop when idle row, on, after 30 minutes",
+    (await evalIn(`${ROW(ADD)}.querySelector('select').value`)) === "30" && await evalIn(`${ROW(ADD)}.querySelector('[role=switch]').checked`), await dialogText(ADD));
+  await evalIn(`(() => { const s = ${ROW(ADD)}.querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '60'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await until(() => evalIn(`${ROW(ADD)}.querySelector('select').value === "60"`), 5_000, "1 hour picked");
+  await shots("5-add", ADD);
+  await press(button("Add machine", dialog(ADD)));
+  const made = async () => (await api.call("cloud.status")).hosts.find((h) => !before.has(h.id));
+  await until(async () => !!(await made()), 15_000, "the new machine");
+  check("add: the machine is made to stop itself after 1 hour", (await made()).spec.idleStopMinutes === 60, (await made()).spec);
 }
 
 try {
