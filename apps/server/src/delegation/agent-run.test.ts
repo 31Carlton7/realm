@@ -1159,9 +1159,12 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
 
   it("another agent's message is read in the wait's answer: on the transcript, off the queue, and never the person's", async () => {
     // THE MUTANTS: leave it queued, so it comes twice; take it without an event; the turn stays the person's.
-    const { spaceId, parentId } = await boot({ script: longScript(40), delayMs: 100 });
+    const leadTurn: FakeScript = [{ on: "LEAD TURN", emit: Array.from({ length: 60 }, (_, i) => ({ kind: "text" as const, text: `lead ${i}` })) }];
+    const { spaceId, parentId } = await boot({ script: [...leadTurn, ...longScript(20)], delayMs: 100 });
     const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files", title: "Count files" })));
-    leadRunning(parentId);
+    await app.sessions.send(parentId, { text: "LEAD TURN", attachments: [], byPerson: true });
+    await waitFor(() => app.sessions.get(parentId).status === "running");
+    expect(app.sessions.personStartedTurn(parentId)).toBe(true);
     const from = { sessionId: handle, title: "@design" };
     setTimeout(() => void app.sessions.send(parentId, { text: "From @design: the icon is ready", attachments: [], from, note: "NOTE" }, "queue"), 200);
     const early = text(await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle] }));
@@ -1171,7 +1174,7 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
     expect(early).not.toContain("held until this turn ends");
     expect(app.sessions.queuedFor(parentId)).toEqual([]);
     const said = app.sessions.events(parentId, 0, 500).map((e) => e.event).flatMap((e) => (e.type === "user_message" ? [e.payload] : []));
-    expect(said).toEqual([expect.objectContaining({ text: "From @design: the icon is ready", from })]);
+    expect(said).toEqual([expect.objectContaining({ text: "LEAD TURN" }), expect.objectContaining({ text: "From @design: the icon is ready", from })]);
     expect(app.sessions.personStartedTurn(parentId)).toBe(false);
     expect(app.sessions.get(parentId).status).toBe("running");
     const later = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle], timeoutMs: 30_000 });
