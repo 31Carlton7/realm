@@ -37,6 +37,9 @@ export const GIT_EXEC_TIMEOUT_MS = 20_000;
 /** Push and PR creation talk to a network. Their own timeout, or a slow remote reads as a crash. */
 export const GIT_NETWORK_TIMEOUT_MS = 120_000;
 export const GIT_MAX_BYTES = 8 * 1024 * 1024;
+/** How long a git that exited by its deadline gets to finish writing its output, before its pipes are
+ *  cut anyway (`gitCapture`'s timer). */
+const PIPE_DRAIN_GRACE_MS = 1_000;
 
 /**
  * Run one git command in `cwd` and report its exit code, stdout and stderr. Unlike the probe in
@@ -49,6 +52,8 @@ export const GIT_MAX_BYTES = 8 * 1024 * 1024;
 export const gitCapture: GitRun = (cwd, args, opts = {}) =>
   new Promise((resolve, reject) => {
     let timedOut = false;
+    let settled = false;
+    let grace: ReturnType<typeof setTimeout> | undefined;
     const child = execFile("git", [...GIT_HARDENING, ...args],
       {
         cwd, encoding: "utf8", maxBuffer: opts.maxBytes ?? GIT_MAX_BYTES,
@@ -59,7 +64,7 @@ export const gitCapture: GitRun = (cwd, args, opts = {}) =>
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...opts.env },
       },
       (err, stdout, stderr) => {
-        clearTimeout(timer);
+        settled = true; clearTimeout(timer); clearTimeout(grace);
         const e = err as (Error & { code?: number | string; killed?: boolean }) | null;
         // Output past maxBuffer: node kills the child, but the prefix it did capture is exactly what
         // the diff reader wants. Checked BEFORE `killed`, which is also set here.
@@ -77,9 +82,14 @@ export const gitCapture: GitRun = (cwd, args, opts = {}) =>
     // read the exit — and execFile's kill() then destroys the pipes and reports `killed`, turning git's
     // ordinary answer ("not a git repository", or a real repo's toplevel) into a crash or empty output.
     // One setImmediate lets that turn's I/O land first; only a git still running then is timed out.
+    // Either way the pipes are cut in the end, as execFile's timeout did: the callback waits for them to
+    // close, and a hook's background job or an ssh master can hold them open long after git is gone.
+    const cut = () => { child.stdout?.destroy(); child.stderr?.destroy(); };
     const timer = setTimeout(() => setImmediate(() => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
+      if (settled) return;
+      if (child.exitCode !== null || child.signalCode !== null) { grace = setTimeout(cut, PIPE_DRAIN_GRACE_MS); return; }
       timedOut = true;
+      cut();
       child.kill("SIGTERM");
     }), opts.timeoutMs ?? GIT_EXEC_TIMEOUT_MS);
   });
