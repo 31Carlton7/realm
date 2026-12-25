@@ -26,6 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-meeting-watch-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -215,7 +216,7 @@ while IFS= read -r command; do echo "$command" >> "$MW_RIG/commands"; done
 
   const ROW = '[data-setting="open-meetings"]';
   const openSettings = async () => {
-    await ev(`(() => { if (!document.querySelector('.settings-page-pane')) window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true })); return true; })()`);
+    await ev(`(() => { if (!document.querySelector('.settings-page-pane')) window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
     await until(() => ev(`!!document.querySelector(${js(ROW)})`), 10_000, "the Meetings row");
     await ev(`(() => { document.querySelector(${js(ROW)}).scrollIntoView({ block: "center" }); return true; })()`);
   };

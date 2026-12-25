@@ -31,6 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9341), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8907);
@@ -89,7 +90,7 @@ async function until(fn, ms, tag) {
  * putting the palette away, as the menu it replaced closed on a miss.
  */
 async function paletteRow(c, label) {
-  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5000, "the palette");
   await evalIn(c, `(() => { const input = document.querySelector(".palette input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(label)});
@@ -188,7 +189,7 @@ window.__live = window.__live ?? {
   /** Settings → Appearance, which is where every control the space menu cannot reach lives. */
   async openAppSettings() {
     document.querySelector('[aria-label="Space menu"]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette-list"); i++) await new Promise((r) => setTimeout(r, 25));
     const open = [...document.querySelectorAll(".palette-list [role=option], .palette-list button")]
       .find((b) => /settings/i.test(b.textContent));

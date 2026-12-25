@@ -219,6 +219,7 @@ async function startRig() {
   fs.writeFileSync(file, `import { createInterface } from "node:readline";
 import { startLocalRelay } from ${js(path.join(repoRoot, "services/relay/src/node.ts"))};
 import { TestPhone } from ${js(path.join(repoRoot, "apps/server/src/remote/test-phone.ts"))};
+import { MOD_KEY } from "./lib/mod-key.mjs";
 const port = Number(process.env.RELAY_PORT);
 let relay = await startLocalRelay({ port });
 console.log("relay " + relay.url);
@@ -260,7 +261,7 @@ async function holdKey(c) {
 }
 
 async function setTheme(c, mode) {
-  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5000, "the palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await evalIn(c, `(() => { const input = document.querySelector(".palette input");
@@ -274,7 +275,7 @@ async function setTheme(c, mode) {
 
 async function openSettingsPage(c, value) {
   const open = `!!document.querySelector('input[name="settings-page-tab"]')`;
-  if (!(await evalIn(c, open))) await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true })); return true; })()`);
+  if (!(await evalIn(c, open))) await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, open), 8000, "Settings");
   await evalIn(c, `(() => { document.querySelector('input[name="settings-page-tab"][value=${js(value)}]').click(); return true; })()`);
   await sleep(400);

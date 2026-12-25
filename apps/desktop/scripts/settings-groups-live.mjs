@@ -34,6 +34,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -96,7 +97,7 @@ globalThis.__live = {
   box(el) { if (!el) return null; const r = el.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; },
   async openSettings() {
     if (document.querySelector(".settings-page-pane")) return true;
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
     // Typed, not picked from the opening list: with a session focused that list leads with the
     // session's own commands, and "Open settings" is only certain to be there once asked for.
@@ -585,7 +586,7 @@ async function generalChecks(c, size) {
   const toggleTerminal = () => evalIn(c, `(() => {
     const b = document.querySelector('[aria-label$="terminal for ${TITLE}"]');
     if (b) { b.click(); return "button"; }
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', metaKey: true, bubbles: true })); return "chord"; })()`);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', ${MOD_KEY}: true, bubbles: true })); return "chord"; })()`);
   note("terminal toggled by", await toggleTerminal());
   await until(() => evalIn(c, `!!document.querySelector('.terminal-dock')`), 10_000, "terminal dock");
   await sleep(700);

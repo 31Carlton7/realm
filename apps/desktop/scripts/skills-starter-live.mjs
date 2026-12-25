@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const out = process.argv[2] ?? fs.mkdtempSync(path.join(os.tmpdir(), "realm-skills-starter-shots-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -92,7 +93,7 @@ try {
     await sleep(500);
     // The space page's Skills tab is the per-space list; the palette's "Open space" reaches it.
     await page.eval(`(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
       for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
       const input = document.querySelector(".palette input");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "open space");

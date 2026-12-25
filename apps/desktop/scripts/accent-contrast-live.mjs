@@ -20,6 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9282), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8842);
@@ -108,7 +109,7 @@ globalThis.__live = globalThis.__live ?? {
   box(sel) { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; },
   async openSettings() {
     if (document.querySelector(".settings-page-pane")) return true;
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
     const input = document.querySelector(".palette input");
     if (input) this.setInput(input, "settings");
@@ -239,7 +240,7 @@ async function face(c, name) {
 }
 
 async function setMode(c, mode) {
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await evalIn(c, `(() => { __live.setInput(document.querySelector(".palette input"), ${JSON.stringify(label)}); return true; })()`);

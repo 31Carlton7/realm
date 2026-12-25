@@ -26,6 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 // Its own ports, overridable: 9223/8788 are what the other live checks and `run` use, and a peer
@@ -150,7 +151,7 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('.panel')`), 20000, "first pane");
 
   // Connections, the surface the bug was reported on.
-  await evalIn(c, `__live.key(window, "k", { metaKey: true })`);
+  await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette open");
   // Type the query first: the palette's default list is recents, and the page commands only surface
   // once something matches them.
