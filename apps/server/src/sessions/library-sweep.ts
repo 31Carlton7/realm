@@ -35,9 +35,9 @@ import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, mtimeOnDisk, paced, tu
 export const LIBRARY_SWEEP_KEY = "artifacts.turnFilesSweep";
 
 export type WrongGroup = "indexedElsewhere" | "otherFolder" | "dataVolume";
-/** The groups a run takes out unless told otherwise. Not `indexedElsewhere`: read by hand, about a
- *  quarter of a real home's sample were the turn's own, copied or rendered into a folder it wrote in
- *  and changed again since, which the mtime cannot show. */
+/** The groups a run takes out unless told otherwise. Not `indexedElsewhere`: in a hand-read sample of a
+ *  real home, 7 of 30 were the turn's own, copied or rendered into a folder it wrote in and changed again
+ *  since, which the mtime cannot show. */
 export const LIBRARY_SWEEP_GROUPS: readonly WrongGroup[] = ["otherFolder", "dataVolume"];
 /** Why a file of a group the rules would take out stays: its turn named it, or wrote into its folder. */
 export type KeptWhy = "namedByOwnCall" | "folderWrite";
@@ -296,11 +296,12 @@ export async function* wrongTurnFiles(
     for (const f of listed) {
       if (kept.has(f.path) || seen.has(f.stored)) continue;
       seen.add(f.stored);
-      // Looking for a file in long call inputs takes a while, and once they are read nothing below waits.
+      // Once the turn's calls are read every await below is already settled, and each file is a search
+      // through all their inputs.
       await breathe();
       const { folders } = await others();
-      // A second name is one whoever else indexed the file, or a later run, which no longer sees the other
-      // session's row this run takes out, would find it under `dataVolume` after all.
+      // A second name goes whoever else indexed the file: once this run takes out the other session's
+      // row, a later run would find it under `dataVolume` anyway.
       const group: WrongGroup | null = f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
         : [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
         : folders.some((d) => within(f.path, d)) ? "otherFolder"
@@ -348,11 +349,12 @@ export function createSweepBackups(db: Db): void {
  *  rows in one held a synthetic home's server 190 ms. */
 const ROWS_PER_COMMIT = 500;
 
-function inTransaction(db: Db, work: () => void): void {
+function inTransaction<T>(db: Db, work: () => T): T {
   db.exec("BEGIN");
   try {
-    work();
+    const out = work();
     db.exec("COMMIT");
+    return out;
   } catch (e) { db.exec("ROLLBACK"); throw e; }
 }
 
@@ -447,15 +449,13 @@ export async function runLibrarySweep(
  *  again. Rows of a session deleted since are skipped. */
 export function undoLibrarySweep(db: Db, settings: SettingsStore, now = Date.now): { events: number; rows: number } {
   createSweepBackups(db);
-  db.exec("BEGIN");
-  try {
+  return inTransaction(db, () => {
     const events = Number(db.prepare(`UPDATE session_events SET payload_json = (SELECT b.payload_json FROM library_sweep_events b WHERE b.seq = session_events.seq)
       WHERE seq IN (SELECT seq FROM library_sweep_events)`).run().changes);
     const rows = Number(db.prepare(`INSERT OR REPLACE INTO artifacts (id, session_id, seq, kind, path, name, ext, ts)
       SELECT id, session_id, seq, kind, path, name, ext, ts FROM library_sweep_artifacts WHERE session_id IN (SELECT id FROM sessions)`).run().changes);
     db.exec("DELETE FROM library_sweep_events; DELETE FROM library_sweep_artifacts;");
     settings.set(LIBRARY_SWEEP_KEY, { ...(settings.get(LIBRARY_SWEEP_KEY) as object | null), undoneAt: now() });
-    db.exec("COMMIT");
     return { events, rows };
-  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  });
 }
