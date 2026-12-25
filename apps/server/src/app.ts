@@ -92,7 +92,8 @@ import { signInCommand } from "./computers/clone";
 import { shellQuote } from "./ctl/commands";
 import { RpcError } from "./store/rows";
 import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
-import { TunnelManager } from "./computers/tunnels";
+import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
+import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
@@ -966,6 +967,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   layaAutoInstall?: boolean;
   /** The gcloud that cloud machines are made through. Absent, the user's own `gcloud` on the PATH. */
   gcloud?: Gcloud;
+  /** How Realm reaches a computer over SSH: the shell setup runs in, the `ssh -L` a tunnel spawns, and
+   *  whether a made machine's port 22 answers. Absent, /usr/bin/ssh and a real TCP connect. */
+  ssh?: { shell(hostId: string): Promise<Shell>; spawn: NonNullable<TunnelOptions["spawn"]>; answers(target: SshTarget): Promise<boolean> };
   /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
   aws?: Aws;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
@@ -1079,6 +1083,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
       return { remotePort: ssh.remotePort, link: await sshLink(hostId, await machineTarget(hostId) ?? ssh.target) };
     },
+    spawn: opts.ssh?.spawn,
     log: (hostId, line) => computerLog.write(hostId, line),
   });
   const computerSetup = new ComputerSetupStore(db);
@@ -1131,6 +1136,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const setupRunner = new SetupRunner({
     store: computerSetup,
     shell: async (hostId) => {
+      if (opts.ssh) return opts.ssh.shell(hostId);
       const target = cloudHosts.sshTarget(hostId);
       if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
       // Realm's key is not on a computer the person has until Add key puts it there, so setup logs in
@@ -1147,7 +1153,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
         const up = await waitForMachine({
           provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
-          scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }),
+          scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }), answers: opts.ssh?.answers,
         });
         cloudHosts.setSsh(hostId, up.target, up.hostKeys.map(fingerprint));
         knownHosts.pin(hostId, up.hostKeys);
