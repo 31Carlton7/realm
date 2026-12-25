@@ -138,6 +138,7 @@ import { ComputerSessionGrants } from "./computer/session-grants";
 import { BrowserAgentService, createRealmAgentProvider, REALM_AGENT_PROVIDER_NAME } from "./browsers/browser-agent";
 import { DelegationEngine } from "./delegation/engine";
 import { announceDelegation } from "./delegation/announce";
+import { HostedChildren } from "./hosts/hosted-children";
 import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
 import { DelegatedChildren } from "./delegation/children";
@@ -1792,6 +1793,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     documents: { get: (id) => documents.get(id), rootOfWorkspace: (id) => documents.rootOfWorkspace(id), read: async (id, path) => (await documents.read(id, path)).text },
   });
   const deferred = new DeferredDelegation(db);
+  const hostedChildren = new HostedChildren(settings);
   const hostRouter = new HostRouter({
     store: new HostSessionsStore(db),
     outbox: new HostOutboxStore(db),
@@ -1805,6 +1807,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     session: (id) => sessionsStore.get(id),
     children: (id) => sessionsStore.listDispatchedBy(id),
     adopt: (leadId, there): Session => sessions.adoptHosted(leadId, there),
+    relay: (id, child) => hostedChildren.note(id, child),
+    delegationChanged: (leadId, running, childId) => rpc.broadcast("delegation.changed", { sessionId: leadId, running, ...(childId ? { childId } : {}) }),
     spaceName: (id) => spaces.get(id)?.name ?? null,
     hostName: (id) => cloudHosts.reach(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
@@ -1883,7 +1887,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
     browserAgents: {
       parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
-      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
+      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); hostedChildren.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
@@ -2381,7 +2385,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
-    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
+    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");

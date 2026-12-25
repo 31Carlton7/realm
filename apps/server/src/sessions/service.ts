@@ -2206,8 +2206,9 @@ export class SessionService {
 
   /** Of `ids`, the sessions mid-turn or waiting on someone, with a message queued, with delegated
    *  agents whose reports it has not read, a session it started that is mid-turn or waiting on
-   *  someone, or whose engine holds a background sub-agent, a backgrounded shell command or a
-   *  schedule: each of those starts a turn by itself, or waits on the person. */
+   *  someone or whose run has not settled, or whose engine holds a background sub-agent, a
+   *  backgrounded shell command or a schedule: each of those starts a turn by itself, or waits on the
+   *  person. */
   async holding(ids: string[]): Promise<string[]> {
     const shells = await this.d.backgroundShells?.().catch(() => null);
     const active = (status: Session["status"] | undefined) => status === "running" || status === "waiting_permission";
@@ -2215,6 +2216,8 @@ export class SessionService {
       const status = this.d.sessions.get(id)?.status;
       return active(status) || this.queuedFor(id).length > 0 || (this.d.deferred?.groups(id).length ?? 0) > 0
         || this.d.sessions.listDispatchedBy(id).some((c) => active(c.status))
+        // A run whose child has gone quiet settles a moment later, and a Mac shows how it ended.
+        || (this.d.liveDelegatedRuns?.(id).length ?? 0) > 0
         || (this.background.get(id)?.size ?? 0) > 0 || shells?.has(id) === true || (this.crons.get(id) ?? 0) > 0 || this.wakeups.has(id);
     });
   }

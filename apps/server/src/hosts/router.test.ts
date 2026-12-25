@@ -126,7 +126,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle", more: { idleL
   const id = made.id;
   router = new HostRouter({
     store, outbox, dial: async () => { await host.dialing; return host.dial(); }, knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
-    children: () => [], adopt: () => { throw new Error("this host has no sub-agents"); },
+    children: () => [], adopt: () => { throw new Error("this host has no sub-agents"); }, relay: () => {}, delegationChanged: () => {},
     hostName: () => "Lab box", retryMs: 10, interruptWaitMs: 30, maxFileBytes: 8,
     // The mirror row takes the host's status as the real one does.
     emit: (_sid, ev) => { emitted.push(ev); if (ev.type === "status") local.session = { ...local.session, status: ev.payload.status }; },
