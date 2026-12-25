@@ -13,7 +13,7 @@ const LEVELS_WIDTH = 480;
 /** A picture's levels by its sample's height, the only size its sample depends on, so a pane dragged
  *  wider and back works each out once. */
 const levelsSeen = new Map<string, [number, number]>();
-function levelsFor(key: string, img: HTMLImageElement, sampleHeight: number): [number, number] {
+function levelsFor(key: string, img: Decoded, sampleHeight: number): [number, number] {
   const at = `${key}|${sampleHeight}`;
   let hit = levelsSeen.get(at);
   if (!hit) {
@@ -24,16 +24,43 @@ function levelsFor(key: string, img: HTMLImageElement, sampleHeight: number): [n
   return hit;
 }
 
-const decoded = new Map<string, Promise<HTMLImageElement>>();
-function decode(url: string): Promise<HTMLImageElement> {
+/** A picture's pixels decoded once: a bitmap where the browser makes them, else the image itself. */
+type Decoded = ImageBitmap | HTMLImageElement;
+/** How long a picture that no wall shows is kept: past a switch from one chat to another, and let go
+ *  soon after the background is turned off or changed. */
+const KEEP_MS = 10_000;
+/** Every picture a wall shows, with how many walls show it, so a pane shown again (a chat switched back
+ *  to) uploads pixels already decoded instead of decoding the file on the main thread again. */
+const decoded = new Map<string, { picture: Promise<Decoded>; users: number }>();
+let sweep = 0;
+function take(url: string): Promise<Decoded> {
   let hit = decoded.get(url);
   if (!hit) {
-    hit = (async () => { const img = new Image(); img.src = url; await img.decode(); return img; })();
-    hit.catch(() => decoded.delete(url));
-    decoded.set(url, hit);
-    if (decoded.size > 4) decoded.delete(decoded.keys().next().value!);
+    const picture = (async (): Promise<Decoded> => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return typeof createImageBitmap === "function" ? createImageBitmap(img) : img;
+    })();
+    const entry = { picture, users: 0 };
+    picture.catch(() => { if (decoded.get(url) === entry) decoded.delete(url); });
+    decoded.set(url, entry);
+    hit = entry;
   }
-  return hit;
+  hit.users++;
+  return hit.picture;
+}
+function letGo(url: string) {
+  const hit = decoded.get(url);
+  if (hit) hit.users--;
+  window.clearTimeout(sweep);
+  sweep = window.setTimeout(() => {
+    for (const [at, entry] of decoded) {
+      if (entry.users > 0) continue;
+      decoded.delete(at);
+      void entry.picture.then((d) => { if ("close" in d) d.close(); }, () => {});
+    }
+  }, KEEP_MS);
 }
 
 /**
@@ -115,7 +142,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const profile = window.localStorage?.getItem("realm.heroBackdropProfile") === "1";
     const stats = { frames: 0, draws: [] as number[] };
     let pal: Palette = readPalette(root);
-    let image: { key: string; img: HTMLImageElement } | null = null;
+    let image: { key: string; url: string; img: Decoded } | null = null;
     let levels: [number, number] | null = null;
     let disposed = false;
     let raf = 0;
@@ -160,10 +187,12 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const load = async () => {
       const pic = await pictureFor(backdrop, pal.dark);
       if (disposed || !pic || pic.key === image?.key) return;
-      const img = await decode(pic.url);
-      if (disposed) return;
+      let img: Decoded;
+      try { img = await take(pic.url); } catch (err) { letGo(pic.url); throw err; }
+      if (disposed || pic.key === image?.key) { letGo(pic.url); return; }
       r.use(img);
-      image = { key: pic.key, img };
+      if (image) letGo(image.url);
+      image = { key: pic.key, url: pic.url, img };
       painted = "";
       refresh();
     };
@@ -195,6 +224,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       reduce?.removeEventListener?.("change", refresh);
       document.removeEventListener("visibilitychange", refresh);
       refreshRef.current = () => {};
+      if (image) letGo(image.url);
       r.destroy();
     };
   // The key names the picture and its treatment; a new object for the same backdrop is not a new one.

@@ -80,4 +80,24 @@ describe("the wallpaper while its pane changes size", () => {
     // 1000, 900 and 800 wide: three sample sizes, each sampled once.
     expect(wallSample).toHaveBeenCalledTimes(3);
   });
+
+  it("clips a pane that shrank in the frame it shrinks, and widens the clip only with the draw that fills it", async () => {
+    const store = createAppStore(fakeApi({}));
+    const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
+    const { container } = render(<StoreContext.Provider value={store}><WallBackdrop backdrop={backdrop} /></StoreContext.Provider>);
+    await act(async () => {});
+    flush();
+    const canvas = container.querySelector("canvas[data-wall]") as HTMLCanvasElement;
+    const observe = (w: number) => { width = w; for (const cb of observers) cb([], {} as ResizeObserver); };
+    const drawn = draws.length;
+
+    observe(800);
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
+    expect(draws.length).toBe(drawn);
+    observe(1000);
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
+    flush();
+    expect(draws.at(-1)).toEqual({ w: 1000, h: 800 });
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 600px)");
+  });
 });
