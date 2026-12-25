@@ -210,7 +210,12 @@ try {
         && (await P(`document.querySelectorAll('.transcript pre').length`)) >= BLOCKS, 180_000, "the long chat drawn");
       await sleep(800);
       results.chat = await P(`({ pre: document.querySelectorAll('.transcript pre').length, rows: document.querySelector('.transcript-col').childElementCount, height: document.querySelector('.transcript').scrollHeight })`);
-      await openSideTool(page, null, "New tab");
+      await openSideTool(page, null, "New tab").catch(async (e) => {
+        // The library presses ⌘⇧B; on Linux the same shortcut is Ctrl+Shift+B.
+        if (process.platform !== "linux") throw e;
+        for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, modifiers: 2 | 8, key: "B", code: "KeyB", windowsVirtualKeyCode: 66, nativeVirtualKeyCode: 66 });
+        await until(() => P(`!!document.querySelector('.new-tab, .browser-pane')`), 10_000, "a new tab (Ctrl+Shift+B)");
+      });
       await until(() => P("!!document.querySelector('.browser-pane input[aria-label=Address]')"), 20_000, "address field");
       await P(`(() => {
         const fields = [...document.querySelectorAll('.browser-pane input[aria-label=Address]')].filter((f) => f.offsetParent);
