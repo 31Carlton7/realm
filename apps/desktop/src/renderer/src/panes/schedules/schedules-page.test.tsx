@@ -388,6 +388,16 @@ describe("the task's card", () => {
     await waitFor(() => expect(store.getState().schedules.s1![0]).toMatchObject({ title: "Shipped", cron }));
   });
 
+  it("keeps Run now and Resume for the person: either starts billed runs on the task's own permission", async () => {
+    // THE MUTANT: Resume unmarked, so an agent re-enables a task the person paused.
+    await mount({ schedules: [schedule({ enabled: false, nextRunAt: null })] });
+    fireEvent.click(task("Morning triage"));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Morning triage" }));
+    for (const name of ["Run now", "Resume"]) {
+      expect(await screen.findByRole("menuitem", { name })).toHaveAttribute("data-no-agent", "scheduled run");
+    }
+  });
+
   it("draws the trash beside Delete task", async () => {
     await mount({ schedules: [schedule()] });
     fireEvent.click(task("Morning triage"));
