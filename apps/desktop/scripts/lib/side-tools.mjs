@@ -38,7 +38,16 @@ const PANES = (title) => `const panels = [...document.querySelectorAll('.panehos
   const group = (el) => el?.parentElement?.closest('[data-panel-group]') ?? null;
   const side = pane ? panels.find((p) => p.hasAttribute('data-tabbed') && group(p) === group(pane)) ?? null : null;`;
 
+/** The last pick's "+" menu gone: a scripted click on "+" while it is still closing shuts it, and opens no
+ *  other. How long that took is printed, so a slower first open of a tool still shows. */
+async function plusMenuGone(c, tool) {
+  const t0 = Date.now();
+  await until(() => evaluate(c, `!document.querySelector('.menu[aria-label="New tab"]')`), 10_000, `the last + menu is still open after 10 s, before opening ${tool}`);
+  console.log(`[side-tools] waited ${Date.now() - t0} ms for the last + menu to go, before opening ${tool}`);
+}
+
 export async function openSideTool(c, title, tool) {
+  await plusMenuGone(c, tool);
   const how = await evaluate(c, `(() => { ${PANES(title)}
     if (!pane) return null;
     // A side pane with one tab draws no strip, so no "+": the shortcut adds the next tab there too.
