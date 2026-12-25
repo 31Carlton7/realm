@@ -18,7 +18,7 @@
  *      260 ms from the click, and whether the page element was the one already there.
  *   3. Quick picks: five Settings sections and four Library sections clicked 50 ms apart, counting the
  *      animations running on the page at each frame (never more than one) and where it ends.
- *   4. Reduce motion: a Library section under prefers-reduced-motion: reduce, sampled and shot.
+ *   4. Reduce motion: a Library section under prefers-reduced-motion: reduce, sampled and shot in both themes.
  *   5. Replay: a section picked on Library and Settings, read on the next frame with getAnimations():
  *      the page's own entrance is running, and started at the pick rather than left over from before.
  *   6. Session switch: twenty-four switches between two sessions and a teammate's chat, each timed
@@ -311,28 +311,32 @@ try {
     }
   }
 
-  // ── Reduce motion: a short fade, no travel ──
+  // ── Reduce motion: a short fade, no travel, in both themes ──
   if (PARTS.has("frames")) {
-  await api.call("settings.set", { key: "ui.theme", value: "dark" });
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
-  await open("openDestinationPage", ["library-page"]);
-  await clickRow("Files");
-  const reduced = await ev(`window.__pe.sample({ click: "Saved" }, 260)`);
-  results.reduced = reduced;
-  const moved = reduced.filter((f) => f.translate && f.translate !== "none" && f.translate !== "0px");
-  row("Reduce motion: a Library section fades without travel", moved.length === 0 && (fade(reduced)?.op ?? 1) < 1 && reduced.at(-1).op === 1,
-    { first: fade(reduced), last: reduced.at(-1), moved: moved.length, name: fade(reduced)?.name });
-  await clickRow("Files");
-  await sleep(500);
-  const heldR = await ev(`window.__pe.hold({ click: "Skills" })`);
-  for (const t of FRAMES) {
-    await ev(`window.__pe.seek(${t})`);
-    await caption(`${TAG} · reduce motion · library · ${t} ms${heldR.held ? "" : " (nothing animating: a cut)"}`);
-    await shot(`reduced-dark-${TAG}-${String(t).padStart(3, "0")}.png`);
-  }
-  await uncaption();
-  await ev(`window.__pe.release()`);
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "reduce" }] });
+    results.reduced = {};
+    for (const mode of ["dark", "light"]) {
+      await api.call("settings.set", { key: "ui.theme", value: mode });
+      await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
+      await open("openDestinationPage", ["library-page"]);
+      await clickRow("Files");
+      const reduced = await ev(`window.__pe.sample({ click: "Saved" }, 260)`);
+      results.reduced[mode] = reduced;
+      const moved = reduced.filter((f) => f.translate && f.translate !== "none" && f.translate !== "0px");
+      row(`Reduce motion, ${mode}: a Library section fades without travel`, moved.length === 0 && (fade(reduced)?.op ?? 1) < 1 && reduced.at(-1).op === 1,
+        { first: fade(reduced), last: reduced.at(-1), moved: moved.length, name: fade(reduced)?.name });
+      await clickRow("Files");
+      await sleep(500);
+      const heldR = await ev(`window.__pe.hold({ click: "Skills" })`);
+      for (const t of FRAMES) {
+        await ev(`window.__pe.seek(${t})`);
+        await caption(`${TAG} · reduce motion · ${mode} · library · ${t} ms${heldR.held ? "" : " (nothing animating: a cut)"}`);
+        await shot(`reduced-${mode}-${TAG}-${String(t).padStart(3, "0")}.png`);
+      }
+      await uncaption();
+      await ev(`window.__pe.release()`);
+    }
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
   }
 
   // ── Replay: the section's own entrance is running, started at the pick ──
