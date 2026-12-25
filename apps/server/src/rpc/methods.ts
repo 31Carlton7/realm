@@ -137,7 +137,7 @@ export type Deps = {
   /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
   cloud: CloudService;
   /** Setting Realm up on a computer (`computers/setup.ts`). */
-  computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string): ComputerSetup };
+  computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
   /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
@@ -1445,7 +1445,7 @@ export function registerMethods(d: Deps): void {
   reg("computers.setup", (p) => d.computerSetup.start(p.id, p.from));
   reg("computers.setup.get", (p) => d.computerSetup.get(p.id));
   reg("computers.version", (p) => d.computerSetup.version(p.id));
-  reg("computers.update", (p) => d.computerSetup.update(p.id));
+  reg("computers.update", (p) => d.computerSetup.update(p.id, p.from));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

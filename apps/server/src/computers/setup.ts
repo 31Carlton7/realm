@@ -42,8 +42,9 @@ export class SetupError extends Error {
 
 export interface SetupStore {
   setup(hostId: string): ComputerSetup;
-  /** Marks `steps` waiting, clearing what an earlier run left on them, and the run setting up. */
-  begin(hostId: string, steps: SetupStepId[]): void;
+  /** Marks `steps` waiting, clearing what an earlier run left on them, and the run setting up. A run
+   *  from its first step is a new run, so it clears every step an earlier one left. */
+  begin(hostId: string, steps: SetupStepId[], fresh: boolean): void;
   step(hostId: string, step: SetupStepId, row: Omit<SetupStep, "step">): void;
   setState(hostId: string, state: SetupState): void;
   facts(hostId: string): { os: string | null; arch: string | null; remotePort: number | null };
@@ -93,8 +94,11 @@ type Run = {
   home: () => Promise<string>;
   /** The claude package's download, started beside the tarball's and awaited by the Claude step. */
   pending: { claude: Promise<Placed> | null; stop: AbortController };
-  /** The version `current` pointed at before Start moved it, which Rollback goes back to. */
-  switched: { from: string | null };
+  /** An update links the claude it installs in Start, not Claude, so turns still running there keep theirs. */
+  updating: boolean;
+  /** The version `current` pointed at before Start moved it, and what ~/.realm/bin/claude pointed at
+   *  ("" for nothing), which Rollback goes back to. */
+  switched: { from: string | null; claude: string | null };
 };
 
 const LINUX_ARCH: Record<string, string> = { x86_64: "x64", amd64: "x64", aarch64: "arm64", arm64: "arm64" };
@@ -120,14 +124,20 @@ export class SetupRunner {
   constructor(private readonly d: SetupDeps) {}
 
   /** Starts setup from `from`, or the first step, unless one is already running for the computer.
-   *  Answers the steps as they stand once it has started. */
+   *  Answers the steps as they stand once it has started. Trying again from a step goes on with the
+   *  run on record, so an update is tried again as an update, with its wait for idle and its rollback. */
   start(hostId: string, kind: SetupKind, from?: SetupStepId): ComputerSetup {
     if (!this.running.has(hostId)) {
       const steps = SETUP_STEPS[kind];
       const at = from === undefined ? 0 : steps.indexOf(from);
       if (at < 0 || from === "rollback") throw new CtlError("USAGE", `${KIND_NAME[kind]} has no ${from} step`);
-      this.d.store.begin(hostId, steps.slice(at));
-      const done = this.run(hostId, steps.slice(at)).finally(() => this.running.delete(hostId));
+      if (at > 0) {
+        const wasUpdate = this.d.store.setup(hostId).steps.some((s) => s.step === "idle");
+        if (wasUpdate && kind !== "update") throw new CtlError("USAGE", "The last run on this computer was an update, so try it again with computers.update");
+        if (!wasUpdate && kind === "update") throw new CtlError("USAGE", "No update has run on this computer, so start one from its first step");
+      }
+      this.d.store.begin(hostId, steps.slice(at), at === 0);
+      const done = this.run(hostId, kind, steps.slice(at)).finally(() => this.running.delete(hostId));
       this.running.set(hostId, done);
       this.emit(hostId);
     }
@@ -162,13 +172,14 @@ export class SetupRunner {
     return this.d.now?.() ?? Date.now();
   }
 
-  private async run(hostId: string, steps: SetupStepId[]): Promise<void> {
+  private async run(hostId: string, kind: SetupKind, steps: SetupStepId[]): Promise<void> {
     const { d } = this;
     const opened: { shell: Promise<Shell> | null; home: Promise<string> | null } = { shell: null, home: null };
     const ctx: Omit<Run, "signal"> = {
       hostId,
       pending: { claude: null, stop: new AbortController() },
-      switched: { from: null },
+      updating: kind === "update",
+      switched: { from: null, claude: null },
       shell: () => (opened.shell ??= d.shell(hostId).then((s) => (d.log ? loggedShell(s, (text) => d.log!(hostId, text)) : s))),
       arch: () => {
         const arch = d.store.facts(hostId).arch;
@@ -359,7 +370,9 @@ const STEPS: Record<SetupStepId, StepBody> = {
     const placing = run.pending.claude ?? placeClaude(d, shell, run.arch(), await run.home(), run.signal);
     run.pending.claude = null;
     const placed = await placing;
-    const r = await must(shell, '"$HOME/.realm/bin/claude" --version', run.signal, "claude was installed but does not run");
+    const claude = shellQuote(`${claudeDir(d, run.arch(), await run.home())}/claude`);
+    if (!run.updating) await must(shell, linkClaude(await run.home(), claude), run.signal, "Could not link claude");
+    const r = await must(shell, `${claude} --version`, run.signal, "claude was installed but does not run");
     d.log?.(run.hostId, `claude: ${placed.via === "computer" ? "the computer downloaded it" : "uploaded from this Mac"}`);
     return r.stdout.trim();
   },
@@ -395,6 +408,10 @@ const STEPS: Record<SetupStepId, StepBody> = {
       run.switched.from = was;
       d.log?.(run.hostId, `start: Realm ${d.install.version} in place of ${was}, which is kept to go back to`);
     }
+    const claude = shellQuote(`${claudeDir(d, run.arch(), await run.home())}/claude`);
+    if (run.updating && (await shell.run(`test -x ${claude}`, { signal: run.signal })).code === 0) {
+      run.switched.claude = (await must(shell, linkClaude(await run.home(), claude), run.signal, "Could not link claude")).stdout;
+    }
     const port = await startService(d, run);
     d.store.setFacts(run.hostId, { remotePort: port });
     return `listening on 127.0.0.1:${port}`;
@@ -422,6 +439,11 @@ const STEPS: Record<SetupStepId, StepBody> = {
     if (!from) throw new SetupError("There is no earlier version of Realm there to go back to");
     const app = `${await run.home()}/.realm/app`;
     await must(await run.shell(), rollBack(app, from, d.install.version), run.signal, `Could not point Realm back at ${from}`);
+    if (run.switched.claude !== null) {
+      const bin = shellQuote(`${await run.home()}/.realm/bin/claude`);
+      const back = run.switched.claude ? `ln -sfn ${shellQuote(run.switched.claude)} ${bin}` : `rm -f ${bin}`;
+      await must(await run.shell(), back, run.signal, "Could not point claude back at the one it had");
+    }
     await startService(d, run);
     const { version } = await d.check(run.hostId, run.signal);
     if (version !== from) throw new SetupError(`Went back to Realm ${from}, but ${version} answers there`);
@@ -461,17 +483,24 @@ export function unpack(file: string, dir: string): string {
   return `rm -rf ${part} && mkdir -p ${part} && tar -xzf ${f} -C ${part} --strip-components=1 && rm -rf ${d} && mv ${part} ${d} && rm -f ${f} || { rm -rf ${part}; exit 1; }`;
 }
 
-/** Fetches the pinned claude package onto the computer, checks its SHA-512, unpacks it into
- *  ~/.realm/claude/<version> and links ~/.realm/bin/claude to it. Nothing is linked when the check fails. */
+/** Where the pinned claude is unpacked on the computer. */
+function claudeDir(d: SetupDeps, arch: string, home: string): string {
+  return `${home}/.realm/claude/${claudePackage(arch, d.install.files, d.install.registry).version}`;
+}
+
+/** sh that links ~/.realm/bin/claude to `claude`, a quoted path, and prints what it pointed at before. */
+function linkClaude(home: string, claude: string): string {
+  const bin = shellQuote(`${home}/.realm/bin/claude`);
+  return `was=$(readlink ${bin} || true); mkdir -p ${shellQuote(`${home}/.realm/bin`)} && ln -sfn ${claude} ${bin} && printf %s "$was"`;
+}
+
+/** Fetches the pinned claude package onto the computer, checks its SHA-512 and unpacks it into
+ *  ~/.realm/claude/<version>. Nothing is unpacked when the check fails. */
 async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: string, stop: AbortSignal): Promise<Placed> {
   const pkg = claudePackage(arch, d.install.files, d.install.registry);
   const signal = AbortSignal.any([stop, AbortSignal.timeout(STEP_TIMEOUT_MS.claude)]);
   const dir = `${home}/.realm/claude/${pkg.version}`;
-  const link = `mkdir -p ${shellQuote(`${home}/.realm/bin`)} && ln -sfn ${shellQuote(`${dir}/claude`)} ${shellQuote(`${home}/.realm/bin/claude`)}`;
-  if ((await shell.run(`test -x ${shellQuote(`${dir}/claude`)}`, { signal })).code === 0) {
-    await must(shell, link, signal, "Could not link claude");
-    return { via: "computer" };
-  }
+  if ((await shell.run(`test -x ${shellQuote(`${dir}/claude`)}`, { signal })).code === 0) return { via: "computer" };
   const dest = `${home}/.realm/download/${pkg.name}`;
   await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, signal, "Could not make a folder for the download");
   const placed = await placeFile({
@@ -480,7 +509,7 @@ async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: strin
     run: async (script) => (await shell.run(script, { signal })).code,
     upload: (local, remote) => shell.put(local, remote, { signal }),
   });
-  await must(shell, `${unpack(dest, dir)} && ${link}`, signal, "Could not unpack claude there");
+  await must(shell, unpack(dest, dir), signal, "Could not unpack claude there");
   return placed;
 }
 

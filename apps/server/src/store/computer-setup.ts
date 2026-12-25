@@ -28,9 +28,10 @@ export class ComputerSetupStore implements SetupStore {
     return { hostId, state: state.success ? state.data : "not-set-up", steps };
   }
 
-  begin(hostId: string, steps: SetupStepId[]): void {
+  begin(hostId: string, steps: SetupStepId[], fresh: boolean): void {
     this.db.exec("BEGIN");
     try {
+      if (fresh) this.db.prepare("DELETE FROM computer_setup_steps WHERE host_id = ?").run(hostId);
       for (const step of steps) this.step(hostId, step, { state: "waiting", startedAt: null, endedAt: null, error: null, fix: null });
       this.setState(hostId, "setting-up");
       this.db.exec("COMMIT");

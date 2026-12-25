@@ -2301,8 +2301,9 @@ export const Methods = {
    *  computer that is older reads `needs-update` from then on, until it is updated. */
   "computers.version": { params: z.object({ id: IdSchema }), result: ComputerRealmSchema },
   /** Updates Realm on a computer to this Mac's version once no turn is running there, and goes back to
-   *  the version it had if the new one fails its check. Answers at once, like `computers.setup`. */
-  "computers.update": { params: z.object({ id: IdSchema }), result: ComputerSetupSchema },
+   *  the version it had if the new one fails its check. Answers at once, like `computers.setup`; `from`
+   *  tries an update that stopped again from that step. */
+  "computers.update": { params: z.object({ id: IdSchema, from: SetupStepIdSchema.optional() }), result: ComputerSetupSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
