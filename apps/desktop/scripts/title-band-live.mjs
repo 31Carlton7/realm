@@ -86,12 +86,12 @@ const MEASURE = `(() => {
   const sbBox = sidebar.getBoundingClientRect(), sbBefore = getComputedStyle(sidebar, "::before");
   const mBox = mainEl.getBoundingClientRect(), mAfter = getComputedStyle(mainEl, "::after");
   const folded = document.querySelector(".app").hasAttribute("data-sidebar-folded") || sidebar.hasAttribute("data-collapsed");
-  const sbSheet = folded || sbBox.width === 0 ? null : { left: sbBox.left + px(sbBefore.left), right: sbBox.right - px(sbBefore.right), bottom: sbBox.bottom - px(sbBefore.bottom),
+  const sbSheet = folded || sbBox.width === 0 ? null : { top: sbBox.top + px(sbBefore.top), left: sbBox.left + px(sbBefore.left), right: sbBox.right - px(sbBefore.right), bottom: sbBox.bottom - px(sbBefore.bottom),
     radius: [sbBefore.borderTopLeftRadius, sbBefore.borderTopRightRadius, sbBefore.borderBottomRightRadius, sbBefore.borderBottomLeftRadius] };
   // The sheet's line is the frame's (\`.workspace-frame::after\`), drawn over the column's ground, not the ground's own border.
   const frame = document.querySelector(".workspace-frame"), fBox = frame.getBoundingClientRect(), fAfter = getComputedStyle(frame, "::after");
   const line = fAfter.content === "none" || fAfter.display === "none" ? null : {
-    left: fBox.left + px(fAfter.left), right: fBox.right - px(fAfter.right), bottom: fBox.bottom - px(fAfter.bottom),
+    top: fBox.top + px(fAfter.top), left: fBox.left + px(fAfter.left), right: fBox.right - px(fAfter.right), bottom: fBox.bottom - px(fAfter.bottom),
     radius: [fAfter.borderTopLeftRadius, fAfter.borderTopRightRadius, fAfter.borderBottomRightRadius, fAfter.borderBottomLeftRadius],
     width: [fAfter.borderTopWidth, fAfter.borderRightWidth, fAfter.borderBottomWidth, fAfter.borderLeftWidth], colour: fAfter.borderTopColor };
   const chat = { left: mBox.left + px(mAfter.left), right: mBox.right - px(mAfter.right),
@@ -129,7 +129,7 @@ const MEASURE = `(() => {
   const topRight = trail.length ? { buttons: trail.length, button: r2(Math.max(...trail.map((b) => b.right))), pane: r2(paneRight), off: r2(Math.max(...trail.map((b) => b.right)) - paneRight) } : { buttons: 0 };
 
   const sheet = sbSheet ? { radius: sbSheet.radius, chatRadius: chat.radius,
-    line: line && { radius: line.radius, width: line.width, colour: line.colour, offLeft: r2(line.left - sbSheet.left), offRight: r2(line.right - sbSheet.right), offBottom: r2(line.bottom - sbSheet.bottom) },
+    line: line && { radius: line.radius, width: line.width, colour: line.colour, inset: [r2(sbSheet.top - line.top), r2(line.right - sbSheet.right), r2(line.bottom - sbSheet.bottom), r2(sbSheet.left - line.left)] },
     chatLine: chat.line, chatColour: chat.colour, gapRight: r2(chat.left - sbSheet.right), gapBottom: r2(innerHeight - sbSheet.bottom),
     chatGapBottom: r2(innerHeight - (mBox.bottom - px(mAfter.bottom))) } : null;
   return { folded, sidebarWidth: r2(sbBox.width), panel: document.querySelector(".panehost")?.dataset.panel ?? null, trail: document.querySelector(".app").dataset.trail ?? null,
@@ -153,11 +153,13 @@ const fold = async (folded) => {
 };
 
 /** The sidebar's ground has the chat's corners, and the frame's line runs round all four of them, as wide and
- *  as strong as the chat's line, on the ground's own edges. */
+ *  as strong as the chat's line. The line's outer edge is the sheet's edge, and the ground meets the line on
+ *  every side: it starts under the line or at its inner edge (the frame's padding puts the column there on
+ *  the left), never short of it and never past it. */
 const sheetLike = (s) => !!s && s.radius.every((r, i) => r === s.chatRadius[i]) && !!s.line
   && s.line.radius.every((r, i) => r === s.chatRadius[i])
   && s.line.width.every((w, i) => w === s.chatLine[i] && parseFloat(w) > 0) && s.line.colour === s.chatColour
-  && near(s.line.offLeft, 0) && near(s.line.offRight, 0) && near(s.line.offBottom, 0);
+  && s.line.inset.every((d, i) => d >= -TOLERANCE && d <= parseFloat(s.line.width[i]) + TOLERANCE);
 
 /** The rows for one state; `want` says which measures the state has. */
 function judge(tag, state, m, want) {
