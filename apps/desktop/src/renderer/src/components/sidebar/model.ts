@@ -53,18 +53,18 @@ export const SUBAGENT_RECENT_MS = 10 * 60_000;
 
 /**
  * The sub-agents a session's row lists: every one running or waiting on you, then the ones in line for
- * the Mac, then the ones that finished within `SUBAGENT_RECENT_MS`, latest first, cut at
- * `SUBAGENT_ROWS`. The one open in the Agents tab (`keep`) is always listed, in the last place when it
- * would not have made the cut. `hidden` counts the rest, for "Show all".
+ * the Mac in the order they will start, then the ones that finished within `SUBAGENT_RECENT_MS`, latest
+ * first, cut at `SUBAGENT_ROWS`. The one open in the Agents tab (`keep`) is always listed, in the last
+ * place when it would not have made the cut. `hidden` counts the rest, for "Show all".
  */
-export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "startedAt" | "endedAt">>(
+export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "place" | "startedAt" | "endedAt">>(
   agents: readonly A[], now: number, keep?: string,
 ): { shown: A[]; hidden: number } {
   const lastActive = (a: A) => a.endedAt ?? a.startedAt;
   const rank = (a: A) => (a.state === "held" ? 1 : isLive(a.state) ? 0 : 2);
   const ranked = agents
     .filter((a) => a.id === keep || isLive(a.state) || now - lastActive(a) <= SUBAGENT_RECENT_MS)
-    .sort((a, b) => rank(a) - rank(b) || lastActive(b) - lastActive(a));
+    .sort((a, b) => rank(a) - rank(b) || (a.place ?? 0) - (b.place ?? 0) || lastActive(b) - lastActive(a));
   let shown = ranked.slice(0, SUBAGENT_ROWS);
   const kept = ranked.find((a) => a.id === keep);
   if (kept && !shown.includes(kept)) shown = [...shown.slice(0, SUBAGENT_ROWS - 1), kept];

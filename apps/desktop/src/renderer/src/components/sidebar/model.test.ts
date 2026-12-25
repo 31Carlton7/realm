@@ -255,9 +255,10 @@ describe("sidebarSubagents", () => {
     expect(r.hidden).toBe(1);
   });
 
-  it("keeps the ones at work above the ones in line for the Mac, which began later", () => {
-    // THE MUTANT: every live one by when it was asked for, and five in line push out the ones running.
-    const line = Array.from({ length: 5 }, (_, i): Agent => ({ ...working(`h${i}`, NOW - i), state: "held" }));
+  it("keeps the ones at work above the ones in line for the Mac, which are listed as they will start", () => {
+    // THE MUTANT: every live one by when it was asked for. Five in line push out the ones running, and
+    // the last in line heads them.
+    const line = Array.from({ length: 5 }, (_, i): Agent => ({ ...working(`h${i}`, NOW + i), state: "held", place: i + 1 }));
     expect(ids(sidebarSubagents([...line, working("w", NOW - 60 * MIN), ended("e", NOW - MIN)], NOW))).toEqual(["w", "h0", "h1", "h2", "h3"]);
   });
 
