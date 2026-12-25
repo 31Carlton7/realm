@@ -279,14 +279,16 @@ export async function* wrongTurnFiles(
       ...(cwd && !within(storedForm(home), cwd) ? [cwd] : []),
       ...ownTurn.writes.flatMap((w) => w.dirs),
     ];
-    // The mtime is read at the path as listed: the stored form's `/private/tmp` is only macOS's.
-    const wroteInFolder = async (f: { stored: string; path: string }) => {
-      if (!wroteIn.some((d) => within(f.path, d))) return false;
-      const mtime = await mtimeOf(f.stored);
+    // Mtimes are read at the path as listed: the stored form's `/private/tmp` is only macOS's.
+    const listedAt = new Map(listed.map((f) => [f.path, f.stored]));
+    const mtimeAt = (path: string) => mtimeOf(listedAt.get(path) ?? path);
+    const wroteInFolder = async (path: string) => {
+      if (!wroteIn.some((d) => within(path, d))) return false;
+      const mtime = await mtimeAt(path);
       return mtime !== null && mtime >= startedAt - MTIME_SLACK_MS && mtime <= settledAt + MTIME_SLACK_MS;
     };
 
-    const kept = new Set((await keepOwnMedia(listed, roots, ownTurn, async () => (await others()).reach, mtimeOf)).map((f) => f.path));
+    const kept = new Set((await keepOwnMedia(listed, roots, ownTurn, async () => (await others()).reach, mtimeAt)).map((f) => f.path));
     const wrong: WrongFile[] = [];
     const seen = new Set<string>();
     for (const f of listed) {
@@ -300,7 +302,7 @@ export async function* wrongTurnFiles(
       if (!group || !groups.includes(group)) continue;
       const why: KeptWhy | null = group === "dataVolume" ? null
         : await named(f.stored) ? "namedByOwnCall"
-        : await wroteInFolder(f) ? "folderWrite"
+        : await wroteInFolder(f.path) ? "folderWrite"
         : null;
       if (why) onKept?.({ path: f.stored, group }, why);
       else wrong.push({ path: f.stored, group });

@@ -242,7 +242,7 @@ describe("the #1271 Library sweep", () => {
         it("gives the ownership rules the mtimes it is given too", async () => {
       const read: string[] = [];
       await swept({}, async (path) => { read.push(path); return null; });
-      expect(read).toContain(storedForm(join(work, "mine/out/own.png")));
+      expect(read).toContain(join(work, "mine/out/own.png"));
     });
 
     it("takes nothing from a cwd that is the home", async () => {
