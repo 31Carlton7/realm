@@ -17,7 +17,8 @@
  * presses them with the real pointer and the keyboard, and shoots both under the pointer (`box-*` rows and
  * shots). LIVE_FILM=header records the head being clicked open and shut with a drawn pointer instead.
  * Each width also presses the folded line's chevron twice with the pointer still, which must send nothing
- * and fold the box, then moves the pointer and presses the same row button, which must work.
+ * and fold the box, then moves the pointer and presses the same row button, which must work. Return on a
+ * row's button must work too, straight after a click opened the box.
  * On CI, where only LIVE_PARTS reaches the check, three more parts stand for these: "box" runs the box
  * alone, "filmheader" films the head, and "before" tags the run before.
  */
@@ -403,6 +404,13 @@ async function secondPress(tag, mix) {
   await press(target);
   const works = await pressed();
   row(`${tag}: once the pointer has moved, the first press on a row's button works`, again.open && works.length === 1 && works[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { again, works });
+  await fold();
+  await press(chevron);
+  const focused = await ev(`(() => { window.__pressed = []; const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].find((e) => e.getBoundingClientRect().width > 0); b?.focus({ preventScroll: true }); return !!b && document.activeElement === b; })()`);
+  await key("Enter", "Enter", 13, "\r");
+  const keyed = await lineState();
+  const sent = await pressed();
+  row(`${tag}: Return on a row's button works straight after a click opened the box, the pointer still`, focused && keyed.open && sent.length === 1 && sent[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { focused, keyed, sent });
   await ev(`(() => { ${STORE}.setState(window.__real); document.activeElement?.blur(); return true; })()`);
   await fold();
 }
