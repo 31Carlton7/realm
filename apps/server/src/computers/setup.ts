@@ -408,9 +408,11 @@ const STEPS: Record<SetupStepId, StepBody> = {
       run.switched.from = was;
       d.log?.(run.hostId, `start: Realm ${d.install.version} in place of ${was}, which is kept to go back to`);
     }
-    const claude = shellQuote(`${claudeDir(d, run.arch(), await run.home())}/claude`);
-    if (run.updating && (await shell.run(`test -x ${claude}`, { signal: run.signal })).code === 0) {
-      run.switched.claude = (await must(shell, linkClaude(await run.home(), claude), run.signal, "Could not link claude")).stdout;
+    if (run.updating) {
+      const claude = shellQuote(`${claudeDir(d, run.arch(), await run.home())}/claude`);
+      if ((await shell.run(`test -x ${claude}`, { signal: run.signal })).code === 0) {
+        run.switched.claude = (await must(shell, linkClaude(await run.home(), claude), run.signal, "Could not link claude")).stdout;
+      }
     }
     const port = await startService(d, run);
     d.store.setFacts(run.hostId, { remotePort: port });
@@ -499,7 +501,7 @@ function linkClaude(home: string, claude: string): string {
 async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: string, stop: AbortSignal): Promise<Placed> {
   const pkg = claudePackage(arch, d.install.files, d.install.registry);
   const signal = AbortSignal.any([stop, AbortSignal.timeout(STEP_TIMEOUT_MS.claude)]);
-  const dir = `${home}/.realm/claude/${pkg.version}`;
+  const dir = claudeDir(d, arch, home);
   if ((await shell.run(`test -x ${shellQuote(`${dir}/claude`)}`, { signal })).code === 0) return { via: "computer" };
   const dest = `${home}/.realm/download/${pkg.name}`;
   await must(shell, `mkdir -p ${shellQuote(`${home}/.realm/download`)}`, signal, "Could not make a folder for the download");
