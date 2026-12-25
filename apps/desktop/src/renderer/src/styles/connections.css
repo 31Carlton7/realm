@@ -263,7 +263,9 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
   border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); }
 /* On the strip: the chip's own fill over the strip's ground, so the cut-out matches at rest and under
    the pointer alike. */
-.active-agent .active-agent-badge { background: var(--page); box-shadow: inset 0 0 0 5px var(--fill); transition: box-shadow var(--dur-hover) var(--ease-out); }
+.active-agent .active-agent-badge { background: var(--page); isolation: isolate; }
+.active-agent .active-agent-badge::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); border-radius: inherit;
+  background-color: var(--fill); transition: background-color var(--dur-hover) var(--ease-out); }
 .active-agent-badge .status-dot { width: 6px; height: 6px; }
 /* The sidebar's dot, without its ping (`.item-status::after`): the strip under the transcript already
    pings for these same agents, and two rings moving for one fact is the sidebar's reason not to. */
