@@ -43,9 +43,9 @@ export class CloudHostsStore {
    *  stored account it is made on, null for the CLI sign-in. */
   insert(input: { id: string; spaceId: string | null; name: string; spec: CloudHostSpec; account?: string | null; accountId?: string | null }): CloudHost {
     const t = now();
-    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, space_id, name, region, spec_json, account, account_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(input.id, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, input.accountId ?? null, t, t);
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, driver, space_id, name, region, spec_json, account, account_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(input.id, input.spec.provider, input.spec.provider, input.spaceId, input.name, input.spec.region, JSON.stringify(input.spec), input.account ?? null, input.accountId ?? null, t, t);
     return this.get(input.id)!;
   }
 
