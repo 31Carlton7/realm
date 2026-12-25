@@ -135,3 +135,29 @@ describe("AgentChildren", () => {
     expect(timers.every((t) => t.hasRef())).toBe(true);
   });
 });
+
+describe("AgentChildren's watcher", () => {
+  it("is told each pid as it is kept and as it exits, and never of a child that had already exited", () => {
+    // MUTANT: skip `exited` and the ledger keeps a line for every agent that ended normally.
+    const reg = new AgentChildren();
+    const told: string[] = [];
+    reg.watch({ kept: (pid) => told.push(`kept ${pid}`), exited: (pid) => told.push(`exited ${pid}`) });
+    const child = new FakeChild(21);
+    reg.keep(child);
+    const done = new FakeChild(23);
+    done.exit(0);
+    reg.keep(done);
+    child.exit(0);
+    expect(told).toEqual(["kept 21", "exited 21"]);
+  });
+
+  it("keeps and ends a child when the watcher throws", async () => {
+    const reg = new AgentChildren();
+    reg.watch({ kept: () => { throw new Error("disk full"); }, exited: () => { throw new Error("disk full"); } });
+    const child = new FakeChild(22);
+    reg.keep(child);
+    expect(reg.size).toBe(1);
+    await reg.end({ termMs: 50 });
+    expect({ signals: child.signals, size: reg.size }).toEqual({ signals: ["SIGTERM"], size: 0 });
+  });
+});

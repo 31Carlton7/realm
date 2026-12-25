@@ -2537,9 +2537,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *
    * Named so the drain watcher can call the very same sequence the RPC `close` does. A second path
    * through shutdown is exactly how the two drift, and the drain is the one thing in this file that
-   * closes the app without a caller asking it to.
+   * closes the app without a caller asking it to. A second call while that runs gets the first one's
+   * promise rather than closing everything again.
    */
-  const closeApp = async (): Promise<void> => {
+  let closing: Promise<void> | null = null;
+  const closeApp = (): Promise<void> => (closing ??= closeOnce());
+  const closeOnce = async (): Promise<void> => {
     // Nothing starts from here on, and an agent ending now is not recorded as a crash.
     sessions.beginClosing();
     // An agent probe still asking its CLI goes first and at once: opencode and Hermes ignore the EOF a
