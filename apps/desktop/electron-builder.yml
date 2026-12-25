@@ -125,6 +125,20 @@ win:
 deb:
   packageName: realm
   artifactName: realm_${version}_${arch}.${ext}
+  # Setting depends replaces electron-builder's defaults, so they are listed again, with libasound2 added:
+  # Electron links it, and a computer with no sound stack (a server image) fails to start the app without
+  # it. Debian 13 and Ubuntu 24.04 renamed it libasound2t64, which provides libasound2.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libasound2 | libasound2t64
 nsis:
   oneClick: false
   perMachine: false
