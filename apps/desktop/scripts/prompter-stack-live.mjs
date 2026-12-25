@@ -468,6 +468,9 @@ async function filmHeader() {
   frames.forEach((f, i) => fs.writeFileSync(path.join(dir, `f${String(i).padStart(3, "0")}.jpg`), Buffer.from(f.data, "base64")));
   const crop = await ev(`(() => { const d = [...document.querySelectorAll(".composer-dock")].find((e) => e.getBoundingClientRect().width > 0).getBoundingClientRect();
     const top = Math.max(0, Math.round(d.top - 260)); return { x: Math.max(0, Math.round(d.left - 12)), y: top, w: Math.round(d.width + 24) & ~1, h: Math.round(d.bottom + 12 - top) & ~1 }; })()`);
+  fs.writeFileSync(path.join(dir, "crop.json"), JSON.stringify(crop));
+  // GitHub's Mac runners have no ffmpeg: there the frames and the crop come back to be put together.
+  try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { console.log(`FILM header ${frames.length} frames, no ffmpeg here`); return; }
   const mp4 = path.join(OUT, `${TAG}-header-click.mp4`);
   execFileSync("ffmpeg", ["-v", "error", "-framerate", "30", "-i", path.join(dir, "f%03d.jpg"), "-vf", `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},format=yuv420p`, "-c:v", "libx264", "-crf", "18", "-movflags", "+faststart", "-y", mp4]);
   console.log(`FILM header ${frames.length} frames`);
