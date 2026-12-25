@@ -28,7 +28,7 @@ import { DelegationWaitInline, DelegationWaitTray } from "./DelegationWaitTray";
 import { TeammateCallsContext } from "./TeammateCallLine";
 import { NO_HANDLES, TeammateMentions, teammateHandles } from "./teammate-mentions";
 import { formatDuration, groupDelegationStarts, groupTranscript, newestTeammateCalls, withEnter } from "./tool-group";
-import { blockKey, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type PendingPermission, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
+import { blockKey, creditOf, goalTurnLabel, lastUserMessage, waitingToolIds, type Block, type PendingPermission, type Rating, type Transcript as TranscriptModel, type UserBlock } from "./transcript-model";
 import { dateFormat, stampLabel, stampTitle, useNow } from "./timestamps";
 import { touchedFiles, type FileLinkContext } from "./file-links";
 import { MadeInTurn } from "../../components/file-card/MadeInTurn";
@@ -369,9 +369,9 @@ function scheduledLine(s: { task: string; scheduleId?: string }, ts: number): st
 
 /** Who sent a teammate's message: its icon and its name, or the handle the message carried when the
  *  teammate is not one this space holds (archived, say). */
-function TeammateSender({ from, teammates }: { from: { title: string; teammateId?: string }; teammates: readonly Teammate[] }) {
+function TeammateSender({ from, fyi, teammates }: { from: { title: string; teammateId?: string }; fyi?: boolean; teammates: readonly Teammate[] }) {
   const t = teammates.find((x) => x.id === from.teammateId);
-  return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{t?.name ?? from.title}</span>;
+  return <span className="msg-teammate-head">{t && <TeammateIcon icon={t.icon} size={16} lead={t.lead} />}{fyi ? creditOf({ fyi: true }, from.title) : t?.name ?? from.title}</span>;
 }
 
 function renderTranscriptItems(
@@ -1178,7 +1178,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // under its sender, as prose like any reply, never in the person's bubble.
               if (b.from?.teammateId) return (
                 <div key={key} className="msg-teammate-row" data-prompt={key} data-enter={enter || undefined}>
-                  <TeammateSender from={b.from} teammates={teammates} />
+                  <TeammateSender from={b.from} fyi={b.fyi} teammates={teammates} />
                   <Markdown className="msg-assistant" text={teammateWords(b.text)} onPath={onPath} files={fileLinks} />
                   <time className="msg-user-at" dateTime={new Date(b.ts).toISOString()} title={stampTitle(b.ts)}
                     aria-label={`Sent ${stampTitle(b.ts)}`} tabIndex={0}>{stampLabel(b.ts, now)}</time>
@@ -1196,7 +1196,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
                       as the peer received it: the user should see what the agent was actually handed. */}
-                  {b.from && <span className="msg-user-from">{b.board ? "From Realm" : <>{b.fyi ? "FYI from" : "Asked by"} <AskerToken from={b.from} /></>}</span>}
+                  {b.from && <span className="msg-user-from">{b.board ? creditOf(b, b.from.title) : <>{creditOf(b, "")}<AskerToken from={b.from} /></>}</span>}
                   {/* A scheduled run's first message IS the person's words — the task's instructions — so
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}

@@ -234,6 +234,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: "ram-free-browsers", tab: "ram", section: "Free memory now", label: "Discard hidden browser panes", terms: "memory tabs pages renderer" },
   { id: "ram-free-laya", tab: "ram", section: "Free memory now", label: "Stop Laya", terms: "memory local model python",
     available: () => capabilities().laya },
+  { id: "ram-agents", tab: "ram", section: "Sub-agents", label: "Working at once", terms: "sub-agents delegate parallel limit concurrent waiting for the mac memory" },
   { id: "ram-engine-idle", tab: "ram", section: "Let go of idle work", label: "Stop an idle engine after", terms: "memory reap timeout claude codex agents" },
   { id: "ram-mcp-idle", tab: "ram", section: "Let go of idle work", label: "Stop an idle MCP server after", terms: "memory stdio timeout" },
   { id: "ram-laya-idle", tab: "ram", section: "Let go of idle work", label: "Stop Laya after", terms: "memory local model python timeout",

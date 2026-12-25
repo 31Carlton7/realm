@@ -3,7 +3,7 @@ import { Icon } from "@realm/ui";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { Spinner } from "../../components/Spinner";
 import { useApp } from "../../state/store";
-import { STATE_VERB, isLive, sessionModelLabel, subagentElapsed, subagentState, taskTitle, type SubagentState } from "../agents-tab/subagent-state";
+import { STATE_VERB, isLive, isTicking, placeInLine, sessionModelLabel, subagentElapsed, subagentState, taskTitle, type SubagentState } from "../agents-tab/subagent-state";
 import { useSubagent } from "../agents-tab/SubagentViewer";
 import { delegatedChildIds, harnessState, labelOf } from "./DelegatedRuns";
 import { formatDuration, type ToolBlock } from "./tool-group";
@@ -44,13 +44,13 @@ export function DelegationLine({ block, sessionStatus, enter = false }: { block:
   const child = held ?? byId.found?.child;
   const id = child?.session.id ?? null;
   const live = useApp((s) => (id ? s.sessionStatus[id] : undefined));
-  const inFlight = useApp((s) => (id && lead ? s.delegatedRuns[lead]?.some((r) => r.sessionId === id) ?? false : false));
+  const own = useApp((s) => (id && lead ? s.delegatedRuns[lead]?.find((r) => r.sessionId === id) : undefined));
   const probe = useApp((s) => s.agentProbe);
   /* A call whose child this window cannot find once the list has loaded — the session was deleted —
      says only what it was asked; claiming it is still starting would leave a spinner on it forever. */
   const gone = loaded && !child && block.result !== null && (ids.length === 0 || byId.known);
-  const state: SubagentState = child ? subagentState(child, live, inFlight) : "queued";
-  const ticking = child ? isLive(state) : !gone && (sessionStatus === "running" || sessionStatus === "waiting_permission");
+  const state: SubagentState = child ? subagentState(child, live, own) : "queued";
+  const ticking = child ? isTicking(state) : !gone && (sessionStatus === "running" || sessionStatus === "waiting_permission");
   const runningFor = useElapsed(child?.startedAt ?? block.ts, ticking);
   const elapsed = child && !isLive(state) ? subagentElapsed(child, state, Date.now()) : runningFor;
   const named = (block.input.constraints as { model?: unknown } | undefined)?.model;
@@ -73,7 +73,7 @@ export function DelegationLine({ block, sessionStatus, enter = false }: { block:
             <span>{model}</span>
           </span>
         )}
-        {!gone && <span className="delegation-line-time">{formatDuration(elapsed)}</span>}
+        {!gone && <span className="delegation-line-time">{own?.place !== undefined ? placeInLine(own.place) : formatDuration(elapsed)}</span>}
       </button>
     </div>
   );
@@ -84,6 +84,7 @@ export function DelegationLine({ block, sessionStatus, enter = false }: { block:
 function LineMark({ state }: { state: SubagentState }) {
   switch (state) {
     case "working": case "queued": return <Spinner size={16} />;
+    case "held": return <Icon name="clock" size={14} />;
     case "waiting": return <span className="status-dot" data-status="waiting_permission" />;
     case "done": return <Icon name="check" size={14} />;
     case "stopped": case "cancelled": return <Icon name="stop" size={14} />;

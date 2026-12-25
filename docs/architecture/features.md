@@ -184,10 +184,12 @@ without asking. Everything else in this table keeps its card:
 
 A sub-agent is an ordinary Realm session with a parent. The lead agent calls `agent_start` (or
 `agent_run`, which starts and waits in one call) through the gateway's `realm-agent` tools. The
-server checks depth and capacity (four children per parent, twelve in all), picks the model and
-checkout, and sets the child's permission to the lower of the parent's and the one asked for. The
-child is created with `dispatchedBy` pointing at the parent and sent its goal as a normal message, so
-it runs the turn above. A watcher polls the child's events until it settles or runs out of time;
+server checks depth, picks the model and checkout, and sets the child's permission to the lower of the
+parent's and the one asked for. The child is created with `dispatchedBy` pointing at the parent and
+sent its goal as a normal message, so it runs the turn above. How many work at once follows the
+machine's memory, cores and pressure, or the number set in Settings (`agentsAtOnce`). One past that
+is still created and listed, and waits its turn in the engine's line: its goal goes out, and its time
+starts, when a slot is its own. A watcher polls the child's events until it settles or runs out of time;
 `agent_wait` then hands the lead the child's last answer, fenced so it reads as a report and not as
 instructions.
 
@@ -203,10 +205,10 @@ sequenceDiagram
   L->>G: tools/call agent_start(goal, model, mode)
   G->>P: provider.call for the lead's session
   P->>AR: spawn
-  AR->>AR: depth, atCapacity, place, childPermissionMode
+  AR->>AR: depth, place, childPermissionMode
   AR->>S: create the child, dispatchedBy the lead
   S-->>R: session.agentOpened
-  AR->>E: begin, then watch (drain owns the deadline)
+  AR->>E: begin, or queue until a slot is free, then watch (drain owns the deadline)
   AR->>S: send(child, goal)
   G-->>L: the child's session id
   E->>S: poll the child's events
@@ -225,7 +227,8 @@ child.
 
 - `apps/server/src/browsers/browser-agent.ts:createRealmAgentProvider`
 - `apps/server/src/delegation/agent-run.ts:AgentRunService`
-- `apps/server/src/delegation/engine.ts:DelegationEngine`, `MAX_RUNS_PER_PARENT`, `MAX_RUNS_TOTAL`
+- `apps/server/src/delegation/engine.ts:DelegationEngine`
+- `packages/contracts/src/resources.ts:agentsAtOnce`
 - `apps/server/src/delegation/dispatch.ts:childPermissionMode`
 - `apps/server/src/delegation/children.ts:DelegatedChildren`
 - `apps/desktop/src/renderer/src/panes/agents-tab/AgentsTab.tsx:AgentsTab`, `apps/desktop/src/renderer/src/panes/agents-tab/SubagentViewer.tsx:SubagentViewer`

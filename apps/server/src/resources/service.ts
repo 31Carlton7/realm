@@ -1,5 +1,6 @@
-import { RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, adaptIdleMinutes, type MachineMemory, type MemoryPressure, type PressureIdleMinutes, type ResourceReport } from "@realm/contracts";
+import { AGENTS_AT_ONCE_DEFAULT, AGENTS_AT_ONCE_KEY, AGENTS_AT_ONCE_MIN, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, adaptIdleMinutes, agentsAtOnce, type MachineMemory, type MemoryPressure, type PressureIdleMinutes, type ResourceReport } from "@realm/contracts";
 import { attribute, type Owners } from "./attribute";
+import { minutesSetting } from "./policies";
 import type { MachineCounters, MachineProbe } from "./machine";
 
 /** A report is read at most this often, however many windows ask: one costs a `ps`, a `footprint`
@@ -56,6 +57,12 @@ export class ResourceService {
   adapt(minutes: number, windows?: PressureIdleMinutes): number {
     const raw = this.d.settings?.get(RESOURCES_ADAPTIVE_KEY);
     return adaptIdleMinutes(minutes, this.pressure(), typeof raw === "boolean" ? raw : RESOURCES_ADAPTIVE_DEFAULT, windows);
+  }
+
+  /** How many sub-agents may work at once now: the person's number, or what the machine leaves room for. */
+  agentsAtOnce(): number {
+    const set = minutesSetting(this.d.settings?.get(AGENTS_AT_ONCE_KEY), AGENTS_AT_ONCE_DEFAULT);
+    return set > 0 ? Math.max(AGENTS_AT_ONCE_MIN, set) : agentsAtOnce(this.reading?.memory ?? null, this.pressure());
   }
 
   /**

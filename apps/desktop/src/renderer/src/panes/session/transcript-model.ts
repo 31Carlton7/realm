@@ -319,6 +319,10 @@ const dropPending = (blocks: Block[]): Block[] => {
 
 const findLast = (blocks: Block[], pred: (b: Block) => boolean): number => { for (let i = blocks.length - 1; i >= 0; i--) if (pred(blocks[i]!)) return i; return -1; };
 
+/** Who a message that is not the person's came from, in words. Only a question was asked. */
+export const creditOf = (b: Pick<UserBlock, "fyi" | "board">, title: string): string =>
+  (b.board ? "From the team board" : `${b.fyi ? "FYI from" : "Asked by"} ${title}`);
+
 /** A scheduled run's message without the note Realm appended for the agent, or the blank line it was
  *  joined on with. What came after it — a reply to a run that stopped to ask — stays. */
 const withoutNote = (text: string, note: string): string => {

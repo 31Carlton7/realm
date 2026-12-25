@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { useApp } from "../../state/store";
 import { StateMark } from "../agents-tab/StateMark";
-import { STATE_LABEL, isLive, orchestratorOrder, sessionModelLabel, type SubagentState } from "../agents-tab/subagent-state";
+import { STATE_LABEL, isLive, isTicking, orchestratorOrder, placeInLine, sessionModelLabel, type SubagentState } from "../agents-tab/subagent-state";
 import { useOpenChild } from "./DelegatedRuns";
 import { stripAgents, useSessionSubagents, type SessionSubagent } from "./session-subagents";
 import { formatDuration } from "./tool-group";
@@ -88,7 +88,7 @@ export function ActiveAgents({ sessionId, agents, onMessage }: {
   const allSessions = useApp((s) => s.allSessions);
   const leadKind = useApp((s) => (s.sessions[sessionId] ?? s.allSessions[sessionId])?.agentKind);
   const agentProbe = useApp((s) => s.agentProbe);
-  const live = agents.filter((a) => isLive(a.state));
+  const live = agents.filter((a) => isTicking(a.state));
   const since = live.length > 0 ? Math.min(...live.map((a) => a.startedAt)) : 0;
   // One clock for the row, ticking while anything on it is live.
   const now = since + useElapsed(since, live.length > 0);
@@ -105,7 +105,7 @@ export function ActiveAgents({ sessionId, agents, onMessage }: {
       ? `${AGENT_META[child.session.agentKind].label} · ${sessionModelLabel(child.session.agentKind, child.session.model, agentProbe)}`
       : leadKind ? `inside ${AGENT_META[leadKind].label}` : null;
     const task = child?.goal?.split("\n")[0]?.trim() || null;
-    const took = formatDuration(Math.max(0, (a.endedAt ?? now) - a.startedAt));
+    const took = a.place !== undefined ? placeInLine(a.place) : formatDuration(Math.max(0, (a.endedAt ?? now) - a.startedAt));
     // Its own harness for a delegated child; a harness's own sub-agent runs inside the lead's.
     const kind = child?.session.agentKind ?? leadKind ?? null;
     return { agent: a, kind, on, task: task && task !== a.title ? task : null, took, delegated: child !== undefined };
@@ -124,22 +124,22 @@ type Described = { agent: RowAgent; kind: AgentKind | null; on: string | null; t
 
 /**
  * Which agent it is, and where it stands: the harness's own mark — the one the model picker draws
- * beside the model — with the state on its corner. Live, the sidebar's dot; ended, the transcript's
- * glyph, so done, failed and stopped are told apart by shape as well as by tone.
+ * beside the model — with the state on its corner. At work, the sidebar's dot; in line, a clock; ended,
+ * the transcript's glyph, so done, failed and stopped are told apart by shape as well as by tone.
  */
 function AgentMark({ kind, state }: { kind: AgentKind | null; state: SubagentState }) {
   return (
     <span className="active-agent-mark" data-state={state}>
       {kind ? <Icon name={AGENT_META[kind].icon} size={14} colored /> : <Icon name="bot" size={14} />}
       <span className="active-agent-badge" aria-hidden="true">
-        {isLive(state) ? <StateMark state={state} /> : <EndedGlyph state={state} />}
+        {isTicking(state) ? <StateMark state={state} /> : <BadgeGlyph state={state} />}
       </span>
     </span>
   );
 }
 
-function EndedGlyph({ state }: { state: SubagentState }) {
-  const name = state === "done" ? "check" : state === "failed" || state === "timeout" ? "errorCircle" : "stop";
+function BadgeGlyph({ state }: { state: SubagentState }) {
+  const name = state === "held" ? "clock" : state === "done" ? "check" : state === "failed" || state === "timeout" ? "errorCircle" : "stop";
   // off-ladder: a badge on the corner of a 14px mark, where the 12 rung would cover the mark it marks.
   return <Icon name={name} size={8} />;
 }

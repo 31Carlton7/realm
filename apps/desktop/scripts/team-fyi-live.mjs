@@ -130,7 +130,7 @@ try {
   await ev(`(document.querySelector(".prompter-stack-line")?.click(), true)`);
   await sleep(700);
   const tray = await ev(`document.querySelector(".prompter-stack").innerText`);
-  row("the tray says so and gives it no place in the order", /read with the next turn/.test(tray) && /Realm · FYI, next turn/.test(tray) && !/sends when|in order/i.test(tray), tray);
+  row("the tray says so and gives it no place in the order", /read with the next turn/.test(tray) && /^1 FYI\n/.test(tray) && !/sends when|in order/i.test(tray), tray);
   await shots("tray");
 
   const { event: asked } = (await api.call("sessions.events", { id })).find(({ event: e }) => e.type === "permission_request");
@@ -143,7 +143,7 @@ try {
   const all = await said();
   row("it goes in with the next turn", all.length === 5 && all.some((m) => m.fyi && m.joined) && (await queued()).length === 0, all);
   const credits = await ev(`[...document.querySelectorAll(".msg-user-from")].map((e) => e.textContent)`);
-  row("the chat says the board's words are Realm's, and nobody's question", credits.length > 0 && credits.every((c) => c === "From Realm"), credits);
+  row("the chat says the board's words are its own, and nobody's question", credits.length > 0 && credits.every((c) => c === "From the team board"), credits);
   await sleep(600);
   await shots("handed-over");
   api.close();

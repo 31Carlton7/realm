@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import {
   AGENT_META, AGENT_SKILL_SUPPORT, parsePrRef, AgentKindSchema, DEFAULT_PERMISSION_MODE_KEY, defaultAccountId, documentKindFor, hasAccounts, isSecretPath, keepLiveRefs, LIBRARY_QUERY_MAX, MAC_SKILL_ID, mentionIds, mimeForPath, MID_TURN_MODE_KEY, MODEL_CATALOG_KEY, MODEL_EFFORTS_KEY, parseSpaceIcon, PERMISSION_MODES, readEffortSupport,
-  nextFireOf, resolveMidTurnMode, runnableCommands, SEARCH_GROUP_LIMIT_MAX, SELECTABLE_AGENT_KINDS, TEAMMATE_CLOCK_PROMPT, TeammateIconSchema, withStreamed, type AgentKind, type DelegatedChild, type IconAsset, type Item, type Machine, type MethodParams, type MethodResult, type ModelInfo,
+  nextFireOf, resolveMidTurnMode, runnableCommands, SEARCH_GROUP_LIMIT_MAX, SELECTABLE_AGENT_KINDS, TEAMMATE_CLOCK_PROMPT, TeammateIconSchema, withStreamed, type AgentKind, type DelegatedChild, type DelegatedRun, type IconAsset, type Item, type Machine, type MethodParams, type MethodResult, type ModelInfo,
   type Goal, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
 } from "@realm/contracts";
 import { givenAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
@@ -238,14 +238,15 @@ function subagentsOn(agents: readonly Session[]): Pick<SessionRow, "subagents" |
 
 /** A sub-agent, as its lead's Agents tab says it: working (or waiting, or about to start) until the
  *  tab's state says it has ended, and then how. */
-function subagentOf(child: DelegatedChild, session: SessionRow, inFlight: boolean): Subagent {
-  const state = subagentState(child, undefined, inFlight);
+function subagentOf(child: DelegatedChild, session: SessionRow, run: DelegatedRun | undefined): Subagent {
+  const state = subagentState(child, undefined, run);
   const ended = !isLive(state);
   return {
     session, goal: child.goal, startedAt: child.startedAt,
     // When its run settled — or, for a child whose tool keeps no record, when it last did anything.
     settledAt: ended ? child.settledAt ?? child.activity?.ts ?? child.session.updatedAt : null,
     outcome: ended ? state : null, report: child.report, note: child.note ?? null,
+    ...(run?.place !== undefined ? { place: run.place } : {}),
   };
 }
 
@@ -1064,8 +1065,8 @@ export class MobileApi {
     ]);
     const open = ctx.sessions.get(id);
     if (open) open.subagents = new Set(children.map((c) => c.session.id));
-    const inFlight = new Set(running.map((r) => r.sessionId));
-    const subagents = children.map((c) => subagentOf(c, row(c.session), inFlight.has(c.session.id)));
+    const runs = new Map(running.map((r) => [r.sessionId, r]));
+    const subagents = children.map((c) => subagentOf(c, row(c.session), runs.get(c.session.id)));
     return { subagents: subagents.sort((a, b) => b.startedAt - a.startedAt || (a.session.id < b.session.id ? 1 : a.session.id > b.session.id ? -1 : 0)) };
   }
 

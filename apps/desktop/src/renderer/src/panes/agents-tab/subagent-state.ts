@@ -6,7 +6,7 @@ import { isLive, type SubagentState } from "@realm/view";
  * itself (`subagentState`) is `@realm/view`'s, so Realm Mobile says how a sub-agent's work went in the
  * same words, and is read from here as the tab always read it.
  */
-export { isLive, STATE_LABEL, subagentState, type SubagentState } from "@realm/view";
+export { isLive, placeInLine, STATE_LABEL, subagentState, type SubagentState } from "@realm/view";
 
 export const OUTCOME_STATE: Record<DelegationOutcome, SubagentState> = {
   done: "done", stopped: "stopped", interrupted: "cancelled", timeout: "timeout", failed: "failed", gone: "failed",
@@ -14,9 +14,12 @@ export const OUTCOME_STATE: Record<DelegationOutcome, SubagentState> = {
 
 /** The transcript's line for the same state — "Sub-agent finished · <task>", as Codex writes it. */
 export const STATE_VERB: Record<SubagentState, string> = {
-  queued: "Sub-agent starting", working: "Sub-agent working", waiting: "Sub-agent waiting on you", done: "Sub-agent finished",
+  held: "Sub-agent waiting for the Mac", queued: "Sub-agent starting", working: "Sub-agent working", waiting: "Sub-agent waiting on you", done: "Sub-agent finished",
   failed: "Sub-agent failed", timeout: "Sub-agent timed out", stopped: "Sub-agent stopped", cancelled: "Sub-agent cancelled",
 };
+
+/** Whether its clock is running: not while it waits in line, since none of its time has begun. */
+export const isTicking = (state: SubagentState): boolean => isLive(state) && state !== "held";
 
 /** How long it ran — still running, how long it has been going. */
 export function subagentElapsed(child: DelegatedChild, state: SubagentState, now: number): number {
@@ -47,9 +50,9 @@ export function childTitle(child: Pick<DelegatedChild, "goal" | "session">): str
   return taskTitle(/^(Agent|Browser agent): /.test(title.trim()) ? null : title, child.goal, "Sub-agent");
 }
 
-/** Where a state sorts in the Agents tab: what waits on you, then what is working, then what has
- *  ended — the order the sidebar puts sessions in, for the same reason. */
-const ORDER: Record<SubagentState, number> = { waiting: 0, working: 1, queued: 1, done: 2, failed: 2, timeout: 2, stopped: 2, cancelled: 2 };
+/** Where a state sorts in the Agents tab: what waits on you, then what is working, then what is in
+ *  line for the Mac, then what has ended — the order the sidebar puts sessions in, for the same reason. */
+const ORDER: Record<SubagentState, number> = { waiting: 0, working: 1, queued: 1, held: 2, done: 3, failed: 3, timeout: 3, stopped: 3, cancelled: 3 };
 
 /** The tab's order: by `ORDER`, then by when each started, oldest first. A sorted copy. */
 export function orchestratorOrder<T extends { startedAt: number }>(children: readonly T[], stateOf: (c: T) => SubagentState): T[] {
@@ -60,7 +63,8 @@ export function orchestratorOrder<T extends { startedAt: number }>(children: rea
 export function rollup(states: readonly SubagentState[]): string {
   const n = (...of: SubagentState[]) => states.filter((s) => of.includes(s)).length;
   return [
-    [n("waiting"), n("waiting") === 1 ? "needs you" : "need you"], [n("working", "queued"), "running"], [n("done"), "done"],
+    [n("waiting"), n("waiting") === 1 ? "needs you" : "need you"], [n("working", "queued"), "running"],
+    [n("held"), "waiting for the Mac"], [n("done"), "done"],
     [n("failed", "timeout"), "failed"], [n("stopped", "cancelled"), "stopped"],
   ].filter(([k]) => (k as number) > 0).map(([k, w]) => `${k} ${w}`).join(" · ");
 }

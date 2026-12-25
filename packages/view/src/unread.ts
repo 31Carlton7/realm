@@ -1,4 +1,4 @@
-import type { SessionStatus } from "@realm/contracts";
+import type { DelegatedRun, SessionStatus } from "@realm/contracts";
 import { isChild, sessionOf, type NeedsYouState } from "./needs-you";
 
 /**
@@ -28,8 +28,10 @@ export function leadsWithAgentsAtWork(statuses: Iterable<readonly [string, Sessi
 
 /** `leadsWithAgentsAtWork` over a window's or a server's lists: the session rows that are not unread
  *  yet, whatever their own log says. */
-export function agentsAtWork(s: Pick<NeedsYouState, "sessions" | "allSessions" | "sessionStatus">): Set<string> {
-  return leadsWithAgentsAtWork(Object.entries(s.sessionStatus), (id) => {
+export function agentsAtWork(s: Pick<NeedsYouState, "sessions" | "allSessions" | "sessionStatus"> & { delegatedRuns?: Record<string, readonly DelegatedRun[]> }): Set<string> {
+  // A sub-agent waiting for the Mac is idle by its row, and still work to come.
+  const waiting = Object.values(s.delegatedRuns ?? {}).flat().filter((r) => r.place !== undefined).map((r) => [r.sessionId, "running"] as const);
+  return leadsWithAgentsAtWork([...Object.entries(s.sessionStatus), ...waiting], (id) => {
     const session = sessionOf(s, id);
     return isChild(session) ? session?.dispatchedBy?.sessionId ?? null : null;
   });

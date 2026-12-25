@@ -162,7 +162,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes, SshTarget } from "@realm/contracts";
+import { agentsAtOnce, type AgentKind, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -869,7 +869,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   browserAgent?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perActMs: number; pollMs: number } };
   /** Plan 13 W1: the same knobs for `agent_run`. `fallbackKind` falls back to `browserAgent`'s when
    *  unset (test harnesses configure the fake once); `timeouts` shrinks the settle budget. */
-  agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; caps?: { perParent?: number; total?: number } };
+  agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; atOnce?: number };
   /** How long a teammate's clock turn may run before it is stopped (`TEAMMATE_CLOCK_TURN_MS`), shortened by suites. */
   teammates?: { clockTurnMs?: number; idleCompactMs?: number; boardGatherMs?: number };
   /** How long the quick chat's spare engine waits before it is stopped (`QUICK_CHAT_WARM_MS`), shortened by suites. */
@@ -1092,6 +1092,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Late-bound: the goal loop and the session service's queue are built further down.
     goals: { get: (id: string) => goals.get(id) },
     queued: (id: string) => (sessionService?.queuedFor(id).length ?? 0) > 0,
+    awaitsGoal: (id: string) => delegationEngine.awaitsGoal(id),
     relay: new NotificationRelay({ settings, transport: realTransport, log: (line) => console.error(line),
       phone: { wants: () => phonePushes?.wants() ?? false, send: (n) => phonePushes?.send(n) } }) });
   // `isEnvironmentBusy` is a late-bound closure rather than a constructor argument because the two
@@ -1689,6 +1690,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     keepEngine: (sessionId) => goals.get(sessionId)?.status === "active"
       || (runs?.listLive().some((r) => r.sessionId === sessionId) ?? false)
       || delegationEngine.involves(sessionId),
+    awaitsGoal: (sessionId) => delegationEngine.awaitsGoal(sessionId),
+    neverBegan: (sessionId) => agentRuns?.neverBegan(sessionId) ?? false,
     handsBackPlan: (sessionId) => delegationEngine.awaitsReport(sessionId),
     // Sooner when memory is short; never for an engine holding a command its agent backgrounded.
     adaptIdle,
@@ -1731,8 +1734,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       extraSystemContext: (id) => failover?.extraSystemContext(id),
     },
     browserAgents: {
-      parentInterrupted: (id) => { browserAgents?.parentInterrupted(id); prTools?.release(id); },
-      release: (id) => { browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
+      parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
+      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
@@ -1745,8 +1748,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // session whose specialization all rides existing seams — see each service's class doc comment,
   // including the bypass-is-never-inherited rule both tools carry.
   const delegationEngine: DelegationEngine = new DelegationEngine({
-    sessions, caps: opts.agentRun?.caps,
-    onChange: (parentSessionId, childSessionId) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId),
+    sessions, atOnce: () => opts.agentRun?.atOnce ?? resourcesLate?.agentsAtOnce() ?? agentsAtOnce(null, "unknown"),
+    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
@@ -2162,6 +2165,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     engines: sessions, simulators, laya,
     browsers: () => (browserBridge.connected ? { call: (op, params) => browserBridge.call(op, params) } : null),
     browserPolicyChanged: () => { void resourcePolicies.tick(); },
+    agents: { atOnce: () => resources.agentsAtOnce(), changed: () => delegationEngine.advance() },
   });
   /* Settings ▸ Storage. The VACUUM is retention's (below), asked for at any size. */
   const storage = new StorageService({
@@ -2196,6 +2200,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /* Memory just got short: every idle window shrinks now, and what is already past the shorter one goes
      at once rather than on each policy's next tick. */
   resources.onPressure((pressure) => {
+    // Eased, there is room for more of the sub-agents waiting their turn.
+    delegationEngine.advance();
     if (pressure !== "warn" && pressure !== "critical") return;
     void sessions.reapIdle().catch(() => {});
     void resourcePolicies.tick();
