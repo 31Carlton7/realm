@@ -112,6 +112,8 @@ describe("a teammate", () => {
     expect(context).toContain("You are @cto (CTO)");
     expect(context).toContain("- @design-engineer — Design engineer: You are Design engineer.");
     expect(context).toContain("You are the Lead.");
+    expect(context).toContain("hand it on with team_board_update");
+    expect(context).toContain('kind: "fyi"');
     expect(context).toContain('titled "cto - <task>"');
   });
 

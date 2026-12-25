@@ -163,6 +163,24 @@ describe("agents waiting", () => {
     expect(r.reads()).toBe(4);
   });
 
+  it("reads for the team board each minute while checks run and every five once they settle, and makes no notification", async () => {
+    // THE MUTANT: the board's hold counted as on screen, which spends the panes' budget on every open row.
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "board:1");
+    await tick(59_999);
+    expect(r.reads()).toBe(1);
+    await tick(1);
+    expect(r.reads()).toBe(2);
+    r.answer(reading({ checks: [check("test", { state: "failure" })] }));
+    await tick(60_000);
+    expect(r.reads()).toBe(3);
+    expect(r.prChecksFailed).not.toHaveBeenCalled();
+    await tick(299_999);
+    expect(r.reads()).toBe(3);
+    await tick(1);
+    expect(r.reads()).toBe(4);
+  });
+
   it.each([[5, 600, 30], [20, 2_400, 30], [60, HOURLY_READS, 72]])("%i requests cost about %i reads an hour, each read every %i s", async (n, hourly, pace) => {
     r.answer(reading({ checks: [running] }));
     for (const x of many(n)) await r.watcher.watch(x, `agent:s${x.number}~1`);

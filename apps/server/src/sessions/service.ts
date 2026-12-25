@@ -937,8 +937,9 @@ export class SessionService {
 
   /** The turn failed before it said these: put them back where they were, for the next turn or a Send now. */
   private giveBack(id: string, taken: readonly QueuedMessage[]): void {
+    if (this.closing) return; // the database may be shut, and the rows are still there for the next server
     const back = taken.filter((w) => this.d.queueStore?.has(w.prompt.id));
-    if (back.length === 0 || this.closing) return;
+    if (back.length === 0) return;
     const rest = (this.queued.get(id) ?? []).filter((w) => !back.some((b) => b.prompt.id === w.prompt.id));
     this.setQueue(id, [...back, ...rest]);
     this.broadcastQueue(id);
