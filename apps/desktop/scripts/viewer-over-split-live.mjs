@@ -14,7 +14,7 @@
  *   - any pixel off the canvas along the head and along the stage's top (a rim, a strip or the window)
  *   - a stage that is not opaque: the window's material is not in a CDP capture, so the root is painted
  *     with stripes in its place, and a patch of the stage must read the same at two stripe positions
- *   - the video's box changing size between its first frame and playing
+ *   - the video's box changing size between its first frame shown and playing
  *   - a frame where the viewer is up without the frame's one sheet, or gone with the sheet still one
  *
  * Whether the video's picture is drawn is printed as a NOTE (a playback question, not the frame's).
@@ -148,7 +148,8 @@ const watchFrames = () => ev(`(() => {
     log.push({ t: Math.round(performance.now()), viewer: !!v, one: document.body.hasAttribute("data-media-viewer"),
       panes: getComputedStyle(document.querySelector(".panehost") ?? document.body).visibility,
       playing: document.querySelector(".media-viewer video")?.paused === false,
-      player: r && r.width > 0 ? [Math.round(r.width), Math.round(r.height)] : null });
+      // The player as seen: a box laid out while it is not shown has not been painted.
+      player: r && r.width > 0 && getComputedStyle(p).opacity !== "0" ? [Math.round(r.width), Math.round(r.height)] : null });
     if (log.length < 600) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick); return true; })()`);
