@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { ScrollFades, ScrollFadesX, useDissolve, useScrollEdges } from "./ScrollFades";
+import { SETTLE_MS } from "../window-resize";
 
 /** jsdom lays nothing out, so a scroller's metrics have to be stated. These are the four numbers the
  *  hook reads — the point of the test is that the horizontal band reads the OTHER two. */
@@ -107,5 +108,34 @@ describe("the dissolve's marking", () => {
     act(() => bump());
     expect(watch.takeRecords()).toEqual([]);
     watch.disconnect();
+  });
+});
+
+describe("the ends while the window is resized", () => {
+  it("are measured once the size settles, not at each new size", async () => {
+    const observers: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: () => void) { observers.push(cb); }
+      observe() {}
+      disconnect() {}
+    });
+    let reads = 0;
+    let scroller!: HTMLDivElement;
+    function Harness() {
+      const ref = useRef<HTMLDivElement>(null);
+      return <div><ScrollFades scroller={ref} /><div ref={(n) => { ref.current = n; if (n) scroller = n; }}><p /><p /></div></div>;
+    }
+    render(<Harness />);
+    Object.defineProperties(scroller, { scrollHeight: { get: () => { reads++; return 500; } }, clientHeight: { value: 100 } });
+    reads = 0;
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(new Event("resize"));
+      act(() => { for (const fire of observers) fire(); });
+    }
+    expect(reads).toBe(0);
+    await act(() => new Promise((r) => setTimeout(r, SETTLE_MS + 20)));
+    expect(reads).toBe(1);
+    expect(scroller.dataset.dissolve).toBe("end");
+    vi.unstubAllGlobals();
   });
 });

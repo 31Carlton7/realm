@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CARET_DEFAULT, type CaretPrefs } from "@realm/contracts";
 import { caretField, installCaret, registerCaretSource, textPoint, type CaretLayer } from "./caret";
 import type { CaretSupport } from "./caret-geometry";
+import { SETTLE_MS } from "./window-resize";
 
 /**
  * The layer, against jsdom. jsdom lays nothing out, so where the caret is drawn is checked against
@@ -325,7 +326,7 @@ describe("where it is drawn", () => {
     expect(drawn()).toMatchObject({ left: 140, top: 20 });
   });
 
-  it("steps aside for a selection, a window that is not in front, and anything drawn over the field", () => {
+  it("steps aside for a selection, a window that is not in front, and anything drawn over the field", async () => {
     stubGeometry();
     install();
     const input = boxed(field("<input>")) as HTMLInputElement;
@@ -343,7 +344,11 @@ describe("where it is drawn", () => {
     flush();
     expect(drawn().shown).toBe(true);
     vi.spyOn(document, "elementFromPoint" as never).mockImplementation((() => document.body) as never);
+    // Asked again once the window's size settles, not at each step of the resize.
     window.dispatchEvent(new Event("resize"));
+    flush();
+    expect(drawn().shown).toBe(true);
+    await new Promise((r) => setTimeout(r, SETTLE_MS + 20));
     flush();
     expect(drawn().shown).toBe(false);
     vi.spyOn(document, "elementFromPoint" as never).mockImplementation((() => input) as never);
