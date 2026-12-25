@@ -103,11 +103,19 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); }
 .cc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cc-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
-.cc-lb .cc-hint { margin-left: var(--sp-1-5); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.cc-lb .cc-hint, .cc-togrow .cc-hint { margin-left: var(--sp-1-5); font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .cc-inp[data-ro] { background: none; box-shadow: var(--shadow-hairline-inset); color: var(--ink-2); }
 .cc-selwrap { position: relative; display: flex; color: var(--ink-3); }
 .cc-selwrap > select { flex: 1; appearance: none; padding-right: 36px; }
 .cc-selwrap > svg { position: absolute; right: var(--sp-3); top: 50%; translate: 0 -50%; pointer-events: none; }
+/* Stop when idle, a toggle row: what idle means, a small select for how long, and the switch. */
+.cc-togrow { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; }
+.cc-togrow .cc-ln { white-space: normal; }
+.cc-mini > select { height: var(--h-md); padding: 0 32px 0 10px; border: 0; outline: none; background: var(--fill-2); color: var(--ink);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
+  border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.cc-mini > select:focus-visible { box-shadow: var(--ring-focus); }
+.cc-mini > svg { right: 10px; }
 .cc-rorow { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); padding: 0 var(--sp-0-5);
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
 .cc-rorow b { font-weight: var(--t-weight-medium); color: var(--ink); }

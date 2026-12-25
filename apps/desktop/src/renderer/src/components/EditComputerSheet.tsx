@@ -50,7 +50,37 @@ function shown(option: DriverOption, value: unknown): string | null {
   return option.choices?.find((c) => c.value === String(value))?.label ?? String(value);
 }
 
-type Draft = { name: string; labels: string; options: Record<string, string> };
+type Draft = { name: string; labels: string; options: Record<string, string>; idle: number | null };
+
+/** Whether Realm is set up and running on a computer, whatever its version: what stops it when idle. */
+const realmRuns = (setup: SetupState) => setup === "ready" || setup === "needs-update" || setup === "rolled-back";
+
+/** Stop when idle, as the mockup draws it: what idle means, after how long, and a switch. `minutes`
+ *  is null when it is off; turning it on again takes the driver's default. */
+export function IdleStopRow({ option, minutes, onChange, disabled, changed }: {
+  option: DriverOption; minutes: number | null; onChange: (minutes: number | null) => void; disabled?: string; changed?: boolean;
+}) {
+  const on = minutes !== null;
+  const fallback = typeof option.default === "number" ? option.default : Number(option.choices?.[0]?.value ?? 30);
+  return (
+    <div className="cc-togrow">
+      <span className="cc-tx">
+        <span className="cc-nm">{option.label}{changed && <span className="cc-hint">· changed</span>}</span>
+        <span className="cc-ln">{disabled ?? "No session running and no one connected."}</span>
+      </span>
+      {on && (
+        <span className="cc-selwrap cc-mini">
+          <select aria-label={`${option.label} after`} value={String(minutes)} disabled={disabled !== undefined} onChange={(e) => onChange(Number(e.target.value))}>
+            {(option.choices ?? []).map((c) => <option key={c.value} value={c.value}>After {c.label}</option>)}
+          </select>
+          <Icon name="chevronDown" size={14} />
+        </span>
+      )}
+      <input type="checkbox" role="switch" className="switch" aria-label={option.label} checked={on} disabled={disabled !== undefined}
+        onChange={(e) => onChange(e.target.checked ? fallback : null)} />
+    </div>
+  );
+}
 
 /**
  * Edit computer (SPEC.md section 1, "Edit computer"), ported from redesigns/68-cloud-computers.html: what
@@ -93,8 +123,10 @@ function EditComputer({ hostId }: { hostId: string }) {
   return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onClose={closeSheet} run={run} />;
 }
 
+const idleOf = (c: ComputerState) => (typeof c.options.idleStopMinutes === "number" ? c.options.idleStopMinutes : null);
+
 function draftOf(c: ComputerState): Draft {
-  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])) };
+  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])), idle: idleOf(c) };
 }
 
 function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onClose, run }: {
@@ -110,10 +142,14 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
   const now = Date.now();
 
   const labelled = driver.options.find((o) => o.type === "labels" && o.mutable !== "no");
-  const changeable = driver.options.filter((o) => o.mutable !== "no" && o.type !== "labels" && o.key !== "name" && o.key in computer.options);
-  // Idle stop waits for the watcher that makes it work (SPEC 7, row 18).
+  const changeable = driver.options.filter((o) => o.mutable !== "no" && o.type !== "labels" && o.key !== "name" && o.key !== "idleStopMinutes" && o.key in computer.options);
+  // Only a computer that stops itself, once Realm runs there to do it (SPEC 1).
+  const idleOption = driver.capabilities.idleStop === "host" && realmRuns(computer.setup) && "idleStopMinutes" in computer.options
+    ? driver.options.find((o) => o.key === "idleStopMinutes" && o.mutable !== "no") ?? null
+    : null;
+  const idleChanged = idleOption !== null && draft.idle !== idleOf(computer);
   const fixed = driver.options.flatMap((o) => {
-    if (o.mutable !== "no" || o.key === "idleStopMinutes") return [];
+    if (o.mutable !== "no") return [];
     const value = shown(o, computer.options[o.key]);
     return value === null ? [] : [{ label: o.label, value }];
   });
@@ -122,7 +158,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
   const restarts = changed.some((o) => o.mutable === "restart");
   const renamed = driver.capabilities.rename && draft.name.trim() !== name && draft.name.trim() !== "";
   const relabelled = typeof labels !== "string" && labelsText(labels) !== labelsText(computer.labels);
-  const dirty = renamed || relabelled || changed.length > 0;
+  const dirty = renamed || relabelled || changed.length > 0 || idleChanged;
 
   const act = (what: "start" | "stop" | "save", fn: () => Promise<ComputerState>) => {
     setBusy(what);
@@ -132,7 +168,10 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
     const saved = await editComputer(computer.id, {
       ...(renamed ? { name: draft.name.trim() } : {}),
       ...(relabelled && typeof labels !== "string" ? { labels } : {}),
-      ...(changed.length > 0 ? { options: Object.fromEntries(changed.map((o) => [o.key, draft.options[o.key]])) } : {}),
+      ...(changed.length > 0 || idleChanged ? { options: {
+        ...Object.fromEntries(changed.map((o) => [o.key, draft.options[o.key]])),
+        ...(idleChanged ? { idleStopMinutes: draft.idle } : {}),
+      } } : {}),
     });
     setDraft(draftOf(saved));
     return saved;
@@ -192,6 +231,8 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
           </label>
         );
       })}
+      {idleOption && <IdleStopRow option={idleOption} minutes={draft.idle} changed={idleChanged} onChange={(idle) => setDraft({ ...draft, idle })}
+        disabled={status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
       {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`} line="A running turn stops, and files on its disk stay." />}
       {fixed.length > 0 && (
         <div className="cc-rorow">
