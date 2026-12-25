@@ -150,7 +150,14 @@ button.panel-title:hover { background: var(--fill-2); }
    a tab's label: the line between the sheets starts at the rim, and the row above it is one ground. */
 .panel[data-window-top] > .panel-bar::before { content: ""; position: absolute; left: 0; top: calc((var(--frame-top) - 16px) / 2);
   width: var(--hairline-w); height: 16px; background: var(--line-strong); pointer-events: none; }
-.app:is([data-sidebar-collapsed], [data-sidebar-folded]) .panel[data-first-leaf] > .panel-bar::before { content: none; }
+/* The first pane's seam is the sidebar's gutter, and its tick is the sidebar's (`.sb-resize::before`). */
+.panel[data-first-leaf] > .panel-bar::before { content: none; }
+/* Beside the floating side panel the seam is the gap between the two sheets, so the tick stands on the
+   gap's centre line, and the panel's first tab is as far past it as the chat's last control is short of
+   it (the chat bar's 12px end, and half the gap). */
+.panehost[data-panel="beside"] > .view-panel > .panel[data-window-top] > .panel-bar::before {
+  left: calc(var(--pane-gap) / 2 - var(--frame-border) - var(--hairline-w) / 2); }
+.panehost[data-panel="beside"] > .view-panel > .panel[data-window-top][data-tabbed] > .panel-bar { padding-left: calc(12px + var(--pane-gap) - var(--frame-border)); }
 .panel[data-tabbed] > .panel-bar[data-subagents] { gap: 4px; }
 .panel-bar[data-subagents] .pane-tabs { padding-inline: 0; }
 .panel-bar[data-subagents] .pane-strip { margin-left: 0; }

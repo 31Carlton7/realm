@@ -21,11 +21,17 @@
    is inside their column, so the pane bars and the page's bar move in step without a timeline of their
    own. A width rather than a transform for the box because the panes have to be given the room; the
    rows do not relay out, because the slide holds them at the sidebar's full width. §6's on-screen
-   movement rung, because that is what this is. */
+   movement rung, because that is what this is.
+
+   The column's list is a sheet, floating as the chat does (the owner, 12-25: "no corner rounding, and
+   no margins"): the gap to the chat and the gap below are the column's own padding, so they open and
+   close on the same number and the fold ends with no snap. */
 @property --sidebar-open { syntax: "<number>"; inherits: true; initial-value: 1; }
 .sidebar {
-  /* relative for `.sb-resize`, which is placed against this column's own right edge. */
-  width: calc(var(--sidebar-w) * var(--sidebar-open)); flex: none; position: relative; display: flex; min-height: 0;
+  /* relative for `.sb-resize`, which is placed in the gap at this column's right edge. */
+  --sidebar-gap: calc((var(--pane-gap) + var(--frame-border)) * var(--sidebar-open));
+  width: calc(var(--sidebar-w) * var(--sidebar-open) + var(--sidebar-gap)); padding: 0 var(--sidebar-gap) var(--pane-gap) 0;
+  flex: none; position: relative; display: flex; min-height: 0;
   overflow: hidden; -webkit-app-region: drag;
   --sidebar-open: 1;
   transition: --sidebar-open var(--dur-move) var(--ease-in-out-strong);
@@ -51,13 +57,13 @@
    Nothing at rest. A line next to the sidebar seam would double it for no state change.
    The cursor is the affordance, which is what every sidebar on the platform does.
 
-   8px of hit area, all of it INSIDE the column. A handle that overhung into the panes the way
+   The whole gap to the chat is its hit area, inside the column's box. A handle that overhung into the panes the way
    `.resize-handle`'s ::after does would have to out-stack them to stay grabbable — `.panel` is a
    positioned element and paints after the sidebar — and lifting the whole sidebar over the pane host
    to buy four pixels is a stacking change the rest of the shell would have to live with. Placed
    rather than flowed, so the rows beside it lay out as though it were not there. */
-.sb-resize { position: absolute; inset-block: 0; inset-inline-end: 0; width: 8px;
-  cursor: col-resize; touch-action: none; }
+.sb-resize { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--sidebar-gap);
+  cursor: col-resize; touch-action: none; anchor-name: --sidebar-gap; }
 /* Under the pointer, while it is being dragged, and while the keyboard has it — a control with a
    value the arrows move has to say where it is, and one you can grab should admit it before you do.
    The accent, at the app's one "you are here" colour: the same line the pane dividers light.
@@ -68,13 +74,20 @@
    geometry, and this one is `position: absolute` inside a column whose width is the thing being
    dragged.
 
-   It grows INWARD, into the sidebar's last 3px, where the 1px used to sit alone. Outward is over
-   `.main`, which paints after the sidebar and would take the pixel straight back — the same stacking
-   fact that keeps this handle's 8px of hit area inside the column. At rest it still paints nothing,
-   so the app's one boundary is still one hairline wide until you reach for it. */
+   It runs down the gap's middle with round ends, stopping where the sheets' corners begin, as the side
+   panel's edge does. At rest it paints nothing, so the gap is the boundary until you reach for it. */
 .sb-resize::after {
-  content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 3px;
+  content: ""; position: absolute; inset-block: calc(var(--frame-top) + var(--pane-corner)) calc(var(--pane-gap) + var(--pane-corner));
+  inset-inline-start: calc((var(--pane-gap) - 3px) / 2); width: 3px; border-radius: var(--r-pill);
   background: var(--accent); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+/* The title row's tick over the gutter between the column and the first pane (12-25: "centered"): on
+   the gap's centre line, so the sidebar's last head button and the pane bar's first control stand the
+   same distance either side of it. It goes with the column: folded, there is no gutter under it. */
+.sb-resize::before {
+  content: ""; position: absolute; top: calc((var(--frame-top) - 16px) / 2);
+  left: calc((var(--sidebar-gap) - var(--frame-border) - var(--hairline-w)) / 2);
+  width: var(--hairline-w); height: 16px; background: var(--line-strong); pointer-events: none; }
+.sidebar[data-collapsed] .sb-resize::before { content: none; }
 .sb-resize:hover::after, .sb-resize[data-resizing]::after, .sb-resize:focus-visible::after { opacity: 1; }
 /* The global focus ring would draw a 2px rectangle around an 8px-wide strip that paints nothing —
    a box around empty space, in a place where the thing being operated on is the column beside it.
@@ -94,23 +107,23 @@
    dark seam of whatever is behind the window along the corner. The rim's own edge is the opaque
    `--page` rather than `--chrome-ground` for now (12-05): it is the border beside the browser strip,
    and over a see-through pane it showed the desktop. The corners keep the chrome's ground.
-   The frame's rim is the sidebar's: it ends at the column's right edge (`anchor-name` below), and the
-   panes beside it are a sheet with a rim of their own (`.main`, below). */
+   The frame's rim is the sidebar's sheet: it ends where the column's gap begins (`.sb-resize`, the
+   anchor), stands the gap off the window's foot, and rounds all four corners. The ground's spread lays
+   the frame's colour into the gap beside it and the gap below. The panes beside it are a sheet with a
+   rim of their own (`.main`, below). */
 .workspace-frame::before {
-  content: ""; position: absolute; inset: var(--frame-top) 0 0;
-  border: var(--frame-border) solid var(--page); border-bottom: 0;
-  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
-  box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
+  content: ""; position: absolute; inset: var(--frame-top) 0 var(--pane-gap);
+  border: var(--frame-border) solid var(--page);
+  border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
+  box-shadow: var(--shadow-frame-ground); clip-path: inset(0 calc(0px - var(--pane-gap)) calc(0px - var(--pane-gap)) 0); pointer-events: none;
 }
 .workspace-frame::after {
-  content: ""; position: absolute; inset: var(--frame-top) 0 0; pointer-events: none; z-index: var(--z-page);
-  border: var(--frame-border) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
+  content: ""; position: absolute; inset: var(--frame-top) 0 var(--pane-gap); pointer-events: none; z-index: var(--z-page);
+  border: var(--frame-border) solid var(--line-strong);
+  border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
   box-shadow: var(--shadow-frame);
 }
-.sidebar { anchor-name: --sidebar-column; }
-.workspace-frame::before, .workspace-frame::after {
-  right: anchor(--sidebar-column right, 0px); border-right: 0; border-top-right-radius: 0; }
+.workspace-frame::before, .workspace-frame::after { right: anchor(--sidebar-gap left, 0px); }
 .app[data-sidebar-folded] .workspace-frame::before, .app[data-sidebar-folded] .workspace-frame::after { display: none; }
 .sidebar::before, .main::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
@@ -122,8 +135,8 @@
    rail and the title row beside it and no longer the column. To bring the see-through column back,
    put `--sidebar-ground` back in both rules. */
 .sidebar::before {
-  background: var(--page); border-right: var(--frame-border) solid var(--line);
-  border-top-left-radius: var(--pane-corner); corner-shape: var(--corner-frame);
+  inset: var(--frame-top) var(--sidebar-gap) var(--pane-gap) 0;
+  background: var(--page); border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 :root[data-mode="dark"] .sidebar::before {
   background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
@@ -145,10 +158,8 @@
 .main::before {
   background: var(--pane-ground);
   box-shadow: var(--shadow-pane-ground);
-  clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) var(--frame-border));
+  clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) 0);
 }
-.app[data-sidebar-folded] .main::before {
-  clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) 0); }
 .main::after {
   content: ""; position: absolute; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); box-shadow: var(--shadow-frame);
@@ -218,7 +229,7 @@
    of them: while the column slides, the glyphs leave at the lead's edge rather than passing under it.
    The clip rides the slide (`--sidebar-open`), which keeps it still on the window while the row moves.
    The band's ground is the column's own (below), so the clip takes nothing from it. */
-.sb-header { flex: none; height: var(--frame-top); display: flex; align-items: center; padding: 0 7px 0 12px;
+.sb-header { flex: none; height: var(--frame-top); display: flex; align-items: center; padding: 0 12px;
   clip-path: inset(0 0 0 calc(var(--lead-nav-end) - var(--rail-w) - var(--frame-border) + var(--sidebar-w) * (1 - var(--sidebar-open)))); }
 :root { --col-head-top: 17px; }
 .sb-title { flex: none; display: flex; align-items: center; margin-bottom: 4px; }
@@ -356,21 +367,22 @@ input.sb-space-name { flex: 1; }
    and the toggle. On the column's own timing, so its title travels with the edge rather than jumping
    to where it will end up at the click. */
 /* ── The side panes' toggle (SidePaneToggle), at the window's top right ──
-   Codex's panel toggle: window chrome on the top row's far end, its bar's own 12px in, lit while the
+   Codex's panel toggle: window chrome on the top row's far end, its last button ending on the right
+   edge of the sheet under it (the owner, 12-25), lit while the
    side panes are out. The bar under it — whichever pane is at the window's top right — leaves it room
    (`data-top-right`, PaneHost), and the bar's action budget follows, since it measures the bar's
    content box. Above the panes' bars in the document, so its button wins their drag regions. */
-.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; gap: 2px; }
+.window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: var(--pane-gap); height: var(--frame-top); display: flex; align-items: center; gap: 2px; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
 /* How many buttons the trail shows is the shell's `data-trail` (AppShell, SidePaneToggle): one for the
    panel alone, two with the session's beside it. Put away with its tabs open, the panel still offers
-   both, and a bar that kept room for one laid its ⋯ exactly under "Hide session". The bar ends at the
-   sheet's gap from the window's edge, so its room is counted from there. */
-.app[data-trail="1"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--pane-gap)); }
-.app[data-trail="2"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 2px - var(--pane-gap)); }
+   both, and a bar that kept room for one laid its ⋯ exactly under "Hide session". The bar and the trail
+   both end at the sheet's edge, so its room is the buttons and their gap. */
+.app[data-trail="1"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(28px + 2px); }
+.app[data-trail="2"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(2 * 28px + 2px + 2px); }
 /* The side panel's tabs share the row with the trail's two buttons, and stop a gap short of them. */
-.app[data-trail] .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px); }
+.app[data-trail] .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(var(--pane-gap) - var(--frame-border) + 2 * 28px + 2px + 8px); }
 /* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
    No traffic lights at the left, so the lead starts at the trail's own 12px in. The system draws its
    minimise, maximise and close over the head row's right end (main/window-chrome.ts), and what sits
