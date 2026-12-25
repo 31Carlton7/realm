@@ -298,6 +298,32 @@ describe("where each session left off", () => {
       .toEqual({ [talked.id]: "Shipped the two fixes.", [quiet.id]: null });
   });
 
+  it("keeps the line on the session's row through every write: a newer reply, a compressed one, a rewind", () => {
+    // Mutants: a rewind that leaves the cut reply's line behind; a wordless reply that keeps the last
+    // one's line; a line derived from anything but the newest reply left in the log.
+    const { db, space, env } = fresh(); const s = new SessionsStore(db); const ev = new SessionEventsStore(db);
+    const sess = s.create(input(space.id, env.id));
+    const line = () => ev.lastReplies(space.id).find((r) => r.sessionId === sess.id)?.lastReply;
+    const say = (text: string) => ev.append(sess.id, sessionEvent("assistant_text", { messageId: "m", text })).seq;
+    const first = say("First answer.");
+    const long = say(`## Second, long enough to be stored compressed\n${"more of it ".repeat(400)}`);
+    expect(line()).toBe("Second, long enough to be stored compressed");
+    const tool = ev.append(sess.id, sessionEvent("tool_call", { toolUseId: "t", name: "Bash", input: {}, parentToolUseId: null })).seq;
+    say("Third.");
+    say("```\nonly code\n```");
+    expect(line()).toBeNull();
+    ev.truncate(sess.id, tool);
+    expect(line()).toBe("Second, long enough to be stored compressed");
+    ev.truncate(sess.id, long + 100); // past the end: nothing is cut
+    expect(line()).toBe("Second, long enough to be stored compressed");
+    ev.truncate(sess.id, first);
+    expect(line()).toBe("First answer.");
+    ev.truncate(sess.id, 0);
+    expect(line()).toBeNull();
+    say("Back again.");
+    expect(line()).toBe("Back again.");
+  });
+
   it("takes a reply's first line of words, without its markdown, capped", () => {
     // Mutant: the raw first line — "## Summary" or a code fence as the row's words.
     expect(replyLine("\n## **Summary** of `it`\nmore")).toBe("Summary of it");

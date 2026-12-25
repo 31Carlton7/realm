@@ -3,6 +3,9 @@ import { statements, type Db } from "../db/database";
 import { HARNESS_AGENT_TOOLS, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
+import { replyLine, storedReplyLine } from "./reply-line";
+
+export { REPLY_LINE_MAX, replyLine } from "./reply-line";
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
@@ -290,29 +293,6 @@ export class SessionsStore {
   }
 }
 
-/** The longest a reply's line is kept: a row has one line to give it, and past this it is ellipsized
- *  on screen anyway. */
-export const REPLY_LINE_MAX = 140;
-
-/**
- * A reply's first line of prose, as a row can show it: the first line with words on it, its markdown
- * marks taken off (a heading's #, a list's bullet, emphasis, code ticks), its spacing collapsed, and
- * cut at `REPLY_LINE_MAX` with an ellipsis. A reply that opens with a code fence starts at the line
- * after it. Null when there are no words at all.
- */
-export function replyLine(text: string): string | null {
-  let fenced = false;
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line.startsWith("```")) { fenced = !fenced; continue; }
-    if (fenced) continue;
-    const words = line.replace(/^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
-    if (!words) continue;
-    return words.length > REPLY_LINE_MAX ? `${words.slice(0, REPLY_LINE_MAX - 1).trimEnd()}…` : words;
-  }
-  return null;
-}
-
 type EventRow = { seq: number; session_id: string; ts: number; type: string; payload_json: StoredPayload };
 
 /**
@@ -363,6 +343,9 @@ export class SessionEventsStore {
     }
     // The session's newest plan, kept on its row so `latestPlanProgress` never searches the log.
     if (isPlanEvent(event)) this.stmt("UPDATE sessions SET plan_seq = ? WHERE id = ?").run(seq, sessionId);
+    // And its newest reply's line, kept there for the same reason: `lastReplies` reads a space's rows
+    // and no event.
+    if (event.type === "assistant_text") this.stmt("UPDATE sessions SET last_reply = ? WHERE id = ?").run(replyLine(event.payload.text), sessionId);
     // The search index's session source (Plan 16 W1), written HERE — the one choke point every
     // persisted event passes through — so no producer (pump, emitExternal, boot's synthetic denies)
     // can skip it, and so the FTS row commits in the same transaction as the event when the caller
@@ -413,6 +396,9 @@ export class SessionEventsStore {
       // A plan cut off with its turn gives way to the newest one left: the one search of the log for
       // it, on a write as rare as a restore.
       this.db.prepare(`UPDATE sessions SET plan_seq = ${PLAN_SEQ_SQL} WHERE id = ? AND plan_seq > ?`).run(sessionId, throughSeq);
+      // And the reply line gives way to the newest reply left, or to none.
+      const reply = this.db.prepare("SELECT payload_json FROM session_events WHERE session_id = ? AND type = 'assistant_text' ORDER BY seq DESC LIMIT 1").get(sessionId) as Pick<EventRow, "payload_json"> | undefined;
+      this.db.prepare("UPDATE sessions SET last_reply = ? WHERE id = ?").run(storedReplyLine(reply?.payload_json), sessionId);
       this.db.exec("COMMIT");
       return n;
     } catch (e) { this.db.exec("ROLLBACK"); throw e; }
@@ -474,17 +460,11 @@ export class SessionEventsStore {
   }
   /**
    * Where each of a space's sessions left off: the first line of its newest reply, for a list of them
-   * to say without opening any (`replyLine`). Null for a session that has not replied. One indexed
-   * look per session (`session_events_session`), never a read of a transcript.
+   * to say without opening any (`replyLine`). Null for a session that has not replied. Read off
+   * `sessions.last_reply`, which `append` and `truncate` keep: no event is found, inflated or parsed.
    */
   lastReplies(spaceId: string): { sessionId: string; lastReply: string | null }[] {
-    const rows = this.db.prepare(`SELECT s.id AS session_id,
-        (SELECT ev.payload_json FROM session_events ev WHERE ev.session_id = s.id AND ev.type = 'assistant_text' ORDER BY ev.seq DESC LIMIT 1) AS payload
-      FROM sessions s WHERE s.space_id = ?`).all(spaceId) as { session_id: string; payload: StoredPayload | null }[];
-    return rows.map((r) => {
-      const text = (parsePayload(r.payload) as { text?: unknown } | undefined)?.text;
-      return { sessionId: r.session_id, lastReply: typeof text === "string" ? replyLine(text) : null };
-    });
+    return this.stmt("SELECT id AS sessionId, last_reply AS lastReply FROM sessions WHERE space_id = ?").all(spaceId) as { sessionId: string; lastReply: string | null }[];
   }
   /**
    * For each of `sessionIds`, in one statement: its newest `assistant_text` (as `lastOfType` reads it)

@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { migrationAdds, migrationReads, migrations } from "./migrations";
 import { registerPayloadFunction } from "../store/event-payload";
+import { registerReplyLineFunction } from "../store/reply-line";
 
 export type Db = DatabaseSync;
 
@@ -33,6 +34,7 @@ export function openDatabase(path: string): Db {
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${64 * 1024 * 1024};
     PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA foreign_keys = ON;`);
   registerPayloadFunction(db);
+  registerReplyLineFunction(db);
   db.exec("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)");
   const row = db.prepare("SELECT COALESCE(MAX(version), 0) AS v FROM schema_version").get() as { v: number };
   for (let v = row.v; v < migrations.length; v++) {
