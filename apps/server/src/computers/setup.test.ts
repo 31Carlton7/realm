@@ -336,7 +336,7 @@ describe("SetupRunner", () => {
     const { runner, ran: cmds } = setup();
     runner.start("h1", "attach");
     await runner.settled("h1");
-    expect(ran(cmds, /curl -fsSL/).find((c) => c.includes("realm-server"))).toContain(`https://downloads.invalid/realm/server/${VERSION}/realm-server-${VERSION}-linux-x64.tar.gz`);
+    expect(ran(cmds, /curl -fsSL/).find((c) => c.includes("realm-server"))).toContain(`https://downloads.invalid/realm/server-v${VERSION}/realm-server-${VERSION}-linux-x64.tar.gz`);
   });
 
   it.each([
