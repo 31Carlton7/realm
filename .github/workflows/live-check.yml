@@ -75,6 +75,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
+          - idle-stop-live.mjs
           - incognito-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
@@ -164,6 +165,7 @@ env:
     cloud-machines-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    idle-stop-live.mjs
     incognito-live.mjs
     modal-over-web-live.mjs
     picker-about-hover-live.mjs

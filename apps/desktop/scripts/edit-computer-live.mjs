@@ -167,7 +167,7 @@ async function main() {
   const running = await dialogText("build-box");
   check("running: up for, the price an hour with Usage, Realm on it", ["Up for", "$0.10", "Usage", "Realm on it", "Not set up"].every((t) => running.includes(t)), running);
   check("running: what its driver fixes at create is one read-only line", ["Region us-central1", "Machine type e2-standard-4", "Disk 100 GB", "Set when it was made"].every((t) => running.includes(t)), running);
-  check("running: no idle stop field yet", !running.includes("Stop when idle"));
+  check("running: no idle stop field until Realm is set up on it", !running.includes("Stop when idle"));
   check("running: Stop's icon is filled", await evalIn(`(() => { const p = ${button("Stop", dialog("build-box"))}.querySelector('svg path'); return getComputedStyle(p).fill !== 'none'; })()`));
   await shots("running", "build-box");
 
