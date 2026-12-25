@@ -92,6 +92,9 @@ const sessionHostProjectMigration = "ALTER TABLE sessions ADD COLUMN host_projec
 const cloudHostNeverMadeMigration = "ALTER TABLE cloud_hosts ADD COLUMN never_made INTEGER NOT NULL DEFAULT 0;";
 /** Computers set up before setup recorded how they are reached. Every computer setup runs on is
  *  reached through its SSH tunnel. */
+/** 1 for a session another machine made through its access token: a Mac's link to this computer. Work
+ *  such a session starts on its own here never shows on that Mac (`refuseThroughLink`). */
+const sessionThroughLinkMigration = "ALTER TABLE sessions ADD COLUMN made_through_link INTEGER NOT NULL DEFAULT 0;";
 const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind":"ssh-tunnel"}'
   WHERE endpoint_json IS NULL AND setup_state IN ('ready', 'needs-update', 'rolled-back');`;
 
@@ -1637,6 +1640,7 @@ export const migrations: string[] = [
   sessionHostProjectMigration,
   cloudHostNeverMadeMigration,
   cloudHostTunnelBackfill,
+  sessionThroughLinkMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1660,6 +1664,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
   [sessionHostProjectMigration, ["sessions", "host_project_json"]],
   [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
+  [sessionThroughLinkMigration, ["sessions", "made_through_link"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1690,4 +1695,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostNeverMadeMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
   [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
+  [sessionThroughLinkMigration, [["sessions", "id"]]],
 ]);

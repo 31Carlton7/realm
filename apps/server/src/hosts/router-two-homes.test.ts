@@ -18,6 +18,8 @@ const HOST_SCRIPT = [
   { on: "go", emit: [{ kind: "text" as const, text: "ran on the host" }, { kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
   // Long enough a turn that the test can read whose turn it is while it runs: a closed turn is no one's.
   { on: "[relay]", emit: [{ kind: "echo" as const }, { kind: "text" as const, text: "still working on it", paceMs: 60 }] },
+  // An agent that puts work on the clock on the computer it runs on.
+  { on: "[schedule]", emit: [{ kind: "call" as const, tool: "realm-schedule__schedule_create", input: { title: "Weekly review", goal: "Write the status update.", cron: "0 9 * * 1" } }] },
   // A job left running after the turn, whose end starts a turn by itself that asks before it runs a command.
   { on: "[later]", emit: [
     { kind: "background" as const, description: "Run the tests", runMs: 1_000, after: [{ kind: "tool" as const, name: "Bash", input: { command: "ls" }, needsPermission: true, result: "listed" }] },
@@ -489,6 +491,59 @@ it("keeps the computer's link while a job the agent left running there can start
     await c.call("sessions.respondPermission", { id: session.id, requestId, decision: "allow" });
     await waitFor(() => mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
     await waitFor(() => host.rpc.clientCount === 0, { timeout: 5_000 });
+  } finally {
+    c.close();
+  }
+}, 30_000);
+
+it("refuses a schedule from a session the Mac made on the computer, across a restart, and makes one for a session made on the computer itself", async () => {
+  const hostHome = tempDir("realm-host-");
+  let host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) } });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  recordHost(mac, "host1", host.access!.port);
+  new TokenFile(macHome).set("host1", token);
+  const c = await connect({ kind: "home", home: macHome });
+  const results = (events: StoredSessionEvent[]) => events.filter((e) => e.event.type === "tool_result").map((e) => e.event.payload as { content: string; isError: boolean });
+  const hostSchedules = () => host.db.prepare("SELECT title FROM schedules").all() as { title: string }[];
+  try {
+    const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: profile.id, name: "Cloud space" });
+    const { session } = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: "host1" });
+    const macEvents = () => mac.sessions.events(session.id, 0, 1000);
+
+    await c.call("sessions.send", { id: session.id, text: "[schedule]" });
+    await waitFor(() => results(macEvents()).length === 1 && mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    expect(results(macEvents())[0]).toMatchObject({ isError: true });
+    expect(results(macEvents())[0]!.content).toContain("Ask for it in a session on your Mac instead");
+    expect(hostSchedules()).toEqual([]);
+
+    // The computer restarts: the mark is on its session's row, not in its memory.
+    await host.close();
+    apps.splice(apps.indexOf(host), 1);
+    host = await bootHost(hostHome);
+    recordHost(mac, "host1", host.access!.port);
+    await c.call("sessions.send", { id: session.id, text: "[schedule]" });
+    await waitFor(() => results(macEvents()).length === 2 && mac.sessions.get(session.id).status === "idle", { timeout: 10_000 });
+    expect(results(macEvents())[1]).toMatchObject({ isError: true });
+    expect(hostSchedules()).toEqual([]);
+
+    // Someone using the computer's own Realm is not refused.
+    writeFileSync(join(hostHome, "daemon.json"), JSON.stringify({ port: host.port, token: "daemon-token" }));
+    const own = await connect({ kind: "home", home: hostHome });
+    try {
+      const hostSpace = (await own.call<{ id: string }[]>("spaces.list"))[0]!;
+      const { session: local } = await own.call<{ session: Session }>("sessions.create", { spaceId: hostSpace.id, agentKind: "fake" });
+      await own.call("sessions.send", { id: local.id, text: "[schedule]" });
+      await waitFor(() => results(host.sessions.events(local.id, 0, 1000)).length === 1, { timeout: 10_000 });
+      expect(results(host.sessions.events(local.id, 0, 1000))[0]).toMatchObject({ isError: false });
+      expect(hostSchedules()).toEqual([{ title: "Weekly review" }]);
+    } finally {
+      own.close();
+    }
   } finally {
     c.close();
   }

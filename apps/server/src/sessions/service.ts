@@ -2602,6 +2602,10 @@ export class SessionService {
    *  session, a goal or the engine itself started. */
   personStartedTurn(id: string): boolean { return this.personTurns.has(id); }
 
+  /** Made by a Mac through its link to this computer: the Mac shows this session, and nothing it starts on its own. */
+  madeThroughLink(id: string): boolean { return this.d.sessions.madeThroughLink(id); }
+  markMadeThroughLink(id: string): void { this.d.sessions.markMadeThroughLink(id); }
+
   /** Other agents' FYIs came with the person's turn in flight, so a tool only their turn may use asks
    *  them first (`askCard`). */
   turnHasFyis(id: string): boolean { return this.personTurns.get(id)?.fyis === true; }
