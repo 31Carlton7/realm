@@ -90,7 +90,7 @@ function seed(db, spaceId, team) {
       VALUES (?, ?, ?, 'default', 'idle', ?, 0, ?, ?, ?, 0, ?, ?)`).run(id, spaceId, agentKind, title, now, now, teammate.id, teammate.homeSessionId, env);
     event.run(id, at(0.5), "user_message", JSON.stringify({ text: title, attachments: [] }));
     if (cost !== null) usage(id, at(0.55), cost, 20_000, 90_000);
-    db.prepare("UPDATE sessions SET last_event_seq = (SELECT MAX(seq) FROM session_events WHERE session_id = ?) WHERE id = ?").run(id, id);
+    db.prepare("UPDATE sessions SET last_event_seq = (SELECT MAX(seq) FROM session_events WHERE session_id = ?), activity_at = ? WHERE id = ?").run(id, now, id);
   };
   const mate = { from: { sessionId: team.reviewer.homeSessionId, title: "@reviewer", teammateId: team.reviewer.id } };
   const turns = [

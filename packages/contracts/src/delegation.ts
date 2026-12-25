@@ -15,6 +15,8 @@ import { SkillIdSchema } from "./skills";
  * - `newWorktree` creates a fresh worktree via Plan 7's seam — `true` titles it from the goal's first
  *   words, a string titles it verbatim. Mutually exclusive with `environmentId` (enforced in the
  *   service, where the refusal can be worded properly).
+ * - `base` is what that worktree starts from: a branch, tag or commit. Omitted, the latest main branch,
+ *   or the space's folder when it has commits of its own. Refused without `newWorktree`.
  * - `permissionMode` requests a mode for the child; the service caps it at min(parent's, requested)
  *   and `bypassPermissions` is never granted — a requested bypass degrades to `default`, stated in
  *   the tool result.
@@ -33,6 +35,7 @@ export const AgentRunConstraintsSchema = z.object({
   model: z.string().trim().min(1).max(120).optional(),
   environmentId: IdSchema.optional(),
   newWorktree: z.union([z.boolean(), z.string().min(1).max(80)]).optional(),
+  base: z.string().trim().min(1).max(200).optional(),
   /** Both read-only modes are requestable: they are the two most restrictive things a parent can ask
    *  a child to be, and leaving one out of the enum refuses the constraint outright rather than
    *  tightening. `MODE_RANK` ranks them equal — see `delegation/dispatch.ts`. The grant is
