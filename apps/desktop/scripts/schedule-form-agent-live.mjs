@@ -109,8 +109,8 @@ try {
     const m = line?.match(/\[ref=(\d+)\]/);
     return m ? Number(m[1]) : null;
   };
-  const dialog = (title) => `[...document.querySelectorAll('[role=dialog]')].find((d) => d.getAttribute('aria-label') === ${js(title)} || d.querySelector('h1,h2,h3')?.textContent === ${js(title)})`;
-  const setField = (title, label, value) => ev(`(() => { const d = ${dialog(title)}; const el = d.querySelector('[aria-label=${js(label)}]');
+  const dialog = (title) => `[...document.querySelectorAll('[role=dialog]')].find((d) => d.getAttribute('aria-label') === ${js(title)} && d.querySelector('form'))`;
+  const setField = (title, label, value) => ev(`(() => { const el = ${dialog(title)}?.querySelector('[aria-label=${js(label)}]') ?? document.querySelector('[role=dialog] [aria-label=${js(label)}]');
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${js(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const clip = (title) => ev(`(() => { const r = ${dialog(title)}.getBoundingClientRect(); return { x: r.x - 16, y: r.y - 16, width: r.width + 32, height: r.height + 32 }; })()`);
