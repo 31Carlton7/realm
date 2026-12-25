@@ -63,6 +63,8 @@ interface Window {
      *  bridge: jsdom has none, and a renderer without it reads as 100%, which is what the app
      *  assumed before anything asked. */
     zoomFactor?(): number;
+    /** A press in a browser pane's page, which the window's page never hears. Optional: jsdom has none. */
+    onPagePressed?(cb: () => void): () => void;
     /** A session picked from the menu-bar item while the window was closed. */
     onOpenSession(cb: (target: { sessionId: string; spaceId: string | null }) => void): () => void;
     /** A space's file asked for from the quick chat panel. */

@@ -714,3 +714,19 @@ describe("a menu when the window loses focus", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
+
+describe("a press in a browser pane's page", () => {
+  it("closes the menu, as a press anywhere outside it does: the window's page never hears it, main says so", async () => {
+    // THE mutant: listen only for presses in the window's page. A click into the site leaves the menu up.
+    const pressed = new Set<() => void>();
+    vi.stubGlobal("realm", { ...window.realm, onPagePressed: (cb: () => void) => { pressed.add(cb); return () => pressed.delete(cb); } });
+    const { onClose, unmount } = mount([plain("Copy")]);
+    expect(pressed.size).toBe(1);
+    act(() => { for (const cb of pressed) cb(); });
+    await exited();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(pressed.size).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});

@@ -190,6 +190,9 @@ export function electronViewFactory(
     const activation = new UserActivation();
     activations.set(wc, activation);
     wc.on("input-event", (_e, input) => activation.note(input.type, Date.now()));
+    // A press in the page is a press outside whatever Realm has open over the window, which the
+    // window's own page never hears: it is told, so its menus close as they do for a press anywhere else.
+    wc.on("input-event", (_e, input) => { if (input.type === "mouseDown" && !win.isDestroyed()) win.webContents.send("browser:page-pressed"); });
     /* The link bubble (`LinkStatus`): the link under the pointer or the keyboard, and where the pointer
        is, so the bubble keeps out of its way. A page the pointer leaves names no link. */
     if (links) {

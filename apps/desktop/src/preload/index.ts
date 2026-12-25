@@ -95,6 +95,12 @@ contextBridge.exposeInMainWorld("realm", {
    *  than something derived in the renderer because it cannot be: `devicePixelRatio` is the display's
    *  scale TIMES the zoom, and a 2× display at 100% reports what a 1× display at 200% does. */
   zoomFactor: (): number => webFrame.getZoomFactor(),
+  /** A press in a browser pane's page (main/browser-pane.ts), which this page never hears. */
+  onPagePressed: (cb: () => void): (() => void) => {
+    const handler = () => cb();
+    ipcRenderer.on("browser:page-pressed", handler);
+    return () => ipcRenderer.removeListener("browser:page-pressed", handler);
+  },
   /** Which OS this is, for the one preference that only exists on one of them: macOS is the only
    *  platform where the window has a material behind it, so the sidebar's transparency has nothing
    *  to reveal anywhere else (main/index.ts gives Windows and Linux an opaque backgroundColor). */

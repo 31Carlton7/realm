@@ -280,7 +280,9 @@ export function useAnchoredPopover({ ref, anchorRef, at, beside, align = "left",
     // is not: an Escape typed straight after the press would otherwise reach no one.
     window.addEventListener("keydown", onKey, true);
     const id = setTimeout(() => { window.addEventListener("pointerdown", onDown); }, 0);
-    return () => { clearTimeout(id); window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey, true); };
+    // A press in a browser pane's page is outside every surface, and only main hears it.
+    const offPage = window.realm?.onPagePressed?.(() => { if (closingRef.current) flush(); else close(); });
+    return () => { clearTimeout(id); offPage?.(); window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey, true); };
   }, [ref, close, flush, anchorRef, self]);
 
   return { pos, closing, close, room };
