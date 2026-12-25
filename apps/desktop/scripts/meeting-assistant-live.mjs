@@ -30,7 +30,8 @@
  *   reload    a reload of the panel's page while it listens stops the stand-in helper and takes the
  *             menu bar's mark down
  *   consent   the acceptance is kept as the setting M3c reads
- *   picture   the panel in dark and light, in each of the three states. Every capture
+ *   picture   the panel under the dark and the light theme, in each of the three states: the
+ *             assistant is dark under both. Every capture
  *             is laid over an opaque ground, and a row fails when its ground is not
  *
  * The assistant's keys (M3b), through a key helper stand-in (`REALM_KEYS_BIN`) that taps nothing: it
@@ -39,15 +40,15 @@
  *   register  every chord is registered, and the helper started able to swallow, before the sheet is
  *             accepted, and they stay registered after the accept
  *   settings  Settings ▸ Keys: the switch says nothing of waiting on a first Start, and the
- *             rows in dark and light, before and after; after, the whole From anywhere
- *             group in each face too
- *   order     the From anywhere rows in the order settings-keybindings.test.tsx pins
+ *             rows in dark and light, before and after; after, the From anywhere and Meeting
+ *             assistant cards in each face too
+ *   order     both cards' rows in the order settings-keybindings.test.tsx pins
  *   bar       the card's title, mark and Auto-answer switch side by side, and the mic button in the
  *             capsule, at the panel's 472 pt, in
  *             dark and light
  *   keys      each chord does what it names: R shows the assistant and puts it away, G answers, T
- *             types, J and K scroll, , and . move the panel, L starts and stops; R, L and G leave the
- *             keyboard where it was and T takes it
+ *             types, J and K scroll, , and . move the panel, L starts and stops; R, L, G and T
+ *             each give the panel the keyboard, as "takes typing" is on by default
  *   chat      the quick chat chord and a double-tap of Command open on the chat, after an assistant key
  *   heard     G after a reload says the assistant is not listening and names Fn L, and asks nothing
  *   reloaded  a key pressed after a reload reaches the reloaded page
@@ -78,11 +79,12 @@ const CONSENT_KEY = "meetings.assistantConsentAt";
 /** The key codes the helper says for each chord (main/realm-keys.ts's CHORD_KEY_CODES). */
 const CODES = { R: 15, L: 37, G: 5, T: 17, J: 38, K: 40, ",": 43, ".": 47 };
 
-/** The From anywhere rows' order, as the unit test pins it. */
+/** The rows' order over the From anywhere and Meeting assistant cards, as the unit test pins it. */
 const PINNED_ORDER = (() => {
   const test = fs.readFileSync(path.join(desktopRoot, "src/renderer/src/components/settings/settings-keybindings.test.tsx"), "utf8");
-  const pin = test.slice(test.indexOf("keeps the keys that work from another app in one group"));
-  return [...pin.slice(pin.indexOf(".toEqual(["), pin.indexOf("]);")).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const from = test.indexOf("keeps the keys that work from another app in two cards");
+  const pin = test.slice(from, test.indexOf("\n  });", from));
+  return [...pin.matchAll(/\.toEqual\(\[([^\]]*)\]\)/g)].flatMap(([, ids]) => [...ids.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
 })();
 
 /** What the stand-in helper says, after the first audio arrives: `wait` ms after the line before. */
@@ -338,7 +340,7 @@ async function everyFace({ app, api }, page, state) {
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await closePanel(app, page); await openPanel(app); await showAssistant(page);
-    await faceShown(page, mode, `the panel in ${mode}`);
+    await faceShown(page, "dark", `the assistant dark under the ${mode} theme`);
     const file = `m3a-${state}-${mode}.png`;
     const flat = await picture(page, path.join(OUT_DIR, file));
     row("picture", `${state}, ${mode}`, file, flat);
@@ -351,7 +353,7 @@ async function barFaces({ app, api }, page) {
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await closePanel(app, page); await openPanel(app); await showAssistant(page);
-    await faceShown(page, mode, `the bar in ${mode}`);
+    await faceShown(page, "dark", `the bar dark under the ${mode} theme`);
     await sleep(400);
     const fit = await page.eval(`(() => {
       const bar = document.querySelector(".quick-chat-bar"), b = bar.getBoundingClientRect();
@@ -406,12 +408,12 @@ async function settingsFaces({ app, api }, state, waiting) {
   await openKeys();
   const said = await app.page.eval(`document.querySelector('[data-setting="assistant-chords"]').innerText.replace(/\\s+/g, " ").trim()`);
   if (state === "after-consent") {
-    const shown = await app.page.eval(`(() => { const field = document.querySelector('[data-setting="quick-chat-shortcut"]').closest(".field");
-      return { heading: field.querySelector(":scope > span").textContent, rows: [...field.querySelectorAll("[data-setting]")].map((r) => ({
-        setting: r.dataset.setting, label: r.querySelector(".settings-row-name")?.textContent ?? null })) }; })()`);
+    const shown = await app.page.eval(`(() => { const cards = ["quick-chat-shortcut", "assistant-hold-key"].map((id) => document.querySelector('[data-setting="' + id + '"]').closest(".sp-card"));
+      return { headings: cards.map((c) => c.previousElementSibling.textContent), rows: cards.flatMap((c) => [...c.querySelectorAll("[data-setting]")]).map((r) => ({
+        setting: r.dataset.setting, label: r.querySelector(".lbl")?.textContent ?? null })) }; })()`);
     const settings = shown.rows.map((r) => r.setting);
-    row("order", "Settings ▸ Keys ▸ From anywhere: the rows in the order settings-keybindings.test.tsx pins", { ...shown, pinned: PINNED_ORDER },
-      shown.heading === "From anywhere" && js(settings) === js(PINNED_ORDER));
+    row("order", "Settings ▸ Keys, From anywhere and Meeting assistant: the rows in the order settings-keybindings.test.tsx pins", { ...shown, pinned: PINNED_ORDER },
+      js(shown.headings) === js(["From anywhere", "Meeting assistant"]) && js(settings) === js(PINNED_ORDER));
   }
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -426,9 +428,9 @@ async function settingsFaces({ app, api }, state, waiting) {
     const file = `m3b-settings-${state}-${mode}.png`;
     row("picture", `Settings ▸ Keys, ${state}, ${mode}`, file, await shot(app.page, path.join(OUT_DIR, file), { clip: { ...clip, scale: 2 } }));
     if (state !== "after-consent") continue;
-    const measureGroup = () => app.page.eval(`(() => { const field = document.querySelector('[data-setting="quick-chat-shortcut"]').closest(".field"); field.scrollIntoView({ block: "start" });
-      const r = field.getBoundingClientRect();
-      return { x: r.left, y: r.top, width: r.width, height: r.height, cut: r.top < 0 || r.bottom > window.innerHeight }; })()`);
+    const measureGroup = () => app.page.eval(`(() => { const head = document.querySelector('[data-setting="quick-chat-shortcut"]').closest(".sp-card").previousElementSibling; head.scrollIntoView({ block: "start" });
+      const a = head.getBoundingClientRect(), z = document.querySelector('[data-setting="assistant-hold-key"]').closest(".sp-card").getBoundingClientRect();
+      return { x: z.left, y: a.top, width: z.width, height: z.bottom - a.top, cut: a.top < 0 || z.bottom > window.innerHeight }; })()`);
     let group = await measureGroup();
     const tall = group.cut;
     if (tall) {
@@ -441,7 +443,7 @@ async function settingsFaces({ app, api }, state, waiting) {
     const groupFile = `m3b-keys-from-anywhere-${mode}.png`;
     const groupFlat = await shot(app.page, path.join(OUT_DIR, groupFile), { clip: { x: group.x, y: group.y, width: group.width, height: group.height, scale: 2 } });
     if (tall) await app.page.send("Emulation.clearDeviceMetricsOverride");
-    row("picture", `Settings ▸ Keys ▸ From anywhere, ${mode}`, { file: groupFile, cut: group.cut, tall }, groupFlat && !group.cut);
+    row("picture", `Settings ▸ Keys, From anywhere and Meeting assistant, ${mode}`, { file: groupFile, cut: group.cut, tall }, groupFlat && !group.cut);
   }
   await app.page.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
   await until(() => app.page.eval(`!document.querySelector('input[name="settings-page-tab"]')`), 10_000, "Settings to close").catch(() => {});
@@ -625,7 +627,7 @@ try {
   await until(() => panelVisible(app), 10_000, "R to open the panel");
   await until(() => onAssistant(page), 10_000, "R to show the assistant");
   const rFocus = await focusCalls(app);
-  row("keys", "R opens the panel on the assistant, keyboard left where it was", { focus: rFocus }, rFocus === 0);
+  row("keys", "R opens the panel on the assistant, with the keyboard", { focus: rFocus }, rFocus > 0);
   chord("R");
   const rAway = await until(async () => !(await panelVisible(app)), 10_000, "R to put the panel away").catch(() => false);
   row("keys", "R from the assistant puts the panel away", { hidden: rAway }, rAway === true);
@@ -661,8 +663,8 @@ try {
   await until(() => panelVisible(app), 10_000, "G to open the panel");
   const gAnswer = await until(() => page.eval(`document.querySelector(".meeting-answer")?.dataset.state ?? null`), 15_000, "G's answer").catch(() => null);
   const gState = { assistant: await onAssistant(page), answer: gAnswer, focus: await focusCalls(app) };
-  row("keys", "G opens on the assistant and answers from what was heard, keyboard left where it was", gState,
-    gState.assistant && !!gState.answer && gState.focus === 0);
+  row("keys", "G opens on the assistant and answers from what was heard, with the keyboard", gState,
+    gState.assistant && !!gState.answer && gState.focus > 0);
 
   await closePanel(app, page);
   await click(page, '.meeting-strip input[value="context"]');
@@ -787,7 +789,7 @@ try {
   const heardState = { notice: heard, answer: await page.eval(`!!document.querySelector(".meeting-answer")`),
     asked: await page.eval(`document.querySelectorAll(".meeting-asked").length`), focus: await focusCalls(app) };
   row("heard", "G after a reload says the assistant is not listening and Fn L starts it, and asks nothing", heardState,
-    heard === "The assistant is not listening. Fn L starts it." && !heardState.answer && heardState.asked === 0 && heardState.focus === 0);
+    heard === "The assistant is not listening. Fn L starts it." && !heardState.answer && heardState.asked === 0 && heardState.focus > 0);
   row("reloaded", "a key pressed after a reload reaches the reloaded page", { notice: heard }, heard !== null);
 
   await closePanel(app, page);
@@ -797,7 +799,7 @@ try {
   await until(() => panelVisible(app), 10_000, "L to open the panel");
   const lStarted = await until(() => page.eval(`!!document.querySelector(".quick-chat-bar .meeting-mark")`), 10_000, "L to start listening").catch(() => false);
   const lFocus = await focusCalls(app);
-  row("keys", "L opens the panel and starts listening, keyboard left where it was", { listening: lStarted, focus: lFocus }, lStarted === true && lFocus === 0);
+  row("keys", "L opens the panel and starts listening, with the keyboard", { listening: lStarted, focus: lFocus }, lStarted === true && lFocus > 0);
   await closePanel(app, page);
   chord("L");
   const lStopped = await until(() => page.eval(`!document.querySelector(".meeting-mark")`), 10_000, "L to stop").catch(() => false);
