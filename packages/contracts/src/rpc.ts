@@ -412,10 +412,19 @@ export const SandboxStateSchema = z.object({
 });
 export type SandboxState = z.infer<typeof SandboxStateSchema>;
 
+/**
+ * A Mac's name for one call to a computer, so a resend after a lost reply returns the first result
+ * instead of acting twice (`host_deliveries`). A held call's is a ULID; `HostRouter.attach`'s are made
+ * from what they are for (`session:<local session id>`), so a retry sends the same one.
+ */
+const DeliveryIdSchema = z.string().min(1).max(200);
+/** Delivery ids whose replies the Mac has, so the computer can forget them. */
+const ConfirmedDeliveriesSchema = z.array(DeliveryIdSchema).optional();
+
 /** Method registry: params + result schemas. Server validates params; client types results. */
 export const Methods = {
   "profiles.list":   { params: z.object({}), result: z.array(ProfileSchema) },
-  "profiles.create": { params: z.object({ name: z.string().min(1), icon: z.string().default("user"), color: z.string().default("#6b7280") }), result: ProfileSchema },
+  "profiles.create": { params: z.object({ name: z.string().min(1), icon: z.string().default("user"), color: z.string().default("#6b7280"), deliveryId: DeliveryIdSchema.optional() }), result: ProfileSchema },
   "profiles.update": { params: z.object({ id: IdSchema, name: z.string().min(1).optional(), icon: z.string().optional(), color: z.string().optional(), sortOrder: z.number().int().optional() }), result: ProfileSchema },
   /** Delete a profile with its spaces and their sessions, terminals, machines and simulators — each
    *  stopped the way deleting the space stops it. Refused for the last profile (`LAST_PROFILE`): a
@@ -426,7 +435,7 @@ export const Methods = {
   "profiles.usage": { params: z.object({ id: IdSchema }), result: z.object({ spaces: z.number().int(), sessions: z.number().int() }) },
 
   "spaces.list":   { params: z.object({}), result: z.array(SpaceSchema) },
-  "spaces.create": { params: z.object({ profileId: IdSchema, name: z.string().min(1), icon: z.string().default("folder"), color: HexColorSchema.optional() }), result: SpaceSchema },
+  "spaces.create": { params: z.object({ profileId: IdSchema, name: z.string().min(1), icon: z.string().default("folder"), color: HexColorSchema.optional(), deliveryId: DeliveryIdSchema.optional() }), result: SpaceSchema },
   /** The folder `spaces.create` would make for this name under this profile, right now — its slug,
    *  and the `-2` it takes when the first choice is already on disk. Read-only: the New space sheet
    *  asks it as the name is typed, to say where a space without a folder of its own will work. */
@@ -2402,7 +2411,7 @@ export const Methods = {
    *
    * `itemId` is null for exactly those, and for nothing else.
    */
-  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false), host: z.string().default(LOCAL_HOST) }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
+  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false), host: z.string().default(LOCAL_HOST), deliveryId: DeliveryIdSchema.optional() }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
   /** A new quick chat in `spaceId`: an unlisted session on the engine and model the Quick chat model
    *  setting names, whose engine is often already started (`QuickChatEngines`). Always a session that
    *  has never had a message. */
@@ -2416,9 +2425,17 @@ export const Methods = {
    *  `elements` is OPTIONAL rather than defaulted, and the prompter omits the key outright when the
    *  draft has no element chips — so a message that never touched a browser pane puts exactly the
    *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
-   *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
+   *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt.
+   *  Without it, a computer keeps the `deliveryId` a Mac sent (`host_deliveries`), and a resend returns
+   *  the first result instead of sending the message again. */
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema, drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
+  /** The Mac has the replies to these delivery ids, so the computer forgets them. Sent when the Mac
+   *  has no other call to carry them in `confirmedDeliveries`. */
+  "deliveries.confirm": { params: z.object({ ids: z.array(DeliveryIdSchema) }), result: z.object({ ok: z.literal(true) }) },
+  /** A file a Mac attached to a message for a session on this computer, written to its attachments
+   *  folder; `sessions.send` then names the returned path. `data` is the file in base64. */
+  "files.put": { params: z.object({ name: z.string().min(1), mime: z.string(), data: z.string() }), result: z.object({ path: z.string() }) },
   /** Drop one message off the queue before its turn comes. `queuedId` rather than an index: the queue
    *  drains on its own as turns settle, so an index the prompter read a moment ago may already name a
    *  different message. Unknown ids are a no-op — the drain that removed it got there first. */
@@ -2469,7 +2486,7 @@ export const Methods = {
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
   "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }) },
-  "sessions.interrupt": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  "sessions.interrupt": { params: z.object({ id: IdSchema, deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and
    *  going nowhere else — there is no endpoint behind this and no aggregate anywhere. `rating: null`
    *  retracts an earlier one. */
@@ -2485,12 +2502,12 @@ export const Methods = {
    *  list. Deliberately a record of strings rather than a free-form input override — the UI answers a
    *  question, it never gets to rewrite the tool's arguments — and each answer is held to the card it
    *  was asked with before it goes anywhere (`normalizeAnswers`). */
-  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional() }), result: z.object({ ok: z.literal(true) }) },
+  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** `fastMode` is a REQUEST — see `Session.fastMode`. The server records it and hands it to the
    *  adapter; whether the harness honours it comes back on the `usage` event. `effort: null` is "the
    *  model's own default", and reaches a running session as much as a level does; `model: null` is the
    *  agent's own default model, which the picker's Default row asks for. */
-  "sessions.setOptions": { params: z.object({ id: IdSchema, model: z.string().nullable().optional(), effort: z.string().nullable().optional(), permissionMode: z.string().optional(), fastMode: z.boolean().optional() }), result: SessionSchema },
+  "sessions.setOptions": { params: z.object({ id: IdSchema, model: z.string().nullable().optional(), effort: z.string().nullable().optional(), permissionMode: z.string().optional(), fastMode: z.boolean().optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: SessionSchema },
   /** Re-point an untouched session at another agent. Server-guarded: rejected (SESSION_STARTED) once the
    *  session has any event — a transcript belongs to the agent that produced it. Clears `model`, since a
    *  model id from the old kind means nothing to the new one. */

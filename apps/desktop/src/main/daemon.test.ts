@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAEMON_UNRESPONSIVE_MS, DAEMON_WAIT_MS, daemonModeEnabled, decideLaunch, ensureDaemon, followDaemon, type HandoffWhy, type Probe } from "./daemon";
-import { MAINTENANCE_MAX_MS, type DaemonState, type MaintenanceMarker } from "@realm/contracts";
+import { DAEMON_PROTOCOL, MAINTENANCE_MAX_MS, type DaemonState, type MaintenanceMarker } from "@realm/contracts";
 import { appTokenSha256 } from "./app-token";
 
 const OURS = { bundleId: "100:200" };
@@ -27,6 +27,18 @@ describe("decideLaunch", () => {
     // reuse plus an unrelated listener, and adopting it would hand the app to a stranger.
     expect(decideLaunch({ state: state(), pidAlive: true, probe: probe({ bootId: "somebody-else" }), ours: OURS }))
       .toEqual({ kind: "spawn", reason: "stale" });
+  });
+
+  it("adopts its own server at the protocol it speaks, and hands a newer one off", () => {
+    // 2 is the first protocol whose server keeps a Mac's delivery ids. The app still drives its own
+    // server, and one from before the raise, whose bundle then decides as it always has.
+    expect(DAEMON_PROTOCOL).toBe(2);
+    const ours = state({ protocol: DAEMON_PROTOCOL });
+    expect(decideLaunch({ state: ours, pidAlive: true, probe: probe({ protocol: DAEMON_PROTOCOL }), ours: OURS })).toEqual({ kind: "adopt", state: ours });
+    expect(decideLaunch({ state: state(), pidAlive: true, probe: probe({ protocol: 1 }), ours: OURS })).toEqual({ kind: "adopt", state: state() });
+    // An app from before the raise (3.1, which drives only 1) meeting a 3.2 server restarts it as its own.
+    expect(decideLaunch({ state: ours, pidAlive: true, probe: probe({ protocol: DAEMON_PROTOCOL }), ours: { ...OURS, protocolMin: 1, protocolMax: 1 } }))
+      .toEqual({ kind: "handoff", state: ours, why: "protocol" });
   });
 
   it("waits rather than starting a second daemon when one is mid-flight", () => {

@@ -19,6 +19,7 @@ import type { Answerer } from "../browsers/permissions";
 import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
+import { recordWithMessage } from "../hosts/deliveries";
 import { relayedOf, type HostRouter } from "../hosts/router";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import { handOver, modeAfterSwitch, modelNameOf } from "./handover";
@@ -2576,6 +2577,8 @@ export class SessionService {
     try {
       const stored = this.d.events.append(id, ev);
       update?.();
+      // A Mac's send writes its delivery id with the message it made (`HostDeliveries.once`).
+      if (ev.type === "user_message") recordWithMessage(id);
       this.d.sessions.setLastEventSeq(id, stored.seq);
       if (ev.type === "user_message" || ev.type === "assistant_text") this.d.sessions.touchActivity(id, ev.ts);
       this.d.db.exec("COMMIT");

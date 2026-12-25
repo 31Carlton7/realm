@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { sessionEvent, type AskAnswers, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
-import type { CtlClient } from "../ctl/client";
+import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
+import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
 import type { HostSession, HostSessionsStore } from "../store/host-sessions";
 import type { SendMessage } from "../sessions/service";
 
@@ -8,20 +11,32 @@ type Remote = StoredSessionEvent & { ephemeral: boolean };
 
 const CATCH_UP_PAGE = 500;
 const ACTIVE: ReadonlySet<Session["status"]> = new Set(["running", "waiting_permission"]);
+/** The first protocol whose server keeps delivery ids (`host_deliveries`), so a held call can be sent
+ *  again without acting twice. */
+const DEDUPES_FROM = 2;
+/** How long a held Stop waits before the transcript says the computer cannot be reached. */
+const INTERRUPT_WAIT_MS = 60_000;
+/** Failures after which the call may or may not have reached the host; any other is the host's answer. */
+const LINK_FAILURES = new Set(["DISCONNECTED", "TIMEOUT", "NOT_CONNECTED", "HOST_ROUTER_CLOSED"]);
+const linkFailure = (e: unknown): e is CtlError | RpcError => (e instanceof CtlError || e instanceof RpcError) && LINK_FAILURES.has(e.code);
 
 export type HostRouterDeps = {
   store: HostSessionsStore;
+  outbox: HostOutboxStore;
   /** A connection to the realm-server on a host. Throws when the host cannot be reached. */
   dial: (hostId: string) => Promise<CtlClient>;
   /** Whether this Mac has a record of the host at all. */
   knows: (hostId: string) => boolean;
   session: (id: string) => Session | null;
   spaceName: (spaceId: string) => string | null;
+  /** The computer's name, as the transcript says it. */
+  hostName?: (hostId: string) => string | null;
   /** Records one of the host's events on the local session: persisted, broadcast and acted on exactly
    *  as an event from a local agent would be. */
   emit: (sessionId: string, ev: SessionEvent) => void;
   log?: (line: string) => void;
   retryMs?: number;
+  interruptWaitMs?: number;
 };
 
 /**
@@ -57,6 +72,12 @@ export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goa
  * recorded. A link that drops is redialled while any of its sessions is mid-turn, and every
  * (re)connect reads the host's events after `mirrored_seq` before applying live ones, holding live
  * events back until that catch-up is done so none is recorded out of order.
+ *
+ * Sends, permission answers, interrupts and option changes go into the session's outbox
+ * (`host_outbox`) and return at once; the outbox drains in order whenever the link is up, after the
+ * catch-up. Each carries a delivery id that a host at protocol 2 keeps (`HostDeliveries`), so a call
+ * whose reply was lost is sent again and acts once. An older host keeps no ids, so a call that may
+ * have reached it is never sent again: the transcript says it may not have gone.
  */
 export class HostRouter {
   private links = new Map<string, Promise<CtlClient>>();
@@ -65,6 +86,13 @@ export class HostRouter {
   /** Live events held back, per local session, while its catch-up reads what came before them. */
   private held = new Map<string, Remote[]>();
   private retries = new Map<string, { timer: ReturnType<typeof setTimeout> | null; ms: number }>();
+  /** Each host's `system.info.protocol`, read on every connect. */
+  private protocols = new Map<string, number>();
+  /** Per session, the drain running now; the next waits for it. */
+  private draining = new Map<string, Promise<void>>();
+  /** Per host, delivery ids whose replies this Mac has, for the host to forget. */
+  private confirms = new Map<string, Set<string>>();
+  private waits = new Set<ReturnType<typeof setTimeout>>();
   private closed = false;
 
   constructor(private d: HostRouterDeps) {}
@@ -88,9 +116,12 @@ export class HostRouter {
     if (!s) throw new RpcError("NOT_FOUND", `session ${sessionId} not found`);
     try {
       const c = await this.link(s.host);
-      const remoteSpaceId = this.d.store.remoteSpaceFor(s.host, s.spaceId) ?? await this.makeSpace(c, this.d.spaceName(s.spaceId) ?? "Realm");
+      const remoteSpaceId = this.d.store.remoteSpaceFor(s.host, s.spaceId) ?? await this.makeSpace(c, s.host, s.spaceId);
+      // Each id is made from what the call is for, so a retry after a lost reply sends the same one
+      // and the host hands back what it made the first time.
       const { session: remote } = await c.call<{ session: Session }>("sessions.create", {
         spaceId: remoteSpaceId, agentKind: s.agentKind, model: s.model, effort: s.effort, permissionMode: s.permissionMode, title: s.title,
+        deliveryId: `session:${sessionId}`,
       });
       const row = this.d.store.insert({ sessionId, hostId: s.host, remoteSpaceId, remoteSessionId: remote.id });
       // Anything the host recorded before the row existed had no local session to land on.
@@ -103,42 +134,159 @@ export class HostRouter {
     }
   }
 
-  private async makeSpace(c: CtlClient, name: string): Promise<string> {
+  private async makeSpace(c: CtlClient, hostId: string, localSpaceId: string): Promise<string> {
     const profiles = await c.call<{ id: string }[]>("profiles.list");
-    const profileId = profiles[0]?.id ?? (await c.call<{ id: string }>("profiles.create", { name: "Realm" })).id;
-    return (await c.call<{ id: string }>("spaces.create", { profileId, name })).id;
+    // The host keeps ids per Mac already, so one per computer names this Mac's first profile there.
+    const profileId = profiles[0]?.id ?? (await c.call<{ id: string }>("profiles.create", { name: "Realm", deliveryId: `profile:${hostId}` })).id;
+    return (await c.call<{ id: string }>("spaces.create", { profileId, name: this.d.spaceName(localSpaceId) ?? "Realm", deliveryId: `space:${localSpaceId}` })).id;
   }
 
-  async send(sessionId: string, text: string, attachments: unknown[], delivery: "auto" | "queue" | "steer", relayed?: RelayedSender): Promise<void> {
-    if (attachments.length > 0) throw new RpcError("HOST_ATTACHMENTS_UNSUPPORTED", "files cannot be sent to a session on another computer yet");
-    await this.call(sessionId, "sessions.send", (id) => ({ id, text, delivery, ...(relayed !== undefined ? { relayed } : {}) }));
+  async send(sessionId: string, text: string, attachments: { path: string; mime: string }[], delivery: "auto" | "queue" | "steer", relayed?: RelayedSender): Promise<void> {
+    this.hold(sessionId, "sessions.send", { text, ...(attachments.length > 0 ? { attachments } : {}), delivery, ...(relayed !== undefined ? { relayed } : {}) });
   }
 
   async interrupt(sessionId: string): Promise<void> {
-    await this.call(sessionId, "sessions.interrupt", (id) => ({ id }));
+    const held = this.hold(sessionId, "sessions.interrupt", {});
+    const wait = setTimeout(() => {
+      this.waits.delete(wait);
+      if (this.d.outbox.has(held.id)) this.note(sessionId, `Could not reach ${this.nameOf(sessionId)} to stop the turn. Realm will stop it when ${this.nameOf(sessionId)} is back.`);
+    }, this.d.interruptWaitMs ?? INTERRUPT_WAIT_MS);
+    wait.unref?.();
+    this.waits.add(wait);
   }
 
   async respondPermission(sessionId: string, requestId: string, decision: string, answers?: AskAnswers, scope?: string): Promise<void> {
-    await this.call(sessionId, "sessions.respondPermission", (id) => ({ id, requestId, decision, answers, scope }));
+    this.hold(sessionId, "sessions.respondPermission", { requestId, decision, ...(answers !== undefined ? { answers } : {}), ...(scope !== undefined ? { scope } : {}) });
   }
 
   async setOptions(sessionId: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<void> {
-    await this.call(sessionId, "sessions.setOptions", (id) => ({ id, ...o, model: o.model ?? undefined }));
+    this.hold(sessionId, "sessions.setOptions", { ...o, model: o.model ?? undefined });
   }
 
-  private async call(sessionId: string, method: string, params: (remoteId: string) => object): Promise<void> {
-    const row = await this.ready(sessionId);
-    const c = await this.link(row.hostId);
-    await c.call(method, params(row.remoteSessionId));
+  private hold(sessionId: string, method: OutboxMethod, params: Record<string, unknown>): Held {
+    if (!this.d.session(sessionId)) throw new RpcError("NOT_FOUND", `session ${sessionId} not found`);
+    const held = this.d.outbox.add(sessionId, method, params);
+    void this.drain(sessionId);
+    return held;
   }
 
-  /** Redials every host with a session the mirror last saw mid-turn: boot, after a quit or a crash. */
+  /** Sends what the session's outbox holds, oldest first, one drain at a time per session. */
+  private drain(sessionId: string): Promise<void> {
+    const next = (this.draining.get(sessionId) ?? Promise.resolve()).then(() => this.drainNow(sessionId)).catch((e) => {
+      this.d.log?.(`[host] could not send what session ${sessionId} holds: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    this.draining.set(sessionId, next);
+    void next.finally(() => { if (this.draining.get(sessionId) === next) this.draining.delete(sessionId); });
+    return next;
+  }
+
+  private async drainNow(sessionId: string): Promise<void> {
+    let row: HostSession | null = null;
+    // A Stop held while the link was down is for the turn that was running then. Once the catch-up
+    // shows no turn running, it is dropped, unless a message sent before it has just started one.
+    let startedTurn = false;
+    for (let held = this.d.outbox.first(sessionId); held && !this.closed; held = this.d.outbox.first(sessionId)) {
+      // A link that is down redials while anything waits (`retryIfNeeded`), and drains on connecting.
+      try { row = await this.ready(sessionId); } catch { return; }
+      const c = this.open.get(row.hostId);
+      if (!c) return;
+      if (held.method === "sessions.interrupt" && !startedTurn && !ACTIVE.has(this.d.session(sessionId)?.status ?? "idle")) {
+        this.d.outbox.remove(held.id);
+        continue;
+      }
+      const dedupes = (this.protocols.get(row.hostId) ?? 1) >= DEDUPES_FROM;
+      const confirmed = dedupes ? [...this.confirms.get(row.hostId) ?? []] : [];
+      let params: Record<string, unknown>;
+      try {
+        params = { id: row.remoteSessionId, ...held.params, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),
+          ...(dedupes ? { deliveryId: held.deliveryId, ...(confirmed.length > 0 ? { confirmedDeliveries: confirmed } : {}) } : {}) };
+      } catch (e) {
+        if (linkFailure(e)) return;
+        this.d.outbox.remove(held.id);
+        this.note(sessionId, this.refusal(held, row.hostId, e));
+        continue;
+      }
+      // Taken out before it goes, so a call that may have reached an older host is never sent again.
+      if (!dedupes) this.d.outbox.remove(held.id);
+      try {
+        await c.call(held.method, params);
+      } catch (e) {
+        if (linkFailure(e)) {
+          if (!dedupes && e.code === "NOT_CONNECTED") this.d.outbox.put(held);
+          else if (!dedupes) this.note(sessionId, this.mayNotHaveGone(held, row.hostId));
+          return;
+        }
+        this.d.outbox.remove(held.id);
+        this.note(sessionId, this.refusal(held, row.hostId, e));
+        continue;
+      }
+      if (held.method === "sessions.send") startedTurn = true;
+      if (!dedupes) continue;
+      this.d.outbox.remove(held.id);
+      const pending = this.confirms.get(row.hostId) ?? new Set<string>();
+      for (const id of confirmed) pending.delete(id);
+      pending.add(held.deliveryId);
+      this.confirms.set(row.hostId, pending);
+    }
+    if (row) await this.sendConfirmations(row.hostId);
+  }
+
+  /** The send's files, put on the host first, as the paths it names them by there. */
+  private async upload(c: CtlClient, hostId: string, held: Held): Promise<{ path: string; mime: string }[]> {
+    const files = (held.params.attachments ?? []) as { path: string; mime: string }[];
+    if (files.length === 0) return [];
+    if ((this.protocols.get(hostId) ?? 1) < DEDUPES_FROM) throw new RpcError("HOST_ATTACHMENTS_UNSUPPORTED", `Update Realm on ${this.d.hostName?.(hostId) ?? "that computer"} to send files to it`);
+    const put: { path: string; mime: string }[] = [];
+    for (const f of files) {
+      const data = (await readFile(f.path)).toString("base64");
+      const { path } = await c.call<{ path: string }>("files.put", { name: basename(f.path), mime: f.mime, data });
+      put.push({ path, mime: f.mime });
+    }
+    return put;
+  }
+
+  /** Tells the host which replies this Mac has, when no held call was there to carry them. */
+  private async sendConfirmations(hostId: string): Promise<void> {
+    const pending = this.confirms.get(hostId);
+    const c = this.open.get(hostId);
+    if (!pending?.size || !c) return;
+    const ids = [...pending];
+    try { await c.call("deliveries.confirm", { ids }); } catch { return; }
+    for (const id of ids) pending.delete(id);
+  }
+
+  private mayNotHaveGone(held: Held, hostId: string): string {
+    const name = this.d.hostName?.(hostId) ?? "the computer";
+    const what = held.method === "sessions.send" ? `"${String(held.params.text ?? "").slice(0, 80)}"`
+      : held.method === "sessions.respondPermission" ? "your answer" : held.method === "sessions.interrupt" ? "Stop" : "the change to this session's options";
+    return `May not have sent ${what}: the link to ${name} dropped as it went, and Realm on ${name} is too old to send it again safely. Send it again if it did not arrive, and update Realm on it.`;
+  }
+
+  private refusal(held: Held, hostId: string, e: unknown): string {
+    const why = e instanceof Error ? e.message : String(e);
+    if (held.method === "sessions.respondPermission") return `Your answer was not used: that card was already closed on ${this.d.hostName?.(hostId) ?? "the computer"} (${why}).`;
+    return `${this.d.hostName?.(hostId) ?? "The computer"} refused it: ${why}`;
+  }
+
+  private note(sessionId: string, message: string): void {
+    this.d.emit(sessionId, sessionEvent("error", { message }));
+  }
+
+  private nameOf(sessionId: string): string {
+    const host = this.d.session(sessionId)?.host;
+    return (host && this.d.hostName?.(host)) || "its computer";
+  }
+
+  /** Redials every host with a session the mirror last saw mid-turn, or with a call still held for it:
+   *  boot, after a quit or a crash. */
   resume(): void {
-    for (const h of new Set(this.activeRows().map((r) => r.hostId))) this.link(h).catch(() => {});
+    for (const h of this.needed()) this.link(h).catch(() => {});
   }
 
   close(): void {
     this.closed = true;
+    for (const w of this.waits) clearTimeout(w);
+    this.waits.clear();
     for (const r of this.retries.values()) if (r.timer) clearTimeout(r.timer);
     this.retries.clear();
     for (const l of this.links.values()) l.then((c) => c.close(), () => {});
@@ -151,10 +299,14 @@ export class HostRouter {
     if (open) return open;
     const l = this.connect(hostId);
     this.links.set(hostId, l);
-    l.then((c) => { this.open.set(hostId, c); this.retries.delete(hostId); }, (e) => {
+    l.then((c) => {
+      this.open.set(hostId, c);
+      this.retries.delete(hostId);
+      for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) void this.drain(w.sessionId);
+    }, (e) => {
       if (this.links.get(hostId) === l) this.links.delete(hostId);
       this.d.log?.(`[host ${hostId}] could not connect: ${e instanceof Error ? e.message : String(e)}`);
-      this.retryIfActive(hostId);
+      this.retryIfNeeded(hostId);
     });
     return l;
   }
@@ -167,6 +319,8 @@ export class HostRouter {
     c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, payload as Remote); });
     c.onClose(() => this.dropped(hostId, c));
     try {
+      const info = await c.call<{ protocol?: unknown }>("system.info");
+      this.protocols.set(hostId, typeof info?.protocol === "number" ? info.protocol : 1);
       for (const r of rows) await this.catchUp(c, r);
     } catch (e) {
       for (const r of rows) this.held.delete(r.sessionId);
@@ -208,14 +362,14 @@ export class HostRouter {
   private dropped(hostId: string, c: CtlClient): void {
     if (this.open.get(hostId) === c) { this.open.delete(hostId); this.links.delete(hostId); }
     this.d.log?.(`[host ${hostId}] connection dropped`);
-    this.retryIfActive(hostId);
+    this.retryIfNeeded(hostId);
   }
 
-  /** A host with nothing mid-turn is left alone until the next call needs it: an idle link would keep
-   *  a host that pauses when nobody is connected (Blaxel) awake, and billing. */
-  private retryIfActive(hostId: string): void {
+  /** A host with nothing mid-turn and nothing held for it is left alone until the next call needs it:
+   *  an idle link would keep a host that pauses when nobody is connected (Blaxel) awake, and billing. */
+  private retryIfNeeded(hostId: string): void {
     if (this.closed || this.retries.get(hostId)?.timer) return;
-    if (!this.activeRows().some((r) => r.hostId === hostId)) return;
+    if (!this.needed().has(hostId)) return;
     const r = this.retries.get(hostId) ?? { timer: null, ms: this.d.retryMs ?? 2_000 };
     r.timer = setTimeout(() => {
       r.timer = null;
@@ -225,7 +379,9 @@ export class HostRouter {
     this.retries.set(hostId, r);
   }
 
-  private activeRows(): HostSession[] {
-    return this.d.store.all().filter((r) => ACTIVE.has(this.d.session(r.sessionId)?.status ?? "idle"));
+  /** The hosts with a session mid-turn, or a call waiting to go to them. */
+  private needed(): Set<string> {
+    const active = this.d.store.all().filter((r) => ACTIVE.has(this.d.session(r.sessionId)?.status ?? "idle")).map((r) => r.hostId);
+    return new Set([...active, ...this.d.outbox.waiting().map((w) => w.hostId)]);
   }
 }
