@@ -279,9 +279,10 @@ export async function* wrongTurnFiles(
       ...(cwd && !within(storedForm(home), cwd) ? [cwd] : []),
       ...ownTurn.writes.flatMap((w) => w.dirs),
     ];
-    const wroteInFolder = async (path: string) => {
-      if (!wroteIn.some((d) => within(path, d))) return false;
-      const mtime = await mtimeOf(path);
+    // The mtime is read at the path as listed: the stored form's `/private/tmp` is only macOS's.
+    const wroteInFolder = async (f: { stored: string; path: string }) => {
+      if (!wroteIn.some((d) => within(f.path, d))) return false;
+      const mtime = await mtimeOf(f.stored);
       return mtime !== null && mtime >= startedAt - MTIME_SLACK_MS && mtime <= settledAt + MTIME_SLACK_MS;
     };
 
@@ -299,7 +300,7 @@ export async function* wrongTurnFiles(
       if (!group || !groups.includes(group)) continue;
       const why: KeptWhy | null = group === "dataVolume" ? null
         : await named(f.stored) ? "namedByOwnCall"
-        : await wroteInFolder(f.path) ? "folderWrite"
+        : await wroteInFolder(f) ? "folderWrite"
         : null;
       if (why) onKept?.({ path: f.stored, group }, why);
       else wrong.push({ path: f.stored, group });

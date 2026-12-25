@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { openDatabase, type Db } from "../db/database";
@@ -224,10 +224,25 @@ describe("the #1271 Library sweep", () => {
       expect(kept).toEqual([{ path: late, group: "otherFolder", why: "folderWrite" }]);
     });
 
-    it("gives the ownership rules the mtimes it is given too", async () => {
+    it("reads the mtime at the path the turn listed, not its stored form", async () => {
+      // On Linux `/tmp` is not `/private/tmp`: only the listed form is on disk there.
+      const loop = `/tmp/${basename(work)}`;
+      const listed = `${loop}/shot-1.png`;
+      try {
+        const { kept } = await swept(
+          { ownCalls: [`D=${loop}; for i in 1 2; do screencapture -x "$D/shot-$i.png"; done`], extra: [{ path: listed, mtime: T + 5_000, theirsWrote: true }] },
+          async (path) => (path === listed ? T + 5_000 : null),
+        );
+        expect(kept).toEqual([{ path: listed, group: "indexedElsewhere", why: "folderWrite" }]);
+      } finally {
+        rmSync(loop, { recursive: true, force: true });
+      }
+    });
+
+        it("gives the ownership rules the mtimes it is given too", async () => {
       const read: string[] = [];
       await swept({}, async (path) => { read.push(path); return null; });
-      expect(read).toContain(join(work, "mine/out/own.png"));
+      expect(read).toContain(storedForm(join(work, "mine/out/own.png")));
     });
 
     it("takes nothing from a cwd that is the home", async () => {
