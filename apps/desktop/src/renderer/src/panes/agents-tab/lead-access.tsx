@@ -43,8 +43,10 @@ export function useLeadAccess(childId: string): LeadAccess | null {
   // Joined to one string so the hook re-renders only when the group itself changes.
   const groupKey = useApp((s) => {
     if (!leadId || !lead) return "";
+    // Only `agent_run` sub-agents: a lead's list also holds its reviews and browser agents, whose
+    // `settledAt` is never set and whose mode is not the person's to raise here.
     return (s.subagents[leadId] ?? [])
-      .filter((c) => c.settledAt === null && raisable(s.sessions[c.session.id] ?? c.session, lead.permissionMode))
+      .filter((c) => c.session.dispatchedBy?.kind === "agent_run" && c.settledAt === null && raisable(s.sessions[c.session.id] ?? c.session, lead.permissionMode))
       .map((c) => c.session.id).join(",");
   });
   if (!leadId || !lead || !child) return null;
@@ -79,7 +81,7 @@ export function RaiseToLead({ childId, requestId, press = (act) => () => act() }
   const others = access.group.length;
   const why = `It never goes above ${access.leadTitle}, the session that started it.`;
   const answers = requestId ? " and allows this request" : "";
-  const give = (ids: readonly string[]) => run(() => raiseToLead(ids, allow));
+  const give = (ids: readonly string[]) => run(() => raiseToLead(ids, access.leadMode, allow));
   return (
     /* data-no-agent: a grant. An agent driving the window that could press this would give itself, or
        a sibling, a mode where nothing is asked again. */
@@ -127,7 +129,7 @@ export function SubagentAccessChip({ childId }: { childId: string }) {
     label: m.label, checked: mode === m.id, icon: <Icon name={permissionIcon(m.id)} size={14} />, noAgent: "permission mode",
     onSelect: () => {
       if (m.id === mode) return;
-      run(() => (m.id === leadMode && permissionRank(mode) < cap ? raiseToLead([childId]) : setSessionOptions(childId, { permissionMode: m.id })));
+      run(() => (m.id === leadMode && permissionRank(mode) < cap ? raiseToLead([childId], leadMode) : setSessionOptions(childId, { permissionMode: m.id })));
     },
   }));
   const shown = PERMISSION_MODES.some((m) => m.id === mode) ? mode : "default";

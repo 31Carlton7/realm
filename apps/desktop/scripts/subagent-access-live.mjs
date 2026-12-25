@@ -168,7 +168,7 @@ try {
 
   // The server's own check, whatever the page does: a call stamped as an agent's act is refused.
   const front0 = await page.eval(`window.__liveStore.getState().approvalFront`);
-  const driven = await api.raw("delegation.raiseToLead", { ids: [front0.sessionId], allow: { sessionId: front0.sessionId, requestId: front0.requestId }, drivenBy: lead.id });
+  const driven = await api.raw("delegation.raiseToLead", { ids: [front0.sessionId], to: "bypassPermissions", allow: { sessionId: front0.sessionId, requestId: front0.requestId }, drivenBy: lead.id });
   const after = (await children()).find((c) => c.id === front0.sessionId);
   row("an agent-driven raise is refused and changes nothing", !driven.ok && driven.error?.code === "FORBIDDEN" && after.permissionMode === "default" && after.status === "waiting_permission",
     { error: driven.error, mode: after.permissionMode, status: after.status });

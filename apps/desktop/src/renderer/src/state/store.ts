@@ -506,7 +506,7 @@ export type Api = TeammatesApi & {
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
   /** `delegation.raiseToLead` — the person gives sub-agents their lead's access. `drivenBy` defaults
    *  to the agent driving the window (`appDriver`), which the server refuses. */
-  raiseToLead(ids: readonly string[], allow?: { sessionId: string; requestId: string }, drivenBy?: string): Promise<{ raised: { id: string; permissionMode: string }[] }>;
+  raiseToLead(ids: readonly string[], to: string, allow?: { sessionId: string; requestId: string }, drivenBy?: string): Promise<{ raised: { id: string; permissionMode: string }[] }>;
   setSessionOptions(id: string, o: SessionOptions): Promise<Session>;
   /** `sessions.setAgent` — rejected by the server once the session has any event. */
   setSessionAgent(id: string, agentKind: AgentKind): Promise<Session>;
@@ -2655,8 +2655,9 @@ export type AppState = TeammatesSlice & {
   rateMessage(sessionId: string, messageId: string, rating: Rating | null): Promise<void>;
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
   /** Give sub-agents their lead's access, never more (`delegation.raiseToLead`), and answer Allow on
-   *  `allow`, the card it was pressed on. The rows this window holds take the new modes at once. */
-  raiseToLead(ids: readonly string[], allow?: { sessionId: string; requestId: string }): Promise<void>;
+   *  `allow`, the card it was pressed on. `to` is the lead's mode as this window shows it; the server
+   *  refuses when that is stale. The rows this window holds take the new modes at once. */
+  raiseToLead(ids: readonly string[], to: string, allow?: { sessionId: string; requestId: string }): Promise<void>;
   setSessionOptions(id: string, o: SessionOptions): Promise<void>;
   /** Move a session between Build and Plan (the prompter's mode chip), parking and restoring the
    *  permission mode around the trip. See the implementation for why the parking is necessary. */
@@ -7880,8 +7881,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         await api.respondPermission(id, requestId, decision, answers, scope);
         if (decision !== "deny" && pending?.toolName === "ExitPlanMode") await get().setSessionMode(id, "build");
       },
-      async raiseToLead(ids, allow) {
-        const { raised } = await api.raiseToLead(ids, allow);
+      async raiseToLead(ids, to, allow) {
+        const { raised } = await api.raiseToLead(ids, to, allow);
         if (raised.length === 0) return;
         const mode = new Map(raised.map((r) => [r.id, r.permissionMode]));
         const sessions = { ...get().sessions };
