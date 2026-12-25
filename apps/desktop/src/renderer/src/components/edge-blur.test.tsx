@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import { PageScroll } from "./ScrollFades";
 import { attachEdgeBlur, buildEdgeBlur, radiiFor, radiusAt, weightAt } from "./edge-blur";
+import { SETTLE_MS } from "../window-resize";
 
 const NEAR = 2, FAR = 6;
 const NS = "http://www.w3.org/2000/svg";
@@ -366,5 +367,88 @@ describe("where it is worn", () => {
     expect(rule, "--edge-blur needs an @property").toBeDefined();
     expect(rule).toMatch(/inherits:\s*false/);
     expect(rule).not.toMatch(/initial-value/);
+  });
+});
+
+describe("a scroller wearing it while the window is resized", () => {
+  it("builds its filter again only once the size settles, and opens the filter's region meanwhile", async () => {
+    canvases();
+    const observers: (() => void)[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: () => void) { observers.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    let width = 700;
+    let scrollReads = 0;
+    const el = document.createElement("div");
+    Object.defineProperties(el, { clientWidth: { get: () => width }, clientHeight: { value: 800 },
+      scrollHeight: { get: () => { scrollReads++; return 3000; } }, scrollTop: { value: 1000 } });
+    document.body.append(el);
+    const blur = attachEdgeBlur(el);
+    blur.set(true, true);
+    await frames();
+    const filter = document.getElementById(el.style.getPropertyValue("--edge-blur").slice(5, -1))!;
+    const builds = vi.spyOn(filter, "replaceChildren");
+    scrollReads = 0;
+
+    for (const w of [720, 760, 800, 840]) {
+      window.dispatchEvent(new Event("resize"));
+      width = w;
+      for (const fire of observers) fire();
+    }
+    expect(builds).not.toHaveBeenCalled();
+    expect(scrollReads).toBe(0);
+    expect(+filter.getAttribute("width")!).toBe(window.screen.width);
+
+    await new Promise((r) => setTimeout(r, SETTLE_MS + 20));
+    expect(builds).toHaveBeenCalledTimes(1);
+    expect(+filter.getAttribute("width")!).toBe(840);
+    blur.stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("moves its foot band with the scroller's height through a resize, and is built again only once it settles", async () => {
+    canvases();
+    let fire: (entries: ResizeObserverEntry[]) => void = () => {};
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: (entries: ResizeObserverEntry[]) => void) { fire = cb; }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    let height = 800;
+    const el = document.createElement("div");
+    Object.defineProperties(el, { clientWidth: { value: 700 }, clientHeight: { get: () => height }, scrollHeight: { value: 3000 }, scrollTop: { value: 1000 } });
+    document.body.append(el);
+    el.style.setProperty("--fade-h", "68px");
+    el.style.setProperty("--fade-blur-far", "6px");
+    el.style.setProperty("--dur-fast", "0ms");
+    const blur = attachEdgeBlur(el);
+    blur.set(true, true);
+    await frames();
+    const filter = document.getElementById(el.style.getPropertyValue("--edge-blur").slice(5, -1))!;
+    const builds = vi.spyOn(filter, "replaceChildren");
+    const footImages = () => [...filter.querySelectorAll('feImage[result^="bottom-"]')].map((i) => +i.getAttribute("y")!);
+    const footBlurs = () => [...filter.querySelectorAll('feGaussianBlur[result^="bottom-"]')].map((b) => +b.getAttribute("y")!);
+    expect(footImages()).toEqual(Array(5).fill(800 - 68));
+
+    for (const h of [820, 860, 900]) {
+      window.dispatchEvent(new Event("resize"));
+      height = h;
+      fire([{ target: el, contentRect: { height: h } } as unknown as ResizeObserverEntry]);
+      expect(footImages()).toEqual(Array(5).fill(h - 68));
+      expect(footBlurs()).toEqual(Array(5).fill(h - 68 - 18));
+    }
+    expect(builds).not.toHaveBeenCalled();
+    expect([...filter.querySelectorAll("feImage")].every((i) => i.getAttribute("width") === String(window.screen.width))).toBe(true);
+
+    await new Promise((r) => setTimeout(r, SETTLE_MS + 20));
+    expect(builds).toHaveBeenCalledTimes(1);
+    expect(footImages()).toEqual(Array(5).fill(900 - 68));
+    expect(+filter.getAttribute("height")!).toBe(900);
+    blur.stop();
+    vi.unstubAllGlobals();
   });
 });

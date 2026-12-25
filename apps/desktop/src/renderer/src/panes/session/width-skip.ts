@@ -1,3 +1,5 @@
+import { SETTLE_MS, windowResizing } from "../../window-resize";
+
 /**
  * While a divider is dragged or the window resized, the rows far off screen are skipped:
  * `content-visibility: auto` at the height they had, so each new width lays out only the rows near the
@@ -16,8 +18,6 @@
  * message or to the end.
  */
 
-/** How long the width stays still before it counts as settled. */
-const SETTLE_MS = 200;
 /** Rows within this many view heights of the view are left alone. */
 const NEAR_VIEWS = 1;
 /** The catch-up's share of a frame. */
@@ -46,9 +46,6 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   /** The offset this hold last left the scroller at: a scroll to anywhere else was someone else's. */
   let written = 0;
   let hidden = false;
-  /** The window is being resized: a width change that comes many times, like a drag. */
-  let resizing = false;
-  let resized: ReturnType<typeof setTimeout> | undefined;
   /** A one-off width change is under way: the place is held, nothing is skipped. */
   let placing = false;
 
@@ -177,7 +174,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     }
     width = scroller.clientWidth;
     begin();
-    const dragged = holding || resizing;
+    const dragged = holding || windowResizing();
     if (!dragged) {
       // Paused, not restarted: a catch-up under way goes on once this width has settled.
       cancelAnimationFrame(frame);
@@ -217,14 +214,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     holding = false;
     moved();
   };
-  // Dispatched before the frame's layout, so the observer already knows the window is resizing.
-  const onResize = () => {
-    resizing = true;
-    clearTimeout(resized);
-    resized = setTimeout(() => { resizing = false; }, SETTLE_MS);
-  };
   document.addEventListener("pointerdown", onDown, true);
-  window.addEventListener("resize", onResize);
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.addEventListener(type, onUp, true);
   window.addEventListener("blur", onUp);
 
@@ -232,10 +222,8 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     ro.disconnect();
     finding.disconnect();
     clearTimeout(settle);
-    clearTimeout(resized);
     cancelAnimationFrame(frame);
     document.removeEventListener("pointerdown", onDown, true);
-    window.removeEventListener("resize", onResize);
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.removeEventListener(type, onUp, true);
     window.removeEventListener("blur", onUp);
     scroller.removeEventListener("scroll", onScroll);
