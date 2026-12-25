@@ -93,6 +93,7 @@ jobs:
       - name: List the commits this build covers
         if: github.event_name == 'push'
         continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-main-range.mjs
