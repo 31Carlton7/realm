@@ -12,7 +12,7 @@
  * - the last top-right button's right edge against the right edge of the sheet under it;
  * - the sidebar sheet's four corners against the chat's, and its gap to the chat and to the window's foot.
  * A row fails when a reading is more than 0.5 px off. On a build whose sidebar draws no tick of its own
- * (`.sidebar::after`) it only prints (LIVE_TAG=before forces that). Rows go to results.json
+ * (`.sb-resize::before`) it only prints (LIVE_TAG=before forces that). Rows go to results.json
  * beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
@@ -65,7 +65,7 @@ const crop = (png, file, r) => ev(`(async () => { const i = new Image(); i.src =
 
 /**
  * Everything the rows compare, read off the laid-out window. A tick is whichever hairline the build
- * draws over the seam: the sidebar's own (`.sidebar::after`) or the first pane bar's (`::before`).
+ * draws over the seam: the sidebar resize handle's (`.sb-resize::before`) or the first pane bar's (`::before`).
  */
 const MEASURE = `(() => {
   const px = (v) => parseFloat(v) || 0, r2 = (v) => v == null ? null : +v.toFixed(2);
@@ -95,7 +95,7 @@ const MEASURE = `(() => {
 
   // The left tick, over the gutter between the sidebar's sheet and the chat's.
   const firstBar = document.querySelector(".view-main .panel[data-first-leaf] > .panel-bar");
-  const leftTick = tick(sidebar, "::after") ?? tick(firstBar, "::before");
+  const leftTick = tick(sidebar.querySelector(".sb-resize"), "::before") ?? tick(firstBar, "::before");
   let left = null;
   if (leftTick && sbSheet) {
     const gutter = (sbSheet.right + chat.left) / 2;
@@ -178,7 +178,7 @@ try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`(() => { ${WIN}.setContentSize(${W}, ${H}); return true; })()`);
   ({ W, H } = await ev(`({ W: innerWidth, H: innerHeight })`));
-  if (await ev(`getComputedStyle(document.querySelector(".sidebar"), "::after").content === "none"`)) { TAG = "before"; AFTER = false; }
+  if (await ev(`getComputedStyle(document.querySelector(".sb-resize"), "::before").content === "none"`)) { TAG = "before"; AFTER = false; }
   console.log(`window ${W}x${H} tag ${TAG}`);
   await setupLiveSpace(page, "Realm");
   await page.send("Page.reload");
