@@ -263,9 +263,11 @@ const closePanel = async (app, page) => {
   await until(async () => !(await panelVisible(app)), 10_000, "the panel to close");
 };
 const onAssistant = (page) => page.eval(`!!document.querySelector(".meeting-strip")`);
-/** The quick chat keys open on the chat; the mic button turns it back to the assistant. */
+/** The quick chat keys open on the chat; the mic button turns it back to the assistant. A page that was
+ *  on the assistant can still be on its way to the chat when the window is up. */
 const showAssistant = async (page) => {
-  if (!(await onAssistant(page))) await page.eval(`document.querySelector('.quick-chat-mic').click(); true`);
+  await until(async () => !(await onAssistant(page)), 10_000, "the panel to open on the chat");
+  await page.eval(`document.querySelector('.quick-chat-mic').click(); true`);
   await until(() => onAssistant(page), 10_000, "the assistant view");
 };
 /** Counts main's calls that give the panel the keyboard, on the panel's own window and page. */
