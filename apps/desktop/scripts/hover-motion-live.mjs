@@ -296,26 +296,26 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
   save();
 }
 
-/** The tooltip: shown after its wait, and what it does on the way in and out. */
+/** The tooltip: shown after its wait, and what it does on the way in and out. Read by polling from
+ *  here (every ~25ms), with the tooltip's running transitions and animations listed at each read. */
 async function measureTooltip(view, n = 3) {
   log(`TOOLTIP ${view}`);
+  await page.eval(HELPER);
   await page.eval(ALLOW_TIP);
   const targets = await page.eval(`(() => [...document.querySelectorAll('button[title], [data-tip]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.top > 0 && r.bottom < innerHeight && e.checkVisibility(); })
     .slice(0, ${n}).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: (e.getAttribute("title") || e.getAttribute("aria-label") || "").slice(0, 40) }; }))()`);
+  const READ = `(() => { const tip = [...document.querySelectorAll('.tooltip')].find((t) => t.isConnected); if (!tip) return { v: "none", an: [] };
+    const cs = getComputedStyle(tip); return { v: [cs.opacity, cs.transform, cs.visibility, cs.display].join(" "),
+      an: tip.getAnimations().map((a) => (a.transitionProperty ?? "@" + a.animationName) + " " + a.effect.getTiming().duration) }; })()`;
+  const poll = async (ms) => { const seen = []; const anims = new Set(); const t0 = Date.now();
+    while (Date.now() - t0 < ms) { const r = await page.eval(READ); r.an.forEach((a) => anims.add(a)); if (seen[seen.length - 1]?.v !== r.v) seen.push({ t: Date.now() - t0, v: r.v }); await sleep(25); }
+    return { seen, anims: [...anims] }; };
   for (const t of targets) {
     await park(); await sleep(900);
-    const sampler = (ms) => page.eval(`new Promise((done) => { const seen = []; const t0 = performance.now(); const tick = () => { try { const tip = document.querySelector('.tooltip');
-      const cs = tip && getComputedStyle(tip); const v = tip ? [cs.opacity, cs.transform, cs.visibility, cs.display].join(" ") : "none";
-      if (seen[seen.length - 1]?.v !== v) seen.push({ t: Math.round(performance.now() - t0), v });
-      const an = tip ? tip.getAnimations().map((a) => (a.transitionProperty ?? "@" + a.animationName) + " " + a.effect.getTiming().duration) : [];
-      if (an.length && !seen.anims) seen.anims = an; } catch (err) { seen.error = String(err); }
-      if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done({ seen, anims: seen.anims ?? [], error: seen.error ?? null }); }; requestAnimationFrame(tick); })`);
-    const pIn = sampler(1100);
     await mouse("mouseMoved", t.x, t.y);
-    const inS = await pIn;
-    const pOut = sampler(500);
+    const inS = await poll(1100);
     await mouse("mouseMoved", ...parkAt);
-    const outS = await pOut;
+    const outS = await poll(500);
     results.push({ view, tooltip: true, label: `tooltip of "${t.label}"`, inS, outS });
   }
   await page.eval(BLOCK_TIP);

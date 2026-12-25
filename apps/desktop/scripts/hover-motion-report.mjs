@@ -135,6 +135,26 @@ for (const r of records) {
 }
 const INHERITED = new Set(["color", "fill", "stroke", "visibility", "cursor", "text-decoration-color"]);
 
+const reduceRecs = records.filter((r) => String(r.view).startsWith("reduce:"));
+records.splice(0, records.length, ...records.filter((r) => !String(r.view).startsWith("reduce:")));
+/** Under Reduce Motion: per inventory id, whether what it changed stayed a plain change (no motion,
+ *  no size change, nothing but colour, opacity or visibility). */
+const reduceBy = new Map();
+for (const r of reduceRecs) {
+  if (!r.matched) continue;
+  for (const m of r.matched) {
+    const ch = (r.changes ?? []).filter((c) => m.on.includes(c.node) && !UNJUDGED.has(c.prop));
+    if (!ch.length) continue;
+    const moving = ch.filter((c) => c.tin || c.tout || c.midIn || c.midOut);
+    const shape = ch.filter((c) => !COLOURISH.has(c.prop) && !["opacity", "visibility", "display", "background-size", "background-position"].includes(c.prop));
+    const size = (r.size ?? []).filter((x) => m.on.includes(x.node));
+    const v = moving.length || shape.length || size.length
+      ? `not plain: ${[moving.length ? `still eases ${[...new Set(moving.map((c) => c.prop))].join(",")}` : "", shape.length ? `changes ${[...new Set(shape.map((c) => c.prop))].join(",")}` : "", size.length ? "size" : ""].filter(Boolean).join("; ")}`
+      : "plain";
+    if (!reduceBy.has(m.id) || v !== "plain") reduceBy.set(m.id, v);
+  }
+}
+
 const byEntry = new Map(inv.entries.map((e) => [e.id, { e, hits: [] }]));
 const explained = new Map();
 for (const r of records) {
@@ -179,14 +199,14 @@ for (const { e, hits } of byEntry.values()) {
     rows.push({ ...base, screen: views.slice(0, 3).join(" | "), control: h.label, state, changes: what || e.decls.map((d) => `${d.prop}: ${d.value}`).join("; ").slice(0, 160),
       eases_in: ein, eases_out: eout, duration_in: [...new Set(din)].join("/"), duration_out: [...new Set(dout)].join("/"),
       kind, size_change: h.size.length ? "yes" : "", display_swap: ch.some((c) => c.prop === "display") ? "yes" : "",
-      reduce_motion_risk: ch.some((c) => !COLOURISH.has(c.prop) && !["opacity", "visibility", "pointer-events", "display"].includes(c.prop)) || h.size.length ? "yes" : "",
+      reduce_motion: reduceBy.get(e.id) ?? "not measured under reduce",
       fix: fixFor({ e, ch, ein, eout, st, kind, size: h.size.length }) });
   } else {
     const dead = lastClasses(e.selector).concat([...e.selector.matchAll(/\.([\w-]+)/g)].map((m) => m[1])).some((c) => !classNamed(c));
     const kind = kindOf(e, [], "");
     rows.push({ ...base, screen: "", control: "", state: dead ? "dead" : "not reached", changes: e.decls.map((d) => `${d.prop}: ${d.value}`).join("; ").slice(0, 160),
       eases_in: st.base ? "static: base has transition" : (e.setsTransition ? "static: on hover rule only" : "static: no transition"), eases_out: st.base ? "static: base has transition" : "static: no transition",
-      duration_in: "", duration_out: "", kind, size_change: e.decls.some((d) => /^(width|height|padding|margin|gap|font-size|inset|top|left|right|bottom|max-width|min-width)/.test(d.prop)) ? "static" : "", display_swap: e.decls.some((d) => d.prop === "display") ? "static" : "", reduce_motion_risk: "",
+      duration_in: "", duration_out: "", kind, size_change: e.decls.some((d) => /^(width|height|padding|margin|gap|font-size|inset|top|left|right|bottom|max-width|min-width)/.test(d.prop)) ? "static" : "", display_swap: e.decls.some((d) => d.prop === "display") ? "static" : "", reduce_motion: "",
       would_take: dead ? `class ${[...e.selector.matchAll(/\.([\w-]+)/g)].map((m) => m[1]).filter((c) => !classNamed(c)).join(", ")} is named nowhere in the renderer's TS/TSX` : wouldTake(e),
       fix: dead ? "delete the rule" : fixFor({ e, ch: [], ein: st.base ? "yes" : "no", eout: st.base ? "yes" : "no", st, kind, size: 0, guess: true }) });
   }
@@ -221,7 +241,7 @@ for (const r of records) {
     in_progress: IN_PROGRESS.some((c) => `${r.label} ${r.path}`.includes(c)) ? "in progress" : "",
     screen: r.view, control: r.label, state: "measured (no rule)", changes: left.map((c) => `${r.nodes[c.node]?.label ?? c.node} ${c.prop}${c.pseudo ?? ""} ${c.rest} → ${c.hov}`).slice(0, 3).join("; "),
     eases_in: ein, eases_out: eout, duration_in: [...new Set(left.map((c) => c.tin?.d).filter((x) => x != null))].join("/"), duration_out: [...new Set(left.map((c) => c.tout?.d).filter((x) => x != null))].join("/"),
-    kind, size_change: r.size?.length ? "yes" : "", display_swap: left.some((c) => c.prop === "display") ? "yes" : "", reduce_motion_risk: "", fix: fixFor({ e: { decls: [], selector: "" }, ch: left, ein, eout, st: {}, kind, size: r.size?.length }) });
+    kind, size_change: r.size?.length ? "yes" : "", display_swap: left.some((c) => c.prop === "display") ? "yes" : "", reduce_motion: "", fix: fixFor({ e: { decls: [], selector: "" }, ch: left, ein, eout, st: {}, kind, size: r.size?.length }) });
 }
 
 const tips = records.filter((r) => r.tooltip).map((r, i) => {
@@ -236,7 +256,7 @@ const tips = records.filter((r) => r.tooltip).map((r, i) => {
 const cal = records.filter((r) => r.calibration).map((r) => ({ id: r.sig, eases_in: eased(r.changes, "in"), eases_out: eased(r.changes, "out"), changes: r.changes.map((c) => `${c.prop} ${c.rest}→${c.hov} midIn ${c.midIn} midOut ${c.midOut} tin ${c.tin?.d ?? "-"} tout ${c.tout?.d ?? "-"}`).join("; ") }));
 
 const all = [...rows, ...unexplained, ...tips];
-const COLS = ["id", "component", "screen", "control", "selector", "file", "changes", "eases_in", "eases_out", "duration_in", "duration_out", "kind", "state", "size_change", "display_swap", "transition_all", "reduce_motion_risk", "release", "in_progress", "static_base", "would_take", "fix"];
+const COLS = ["id", "component", "screen", "control", "selector", "file", "changes", "eases_in", "eases_out", "duration_in", "duration_out", "kind", "state", "size_change", "display_swap", "transition_all", "reduce_motion", "release", "in_progress", "static_base", "would_take", "fix"];
 const csv = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 fs.writeFileSync(path.join(OUT, "audit.csv"), [`# file:line on ${SHA}; release column: selector present on release/v3.1.2`, COLS.join(","), ...all.map((r) => COLS.map((c) => csv(r[c])).join(","))].join("\n") + "\n");
 fs.writeFileSync(path.join(OUT, "audit.json"), JSON.stringify({ sha: SHA, rows: all, calibration: cal, views }, null, 1));
@@ -261,6 +281,7 @@ const summary = {
   easeIn: Object.fromEntries(["yes", "partly", "no", "n/a"].map((s) => [s, count((r) => /^measured/.test(r.state) && r.eases_in === s)])),
   easeOut: Object.fromEntries(["yes", "partly", "no", "n/a"].map((s) => [s, count((r) => /^measured/.test(r.state) && r.eases_out === s)])),
   calibration: cal,
+  reduce: { records: reduceRecs.length, selectors: reduceBy.size, plain: [...reduceBy.values()].filter((v) => v === "plain").length, notPlain: [...reduceBy.entries()].filter(([, v]) => v !== "plain").map(([id, v]) => `${id} ${byEntry.get(id)?.e.selector} : ${v}`) },
 };
 fs.writeFileSync(path.join(OUT, "counts.json"), JSON.stringify(summary, null, 1));
 console.log(JSON.stringify(summary, null, 1));
