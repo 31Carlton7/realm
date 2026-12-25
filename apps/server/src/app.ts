@@ -173,7 +173,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { agentsAtOnce, newId, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
+import { agentsAtOnce, newId, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -1803,6 +1803,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
+    children: (id) => sessionsStore.listDispatchedBy(id),
+    adopt: (leadId, there): Session => sessions.adoptHosted(leadId, there),
     spaceName: (id) => spaces.get(id)?.name ?? null,
     hostName: (id) => cloudHosts.reach(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),

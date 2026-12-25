@@ -2649,6 +2649,9 @@ export const Methods = {
    *  computer's Realm asks before it lets its link here go, since a turn one of these starts by itself
    *  reaches only a connected client. */
   "sessions.holding": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ ids: z.array(IdSchema) }) },
+  /** The sessions any of `ids` started here (sub-agents, reviews, browser agents), for another
+   *  computer's Realm that mirrors `ids` and shows them under each as its own. Answered from protocol 3. */
+  "sessions.children": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ sessions: z.array(SessionSchema) }) },
   /** A session's stored events, oldest first: the first `limit` after `afterSeq` — or, with `beforeSeq`,
    *  the newest `limit` before it, which is how a transcript opens on its end and pages back as the
    *  reader scrolls up. `types` keeps only those kinds. */
