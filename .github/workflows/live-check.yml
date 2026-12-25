@@ -74,6 +74,7 @@ on:
           - frame-edge-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs
+          - hover-fade-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
