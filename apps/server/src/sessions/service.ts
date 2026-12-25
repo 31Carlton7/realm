@@ -1936,7 +1936,7 @@ export class SessionService {
     if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another computer");
     if (host !== LOCAL_HOST && !this.d.hostRouter?.knows(host)) throw new RpcError("HOST_UNAVAILABLE", `Realm has no computer ${host} to run a session on`);
     const held = s.host === LOCAL_HOST || !this.d.hostRouter ? [] : this.d.hostRouter.takeBack(id);
-    if (held === null) throw new RpcError("SESSION_STARTED", "this session's first message may already be on its computer; it can no longer move to another one");
+    if (held === null) throw new RpcError("SESSION_STARTED", "this session is starting on its computer, or its first message may already be there; it can no longer move to another one");
     if (s.host !== LOCAL_HOST) this.d.hostRouter?.forget(id);
     const moved = this.d.sessions.setHost(id, host, host === LOCAL_HOST ? null : project);
     void this.resend(id, held);

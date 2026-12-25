@@ -300,9 +300,10 @@ export class HostRouter {
         await c.call(held.method, params);
       } catch (e) {
         if (linkFailure(e)) {
-          if (e.code === "NOT_CONNECTED") this.tried.delete(held.id);
-          if (!dedupes && e.code === "NOT_CONNECTED") this.d.outbox.put(held);
-          else if (!dedupes) {
+          if (e.code === "NOT_CONNECTED") {
+            this.tried.delete(held.id);
+            if (!dedupes) this.d.outbox.put(held);
+          } else if (!dedupes) {
             this.settle(held);
             this.note(sessionId, this.mayNotHaveGone(held, row.hostId));
           }
