@@ -10,9 +10,9 @@ export const hostTokenService = (hostId: string) => `realm-host-token-${hostId}`
 
 /**
  * `host-tokens.json`, the 0600 file beside `daemon.json` that kept host tokens before 3.2. A Mac moves
- * them into the Keychain (`HostTokens.load`) and reads the file only for that, for one release; a
- * computer with no Keychain keeps its tokens here. A file other users can read is refused rather than
- * used, as `remotes.json` is.
+ * them into the Keychain (`HostTokens.load`) on every start, through 4.0 at least, so someone who
+ * skips versions, or goes back to 3.1 and returns, keeps their sign-ins. A computer with no Keychain
+ * keeps its tokens here. A file other users can read is refused rather than used, as `remotes.json` is.
  */
 export class TokenFile {
   readonly file: string;
