@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { PANE_DIVIDER, PANE_MIN, allItems, sessionEvent, type Item, type Layout } from "@realm/contracts";
 import { PaneHost, zoneAt, type PaneHostProps } from "./PaneHost";
@@ -125,6 +127,15 @@ describe("PaneHost", () => {
     expect(bar!.querySelector(".panel-title")).toBeNull();
     expect(within(bar as HTMLElement).queryByRole("button", { name: /Split/ })).toBeNull();
     expect(within(bar as HTMLElement).queryByRole("button", { name: /Pane menu/ })).toBeNull();
+  });
+
+  // archive-pane-live.mjs decides a pane is empty by a selector of its own, which jsdom never runs.
+  it("draws the empty state the archive live check looks for", () => {
+    const script = readFileSync(join(__dirname, "../../../../scripts/archive-pane-live.mjs"), "utf8");
+    const selector = script.match(/empty: !!p\.querySelector\('([^']+)'\)/)?.[1];
+    expect(selector).toBeDefined();
+    renderHost({ layout: { type: "leaf", id: "L", itemId: null }, items: [], focusedLeafId: "L" });
+    expect(panel("L").querySelector(selector!)).not.toBeNull();
   });
 
   it("an empty pane with no way to make a session offers none and says to drag one in", () => {
