@@ -171,7 +171,7 @@ describe("CloudService", () => {
     const update = vi.fn(async () => {});
     blaxel.update = update;
     const after = await cloud.update(made!.id, { ...made!.spec, size: "8192" });
-    expect(update).toHaveBeenCalledWith(made!.providerRef, expect.objectContaining({ size: "8192" }));
+    expect(update).toHaveBeenCalledWith(made!.providerRef, expect.objectContaining({ size: "8192" }), expect.any(Function));
     expect(after.hosts[0]!.spec.size).toBe("8192");
   });
 
