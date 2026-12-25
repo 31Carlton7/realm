@@ -32,11 +32,12 @@ const TOOLS: Tool[] = [
     description: [
       "The teammates in this space: each one's handle, what it does, whether it is the Lead, whether it is idle, working or needs the person, the task it is on, and its model. Read-only.",
       "Under each, how it is set up: its id, engine and model id, effort, access, folder, group, clock (cron, next run or paused), and its chat's session id. `archived: true` lists the archived teammates instead.",
+      "`query` finds who owns something: a few words, matched against each one's handle, name and brief, best match first. A list of more than eight is one line each, and teammate_get reads one in full.",
       "`space` (an id or name) lists another space's team instead: only the Lead, in its own chat.",
     ].join(" "),
     inputSchema: {
       type: "object",
-      properties: { archived: { type: "boolean", description: "list the archived teammates instead of the current ones" }, space: SPACE_ARG },
+      properties: { query: { type: "string", description: "a few words of the work or the name you are looking for, e.g. \"release notes\"" }, archived: { type: "boolean", description: "list the archived teammates instead of the current ones" }, space: SPACE_ARG },
       additionalProperties: false,
     },
   },
