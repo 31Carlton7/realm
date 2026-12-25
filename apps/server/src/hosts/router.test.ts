@@ -13,6 +13,7 @@ import { EnvironmentsStore } from "../store/environments";
 import { SessionsStore } from "../store/sessions";
 import { waitFor } from "../test-utils";
 import { HostRouter } from "./router";
+import { RpcError } from "../store/rows";
 
 /** One host's realm-server, as much of it as the router talks to. */
 class FakeHost {
@@ -196,7 +197,10 @@ describe("HostRouter", () => {
     const host = new FakeHost();
     host.cloneRefusal = "GIT_AUTH";
     const { local } = setup(host);
-    await expect(router.clone("h1", local.session.spaceId, "https://github.com/acme/private-app.git")).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("needs a sign-in") });
+    const refused = router.clone("h1", local.session.spaceId, "https://github.com/acme/private-app.git");
+    await expect(refused).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("needs a sign-in") });
+    // Only an RpcError's code crosses to the window; any other error reaches it as INTERNAL.
+    await expect(refused).rejects.toBeInstanceOf(RpcError);
   });
 
   it("answers Claude and Codex on a host, and a CLI it has not got as not there", async () => {
