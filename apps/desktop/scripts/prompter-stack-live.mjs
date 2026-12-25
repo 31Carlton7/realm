@@ -119,13 +119,19 @@ const STEPS = [
 const QUEUED = ["Once the tests pass, open the PR against main and wait for CI.", "Then shoot the folded line in One light and Rosé Pine.",
   "Check the narrow pane at 420px, nothing may clip mid-glyph.", "Write the Not covered section last.", "Ping me when the shots are up."];
 
-/** `agents`: a state per row ("waiting", "running", "done", "failed"). */
-async function seed({ queued = 0, agents = [] }, id = lead) {
+const THEIRS = [["@cto", "The build is green on main. The icon change can go in whenever you are ready."], ["@design", "The second colour is in the file, violet on graphite."],
+  ["@ops", "Nightly backup finished, nothing to do."], ["@cto", "Two reviews are waiting on you, neither is urgent."],
+  ["@research", "The notes on the three competitors are in the folder."], ["@design", "I moved the empty state up by one step."]];
+
+/** `others`: how many messages from other agents wait behind the person's. `agents`: a state per row ("waiting", "running", "done", "failed"). */
+async function seed({ queued = 0, others = 0, agents = [] }, id = lead) {
   await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(id)}; const now = Date.now();
     const row = s.sessions[lead];
     const agents = ${js(agents)};
     const ids = agents.map((_, i) => "01JSTACKCH1LD000000000000" + "ABCDEFGHJK"[i]);
-    const queue = Array.from({ length: ${queued} }, (_, i) => ({ id: "q" + i, text: ${js(QUEUED)}[i], attachments: [], ts: now - (5 - i) * 1000, held: false }));
+    const queue = Array.from({ length: ${queued} }, (_, i) => ({ id: "q" + i, text: ${js(QUEUED)}[i], attachments: [], ts: now - (5 - i) * 1000, held: false }))
+      .concat(${js(THEIRS)}.slice(0, ${others}).map(([title, words], i) => ({ id: "o" + i, text: "From " + title + ": " + words, attachments: [], ts: now, held: false,
+        from: { sessionId: "01JSTACKHOME00000000000000", title, teammateId: "01JSTACKTEAM00000000000000" } })));
     const outcome = { waiting: null, running: null, done: "done", failed: "failed" };
     const members = agents.map((state, i) => ({ sessionId: ids[i], title: "atlas - " + ${js(NAMES)}[i], outcome: outcome[state],
       summary: state === "done" ? "Done. The guard passes and the shots are in the folder." : state === "failed" ? "The build ran out of memory." : null }));
@@ -198,6 +204,9 @@ const MIXES = {
   queued: { queued: 3 },
   agents: { agents: ["running", "waiting", "done", "running"] },
   both: { queued: 3, agents: ["running", "waiting", "done", "running"] },
+  team: { queued: 2, others: 6 },
+  teamonly: { others: 3 },
+  teamboth: { queued: 2, others: 6, agents: ["running", "waiting", "done"] },
   many: { queued: 5, agents: ["running", "done", "waiting", "running", "failed", "running", "done", "running"] },
 };
 
@@ -223,7 +232,7 @@ async function shootMix(t, width, mix) {
   }
   await unfold();
   const opened = await stackState();
-  const tabs = mix === "both" || mix === "many" ? ["Sub-agents", "Queued"] : [null];
+  const tabs = MIXES[mix].agents && (MIXES[mix].queued || MIXES[mix].others) ? ["Sub-agents", "Queued"] : [null];
   for (const name of tabs) {
     if (name) await pickTab(name);
     const m = await measureRows();
@@ -240,6 +249,22 @@ async function shootMix(t, width, mix) {
       row(`${tag} open on ${label}: head "${h?.text}" is one line, inside its box, fold inside`, h && h.wrapped.length === 0 && !h.over && h.foldInside, h);
     }
     await crop(`${tag}-open-${label}`);
+  }
+  if (MIXES[mix].others && MIXES[mix].queued) {
+    const list = () => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); const f = s.querySelector(".queue-others");
+      f?.scrollIntoView({ block: "nearest" }); return { fold: f?.textContent ?? null, open: f?.getAttribute("aria-expanded"), over: !!f && f.scrollWidth > f.clientWidth + 1,
+        senders: [...s.querySelectorAll(".queue-from")].map((e) => e.textContent), places: [...s.querySelectorAll(".queue-place")].map((e) => e.textContent) }; })()`);
+    const shut = await list();
+    row(`${tag}: other agents' messages are one row, the person's keep their places`, shut.fold?.startsWith("6 from teammates") && shut.open === "false" && !shut.over && shut.senders.length === 0 && shut.places.join() === "Next,2nd", shut);
+    await crop(`${tag}-team-folded`);
+    await ev(`(() => { [...document.querySelectorAll(".queue-others")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
+    await sleep(500);
+    const spread = await list();
+    row(`${tag}: it opens to who sent each`, spread.open === "true" && spread.senders.join() === THEIRS.map(([title]) => title).join(), spread);
+    const m = await measureRows();
+    row(`${tag}: no row has a fill with the list open (${m?.rows} rows)`, m && m.rows === 8 && m.fills.length === 0, m);
+    await ev(`(() => { [...document.querySelectorAll(".queue-others")].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView({ block: "start" }); return true; })()`);
+    await crop(`${tag}-team-open`);
   }
   if (mix === "agents" || mix === "both") row(`${tag}: opens on the sub-agents while one needs you`, opened?.tab === "agents", opened);
   if (mix === "both") {
@@ -266,7 +291,7 @@ async function shootMix(t, width, mix) {
   await fold();
   const f = await stackState();
   row(`${tag}: folds back to the line`, f && !f.open, f);
-  if (mix !== "queued") row(`${tag}: the folded line says who needs you`, /1 needs you/.test(f?.line ?? ""), f?.line);
+  if (MIXES[mix].agents) row(`${tag}: the folded line says who needs you`, /1 needs you/.test(f?.line ?? ""), f?.line);
 }
 
 /* A peeked lead has no prompter to stack its wait over, so its transcript draws the wait. */
