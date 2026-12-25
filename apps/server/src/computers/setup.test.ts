@@ -343,11 +343,34 @@ describe("SetupRunner", () => {
     expect(store.rows.get("connect")).toMatchObject({ state: "failed", error: "This computer's identity changed, so Realm will not log in to it" });
   });
 
+  it("gives Realm there its stop-when-idle minutes at Check, once it answers as this Mac's version", async () => {
+    const told: string[] = [];
+    const { runner, store, logFile } = setup([computerFetch], { deps: { idleStop: async (id) => { told.push(id); return 30; } } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.state).toBe("ready");
+    expect(told).toEqual(["h1"]);
+    expect(logFile()).toContain("check: stops itself after 30 min with no turn and no client");
+  });
+
+  it("fails Check when Realm there cannot be told its idle stop, and says never when it has none", async () => {
+    const off = setup([computerFetch], { deps: { idleStop: async () => null } });
+    off.runner.start("h1", "attach");
+    await off.runner.settled("h1");
+    expect(off.logFile()).toContain("check: never stops itself when idle");
+    const down = setup([computerFetch], { deps: { idleStop: async () => { throw new Error("Realm there did not answer"); } } });
+    down.runner.start("h1", "attach");
+    await down.runner.settled("h1");
+    expect(down.store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there did not answer" });
+  });
+
   it("fails Check when Realm there is not this Mac's version", async () => {
-    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9", protocol: DAEMON_PROTOCOL }) } });
+    const told: string[] = [];
+    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9", protocol: DAEMON_PROTOCOL }), idleStop: async (id) => { told.push(id); return 30; } } });
     runner.start("h1", "attach");
     await runner.settled("h1");
     expect(store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there is 3.1.9, and this Mac's is 3.2.0" });
+    expect(told).toEqual([]);
   });
 
   it("emits the whole setup on every change, ending with its final state", async () => {

@@ -228,6 +228,11 @@ export const ComputerStateSchema = z.object({
 });
 export type ComputerState = z.infer<typeof ComputerStateSchema>;
 
+/** A computer's own setting for stop when idle (SPEC 5.4): the minutes with no turn and no client
+ *  before realm serve there powers it off, 0 or unset being never. The Mac writes it there, at setup's
+ *  Check and when Edit saves it, for a driver whose `idleStop` is `host`. */
+export const COMPUTER_IDLE_STOP_KEY = "computers.idleStopMinutes";
+
 /** A change Edit saves. Only what the computer's driver marks as changeable is taken: a new name where
  *  it can be renamed, labels where it declares them, and `options` (its spec's own fields, such as
  *  `size`) where they are `live` or `restart`. */

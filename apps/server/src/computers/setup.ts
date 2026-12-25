@@ -1,4 +1,4 @@
-import { DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
+import { COMPUTER_IDLE_STOP_KEY, DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { connect } from "../ctl/client";
 import { CtlError } from "../ctl/errors";
 import { shellQuote } from "../ctl/commands";
@@ -78,6 +78,9 @@ export interface SetupDeps {
   /** Whether a turn is running or waiting on someone there, or a run is going: what an update waits out. */
   busy?(hostId: string, signal: AbortSignal): Promise<boolean>;
   idlePollMs?: number;
+  /** Gives realm serve there the computer's stop-when-idle minutes (SPEC 5.4), for a driver that stops
+   *  it from inside: the minutes written, null for never. Undefined for a driver that does not. */
+  idleStop?(hostId: string, signal: AbortSignal): Promise<number | null | undefined>;
   emit(setup: ComputerSetup): void;
   /** Text for the computer's log, which redacts it: every command the run's Shell ends goes here too. */
   log?(hostId: string, text: string): void;
@@ -433,6 +436,8 @@ const STEPS: Record<SetupStepId, StepBody> = {
   async check(d, run) {
     const { version } = await d.check(run.hostId, run.signal);
     if (version !== d.install.version) throw new SetupError(`Realm there is ${version}, and this Mac's is ${d.install.version}`, "Try again from Install Realm.");
+    const idle = await d.idleStop?.(run.hostId, run.signal);
+    if (idle !== undefined) d.log?.(run.hostId, `check: ${idle === null ? "never stops itself when idle" : `stops itself after ${idle} min with no turn and no client`}`);
     return `Realm ${version} answers`;
   },
 
@@ -516,10 +521,10 @@ async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: strin
 }
 
 /** One call to realm serve on the computer, through its tunnel, with its token. */
-async function callThrough<T>(tunnels: TunnelManager, hostId: string, token: string, method: string): Promise<T> {
+export async function callThrough<T>(tunnels: TunnelManager, hostId: string, token: string, method: string, params?: unknown): Promise<T> {
   const client = await tunnels.dialThrough(hostId, (port) => connect({ kind: "url", url: `ws://127.0.0.1:${port}`, token, ca: null, allowPlaintext: false }));
   try {
-    return await client.call<T>(method);
+    return await client.call<T>(method, params);
   } finally {
     client.close();
   }
@@ -529,6 +534,11 @@ async function callThrough<T>(tunnels: TunnelManager, hostId: string, token: str
 export async function systemInfoThrough(tunnels: TunnelManager, hostId: string, token: string): Promise<{ version: string; protocol: number }> {
   const { version, protocol } = await callThrough<{ version: string; protocol: number }>(tunnels, hostId, token, "system.info");
   return { version, protocol };
+}
+
+/** The `settings.set` that gives a computer its stop-when-idle minutes, where its watcher reads them. */
+export function idleStopSetting(minutes: number | null): { key: string; value: number } {
+  return { key: COMPUTER_IDLE_STOP_KEY, value: minutes ?? 0 };
 }
 
 /** Idle's call: whether a session there is working or waiting on someone, or a run is going. */

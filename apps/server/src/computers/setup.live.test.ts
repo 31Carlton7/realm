@@ -21,7 +21,7 @@ import { installFileName, type ServerInstall } from "./install-file";
 import { KnownHosts } from "./known-hosts";
 import { ComputerLog } from "./log";
 import { memorySecrets } from "./secrets";
-import { SetupRunner, busyThrough, systemInfoThrough } from "./setup";
+import { SetupRunner, busyThrough, callThrough, idleStopSetting, systemInfoThrough, type SetupDeps } from "./setup";
 import { SSH, sshArgv, type SshLink } from "./ssh";
 import { SshAgent, makeSshKey } from "./ssh-keys";
 import { sshShell } from "./ssh-shell";
@@ -53,7 +53,7 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
   /** Not a release: this tarball under a newer name, served below. It unpacks and starts, and answers as
    *  the version it really is, so an update to it fails its check. */
   const NEWER = "99.0.0";
-  const runner = (install: ServerInstall, to = version) => new SetupRunner({
+  const runner = (install: ServerInstall, to = version, more: Partial<SetupDeps> = {}) => new SetupRunner({
     store,
     shell: async () => sshShell(link),
     publicKey: async () => readFileSync(link.identityFile, "utf8"),
@@ -63,6 +63,7 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     busy: async (hostId) => busyThrough(tunnels, hostId, (await tokens.get(hostId))!),
     emit: (e) => events.push(e),
     log: (id, text) => computerLog.write(id, text),
+    ...more,
   });
   const on = async (command: string) => (await run(SSH, sshArgv(link, [], command))).stdout.trim();
   const exists = async (path: string) => (await on(`test -e ${path} && echo yes || echo no`)) === "yes";
@@ -199,5 +200,35 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     // The remote command ends on its own once sshd closes its stdin.
     await expect.poll(() => exists("put-test.bin.part"), { timeout: 10_000 }).toBe(false);
     expect(await on("cat put-test.bin")).toBe("the copy before");
+  });
+
+  it("powers itself off through sudo once no turn and no client have been there for the minutes Check gave it", async () => {
+    // Only the poweroff is stubbed: sudo's secure_path finds this systemctl before the real one, and
+    // it records the call and passes every other one on.
+    const stub = '#!/bin/sh\nif [ "$1" = poweroff ]; then echo "$(id -u) $*" >> /var/tmp/realm-poweroff; exit 0; fi\nexec /usr/bin/systemctl "$@"\n';
+    await on(`echo ${Buffer.from(stub).toString("base64")} | base64 -d | sudo -n tee /usr/local/sbin/systemctl >/dev/null && sudo -n chmod 755 /usr/local/sbin/systemctl && sudo -n rm -f /var/tmp/realm-poweroff`);
+    try {
+      const told = Date.now();
+      const r = runner(files, version, {
+        idleStop: async (hostId) => {
+          await callThrough(tunnels, hostId, (await tokens.get(hostId))!, "settings.set", idleStopSetting(1));
+          return 1;
+        },
+      });
+      r.start("h1", "attach", "check");
+      await r.settled("h1");
+      expect(store.setup("h1").state).toBe("ready");
+      expect(logFile()).toContain("check: stops itself after 1 min with no turn and no client");
+      expect(await exists("/var/tmp/realm-poweroff")).toBe(false);
+
+      await expect.poll(() => on("cat /var/tmp/realm-poweroff 2>/dev/null || true"), { timeout: 180_000, interval: 5_000 }).toBe("0 poweroff");
+      const quietMs = Date.now() - told;
+      console.log(`idle stop: poweroff recorded ${Math.round(quietMs / 1000)} s after Check, as uid 0`);
+      expect(quietMs).toBeGreaterThanOrEqual(60_000);
+      expect(await on("systemctl --user is-active realm.service")).toBe("active");
+    } finally {
+      await callThrough(tunnels, "h1", (await tokens.get("h1"))!, "settings.set", idleStopSetting(null)).catch(() => {});
+      await on("sudo -n rm -f /usr/local/sbin/systemctl");
+    }
   });
 });

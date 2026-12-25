@@ -11,7 +11,7 @@ import { ComputerSetupStore } from "../store/computer-setup";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./drivers";
 import { ComputerEdits } from "./edit";
 
-function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean } = {}) {
+function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; unreachable?: boolean } = {}) {
   const db = openDatabase(join(tempDir("realm-edit-"), "realm.db"));
   const store = new CloudHostsStore(db);
   const setups = new ComputerSetupStore(db);
@@ -20,6 +20,7 @@ function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean } 
   const providers = new CloudProviders(cloudDrivers({ gcp, blaxel }));
   const hosts = new CloudHostService(store, providers, () => 1_000);
   const forgotten: string[] = [];
+  const told: [string, number | null][] = [];
   let clock = 5_000;
   const edits = new ComputerEdits({
     store, hosts,
@@ -27,10 +28,14 @@ function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean } 
     setup: (id) => setups.setup(id).state,
     secrets: async () => o.held ?? { key: false, token: false },
     forget: async (id) => { forgotten.push(id); },
+    idleStop: async (id, minutes) => {
+      if (o.unreachable) throw new Error("tunnel down");
+      told.push([id, minutes]);
+    },
     guard: () => { if (o.hidden) throw new Error("disconnected"); },
     clock: () => clock,
   });
-  return { store, setups, gcp, blaxel, hosts, edits, forgotten, tick: (ms: number) => { clock += ms; } };
+  return { store, setups, gcp, blaxel, hosts, edits, forgotten, told, tick: (ms: number) => { clock += ms; } };
 }
 
 describe("ComputerEdits", () => {
@@ -92,6 +97,43 @@ describe("ComputerEdits", () => {
     await expect(edits.edit(made.id, { name: "renamed", options: { region: "europe-west1" } })).rejects.toThrow(/Region can only be chosen when/);
     expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
     expect(store.get(made.id)!.name).toBe(made.name);
+  });
+
+  it("tells Realm on a set-up VM when to stop itself, keeps it on the row, and never asks the provider", async () => {
+    const { hosts, setups, gcp, edits, store, told } = setup();
+    const made = await hosts.add("gcp", null);
+    setups.setState(made.id, "ready");
+    expect(edits.idleStop(made.id)).toBe(30);
+    expect((await edits.edit(made.id, { options: { idleStopMinutes: "60" } })).options.idleStopMinutes).toBe(60);
+    expect(await edits.edit(made.id, { options: { idleStopMinutes: "0" } })).toMatchObject({ options: { idleStopMinutes: null } });
+    expect(told).toEqual([[made.id, 60], [made.id, null]]);
+    expect(store.get(made.id)!.spec.idleStopMinutes).toBeNull();
+    expect(edits.idleStop(made.id)).toBeNull();
+    expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
+  });
+
+  it("refuses idle stop until Realm is set up on it, and where the computer does not stop itself", async () => {
+    const { hosts, setups, edits, store, told } = setup();
+    const made = await hosts.add("gcp", null);
+    await expect(edits.edit(made.id, { options: { idleStopMinutes: 60 } })).rejects.toThrow(/once Realm is set up on it/);
+    setups.setState(made.id, "failed");
+    await expect(edits.edit(made.id, { options: { idleStopMinutes: 60 } })).rejects.toThrow(/once Realm is set up on it/);
+    setups.setState(made.id, "needs-update");
+    await expect(edits.edit(made.id, { options: { idleStopMinutes: 2.5 } })).rejects.toThrow(/whole minutes/);
+    const sandbox = await hosts.add("blaxel", null);
+    setups.setState(sandbox.id, "ready");
+    await expect(edits.edit(sandbox.id, { options: { idleStopMinutes: 60 } })).rejects.toThrow(/can only be chosen when/);
+    expect(edits.idleStop(sandbox.id)).toBeUndefined();
+    expect(told).toEqual([]);
+    expect(store.get(made.id)!.spec.idleStopMinutes).toBe(30);
+  });
+
+  it("changes nothing when Realm on the VM cannot be told", async () => {
+    const { hosts, setups, edits, store } = setup({ unreachable: true });
+    const made = await hosts.add("gcp", null);
+    setups.setState(made.id, "ready");
+    await expect(edits.edit(made.id, { name: "renamed", options: { idleStopMinutes: 60 } })).rejects.toThrow(/did not answer, so when it stops itself is unchanged/);
+    expect(store.get(made.id)).toMatchObject({ name: made.name, spec: { idleStopMinutes: 30 } });
   });
 
   it("changes a sandbox's memory through its provider, and its labels with it", async () => {

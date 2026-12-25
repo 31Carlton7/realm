@@ -139,6 +139,11 @@ export class RpcServer {
   private remotes = new Set<RemoteListener>();
   private owner: ServerOwner = "app";
 
+  /** Sockets open now, on either listener. */
+  get clientCount(): number {
+    return this.clients.size;
+  }
+
   register<S extends ZodTypeAny>(name: string, schema: S, handler: Handler<S>): void {
     this.methods.set(name, { schema, handler: handler as Handler<ZodTypeAny> });
   }

@@ -94,7 +94,8 @@ import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
-import { SetupRunner, busyThrough, systemInfoThrough } from "./computers/setup";
+import { IdleStop, poweroff } from "./computers/idle-stop";
+import { SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
@@ -971,6 +972,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
+  /** Stop when idle (`computers/idle-stop.ts`), which watches only on a Linux computer serving others
+   *  (`access`). A test hands in its own poweroff, tick and clock, and gets the watcher anywhere. */
+  idleStop?: { poweroff?: () => Promise<void>; tickMs?: number; now?: () => number };
   /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
    *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
    *  passes them, from what the app handed over. */
@@ -1068,6 +1072,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
+    idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);
@@ -1081,6 +1086,18 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const token = await hostTokens.get(hostId);
     if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
     return token;
+  };
+  /** One call to realm serve on a computer: straight to its tailnet name where it has one, as
+   *  `HostRouter` dials it, and through its tunnel otherwise. */
+  const callComputer = async <T>(hostId: string, method: string, params?: unknown): Promise<T> => {
+    const host = cloudHosts.reach(hostId);
+    if (host?.endpoint?.kind !== "tailnet") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
+    const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
+    try {
+      return await client.call<T>(method, params);
+    } finally {
+      client.close();
+    }
   };
   const setupRunner = new SetupRunner({
     store: computerSetup,
@@ -1096,18 +1113,15 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     install: { version: SERVER_VERSION, files: SERVER_INSTALL },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
-      // A computer on its tailnet name has no tunnel: it is dialled straight, as `HostRouter` does.
-      const host = cloudHosts.reach(hostId);
-      if (host?.endpoint?.kind !== "tailnet") return systemInfoThrough(tunnels, hostId, await hostToken(hostId));
-      const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
-      try {
-        const { version, protocol } = await client.call<{ version: string; protocol: number }>("system.info");
-        return { version, protocol };
-      } finally {
-        client.close();
-      }
+      const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
+      return { version, protocol };
     },
     busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    idleStop: async (hostId) => {
+      const minutes = computerEdits.idleStop(hostId);
+      if (minutes !== undefined) await callComputer(hostId, "settings.set", idleStopSetting(minutes));
+      return minutes;
+    },
     emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
     log: (hostId, text) => computerLog.write(hostId, text),
   });
@@ -2287,6 +2301,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const projectSearch = new ProjectSearchService();
   /** The remote listener, once it is up (below, after the loopback socket). */
   let access: Access | null = null;
+  let idleStop: IdleStop | null = null;
   const owner = opts.owner ?? "app";
   const quickChats = new QuickChatEngines({ sessions, settings, registered: Object.keys(adapterRegistry) as AgentKind[], ...(opts.quickChat?.warmMs ? { warmMs: opts.quickChat.warmMs } : {}) });
   const liveAnswers = new LiveAnswers({ model: () => quickChats.model(), engine: opts.liveAnswers ?? null });
@@ -2513,6 +2528,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     phonePushes?.close();
     for (const off of offKeepAwake) off();
     keepAwake.close();
+    idleStop?.close();
     remote.close();
     await access?.close();
     await rpc.close();
@@ -2532,6 +2548,20 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       // The port was taken, most likely. Nothing may be left running for a boot that failed.
       await closeApp();
       throw e;
+    }
+    if (process.platform === "linux" || opts.idleStop) {
+      idleStop = new IdleStop({
+        settings,
+        busy: () => {
+          const { working, needsYou } = sessions.statusCounts();
+          return working + needsYou + (runs?.activeCount() ?? 0) > 0;
+        },
+        clients: () => rpc.clientCount,
+        poweroff: opts.idleStop?.poweroff ?? poweroff,
+        log: (line) => console.error(line),
+        now: opts.idleStop?.now,
+      });
+      idleStop.start(opts.idleStop?.tickMs);
     }
   }
 
