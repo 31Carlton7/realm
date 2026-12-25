@@ -810,7 +810,9 @@ and none is picked per place (the owner chose the small one everywhere, 12-24, o
 with only the window-edge ones nested). The side panel floats on the frame's colour with a gap round
 it, as the sidebar does. A picture laid under a pane or a page stops at that corner, clipped by the
 box that owns the corner. A page over the panes is the whole column, so the rim's outline is the
-page's and runs full width; the rim ending at the chat stood in the page as a stray line. A corner
+page's and runs full width; the rim ending at the chat stood in the page as a stray line. The
+full-window viewer is the same: one sheet with one rim on the canvas, never the split's two (the
+owner, 12-25: the chat's rim and the strip beside it ran across a video). A corner
 written as a number is the failure. Five
 rungs are few enough to remember and to check in review, and menus sit high on the ladder because
 the owner asked for fewer radii and higher ones, menus most of all (12-01).
@@ -2183,6 +2185,9 @@ state change.
   holds the close. The ground is opaque: at 97% every label in the window ghosted beside the file's name, which
   reads as noise rather than context. A picture's dotted canvas, like the simulator's pane, is the theme's
   canvas, never the frame's grey (the owner, 12-05), and the middle button pans it at any zoom over any tool.
+  A video or a sound stands on that canvas too, and a clip is fitted to the stage by its own ratio,
+  never by what it happens to show: sized by its poster and then by its frames, it jumped from one
+  size to another as it started (12-25).
 - Measure what every source can report. A metric only some sources emit becomes a chart of which
   source reports it rather than of the thing it names — and where a figure genuinely cannot be
   stated, draw nothing at all rather than an empty meter, which is itself a claim.
