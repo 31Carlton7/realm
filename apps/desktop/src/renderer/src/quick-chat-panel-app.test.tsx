@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { resetBootSplashForTests } from "./boot-splash";
 import { fakeApi, type FakeApi, type FakeData } from "./state/store.test-fakes";
 
 let api: FakeApi;
@@ -9,14 +12,14 @@ vi.mock("./rpc/client", () => ({ rpc: () => ({ on: () => () => {}, onStatusChang
 import { QuickChatPanelApp } from "./QuickChatPanelApp";
 
 /** Main, as the panel's page sees it: it can be asked to put the panel away, and says when it opened. */
-function mount(overrides: FakeData = {}, { opening = true, blurDismisses }: { opening?: boolean; blurDismisses?: () => Promise<boolean> } = {}) {
+function mount(overrides: FakeData = {}, { opening = true, blurDismisses }: { opening?: boolean | Promise<boolean>; blurDismisses?: () => Promise<boolean> } = {}) {
   api = fakeApi(overrides);
   const hide = vi.fn();
   const fit = vi.fn();
   let shown = () => {};
   let changed = () => {};
   (window as any).realm = { surface: "quick-chat", quickChatPanel: {
-    hide, fit, chatChanged: () => {}, opening: async () => opening, blurDismisses,
+    hide, fit, chatChanged: () => {}, opening: async () => await opening, blurDismisses,
     onShown: (cb: () => void) => { shown = cb; return () => {}; },
     onChatChanged: (cb: () => void) => { changed = cb; return () => {}; },
   } };
@@ -151,5 +154,56 @@ describe("the quick chat panel's page", () => {
     expect(await screen.findByText("Make a space in Realm first. A quick chat runs in one.")).toBeInTheDocument();
     expect(main.hide).not.toHaveBeenCalled();
     expect(made()).toBe(0);
+  });
+});
+
+describe("the panel page's boot mark", () => {
+  /* The boot mark as index.html draws it, style and all: the page is loaded into a window main keeps
+     hidden until the first open, and a mark left up there sweeps at the display's full rate unseen. */
+  const html = readFileSync(join(dirname(new URL(import.meta.url).pathname), "../index.html"), "utf8");
+  const boot = () => document.getElementById("boot");
+  const drawn = () => boot() !== null && getComputedStyle(boot()!).display !== "none";
+
+  afterEach(() => { document.head.querySelector("style[data-boot]")?.remove(); boot()?.remove(); });
+  const withBootMark = () => {
+    resetBootSplashForTests();
+    const style = document.createElement("style");
+    style.dataset.boot = "";
+    style.textContent = html.slice(html.indexOf("<style>") + 7, html.indexOf("</style>"));
+    document.head.append(style);
+    document.body.insertAdjacentHTML("afterbegin", html.slice(html.indexOf('<div id="boot"'), html.indexOf("</svg></div>") + 12));
+  };
+
+  it("is taken out of the layout in a page made ahead of the first press", async () => {
+    withBootMark();
+    mount({}, { opening: false });
+    await waitFor(() => expect(drawn()).toBe(false));
+  });
+
+  it("is drawn again the moment the panel opens, and comes down once the chat is up", async () => {
+    withBootMark();
+    const main = mount({}, { opening: false });
+    await waitFor(() => expect(drawn()).toBe(false));
+    let drawnOnOpen = false;
+    await act(async () => { await main.shown(); drawnOnOpen = drawn(); });
+    expect(drawnOnOpen).toBe(true);
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    expect(boot()?.hasAttribute("data-done")).toBe(true);
+  });
+
+  it("is never held in a panel opened before main said it was made ahead", async () => {
+    withBootMark();
+    let answer: (v: boolean) => void = () => {};
+    const main = mount({}, { opening: new Promise((resolve) => { answer = resolve; }) });
+    await main.shown();
+    await act(async () => { answer(false); });
+    expect(drawn()).toBe(true);
+  });
+
+  it("is left alone in a page loaded to be opened", async () => {
+    withBootMark();
+    mount();
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    expect(boot()?.hasAttribute("data-held")).toBe(false);
   });
 });
