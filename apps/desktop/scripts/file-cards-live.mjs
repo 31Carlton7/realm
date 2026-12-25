@@ -165,7 +165,7 @@ async function checkSet(label, title, count) {
     const rest = await measure(i);
     row(`${label}: ${rest.name.text} keeps its meta on one line at rest`, rest.metaLines === 1, { metaLines: rest.metaLines, meta: rest.metaText });
     row(`${label}: ${rest.name.text} does not name the session's space`, !rest.metaText.includes("Atlas"), { meta: rest.metaText });
-    if (rest.name.text === "hero-dusk.png") row(`${label}: hero-dusk.png, outside the checkout, says its folder`, rest.metaText.endsWith(`· ${OUTSIDE_LABEL}`), { meta: rest.metaText, want: OUTSIDE_LABEL });
+    if (rest.name.text === "hero-dusk.png") row(`${label}: hero-dusk.png, outside the checkout, says its folder`, rest.metaText.endsWith(`·${OUTSIDE_LABEL}`), { meta: rest.metaText, want: OUTSIDE_LABEL });
     xs.push(rest.nameX);
     const thumb = await ev(`(() => { const img = ${CARDS}[${i}].querySelector(".ft.thumb img"); if (!img?.naturalWidth) return null; const r = img.getBoundingClientRect();
       return { drawn: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], natural: [img.naturalWidth, img.naturalHeight] }; })()`);
