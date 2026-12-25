@@ -2193,14 +2193,16 @@ export class SessionService {
     return shells?.has(id) ?? false;
   }
 
-  /** Of `ids`, the sessions mid-turn or waiting on someone, or whose engine holds a background
-   *  sub-agent, a backgrounded shell command or a schedule: each of those can start a turn by itself. */
+  /** Of `ids`, the sessions mid-turn or waiting on someone, with a message queued, with delegated
+   *  agents whose reports it has not read, or whose engine holds a background sub-agent, a
+   *  backgrounded shell command or a schedule: each of those starts a turn by itself, or waits on
+   *  the person. */
   async holding(ids: string[]): Promise<string[]> {
     const shells = await this.d.backgroundShells?.().catch(() => null);
     return ids.filter((id) => {
       const status = this.d.sessions.get(id)?.status;
-      return status === "running" || status === "waiting_permission" || (this.background.get(id)?.size ?? 0) > 0
-        || shells?.has(id) === true || (this.crons.get(id) ?? 0) > 0 || this.wakeups.has(id);
+      return status === "running" || status === "waiting_permission" || this.queuedFor(id).length > 0 || (this.d.deferred?.groups(id).length ?? 0) > 0
+        || (this.background.get(id)?.size ?? 0) > 0 || shells?.has(id) === true || (this.crons.get(id) ?? 0) > 0 || this.wakeups.has(id);
     });
   }
 

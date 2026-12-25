@@ -597,6 +597,31 @@ describe("HostRouter", () => {
       expect(host.dials).toBe(1);
     });
 
+    it("shows the card of a background job that ends after more than a minute idle, on the link it kept", async () => {
+      vi.useFakeTimers();
+      try {
+        const host = new FakeHost();
+        const { id, outbox, emitted, local } = setup(host);
+        await router.send(id, "run the tests in the background", [], "auto");
+        await vi.advanceTimersByTimeAsync(100);
+        expect(outbox.first(id)).toBeNull();
+        host.holding = ["remote-1"];
+        // The turn has ended, and the job runs on past three of the router's one-minute waits.
+        await vi.advanceTimersByTimeAsync(3 * 60_000 + 5_000);
+        expect(host.clients).toHaveLength(1);
+
+        host.holding = [];
+        host.broadcast(host.recordEvent(sessionEvent("status", { status: "waiting_permission" })));
+        host.broadcast(host.recordEvent(sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "rm -rf dist" }, title: "Allow Bash?", suggestions: [] })));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(emitted.filter((e) => e.type === "permission_request")).toHaveLength(1);
+        expect(local.session.status).toBe("waiting_permission");
+        expect(host.dials).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("keeps the link to a host that does not know sessions.holding, as it did before", async () => {
       const host = new FakeHost();
       host.refuseMethod = "sessions.holding";
