@@ -719,7 +719,8 @@ async function main() {
   const landed = await until(() => evalIn(c, `(() => {
     const pane = [...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector('.panel-title')?.textContent === ${JSON.stringify(TITLE)});
     const draft = pane?.querySelector('textarea')?.value ?? "";
-    const files = [...(pane?.querySelectorAll('.composer-attachments li') ?? [])].map((li) => li.textContent);
+    // Attachments are picture squares that print no name, so each is read by the path it carries.
+    const files = [...(pane?.querySelectorAll('.composer-attach-item:not([data-overflow]) > .attach-tile') ?? [])].map((t) => t.dataset.path ?? "");
     return draft.includes("@[3 annotations]") ? { draft, files, toast: document.querySelector('.toast[data-front] .toast-text')?.textContent ?? null } : null; })()`), 5_000, "the chip in the prompter").catch(() => null);
   check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft);
   check("…with the capture of the pins attached beside it", !!landed?.files.some((f) => f.includes(capture ?? "nothing")), landed?.files);
