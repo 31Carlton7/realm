@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { dismissBootSplash } from "./boot-splash";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
@@ -76,10 +76,6 @@ export function AppShell() {
   const collapsed = useApp((s) => s.sidebarCollapsed);
   const cut = useSidebarCut(collapsed);
   const folded = useSidebarFolded(collapsed);
-  // The column's width is painted here rather than on the sidebar itself because the column's box,
-  // its slide and the head row's clip are all this number: one variable on the shell, read by
-  // everything that has to agree with it.
-  const width = useApp((s) => s.sidebarWidth);
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
   // A page over the panes gets the real shell: its sections take the sidebar's column (page-nav.tsx),
   // and the setup column has no slot for them (#1111). Putting the page away brings Ready back.
@@ -90,8 +86,7 @@ export function AppShell() {
   const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
     <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
-      data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
-      style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
+      data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}>
       {!firstRun && !readySpace && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
       <div className="workspace-frame">
