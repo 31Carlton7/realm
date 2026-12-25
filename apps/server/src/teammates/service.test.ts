@@ -228,7 +228,7 @@ describe("team_list", () => {
     await app.sessions.probe();
     const captain = app.team.create({ spaceId: space.id, name: "Captain", brief: "Releases.", agentKind: "claude" });
     app.team.create({ spaceId: space.id, name: "Scout", brief: "Scouts.", agentKind: "claude", model: "claude-sonnet-5-5" });
-    const listed = app.team.teamList({ sessionId: captain.homeSessionId!, spaceId: space.id }).content
+    const listed = (await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId: space.id })).content
       .flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
     expect(listed).toContain("@captain (you) — Captain: Releases. · idle · Claude Opus 5.5");
     expect(listed).toContain("@scout — Scout: Scouts. · idle · Claude Sonnet 5.5");
@@ -292,6 +292,37 @@ describe("team_message", () => {
     expect(loop.isError).toBe(true);
     expect(JSON.stringify(loop.content)).toContain("@design is waiting on you");
     expect((await designWaits).isError).toBe(false);
+  });
+
+  it("names the sender once, when the sender typed its own name too, and leaves a name it is passing on", async () => {
+    // THE MUTANT: always add the prefix — "From @cto: From @cto: …".
+    const { spaceId, make } = await boot();
+    const cto = make("CTO");
+    const [design, ops, research] = [make("Design"), make("Ops"), make("Research")];
+    const send = (to: string, message: string) => app.team.teamMessage({ sessionId: cto.homeSessionId!, spaceId }, { to, message });
+    await send("design", "From @cto: FROM @CTO: hello there");
+    await send("ops", "From @design: hello there");
+    await send("research", "From @cto:");
+    const heard = async (t: typeof cto) => { await waitFor(() => userMessages(t.homeSessionId!).length === 1); return userMessages(t.homeSessionId!)[0]!.text; };
+    expect(await heard(design)).toBe("From @cto: hello there");
+    expect(await heard(ops)).toBe("From @cto: From @design: hello there");
+    expect(await heard(research)).toBe("From @cto: From @cto:");
+  });
+
+  it("reaches a busy teammate as one turn, and a task that turn starts is no single sender's", async () => {
+    const { spaceId, make } = await boot();
+    const [cto, ops, design] = [make("CTO"), make("Ops"), make("Design")];
+    const home = design.homeSessionId!;
+    await app.team.message(design.id, "slow work");
+    await waitFor(() => app.sessions.get(home).status === "running");
+    await app.team.teamMessage({ sessionId: cto.homeSessionId!, spaceId }, { to: "design", message: "start a task" });
+    await app.team.teamMessage({ sessionId: ops.homeSessionId!, spaceId }, { to: "design", message: "whenever you can" });
+    await waitFor(() => userMessages(home).length === 3, { timeout: 10_000 });
+    expect(userMessages(home).slice(1).map((m) => m.from?.teammateId)).toEqual([cto.id, ops.id]);
+    // THE MUTANT: the last sender to be read takes the credit.
+    expect(app.team.childOf(home)!.askedBy).toBeNull();
+    await waitFor(() => app.sessions.get(home).status === "idle" && taskOf(home, "sqlite search") !== undefined, { timeout: 10_000 });
+    expect(app.sessions.queuedFor(home)).toEqual([]);
   });
 
   it("names who is here when the handle is wrong, and finds the Lead by \"lead\"", async () => {
@@ -636,6 +667,19 @@ describe("a teammate's clock", () => {
     await waitFor(() => app.sessions.get(task.id).status === "idle", { timeout: 10_000 });
     expect(events(task.id).some((e) => e.type === "assistant_text" && e.payload.text.includes("seven eight"))).toBe(true);
     expect(events(task.id).some((e) => e.type === "status" && e.payload.interrupted)).toBe(false);
+  });
+
+  it("still stops at its time after it has read another agent's message", async () => {
+    // THE MUTANT: any message that is not the clock's ends the clock's turn, and nothing stops it.
+    const { spaceId, make } = await boot({ clockTurnMs: 900 });
+    const [ops, cto] = [make("Ops", { schedule: { cron: "0 8 * * 1", prompt: "clock task" } }), make("CTO")];
+    const home = ops.homeSessionId!;
+    due(ops.schedule!.id);
+    await waitFor(() => clockTurns(home).length === 1 && app.sessions.get(home).status === "running");
+    await app.team.teamMessage({ sessionId: cto.homeSessionId!, spaceId }, { to: "ops", message: "no hurry" });
+    expect(app.sessions.readFromAgents(home)).toHaveLength(1);
+    expect(events(home).flatMap((e) => (e.type === "user_message" ? [e.payload.joined] : []))).toEqual([undefined, true]);
+    await waitFor(() => events(home).some((e) => e.type === "status" && e.payload.interrupted === true), { timeout: 2_500 });
   });
 });
 

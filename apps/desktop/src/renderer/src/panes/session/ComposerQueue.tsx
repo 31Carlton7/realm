@@ -58,6 +58,20 @@ export function queueWhen(ordinaryCount: number, running: boolean): string {
     : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
 }
 
+/** How many messages other agents have waiting, in words: teammates when they all are. */
+export function fromOthers(others: readonly QueuedPrompt[]): string {
+  const team = others.every((q) => q.from?.teammateId);
+  if (others.length === 1) return `1 from ${team ? "a teammate" : "another agent"}`;
+  return `${others.length} from ${team ? "teammates" : "other agents"}`;
+}
+
+/** What a queued message says: another agent's without the "From @cto:" Realm put on it, since the row
+ *  names its sender. The field an edit opens has the whole of it. */
+function wordsOf(q: QueuedPrompt): string {
+  const by = q.from ? `From ${q.from.title}: ` : "";
+  return q.text.startsWith(by) ? q.text.slice(by.length) : q.text;
+}
+
 /** A message's place in the queue, as its well says it: "Next", then "2nd", "3rd"… */
 export function queuePlace(i: number): string {
   if (i === 0) return "Next";
@@ -116,7 +130,7 @@ function QueuedFiles({ files }: { files: QueuedPrompt["attachments"] }) {
 }
 
 /**
- * The messages waiting for this turn to end, oldest first — a card above the prompter. One message
+ * The messages waiting for this turn to end, in the order they go — a card above the prompter. One message
  * says when it goes on its own last line; two or more get a head that says how many and in what order.
  *
  * Above the input rather than in the transcript, because they are not transcript: nothing has been
@@ -133,6 +147,10 @@ function QueuedFiles({ files }: { files: QueuedPrompt["attachments"] }) {
  *
  * A message queued on another model, level or fast mode than the session is on now says which under
  * its text, since that is what its turn runs on (`runsOnLabel`).
+ *
+ * Other agents' messages fold into one row under the person's own ("6 from teammates"), which opens to
+ * a row for each with who sent it. They go after the person's and together, so they have no place to
+ * say, and they are reordered among themselves.
  *
  * A message is edited in place, as plain text: an element chip shows as its `@[label]` token, and
  * taking the token out drops the chip (the server's `keepLiveChips`), exactly as in the prompter.
@@ -155,11 +173,13 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   const open = useRef(editing);
   const setEditing = (v: typeof editing) => { open.current = v; setEditingState(v); };
   const [unfolded, setUnfolded] = useState(false);
+  const [othersOpen, setOthersOpen] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ id: string; side: "before" | "after" } | null>(null);
   const rows = useLeaving(queued);
   const listId = useId();
+  const othersId = useId();
   // The message went out (or was removed elsewhere) while its field was open: what was typed is not
   // thrown away — a save of a message that is gone lands in the draft.
   useEffect(() => {
@@ -179,15 +199,20 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     return moveLine ? <section className="composer-queue" aria-label="Queued move">{moveLine}</section> : null;
   }
 
-  const n = queued.length;
-  const ordinaryCount = queued.filter((q) => !q.afterGroupId).length;
+  const own = queued.filter((q) => !q.from);
+  const others = queued.filter((q) => q.from);
+  const n = own.length;
+  const ordinaryCount = own.filter((q) => !q.afterGroupId).length;
   const note = steerNote(kind);
   // A row being edited here is never folded out of sight.
   const stack = variant === "stack";
   const folded = !stack && n >= QUEUE_FOLD_AT && !unfolded && !editing;
-  const heldCount = queued.filter((q) => q.held).length + (editing && !queued.find((q) => q.id === editing.id)?.held ? 1 : 0);
+  // With nothing of the person's beside it, the tab or card already counts them, and a fold would only hide the list.
+  const othersFold = n > 0;
+  const othersShown = !othersFold || othersOpen || others.some((q) => q.id === editing?.id);
+  const heldCount = own.filter((q) => q.held).length + (editing && own.some((q) => q.id === editing.id && !q.held) ? 1 : 0);
   const when = queueWhen(ordinaryCount, running);
-  const lone = n === 1 && !pendingMove;
+  const lone = n === 1 && others.length === 0 && !pendingMove;
   const loneWhen = running ? "Sends when this turn ends" : "Sends when the next turn ends";
 
   const begin = async (q: QueuedPrompt) => {
@@ -209,21 +234,25 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     // The prompter's own send chord, so a correction is saved with the key that sends a message.
     if (e.metaKey || e.ctrlKey || submitKey === "enter") { e.preventDefault(); close(true); }
   };
-  /** One step up or down. The anchor is the id the message lands in front of, as the server takes it. */
-  const step = (i: number, by: -1 | 1) => {
-    const q = queued[i];
-    if (!q || q.afterGroupId) return;
-    if (by === -1 && i > 0) actions.onMove(q.id, queued[i - 1]!.id);
-    if (by === 1 && i < ordinaryCount - 1) actions.onMove(q.id, i + 2 < ordinaryCount ? queued[i + 2]!.id : null);
+  /** The rows a message is reordered among: the person's own, or the other agents'. */
+  const siblings = (q: QueuedPrompt) => (q.from ? others : own).filter((x) => !x.afterGroupId);
+  /** What a message landing behind `q` lands in front of, as the server takes it: the next in the whole
+   *  queue, or null for last. */
+  const behind = (q: QueuedPrompt) => queued.slice(queued.indexOf(q) + 1).find((x) => !x.afterGroupId)?.id ?? null;
+  const step = (q: QueuedPrompt, by: -1 | 1) => {
+    const among = siblings(q);
+    const next = among[among.indexOf(q) + by];
+    if (among.includes(q) && next) actions.onMove(q.id, by === -1 ? next.id : behind(next));
   };
-  const onRowKey = (e: KeyboardEvent<HTMLLIElement>, i: number) => {
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown") || ordinaryCount < 2 || i < 0 || i >= ordinaryCount) return;
+  const onRowKey = (e: KeyboardEvent<HTMLLIElement>, q: QueuedPrompt) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    const among = siblings(q);
+    if (among.length < 2 || !among.includes(q)) return;
     if ((e.target as HTMLElement).tagName === "TEXTAREA") return; // the field's own ⌥-arrows move the caret
     e.preventDefault();
-    const id = queued[i]!.id;
-    step(i, e.key === "ArrowUp" ? -1 : 1);
+    step(q, e.key === "ArrowUp" ? -1 : 1);
     // The focus rides with the message, so a second ⌥↑ moves it again.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-queued-id="${CSS.escape(id)}"] .queue-text`)?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-queued-id="${CSS.escape(q.id)}"] .queue-text`)?.focus());
   };
   const toggleText = (id: string) => setExpanded((s) => {
     const next = new Set(s);
@@ -238,29 +267,26 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     const r = e.currentTarget.getBoundingClientRect();
     return r.height > 0 && e.clientY > r.top + r.height / 2 ? "after" : "before";
   };
-  const onDragOver = (e: DragEvent<HTMLLIElement>, id: string) => {
-    if (!dragging || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
+  const onDragOver = (e: DragEvent<HTMLLIElement>, target: QueuedPrompt) => {
+    if (!dragging || !e.dataTransfer.types.includes(DRAG_TYPE) || !siblings(target).some((q) => q.id === dragging)) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
     const side = sideOf(e);
-    if (dropAt?.id !== id || dropAt.side !== side) setDropAt({ id, side });
+    if (dropAt?.id !== target.id || dropAt.side !== side) setDropAt({ id: target.id, side });
   };
-  const onDropRow = (e: DragEvent<HTMLLIElement>, i: number) => {
-    const moving = dragging;
-    if (!moving || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
+  const onDropRow = (e: DragEvent<HTMLLIElement>, target: QueuedPrompt) => {
+    const among = siblings(target);
+    const from = among.findIndex((q) => q.id === dragging);
+    if (from < 0 || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
     e.preventDefault();
     e.stopPropagation();
     const side = sideOf(e);
     setDragging(null);
     setDropAt(null);
-    const target = queued[i]!;
-    const before = side === "before" ? target.id : i + 1 < ordinaryCount ? queued[i + 1]!.id : null;
-    if (before === moving) return;
-    const from = queued.findIndex((q) => q.id === moving);
-    const to = before === null ? ordinaryCount : queued.findIndex((q) => q.id === before);
+    const to = among.indexOf(target) + (side === "after" ? 1 : 0);
     if (to === from || to === from + 1) return; // dropped where it already is
-    actions.onMove(moving, before);
+    actions.onMove(among[from]!.id, side === "before" ? target.id : behind(target));
   };
 
   const head = (
@@ -268,8 +294,8 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
       <Icon name="clock" size={12} className="queue-head-glyph" />
       <span className="queue-head-title">{n <= 1 ? "Queued" : `${n} queued`}</span>
       {folded ? (
-        <span className="queue-head-next" title={queued[0]?.text}>
-          <span className="queue-head-sep" aria-hidden="true">·</span>Next: {queued[0]?.text || "(attachments only)"}
+        <span className="queue-head-next" title={own[0]?.text}>
+          <span className="queue-head-sep" aria-hidden="true">·</span>Next: {own[0]?.text || "(attachments only)"}
         </span>
       ) : ordinaryCount > 0 && (
         <span className="queue-head-when"><span className="queue-head-sep" aria-hidden="true">·</span>{when}</span>
@@ -285,119 +311,142 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     </div>
   );
 
-  return (
-    <section className="composer-queue" aria-label="Queued messages" data-count={n} data-folded={folded || undefined} data-variant={stack ? "stack" : undefined}>
-      {moveLine}
-      {!lone && !stack && head}
-      {!folded && (
-        <ol className="queue-list" id={listId} data-dragging={dragging ? "" : undefined}>
-          {rows.map(({ q, leaving }) => {
-            const i = queued.findIndex((x) => x.id === q.id);
-            const mine = !leaving && editing?.id === q.id;
-            // Held and not by this field: another window is editing it, so this one only shows that.
-            const elsewhere = q.held && !mine;
-            const long = expanded.has(q.id);
-            const reorderable = ordinaryCount >= 2 && !q.afterGroupId;
-            const movable = reorderable && !leaving && !mine;
-            const deferredLabel = q.deferredStatus === "retry" ? "Delivery needs a retry"
-              : q.deferredStatus === "ready" ? "Ready to send" : "Runs when results land";
-            const runsOn = run && runsOnLabel(q, run);
-            return (
-              <li key={q.id} className="composer-queue-item" data-queued-id={q.id}
-                data-leaving={leaving || undefined} inert={leaving || undefined} aria-hidden={leaving || undefined}
-                data-editing={mine || undefined} data-held={q.held || mine || undefined}
-                data-dragging={dragging === q.id || undefined}
-                data-drop={dropAt?.id === q.id && dragging !== q.id ? dropAt.side : undefined}
-                onKeyDown={(e) => onRowKey(e, i)}
-                onDragOver={reorderable ? (e) => onDragOver(e, q.id) : undefined}
-                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropAt?.id === q.id) setDropAt(null); }}
-                onDrop={reorderable ? (e) => onDropRow(e, i) : undefined}>
+  const queueRow = ({ q, leaving }: { q: QueuedPrompt; leaving: boolean }) => {
+    const group = q.from ? others : own;
+    const i = group.indexOf(q);
+    const among = siblings(q);
+    const at = among.indexOf(q);
+    const words = wordsOf(q);
+    const called = q.from ? `message from ${q.from.title}` : "message";
+    const mine = !leaving && editing?.id === q.id;
+    // Held and not by this field: another window is editing it, so this one only shows that.
+    const elsewhere = q.held && !mine;
+    const long = expanded.has(q.id);
+    const reorderable = among.length >= 2 && !q.afterGroupId;
+    const movable = reorderable && !leaving && !mine;
+    const deferredLabel = q.deferredStatus === "retry" ? "Delivery needs a retry"
+      : q.deferredStatus === "ready" ? "Ready to send" : "Runs when results land";
+    const runsOn = run && runsOnLabel(q, run);
+    return (
+      <li key={q.id} className="composer-queue-item" data-queued-id={q.id}
+        data-leaving={leaving || undefined} inert={leaving || undefined} aria-hidden={leaving || undefined}
+        data-editing={mine || undefined} data-held={q.held || mine || undefined}
+        data-dragging={dragging === q.id || undefined}
+        data-drop={dropAt?.id === q.id && dragging !== q.id ? dropAt.side : undefined}
+        onKeyDown={(e) => onRowKey(e, q)}
+        onDragOver={reorderable ? (e) => onDragOver(e, q) : undefined}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropAt?.id === q.id) setDropAt(null); }}
+        onDrop={reorderable ? (e) => onDropRow(e, q) : undefined}>
+        {reorderable && (
+          <span className="queue-grip" draggable={movable} aria-hidden="true" title="Drag to reorder (⌥↑ ⌥↓)"
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DRAG_TYPE, q.id);
+              e.dataTransfer.effectAllowed = "move";
+              const row = e.currentTarget.closest("li");
+              if (row) e.dataTransfer.setDragImage(row, 16, 12);
+              setDragging(q.id);
+            }}
+            onDragEnd={() => { setDragging(null); setDropAt(null); }}>
+            <Icon name="grip" size={12} />
+          </span>
+        )}
+        <div className="queue-item-body">
+          <div className="queue-main">
+            {mine ? (
+              <textarea className="queue-edit" aria-label={`Edit queued ${called} ${i + 1}`} autoFocus rows={1}
+                value={editing.text} onChange={(e) => { const by = editing.drivenBy ?? appDriver(); setEditing({ ...editing, text: e.target.value, ...(by !== undefined ? { drivenBy: by } : {}) }); }}
+                onKeyDown={onFieldKey} onBlur={() => close(true)} />
+            ) : (
+              /* Two lines at rest, the whole of it on a click: enough to recognise what is
+                 coming without the tray outgrowing the box being typed in. */
+              <button type="button" className="queue-text" aria-expanded={long} data-long={long || undefined}
+                aria-label={`Queued ${called} ${i + 1} of ${group.length}: ${words || "attachments only"}`}
+                onClick={() => toggleText(q.id)}>
+                {words || <span className="queue-text-empty">Attachments only</span>}
+              </button>
+            )}
+            {/* Its words in a tooltip only once a narrow row has cut them short. */}
+            {runsOn && <span className="queue-runs" data-tip="clipped"><span data-tip-text>{runsOn}</span></span>}
+            {q.attachments.length > 0 && <QueuedFiles files={q.attachments} />}
+            <div className="queue-foot">
+              {mine || elsewhere ? (
+                <span className="queue-status queue-held" role="status">
+                  <Icon name={mine ? "edit" : "pause"} size={12} />
+                  {mine
+                    ? <>Held while you edit<span className="queue-held-keys"> · {submitKey === "enter" ? "↵" : "⌘↵"} saves · esc cancels</span></>
+                    : "Being edited in another window"}
+                </span>
+              ) : q.afterGroupId ? (
+                <span className="queue-status"><Icon name="clock" size={12} />{deferredLabel}</span>
+              ) : q.from ? (
+                <span className="queue-status queue-from"><Icon name="team" size={12} /><span>{q.from.title}</span></span>
+              ) : lone ? (
+                <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
+              ) : stack ? (
+                <span className="queue-status queue-place"><Icon name="clock" size={12} />{queuePlace(i)}</span>
+              ) : null}
+              <div className="queue-actions">
                 {reorderable && (
-                  <span className="queue-grip" draggable={movable} aria-hidden="true" title="Drag to reorder (⌥↑ ⌥↓)"
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG_TYPE, q.id);
-                      e.dataTransfer.effectAllowed = "move";
-                      const row = e.currentTarget.closest("li");
-                      if (row) e.dataTransfer.setDragImage(row, 16, 12);
-                      setDragging(q.id);
-                    }}
-                    onDragEnd={() => { setDragging(null); setDropAt(null); }}>
-                    <Icon name="grip" size={12} />
+                  <span className="queue-steps">
+                    <button type="button" className="btn ghost icon sm queue-up" aria-label="Move up" title="Move up (⌥↑)"
+                      disabled={!movable || at === 0} onClick={() => step(q, -1)}>
+                      <Icon name="chevronUp" size={14} />
+                    </button>
+                    <button type="button" className="btn ghost icon sm queue-down" aria-label="Move down" title="Move down (⌥↓)"
+                      disabled={!movable || at === among.length - 1} onClick={() => step(q, 1)}>
+                      <Icon name="chevronDown" size={14} />
+                    </button>
                   </span>
                 )}
-                <div className="queue-item-body">
-                  <div className="queue-main">
-                    {mine ? (
-                      <textarea className="queue-edit" aria-label={`Edit queued message ${i + 1}`} autoFocus rows={1}
-                        value={editing.text} onChange={(e) => { const by = editing.drivenBy ?? appDriver(); setEditing({ ...editing, text: e.target.value, ...(by !== undefined ? { drivenBy: by } : {}) }); }}
-                        onKeyDown={onFieldKey} onBlur={() => close(true)} />
-                    ) : (
-                      /* Two lines at rest, the whole of it on a click: enough to recognise what is
-                         coming without the tray outgrowing the box being typed in. */
-                      <button type="button" className="queue-text" aria-expanded={long} data-long={long || undefined}
-                        aria-label={`Queued message ${i + 1} of ${n}: ${q.text || "attachments only"}`}
-                        onClick={() => toggleText(q.id)}>
-                        {q.text || <span className="queue-text-empty">Attachments only</span>}
-                      </button>
-                    )}
-                    {/* Its words in a tooltip only once a narrow row has cut them short. */}
-                    {runsOn && <span className="queue-runs" data-tip="clipped"><span data-tip-text>{runsOn}</span></span>}
-                    {q.attachments.length > 0 && <QueuedFiles files={q.attachments} />}
-                    <div className="queue-foot">
-                      {mine || elsewhere ? (
-                        <span className="queue-status queue-held" role="status">
-                          <Icon name={mine ? "edit" : "pause"} size={12} />
-                          {mine
-                            ? <>Held while you edit<span className="queue-held-keys"> · {submitKey === "enter" ? "↵" : "⌘↵"} saves · esc cancels</span></>
-                            : "Being edited in another window"}
-                        </span>
-                      ) : q.afterGroupId ? (
-                        <span className="queue-status"><Icon name="clock" size={12} />{deferredLabel}</span>
-                      ) : lone ? (
-                        <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
-                      ) : stack ? (
-                        <span className="queue-status queue-place"><Icon name="clock" size={12} />{queuePlace(i)}</span>
-                      ) : null}
-                      <div className="queue-actions">
-                        {reorderable && (
-                          <span className="queue-steps">
-                            <button type="button" className="btn ghost icon sm queue-up" aria-label="Move up" title="Move up (⌥↑)"
-                              disabled={!movable || i === 0} onClick={() => step(i, -1)}>
-                              <Icon name="chevronUp" size={14} />
-                            </button>
-                            <button type="button" className="btn ghost icon sm queue-down" aria-label="Move down" title="Move down (⌥↓)"
-                              disabled={!movable || i === ordinaryCount - 1} onClick={() => step(i, 1)}>
-                              <Icon name="chevronDown" size={14} />
-                            </button>
-                          </span>
-                        )}
-                        {!mine && (
-                          <button type="button" className="btn ghost icon sm queue-edit-btn" aria-label={`Edit queued message: ${q.text}`} title="Edit"
-                            disabled={elsewhere} onClick={() => void begin(q)}>
-                            <Icon name="edit" size={14} />
-                          </button>
-                        )}
-                        <button type="button" className="btn ghost icon sm queue-drop" aria-label={`Remove queued message: ${q.text}`} title="Remove"
-                          onMouseDown={(e) => { if (mine) e.preventDefault(); }}
-                          onClick={() => { if (mine) setEditing(null); actions.onDrop(q.id); }}>
-                          <Icon name="trash" size={14} />
-                        </button>
-                        {/* Words where there is room, the send arrow where there is not: in a narrow pane
-                            the two words took the width the message needed. */}
-                        <button type="button" className="btn sm queue-send" aria-label="Send now" title={q.afterGroupId ? "Send without waiting for results" : note} disabled={mine || elsewhere}
-                          // Clicked from an open field, the field's blur has already saved; this would only race it.
-                          onMouseDown={(e) => { if (mine) e.preventDefault(); }}
-                          onClick={() => actions.onRelease(q.id)}>
-                          <Icon name="arrowUp" size={14} className="queue-send-glyph" />
-                          <span className="queue-send-label">Send now</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
+                {!mine && (
+                  <button type="button" className="btn ghost icon sm queue-edit-btn" aria-label={`Edit queued ${called}: ${words}`} title="Edit"
+                    disabled={elsewhere} onClick={() => void begin(q)}>
+                    <Icon name="edit" size={14} />
+                  </button>
+                )}
+                <button type="button" className="btn ghost icon sm queue-drop" aria-label={`Remove queued ${called}: ${words}`} title="Remove"
+                  onMouseDown={(e) => { if (mine) e.preventDefault(); }}
+                  onClick={() => { if (mine) setEditing(null); actions.onDrop(q.id); }}>
+                  <Icon name="trash" size={14} />
+                </button>
+                {/* Words where there is room, the send arrow where there is not: in a narrow pane
+                    the two words took the width the message needed. */}
+                <button type="button" className="btn sm queue-send" aria-label="Send now" title={q.afterGroupId ? "Send without waiting for results" : note} disabled={mine || elsewhere}
+                  // Clicked from an open field, the field's blur has already saved; this would only race it.
+                  onMouseDown={(e) => { if (mine) e.preventDefault(); }}
+                  onClick={() => actions.onRelease(q.id)}>
+                  <Icon name="arrowUp" size={14} className="queue-send-glyph" />
+                  <span className="queue-send-label">Send now</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <section className="composer-queue" aria-label="Queued messages" data-count={queued.length} data-folded={folded || undefined} data-variant={stack ? "stack" : undefined}>
+      {moveLine}
+      {n > 0 && !lone && !stack && head}
+      {!folded && rows.some(({ q }) => !q.from) && (
+        <ol className="queue-list" id={listId} data-dragging={dragging ? "" : undefined}>
+          {rows.filter(({ q }) => !q.from).map(queueRow)}
+        </ol>
+      )}
+      {others.length > 0 && othersFold && (
+        <button type="button" className="queue-others" aria-expanded={othersShown} aria-controls={othersId}
+          disabled={others.some((q) => q.id === editing?.id)} onClick={() => setOthersOpen(!othersOpen)}>
+          <Icon name="team" size={14} />
+          <b>{fromOthers(others)}</b>
+          <span className="queue-others-who">{[...new Set(others.map((q) => q.from!.title))].join(", ")}</span>
+          <Icon name={othersShown ? "chevronUp" : "chevronDown"} size={14} />
+        </button>
+      )}
+      {othersShown && rows.some(({ q }) => q.from) && (
+        <ol className="queue-list" id={othersId} aria-label="From other agents" data-dragging={dragging ? "" : undefined}>
+          {rows.filter(({ q }) => q.from).map(queueRow)}
         </ol>
       )}
     </section>

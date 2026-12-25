@@ -55,6 +55,16 @@ describe("the folded line", () => {
     expect(line()!.querySelector(".prompter-stack-rule")).toBeNull();
   });
 
+  it("counts the person's messages apart from other agents'", () => {
+    // THE MUTANT: count them together, "3 queued", and the person's one is lost.
+    const from = { sessionId: "h", title: "@cto", teammateId: "t" };
+    const theirs = [{ ...queuedOne("b"), from }, { ...queuedOne("c"), from }];
+    const { rerender } = mount({ queued: [queuedOne("a"), ...theirs] });
+    expect(line()).toHaveAccessibleName("1 queued, 2 from teammates");
+    rerender({ queued: theirs });
+    expect(line()).toHaveAccessibleName("2 from teammates");
+  });
+
   it("counts only the sub-agents, with their states, when only they wait", () => {
     mount({ groups: [group(member("x"), member("y"), member("z"))], subagents: [child("x", "waiting"), child("y", "working"), child("z", "done")] });
     expect(line()).toHaveAccessibleName(/^3 sub-agents · 1 needs you · 1 running · 1 done, 1m \d+s$/);

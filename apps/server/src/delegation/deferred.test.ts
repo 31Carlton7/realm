@@ -281,6 +281,39 @@ it("wakes a ready report after Stop while leaving the ordinary queue parked", as
   expect((await queued(server, lead)).map((p) => p.text)).toEqual(["An ordinary queued draft"]);
 });
 
+it("sends the person's queued message and a blocked sender's before a ready report, and other agents' after it", async () => {
+  // THE MUTANT: reports first, as before.
+  const { server, lead } = await boot([...children, ...["Long lead turn", "Mine", "From @", "[Realm]"].map((on) => ({ on, emit: [pause] }))]);
+  const { childId } = await add(server, lead);
+  await server.rpc.call("sessions.send", { id: lead, text: "Long lead turn" });
+  await waitFor(() => server.sessions.get(lead).status === "waiting_permission");
+  const from = { sessionId: childId, title: "@cto" };
+  await server.sessions.send(lead, { text: "From @cto: done", attachments: [], from }, "queue");
+  await server.sessions.send(lead, { text: "From @cto: which one?", attachments: [], from, awaited: true }, "queue");
+  await server.rpc.call("sessions.send", { id: lead, text: "Mine", delivery: "queue" });
+  await permit(server, childId);
+  await waitFor(() => completions(server, lead).length === 1);
+  for (let turns = 2; turns <= 5; turns += 1) {
+    await permit(server, lead);
+    await waitFor(() => prompts(server, lead).length === turns && server.sessions.get(lead).status === "waiting_permission");
+  }
+  expect(prompts(server, lead).map((p) => p.delegation?.kind ?? p.text)).toEqual(["Long lead turn", "Mine", "From @cto: which one?", "reports", "From @cto: done"]);
+});
+
+it("does not hold a ready report behind a queued message being edited", async () => {
+  const { server, lead } = await boot([...children, { on: "Long lead turn", emit: [pause] }, { on: reports, emit: [pause] }]);
+  const { childId } = await add(server, lead);
+  await server.rpc.call("sessions.send", { id: lead, text: "Long lead turn" });
+  await waitFor(() => server.sessions.get(lead).status === "waiting_permission");
+  await server.rpc.call("sessions.send", { id: lead, text: "Mine", delivery: "queue" });
+  await server.rpc.call("sessions.holdQueued", { id: lead, queuedId: (await queued(server, lead))[0]!.id, held: true });
+  await permit(server, childId);
+  await waitFor(() => completions(server, lead).length === 1);
+  await permit(server, lead);
+  await waitFor(() => prompts(server, lead).at(-1)?.delegation?.kind === "reports");
+  expect((await queued(server, lead)).map((p) => p.text)).toEqual(["Mine"]);
+});
+
 it("gives each member a takeaway, its named files, its pull request and its time, and its full report on request", async () => {
   const { server, ctx, lead } = await boot();
   const child = async () => (await server.rpc.call("sessions.create", { spaceId: ctx.spaceId, agentKind: "fake" }) as { session: { id: string; createdAt: number } }).session;

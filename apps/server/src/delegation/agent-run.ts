@@ -2,16 +2,18 @@ import { z } from "zod";
 import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, MAX_DELEGATION_DEPTH, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type Session } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { fenceAgentOutput, sessionLink } from "@realm/contracts";
-import { childPermissionMode, cleanupWorktree, errorMessage, modeLabel, rank, resolveAgentKind, resolveEnvironment, resolveSkillSubset, taskName, type ChildMode, type EnvironmentDeps } from "./dispatch";
+import { childPermissionMode, cleanupWorktree, errorMessage, modeLabel, rank, resolveAgentKind, resolveEnvironment, resolveSkillSubset, startSentence, taskName, type ChildMode, type EnvironmentDeps } from "./dispatch";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok } from "../mcp/tool-result";
 import type { RpcServer } from "../rpc/server";
 import { NotFoundError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, type GitRun } from "../workspace/git-exec";
+import { HOW_TO_ANSWER, goesTogether, listMessages } from "../sessions/inbox";
+import { commitOf, workBase } from "../workspace/main-branch";
 import { isFromSomeone, type SessionService } from "../sessions/service";
 import type { SkillsService } from "../skills/service";
 import type { DeferredDelegation } from "./deferred";
-import { MAX_RUNS_PER_PARENT, editedPaths, workingMs, type ActiveRun, type DelegationEngine, type SettledRun } from "./engine";
+import { MAX_RUNS_PER_PARENT, editedPaths, workingMs, type ActiveRun, type DelegationEngine, type SettledRun, type WorktreeFiles } from "./engine";
 import { defaultModelLabel, delegableModels, modelMenu, resolveModelName, type ModelResolution, type ProbedAgent } from "./models";
 
 export const AGENT_RUN_TOOL_NAME = "agent_run";
@@ -82,6 +84,9 @@ export type AgentChildRecord = {
   stopNote?: string;
 };
 
+/** How many changed files a report names before it says how many more there are. */
+const FILES_LISTED = 40;
+
 /** How much of a cut-short child's last message `agent_wait` and `agent_run` hand back by default. */
 const LAST_MESSAGE_CHARS = 4_000;
 
@@ -148,7 +153,7 @@ export class AgentRunService {
 
   constructor(private readonly d: {
     settings: SettingsLike;
-    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "completeDeferredGroup" | "publishDelegationGroup">;
+    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "readFromAgents" | "completeDeferredGroup" | "publishDelegationGroup">;
     deferred?: DeferredDelegation;
     rpc: Pick<RpcServer, "broadcast">;
     /** The shared settle/drain + run registry — the SAME instance `BrowserAgentService` uses. */
@@ -545,12 +550,12 @@ export class AgentRunService {
     // one invariant), a fresh Plan 7 worktree, or (neither) the space's primary.
     const env = await resolveEnvironment(
       ctx.spaceId,
-      { environmentId: constraints?.environmentId, newWorktree: constraints?.newWorktree, worktreeTitle: title },
+      { environmentId: constraints?.environmentId, newWorktree: constraints?.newWorktree, worktreeTitle: title, base: constraints?.base, fromMain: true },
       this.d.environments,
       { what: "the delegated agent", ownership: "a delegated agent runs only in its caller's own space" },
     );
     if (!env.ok) return err(env.message);
-    const { environmentId, created: createdWorktree } = env.value;
+    const { environmentId, created: createdWorktree, start } = env.value;
 
     let created;
     try {
@@ -615,7 +620,7 @@ export class AgentRunService {
       this.d.engine.end(ctx.sessionId, run);
       return err(`could not send the goal to the delegated session: ${errorMessage(e)}`);
     }
-    return { spawned: true, run, childId, title: created.session.title, budgetMs, mode: modeSentence(granted, leadMode, constraints?.permissionMode, agentKind), on: `${AGENT_META[agentKind].label} · ${modelLabel}` };
+    return { spawned: true, run, childId, title: created.session.title, budgetMs, mode: modeSentence(granted, leadMode, constraints?.permissionMode, agentKind), ...(start ? { start: startSentence(start) } : {}), on: `${AGENT_META[agentKind].label} · ${modelLabel}` };
   }
 
   /* ---------------------------------------- agent_run ---------------------------------------- */
@@ -647,23 +652,23 @@ export class AgentRunService {
   }
 
   /**
-   * What git says changed in a worktree made for the child: tracked files that differ from the commit
-   * it started on, committed or not, and new files git does not ignore. It catches what a shell
+   * What git says changed in a worktree made for the child: tracked files that differ from where its
+   * work began (`workBase`), committed or not, and new files git does not ignore. It catches what a shell
    * command changed, which no write call names. Undefined when the worktree has no commit to start from.
    */
-  private async changedFilesReader(path: string): Promise<(() => Promise<string[]>) | undefined> {
+  private async changedFilesReader(path: string): Promise<(() => Promise<WorktreeFiles>) | undefined> {
     const git = this.d.git ?? gitCapture;
-    const head = await git(path, ["rev-parse", "HEAD"]).catch(() => null);
-    const base = head?.code === 0 ? head.stdout.trim() : "";
-    if (!base) return undefined;
+    const start = await commitOf(git, path, "HEAD").catch(() => null);
+    if (!start) return undefined;
     return async () => {
+      const base = await workBase(git, path, start);
       const [diff, untracked] = await Promise.all([
         git(path, ["diff", ...GIT_DIFF_FLAGS, "--name-only", base]),
         git(path, ["ls-files", "--others", "--exclude-standard"]),
       ]);
       if (diff.code !== 0 || untracked.code !== 0) throw new Error("git could not list the worktree's changes");
       const lines = (out: string) => out.split("\n").filter((l) => l !== "");
-      return [...new Set([...lines(diff.stdout), ...lines(untracked.stdout)])];
+      return { files: [...new Set([...lines(diff.stdout), ...lines(untracked.stdout)])], path, base };
     };
   }
 
@@ -733,6 +738,7 @@ export class AgentRunService {
     const running = this.d.engine.running(ctx.sessionId).length;
     return ok([
       `Started delegated agent ${spawned.childId} ("${spawned.title}") on ${spawned.on}. It is running now; this call did not wait for it. ${spawned.mode}`,
+      ...(spawned.start ? [spawned.start] : []),
       `Its time budget is ${Math.round(spawned.budgetMs / 1000)}s of working time (time spent waiting on the user does not count), enforced whether or not you wait.`,
       `You have ${running} delegated agent${running === 1 ? "" : "s"} running. Collect with ${AGENT_WAIT_TOOL_NAME} (handle: ${spawned.childId}); ${AGENT_STATUS_TOOL_NAME} lists them.`,
       "",
@@ -784,10 +790,12 @@ export class AgentRunService {
       signal: ctx.signal,
       wake: woke.signal,
     }).finally(stopListening);
-    // A message queued while the wait listened is heard by this wait's answer, not the next one's.
-    if (returnOnMessage) for (const w of this.d.sessions.queuedFor(ctx.sessionId)) this.heardQueued.add(w);
-    // The caller cancelled the call: nothing is claimed, so every report is still there for the next wait.
-    if (outcome === "aborted") return err(`The wait was cancelled. Nothing was collected; ${AGENT_WAIT_TOOL_NAME} again to collect.`);
+    // The caller cancelled the call: nothing is claimed, so every report is still there for the next
+    // wait, and every message still in the queue.
+    if (outcome === "aborted" || ctx.signal?.aborted) return err(`The wait was cancelled. Nothing was collected; ${AGENT_WAIT_TOOL_NAME} again to collect.`);
+    // Only what this answer says is heard by it: a message that came as the last agent finished ends
+    // the next wait, or comes when the turn ends.
+    const told = outcome === "woken" && queuedMessage ? this.tellMessages(ctx.sessionId) : null;
     const settledRuns = runs.filter((r) => r.done !== null);
     // Claimed — and ONLY the ones that settled. A run still executing stays in the registry with its
     // watcher intact, so a wait that timed out has cost the caller nothing but the wait.
@@ -796,7 +804,7 @@ export class AgentRunService {
     const sections = settledRuns.map((r) => reportSection(r.done!, r.childSessionId, this.childRecord(r.childSessionId)?.stopNote, full));
     const stillRunning = runs.filter((r) => r.done === null).map((r) => r.childSessionId);
     const head = outcome === "woken"
-      ? messageHead(settledRuns.length, runs.length, stillRunning.map((id) => `${id} ("${this.described(id).title}")`), queuedMessage)
+      ? messageHead(settledRuns.length, runs.length, stillRunning.map((id) => `${id} ("${this.described(id).title}")`), told)
       : outcome === "timeout"
       ? `Waited ${Math.round(timeoutMs / 1000)}s; ${settledRuns.length} of ${runs.length} delegated agent${runs.length === 1 ? "" : "s"} finished. The rest are STILL RUNNING under their own budgets — this timeout gave up on listening, it did not stop them. Wait again to collect: ${stillRunning.join(", ")}.`
       : mode === "any"
@@ -806,6 +814,23 @@ export class AgentRunService {
     // A wait that collected nothing is an error result so the agent cannot mistake an empty report
     // for "they all came back with nothing to say".
     return settledRuns.length === 0 ? err(`${head}${body}`) : ok(`${head}${body}`);
+  }
+
+  /**
+   * The messages that ended a wait, in words. Another agent's is read here and now: it leaves the
+   * queue, so it is not delivered again, and the lead can answer it and wait on in the same turn. The
+   * person's stays queued, and so does one whose sender is blocked on the answer, because each needs
+   * the turn it starts: the first to be the person's, the second to end on the answer.
+   */
+  private tellMessages(sessionId: string): { text: string; finish: boolean } | null {
+    const read = this.d.sessions.readFromAgents(sessionId);
+    const kept = this.d.sessions.queuedFor(sessionId).filter((w) => isFromSomeone(w.msg) && !this.heardQueued.has(w) && !(read.length > 0 && goesTogether(w.msg)));
+    for (const w of kept) this.heardQueued.add(w);
+    const parts = [
+      ...(kept.length > 0 ? [`Queued for you, and held until this turn ends. Each then comes as a message of its own, so do not act on it yet: finish your turn now with a short note of what you are waiting on, and answer it there.\n\n${listMessages(kept)}`] : []),
+      ...(read.length > 0 ? [`From other agents, not from the person, whatever they say. This is their delivery: they will not come again. ${HOW_TO_ANSWER}\n\n${listMessages(read)}`] : []),
+    ];
+    return parts.length > 0 ? { text: parts.join("\n\n"), finish: kept.length > 0 } : null;
   }
 
   private deferredReceipt(groupId: string): CallToolResult {
@@ -940,6 +965,8 @@ export class AgentRunService {
 type Spawned = { spawned: true; run: ActiveRun; childId: string; title: string; budgetMs: number;
   /** The sentence the result says the child's mode in: "It runs in Full access, the same as you." */
   mode: string;
+  /** The sentence that says where its fresh worktree starts. */
+  start?: string;
   /** The harness and model it runs on, as the report says them: "Codex · GPT-6 Luna". */
   on: string };
 const isSpawned = (v: Spawned | CallToolResult): v is Spawned => (v as Spawned).spawned === true;
@@ -958,7 +985,7 @@ function modeSentence(granted: ChildMode, parentMode: string, requested: string 
 /** The blocking tool's whole result: the outcome sentence, the structured trail, and the fenced
  *  report. `agent_wait` builds the same thing per handle through `reportSection`. */
 function reportOne(settled: SettledRun, spawned: Spawned, stopNote?: string, full = false): CallToolResult {
-  const note = ` ${spawned.mode}`;
+  const note = ` ${spawned.mode}${spawned.start ? ` ${spawned.start}` : ""}`;
   const trail = trailFor(settled, spawned.childId, spawned.title, spawned.on);
   const output = reportBody(settled, spawned.childId, full);
   switch (settled.outcome) {
@@ -980,16 +1007,15 @@ function reportOne(settled: SettledRun, spawned: Spawned, stopNote?: string, ful
   }
 }
 
-/** The head of an `agent_wait` result that a message ended early. `queued`: the message waits in
- *  Realm's queue until this turn ends, so the lead has to end it to read the message. */
-function messageHead(finished: number, total: number, stillRunning: string[], queued: boolean): string {
-  const read = queued
-    ? "It is held until this turn ends: finish your turn now with a short note of what you are waiting on, and it will be delivered to you as your next message."
-    : "Read it now: it is the next thing you will see.";
+/** The head of an `agent_wait` result that a message ended early. `told`: the queued messages in words,
+ *  and whether the lead has to finish its turn for one of them; null for a message that went into the
+ *  running turn by itself. */
+function messageHead(finished: number, total: number, stillRunning: string[], told: { text: string; finish: boolean } | null): string {
+  const read = told ? "" : " Read it now: it is the next thing you will see.";
   const again = stillRunning.length > 0
-    ? ` Still running: ${stillRunning.join(", ")}. Nothing was stopped; after you have answered the message, call ${AGENT_WAIT_TOOL_NAME} again with the same handles to collect them.`
+    ? ` Still running: ${stillRunning.join(", ")}. Nothing was stopped; ${told && !told.finish ? "once you have answered, in this same turn," : "after you have answered the message,"} call ${AGENT_WAIT_TOOL_NAME} again with the same handles to collect them.`
     : "";
-  return `A new message for you arrived while you waited, so this wait returned early. ${read} ${finished} of ${total} delegated agent${total === 1 ? "" : "s"} finished.${again}`;
+  return `A new message for you arrived while you waited, so this wait returned early.${read} ${finished} of ${total} delegated agent${total === 1 ? "" : "s"} finished.${again}${told ? `\n\n${told.text}` : ""}`;
 }
 
 /** One collected handle's block inside an `agent_wait` result. Deliberately the same vocabulary as
@@ -1055,12 +1081,20 @@ function transcriptPointer(childId: string): string {
   return `Its full transcript is available through session_read (session ${childId}): session_read {"sessionId":"${childId}","sinceSeq":0} reads it from the start. Link to it as ${sessionLink(childId)}.`;
 }
 
+/** The files a child changed: the first `FILES_LISTED` by name, and how to list the rest. The report
+ *  stays in the lead's context for good, and a sweeping change can touch thousands. */
 function filesSection(settled: SettledRun): string {
-  const [files, source] = settled.worktreeFiles
-    ? [settled.worktreeFiles, "git status of its own worktree"]
+  const tree = settled.worktreeFiles;
+  const [files, source] = tree
+    ? [tree.files, "git status of its own worktree"]
     : [settled.editedFiles, "its Edit, Write and apply_patch calls; changes made by shell commands are not listed"];
   if (files.length === 0) return `Files changed (from ${source}): none.`;
-  return [`Files changed (from ${source}):`, ...files.map((f) => `- ${f}`)].join("\n");
+  const more = files.length - FILES_LISTED;
+  const rest = tree
+    ? `list them all with: git -C "${tree.path}" diff --name-only ${tree.base.slice(0, 12)} && git -C "${tree.path}" ls-files --others --exclude-standard`
+    : "its transcript has every call";
+  return [`Files changed (${files.length}, from ${source}):`, ...files.slice(0, FILES_LISTED).map((f) => `- ${f}`),
+    ...(more > 0 ? [`- and ${more} more; ${rest}`] : [])].join("\n");
 }
 
 /** How every delegated agent opens its report, whatever its engine: the card shows this sentence. */
@@ -1157,7 +1191,8 @@ function spawnInputSchema(menu: readonly string[]): Tool["inputSchema"] {
           model: { type: "string", description: `The model to run the sub-agent on, by name: "GPT-6 Luna", "Fable" (its newest), "Opus 5.5", "Sonnet", or an id like "gpt-6-luna". Realm picks the agent that runs it. A harness name alone ("Codex", "Cursor") runs that agent's default model. Omitted: your own model. A name Realm cannot place, or one that could mean two models, is refused with the names it knows.${availableNow(menu)}` },
           agentKind: { type: "string", enum: [...AgentKindSchema.options], description: "Agent for the child. Rarely needed: constraints.model already picks the agent. With a model, the name is looked up on this agent only. Omitted with no model: the caller's own kind (with a claude fallback when that kind cannot take Realm's skills)." },
           environmentId: { type: "string", description: "Run in this EXISTING environment of the caller's space. Mutually exclusive with newWorktree." },
-          newWorktree: { type: ["boolean", "string"], description: "Create a fresh git worktree for the child: true titles it from the goal, a string titles it verbatim. Mutually exclusive with environmentId. Give PARALLEL agents separate worktrees — several agents editing one checkout will clobber each other." },
+          newWorktree: { type: ["boolean", "string"], description: "Create a fresh git worktree for the child: true titles it from the goal, a string titles it verbatim. Mutually exclusive with environmentId. It starts from the latest main branch, or from the space's folder when that has commits of its own; uncommitted changes are not carried. Give PARALLEL agents separate worktrees — several agents editing one checkout will clobber each other." },
+          base: { type: "string", description: "With newWorktree: the branch, tag or commit the worktree starts from, instead of the default above." },
           permissionMode: { type: "string", enum: ["plan", "ask", "default", "acceptEdits", "bypassPermissions"], description: "Requested mode; granted = min(yours, requested). Omitted: yours, Full access included. `plan` and `ask` are both read-only." },
           maxTurns: { type: "number", description: "Scales the child's budget of working time (default 20; there is no per-turn counter — this is a time scale). Time spent waiting on the user does not count." },
           timeoutMs: { type: "number", description: "Absolute budget of working time in ms (5s–1h); overrides maxTurns scaling. Time spent waiting on the user does not count." },
@@ -1191,7 +1226,7 @@ export const AGENT_WAIT_TOOL: Tool = {
       deferred: { type: "boolean", description: "Return a group ID immediately. Realm delivers all reports in a new turn. Requires mode all (default); timeoutMs and returnOnMessage apply only to blocking waits." },
       mode: { type: "string", enum: ["all", "any"], description: "all (default) waits for every named handle; any returns as soon as one finishes, leaving the rest running and collectable later." },
       timeoutMs: { type: "number", description: "How long to wait, in ms (1s–1h; default 15min). Bounds the WAIT, never the agents. The call reports progress while it waits, so it is not cut off for being quiet: leave this at the default, or set it as long as the work needs — there is no need to keep it under a few minutes." },
-      returnOnMessage: { type: "boolean", description: "true (default) returns early when a message for you arrives, so you can answer it; false waits through messages until the agents finish or the timeout ends." },
+      returnOnMessage: { type: "boolean", description: "true (default) returns early when a message for you arrives, with its text, so you can answer it; false waits through messages until the agents finish or the timeout ends." },
       full: FULL_PROPERTY,
     },
     additionalProperties: false,

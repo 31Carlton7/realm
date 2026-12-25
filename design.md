@@ -1372,6 +1372,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   drag, and a hairline between one row and the next. Needs you is a yellow mark and a yellow word,
   never a tinted row (the owner, 12-21: "use a line divider between each of these to separate them").
   This replaces the 12-04 call that the wait tray keep its own fill, a step apart from the card.
+  What the person queued stands apart from what other agents did: theirs fold into one row under the
+  person's ("6 from teammates"), quieter than the person's words and opening to who sent each, however
+  many there are.
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,
@@ -1533,7 +1536,10 @@ state change.
 - A swap that keeps its ground is a cut. A session's picture is its pane's ground, so a pane switched
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
-  another kind still settles in.
+  another kind still settles in. What stands on the ground may still rise: a session's rows replay
+  their entrance as its pane comes back, and a new session's greeting takes the same rise, so a
+  session opens the same way whether it is new or not (the owner, 12-24). The prompter holds still
+  through both, with the keyboard in it from the first frame.
 - A page settles in when it opens and again for each of its sections, because a section is another
   place (Settings' Appearance, the Library's Skills, a space's Team, a request picked for review). A
   filter or a sort of the list already shown is the same place, and cuts, and so is a run or a session
@@ -1757,9 +1763,9 @@ state change.
   three dots"). A click in that column while a file is open in the viewer closes the viewer and goes
   there, because a click that changes only what the viewer covers reads as a dead control.
 - A destination page is left the way it was reached — Home or the lit rail button, a session in the
-  sidebar, the column's Back — or with Escape, which goes back to where you were. Its bar is its name
-  and nothing else (the owner, 10-05): a × at the bar's far end was one more way out, away from the
-  ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
+  sidebar, the column's Back, the current space's tile in the rail — or with Escape, which goes back
+  to where you were. Its bar is its name and nothing else (the owner, 10-05): a × at the bar's far
+  end was one more way out, away from the ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
   page — Settings, a profile's or a space's settings — because nothing on the rail is lit to put that
   page away. A page the rail opened has the rail for that (the owner, 10-05: "I think it might only be
   necessary to keep it on the settings page"), and its column is headed by the page's name instead, the

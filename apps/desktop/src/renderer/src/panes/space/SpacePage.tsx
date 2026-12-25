@@ -12,6 +12,7 @@ import { IconPicker } from "../../components/IconPicker";
 import { ColourChoice } from "../../components/ColourPicker";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
+import { TeamCost } from "../teammate/TeammateCost";
 import { PageRail } from "../../components/page-nav";
 import { usePageSection } from "../../components/page-entrance";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
@@ -213,7 +214,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
 }
 
 /** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
- *  its teammate. The sidebar's Team header lands here. */
+ *  its teammate, then what they cost. The sidebar's Team header lands here. */
 function TeamTab({ spaceId }: { spaceId: string }) {
   const teammates = useApp((s) => s.teammates[spaceId]);
   const openTeammate = useApp((s) => s.openTeammate);
@@ -240,6 +241,7 @@ function TeamTab({ spaceId }: { spaceId: string }) {
           </button>
         ))}
       </div>
+      {members.length > 0 && <TeamCost spaceId={spaceId} members={members} />}
     </div>
   );
 }

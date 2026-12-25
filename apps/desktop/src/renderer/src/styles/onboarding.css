@@ -615,6 +615,11 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 }
 
 .agent-card-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; width: 100%; }
+/* The foot is a line of its own under the head, starting where the agent's name does (the radio, the
+   mark and the head's three gaps in). Beside the head it took the full width and the head, which may
+   shrink to nothing, was drawn under it. */
+.agent-card:has(> .agent-card-signin) { flex-wrap: wrap; row-gap: 0; padding-bottom: var(--sp-3); }
+.agent-card > .agent-card-signin { padding-left: calc(var(--sp-3) * 3 + 18px + 34px); }
 .agent-card-status { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-small); color: var(--ink-2); }
 .agent-card-status[data-tone="ready"] > svg { color: var(--green); }
 .agent-card-action { gap: 8px; }
