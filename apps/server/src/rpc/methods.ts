@@ -1587,7 +1587,12 @@ export function registerMethods(d: Deps): void {
   reg("sessions.cancelMove", (p) => ({ cancelled: d.sessions.cancelMove(p.id) }));
   reg("sessions.streaming", (p) => d.sessions.streaming(p.id));
   reg("sessions.holding", async (p) => ({ ids: await d.sessions.holding(p.ids) }));
-  reg("sessions.events", (p) => d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types }));
+  reg("sessions.children", (p) => ({ sessions: d.sessions.childrenFor(p.ids) }));
+  reg("sessions.events", (p, ctx) => {
+    // A Mac reads each session it mirrors here (`HostRouter.catchUp`).
+    if (ctx.principal.startsWith("token:")) d.sessions.macLeads.mirror([p.id]);
+    return d.sessions.events(p.id, p.afterSeq, p.limit, { beforeSeq: p.beforeSeq, types: p.types });
+  });
   reg("sessions.tail", (p) => d.sessions.tail(p.id, p.limit, p.carriedTypes, p.carriedLimit));
   reg("sessions.harnessAgents", (p) => d.sessions.harnessAgents(p.id, p.beforeSeq));
   reg("sessions.openTerminal", (p) => d.sessions.openTerminal(p.id));

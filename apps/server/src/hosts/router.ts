@@ -14,6 +14,9 @@ const ACTIVE: ReadonlySet<Session["status"]> = new Set(["running", "waiting_perm
 /** The first protocol whose server keeps delivery ids (`host_deliveries`), so a held call can be sent
  *  again without acting twice. */
 const DEDUPES_FROM = 2;
+/** The first protocol whose server lists a session's sub-agents (`sessions.children`) and keeps the link
+ *  while one runs or waits, so this Mac can show them and their cards. */
+const ADOPTS_FROM = 3;
 /** How long a held Stop waits before the transcript says the computer cannot be reached. */
 const INTERRUPT_WAIT_MS = 60_000;
 /** The largest file sent to a computer. It goes as base64 in one message, which has to stay under the
@@ -39,6 +42,10 @@ export type HostRouterDeps = {
   /** Whether this Mac has a record of the host at all. */
   knows: (hostId: string) => boolean;
   session: (id: string) => Session | null;
+  /** The sessions `id` started, here. */
+  children: (id: string) => Session[];
+  /** Makes the local row for `there`, a session the hosted session `leadId` started on its computer. */
+  adopt: (leadId: string, there: Session) => Session;
   spaceName: (spaceId: string) => string | null;
   /** The computer's name, as the transcript says it. */
   hostName?: (hostId: string) => string | null;
@@ -96,6 +103,13 @@ export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goa
  * whose reply was lost is sent again and acts once. An older host keeps no ids, so a call that may
  * have reached it is never sent again: the transcript says it may not have gone.
  *
+ * A session there that one of this Mac's started (a sub-agent, a review, a browser agent) is mirrored
+ * too, as a hosted session of its own under the one that started it, so its cards reach the person
+ * here and are answered on it. It is adopted the first time one of its events arrives, and on every
+ * connect from the host's list (`sessions.children`), which catches one that started while the link
+ * was down. Only a host at `ADOPTS_FROM` keeps the link while one runs; an older one gets a line on
+ * the session that started it instead.
+ *
  * A link is let go once nothing needs it for `IDLE_LINK_MS`: no session there mid-turn or waiting on
  * the person, nothing held for it or going out, no call such as `projects` in flight, and nothing
  * there that can start a turn by itself (`holding`). A computer that stops when no client is connected
@@ -126,6 +140,9 @@ export class HostRouter {
   private idle = new Map<string, ReturnType<typeof setTimeout>>();
   /** Per host, calls such as `projects` waiting on its link. */
   private using = new Map<string, number>();
+  /** Per `hostId\nremoteId`, a session there being looked at to adopt, and those found not this Mac's. */
+  private adopting = new Map<string, Promise<void>>();
+  private strangers = new Set<string>();
   private readonly startedAt = Date.now();
   private closed = false;
 
@@ -164,6 +181,8 @@ export class HostRouter {
       // Anything the host recorded before the row existed had no local session to land on.
       this.held.set(sessionId, []);
       await this.catchUp(c, row);
+      // Tells the host this Mac shows the session's sub-agents, before it can start one.
+      if ((this.protocols.get(s.host) ?? 1) >= ADOPTS_FROM) await this.adoptChildren(c, s.host, [remote.id]);
       return row;
     } catch (e) {
       this.d.emit(sessionId, sessionEvent("error", { message: `Could not start this session on its computer: ${e instanceof Error ? e.message : String(e)}` }));
@@ -259,8 +278,10 @@ export class HostRouter {
 
   async interrupt(sessionId: string): Promise<void> {
     // A Stop pressed mid-turn is for that turn: one the mirror sees start after this seq is a later one.
+    // One whose own turn is over still stops the sub-agents it started there, as it does on this Mac.
     const running = ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
-    const held = this.hold(sessionId, "sessions.interrupt", running ? { local: { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0 } } : {});
+    const children = !running && this.d.children(sessionId).some((c) => ACTIVE.has(c.status));
+    const held = this.hold(sessionId, "sessions.interrupt", running ? { local: { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0 } } : children ? { local: { children: true } } : {});
     const wait = setTimeout(() => {
       this.waits.delete(wait);
       if (this.d.outbox.has(held.id)) this.note(sessionId, `Could not reach ${this.nameOf(sessionId)} to stop the turn. Realm will stop it when ${this.nameOf(sessionId)} is back.`);
@@ -364,7 +385,9 @@ export class HostRouter {
    * the turn a message held before it has just started in this drain.
    */
   private forRunningTurn(sessionId: string, held: Held, startedTurn: boolean): boolean {
-    const turnAfter = (held.params.local as { turnAfter?: number } | undefined)?.turnAfter;
+    const local = held.params.local as { turnAfter?: number; children?: true } | undefined;
+    if (local?.children) return true;
+    const turnAfter = local?.turnAfter;
     if (turnAfter === undefined) return startedTurn;
     return ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter;
   }
@@ -513,11 +536,13 @@ export class HostRouter {
     if (this.closed) { c.close(); throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down"); }
     const rows = this.d.store.onHost(hostId);
     for (const r of rows) this.held.set(r.sessionId, []);
-    c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, payload as Remote); });
+    c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, c, payload as Remote); });
     c.onClose(() => this.dropped(hostId, c));
     try {
       const info = await c.call<{ protocol?: unknown }>("system.info");
       this.protocols.set(hostId, typeof info?.protocol === "number" ? info.protocol : 1);
+      // Before the catch-up, so a card a sub-agent raised while the link was down shows now.
+      if (rows.length > 0 && this.protocols.get(hostId)! >= ADOPTS_FROM) await this.adoptChildren(c, hostId, rows.map((r) => r.remoteSessionId));
       for (const r of rows) await this.catchUp(c, r);
     } catch (e) {
       for (const r of rows) this.held.delete(r.sessionId);
@@ -538,14 +563,56 @@ export class HostRouter {
     for (const e of held) this.apply(row.sessionId, e, e.ephemeral);
   }
 
-  private onRemote(hostId: string, e: Remote): void {
+  private onRemote(hostId: string, c: CtlClient, e: Remote): void {
     // close() lets go of its links without waiting, so an event can still arrive on one.
     if (this.closed) return;
     const row = this.d.store.byRemote(hostId, e.sessionId);
-    if (!row) return;
+    if (!row) { this.claim(hostId, c, e.sessionId); return; }
     const held = this.held.get(row.sessionId);
     if (held) held.push(e);
     else this.apply(row.sessionId, e, e.ephemeral);
+  }
+
+  /** Adopts the sessions `ids` started there that this Mac has no row for yet, and tells the host this
+   *  Mac shows them. */
+  private async adoptChildren(c: CtlClient, hostId: string, ids: string[]): Promise<void> {
+    const { sessions } = await c.call<{ sessions: Session[] }>("sessions.children", { ids });
+    for (const there of sessions) await this.claim(hostId, c, there.id, there);
+  }
+
+  /**
+   * Looks once at a session there this Mac has no row for, and adopts it when a session of this Mac's
+   * started it: a sub-agent, a review or a browser agent. Any other session there, another Mac's or
+   * the computer's own, stays there. A host too old to keep the link for it gets a line on the session
+   * that started it instead, since its cards could never reach this Mac.
+   */
+  private claim(hostId: string, c: CtlClient, remoteId: string, there?: Session): Promise<void> {
+    const key = `${hostId}\n${remoteId}`;
+    if (this.strangers.has(key)) return Promise.resolve();
+    let run = this.adopting.get(key);
+    if (run) return run;
+    run = (there ? Promise.resolve(there) : c.call<Session>("sessions.get", { id: remoteId }))
+      .then((s) => this.adopt(c, hostId, key, s))
+      .catch((e) => this.d.log?.(`[host ${hostId}] could not look at session ${remoteId}: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => this.adopting.delete(key));
+    this.adopting.set(key, run);
+    return run;
+  }
+
+  private async adopt(c: CtlClient, hostId: string, key: string, there: Session): Promise<void> {
+    if (this.closed || this.d.store.byRemote(hostId, there.id)) return;
+    const lead = there.dispatchedBy?.sessionId ? this.d.store.byRemote(hostId, there.dispatchedBy.sessionId) : null;
+    if (!lead || !this.d.session(lead.sessionId)) { this.strangers.add(key); return; }
+    if ((this.protocols.get(hostId) ?? 1) < ADOPTS_FROM) {
+      this.strangers.add(key);
+      const name = this.d.hostName?.(hostId) ?? "its computer";
+      this.note(lead.sessionId, `Sub-agent "${there.title}" is running on ${name}, which needs a Realm update before its sub-agents can ask you anything. Update Realm on ${name}.`);
+      return;
+    }
+    const local = this.d.adopt(lead.sessionId, there);
+    const row = this.d.store.insert({ sessionId: local.id, hostId, remoteSpaceId: lead.remoteSpaceId, remoteSessionId: there.id });
+    this.held.set(row.sessionId, []);
+    await this.catchUp(c, row);
   }
 
   private apply(sessionId: string, e: StoredSessionEvent, ephemeral: boolean): void {
