@@ -90,6 +90,7 @@ function seed(db, spaceId, team) {
       VALUES (?, ?, ?, 'default', 'idle', ?, 0, ?, ?, ?, 0, ?, ?)`).run(id, spaceId, agentKind, title, now, now, teammate.id, teammate.homeSessionId, env);
     event.run(id, at(0.5), "user_message", JSON.stringify({ text: title, attachments: [] }));
     if (cost !== null) usage(id, at(0.55), cost, 20_000, 90_000);
+    db.prepare("UPDATE sessions SET last_event_seq = (SELECT MAX(seq) FROM session_events WHERE session_id = ?) WHERE id = ?").run(id, id);
   };
   const mate = { from: { sessionId: team.reviewer.homeSessionId, title: "@reviewer", teammateId: team.reviewer.id } };
   const turns = [
@@ -122,7 +123,7 @@ try {
   await setupLiveSpace(page, "Atlas");
   await page.send("Page.reload");
   await sleep(1000);
-  await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
+  await until(() => ev(`!!document.querySelector(".sidebar") && !document.querySelector(".onboarding")`), 30_000, "the window after a reload");
 
   const api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -177,6 +178,10 @@ try {
   }
 
   await size(1440, 900);
+  const heavyRow = await rectOf(`${COMPUTER}.querySelector(".tm-cost-heavy")`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: heavyRow.x + heavyRow.width / 2, y: heavyRow.y + heavyRow.height / 2 });
+  await sleep(400);
+  await app.screenshot(path.join(OUT, "heavy-turn-hover.png"));
   await ev(`(${COMPUTER}.querySelector(".tm-cost-heavy").click(), true)`);
   const landed = await until(() => ev(`[...document.querySelectorAll(".msg-user")].some((e) => e.textContent.includes("Read every open pull request") && e.getBoundingClientRect().height > 0)`), 15_000, "the turn in the chat").then(() => true, () => false);
   row("the turn that dwarfed the day opens the chat at its message", landed, { heavySeq });
