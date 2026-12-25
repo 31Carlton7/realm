@@ -146,7 +146,7 @@ async function main() {
   app = await launchLiveApp({
     name: "chip-computer", inspect: true, rendererUrl, timeoutMs: 60_000,
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
+    env: { HOME: path.join(scratch, "mac-user"), XDG_CONFIG_HOME: path.join(scratch, "mac-user", ".config"), SHELL: "/usr/bin/false", SSH_AUTH_SOCK: "", REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
   });
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -238,6 +238,8 @@ try {
 } catch (e) {
   process.exitCode = 1;
   console.error(`FAIL ${e instanceof Error ? e.stack : String(e)}`);
+  const r = await app?.page.send("Page.captureScreenshot", { format: "png" }).catch(() => null);
+  if (r) fs.writeFileSync(path.join(OUT_DIR, "failed.png"), Buffer.from(r.data, "base64"));
 } finally {
   await teardown();
 }

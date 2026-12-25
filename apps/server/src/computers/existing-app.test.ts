@@ -43,7 +43,8 @@ async function addUnreachable(secrets: ReturnType<typeof memorySecrets> | undefi
     let setup: Any = null;
     await waitFor(async () => (setup = await c.call("computers.setup.get", { id: added.hostId })).state === "failed", { timeout: 20_000 });
     const log = readFileSync(join(home, "realm", "logs", "computers", `${added.hostId}.log`), "utf8");
-    return { hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log };
+    const { hosts } = await c.call("hosts.list", {});
+    return { hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts };
   } finally {
     c.close();
   }
@@ -55,6 +56,11 @@ describe("computers.add for a computer the person has", () => {
     const { hostId, log } = await addUnreachable(secrets);
     expect(secrets.items.get(sshKeyService(hostId))).toMatch(/BEGIN OPENSSH PRIVATE KEY/);
     expect(log).toContain("added lab: dev@127.0.0.1:1");
+  });
+
+  it("lists it among the computers a session can run on, under its driver's name and mark", async () => {
+    const { hostId, hosts } = await addUnreachable(memorySecrets());
+    expect(hosts.find((h: Any) => h.id === hostId)).toMatchObject({ kind: "existing", name: "lab", driver: { name: "A computer you have", logo: "linux" }, available: false });
   });
 
   it("logs in for Connect with the person's keys, never asking Realm's agent, even with no Keychain", async () => {
