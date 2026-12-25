@@ -1299,6 +1299,17 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });
 
+  it("asks main for the view's facts on the press, once, so the menu does not wait for them after the click", async () => {
+    // THE mutants: ask only on the click (the press's time is spent waiting); ask on both (twice the reads).
+    const { f } = await mount();
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.pointerDown(more);
+    expect(f.calls.filter((c) => c === "menu-state:b1")).toHaveLength(1);
+    await openOver(more);
+    expect(screen.getByRole("menu", { name: "More" })).toBeInTheDocument();
+    expect(f.calls.filter((c) => c === "menu-state:b1")).toHaveLength(1);
+  });
+
   it("an Escape typed while main is still reading the view takes the menu back before it is drawn", async () => {
     // THE mutant: only the drawn menu listens for Escape. The key is lost, and the menu opens after it.
     const { f } = await mount();

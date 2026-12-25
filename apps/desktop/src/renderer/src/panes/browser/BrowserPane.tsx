@@ -547,6 +547,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
   const [menu, setMenu] = useState<BrowserMenuState | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const menuOpening = useRef(false);
+  /** The facts asked for on the button's press, so the menu that opens on its click has them sooner. */
+  const pressedFacts = useRef<{ at: number; facts: Promise<BrowserMenuState> } | null>(null);
   const lastAction = actions.length > 0 ? actions[actions.length - 1]! : null;
   // The bubble main shows over the page for a hovered link wears this window's theme.
   useEffect(() => holdLinkSkin(getBrowserBridges().host.setLinkSkin), []);
@@ -916,8 +918,11 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     let cancelled = false;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cancelled = true; };
     window.addEventListener("keydown", onKey, true);
+    const pressed = pressedFacts.current;
+    pressedFacts.current = null;
     try {
-      const facts = await getBrowserBridges().host.menuState(browserId);
+      // A press that never became a click leaves facts too old to show.
+      const facts = await (pressed && Date.now() - pressed.at < 1000 ? pressed.facts : getBrowserBridges().host.menuState(browserId));
       if (!cancelled) setMenu(facts);
     } finally {
       window.removeEventListener("keydown", onKey, true);
@@ -1003,6 +1008,12 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
         <button ref={moreRef} className="icon-btn browser-more" aria-label="More" data-on={menu !== null || undefined}
           aria-haspopup="menu" aria-expanded={menu !== null}
           title="More: find, print, zoom, screenshot, downloads, history"
+          onPointerDown={() => {
+            if (menu || menuOpening.current) return;
+            const facts = getBrowserBridges().host.menuState(browserId);
+            facts.catch(() => {});
+            pressedFacts.current = { at: Date.now(), facts };
+          }}
           onClick={() => { void toggleMenu(); }}>
           <Icon name="more" size={16} />
         </button>
