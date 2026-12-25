@@ -115,8 +115,10 @@ const spread = (png, r) => ev(`(async () => {
   const mean = s / n; return { mean: +mean.toFixed(1), sd: +Math.sqrt(Math.max(0, s2 / n - mean * mean)).toFixed(1) };
 })()`);
 
+/** The theme's canvas as the screen draws it: resolved through a 2D canvas, since it computes to oklch(). */
 const canvasRgb = () => ev(`(() => { const p = document.createElement("div"); p.style.background = "var(--canvas)"; document.body.append(p);
-  const c = getComputedStyle(p).backgroundColor; p.remove(); return c.match(/[\\d.]+/g).slice(0, 3).map(Number); })()`);
+  const c = getComputedStyle(p).backgroundColor; p.remove();
+  const x = document.createElement("canvas").getContext("2d"); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data.slice(0, 3)]; })()`);
 
 /** The panes' sheet as drawn (`.main::after`), against the viewer's own box. */
 const sheet = () => ev(`(() => {
@@ -145,6 +147,7 @@ const watchFrames = () => ev(`(() => {
     const r = p?.getBoundingClientRect();
     log.push({ t: Math.round(performance.now()), viewer: !!v, one: document.body.hasAttribute("data-media-viewer"),
       panes: getComputedStyle(document.querySelector(".panehost") ?? document.body).visibility,
+      playing: document.querySelector(".media-viewer video")?.paused === false,
       player: r && r.width > 0 ? [Math.round(r.width), Math.round(r.height)] : null });
     if (log.length < 600) requestAnimationFrame(tick);
   };
@@ -203,7 +206,7 @@ async function arrange(layout) {
 }
 
 async function opened(kind) {
-  const sel = { image: "img.media-viewer-img", video: ".media-viewer video", audio: ".media-viewer audio", pdf: "img.media-viewer-img", guide: ".media-viewer .documents-frame, .media-viewer iframe" }[kind];
+  const sel = { image: "img.media-viewer-img", video: ".media-viewer video", audio: ".media-viewer audio", pdf: "img.media-viewer-img", guide: ".media-viewer .documents-frame, .media-viewer img.media-viewer-img" }[kind];
   await until(() => ev(`(() => { const e = document.querySelector(${js(sel)}); if (!e) return false;
     if (e instanceof HTMLImageElement) return e.naturalWidth > 0 && !!document.querySelector(".media-viewer-frame")?.style.transform;
     if (e instanceof HTMLMediaElement) return e.readyState >= 1; return true; })()`), 25_000, `the ${kind} in the viewer`);
@@ -267,7 +270,8 @@ try {
           fs.writeFileSync(path.join(OUT, `${tag}.png`), Buffer.from(await shoot(), "base64"));
 
           // Opaque: a patch of the stage under the head, at two stripe positions.
-          const patch = { x: v.x + 16, y: head.bottom + 2, width: Math.min(360, v.width - 32), height: 6 };
+          // Beside the file, at the stage's left: a video's own frames would move between the two captures.
+          const patch = { x: v.x + 12, y: head.bottom + 24, width: 64, height: 64 };
           await desktop("stripes", false); await sleep(200); const a = await shoot(null, patch);
           await desktop("stripes", true); await sleep(200); const b = await shoot(null, patch);
           await desktop("grey");
@@ -285,9 +289,10 @@ try {
             const still = await shoot(`${tag}-paused-1s.png`);
             const drawn = vr ? await spread(still, vr) : null;
             const log = await frames();
-            const sizes = [...new Set(log.filter((f) => f.player).map((f) => f.player.join("x")))];
-            row(`${tag}: the player keeps one size from its first frame through playing`, sizes.length === 1, { sizes, first: log.find((f) => f.player), play });
-            row(`${tag}: the clip's picture is drawn in the player (paused at 1 s)`, null, { drawn, video: vr, play });
+            const steps = log.filter((f, i) => f.player && (i === 0 || !log[i - 1].player || log[i - 1].player.join() !== f.player.join())).map((f) => ({ t: f.t - log[0].t, size: f.player.join("x"), playing: f.playing }));
+            row(`${tag}: the player keeps one size from its first frame through playing`, steps.length === 1, { steps, play });
+            const shown = await ev(`(() => { const v = document.querySelector(".media-viewer video"); return { visibility: getComputedStyle(v).visibility, opacity: getComputedStyle(v).opacity }; })()`);
+            row(`${tag}: the clip's picture is drawn in the player (paused at 1 s)`, null, { drawn, shown, video: vr, play });
           }
           // Closing: the first frame without the viewer is the split again.
           await watchFrames();
