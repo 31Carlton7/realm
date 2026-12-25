@@ -84,17 +84,17 @@ export function AddComputerSheet() {
   }
 
   // Only the drivers whose sign-in this sheet knows how to read, until Add is drawn from the driver alone.
-  const machines = (drivers ?? []).flatMap((d) => (d.kind === "machine" && isCloudAddProvider(d.id) ? [{ id: d.id, name: d.name }] : []));
+  const machines = (drivers ?? []).flatMap((d) => (d.kind === "machine" && isCloudAddProvider(d.id) ? [{ id: d.id, name: d.name, logo: d.logo }] : []));
   return (
     <Sheet title="Add a computer" onClose={closeSheet} width={480}>
       <div className="form">
         <p className="sheet-lede">Each machine is made on your own account and stays until you remove it in Settings ▸ Devices.</p>
         <ul className="add-computer-kinds">
-          {machines.map(({ id: p, name }) => {
+          {machines.map(({ id: p, name, logo }) => {
             const row = cloud === null ? null : rowAction(cloud, p);
             return (
               <li key={p}>
-                <HostMark kind={p} size={20} />
+                <HostMark logo={logo} size={20} />
                 <span><b>{name}</b><span>{row === null ? "Checking your sign-in…" : row.line}</span></span>
                 {row === null || row.action === "add" ? (
                   <button type="button" className="btn" disabled={row === null || making !== null}
@@ -111,7 +111,7 @@ export function AddComputerSheet() {
             );
           })}
           <li>
-            <HostMark kind="mac" size={20} />
+            <HostMark logo="apple" size={20} />
             <span><b>A Mac on this network</b><span>Paired with a code Realm shows on it. Coming later.</span></span>
           </li>
         </ul>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DriverIdSchema, type DriverId } from "./computers";
+import { DriverIdSchema, DriverMetaSchema, type DriverId } from "./computers";
 import { LOCAL_HOST } from "./entities";
 
 /** What kind of computer a host is: this Mac, or a machine made by one of the drivers (`cloud_hosts`). */
@@ -11,6 +11,10 @@ export const HostSchema = z.object({
   /** `LOCAL_HOST`, or a cloud host's id: the value `Session.host` holds. */
   id: z.string(),
   kind: HostKindSchema,
+  /** The name and mark of the driver that made a cloud host, from its `DriverMeta`; null for a Mac.
+   *  Carried on the host because `computers.drivers` lists only the drivers offered for a new
+   *  computer, and AWS is left out there while REALM_AWS_HOSTS is off. */
+  driver: DriverMetaSchema.pick({ name: true, logo: true }).nullable(),
   name: z.string(),
   /** This Mac's own name and chip ("Carlton's MacBook Pro · M4 Max"); null for a cloud host. */
   machine: z.string().nullable(),
@@ -39,9 +43,8 @@ function stateWords(h: Host): string | null {
   }
 }
 
-/** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running").
- *  `driverName` is the name its driver gives itself (`DriverMeta.name`). */
-export function hostLine(h: Host, driverName?: string): string {
+/** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running"). */
+export function hostLine(h: Host): string {
   if (h.kind === "mac") return h.machine ?? (h.id === LOCAL_HOST ? "This Mac" : "");
-  return [driverName, h.region, stateWords(h)].filter(Boolean).join(" · ");
+  return [h.driver?.name, h.region, stateWords(h)].filter(Boolean).join(" · ");
 }

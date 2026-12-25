@@ -1953,8 +1953,8 @@ export type AppState = TeammatesSlice & {
   quickChatPos: { x: number; y: number } | null;
   /** The computers a session can run on (`hosts.list`), for the machine chip. Empty until `loadHosts`. */
   hosts: Host[];
-  /** The drivers `computers.drivers` lists, read once with the first `loadHosts`: what the chip and
-   *  Add a computer name and draw each kind of computer by. Null until then. */
+  /** The drivers `computers.drivers` lists, read once with the first `loadHosts`: what Add a computer
+   *  and Settings ▸ Devices name and draw each kind of computer by. Null until then. */
   computerDrivers: ComputerDriver[] | null;
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
