@@ -395,6 +395,16 @@ try {
     row(`${id}: narrow pane, the row under the game fits`, bar.bar && bar.inside, { ...bar, width: s.width });
     await clickButton("Next game");
   }
+  // ── The narrowest pane: the rally's court fits across, both leaves on the canvas ─────────────
+  await page.send("Emulation.setDeviceMetricsOverride", { width: 620, height: H, deviceScaleFactor: 2, mobile: false });
+  await sleep(800);
+  while ((await shown()).name !== "Rally game") await clickButton("Next game");
+  await focusGame();
+  await tap(" ");
+  await PLAY.rally(1200);
+  const fit = await peek(`(() => { const r = view.rally; const k = Math.min(view.height / 170, view.width / (r.width + 40)); return { canvas: view.width, court: Math.round(r.width * k), fits: r.width * k <= view.width }; })()`);
+  row("rally: in the narrowest pane the whole court fits on the canvas", fit?.fits === true, fit);
+  await shot("rally-tiny-dark");
 } catch (e) {
   row("the check ran to the end", false, String(e?.stack ?? e));
 } finally {
