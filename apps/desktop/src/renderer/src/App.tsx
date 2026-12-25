@@ -622,9 +622,12 @@ export function subscribeSpaceLists(store: StoreApi<AppState>, on: Subscribe): (
     return st.spaces.some((sp) => sp.id === spaceId && sp.profileId === st.activeProfileId);
   };
   const offs = [
-    on("items.changed", ({ spaceId }) => {
+    on("items.changed", (change) => {
+      const { spaceId } = change;
       if (!mine(spaceId)) return;
       const st = store.getState();
+      // A change that carries its rows is put into the lists held; only one that cannot be is read.
+      if (st.applyItemsChanged(change)) return;
       st.run(() => st.refreshItems(spaceId));
       st.run(() => st.refreshSessions(spaceId));
     }),

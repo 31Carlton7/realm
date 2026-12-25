@@ -220,6 +220,11 @@ describe("SessionService over rpc", () => {
     expect(title.length).toBeLessThanOrEqual(TITLE_MAX);
     expect((await c.call("sessions.get", { id: session.id })).result.title).toBe(title);
     expect((await c.call("items.list", { spaceId: sp.id })).result.find((i: Any) => i.id === itemId).title).toBe(title);
+    // Each change told every window its rows — the create its new pair, the title the renamed pair —
+    // so none of them reads the space's lists over for it.
+    const changes = c.events.filter((e: Any) => e.event === "items.changed").map((e: Any) => e.payload);
+    expect(changes[0]).toMatchObject({ spaceId: sp.id, item: { id: itemId, refId: session.id }, session: { id: session.id } });
+    expect(changes.at(-1)).toMatchObject({ spaceId: sp.id, item: { id: itemId, title }, session: { id: session.id, title } });
     await waitFor(() => c.eventTypes(session.id).includes("usage"));
     await c.call("sessions.send", { id: session.id, text: "second message" });
     expect((await c.call("sessions.get", { id: session.id })).result.title).toBe(title);

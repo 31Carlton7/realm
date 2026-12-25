@@ -2189,6 +2189,15 @@ export type AppState = TeammatesSlice & {
   /** Re-read one space's items — or, with no space named, every space of the active profile's — and
    *  take whatever was deleted off the screen. */
   refreshItems(spaceId?: string | null): Promise<void>;
+  /**
+   * Put the rows an `items.changed` carried into the lists the window holds, in place of reading the
+   * space's two lists again. Answers false when it could not, and the caller reads them as before:
+   * the event named no row; the space's items have not been read since the socket came up; a read of
+   * its lists is out (its answer may predate the row and would be applied over it — the read that
+   * follows is the one that settles it); or the row is not simply new or rewritten where it stood
+   * (moved, archived, reordered), which the read's prune of the screen is for.
+   */
+  applyItemsChanged(change: { spaceId: string; item?: Item; session?: Session }): boolean;
   refreshAllItems(): Promise<void>;
   /** Put one space's list into `allItems` in place of the rows it had there, as `items.listAll` would
    *  give them: archived rows left out, newest-updated first. */
@@ -3904,6 +3913,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      *  otherwise close the just-opened item. */
     const itemsFetchSeq = new Map<string, number>();
     const nextItemsSeq = (sid: string): number => { const n = (itemsFetchSeq.get(sid) ?? 0) + 1; itemsFetchSeq.set(sid, n); return n; };
+    /** Per space, how many reads of its lists (`items.list`, `sessions.list`) are out, counted until
+     *  the answer has been written. While one is, a row that arrives by broadcast is not put in
+     *  (`applyItemsChanged`): the answer on its way may be older than the row. */
+    const listReads = new Map<string, number>();
+    const listRead = (sid: string, by: 1 | -1) => { listReads.set(sid, (listReads.get(sid) ?? 0) + by); };
+    /** The spaces whose items this window has read in full since the socket last came up (and since
+     *  the profile was last chosen) — held or not: a broadcast reads a space the window never opened.
+     *  Only these can take a row in place of a read (`applyItemsChanged`). One read before the socket
+     *  dropped may have missed changes, and a row put into it would leave the rest of it stale. */
+    const itemsRead = new Set<string>();
     /** Per checkout, the newest-started diff refresh: a Stage click starts two (its own and the
      *  `workspace.changed` broadcast's), git may answer them in either order, and only the newest
      *  describes the tree as it is now. */
@@ -4823,6 +4842,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     const loadSpaceItems = (sid: string): Promise<boolean> => {
       const seq = nextItemsSeq(sid);
       const epoch = profileEpoch;
+      listRead(sid, 1);
       const load = (async () => {
         const fresh = await api.listItems(sid);
         if (epoch !== profileEpoch || !inProfile(sid)) return false;
@@ -4833,8 +4853,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
            the last). */
         if (seq !== itemsFetchSeq.get(sid)) return (await latestItemsLoad.get(sid)?.catch(() => false)) ?? false;
         set({ items: withSpaceItems(sid, fresh) });
+        itemsRead.add(sid);
         return true;
-      })();
+      })().finally(() => listRead(sid, -1));
       latestItemsLoad.set(sid, load);
       return load;
     };
@@ -5249,6 +5270,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
      */
     const enterProfile = async (pid: string, lastSpaceId: string | null) => {
       profileEpoch++;
+      itemsRead.clear();
       layoutHydrated = false;
       const last = lastSpaceId && get().spaces.some((sp) => sp.id === lastSpaceId && sp.profileId === pid) ? lastSpaceId : null;
       holding = new Map();
@@ -5754,6 +5776,41 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // occupants are re-seeded on top of the pruned trails, never the other way round.
         set({ paneHistory: forgetNavItems(get().paneHistory, liveIds()) });
         pruneOnScreen();
+      },
+      applyItemsChanged({ spaceId, item, session }) {
+        if (!item && !session) return false;
+        if (!inProfile(spaceId) || !itemsRead.has(spaceId) || (listReads.get(spaceId) ?? 0) > 0) return false;
+        const patch: Partial<AppState> = {};
+        if (item) {
+          const items = get().items;
+          const at = items.findIndex((i) => i.id === item.id);
+          const had = at < 0 ? null : items[at]!;
+          const stays = had ? had.spaceId === spaceId && had.archived === item.archived && had.pinned === item.pinned && had.sortOrder === item.sortOrder : !item.archived;
+          if (item.spaceId !== spaceId || !stays) return false;
+          if (had) {
+            // A row older than the one held is one this window already has a newer answer for.
+            if (item.updatedAt >= had.updatedAt) { const next = items.slice(); next[at] = item; patch.items = next; }
+          } else {
+            // In the order `items.list` gives: pinned first, then by sort order, then by age.
+            const slice = [...items.filter((i) => i.spaceId === spaceId), item]
+              .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder || a.createdAt - b.createdAt);
+            patch.items = withSpaceItems(spaceId, slice);
+          }
+        }
+        if (session && session.updatedAt >= (get().sessions[session.id]?.updatedAt ?? 0)) {
+          // What `refreshSessions` writes for each row of a list, for this one row.
+          const id = session.id;
+          const sessionTurnSince = { ...get().sessionTurnSince };
+          turnSinceOf(sessionTurnSince, session);
+          Object.assign(patch, {
+            sessions: { ...get().sessions, [id]: session }, sessionStatus: { ...get().sessionStatus, [id]: session.status },
+            sessionSpace: { ...get().sessionSpace, [id]: session.spaceId }, sessionUpdatedAt: { ...get().sessionUpdatedAt, [id]: session.updatedAt },
+            sessionActivityAt: { ...get().sessionActivityAt, [id]: Math.max(get().sessionActivityAt[id] ?? 0, session.activityAt) },
+            sessionTurnSince, allSessions: { ...get().allSessions, [id]: session },
+          } satisfies Partial<AppState>);
+        }
+        if (Object.keys(patch).length > 0) set(patch);
+        return true;
       },
       async refreshAllItems() {
         set({ allItems: await api.listAllItems() });
@@ -6860,6 +6917,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const prev = get().connectionState;
         if (prev === state) return;
         set({ connectionState: state });
+        // Changes are missed while the socket is down, so no list is known to be whole any more.
+        itemsRead.clear();
         if (state !== "connected") return;
         // A turn that started while the socket was down was never heard to start, and one held from
         // before may since have ended and another begun: the Running clocks start over, unknown.
@@ -7064,31 +7123,38 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async refreshSessions(spaceId = null) {
         const ids = spaceId ? (inProfile(spaceId) ? [spaceId] : []) : heldSpaceIds();
         const epoch = profileEpoch;
-        const lists = await Promise.all(ids.map(async (sid) => [sid, await api.listSessions(sid)] as const));
-        if (epoch !== profileEpoch) return;
-        const fresh = lists.filter(([sid]) => inProfile(sid));
-        const replaced = new Set(fresh.map(([sid]) => sid));
-        // Each refreshed space's rows are rebuilt from its list, and its statuses with them — a deleted
-        // session's disappears. Every other space's rows, and their statuses, stay as they were.
-        const sessions: Record<string, Session> = {};
-        const sessionStatus = { ...get().sessionStatus };
-        for (const [id, se] of Object.entries(get().sessions)) {
-          if (replaced.has(se.spaceId)) delete sessionStatus[id];
-          else sessions[id] = se;
-        }
-        const sessionSpace = { ...get().sessionSpace };
-        const sessionUpdatedAt = { ...get().sessionUpdatedAt };
-        const sessionActivityAt = { ...get().sessionActivityAt };
-        const sessionTurnSince = { ...get().sessionTurnSince };
-        const rows: Record<string, Session> = {};
-        for (const [, list] of fresh) {
-          for (const se of list) {
-            rows[se.id] = se; sessions[se.id] = se; sessionStatus[se.id] = se.status; sessionSpace[se.id] = se.spaceId; sessionUpdatedAt[se.id] = se.updatedAt;
-            sessionActivityAt[se.id] = Math.max(sessionActivityAt[se.id] ?? 0, se.activityAt);
-            turnSinceOf(sessionTurnSince, se);
+        // Counted as out until the write below is made, not just until each answer lands: with
+        // several spaces read at once, one space's answer waits on the slowest.
+        for (const sid of ids) listRead(sid, 1);
+        try {
+          const lists = await Promise.all(ids.map(async (sid) => [sid, await api.listSessions(sid)] as const));
+          if (epoch !== profileEpoch) return;
+          const fresh = lists.filter(([sid]) => inProfile(sid));
+          const replaced = new Set(fresh.map(([sid]) => sid));
+          // Each refreshed space's rows are rebuilt from its list, and its statuses with them — a deleted
+          // session's disappears. Every other space's rows, and their statuses, stay as they were.
+          const sessions: Record<string, Session> = {};
+          const sessionStatus = { ...get().sessionStatus };
+          for (const [id, se] of Object.entries(get().sessions)) {
+            if (replaced.has(se.spaceId)) delete sessionStatus[id];
+            else sessions[id] = se;
           }
+          const sessionSpace = { ...get().sessionSpace };
+          const sessionUpdatedAt = { ...get().sessionUpdatedAt };
+          const sessionActivityAt = { ...get().sessionActivityAt };
+          const sessionTurnSince = { ...get().sessionTurnSince };
+          const rows: Record<string, Session> = {};
+          for (const [, list] of fresh) {
+            for (const se of list) {
+              rows[se.id] = se; sessions[se.id] = se; sessionStatus[se.id] = se.status; sessionSpace[se.id] = se.spaceId; sessionUpdatedAt[se.id] = se.updatedAt;
+              sessionActivityAt[se.id] = Math.max(sessionActivityAt[se.id] ?? 0, se.activityAt);
+              turnSinceOf(sessionTurnSince, se);
+            }
+          }
+          set({ sessions: keepHeldSessions(sessions), sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions: { ...get().allSessions, ...rows } });
+        } finally {
+          for (const sid of ids) listRead(sid, -1);
         }
-        set({ sessions: keepHeldSessions(sessions), sessionStatus, sessionSpace, sessionUpdatedAt, sessionActivityAt, sessionTurnSince, allSessions: { ...get().allSessions, ...rows } });
       },
       listAllSessions(profileId = null) { return api.listAllSessions(profileId); },
       async refreshAllSessions() {

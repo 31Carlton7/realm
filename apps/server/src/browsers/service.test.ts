@@ -88,6 +88,8 @@ describe("browsers RPC", () => {
     item = (await c.call("items.list", { spaceId: space.id })).result.find((i: any) => i.id === itemId);
     expect(item.title).toBe("Example Domain");
     expect(c.events.filter((e) => e.event === "items.changed").length).toBe(before + 1);
+    // The event carries the row exactly as the list gives it, so a window puts it in and reads nothing.
+    expect(c.events.filter((e) => e.event === "items.changed").at(-1)!.payload).toEqual({ spaceId: space.id, item });
 
     // An empty page title must not blank the sidebar row.
     await c.call("browsers.update", { browserId, title: "" });
