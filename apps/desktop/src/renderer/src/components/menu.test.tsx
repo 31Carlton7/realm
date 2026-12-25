@@ -643,6 +643,44 @@ describe("a row that opens a submenu", () => {
   });
 });
 
+describe("one submenu after another", () => {
+  const two = (rows: MenuItem[]): MenuItem[] => [
+    { kind: "submenu", label: "Device size", items: rows },
+    { kind: "submenu", label: "History", items: [{ label: "Fixture", onSelect: () => {}, disabled: true }] },
+  ];
+  const menu = (name: string) => screen.queryByRole("menu", { name });
+  const open = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
+
+  it("keeps the second up when it opens while the first is still fading", async () => {
+    // THE MUTANT: no key on the submenu. React keeps the fading one for the new row, and its timer
+    // then closes what the person just opened.
+    mount(two([plain("iPhone")]));
+    open("Device size");
+    fireEvent.keyDown(menu("Device size")!, { key: "ArrowLeft" });
+    open("History");
+    await exited();
+    expect(menu("History")).toBeInTheDocument();
+    expect(menu("History")!.inert).not.toBe(true);
+  });
+
+  it("goes back with ArrowLeft from a submenu whose rows are all off, and one Escape then closes the menu", async () => {
+    // THE MUTANTS: ArrowLeft asking for a row to be on, in the submenu or in the menu it came from.
+    // The submenu stayed, and the next Escape closed it and left the menu up.
+    const { onClose } = mount(two([plain("iPhone")]));
+    open("History");
+    fireEvent.keyDown(menu("History")!, { key: "ArrowLeft" });
+    await exited();
+    expect(menu("History")).toBeNull();
+    open("History");
+    fireEvent.keyDown(menu("Test menu")!, { key: "ArrowLeft" });
+    await exited();
+    expect(menu("History")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await exited();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
 describe("typing a letter in a menu", () => {
   const type = (key: string) => fireEvent.keyDown(screen.getByRole("menu"), { key });
   afterEach(() => vi.useRealTimers());
@@ -717,7 +755,7 @@ describe("a menu when the window loses focus", () => {
 
 describe("a press in a browser pane's page", () => {
   it("closes the menu, as a press anywhere outside it does: the window's page never hears it, main says so", async () => {
-    // THE mutant: listen only for presses in the window's page. A click into the site leaves the menu up.
+    // THE MUTANT: listen only for presses in the window's page. A click into the site leaves the menu up.
     const pressed = new Set<() => void>();
     vi.stubGlobal("realm", { ...window.realm, onPagePressed: (cb: () => void) => { pressed.add(cb); return () => pressed.delete(cb); } });
     const { onClose, unmount } = mount([plain("Copy")]);

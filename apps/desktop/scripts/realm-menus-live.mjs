@@ -17,9 +17,8 @@
  *   4. A submenu with a tick, a shortcut hint, a danger row, a two-step confirm that stays open,
  *      Escape, and focus back on the button.
  *   5. A press shows the menu within a frame; pressing another control's menu leaves one menu up;
- *      focus going into the web page closes it, and so does the window losing focus (as switching
- *      app does). Both are done from main, as `webContents.focus()` on the page's view and
- *      `BrowserWindow.blur()`: a runner has no person to click.
+ *      a press in the web page closes it (main sends it to the page's view), and so does the window's
+ *      blur event, dispatched: a runner has no other app to switch to.
  *   6. An agent's key press on a row only the person may press is refused: the "Driver" session's
  *      scripted agent presses Enter through `app_act` while the keyboard is on "Really delete?".
  *
@@ -351,21 +350,21 @@ try {
   row("pressing another menu's button leaves exactly one menu up", one.length === 1 && one[0].label !== "More", one);
   await closeAll();
 
-  await main.eval(`(() => { const w = ${WIN}; w.focus(); w.webContents.focus(); return true; })()`);
   await press(MORE);
   await until(async () => (await menus()).length > 0, 5_000, "the browser's ⋯");
   await main.eval(`(() => { const { WebContentsView } = require("electron"); for (const v of ${WIN}.contentView.children)
-    if (v instanceof WebContentsView && v.webContents.getURL().startsWith(${js(SITE)})) v.webContents.focus(); return true; })()`);
+    if (v instanceof WebContentsView && v.webContents.getURL().startsWith(${js(SITE)}))
+      for (const type of ["mouseDown", "mouseUp"]) v.webContents.sendInputEvent({ type, x: 40, y: 40, button: "left", clickCount: 1 }); return true; })()`);
   const closedByPage = await until(async () => (await menus()).length === 0, 2_000, "closed by the page").catch(() => false);
-  row("focus going into the web page closes the menu (simulated with the view's webContents.focus())", closedByPage, await menus());
-  await closeAll().catch(() => {});
+  row("a press in the web page closes the menu", closedByPage, await menus());
+  await closeAll();
 
-  await main.eval(`(() => { const w = ${WIN}; w.focus(); w.webContents.focus(); return true; })()`);
   await press(PANE_MENU);
   await until(async () => (await menus()).length > 0, 5_000, "the session's ⋯");
-  await main.eval(`(${WIN}.blur(), true)`);
+  await ev(`(dispatchEvent(new FocusEvent('blur')), true)`);
   const closedByBlur = await until(async () => (await menus()).length === 0, 2_000, "closed by blur").catch(() => false);
-  row("the window losing focus closes the menu (simulated with BrowserWindow.blur())", closedByBlur, await menus());
+  row("the window's blur event closes the menu (dispatched: a real app switch is not possible here)", closedByBlur, await menus());
+  await closeAll();
 
   /* ── Pictures in light and dark ───────────────────────────────────────────────────────────── */
   for (const mode of ["light", "dark"]) {

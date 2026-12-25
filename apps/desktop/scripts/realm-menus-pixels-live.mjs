@@ -226,7 +226,11 @@ const scenes = {
 // A tab's menu is named for the tab.
 const tabLabel = () => page.eval(`(() => { const t = ${TAB}; return 'Tab ' + (t?.querySelector('.pane-tab-title')?.textContent ?? ''); })()`);
 async function scene(name, which) {
-  if (which === "tab") return judge(name, () => press(TAB, "right"), await tabLabel());
+  if (which === "tab") {
+    // A narrow strip shows one tab, and scrolls: the page's own may be out of its sight.
+    await page.eval(`((${TAB})?.scrollIntoView({ inline: "nearest" }), true)`);
+    return judge(name, () => press(TAB, "right"), await tabLabel());
+  }
   return scenes[which](name);
 }
 
@@ -383,25 +387,23 @@ try {
   row("pressing another menu's button closes the open one: one menu at a time", one.length === 1 && one[0] === `Actions for ${TITLE}`, one);
   await closeAll();
 
-  // A click into the page: the page's view takes the keyboard, the window's page loses focus.
+  // A click into the page. Main hears it from the page's view and tells the window (browser-pane.ts).
   await scene("page-click", "browser");
-  await page.send("Emulation.setFocusEmulationEnabled", { enabled: false });
   await main.eval(`(() => { const { BrowserWindow, WebContentsView } = require("electron"); const w = ${WIN};
     const v = w.contentView.children.find((c) => c instanceof WebContentsView && c.webContents !== w.webContents && c.getVisible());
     for (const type of ["mouseDown", "mouseUp"]) v.webContents.sendInputEvent({ type, x: 40, y: 40, button: "left", clickCount: 1 });
     return true; })()`);
   await sleep(400);
-  const afterPageClick = (await openMenus()).length;
-  if (afterPageClick === 0) row("a click into the page closes the menu", true, { open: 0 });
-  else {
-    // The page's input never moved the window's focus here (quiet windows hold no real focus), so the
-    // check falls back to the event the app closes on: the window losing focus.
-    await page.eval(`window.dispatchEvent(new FocusEvent('blur'))`);
-    await sleep(300);
-    const afterBlur = (await openMenus()).length;
-    row("the window losing focus (a click into the page, or another app) closes the menu [blur dispatched: real focus is not movable in a quiet window]", afterBlur === 0, { afterPageClick, afterBlur });
-  }
-  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const afterPageClick = await openMenus();
+  row("a click into the page closes the menu", afterPageClick.length === 0, afterPageClick);
+  await closeAll();
+
+  // Another app. A quiet window holds no real focus to lose, so the event a real switch raises is raised here.
+  await scene("app-switch", "browser");
+  await page.eval(`(dispatchEvent(new FocusEvent('blur')), true)`);
+  await sleep(300);
+  const afterBlur = await openMenus();
+  row("the window's blur event closes the menu (dispatched: a real app switch is not possible here)", afterBlur.length === 0, afterBlur);
   await closeAll();
 
   // ── Narrow window ──
@@ -437,17 +439,21 @@ try {
   // ── A short window: the long ⋯ menu stays in it and scrolls ──
   // The window is never shorter than 600, which holds the whole ⋯ menu: ⌘+ to 140% makes the page
   // 428 CSS px tall, and the menu has to scroll.
-  await resize(1440, 600);
-  await main.eval(`${WIN}.webContents.setZoomFactor(1.4)`);
-  await sleep(800);
-  const short = await scene("short-window-browser", "browser");
-  if (short) {
-    const m = short.menus.find((x) => x.label === "More");
-    const scrolled = await page.eval(`(() => { const l = document.querySelector('.popover.menu[aria-label="More"] .menu-list'); const t0 = l.scrollTop; l.scrollTop = l.scrollHeight; return { from: t0, to: l.scrollTop }; })()`);
-    row("short window: the ⋯ menu scrolls its rows rather than running off the window", !!m && m.scrolls && /auto|scroll/.test(m.overflowY) && scrolled.to > scrolled.from, { menu: m, scrolled });
+  // That takes a screen 1440 wide, for the side pane to fit too: realm-menus-live.mjs has it by the rects.
+  if (await main.eval(`require("electron").screen.getPrimaryDisplay().workArea.width`) < 1440) skip("short window: the browser's ⋯", "the screen is narrower than 1440");
+  else {
+    await resize(1440, 600);
+    await main.eval(`${WIN}.webContents.setZoomFactor(1.4)`);
+    await sleep(800);
+    const short = await scene("short-window-browser", "browser");
+    if (short) {
+      const m = short.menus.find((x) => x.label === "More");
+      const scrolled = await page.eval(`(() => { const l = document.querySelector('.popover.menu[aria-label="More"] .menu-list'); const t0 = l.scrollTop; l.scrollTop = l.scrollHeight; return { from: t0, to: l.scrollTop }; })()`);
+      row("short window: the ⋯ menu scrolls its rows rather than running off the window", !!m && m.scrolls && /auto|scroll/.test(m.overflowY) && scrolled.to > scrolled.from, { menu: m, scrolled });
+    }
+    await closeAll();
+    await main.eval(`${WIN}.webContents.setZoomFactor(1)`);
   }
-  await closeAll();
-  await main.eval(`${WIN}.webContents.setZoomFactor(1)`);
 
   // ── A page still loading ──
   await resize(1440, 900);

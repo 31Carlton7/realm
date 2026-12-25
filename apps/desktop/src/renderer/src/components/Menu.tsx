@@ -162,6 +162,8 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     setResting(false);
+    // Out of a submenu first, whatever its rows: one with every row off (a History of one page) has none to be on.
+    if (e.key === "ArrowLeft" && submenu) { e.preventDefault(); close(); return; }
     const bs = buttons(); if (bs.length === 0) return;
     const cur = bs.indexOf(document.activeElement as HTMLButtonElement);
     const typing = Date.now() - typed.current.at < TYPE_SELECT_MS && typed.current.text !== "";
@@ -175,7 +177,8 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     else if (e.key === "End") { e.preventDefault(); focusItem(bs.length - 1); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); bs[cur]?.click(); }
     else if (e.key === "ArrowRight" && bs[cur]?.dataset.submenu !== undefined) { e.preventDefault(); openSubmenu(Number(bs[cur]!.dataset.submenu), bs[cur]!, true); }
-    else if (e.key === "ArrowLeft" && submenu) { e.preventDefault(); close(); }
+    // The pointer opened it, or it has no row to take the keyboard: the key is still on this menu's row.
+    else if (e.key === "ArrowLeft" && sub && bs[cur]) { e.preventDefault(); closeSubmenu(bs[cur]!); }
   };
 
   /* A click into a browser pane's page, or into another app, takes the window's focus and puts the
@@ -257,8 +260,10 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
       </div>
     </Popover>
     {/* Beside the menu rather than inside it, so its keys are its own and never this menu's too. */}
+    {/* One per row: opened from another row while the last one is still fading, the same one reused would
+        stay on its way out, and its timer would take the new submenu with it. */}
     {sub && isSubmenu(opened) && (
-      <HtmlMenu items={subItems} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
+      <HtmlMenu key={sub.index} items={subItems} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
         onClose={() => setSub(null)} submenu={sub.beside} focusOnOpen={sub.byKey} />
     )}
     </>
