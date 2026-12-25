@@ -72,13 +72,16 @@ describe("the wallpaper's picture across chat switches", () => {
     r.rerender(view([true, false]));
     await settle();
     vi.advanceTimersByTime(60_000);
+    await settle();
     expect(bitmaps[0]!.close).not.toHaveBeenCalled();
 
     r.rerender(view([false, false]));
     await settle();
     vi.advanceTimersByTime(9_000);
+    await settle();
     expect(bitmaps[0]!.close).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1_000);
+    await settle();
     expect(bitmaps[0]!.close).toHaveBeenCalledTimes(1);
 
     r.rerender(view([true, false]));
