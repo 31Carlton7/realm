@@ -1,6 +1,7 @@
 // Runs on CI only (server-tarball.yml, job "Install file"): REALM_INSTALL_FILE_LIVE is the realm-server-linux
-// artifact's folder. Serves it from this process as a stand-in for the public address, at a base whose
-// downloads can be turned off (403), and installs the x64 tarball into bare containers with docker.
+// artifact's folder. Serves it from this process as a stand-in for the GitHub release, answering each asset
+// with a 302 to a file host as GitHub does, at a base whose downloads can be turned off (403), and installs
+// the x64 tarball into bare containers with docker.
 import { execFile, execFileSync } from "node:child_process";
 import { createReadStream, existsSync, readdirSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -26,14 +27,16 @@ describe.skipIf(!dir)("installing Realm on a bare container", { timeout: 180_000
 
   beforeAll(async () => {
     server = createServer((req, res) => {
-      const file = req.url?.match(/^\/realm\/server\/([^/]+)\/([^/]+)$/);
       if (!downloadsOn) { res.writeHead(403).end(); return; }
-      if (!file || file[1] !== version || !existsSync(join(dir!, file[2]!))) { res.writeHead(404).end(); return; }
+      const asset = req.url?.match(/^\/releases\/download\/server-v([^/]+)\/([^/]+)$/);
+      if (asset) { res.writeHead(asset[1] === version ? 302 : 404, { location: `/objects/${asset[2]}` }).end(); return; }
+      const file = req.url?.match(/^\/objects\/([^/]+)$/)?.[1];
+      if (!file || !existsSync(join(dir!, file))) { res.writeHead(404).end(); return; }
       res.writeHead(200);
-      createReadStream(join(dir!, file[2]!)).pipe(res);
+      createReadStream(join(dir!, file)).pipe(res);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/realm`;
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/releases/download`;
   });
   afterAll(() => {
     server.close();

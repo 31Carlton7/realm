@@ -1171,7 +1171,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
           : `host keys from the provider: ${up.hostKeys.map(fingerprint).join(", ")}`;
       },
     },
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL },
+    // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
+    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");

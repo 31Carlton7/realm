@@ -1,11 +1,14 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { serverInstall } from "../apps/server/tsup.config";
-import { CACHE_CONTROL, parseArgs, planUpload, releaseServer, requireServerHashes } from "./release-server.mjs";
+import { parseArgs, planUpload, releaseRepo, releaseServer, requireServerHashes } from "./release-server.mjs";
+
+const GITHUB = "https://github.com/31Carlton7/realm/releases/download";
 
 const claude = {
   "linux-x64": { package: "@anthropic-ai/claude-agent-sdk-linux-x64", version: "0.3.355", integrity: "sha512-x" },
@@ -38,26 +41,33 @@ function repo(version: string, base: string) {
 }
 
 describe("parseArgs", () => {
-  it("is a dry run unless --upload, and an upload needs a gs:// bucket", () => {
-    expect(parseArgs([])).toEqual({ run: null, from: null, upload: false, bucket: null });
-    expect(parseArgs(["--run", "42", "--from", "/tmp/x"])).toMatchObject({ run: "42", from: "/tmp/x", upload: false });
-    expect(() => parseArgs(["--upload"])).toThrow(/--bucket gs:/);
-    expect(() => parseArgs(["--upload", "--bucket", "s3://b"])).toThrow(/--bucket gs:/);
+  it("is a dry run unless --upload", () => {
+    expect(parseArgs([])).toEqual({ run: null, from: null, upload: false });
+    expect(parseArgs(["--run", "42", "--from", "/tmp/x"])).toEqual({ run: "42", from: "/tmp/x", upload: false });
+    expect(parseArgs(["--upload"])).toMatchObject({ upload: true });
     expect(() => parseArgs(["--run"])).toThrow(/needs a value/);
-    expect(() => parseArgs(["--publish"])).toThrow(/unknown flag/);
+    expect(() => parseArgs(["--bucket", "gs://b"])).toThrow(/unknown flag/);
+  });
+});
+
+describe("releaseRepo", () => {
+  it("is the repository a releases/download base belongs to, and null for anything else", () => {
+    expect(releaseRepo(GITHUB)).toBe("31Carlton7/realm");
+    expect(releaseRepo(`${GITHUB}/`)).toBe("31Carlton7/realm");
+    expect(releaseRepo("https://github.com/31Carlton7/realm")).toBeNull();
+    expect(releaseRepo("https://example.com/31Carlton7/realm/releases/download")).toBeNull();
   });
 });
 
 describe("planUpload", () => {
-  it("puts both tarballs and claude.json under server/<version>/, and SHA256SUMS last", () => {
-    const plan = planUpload(artifact("3.2.0"), "3.2.0", "https://downloads.invalid/realm");
-    expect(plan.map((p: { key: string }) => p.key)).toEqual([
-      "server/3.2.0/realm-server-3.2.0-linux-x64.tar.gz",
-      "server/3.2.0/realm-server-3.2.0-linux-arm64.tar.gz",
-      "server/3.2.0/claude.json",
-      "server/3.2.0/SHA256SUMS",
+  it("puts both tarballs and claude.json in the server-v<version> release, and SHA256SUMS last", () => {
+    const plan = planUpload(artifact("3.2.0"), "3.2.0", GITHUB);
+    expect(plan.map((p: { url: string }) => p.url)).toEqual([
+      `${GITHUB}/server-v3.2.0/realm-server-3.2.0-linux-x64.tar.gz`,
+      `${GITHUB}/server-v3.2.0/realm-server-3.2.0-linux-arm64.tar.gz`,
+      `${GITHUB}/server-v3.2.0/claude.json`,
+      `${GITHUB}/server-v3.2.0/SHA256SUMS`,
     ]);
-    expect(plan[0].url).toBe("https://downloads.invalid/realm/server/3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
   });
 
   it("refuses a tarball that does not match SHA256SUMS", () => {
@@ -75,37 +85,105 @@ describe("planUpload", () => {
 });
 
 describe("releaseServer", () => {
-  it("prints the plan and runs nothing on a dry run", () => {
+  const recorder = (answers: Record<string, string> = {}) => {
     const calls: string[][] = [];
+    const exec = (cmd: string, args: string[]) => {
+      calls.push([cmd, ...args]);
+      const answer = answers[`${cmd} ${args.slice(0, 2).join(" ")}`];
+      if (answer === "fail") throw new Error("release not found");
+      return answer ?? "";
+    };
+    return { calls, exec };
+  };
+
+  it("prints the plan and runs nothing on a dry run", () => {
+    const { calls, exec } = recorder();
     const lines: string[] = [];
-    const out = releaseServer({ root: repo("3.2.0", "https://downloads.invalid/realm"), argv: ["--from", artifact("3.2.0")], exec: (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return ""; }, log: (l: string) => lines.push(l) });
+    const out = releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", artifact("3.2.0")], exec, log: (l: string) => lines.push(l) });
     expect(out.uploaded).toBe(false);
     expect(calls).toEqual([]);
     expect(lines.join("\n")).toContain("DRY RUN");
-    expect(lines.join("\n")).toContain(`Cache-Control: ${CACHE_CONTROL}`);
-    expect(lines.join("\n")).toContain("https://downloads.invalid/realm/server/3.2.0/SHA256SUMS");
+    expect(lines.join("\n")).toContain(`${GITHUB}/server-v3.2.0/SHA256SUMS`);
   });
 
-  it("uploads nothing while the base is a .invalid placeholder", () => {
-    const calls: string[][] = [];
-    expect(() => releaseServer({ root: repo("3.2.0", "https://downloads.invalid/realm"), argv: ["--from", artifact("3.2.0"), "--upload", "--bucket", "gs://b"], exec: (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return ""; }, log: () => {} })).toThrow(/placeholder/);
-    expect(calls).toEqual([]);
+  it("uploads nothing while the base is a .invalid placeholder, or not a GitHub release", () => {
+    for (const base of ["https://downloads.invalid/realm", "https://example.com/realm"]) {
+      const { calls, exec } = recorder();
+      expect(() => releaseServer({ root: repo("3.2.0", base), argv: ["--from", artifact("3.2.0"), "--upload"], exec, log: () => {} })).toThrow(/nothing uploaded/);
+      expect(calls).toEqual([]);
+    }
   });
 
-  it("uploads each object with the cache header, SHA256SUMS last, once the base is real", () => {
-    const calls: string[][] = [];
+  it("makes server-v<version> a prerelease that is never Latest, then uploads each file, SHA256SUMS last", () => {
+    const { calls, exec } = recorder({ "gh release view": "fail", "git rev-parse HEAD": "abc123\n" });
     const dir = artifact("3.2.0");
-    releaseServer({ root: repo("3.2.0", "https://example.com/realm"), argv: ["--from", dir, "--upload", "--bucket", "gs://b"], exec: (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return ""; }, log: () => {} });
-    expect(calls).toHaveLength(4);
-    expect(calls[0]).toEqual(["gcloud", "storage", "cp", "--cache-control=public, max-age=300", join(dir, "realm-server-3.2.0-linux-x64.tar.gz"), "gs://b/server/3.2.0/realm-server-3.2.0-linux-x64.tar.gz"]);
-    expect(calls[3]?.at(-1)).toBe("gs://b/server/3.2.0/SHA256SUMS");
+    releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", dir, "--upload"], exec, log: () => {} });
+    expect(calls[2]).toEqual(["gh", "release", "create", "server-v3.2.0", "--repo", "31Carlton7/realm", "--target", "abc123", "--prerelease", "--latest=false", "--title", "Realm server 3.2.0", "--notes", expect.any(String)]);
+    expect(calls[2]).not.toContain("--draft");
+    expect(calls.slice(3)).toEqual(["realm-server-3.2.0-linux-x64.tar.gz", "realm-server-3.2.0-linux-arm64.tar.gz", "claude.json", "SHA256SUMS"].map((file) => ["gh", "release", "upload", "server-v3.2.0", join(dir, file), "--repo", "31Carlton7/realm"]));
+  });
+
+  it("uploads into a server-v<version> prerelease that is already there, and refuses a draft or a full release", () => {
+    const { calls, exec } = recorder({ "gh release view": JSON.stringify({ isDraft: false, isPrerelease: true }) });
+    releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", artifact("3.2.0"), "--upload"], exec, log: () => {} });
+    expect(calls.filter((c) => c[2] === "create")).toEqual([]);
+    expect(calls.filter((c) => c[2] === "upload")).toHaveLength(4);
+    for (const state of [{ isDraft: true, isPrerelease: true }, { isDraft: false, isPrerelease: false }]) {
+      const refused = recorder({ "gh release view": JSON.stringify(state) });
+      expect(() => releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--from", artifact("3.2.0"), "--upload"], exec: refused.exec, log: () => {} })).toThrow(/nothing uploaded/);
+      expect(refused.calls.filter((c) => c[2] === "upload" || c[2] === "create")).toEqual([]);
+    }
   });
 
   it("downloads the CI artifact first when given --run", () => {
-    const calls: string[][] = [];
+    const { calls, exec } = recorder();
     const dir = artifact("3.2.0");
-    releaseServer({ root: repo("3.2.0", "https://downloads.invalid/realm"), argv: ["--run", "123", "--from", dir], exec: (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return ""; }, log: () => {} });
+    releaseServer({ root: repo("3.2.0", GITHUB), argv: ["--run", "123", "--from", dir], exec, log: () => {} });
     expect(calls).toEqual([["gh", "run", "download", "123", "--name", "realm-server-linux", "--dir", dir]]);
+  });
+});
+
+describe("pnpm release:server --upload, with a fake gh on PATH", () => {
+  const script = fileURLToPath(new URL("./release-server.mjs", import.meta.url));
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const version = JSON.parse(readFileSync(join(root, "apps", "desktop", "package.json"), "utf8")).version as string;
+
+  /** Runs the real script with a gh that logs each call and answers `release view` with `view` (a missing release when absent). */
+  function run(dir: string, view?: string) {
+    const bin = tempDir("realm-fake-gh-");
+    const log = join(bin, "calls");
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${log}"\nif [ "$1 $2" = "release view" ]; then ${view ? `echo '${view}'` : "echo 'release not found' >&2; exit 1"}; fi\n`);
+    chmodSync(join(bin, "gh"), 0o755);
+    writeFileSync(log, "");
+    const r = spawnSync(process.execPath, [script, "--from", dir, "--upload"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    return { status: r.status, stderr: r.stderr, calls: readFileSync(log, "utf8").split("\n").filter(Boolean) };
+  }
+
+  it("creates the prerelease, not a draft, and uploads both tarballs and claude.json before SHA256SUMS", () => {
+    const dir = artifact(version);
+    const { status, stderr, calls } = run(dir);
+    expect(status, stderr).toBe(0);
+    const tag = `server-v${version}`;
+    expect(calls[0]).toBe(`release view ${tag} --repo 31Carlton7/realm --json isDraft,isPrerelease`);
+    expect(calls[1]).toMatch(new RegExp(`^release create ${tag.replace(/\./g, "\\.")} --repo 31Carlton7/realm --target [0-9a-f]{40} --prerelease --latest=false `));
+    expect(calls[1]).not.toContain("--draft");
+    expect(calls.slice(2).map((c) => c.split(" ")[3]?.split("/").pop())).toEqual([`realm-server-${version}-linux-x64.tar.gz`, `realm-server-${version}-linux-arm64.tar.gz`, "claude.json", "SHA256SUMS"]);
+  });
+
+  it("calls gh for nothing when a tarball does not match SHA256SUMS, or the artifact is another version's", () => {
+    for (const dir of [artifact(version, (d) => writeFileSync(join(d, `realm-server-${version}-linux-x64.tar.gz`), "tampered")), artifact("0.0.1")]) {
+      const { status, stderr, calls } = run(dir);
+      expect(status).toBe(1);
+      expect(stderr).toMatch(/SHA256SUMS/);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("uploads nothing into a draft server-v release", () => {
+    const { status, stderr, calls } = run(artifact(version), JSON.stringify({ isDraft: true, isPrerelease: true }));
+    expect(status).toBe(1);
+    expect(stderr).toContain("is a draft");
+    expect(calls).toHaveLength(1);
   });
 });
 
