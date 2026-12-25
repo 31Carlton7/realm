@@ -76,6 +76,7 @@ on:
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
+          - hover-motion-live.mjs
           - icon-row-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
