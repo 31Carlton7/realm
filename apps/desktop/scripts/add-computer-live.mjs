@@ -11,7 +11,7 @@
  *
  *   choose   step 1: the SSH list first, then the providers.
  *   ssh      step 2: `lab` picked, checked with the person's own key, answered.
- *   typed    step 2: a typed address that known_hosts does not know: its key to trust, nothing logged in to.
+ *   typed    step 2: a typed address and port that known_hosts does not know: its key to trust, nothing logged in to.
  *   remotes  step 2: the saved remote offered under the address.
  *   setup    step 3: setup running.
  *   failed   step 3: Install Realm failed, with Try again from it and Show the log.
@@ -36,6 +36,8 @@ const check = (name, ok, detail) => {
 };
 
 const SSHD_PORT = 2222;
+// The same container on a second port, which the scratch known_hosts does not know.
+const NEW_PORT = 2223;
 const CONTAINER = "realm-add-computer-sshd";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-add-computer-"));
 const home = path.join(scratch, "home");
@@ -59,7 +61,7 @@ function startSshd() {
     "  && printf '#!/bin/sh\\nexit 0\\n' > /usr/local/bin/systemctl && chmod +x /usr/local/bin/systemctl",
     'CMD ["/usr/sbin/sshd", "-D", "-e"]',
   ].join("\n"), stdio: ["pipe", "inherit", "inherit"] });
-  execFileSync("docker", ["run", "-d", "--name", CONTAINER, "-p", `127.0.0.1:${SSHD_PORT}:22`, "-v", `${keys}:/keys:ro`, CONTAINER], { stdio: "ignore" });
+  execFileSync("docker", ["run", "-d", "--name", CONTAINER, "-p", `127.0.0.1:${SSHD_PORT}:22`, "-p", `127.0.0.1:${NEW_PORT}:22`, "-v", `${keys}:/keys:ro`, CONTAINER], { stdio: "ignore" });
   for (let i = 0; i < 30; i++) {
     try {
       const scan = execFileSync("/usr/bin/ssh-keyscan", ["-p", String(SSHD_PORT), "127.0.0.1"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
@@ -161,7 +163,7 @@ async function main() {
   app = await launchLiveApp({
     name: "add-computer", inspect: true, rendererUrl, timeoutMs: 60_000,
     args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-    env: { HOME: home, SHELL: "/usr/bin/false", SSH_AUTH_SOCK: "", REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
+    env: { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), SHELL: "/usr/bin/false", SSH_AUTH_SOCK: "", REALM_LIVE_SCRATCH: "1", REALM_HTML_MENUS: "1" },
   });
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -208,13 +210,13 @@ async function main() {
   await until(() => evalIn(`!!${dialog("Type an address")}`), 5_000, "the typed address");
   check("the saved remote is offered", (await dialogText("Type an address")).includes("rack-02.example.net"));
   await shots("2-remotes", "Type an address");
-  await type('[role="dialog"] .cc-inp', "realm@localhost");
-  await type('[role="dialog"] .cc-inp', String(SSHD_PORT), 1);
-  await until(async () => (await dialogText("Type an address")).includes("First time Realm sees localhost"), 30_000, "the unknown key");
-  check("an address known_hosts does not know is not logged in to before its key is trusted", await evalIn(`${button("Set up localhost")}.disabled`));
+  await type('[role="dialog"] .cc-inp', "realm@127.0.0.1");
+  await type('[role="dialog"] .cc-inp', String(NEW_PORT), 1);
+  await until(async () => (await dialogText("Type an address")).includes("First time Realm sees 127.0.0.1"), 30_000, "the unknown key");
+  check("an address known_hosts does not know is not logged in to before its key is trusted", await evalIn(`${button("Set up 127.0.0.1")}.disabled`));
   await shots("2-typed-trust", "Type an address");
   await press(button("Trust"));
-  await until(async () => (await dialogText("Type an address")).includes("localhost answered with your key"), 30_000, "the trusted key");
+  await until(async () => (await dialogText("Type an address")).includes("127.0.0.1 answered with your key"), 30_000, "the trusted key");
   await press(button("Back"));
 
   await press(rowNamed("From your SSH config"));

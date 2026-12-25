@@ -276,6 +276,8 @@ describe("Add a computer: one you already have", () => {
     expect(await dialog.findByText("192.0.2.44 answered with your key", {}, { timeout: 2000 })).toBeInTheDocument();
     expect(api.calls.filter((c) => c.startsWith("computerCheck"))).toEqual(["computerCheck:dev@192.0.2.44:2222"]);
     expect(dialog.getByRole("button", { name: "Set up rack" })).toBeEnabled();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name in Realm" }), { target: { value: "" } });
+    expect(dialog.getByRole("button", { name: "Set up 192.0.2.44" })).toBeEnabled();
   });
 
   it("shows a failed step's fix, tries again from that step, and links to the computer's log", async () => {

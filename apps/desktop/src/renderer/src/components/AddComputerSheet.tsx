@@ -336,7 +336,8 @@ function TypedAddress({ driver, initial, remotes, onBack, onAdded }: {
   const target = typeof parsed === "string" ? null : parsed;
   const { check, checking, trust, again, ready } = useCheck(target);
   const { adding, add } = useAdd(onAdded);
-  const suggested = target ? target.host.split(".")[0]! : "";
+  // A name's first label names the computer; an IP address's first number does not.
+  const suggested = target ? (/^[\d.]+$|:/.test(target.host) ? target.host : target.host.split(".")[0]!) : "";
   const finalName = name.trim() || suggested;
   return (
     <Frame title="Type an address" step="2 of 4" onBack={onBack} body={<>
