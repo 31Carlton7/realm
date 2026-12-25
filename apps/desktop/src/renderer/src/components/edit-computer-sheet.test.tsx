@@ -123,6 +123,12 @@ describe("Edit computer sheet", () => {
     expect(sheet.getByText("Start build-box to change when it stops itself.")).toBeInTheDocument();
   });
 
+  it.each(["needs-update", "rolled-back"] as const)("shows idle stop but asks for Realm to be updated first when it is %s", async (setup) => {
+    const { sheet } = await mount(computer({ setup }));
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeDisabled();
+    expect(sheet.getByText("Update Realm on build-box first to change when it stops itself.")).toBeInTheDocument();
+  });
+
   it.each([
     ["Realm is not set up on it", { setup: "not-set-up" as const }],
     ["its setup failed", { setup: "failed" as const }],

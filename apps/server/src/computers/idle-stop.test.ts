@@ -109,6 +109,16 @@ describe("IdleStop", () => {
     expect(tick).toHaveBeenCalledTimes(3);
   });
 
+  it("logs a look that throws rather than leaving it unhandled, and keeps looking", async () => {
+    vi.useFakeTimers();
+    const { idle, lines } = watcher();
+    vi.spyOn(idle, "tick").mockRejectedValue(new Error("database is closed"));
+    idle.start();
+    await vi.advanceTimersByTimeAsync(IDLE_STOP_TICK_MS * 2);
+    idle.close();
+    expect(lines).toEqual(Array(2).fill("[realm-server] idle stop: could not look: database is closed"));
+  });
+
   it("reads whole positive minutes from the setting, and anything else as never", () => {
     expect([30, 90.7, 0, -5, "30", null, Number.NaN, Number.POSITIVE_INFINITY].map(idleStopMinutes)).toEqual([30, 90, 0, 0, 0, 0, 0, 0]);
   });

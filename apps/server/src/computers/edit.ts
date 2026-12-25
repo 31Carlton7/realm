@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, realmRuns, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -132,10 +132,10 @@ export class ComputerEdits {
   }
 
   /** Stop when idle's new minutes, null for never. Only where the computer stops itself, and only once
-   *  Realm runs on it to do the stopping: a VM made before 3.2 carries a value nothing reads. */
+   *  this Mac's Realm runs on it: an older one has no watcher, and would take the value and never stop. */
   private idleMinutes(computer: Computer, driver: DriverMeta, value: unknown): number | null {
-    if (driver.capabilities.idleStop !== "host" || !realmRuns(this.d.setup(computer.id))) {
-      throw new CtlError("CLOUD_SPEC_FIXED", `${computer.name} can stop itself when idle once Realm is set up on it`);
+    if (driver.capabilities.idleStop !== "host" || this.d.setup(computer.id) !== "ready") {
+      throw new CtlError("CLOUD_SPEC_FIXED", `${computer.name} can stop itself when idle once Realm on it is set up and up to date`);
     }
     const minutes = value === null || value === "" ? 0 : Number(value);
     if (!Number.isInteger(minutes) || minutes < 0) throw new CtlError("USAGE", `Stop when idle takes whole minutes, not ${String(value)}`);

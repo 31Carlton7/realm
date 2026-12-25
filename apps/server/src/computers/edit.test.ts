@@ -112,13 +112,15 @@ describe("ComputerEdits", () => {
     expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
   });
 
-  it("refuses idle stop until Realm is set up on it, and where the computer does not stop itself", async () => {
+  it("refuses idle stop until this Mac's Realm is set up on it, and where the computer does not stop itself", async () => {
     const { hosts, setups, edits, store, told } = setup();
     const made = await hosts.add("gcp", null);
-    await expect(edits.edit(made.id, { options: { idleStopMinutes: 60 } })).rejects.toThrow(/once Realm is set up on it/);
-    setups.setState(made.id, "failed");
-    await expect(edits.edit(made.id, { options: { idleStopMinutes: 60 } })).rejects.toThrow(/once Realm is set up on it/);
-    setups.setState(made.id, "needs-update");
+    // An older Realm there has no watcher: it would take the minutes and never stop.
+    for (const state of ["not-set-up", "failed", "needs-update", "rolled-back"] as const) {
+      setups.setState(made.id, state);
+      await expect(edits.edit(made.id, { options: { idleStopMinutes: 60 } })).rejects.toThrow(/once Realm on it is set up and up to date/);
+    }
+    setups.setState(made.id, "ready");
     await expect(edits.edit(made.id, { options: { idleStopMinutes: 2.5 } })).rejects.toThrow(/whole minutes/);
     const sandbox = await hosts.add("blaxel", null);
     setups.setState(sandbox.id, "ready");

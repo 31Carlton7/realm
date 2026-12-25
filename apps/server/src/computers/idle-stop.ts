@@ -30,7 +30,8 @@ export class IdleStop {
 
   constructor(private d: {
     settings: { get(key: string): unknown };
-    /** Whether a session there is working or waiting on someone, or a run is going. */
+    /** Whether a session there is working or waiting on someone, a run is going, or a terminal is
+     *  running something other than its shell. */
     busy: () => boolean;
     /** Clients connected to realm serve, this Mac's tunnel among them. */
     clients: () => number;
@@ -43,7 +44,9 @@ export class IdleStop {
   }
 
   start(tickMs = IDLE_STOP_TICK_MS): void {
-    this.timer = setInterval(() => void this.tick(), tickMs);
+    this.timer = setInterval(() => {
+      this.tick().catch((e) => this.d.log(`[realm-server] idle stop: could not look: ${e instanceof Error ? e.message : String(e)}`));
+    }, tickMs);
     this.timer.unref?.();
   }
 

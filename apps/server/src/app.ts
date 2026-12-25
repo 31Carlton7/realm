@@ -2565,7 +2565,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         settings,
         busy: () => {
           const { working, needsYou } = sessions.statusCounts();
-          return working + needsYou + (runs?.activeCount() ?? 0) > 0;
+          // A build or a dev server in a terminal there keeps going once the Mac has gone.
+          return working + needsYou + (runs?.activeCount() ?? 0) + Object.keys(terminals.programs()).length > 0;
         },
         clients: () => rpc.clientCount,
         poweroff: opts.idleStop?.poweroff ?? poweroff,
@@ -2575,7 +2576,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const watching = idleStop;
       offIdleStop.push(
         rpc.onClients(() => watching.touch()),
-        rpc.onBroadcast((event) => { if (event === "session.status") watching.touch(); }),
+        rpc.onBroadcast((event) => { if (event === "session.status" || event === "terminal.program") watching.touch(); }),
       );
       idleStop.start(opts.idleStop?.tickMs);
     }

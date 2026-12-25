@@ -204,7 +204,8 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
         );
       })}
       {idleOption && <IdleStopRow option={idleOption} minutes={draft.idle} changed={idleChanged} onChange={(idle) => setDraft({ ...draft, idle })}
-        disabled={status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
+        disabled={computer.setup !== "ready" ? `Update Realm on ${name} first to change when it stops itself.`
+          : status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
       {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`} line="A running turn stops, and files on its disk stay." />}
       {fixed.length > 0 && (
         <div className="cc-rorow">

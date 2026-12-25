@@ -89,9 +89,33 @@ describe("stop when idle on a computer", () => {
     expect(poweroffs).toEqual([]);
   });
 
+  it("stays on while a terminal there runs something other than its shell, and not while it sits at its prompt", async () => {
+    const { app, poweroffs, mac, later } = await computer();
+    const client = await mac();
+    await client.call("settings.set", { key: COMPUTER_IDLE_STOP_KEY, value: 1 });
+    client.close();
+    await vi.waitFor(() => expect(app.rpc.clientCount).toBe(0));
+    const programs = vi.spyOn(app.terminals, "programs").mockReturnValue({ t1: { id: "make", label: "make", mark: "terminal", agent: false } });
+    await ticks();
+    later(10 * 60_000);
+    await ticks();
+    expect(poweroffs).toEqual([]);
+
+    // Back at its prompt, which `programs` leaves out.
+    programs.mockReturnValue({});
+    await ticks();
+    later(60_000);
+    await vi.waitFor(() => expect(poweroffs).toEqual([10 * 60_000 + 60_000]));
+  });
+
   it("does not watch on a server that serves no other machine", async () => {
     const { app, poweroffs, later } = await computer({ listen: false });
+    expect(app.idleStop).toBeNull();
     await app.rpc.call("settings.set", { key: COMPUTER_IDLE_STOP_KEY, value: 1 });
+    // Two spells, since the first look only notices the new minutes.
+    await ticks();
+    later(10 * 60_000);
+    await ticks();
     later(10 * 60_000);
     await ticks();
     expect(poweroffs).toEqual([]);
