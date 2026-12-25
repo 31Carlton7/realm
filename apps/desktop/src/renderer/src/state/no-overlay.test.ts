@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  complementOf, intersects, listCap, placeAnchored, roomAround, placeToastStack, placeTooltip, yieldViewTo,
+  complementOf, intersects, listCap, placeAnchored, placeBeside, roomAround, placeToastStack, placeTooltip, yieldViewTo,
   type AnchoredInput, type Rect,
 } from "./no-overlay";
 
@@ -306,5 +306,29 @@ describe("placeTooltip — beside its anchor, or nowhere", () => {
   it("null where neither side is clear, so the system's own tooltip can be the one shown", () => {
     const view = r(0, 0, 1440, 900);
     expect(placeTooltip({ anchor: r(400, 300, 28, 28), size: tip, win: WIN, gap: 6, margin: 6, avoid: [view] })).toBeNull();
+  });
+});
+
+describe("placeBeside: a submenu at its menu's side, clear of every view", () => {
+  const size = { width: 200, height: 120 };
+  const menu = { left: 400, right: 600 };
+  const at = (avoid: Rect[], over: Partial<Parameters<typeof placeBeside>[0]> = {}) =>
+    placeBeside({ menu, top: 300, size, win: WIN, gap: 4, margin: 8, avoid, ...over });
+
+  it("opens on the right when that is clear", () => {
+    expect(at([])).toEqual({ left: 604, top: 300 });
+  });
+  it("opens on the left when a view covers the right", () => {
+    // THE MUTANT: a submenu that only ever opens right, under the page beside the menu.
+    expect(at([r(620, 0, 820, 900)])).toEqual({ left: 196, top: 300 });
+  });
+  it("opens on the left when the right runs out of window", () => {
+    expect(at([], { menu: { left: 1100, right: 1300 } })).toEqual({ left: 896, top: 300 });
+  });
+  it("is nowhere when views cover both sides, so the views step aside instead", () => {
+    expect(at([r(620, 0, 820, 900), r(0, 0, 380, 900)])).toBeNull();
+  });
+  it("keeps its foot inside the window", () => {
+    expect(at([], { top: 850 })).toEqual({ left: 604, top: 900 - 120 - 8 });
   });
 });

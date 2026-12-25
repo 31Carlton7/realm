@@ -884,10 +884,17 @@ describe("a media call in flight draws the generating canvas for its kind", () =
       block={tool("g1", "mcp__media__generate_image", { prompt: "a calm mountain lake at dawn" }, 0, false)} />);
     expect(container.querySelector(".gen-canvas")).toHaveAttribute("data-kind", "image");
     expect(container.querySelector(".gen-detail")).toHaveTextContent("a calm mountain lake at dawn");
-    rerender(<ToolCard sessionStatus="running" block={tool("g2", "Bash", { command: "ffmpeg -i a.mov b.mp4" }, 0, false)} />);
+    rerender(<ToolCard sessionStatus="running" block={tool("g2", "text_to_video", { prompt: "a drone shot" }, 0, false)} />);
     expect(container.querySelector(".gen-canvas")).toHaveAttribute("data-kind", "video");
-    rerender(<ToolCard sessionStatus="running" block={tool("g2", "Bash", { command: "ffmpeg -i a.mov b.mp4" }, 0, true)} />);
+    rerender(<ToolCard sessionStatus="running" block={tool("g2", "text_to_video", { prompt: "a drone shot" }, 0, true)} />);
     expect(container.querySelector(".gen-canvas")).toBeNull();
+  });
+
+  it("leaves a media command its ordinary Running row: no canvas, the row's own spinner", () => {
+    const { container } = render(<ToolCard sessionStatus="running"
+      block={tool("f1", "Bash", { command: "ffmpeg -v error -y -ss 1.2 -i rec.mov -frames:v 1 f1.png" }, 0, false)} />);
+    expect(container.querySelector(".gen-canvas")).toBeNull();
+    expect(container.querySelector(".tool-row .spinner")).not.toBeNull();
   });
 
   it("is the call's one loader: the row keeps its glyph while the canvas turns, and an ordinary call turns its own", () => {

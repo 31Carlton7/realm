@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { DeliverableCard } from "../../../components/file-card/DeliverableCard";
 import { noteOpened, useCardStates, useOpenedFiles } from "../../../components/file-card/use-file-card";
 import { cardKindOf } from "../../../components/file-card/file-card-model";
-import { fileCandidates, type FileLinkContext } from "../file-links";
+import { fileCandidates, inside, type FileLinkContext } from "../file-links";
+import { shortPath } from "../move-place";
 import { BLOCK_MARK } from "./ui-block-md";
 
 /**
@@ -23,7 +24,8 @@ function ProseCards({ lines, files }: { lines: string[]; files: FileLinkContext 
   const paths = lines.map((ref) => fileCandidates(ref, files)[0] ?? (ref.startsWith("/") ? ref : `${files.cwd}/${ref}`));
   const { state, size } = useCardStates(paths, files.working ?? false);
   const opened = useOpenedFiles();
-  return <div className="fcs">{paths.map((p) => <DeliverableCard key={p} path={p} size={size(p)} kind={cardKindOf(p)} state={state(p)} space={files.space} open={opened.has(p)}
+  const folder = (p: string) => (inside(p, files.root) ? undefined : shortPath(p.slice(0, p.lastIndexOf("/"))));
+  return <div className="fcs">{paths.map((p) => <DeliverableCard key={p} path={p} size={size(p)} kind={cardKindOf(p)} state={state(p)} folder={folder(p)} open={opened.has(p)}
     onOpen={(path) => { noteOpened(path); files.onOpen(path, null); }} />)}</div>;
 }
 

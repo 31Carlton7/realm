@@ -1,8 +1,8 @@
 /**
  * A session's tool, opened the way a person opens one now that the session's bar carries none of
  * them: from its side pane's "+" when it has a side pane, else with ⌘⇧B, which makes one on a new tab
- * whose page lists the tools — then that page's row. Needs REALM_HTML_MENUS=1, so the "+" menu is
- * drawn in the page where CDP can click it.
+ * whose page lists the tools — then that page's row. The "+" menu is drawn in the page, where CDP
+ * can click it.
  *
  * `c` is a CDP client (`send`); `title` names the session's pane, or null for the first session on
  * screen; `tool` is a row's label —

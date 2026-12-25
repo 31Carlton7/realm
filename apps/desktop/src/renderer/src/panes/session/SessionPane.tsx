@@ -14,6 +14,7 @@ import { agentAvailability, isBlocked } from "../../state/agent-availability";
 import type { PaneProps } from "../registry";
 import type { MenuItem } from "../../components/Menu";
 import { Composer } from "./Composer";
+import { HeldSends, StoppedComputer } from "./HeldSends";
 import type { QueueActions } from "./ComposerQueue";
 import { useFileDrop } from "../../components/use-file-drop";
 import { InstallCard } from "./InstallCard";
@@ -194,7 +195,7 @@ export function useSessionMenuItems(item: Item, keep: number): MenuItem[] {
   return useMemo(() => {
     if (item.kind !== "session") return [];
     /* Beside Rename: like it, an act on the session itself rather than on the pane showing it. */
-    const share: MenuItem = { label: "Share as web page…", icon: <Icon name="browser" size={14} />, onSelect: () => shareSession(item.refId) };
+    const share: MenuItem = { label: "Share as web page…", icon: <Icon name="browser" size={14} />, noAgent: "session share", onSelect: () => shareSession(item.refId) };
     /* Three rows that act as one choice, fenced off as a group, the one in force ticked. */
     const views = SESSION_VIEWS.map((v): MenuItem => ({ label: SESSION_VIEW_COPY.options[v], icon: <Icon name={VIEW_ICONS[v]} size={14} />,
       checked: view === v, onSelect: () => run(() => setSessionView(item.refId, v)) }));
@@ -419,6 +420,11 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const cloneSource = useApp((s) => s.cloneSources[id] ?? null);
   // What "Clone this space's repo" would clone: this Mac's checkout, read when the session goes there.
   useEffect(() => { if (sessionHost !== LOCAL_HOST) loadCloneSource(id).catch(() => {}); }, [sessionHost, id, loadCloneSource]);
+  const heldForHost = useApp((s) => (sessionHost === LOCAL_HOST ? null : s.sessionHeld[id] ?? null));
+  const loadSessionHeld = useApp((s) => s.loadSessionHeld);
+  const powerComputer = useApp((s) => s.powerComputer);
+  useEffect(() => { if (sessionHost !== LOCAL_HOST) loadSessionHeld(id).catch(() => {}); }, [sessionHost, id, loadSessionHeld]);
+  const heldHostName = hosts.find((h) => h.id === heldForHost?.hostId)?.name ?? "This computer";
   const moveSessionToNewWorktree = useApp((s) => s.moveSessionToNewWorktree);
   // A plain folder has no worktrees, so its prompter offers none (store.ts, `spaceIsPlainFolder`).
   // Until git has answered for the space's checkout the prompter offers none either, and holds the
@@ -764,6 +770,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     },
     {
       id: "share", label: "Share as web page", hint: "Save this session as one web page", icon: "browser",
+      // The whole conversation, written out as a page to hand to someone: the person's to choose to share.
+      noAgent: "session share",
       run: () => shareSession(id),
     },
     // Each of the rest is gated on the thing it would act on actually existing: a command that could
@@ -873,7 +881,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
         onRate={(messageId, rating) => run(() => rateMessage(id, messageId, rating))}
         agentLabel={AGENT_META[session.agentKind].label} asker={sessionAsker(session, spaceTeammates)}
         onCancelMove={peek ? undefined : () => run(() => cancelSessionMove(id))}
-        face={view === "terminal" ? "terminal" : "chat"} terminalHead={terminalHead} />
+        face={view === "terminal" ? "terminal" : "chat"} terminalHead={terminalHead}
+        afterMessages={heldForHost && heldForHost.sends.length > 0 ? <HeldSends sends={heldForHost.sends} /> : undefined} />
       {peek
         ? <PeekBar spaceName={space?.name ?? "another space"} elsewhere={session.spaceId !== activeSpaceId} onOpen={() => run(() => openPeek())} />
         : install && !ready ? install
@@ -970,7 +979,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             links={draftLinks} onLinkPaste={(url) => addLinkChip(id, url)}
             mentions={mentionSources} refs={draftRefs} tabs={draftTabs} onRemoveTab={(itemId) => removeDraftTab(id, itemId)} selectInRealm={selectInRealm}
             queued={queued ?? []} queueTurn={queueTurn} midTurnMode={midTurnMode} planLimits={planLimits}
-            queueActions={queueActions} />}
+            queueActions={queueActions}
+            hostNote={heldForHost?.stopped ? <StoppedComputer name={heldHostName} onStart={() => { const started = powerComputer(heldForHost.hostId, "start"); run(() => started); return started; }} /> : null} />}
       {/* Last child and BELOW the prompter's dock, so the glow passes under the card exactly as the
           transcript does — an affordance that blurred across the prompter would be the fade band's
           old bug wearing a different colour. Decorative: the drop is announced by what it does. */}

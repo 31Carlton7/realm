@@ -1120,6 +1120,17 @@ describe("the prompter's / commands", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("keeps /share from agents on the row the prompter lights, where Return picks it with focus in the box", async () => {
+    // THE MUTANT: the command row drawn without its mark. app_act follows the box's lit row, and finds nothing.
+    await mountSkills([]);
+    type("/share");
+    expect(lit()).toBe("slash-share");
+    const row = document.getElementById(box().getAttribute("aria-activedescendant")!)!;
+    expect(row).toHaveAttribute("data-no-agent", "session share");
+    type("/export");
+    expect(document.getElementById(box().getAttribute("aria-activedescendant")!)!.closest("[data-no-agent]")).toBeNull();
+  });
+
   it("ends the skills with the line about the rest, ahead of the commands", async () => {
     await mountSkills(Array.from({ length: 42 }, (_, i) => skillRow(`skill-${String(i).padStart(2, "0")}`)));
     type("/skill");
@@ -3256,21 +3267,6 @@ describe("the '+' menu (Plan 12 W1)", () => {
     expect([...menu.querySelectorAll('[role^="menuitem"]')].every((b) => b.querySelector(".menu-icon > *"))).toBe(true);
     // No Plugins section: Realm has no plugin system, and parity is not a reason to invent one.
     expect(within(menu).queryByText(/plugin/i)).toBeNull();
-  });
-
-  it("stays drawn in the app where the OS would draw every other menu", async () => {
-    /* In the app every other Menu goes to the OS (main/native-menu.ts). This one may not: its rows'
-       descriptions are the point of it, and an OS menu row has no second line. THE mutant: the + menu
-       dropping `inApp`, which jsdom alone cannot see, because jsdom has no OS menu to hand it to. */
-    const popupMenu = vi.fn(() => Promise.resolve(null));
-    (window as { realm?: unknown }).realm = { popupMenu, closeMenu: vi.fn(() => Promise.resolve()) };
-    try {
-      await mountPlus();
-      openPlus();
-      expect(await screen.findByRole("menu", { name: "Add" })).toHaveClass("plus-menu");
-      await new Promise((r) => setTimeout(r, 5));
-      expect(popupMenu).not.toHaveBeenCalled();
-    } finally { delete (window as { realm?: unknown }).realm; }
   });
 
   it("the arrows walk every section as one list, and Escape hands focus back to the +", async () => {

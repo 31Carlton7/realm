@@ -62,7 +62,7 @@ export function useSpaceMenu(space: Space | undefined, { grouping = false }: { g
     { kind: "separator" },
     { label: "Rename…", icon: <Icon name="edit" size={16} />, onSelect: () => run(async () => { await selectSpace(space.id); renameSpaceInColumn(space.id); }) },
     { label: "Space settings", icon: <Icon name="settings" size={16} />, onSelect: () => openSpacePage(space.id, "general") },
-    { label: "Delete space…", icon: <Icon name="trash" size={16} />, title: "Space settings asks before anything goes",
+    { label: "Delete space…", icon: <Icon name="trash" size={16} />, title: "Space settings asks before anything goes", noAgent: "space deletion",
       onSelect: () => openSpacePage(space.id, "general") },
   ];
 }

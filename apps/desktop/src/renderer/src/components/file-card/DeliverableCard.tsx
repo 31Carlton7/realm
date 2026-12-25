@@ -16,21 +16,23 @@ export type CardSpace = { name: string; color: string; icon: string };
 export type CardState = "ready" | "missing" | "writing";
 
 /**
- * One file in a reply, as the compact row (option A of 58-file-cards.html), or under a turn as an
+ * One file in a reply, as a row of the reply's set of files, or under a turn as an
  * icon on its shelf (`layout="icon"`, option B of 65-session-files.html): a 72px square, the picture
  * cropped to it or the file's own mark with no tile, and the name centred under it. The look lives in
  * `styles/file-cards.css` under `.fc`; B (wide thumbnail) and C (poster) are variants of that one
  * block, so swapping the recommendation is a class and not a second component.
  *
- * Ready and opens: a row of two buttons, the card itself, which opens the file in the right pane and
- * says so under the pointer or the focus, and Reveal in Finder beside it. Its right-click is the
- * file's menu, as on a Library row. Missing and writing: a plain row without the pane affordance, and
- * without a size, since there is nothing yet to measure; a missing one's menu keeps Reveal and Copy
- * path, and Reveal says nothing is there, as a path in prose does.
+ * Ready and opens: a row of two buttons, the card itself, which opens the file in the right pane, and
+ * Reveal in Finder beside it; under the pointer or the focus both show as icons in the row's end slot.
+ * Its right-click is the file's menu, as on a Library row. Missing and writing: a plain row without the
+ * pane affordance, and without a size, since there is nothing yet to measure; a missing one's menu
+ * keeps Reveal and Copy path, and Reveal says nothing is there, as a path in prose does.
  */
-export function DeliverableCard({ path, size, state = "ready", open = false, layout = "row", space, kind, poster, onOpen }: {
+export function DeliverableCard({ path, size, state = "ready", open = false, layout = "row", folder, kind, poster, onOpen }: {
   path: string; size?: number; state?: CardState; open?: boolean; layout?: "row" | "icon";
-  space?: CardSpace | null; kind?: CardKind; poster?: string | null; onOpen?: (path: string) => void;
+  /** The folder a file outside the session's checkout is in, already shortened; the session's own
+   *  files say nothing there, since every card in a reply shares the session's space. */
+  folder?: string; kind?: CardKind; poster?: string | null; onOpen?: (path: string) => void;
 }) {
   const store = useAppStoreMaybe();
   const openRef = useRef<HTMLButtonElement>(null);
@@ -41,7 +43,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   const unavailable = state !== "ready";
   const opens = !unavailable && !!onOpen;
   const icon = layout === "icon";
-  const picked = useThumbnail(!unavailable && !poster && (k === "vid" || k === "img") ? path : null, icon ? "shelf" : "tile");
+  const picked = useThumbnail(!unavailable && !poster && (k === "vid" || k === "img") ? path : null, "shelf");
   const stateWord = state === "missing" ? "Moved or deleted" : "Writing…";
   const meta = size === undefined || unavailable ? kindLabel(path, k) : `${kindLabel(path, k)} · ${sizeLabel(size)}`;
   const mark = state === "writing" ? <Spinner size={16} />
@@ -49,7 +51,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   const shown = poster ?? picked;
   const pictured = !!shown && !unavailable;
   const picture = pictured
-    ? <span className="ft thumb" style={{ backgroundImage: `url(${shown})` }} aria-hidden="true" />
+    ? <span className="ft thumb" aria-hidden="true"><img src={shown} alt="" /></span>
     : <span className="ft" data-kind={k} aria-hidden="true">{mark}</span>;
   const contents = icon ? <>
     {pictured
@@ -65,11 +67,10 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
       <span className="meta">
         <span>{meta}</span>
         {unavailable && <span className="meta-group file-state"><span aria-hidden="true">·</span>{stateWord}</span>}
-        {space && <span className="meta-group"><span aria-hidden="true">·</span><SpaceLabel space={space} /></span>}
+        {folder && <span className="meta-group"><span aria-hidden="true">·</span><span className="where">{folder}</span></span>}
       </span>
     </span>
-    {opens && <span className="end" aria-hidden="true">
-      <span className="open-label">{open ? "Open" : OPENS_ON_THE_RIGHT}</span><Icon name="panelRight" size={16} /></span>}
+    {opens && <span className="end" aria-hidden="true" title={OPENS_ON_THE_RIGHT}><Icon name="panelRight" size={16} /></span>}
   </>;
   const classes = `fc${icon ? " icon" : ""}${opens ? " opens" : ""}${open ? " open" : ""}${state === "missing" ? " missing" : ""}${state === "writing" ? " writing" : ""}`;
   const fileManager = capabilities().fileManager;
@@ -87,7 +88,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   return (
     <div className={classes} data-picture={picturedIcon} onContextMenu={onContextMenu}>
       <button ref={openRef} type="button" className="fc-open" aria-label={`Open ${name} in the right pane`}
-        aria-description={space ? `${meta} · ${space.name}` : meta} onClick={() => onOpen(path)} onKeyDown={onKeyDown}>{contents}</button>
+        aria-description={folder ? `${meta} · ${folder}` : meta} onClick={() => onOpen(path)} onKeyDown={onKeyDown}>{contents}</button>
       {!icon && <button type="button" className="btn icon sm ghost fc-reveal" aria-label={`Reveal ${name} in ${fileManager}`}
         title={`Reveal in ${fileManager}`} onClick={() => revealFile(path, onMissing)} onKeyDown={onKeyDown}>
         <Icon name="folder" size={16} /></button>}

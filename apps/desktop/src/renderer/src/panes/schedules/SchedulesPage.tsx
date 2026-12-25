@@ -296,7 +296,7 @@ function TaskView({ schedule, onEdit, onRunNow, onGone }: { schedule: Schedule; 
   return (
     <div className="sched-view" data-task="">
       <div className="sched-view-session">
-        <EmptyState icon="clock" title="No runs yet" actions={<button type="button" className="btn" onClick={onRunNow}>Run now</button>}>
+        <EmptyState icon="clock" title="No runs yet" actions={<button type="button" className="btn" data-no-agent="scheduled run" onClick={onRunNow}>Run now</button>}>
           {!schedule.enabled ? "This task is paused." : next !== null ? `The first one is ${whenPhrase(next)}.` : "It has nothing left to run."}
         </EmptyState>
       </div>
@@ -336,10 +336,10 @@ function TaskCard({ schedule, run, onEdit, onRunNow, onGone }: {
   // A one-shot that has run has nothing left to pause.
   const finished = schedule.enabled && schedule.nextRunAt === null && isOnce(schedule.cron);
   const items: MenuItem[] = [
-    { label: "Run now", icon: <Icon name="play" size={14} />, onSelect: onRunNow },
+    { label: "Run now", icon: <Icon name="play" size={14} />, noAgent: "scheduled run", onSelect: onRunNow },
     ...(finished ? [] : [schedule.enabled
       ? { label: "Pause", icon: <Icon name="pause" size={14} />, onSelect: () => act(() => updateSchedule({ id: schedule.id, enabled: false })) }
-      : { label: "Resume", icon: <Icon name="play" size={14} />, onSelect: () => act(() => updateSchedule({ id: schedule.id, enabled: true })) }]),
+      : { label: "Resume", icon: <Icon name="play" size={14} />, noAgent: "scheduled run", onSelect: () => act(() => updateSchedule({ id: schedule.id, enabled: true })) }]),
     { kind: "separator" },
     // Two steps, where the app asks for them: a task is an object with a history, and the second row
     // says which one is going — its runs and their sessions stay.

@@ -229,7 +229,7 @@ function ViewerHead({ viewer, facts, pixels, onClose }: { viewer: ViewerState; f
 
   const items: MenuItem[] = [
     ...(canQuickLook() ? [{ label: "Quick Look", kbd: "Space", onSelect: () => quickLook(file.path) } as MenuItem] : []),
-    ...(canShare() ? [{ label: "Share…", onSelect: () => shareFile(file.path, more.current) } as MenuItem] : []),
+    ...(canShare() ? [{ label: "Share…", noAgent: "share", onSelect: () => shareFile(file.path, more.current) } as MenuItem] : []),
     ...(canQuickLook() || canShare() ? [{ kind: "separator" } as MenuItem] : []),
     // Beside the pane, not instead of it: "open it in the app I edit pictures in" is its own request.
     ...(toOs && inPane ? [{ label: "Open with the default app", onSelect: toApp } as MenuItem] : []),

@@ -21,4 +21,5 @@ export { probeCodex } from "./codex/probe";
 export { AcpAdapter, pickAcpOption, type AcpAgentSpec } from "./acp/acp-adapter";
 export { findExecutable, killTree, spawnTarget, type SpawnTarget } from "./spawn-target";
 export { endProbes } from "./probe-children";
+export { agentChildren, AgentChildren, type AgentChild, type AgentsEnded, type AgentWatcher } from "./agent-children";
 export { newestExecutable } from "./newest-executable";

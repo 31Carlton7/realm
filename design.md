@@ -1147,11 +1147,14 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   each time a hover was looked at: a tool row's "a slight animation" (12-04), an underline "very
   quick and snappy, not instant" (12-05), and the sessions in the sidebar and the buttons inside a
   session (12-17). An eased fill moves on the first frame, so the pointer never waits on it; the
-  fade on the way out is what keeps a sweep across a row of buttons from strobing. What the pointer
-  reveals (a row's actions, a tooltip) still appears at once, because a control that fades in is one
-  the pointer has to wait for. Inside a session a button lightens on the see-through step (`--hover`),
-  as a tool row does, so over a session's picture it stays "brighter but still transparent" (12-05)
-  rather than the solid step the transcript turns its fills into.
+  fade on the way out is what keeps a sweep across a row of buttons from strobing. A control the
+  pointer reveals, a row's actions or a message's time, fades in and out on the same timing, in
+  opacity alone (the owner, 12-25: "I need a hover animation here"). It takes clicks from the frame
+  the pointer arrives, so nobody waits for it, and hidden it takes none; focus inside the row reveals
+  it too. Nothing changes size or moves. Where the actions stand in for something, a finished
+  sub-agent's time, the two cross-fade in that one spot. Inside a session a button lightens on the
+  see-through step (`--hover`), as a tool row does, so over a session's picture it stays "brighter but
+  still transparent" (12-05) rather than the solid step the transcript turns its fills into.
 - A row chosen from a list — a menu item, a palette result, a segment — changes instantly in both
   directions. The highlight is the current choice, and a choice is never half-made.
 - A sidebar row lights under the pointer as every control does: a see-through step a rung under
@@ -1200,19 +1203,26 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A list typed into takes its highlight from the keyboard. The pointer only takes it once it MOVES,
   because a list that opens under a resting pointer is otherwise lit wherever the pointer happened
   to be.
-- On the Mac, menus are the system's (the phone draws its own, under Agent sessions). `Menu` hands its
-  rows to an OS menu — material, type-to-select, and the only surface that can open over a browser
-  pane's native view — and draws its own only where there is no bridge (tests, and live scripts that set
-  `REALM_HTML_MENUS`). A two-step confirm reopens the menu with its rebuilt rows, because an OS menu
-  cannot change under the pointer.
-- The exception is a menu whose rows have to explain themselves, with section heads or a line after
-  each name saying what the row does, which an OS menu row cannot carry: the prompter's "+",
-  Documents' New, and the Library's Browse by kind and Sort by. Each is
-  drawn in the app (`inApp`), and it owes everything the OS menu gave: the arrows across its
-  sections as one list, Return, Escape, focus home to its control, the pointer moving the one
-  highlight the keys move, and placement clear of a browser pane's native view (the popover hook
-  slides it along its anchor's edge). A description belongs to the row's description, never its
+- Every menu in the app is Realm's own (`Menu`), on every platform and with no setting: the session's
+  ⋯, the browser pane's ⋯, a tab's right-click, the prompter's chips. The phone draws its own, under
+  Agent sessions. The OS draws only what main opens over a web page (a right-click in the page,
+  password autofill and codes) and the menu bar.
+- A menu owes everything the OS menu gave. The arrows walk its rows (section heads too) as one list;
+  Return and Space pick; Escape closes the newest surface and focus goes home to its control; the
+  pointer moves the one highlight the keys move; a typed letter goes to the next row that starts with
+  it, and letters typed in a run spell more of one name. A press in a web
+  page closes it (main hears that press and tells the window, unless it is an agent's), and so does the
+  window losing focus to another app. A two-step confirm changes its rows in place.
+- A menu never sits under a browser pane's native view, which paints over everything the renderer
+  draws. It slides along its anchor's edge to a clear spot; a submenu opens to the right of its menu,
+  or to the left when the right is covered or off the window. When nowhere is clear, the views step
+  aside for it, as they do for a dialog. A row's description belongs to its description, never its
   name, so a row is still found by what it is called.
+- A row only the person may press (a grant, an access change, a deletion, a sign-out, a share or
+  publish, a paid launch, clearing browsing data) says so with `noAgent`, and a `danger` row is
+  marked without asking. The mark is on the row itself, because the menu is portalled away from
+  the control that opened it; agents are refused a click, a focus-then-Return and a typed letter on
+  it alike. `menu-no-agent.test.ts` lists every marked row, so a new one belongs there.
 - A right-click in text gets what a Cocoa text view gives it: spelling guesses, Look Up, the link or
   image under the pointer, then the edit commands — and nothing at all where there is nothing to
   offer. Electron gives a page none of this on its own.
@@ -1367,7 +1377,11 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   messages queued for the turn's end and the sub-agents the session waits on, is one surface in the
   card's exact ground, tucked under its top edge. At rest it is folded to one line that counts both,
   "2 queued | 3 sub-agents · 1 needs you", with no preview of the next message; opened, it is a sheet
-  with a tab for each kind on the one segmented control, or just the list where there is one kind. Its
+  with a tab for each kind on the one segmented control, or just the list where there is one kind. The
+  line and the open sheet's head are one button at one size, corner and inset, so whatever opened it
+  folds it and focus stays on it; only the tabs over the head take a press of their own (the owner,
+  12-25: the fold was a small chevron while the line it came from was the whole width). The rows rise
+  to where that line was, so a second press there, the pointer still, folds it too and never sends. Its
   rows stand on the sheet's own fill, with no fill of their own at rest, under the pointer or in a
   drag, and a hairline between one row and the next. Needs you is a yellow mark and a yellow word,
   never a tinted row (the owner, 12-21: "use a line divider between each of these to separate them").
@@ -1401,7 +1415,7 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - Destructive actions must name their target and distinguish removing from a layout from deleting the
   underlying object.
 
-Use native menus, fields, and disclosure behavior where they fit. Do not make a custom control for a
+Use native fields and disclosure behavior where they fit, and Realm's one menu for menus. Do not make a custom control for a
 styling opportunity.
 
 The menu bar is a Mac app's: Settings… under the app's name on ⌘,, then File, Edit, View, Go, Window
@@ -1807,6 +1821,12 @@ state change.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.
+- The files a reply names are one set, and a set lines up: every row the same tile, so every name
+  starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
+  shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
+  own space on each card said nothing about the file, so a card's quiet line names a folder only
+  when the file is outside the checkout. Under the pointer nothing in the set moves, wraps or
+  changes size.
 - Handing work to other models is a REQUEST to the session's own agent, in the user's words — not a
   side door that starts sub-agents behind it. The Agents tab's composer only makes the request
   well-formed: each model by the name the server resolves, the tools that do it named too. The agent

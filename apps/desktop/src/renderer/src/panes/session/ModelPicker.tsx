@@ -30,8 +30,8 @@ const LIST_FLOOR = 32 * 3 + 22;
 
 /** Controls the prompter's control row could not fit: when its left group overflows, the permission
  *  chip collapses into this popover as a labelled group instead of wrapping the row. Items mirror the
- *  chip's own menu items exactly — same labels, same handlers. */
-export type OverflowGroup = { label: string; items: { label: string; checked?: boolean; onSelect: () => void }[] };
+ *  chip's own menu items exactly — same labels, same handlers. `noAgent` is a menu row's own (Menu.tsx). */
+export type OverflowGroup = { label: string; items: { label: string; checked?: boolean; noAgent?: string; onSelect: () => void }[] };
 
 /** How a session that has run moves to another agent (`sessions.switchAgent`). The new agent starts
  *  fresh with a summary of this conversation, so a pick that would change the agent asks first.
@@ -733,7 +733,7 @@ function Segments({ label, items }: { label: string; items: OverflowGroup["items
       <span className="mp-seg-label">{label}</span>
       <div className="seg mp-seg">
         {items.map((it, i) => (
-          <button key={i} type="button" className="seg-opt mp-seg-opt" aria-pressed={!!it.checked} onClick={it.onSelect}>{it.label}</button>
+          <button key={i} type="button" className="seg-opt mp-seg-opt" aria-pressed={!!it.checked} data-no-agent={it.noAgent} onClick={it.onSelect}>{it.label}</button>
         ))}
       </div>
     </div>
@@ -810,7 +810,9 @@ function RunCard({ effort, fast, model }: { effort?: EffortControl; fast?: FastM
       {fast && (
         <>
           <div className="hr" />
-          <ListRow as="button" type="button" className={`fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
+          {/* data-no-agent: fast mode bills the person's plan at a higher rate for the same work, a
+              spend an agent driving the window does not get to choose. */}
+          <ListRow as="button" type="button" data-no-agent="fast mode" className={`fastrow mp-fastrow${fast.on && !unavailable ? " on-fx" : ""}${fast.on && !unavailable && levelFx(effort ? effortCurrent(effort).choice?.id : null).lv === "ultra" ? " rb" : ""}`} data-on={fast.on && !unavailable ? "" : undefined} aria-label="Fast mode"
             aria-pressed={fast.on && !unavailable} aria-disabled={unavailable || undefined} title={fastModeTitle(fast, model)}
             onClick={() => { if (!unavailable) fast.onChange(!fast.on); }}>
             <span ref={bolt} className={`hi mp-bolt${fast.on && !unavailable ? " bolt" : ""}`}><Icon name="flash" /></span>

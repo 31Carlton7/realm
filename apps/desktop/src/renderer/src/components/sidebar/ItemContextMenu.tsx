@@ -89,7 +89,7 @@ function ItemContextMenuBody({ menu, close, onRename, onChanged, confirmingDelet
       onClose={close} items={
       movingToSpace
         ? (destinations.length > 0
-            ? destinations.map((sp) => ({ label: sp.name, onSelect: () => write(() => moveSessionToSpace(session!.id, sp.id)) }))
+            ? destinations.map((sp) => ({ label: sp.name, noAgent: "move to space", onSelect: () => write(() => moveSessionToSpace(session!.id, sp.id)) }))
             : [{ label: "No other spaces", disabled: true, onSelect: () => {} }])
         : [
             { label: menu.item.pinned ? "Unpin" : "Pin", onSelect: () => write(() => updateItem({ id: menu.item.id, pinned: !menu.item.pinned })) },

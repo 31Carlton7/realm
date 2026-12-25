@@ -205,7 +205,8 @@ import { createScheduleAgentProvider } from "./schedules/agent-tools";
 import { createProjectTools } from "./workspace/projects";
 import { openProject } from "./workspace/open-project";
 import { SchedulesStore } from "./store/schedules";
-import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, endProbes, fakeStandIn, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
+import { daemonLog } from "./daemon/shutdown";
+import { ClaudeAdapter, CodexAdapter, AcpAdapter, FakeAdapter, agentChildren, endProbes, fakeStandIn, type AgentChildren, runsCarriedClaude, type AdapterRegistry } from "@realm/adapters";
 import { FAKE_BLOCK_SCRIPT } from "./ui/fake-blocks";
 import { FAKE_FILE_SCRIPT } from "./ui/fake-files";
 import { GitInfoService } from "./workspace/git-info";
@@ -850,6 +851,8 @@ export function defaultAdapters(): AdapterRegistry {
  *  Both default to `home`, so a test or live check that does not name them scans its own scratch
  *  home and never the machine's — `main.ts` is the only caller that passes the real one. */
 export async function createApp(opts: { home: string; port: number; adapters?: AdapterRegistry; claudeDir?: string; userHome?: string; codexHome?: string;
+  /** Where every agent CLI is kept so `close` can end it. The server's own registry unless a test passes one. */
+  agentChildren?: AgentChildren;
   /** Called when a drain is accepted, so the caller can record it outside this process — `main.ts`
    *  rewrites the state file, which is what makes a mid-drain launcher wait rather than adopt. */
   onDraining?: () => void;
@@ -1168,7 +1171,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
           : `host keys from the provider: ${up.hostKeys.map(fingerprint).join(", ")}`;
       },
     },
-    install: { version: SERVER_VERSION, files: SERVER_INSTALL },
+    // A live check points computers at a stand-in for the GitHub release, serving the CI artifact.
+    install: { version: SERVER_VERSION, files: SERVER_INSTALL, base: process.env.REALM_SERVER_DOWNLOADS || undefined },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
@@ -1804,6 +1808,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
     },
     knows: (id) => cloud.runsOn(id),
+    exists: (id) => cloudHosts.reach(id) !== null,
+    stopped: (id) => computerEdits.stopped(id),
+    heldChanged: (id) => {
+      const held = hostRouter.heldOf(id);
+      if (held) rpc.broadcast("sessions.held.changed", { sessionId: id, held });
+    },
     session: (id) => sessionsStore.get(id),
     children: (id) => sessionsStore.listDispatchedBy(id),
     adopt: (leadId, there): Session => sessions.adoptHosted(leadId, there),
@@ -1816,6 +1826,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     log: (line) => console.error(line),
     idleLinkMs: opts.hostLinkIdleMs,
   });
+  // A process that closed one app and boots another (a test, a script) must not end the new one's agents.
+  (opts.agentChildren ?? agentChildren).open();
   const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
@@ -1887,6 +1899,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     },
     browserAgents: {
       parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
+      startedByPerson: (id) => delegationEngine.startedByPerson(id),
+      dropWaiting: (id) => delegationEngine.dropWaiting(id, "stopped"),
       release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); hostedChildren.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
@@ -2387,6 +2401,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
+    held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },
     computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
       return setupRunner.start(id, "update", from);
@@ -2532,13 +2547,21 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *
    * Named so the drain watcher can call the very same sequence the RPC `close` does. A second path
    * through shutdown is exactly how the two drift, and the drain is the one thing in this file that
-   * closes the app without a caller asking it to.
+   * closes the app without a caller asking it to. A second call while that runs gets the first one's
+   * promise rather than closing everything again.
    */
-  const closeApp = async (): Promise<void> => {
+  let closing: Promise<void> | null = null;
+  const closeApp = (): Promise<void> => (closing ??= closeOnce());
+  const closeOnce = async (): Promise<void> => {
+    // Nothing starts from here on, and an agent ending now is not recorded as a crash.
+    sessions.beginClosing();
     // An agent probe still asking its CLI goes first and at once: opencode and Hermes ignore the EOF a
-    // dispose gives them, and would hold the quit for the probe's own timeout. No new one starts after.
-    sessions.stopProbing();
+    // dispose gives them, and would hold the quit for the probe's own timeout.
     endProbes();
+    // Then every agent, while the server is still here to see them exit: the SDK's own SIGKILL is on
+    // an unref'd timer, and a CLI that ignores SIGTERM mid-turn would otherwise outlive the server.
+    const ended = await (opts.agentChildren ?? agentChildren).end();
+    if (ended.total > 0) daemonLog(`agents ended: ${ended.onTerm} on SIGTERM, ${ended.onKill} needed SIGKILL, ${ended.ms} ms`);
     await imports.close();
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
@@ -2601,7 +2624,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     await rpc.close();
     // After the socket, so no late `daemon.drain` can start another, and before the database closes.
     clearInterval(drainTimer);
-    // Again, for a probe that was already past `stopProbing` and still resolving its CLI then, and
+    // Again, for a probe that was already past `beginClosing` and still resolving its CLI then, and
     // spawned while the steps above ran.
     endProbes();
     await libraryDetails.close();

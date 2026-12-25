@@ -93,6 +93,9 @@ function useShareSubmenu(fromProfileId: string, what: string, share: ((toProfile
 /** A row's one ⋯ menu, with a note beside it saying what the last pick did. */
 function RowMenu({ name, items, note, noAgent }: { name: string; items: MenuItem[]; note: string | null; noAgent: string }) {
   const [open, setOpen] = useState(false);
+  /* The menu is drawn in a portal, outside the span's mark, so every row carries the mark itself. */
+  const marked = (list: MenuItem[]): MenuItem[] => list.map((it) => it.kind === "submenu" ? { ...it, items: marked(it.items) }
+    : it.kind === "separator" || it.kind === "header" ? it : { ...it, noAgent });
   const anchor = useRef<HTMLButtonElement>(null);
   return (
     <span className="password-actions" data-no-agent={noAgent}>
@@ -101,7 +104,7 @@ function RowMenu({ name, items, note, noAgent }: { name: string; items: MenuItem
         aria-label={`Actions for ${name}`} title="More" onClick={() => setOpen(true)}>
         <Icon name="more" size={14} />
       </button>
-      {open && <Menu anchorRef={anchor} align="right" label={name} onClose={() => setOpen(false)} items={items} />}
+      {open && <Menu anchorRef={anchor} align="right" label={name} onClose={() => setOpen(false)} items={marked(items)} />}
     </span>
   );
 }
@@ -221,7 +224,7 @@ export function AddPasswordMenu({ canAdd, onAdd, importer }: {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const items: MenuItem[] = [
-    { label: "Add password…", icon: <Icon name="add" size={16} />, disabled: !canAdd, onSelect: onAdd },
+    { label: "Add password…", icon: <Icon name="add" size={16} />, disabled: !canAdd, noAgent: "saved password", onSelect: onAdd },
     ...(importer ? [{ label: "Import passwords…", icon: <Icon name="settingsImport" size={16} />, title: PASSWORDS_IMPORT_NOTE,
       disabled: importer.busy, noAgent: "import passwords", onSelect: () => { void importer.run(); } }] : []),
   ];

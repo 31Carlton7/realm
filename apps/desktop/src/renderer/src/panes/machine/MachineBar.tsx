@@ -83,7 +83,7 @@ export function MachinePanelActions({ item, keep }: { item: Item; keep: number }
   return (<>
     {actions.slice(0, keep).map((a) => (
       <button key={a.id} className="icon-btn" aria-label={a.aria} aria-pressed={a.on}
-        data-on={a.on || undefined} title={a.title} onClick={a.onSelect}>
+        data-on={a.on || undefined} title={a.title} data-no-agent={a.noAgent} onClick={a.onSelect}>
         <Icon name={a.icon} size={14} />
       </button>
     ))}
@@ -94,7 +94,7 @@ export function MachinePanelActions({ item, keep }: { item: Item; keep: number }
  *  first `keep` and the ⋯ menu picks up where it left off, and one list is what keeps the two from
  *  disagreeing about where a given control currently is. Order is priority — the connection toggle
  *  is the one control a machine pane cannot be worked without, so it is what holds the bar. */
-type MachineAction = { id: string; label: string; title: string; aria: string; icon: IconName; on: boolean; onSelect: () => void };
+type MachineAction = { id: string; label: string; title: string; aria: string; icon: IconName; on: boolean; onSelect: () => void; noAgent?: string };
 
 function useMachineActions(item: Item): MachineAction[] {
   const state = useApp((s) => s.machineState[item.refId]);
@@ -106,6 +106,8 @@ function useMachineActions(item: Item): MachineAction[] {
   const list: MachineAction[] = [{
     id: "connection", label: on ? "Disconnect" : "Connect", title: on ? "Disconnect" : "Connect",
     aria: `Connection to ${item.title}`, icon: "plug", on, onSelect: toggle,
+    // Disconnect stops the machine itself, and whatever it was running with it: the person's to press.
+    noAgent: on ? "machine stop" : undefined,
   }];
   /* Only while there is a screen to send keys to. A grab toggle on a pane showing a connect form
      would change what every key does for no reason anybody could see. */
@@ -156,7 +158,7 @@ export function useMachineMenuItems(item: Item, keep: number): MenuItem[] {
        second copy of it. `keep` is the budget PanelBar measured; see components/pane-bar-fit.ts. */
     ...(overflow.length > 0
       ? [{ kind: "separator" as const },
-         ...overflow.map((a): MenuItem => ({ label: a.label, icon: <Icon name={a.icon} size={14} />, checked: a.on, onSelect: a.onSelect })),
+         ...overflow.map((a): MenuItem => ({ label: a.label, icon: <Icon name={a.icon} size={14} />, checked: a.on, noAgent: a.noAgent, onSelect: a.onSelect })),
          { kind: "separator" as const }]
       : []),
     {
@@ -184,7 +186,7 @@ export function useMachineMenuItems(item: Item, keep: number): MenuItem[] {
     { label: "Actual size", checked: scale === "actual", onSelect: () => setScale(item.refId, "actual") },
     { kind: "separator" as const },
     {
-      label: "Paste into this machine",
+      label: "Paste into this machine", noAgent: "clipboard",
       icon: <Icon name="clipboard" size={14} />,
       disabled: !connected,
       title: "Sends your clipboard, then press ⌘V in the guest. RFB's clipboard is not transparent, so this is deliberate rather than automatic.",

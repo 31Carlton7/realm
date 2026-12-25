@@ -1,8 +1,9 @@
 // Gets realm-server-<version>-linux-<arch>.tar.gz onto a computer for setup's Install Realm step, and the
 // pinned `claude` package from npm for its Claude step (SPEC 2.2).
-// The computer fetches it from the public address first. Any failure there (no curl or wget, no network, a
-// 403 while downloads are off, a 404, a 5xx, a checksum mismatch) takes the Mac's copy instead: the one in
-// ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way uploaded over SSH.
+// The computer fetches it from the public address first, following GitHub's redirect to its file host. Any
+// failure there (no curl or wget, no network, a 403, a 404, a 5xx, a checksum mismatch) takes the Mac's copy
+// instead: the one in ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way
+// uploaded over SSH.
 // Every copy is checked against the hash this build of the app was given, never one fetched beside it.
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
@@ -36,7 +37,9 @@ export type Digest = "sha256" | "sha512";
 export const joinUrl = (base: string, ...parts: string[]) => [base.replace(/\/+$/, ""), ...parts].join("/");
 
 export const installFileName = (version: string, arch: string) => `realm-server-${version}-linux-${arch}.tar.gz`;
-export const installFileUrl = (version: string, arch: string, base: string = downloads.base) => joinUrl(base, "server", version, installFileName(version, arch));
+/** The GitHub release holding a version's install files: a prerelease of its own, public while the app's release is a draft. */
+export const serverReleaseTag = (version: string) => `server-v${version}`;
+export const installFileUrl = (version: string, arch: string, base: string = downloads.base) => joinUrl(base, serverReleaseTag(version), installFileName(version, arch));
 export const serverCacheDir = (home: string = realmHome()) => join(home, "cache", "server");
 
 /** The `claude` this build pins for linux-`arch`: where npm serves its package, the name it is cached
@@ -98,7 +101,7 @@ export async function macCopy(opts: { url: string; name: string; hash: string; d
   const hash = createHash(digest);
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000);
   try {
-    const res = await (opts.fetch ?? fetch)(opts.url, { signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout });
+    const res = await (opts.fetch ?? fetch)(opts.url, { redirect: "follow", signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout });
     if (!res.ok || !res.body) throw new Error(`${opts.url}: ${res.status} ${res.statusText}`);
     const hashed = new Transform({ transform(chunk: Buffer, _encoding, done) { hash.update(chunk); done(null, chunk); } });
     await pipeline(Readable.fromWeb(res.body as ReadableStream), hashed, createWriteStream(part));

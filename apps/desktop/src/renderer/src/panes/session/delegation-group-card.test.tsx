@@ -151,7 +151,8 @@ it("clips the line under the hover actions, measured as the pointer arrives, and
   fireEvent.pointerEnter(row);
   expect(row.style.getPropertyValue("--acts-w")).toBe("170px");
   const css = readFileSync(join(__dirname, "../../styles/session.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).toMatch(/\.delegation-group-member:is\(:hover, :focus-within\) > \.delegation-group-line \{\s*mask-image: linear-gradient\(to left, transparent calc\(var\(--acts-w/);
+  expect(css).toMatch(/\.delegation-group-line \{\s*mask-image: linear-gradient\(to left, oklch\(0 0 0 \/ calc\(1 - var\(--acts-veil\)\)\) calc\(var\(--acts-w/);
+  expect(css).toContain(".delegation-group-member:is(:hover, :focus-within) > .delegation-group-line { --acts-veil: 1; }");
   const narrow = /@container delegation-group \(max-width: 420px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
   expect(narrow).toMatch(/\.delegation-group-out:not\(\[data-pr\]\) \.delegation-group-out-name \{ display: none; \}/);
   expect(narrow).toMatch(/\.delegation-group-name \{ flex-shrink: 0; max-width: 62%; \}/);

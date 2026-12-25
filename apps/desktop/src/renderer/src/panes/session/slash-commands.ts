@@ -43,6 +43,8 @@ export type SlashCommand = {
   /** For an argument-taking command that also means something alone: picking it with nothing typed
    *  after it calls this instead of arming the box. `/goal` alone switches to Goal mode. */
   onBare?: () => void;
+  /** A command no agent may run, named as `app_act`'s refusal names it (`data-no-agent`), as a menu row's. */
+  noAgent?: string;
 };
 
 /** The command a draft is a call to, and its argument — for Enter, which has no picker to consult.

@@ -3,6 +3,7 @@
 // agent_run, agent_review or browser_agent_run through its real gateway there, and the child.
 import { afterEach, expect, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
+import { connect as connectTcp, createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { z } from "zod";
 import { tempDir } from "@realm/test-utils";
@@ -46,8 +47,34 @@ async function computer() {
   return { host, home, token: JSON.parse(out[0]!).token as string };
 }
 
-async function rig(opts: { hostProtocol?: number } = {}) {
+/** The link between the two homes, which a test can cut and put back on the same port. */
+function link(to: number) {
+  const sockets = new Set<Socket>();
+  let server: Server | null = null;
+  let port = 0;
+  const up = () => new Promise<number>((resolve) => {
+    server = createServer((a) => {
+      const b = connectTcp(to, "127.0.0.1");
+      for (const s of [a, b]) { sockets.add(s); s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy(); sockets.delete(s); }); }
+      a.pipe(b); b.pipe(a);
+    });
+    server.listen(port, "127.0.0.1", () => { port = (server!.address() as AddressInfo).port; resolve(port); });
+  });
+  const down = () => new Promise<void>((resolve) => {
+    for (const s of sockets) s.destroy();
+    server ? server.close(() => resolve()) : resolve();
+    server = null;
+  });
+  return { up, down };
+}
+const wires: ReturnType<typeof link>[] = [];
+afterEach(async () => { for (const w of wires.splice(0)) await w.down(); });
+
+async function rig(opts: { hostProtocol?: number; wire?: boolean } = {}) {
   const { host, token } = await computer();
+  const wire = link(host.access!.port);
+  wires.push(wire);
+  const port = opts.wire ? await wire.up() : host.access!.port;
   if (opts.hostProtocol !== undefined) {
     const info = await host.rpc.call("system.info", {}) as Record<string, unknown>;
     host.rpc.register("system.info", z.unknown(), async () => ({ ...info, protocol: opts.hostProtocol }));
@@ -59,7 +86,7 @@ async function rig(opts: { hostProtocol?: number } = {}) {
   const hostId = newId();
   mac.db.prepare(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, endpoint_json, last_state, created_at, updated_at)
     VALUES (?, 'gcp', 'realm-test', 'us-central1', ?, ?, 'running', 1, 1)`)
-    .run(hostId, JSON.stringify(DEFAULT_CLOUD_HOST_SPECS.gcp), JSON.stringify({ kind: "tailnet", hostname: "127.0.0.1", port: host.access!.port }));
+    .run(hostId, JSON.stringify(DEFAULT_CLOUD_HOST_SPECS.gcp), JSON.stringify({ kind: "tailnet", hostname: "127.0.0.1", port }));
   new TokenFile(macHome).set(hostId, token);
   const c = await connect({ kind: "home", home: macHome });
   clients.push(c);
@@ -69,7 +96,7 @@ async function rig(opts: { hostProtocol?: number } = {}) {
   const lead = session.id;
   await waitFor(() => remoteOf(mac, lead) !== null, { timeout: 10_000 });
   const remoteLead = remoteOf(mac, lead)!;
-  return { host, mac, c, lead, remoteLead, hostId };
+  return { host, mac, c, lead, remoteLead, hostId, wire };
 }
 
 function remoteOf(mac: App, sessionId: string): string | null {
@@ -190,6 +217,28 @@ it("a card a child raised while the link was down shows after the next dial", as
   expect(cardOf(mac, childOn(mac, lead)!.id)?.payload.requestId).toBe(cardOf(host, child.id)!.payload.requestId);
 }, 40_000);
 
+it("a child that ends while the link is down shows how it ended on the Mac once the computer is back", async () => {
+  const { host, mac, c, lead, remoteLead, wire } = await rig({ wire: true });
+  await c.call("sessions.send", { id: lead, text: "start-perm" });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
+  const child = childOn(mac, lead)!;
+  const remoteChild = childOn(host, remoteLead)!;
+  const listed = async () => (await c.call<{ children: DelegatedChild[] }>("delegation.children", { sessionId: lead })).children;
+  expect((await listed())[0]?.outcome).toBeNull();
+
+  await wire.down();
+  host.sessions.respondPermission(remoteChild.id, cardOf(host, remoteChild.id)!.payload.requestId, "allow");
+  await waitFor(() => host.sessions.get(remoteChild.id).status === "idle", { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  expect((await listed())[0]?.outcome).toBeNull();
+
+  await wire.up();
+  await c.call("sessions.send", { id: lead, text: "hello" });
+  await waitFor(async () => (await listed())[0]?.outcome === "done", { timeout: 10_000 });
+  expect((await listed())[0]).toMatchObject({ session: { id: child.id }, report: "FINAL: listed" });
+  expect((await c.call<{ running: unknown[] }>("delegation.running", { sessionId: lead })).running).toEqual([]);
+}, 40_000);
+
 it("Stop on a lead whose turn is over stops its children on the computer too", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();
   await c.call("sessions.send", { id: lead, text: "start-perm" });
@@ -252,6 +301,124 @@ it("a remote client reading the computer's own session is not a Mac: its sub-age
   await new Promise((r) => setTimeout(r, 200));
   expect(notes(host, own.id).filter((m) => m.includes(OLD_MAC_LINE))).toEqual([]);
 }, 40_000);
+
+const waiting = (app: App, id: string) => app.sessions.get(id).status === "waiting_permission";
+const startChild = async (host: App, parentId: string, title: string) => {
+  const child = host.sessions.create({ spaceId: host.sessions.get(parentId).spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title, dispatchedBy: { sessionId: parentId, kind: "agent_run" } }).session;
+  await host.sessions.send(child.id, { text: "CHILDPERM", attachments: [] });
+  await waitFor(() => waiting(host, child.id), { timeout: 10_000 });
+  return child;
+};
+
+it("Stop on the lead reaches each sub-agent under it on the computer, one this Mac never adopted and its own sub-agent too", async () => {
+  const { host, mac, c, lead, remoteLead } = await rig();
+  // This Mac is told of no sub-agent, so none is adopted before the Stop.
+  host.rpc.register("sessions.children", z.unknown(), async () => ({ sessions: [] }));
+  await waitFor(() => host.rpc.clientCount === 0, { timeout: 10_000 });
+  const child = await startChild(host, remoteLead, "Started while away");
+  const grandchild = await startChild(host, child.id, "Its own sub-agent");
+
+  await c.call("sessions.send", { id: lead, text: "hello" });
+  await waitFor(() => mac.sessions.get(lead).status === "idle" && host.sessions.get(remoteLead).status === "idle", { timeout: 10_000 });
+  expect(childOn(mac, lead)).toBeUndefined();
+
+  await c.call("sessions.interrupt", { id: lead });
+  await waitFor(() => !waiting(host, child.id) && !waiting(host, grandchild.id), { timeout: 10_000 });
+}, 40_000);
+
+it("a Stop pressed while the link is down waits, and stops the sub-agents once the computer is back", async () => {
+  const { host, mac, c, lead, remoteLead, wire } = await rig({ wire: true });
+  await c.call("sessions.send", { id: lead, text: "start-perm" });
+  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 15_000 });
+  await waitFor(() => mac.sessions.get(lead).status === "idle", { timeout: 10_000 });
+  const remoteChild = childOn(host, remoteLead)!;
+  const grandchild = await startChild(host, remoteChild.id, "Its own sub-agent");
+
+  await wire.down();
+  await c.call("sessions.interrupt", { id: lead });
+  const held = () => (mac.db.prepare("SELECT method FROM host_outbox").all() as { method: string }[]).map((r) => r.method);
+  expect(held()).toEqual(["sessions.interrupt"]);
+  await new Promise((r) => setTimeout(r, 300));
+  expect(waiting(host, remoteChild.id) && waiting(host, grandchild.id)).toBe(true);
+
+  await wire.up();
+  await waitFor(() => held().length === 0 && !waiting(host, remoteChild.id) && !waiting(host, grandchild.id), { timeout: 15_000 });
+}, 40_000);
+
+it("a Stop held while the link is down stops only the sub-agents at work when it was pressed, not one started since", async () => {
+  const { host, c, lead, remoteLead, wire } = await rig({ wire: true });
+  const before = await startChild(host, remoteLead, "At work at the press");
+
+  await wire.down();
+  await c.call("sessions.interrupt", { id: lead });
+  await new Promise((r) => setTimeout(r, 300));
+  // The lead there wakes while the link is down and starts another.
+  const since = await startChild(host, remoteLead, "Started since");
+
+  await wire.up();
+  await waitFor(() => !waiting(host, before.id), { timeout: 15_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(waiting(host, since.id)).toBe(true);
+}, 40_000);
+
+it("connecting adopts only the sub-agents still at work: one that has ended gets no row and no Library item", async () => {
+  const { host, mac, c, lead, remoteLead } = await rig();
+  await waitFor(() => host.rpc.clientCount === 0, { timeout: 10_000 });
+  const spaceId = host.sessions.get(remoteLead).spaceId;
+  for (const title of ["Ended one", "Ended two", "Ended three"]) {
+    const done = host.sessions.create({ spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title, dispatchedBy: { sessionId: remoteLead, kind: "agent_run" } }).session;
+    host.db.prepare("UPDATE sessions SET status = 'ended' WHERE id = ?").run(done.id);
+  }
+  await startChild(host, remoteLead, "Still at work");
+
+  await c.call("sessions.send", { id: lead, text: "hello" });
+  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(mac.sessions.listAll().filter((s) => s.dispatchedBy?.sessionId === lead).map((s) => s.title)).toEqual(["Still at work"]);
+  const library = (mac.db.prepare("SELECT title FROM items WHERE kind = 'session'").all() as { title: string }[]).map((r) => r.title);
+  expect(library.filter((t) => t.startsWith("Ended"))).toEqual([]);
+  expect(library).toContain("Still at work");
+}, 40_000);
+
+it("on the computer, a Stop for the sub-agents alone leaves the lead's own turn, and a sub-agent the person started, at work", async () => {
+  const { host } = await computer();
+  const profile = await host.rpc.call("profiles.create", { name: "W" }) as { id: string };
+  const space = await host.rpc.call("spaces.create", { profileId: profile.id, name: "Own" }) as { id: string };
+  const lead = host.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title: "Lead" }).session;
+  await host.sessions.send(lead.id, { text: "CHILDPERM", attachments: [] });
+  await waitFor(() => waiting(host, lead.id), { timeout: 10_000 });
+  const agents = await startChild(host, lead.id, "The agent's");
+  const started = await host.agentRuns.startChild({ sessionId: lead.id, spaceId: space.id }, { goal: "CHILDPERM list the files", title: "The person's" }, { byPerson: true });
+  if (!started.ok) throw new Error(started.message);
+  await waitFor(() => waiting(host, started.childId), { timeout: 10_000 });
+
+  await host.sessions.interrupt(lead.id, { subAgents: "only" });
+  await waitFor(() => !waiting(host, agents.id), { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(waiting(host, lead.id)).toBe(true);
+  expect(waiting(host, started.childId)).toBe(true);
+}, 40_000);
+
+for (const subAgents of ["too", "only"] as const) {
+  it(`on the computer, a Stop for the sub-agents ${subAgents === "too" ? "and the lead" : "alone"} leaves a sub-agent the person is chatting with at work`, async () => {
+    const { host } = await computer();
+    const profile = await host.rpc.call("profiles.create", { name: "W" }) as { id: string };
+    const space = await host.rpc.call("spaces.create", { profileId: profile.id, name: "Own" }) as { id: string };
+    const lead = host.sessions.create({ spaceId: space.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: null, title: "Lead" }).session;
+    const agents = await startChild(host, lead.id, "The agent's");
+    // The lead's work for this one is done, and then the person opens it and chats with it.
+    const chat = await startChild(host, lead.id, "Finished, then the person's");
+    host.sessions.respondPermission(chat.id, cardOf(host, chat.id)!.payload.requestId, "allow");
+    await waitFor(() => host.sessions.get(chat.id).status === "idle", { timeout: 10_000 });
+    await host.sessions.send(chat.id, { text: "CHILDPERM", attachments: [], byPerson: true });
+    await waitFor(() => waiting(host, chat.id), { timeout: 10_000 });
+
+    await host.sessions.interrupt(lead.id, { subAgents });
+    await waitFor(() => !waiting(host, agents.id), { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(waiting(host, chat.id)).toBe(true);
+  }, 40_000);
+}
 
 it("the Mac's Agents tab says what a child there was asked, where it stands and how it ended, as the computer's does", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRef } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { TurnDeliverables } from "@realm/contracts";
 import { DeliverableCard, SpaceLabel } from "./DeliverableCard";
@@ -10,7 +11,7 @@ vi.mock("./file-card-model", async (real) => {
   const model = await real<typeof import("./file-card-model")>();
   return { ...model, shelfShown: vi.fn(model.shelfShown) };
 });
-import { fileCardFence } from "../../panes/session/rich/file-card-md";
+import { fileCardFence, useFileCardPortals } from "../../panes/session/rich/file-card-md";
 import { Icon } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, iconAsset } from "../../state/store.test-fakes";
@@ -48,12 +49,23 @@ describe("DeliverableCard", () => {
     fireEvent.click(card);
     expect(onOpen).toHaveBeenCalledWith("/w/launch.mp4");
   });
-  it("says where it opens in its end slot, in words rather than a native title", () => {
-    // The stylesheet shows the words under the pointer or the focus (`.fc.opens:is(:hover, :focus-within)`).
+  it("says where it opens with an icon in its end slot, named by its tooltip rather than words", () => {
+    // The stylesheet shows the icon under the pointer or the focus (`.fc.opens:is(:hover, :focus-within)`).
     const { container } = render(<DeliverableCard path="/w/index.html" size={12_000} onOpen={() => {}} />);
     const open = screen.getByRole("button", { name: "Open index.html in the right pane" });
     expect(open.title).toBe("");
-    expect(container.querySelector(".fc.opens .end .open-label")?.textContent).toBe("Open on the right");
+    const end = container.querySelector<HTMLElement>(".fc.opens .end")!;
+    expect(end.title).toBe("Open on the right");
+    expect(end.textContent).toBe("");
+    expect(end.querySelector("svg")).not.toBeNull();
+  });
+  it("crops a picture into its tile from the sharp thumbnail", async () => {
+    resetThumbnailCache();
+    const thumb = vi.fn(async (_path: string, size?: string) => `data:image/png;base64,${size ?? "tile"}`);
+    (window as unknown as { realm: unknown }).realm = { attachmentThumbnail: thumb };
+    const { container } = render(<DeliverableCard path="/w/shot.png" size={9} onOpen={() => {}} />);
+    await waitFor(() => expect(container.querySelector<HTMLImageElement>(".fc .ft.thumb img")?.src).toContain("shelf"));
+    expect(thumb).toHaveBeenCalledWith("/w/shot.png", "shelf");
   });
   it("is two buttons side by side, never one inside the other", () => {
     const { container } = render(<DeliverableCard path="/w/kit.pdf" onOpen={() => {}} />);
@@ -91,7 +103,7 @@ describe("DeliverableCard", () => {
     // THE MUTANT: the open cue on a card with nothing behind it.
     const { container } = render(<DeliverableCard path="/w/p95.png" state="missing" onOpen={() => {}} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(container.querySelector(".end, .open-label")).toBeNull();
+    expect(container.querySelector(".end")).toBeNull();
     expect(screen.getByText("Moved or deleted")).toBeTruthy();
     expect(container.querySelector(".nm")?.textContent).toBe("p95.png");
   });
@@ -109,11 +121,11 @@ describe("DeliverableCard", () => {
     const { container } = render(<DeliverableCard path="/w/t.mp4" size={9} state="writing" onOpen={() => {}} />);
     expect(container.textContent).toContain("Writing…");
     expect(container.textContent).not.toContain("9 B");
-    expect(container.querySelector(".end, .open-label, button")).toBeNull();
+    expect(container.querySelector(".end, button")).toBeNull();
   });
   it("takes the open tint while its file is open", () => {
     const { container } = render(<DeliverableCard path="/w/t.mp4" open onOpen={() => {}} />);
-    expect(container.querySelector(".fc.open .open-label")?.textContent).toBe("Open");
+    expect(container.querySelector(".fc.open .end")).not.toBeNull();
   });
 });
 
@@ -279,5 +291,23 @@ describe("realm-file fence", () => {
   });
   it("escapes what it parks", () => {
     expect(fileCardFence("realm-file", '```realm-file\n"><b>\n```\n', '"><b>\n')).not.toContain("<b>");
+  });
+  it("names no space on its cards, and the folder of a file outside the checkout", async () => {
+    // THE MUTANT: the session's own space on every card of the reply, which says nothing about the file.
+    const html = fileCardFence("realm-file", "```realm-file\nplan.md\n/Users/ada/Downloads/hero-dusk.png\n```\n", "plan.md\n/Users/ada/Downloads/hero-dusk.png\n")!;
+    const files = { cwd: "/w", root: "/w", known: new Set<string>(), onOpen: () => {} };
+    const inner = { __html: html };
+    onDisk.add("/w/plan.md").add("/Users/ada/Downloads/hero-dusk.png");
+    function Reply() {
+      const body = useRef<HTMLDivElement>(null);
+      const portals = useFileCardPortals(body, html, files);
+      return <><div ref={body} dangerouslySetInnerHTML={inner} />{portals}</>;
+    }
+    const { container } = render(<Reply />);
+    await waitFor(() => expect(container.querySelectorAll(".fcs > .fc")).toHaveLength(2));
+    const [inside, outside] = [...container.querySelectorAll(".fcs > .fc")];
+    await waitFor(() => expect(inside!.querySelector(".meta")?.textContent).toBe("Markdown · 7 B"));
+    expect(inside!.querySelector(".where, .spc")).toBeNull();
+    expect(outside!.querySelector(".meta .where")?.textContent).toBe("~/Downloads");
   });
 });

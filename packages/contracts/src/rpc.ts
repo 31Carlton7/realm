@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
-import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, SessionHeldSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2547,7 +2547,10 @@ export const Methods = {
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
   "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }) },
-  "sessions.interrupt": { params: z.object({ id: IdSchema, deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** `subAgents` also stops every sub-agent running or waiting under it, down the line; `only`, those
+   *  alone. Answered from protocol 3: an older server reads it as a plain Stop. `subAgentsOlderThanMs`
+   *  leaves be a sub-agent started more recently than that. */
+  "sessions.interrupt": { params: z.object({ id: IdSchema, subAgents: z.enum(["too", "only"]).optional(), subAgentsOlderThanMs: z.number().int().nonnegative().optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and
    *  going nowhere else — there is no endpoint behind this and no aggregate anywhere. `rating: null`
    *  retracts an earlier one. */
@@ -2649,6 +2652,9 @@ export const Methods = {
    *  computer's Realm asks before it lets its link here go, since a turn one of these starts by itself
    *  reaches only a connected client. */
   "sessions.holding": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ ids: z.array(IdSchema) }) },
+  /** What a session on another computer holds for it, and whether that computer is stopped
+   *  (`sessions.held.changed` says when it changes). Nothing held for a session on this Mac. */
+  "sessions.held": { params: z.object({ id: IdSchema }), result: SessionHeldSchema.nullable() },
   /** The sessions any of `ids` started here (sub-agents, reviews, browser agents), for another
    *  computer's Realm that mirrors `ids` and shows them under each as its own. Answered from protocol 3. */
   "sessions.children": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ sessions: z.array(SessionSchema) }) },
@@ -2721,6 +2727,9 @@ export const Events = {
   /** A computer's setup moved: a step started, finished or failed, or the run ended. Carries the whole
    *  setup, which is small. Broadcast: setup carries on with the Add modal closed. */
   "computers.setup.changed": ComputerSetupSchema,
+  /** What a session on another computer holds changed: a send held or gone, the link up or down, or
+   *  its computer stopped or started. */
+  "sessions.held.changed": z.object({ sessionId: IdSchema, held: SessionHeldSchema }),
   "profiles.changed": z.object({}),
   "spaces.changed":   z.object({}),
   "items.changed":    z.object({ spaceId: IdSchema }),

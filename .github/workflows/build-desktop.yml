@@ -32,6 +32,9 @@
 #   - everything (the default): all of the above.
 #   - package-only: the macOS build and its installers, with no tests and no Linux or Windows jobs.
 #   - linux-tests: the Linux shards alone, for mutant runs.
+# A run by hand may also name a Server tarball run (server-run): its realm-server-linux artifact goes where
+# the build reads the install hashes from, so that build can install Realm on a computer. Without it, as on
+# every other run, a CI build has no hashes and its Install Realm step refuses.
 # Only a run by hand reads it. Every other run is `everything`, and so is a run by hand that leaves it empty.
 #
 # Runners: each job runs on the repository variable RUNNER_MACOS, RUNNER_LINUX or RUNNER_WINDOWS when it
@@ -54,6 +57,10 @@ on:
           - everything
           - package-only
           - linux-tests
+      server-run:
+        description: A Server tarball run id whose install hashes the Mac build bundles, so it can set up a computer
+        type: string
+        default: ''
 
 concurrency:
   # A run by hand has a group of its own, so it does not cancel a build of main, and a narrower one does
@@ -147,6 +154,24 @@ jobs:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
       - run: pnpm vitest run --shard=${{ matrix.shard }}/6 --maxWorkers=2 --testTimeout=15000
 
+  # #1477: a real server quit mid-turn ends its agent CLI and exits 0, and the next launch sends what
+  # was queued once. It starts and signals real processes, so it runs here alone: no local run picks it
+  # up (apps/server/vitest.config.ts), and the test refuses to run off a GitHub Linux runner.
+  agents-end-linux:
+    name: Agents end at shutdown (Linux)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' && (needs.changes.outputs.scope == 'everything' || needs.changes.outputs.scope == 'linux-tests')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - run: pnpm exec tsup --config tsup.shutdown-check.config.ts && pnpm exec vitest run --config vitest.real-linux.config.ts
+        working-directory: apps/server
+
   test:
     name: Test (macOS ${{ matrix.shard }}/4)
     needs: changes
@@ -201,6 +226,10 @@ jobs:
     if: needs.changes.outputs.desktop == 'true' && (needs.changes.outputs.scope == 'everything' || needs.changes.outputs.scope == 'package-only')
     runs-on: ${{ matrix.os == 'macOS' && (vars.RUNNER_MACOS || 'macos-latest') || matrix.os == 'Linux' && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_WINDOWS || 'windows-latest') }}
     timeout-minutes: 30
+    # actions: read is for server-run's artifact, which belongs to another run.
+    permissions:
+      contents: read
+      actions: read
     # The runner and the dist script are worked out from the OS rather than listed with `include`: an
     # include entry whose OS was excluded would come back as a job of its own.
     strategy:
@@ -234,6 +263,15 @@ jobs:
           apps/desktop/src/renderer/src/keys/chord.test.ts
           apps/desktop/src/renderer/src/platform.test.ts
           apps/desktop/src/renderer/src/platform-gates.test.ts
+
+      - name: Bundle the install hashes of a Server tarball run
+        if: github.event_name == 'workflow_dispatch' && inputs.server-run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux
+          path: apps/desktop/release/server
+          run-id: ${{ inputs.server-run }}
+          github-token: ${{ github.token }}
 
       # Node sizes its heap from the machine: about 4 GB on the 16 GB Linux and Windows runners, about
       # 2 GB on the 7 GB Mac one, and the renderer build's rollup pass holds about 1.9 GB at its peak.

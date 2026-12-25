@@ -733,8 +733,6 @@ describe("§6 motion table", () => {
     const reveals = [
       ".pane-tab:hover .pane-tab-close",
       ".skill-row:hover .skill-more",
-      ".msg-teammate-row:hover .msg-user-at",
-      ".msg-user-row:hover .msg-user-at",
       ".composer-queue-item:is(:hover, :focus-within) .queue-grip",
       ".composer-queue-item:is(:hover, :focus-within) .queue-steps",
       ".attach-tile:hover .attach-tip",
@@ -748,6 +746,45 @@ describe("§6 motion table", () => {
     // A tab is a div, not a button, so the pressed-control list has to name it for its own press.
     const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:active, [data-press-tracking])")));
     expect(list!.selectors.join(", ")).toContain(".pane-tab");
+  });
+
+  /* 12-25: "I need a hover animation here": a finished sub-agent's time swapped for its actions in one
+     frame, and a message's Copy, Quote and run line popped in and out. THE mutants: a reveal back on
+     `--dur-instant` or its own rung, a fade that animates anything but opacity, and a hidden control
+     that leaves `pointer-events` to the fade, so it waits for the fade before it takes a click. */
+  it("a control revealed by hovering its row fades in and out on the hover timing, opacity alone", () => {
+    const FADE = "transition: opacity var(--dur-hover) var(--ease-out)";
+    const reveals: [rest: string, shown: string][] = [
+      [".delegation-group-acts", ".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts"],
+      [".delegation-group-line > [data-elapsed]", ".delegation-group-member:is(:hover, :focus-within) > .delegation-group-line > [data-elapsed]"],
+      [".msg-actions[data-hover]", ".msg-assistant-row:is(:hover, :focus-within) > .msg-actions[data-hover]"],
+      [".msg-actions[data-hover]", ".msg-user-row:is(:hover, :focus-within) > .msg-user-meta > .msg-actions[data-hover]"],
+      [".msg-actions[data-hover]", ".msg-run:is(:hover, :focus-within) > .msg-actions[data-hover]"],
+      [".msg-actions[data-hover]", ":is(.msg-assistant-row, .edit-summary):hover + .msg-run > .msg-actions[data-hover]"],
+      [".msg-user-at", ".msg-user-row:hover .msg-user-at"],
+      [".msg-user-at", ".msg-teammate-row:hover .msg-user-at"],
+      [".session-pane .transcript-col .msg-run[data-quiet]", ".session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within)"],
+      [".session-pane .transcript-col .msg-run[data-quiet]", ".session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet]"],
+      [".session-pane .transcript-wrap[data-delegation-waiting] .msg-actions",
+        ".session-pane .transcript-wrap[data-delegation-waiting] :is(.msg-assistant-row:is(:hover, :focus-within) .msg-actions, .transcript-col > :is(.msg-assistant-row, .edit-summary):hover ~ .msg-actions, .msg-actions:is(:hover, :focus-within))"],
+    ];
+    for (const [rest, shown] of reveals) {
+      const at = bodiesFor(rest).join(" ");
+      expect(at, rest).toContain(FADE);
+      const on = bodiesFor(shown).join(" ");
+      expect(on, shown).toMatch(/opacity: [01]\b/);
+      // The shown state keeps the rest state's timing, so the way in eases as the way out does.
+      expect(on, shown).not.toMatch(/transition/);
+      expect(`${at} ${on}`, shown).not.toMatch(/visibility|display: none|transform|scale|transition: all/);
+    }
+    // A hidden control that cannot be clicked takes clicks on the frame its row is entered, not after the fade.
+    for (const shown of [".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts",
+      ".session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within)"]) expect(bodiesFor(shown).join(" "), shown).toContain("pointer-events: auto");
+    // The card's line clears under the actions on the same timing: a registered number in a mask that
+    // is on at rest, since a gradient swapped in on hover would cut in.
+    expect(bodiesFor("@property --acts-veil").join(" ")).toContain('syntax: "<number>"');
+    expect(bodiesFor(".delegation-group-line").join(" ")).toContain("transition: --acts-veil var(--dur-hover) var(--ease-out)");
+    expect(bodiesFor(".delegation-group-member:is(:hover, :focus-within) > .delegation-group-line").join(" ")).toBe("--acts-veil: 1;");
   });
 
   it("draws nothing of a folded sidebar once its slide has run (TN-02)", () => {
@@ -2507,7 +2544,7 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     const body = RULES.filter((r) => partsOf(r).includes(".session-pane .transcript-col .msg-run[data-quiet]")).map((r) => r.body).join(" ");
     expect(body).toContain("padding: var(--sp-1) 0");
     expect(body).not.toMatch(/position:\s*absolute|background/);
-    expect(body).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
+    expect(body).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
   });
 
   it("an open card's rules reach its own row and body only — the cards inside it are a sub-agent's", () => {
@@ -6025,9 +6062,24 @@ describe("what stacks over the prompter, and its drop state", () => {
     // Wrapped out of sight, the word kept its width in the count's box: "8", a gap, then "· 1 needs you".
     // THE MUTANT: `visibility: hidden` for `display: none`, and the gap is back.
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
-    // THE MUTANT: Fold's `margin-left: auto` gone, so with the time out of the layout it sits right after
-    // the tabs instead of at the head's right edge.
-    expect(narrow).toMatch(/\.prompter-stack-head \.prompter-stack-fold \{\s*margin-left: auto/);
+  });
+
+  it("folds the open sheet from the whole head, the tabs apart, and leaves the line the same gap all round", () => {
+    // The owner, 12-25: open, only the small chevron folded it, and the folded line's highlight sat 12px
+    // over the card against 6px at its top and sides. THE MUTANTS: the head's words catching the pointer
+    // (a press on them does nothing), the tabs not catching it (a tab press folds the sheet), and the
+    // dock's gap left out of the tuck (12px under the line again).
+    expect(bodiesFor(".prompter-stack-head").join(" ")).toMatch(/position: absolute;[^}]*inset: 0;[^}]*pointer-events: none/);
+    expect(bodiesFor(".prompter-stack-head .seg-opt").join(" ")).toContain("pointer-events: auto");
+    const stack = bodiesFor('.composer-dock[data-layout="lifted"] .prompter-stack').join(" ");
+    const side = /padding: var\((--sp-[\d-]+)\) var\(\1\) (\d+)px/.exec(stack)!;
+    const tuck = /margin: 0 16px calc\(-(\d+)px - var\(--composer-gap\)\)/.exec(stack)!;
+    expect(side).not.toBeNull();
+    expect(tuck).not.toBeNull();
+    expect(bodiesFor('.composer-dock[data-layout="lifted"]').join(" ")).toContain("gap: var(--composer-gap)");
+    const px = (token: string) => Number(new RegExp(`${token}:\\s*(\\d+)px;`).exec(tokensCss)?.[1]);
+    expect(Number(side[2]) - Number(tuck[1])).toBe(px(side[1]!));
+    expect(css).not.toContain("prompter-stack-fold");
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {
@@ -6054,7 +6106,9 @@ describe("what stacks over the prompter, and its drop state", () => {
 
   it("caps the open sheet at the lesser of 40% of the pane and 300px, the list scrolling inside it", () => {
     // THE MUTANT: the cap on the list alone: the head scrolls away with it, or the sheet grows past the pane.
-    expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: min(300px, 40cqh)");
+    // The head is the line, outside the list's box, so the list takes the line's height off the cap.
+    expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: calc(min(300px, 40cqh) - 36px)");
+    expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("height: 36px");
     expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
   });
 

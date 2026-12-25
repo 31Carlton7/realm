@@ -14,6 +14,11 @@ import { commandKind, dayLabel, groupTeammates, plainTitle, sessionTree, teammat
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+/** Which session, if any, the window's input is from (`app-drive-lease.ts`); the person's unless a test says. */
+const drive = vi.hoisted(() => ({ by: undefined as string | undefined }));
+vi.mock("../../app-drive-lease", async (load) => ({ ...(await load<typeof import("../../app-drive-lease")>()), appDriver: () => drive.by }));
+afterEach(() => { drive.by = undefined; });
+
 const ID = (n: number) => `01ARZ3NDEKTSV4RRFFQ69G5T${String(n).padStart(2, "0")}`;
 const task = (id: string, extra: Partial<TeammateTaskSession> = {}): TeammateTaskSession =>
   ({ id, title: id, teammateId: "cto", parentId: null, state: "idle", updatedAt: 0, unread: false, ...extra });
@@ -618,5 +623,36 @@ describe("the New teammate sheet", () => {
     fireEvent.click(screen.getByRole("switch", { name: /Make this the Lead/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("teammateUpdate:cto:") && c.includes('"lead":true'))).toBe(true));
+  });
+
+  it("keeps the permission and Create from agents, and leaves the rest of the sheet to them", async () => {
+    // THE MUTANTS: the permission choices unmarked, so an agent picks Full access; Create unmarked, so
+    // an agent makes a teammate in the person's default, which may be Full access.
+    await mountSheet();
+    const modes = screen.getAllByRole("radio").filter((r) => r.getAttribute("name")?.endsWith("-mode"));
+    expect(modes).toHaveLength(3);
+    for (const mode of modes) expect(mode.closest("[data-no-agent]")).toHaveAttribute("data-no-agent", "teammate permission");
+    expect(screen.getByRole("button", { name: "Create" })).toHaveAttribute("data-no-agent", "teammate");
+    for (const open of [screen.getByLabelText("Name"), screen.getByLabelText("What it does"), screen.getByRole("radio", { name: "Cloud" })]) {
+      expect(open.closest("[data-no-agent]")).toBeNull();
+    }
+  });
+
+  it("keeps Save from agents too", async () => {
+    await mountSheet("cto");
+    expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("data-no-agent", "teammate");
+  });
+
+  it("makes no teammate when Return submits it while an agent drives the window, and says why", async () => {
+    // THE MUTANT: no check in submit. Return in the Name field submits the form without the button.
+    const { api } = await mountSheet();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada" } });
+    drive.by = "driver";
+    fireEvent.submit(screen.getByLabelText("Name").closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("only you can create a teammate here");
+    expect(api.calls.some((c) => c.startsWith("teammateCreate:"))).toBe(false);
+    drive.by = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("teammateCreate:"))).toBe(true));
   });
 });

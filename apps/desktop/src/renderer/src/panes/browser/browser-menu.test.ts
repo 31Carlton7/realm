@@ -1,15 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { browserMenuItems, parseBrowserMenuChoice, type BrowserMenuInput } from "./browser-menu";
+import type { MenuItem } from "../../components/Menu";
+import { browserMenuItems as buildMenu, type BrowserMenuChoice, type BrowserMenuInput } from "./browser-menu";
 
 const input = (over: Partial<BrowserMenuInput> = {}): BrowserMenuInput => ({
   zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null,
   hasPage: true, current: "Sign in", device: null, ...over,
 });
 
-type Row = { id?: string; label?: string; enabled?: boolean; checked?: boolean; submenu?: Row[]; type?: string };
-const rows = (items: NativeMenuItem[]): Row[] => items as Row[];
-const byLabel = (items: NativeMenuItem[], label: string) => rows(items).find((r) => r.label === label)!;
-const ids = (items: NativeMenuItem[]): string[] => rows(items).flatMap((r) => [...(r.id ? [r.id] : []), ...(r.submenu ? ids(r.submenu as NativeMenuItem[]) : [])]);
+/** The rows as drawn, each with what pressing it hands the pane (`choice`) and whether it is live. */
+type Row = { label?: string; enabled: boolean; checked?: boolean; noAgent?: string; submenu?: Row[]; choice?: BrowserMenuChoice };
+const read = (items: MenuItem[]): Row[] => items.map((it): Row => {
+  if (it.kind === "separator") return { enabled: false };
+  if (it.kind === "header") return { label: it.label, enabled: false };
+  if (it.kind === "submenu") return { label: it.label, enabled: !it.disabled, submenu: read(it.items) };
+  let choice: BrowserMenuChoice | undefined;
+  picked = (c) => { choice = c; };
+  it.onSelect();
+  return { label: String(it.label), enabled: !it.disabled, ...(it.checked !== undefined ? { checked: it.checked } : {}), ...(it.noAgent ? { noAgent: it.noAgent } : {}), ...(choice ? { choice } : {}) };
+});
+let picked: (c: BrowserMenuChoice) => void = () => {};
+const browserMenuItems = (s: BrowserMenuInput) => buildMenu(s, (c) => picked(c));
+const rows = (items: MenuItem[]): Row[] => read(items);
+const byLabel = (items: MenuItem[], label: string) => rows(items).find((r) => r.label === label)!;
+/** Every live row's choice, submenus included. */
+const choices = (list: Row[]): BrowserMenuChoice[] => list.flatMap((r) => [...(r.choice && r.enabled ? [r.choice] : []), ...(r.submenu ? choices(r.submenu) : [])]);
 
 describe("browserMenuItems", () => {
   it("lists the browser's controls in the order a browser's menu does — and no cookie import", () => {
@@ -23,35 +37,47 @@ describe("browserMenuItems", () => {
     expect(JSON.stringify(browserMenuItems(input()))).not.toMatch(/import|password/i);
   });
 
-  it("every row it can answer with is one the pane knows how to run", () => {
-    /* THE mutant: respell an id on one side only. Main answers with whatever id the row carried, and a
-       row whose id parses to nothing is a menu item that silently does nothing. */
-    const all = ids(browserMenuItems(input({
+  it("every live row hands the pane something it knows how to run", () => {
+    const all = choices(rows(browserMenuItems(input({
+      zoom: 1.5,
       back: [{ index: 0, label: "Home" }], forward: [{ index: 2, label: "Docs" }],
       blocked: [{ id: "bd_1", name: "week-3.pdf", ts: 1 }], saved: [{ id: "sd_1", name: "report.pdf", path: "/p/report.pdf", ts: 2 }],
       shareTargets: [{ id: "pSchool", name: "School" }],
-    })));
-    expect(all.length).toBeGreaterThan(10);
-    for (const id of all) expect(parseBrowserMenuChoice(id), id).not.toBeNull();
-    expect(all.map((id) => parseBrowserMenuChoice(id)!.kind)).toEqual(expect.arrayContaining([
+    }))));
+    expect(all.map((c) => c.kind)).toEqual(expect.arrayContaining([
       "open-incognito", "open-external", "find", "print", "zoom", "device", "screenshot", "annotate", "save-download", "show-download", "history", "clear-data", "share-signin", "settings",
+    ]));
+    expect(all).toEqual(expect.arrayContaining([
+      { kind: "zoom", step: "in" }, { kind: "zoom", step: "out" }, { kind: "zoom", step: "reset" },
+      { kind: "save-download", id: "bd_1" }, { kind: "show-download", id: "sd_1" },
+      { kind: "history", index: 0 }, { kind: "history", index: 2 }, { kind: "share-signin", profileId: "pSchool" },
     ]));
   });
 
+  it("keeps an agent off the rows that hand out or wipe the person's sign-ins, or save what a page pushed", () => {
+    /* THE mutant: drop a `noAgent`. An agent driving Realm's window could then share a site's sign-in
+       into another profile, clear every site's sign-in, or save a download the browser blocked. */
+    const list = rows(browserMenuItems(input({
+      blocked: [{ id: "bd_1", name: "week-3.pdf", ts: 1 }], shareTargets: [{ id: "pSchool", name: "School" }],
+    })));
+    const marked = (l: Row[]): string[] => l.flatMap((r) => [...(r.noAgent ? [r.label!] : []), ...(r.submenu ? marked(r.submenu) : [])]);
+    expect(marked(list)).toEqual(["Save week-3.pdf", "School", "Clear browsing data…"]);
+  });
+
   it("names the Mac's default browser when main knows it, and needs a page to open", () => {
-    expect(byLabel(browserMenuItems(input({ defaultBrowser: "Google Chrome" })), "Open in Google Chrome")).toMatchObject({ id: "open-external", enabled: true });
+    expect(byLabel(browserMenuItems(input({ defaultBrowser: "Google Chrome" })), "Open in Google Chrome")).toMatchObject({ choice: { kind: "open-external" }, enabled: true });
     expect(byLabel(browserMenuItems(input({ hasPage: false })), "Open in default browser").enabled).toBe(false);
     // Offered in an incognito tab too: it is the user's own press, and main writes no history for it.
-    expect(ids(browserMenuItems(input({ incognito: true })))).toContain("open-external");
-    expect(parseBrowserMenuChoice("open-external")).toEqual({ kind: "open-external" });
+    expect(choices(rows(browserMenuItems(input({ incognito: true }))))).toContainEqual({ kind: "open-external" });
   });
 
   it("offers to share this site's sign-in with each OTHER profile — the profile is what the row answers with", () => {
     const items = browserMenuItems(input({ shareTargets: [{ id: "pWork", name: "Work" }, { id: "pSchool", name: "School" }] }));
     const share = byLabel(items, "Share this site's sign-in with");
     expect(share.enabled).toBe(true);
-    expect(share.submenu!.map((r) => [r.label, r.id])).toEqual([["Work", "share-signin:pWork"], ["School", "share-signin:pSchool"]]);
-    expect(parseBrowserMenuChoice("share-signin:pSchool")).toEqual({ kind: "share-signin", profileId: "pSchool" });
+    expect(share.submenu!.map((r) => [r.label, r.choice])).toEqual([
+      ["Work", { kind: "share-signin", profileId: "pWork" }], ["School", { kind: "share-signin", profileId: "pSchool" }],
+    ]);
     // It sits with the other things about the browser's data, just above Clear browsing data.
     const labels = rows(items).map((r) => r.label ?? "—");
     expect(labels.indexOf("Share this site's sign-in with")).toBe(labels.indexOf("Clear browsing data…") - 1);
@@ -65,8 +91,8 @@ describe("browserMenuItems", () => {
     expect(labels).toContain("Open in incognito tab");
     expect(labels).not.toContain("Share this site's sign-in with");
     expect(labels).not.toContain("Clear browsing data…");
-    expect(ids(items)).not.toContain("clear-data");
-    expect(parseBrowserMenuChoice("open-incognito")).toEqual({ kind: "open-incognito" });
+    expect(choices(rows(items))).not.toContainEqual({ kind: "clear-data" });
+    expect(byLabel(items, "Open in incognito tab").choice).toEqual({ kind: "open-incognito" });
   });
 
   it("with one profile there is no other to share with, and the row is not drawn at all", () => {
@@ -78,8 +104,8 @@ describe("browserMenuItems", () => {
     for (const label of ["Open in incognito tab", "Find in page…", "Print…", "Zoom out", "Zoom in", "Device size", "Take a screenshot", "Pin elements to send together", "History"]) {
       expect(byLabel(items, label).enabled, label).toBe(false);
     }
-    expect(byLabel(items, "Clear browsing data…").enabled).not.toBe(false);
-    expect(byLabel(items, "Browser settings").enabled).not.toBe(false);
+    expect(byLabel(items, "Clear browsing data…").enabled).toBe(true);
+    expect(byLabel(items, "Browser settings").enabled).toBe(true);
   });
 
   it("names the zoom level on the row that would undo it, and holds each end of the ladder", () => {
@@ -99,7 +125,7 @@ describe("browserMenuItems", () => {
     }));
     expect(byLabel(items, "Downloads").submenu!.map((r) => r.label ?? "—")).toEqual(["Save new.pdf", "Save old.pdf", "—", "Show report.pdf in Finder"]);
     const empty = byLabel(browserMenuItems(input()), "Downloads").submenu!;
-    expect(empty).toEqual([{ label: "Nothing downloaded in this pane" }]);
+    expect(empty).toEqual([{ label: "Nothing downloaded in this pane", enabled: false }]);
   });
 
   it("History: the pages ahead, the page it is on — ticked, not choosable — then the pages behind", () => {
@@ -109,24 +135,11 @@ describe("browserMenuItems", () => {
       current: "Sign in",
     }));
     const history = byLabel(items, "History").submenu!;
-    expect(history.map((r) => [r.label, r.id ?? null, r.checked ?? false])).toEqual([
-      ["Contact", "history:4", false], ["Pricing", "history:3", false],
+    expect(history.map((r) => [r.label, r.enabled ? r.choice : null, r.checked ?? false])).toEqual([
+      ["Contact", { kind: "history", index: 4 }, false], ["Pricing", { kind: "history", index: 3 }, false],
       ["Sign in", null, true],
-      ["Docs", "history:1", false], ["Home", "history:0", false],
+      ["Docs", { kind: "history", index: 1 }, false], ["Home", { kind: "history", index: 0 }, false],
     ]);
-  });
-});
-
-describe("parseBrowserMenuChoice", () => {
-  it("reads back exactly the ids the menu spells, and nothing else", () => {
-    expect(parseBrowserMenuChoice("zoom:in")).toEqual({ kind: "zoom", step: "in" });
-    expect(parseBrowserMenuChoice("download:save:bd_7")).toEqual({ kind: "save-download", id: "bd_7" });
-    expect(parseBrowserMenuChoice("download:show:sd_2")).toEqual({ kind: "show-download", id: "sd_2" });
-    expect(parseBrowserMenuChoice("history:12")).toEqual({ kind: "history", index: 12 });
-    expect(parseBrowserMenuChoice(null)).toBeNull();
-    expect(parseBrowserMenuChoice("history:-1")).toBeNull();
-    expect(parseBrowserMenuChoice("zoom:sideways")).toBeNull();
-    expect(parseBrowserMenuChoice("import-cookies")).toBeNull();
   });
 });
 
@@ -139,9 +152,8 @@ describe("Device size (Plan 26 W7e)", () => {
   });
 
   it("each row answers with the preset it names, and Fit the pane with none", () => {
-    expect(parseBrowserMenuChoice("device:phone")).toEqual({ kind: "device", preset: "phone" });
-    expect(parseBrowserMenuChoice("device:desktop")).toEqual({ kind: "device", preset: "desktop" });
-    expect(parseBrowserMenuChoice("device:none")).toEqual({ kind: "device", preset: null });
-    expect(parseBrowserMenuChoice("device:watch")).toBeNull();
+    expect(byLabel(browserMenuItems(input()), "Device size").submenu!.map((r) => r.choice ?? null)).toEqual([
+      { kind: "device", preset: null }, null, { kind: "device", preset: "phone" }, { kind: "device", preset: "tablet" }, { kind: "device", preset: "desktop" },
+    ]);
   });
 });

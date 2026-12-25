@@ -127,6 +127,12 @@ export class DelegationEngine {
     }));
   }
 
+  /** Whether a person started this session's run themselves, which its parent's Stop leaves running. */
+  startedByPerson(childSessionId: string): boolean {
+    for (const runs of this.runs.values()) if (runs.some((r) => r.byPerson && r.childSessionId === childSessionId)) return true;
+    return false;
+  }
+
   /** Every run of this parent the registry still holds, settled ones included — `agent_status`'s
    *  read, and what `agent_wait` resolves a handle against. */
   runsOf(parentSessionId: string): ActiveRun[] {

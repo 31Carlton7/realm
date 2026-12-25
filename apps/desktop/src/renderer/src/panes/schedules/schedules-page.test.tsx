@@ -15,6 +15,11 @@ import { Sidebar } from "../../components/sidebar/Sidebar";
 
 afterEach(() => cleanup());
 
+/** Which session, if any, the window's input is from (`app-drive-lease.ts`); the person's unless a test says. */
+const drive = vi.hoisted(() => ({ by: undefined as string | undefined }));
+vi.mock("../../app-drive-lease", async (load) => ({ ...(await load<typeof import("../../app-drive-lease")>()), appDriver: () => drive.by }));
+afterEach(() => { drive.by = undefined; });
+
 /** Held on a Monday at noon, so every relative day below reads the same whenever this runs. Only
  *  `Date` is faked — the timers `waitFor` relies on stay real. */
 const NOW = new Date(2026, 8, 7, 12);
@@ -298,6 +303,52 @@ describe("the Schedule a task modal", () => {
     expect(store.getState().schedules.s1![0]!.permissionMode).toBe("acceptEdits");
   });
 
+  it("keeps a task's permission and fast mode from agents, and leaves the model and its level open to them", async () => {
+    /* THE MUTANTS: a choice drawn without its mark, so an agent raises a task to Full access or turns on
+       fast mode's higher rate; and the mark on the whole picker, so an agent can no longer pick a model. */
+    await mount();
+    const { picker } = await openPicker();
+    const marked = [...picker.querySelectorAll('[data-no-agent="permission mode"]')];
+    expect(marked.map((el) => [el.textContent, el.getAttribute("data-no-agent")])).toEqual([
+      ["Ask each time", "permission mode"], ["Accept edits", "permission mode"], ["Full access", "permission mode"],
+    ]);
+    expect(within(picker).getByRole("button", { name: "Fast mode" })).toHaveAttribute("data-no-agent", "fast mode");
+    for (const open of [within(picker).getByRole("option", { name: "Claude Opus 5" }), within(picker).getByRole("slider", { name: "Effort" })]) {
+      expect(open.closest("[data-no-agent]")).toBeNull();
+    }
+  });
+
+  it("keeps Create and Save from agents: a new task starts in Full access, and Save would rewrite one's orders", async () => {
+    // THE MUTANT: the button drawn without its mark, so an agent pressing Create makes a Full access task.
+    await mount({ schedules: [schedule()] });
+    const dialog = await open();
+    expect(within(dialog).getByRole("button", { name: "Create" })).toHaveAttribute("data-no-agent", "scheduled task");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(task("Morning triage"));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Morning triage" }));
+    const edit = await screen.findByRole("dialog", { name: "Edit task" });
+    expect(within(edit).getByRole("button", { name: "Save" })).toHaveAttribute("data-no-agent", "scheduled task");
+    // The fields themselves grant nothing, so an agent may still fill them in for the person to save.
+    expect(within(edit).getByLabelText("Instructions").closest("[data-no-agent]")).toBeNull();
+  });
+
+  it("saves nothing submitted while an agent drives the window, and the person's own press after it", async () => {
+    // THE MUTANT: no check in submit, so Return in a field saves the task the button's mark keeps.
+    const { store } = await mount();
+    const dialog = await open();
+    fireEvent.change(within(dialog).getByLabelText("Task name"), { target: { value: "Nightly" } });
+    fireEvent.change(within(dialog).getByLabelText("Instructions"), { target: { value: "Sweep the inbox." } });
+    drive.by = "driver";
+    fireEvent.submit(dialog.querySelector("form")!);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(store.getState().schedules.s1 ?? []).toHaveLength(0);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("only you can create a scheduled task here");
+    drive.by = undefined;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(store.getState().schedules.s1).toHaveLength(1));
+  });
+
   it("offers the scripted agent where this Realm runs one, as the checks that drive the app need", async () => {
     await mount();
     const { picker } = await openPicker();
@@ -373,6 +424,24 @@ describe("the task's card", () => {
     await waitFor(() => expect(api.calls).toContain("updateSchedule:sch1"));
     // Its own moment goes back to the second, not as the minute the date fields can hold.
     await waitFor(() => expect(store.getState().schedules.s1![0]).toMatchObject({ title: "Shipped", cron }));
+  });
+
+  it("keeps Run now and Resume for the person: either starts billed runs on the task's own permission", async () => {
+    // THE MUTANT: Resume unmarked, so an agent re-enables a task the person paused.
+    await mount({ schedules: [schedule({ enabled: false, nextRunAt: null })] });
+    fireEvent.click(task("Morning triage"));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Morning triage" }));
+    for (const name of ["Run now", "Resume"]) {
+      expect(await screen.findByRole("menuitem", { name })).toHaveAttribute("data-no-agent", "scheduled run");
+    }
+  });
+
+  it("keeps the Run now of a task with no runs yet for the person", async () => {
+    // THE MUTANT: the empty state's Run now unmarked while the menu's is, so an agent starts a billed run from it.
+    await mount({ schedules: [schedule()] });
+    fireEvent.click(task("Morning triage"));
+    await screen.findByRole("heading", { name: "No runs yet" });
+    expect(screen.getByRole("button", { name: "Run now" })).toHaveAttribute("data-no-agent", "scheduled run");
   });
 
   it("draws the trash beside Delete task", async () => {

@@ -179,7 +179,9 @@ export function GeneralTab() {
           </div>
           {prefs === null ? <p className="env-empty">Loading preferences…</p> : (
             <>
-              <fieldset className="settings-tabs" aria-label="Default permission mode"
+              {/* data-no-agent: the mode every new session starts in, which an agent driving the window must
+                  not raise for all the sessions after it. */}
+              <fieldset className="settings-tabs" aria-label="Default permission mode" data-no-agent="default permission"
                 title="Realm can't set an ACP agent's permission mode — those mode ids are the agent's own, with nothing honest to map ours onto.">
                 {PERMISSION_MODES.map((m) => (
                   <label key={m.id} className="settings-tab" data-selected={prefs.defaultPermissionMode === m.id || undefined}>
@@ -194,7 +196,7 @@ export function GeneralTab() {
                 ))}
               </fieldset>
               {confirmBypass && (
-                <button type="button" className="chip-base composer-chip bypass-confirm"
+                <button type="button" className="chip-base composer-chip bypass-confirm" data-no-agent="default permission"
                   onClick={() => { setConfirmBypass(false); void run(() => setDefaultPermissionMode("bypassPermissions")); }}>
                   Every new session will run tools and edit files without asking first. Confirm Full access as the default
                 </button>

@@ -76,6 +76,18 @@ export class ComputerEdits {
     return driver.capabilities.idleStop === "host" && computer.spec ? ownIdleStop(computer.spec) : undefined;
   }
 
+  /** Whether its provider says it is stopped now, kept on its row. False for a computer Realm did not
+   *  make, and for a sandbox on standby, which wakes when it is called. */
+  async stopped(id: string): Promise<boolean> {
+    const { computer, driver } = this.get(id);
+    if (driver.kind !== "machine" || computer.providerRef === null) return false;
+    const provider = this.provider(computer);
+    if (provider.pauseKind !== "stop") return false;
+    const state = await provider.state(computer.providerRef);
+    if (state !== null) this.d.store.observe(id, state, this.now());
+    return statusOf(state) === "stopped";
+  }
+
   start(id: string): Promise<ComputerState> {
     return this.power(id, "start");
   }
