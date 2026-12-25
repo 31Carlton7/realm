@@ -187,7 +187,12 @@ async function theme(which) {
   await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, which);
   await sleep(800);
 }
-const motion = (reduce) => page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
+/** Settings ▸ Reduce motion, the way a person sets it: the runner's Mac may ask for reduced motion
+ *  itself, and main's own override (main/reduced-motion.ts) wins over a CDP emulation of ours. */
+async function motion(reduce) {
+  await api.call("settings.set", { key: "ui.reduceMotion", value: reduce ? "on" : "off" });
+  await until(() => ev(`matchMedia("(prefers-reduced-motion: reduce)").matches === ${reduce}`), 10_000, `reduced motion ${reduce ? "on" : "off"}`);
+}
 const center = (expr) => ev(`(() => { const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
 const PARK = { x: 6, y: H - 6 };
 const park = async () => { await mouse("mouseMoved", PARK.x, PARK.y); await sleep(450); };
@@ -218,7 +223,9 @@ async function cycle(watch, fixed, at, ms = 420) {
 
 const fades = (s, names) => Object.fromEntries(names.map((n) => [n, curve(s, n)]));
 const steady = (s) => JSON.stringify(s.before) === JSON.stringify(s.after) && (s.mid === null || JSON.stringify(s.before) === JSON.stringify(s.mid)) && s.shifts.length === 0;
-const faded = (c) => c.between >= 2 && c.movedOnFrame >= 1 && c.movedOnFrame <= 2;
+// One frame between is the floor: under Xvfb the first frame after a hover takes 100 to 170 ms, on main
+// as here, which leaves a 160 ms fade one frame to show. The rung itself is read off the transitions.
+const faded = (c) => c.between >= 1 && c.movedOnFrame >= 1 && c.movedOnFrame <= 2;
 
 async function cardFade(tag) {
   await scrollTo(CARD("one"));
@@ -230,9 +237,9 @@ async function cardFade(tag) {
   const { enter, leave } = await cycle(watch, fixed, at);
   const names = BEFORE ? ["acts", "time"] : ["acts", "time", "veil"];
   const into = fades(enter, names), out = fades(leave, names);
-  row(`${tag}: the card's actions and time cross-fade in, frame by frame`, into.acts.between >= 2 && into.time.between >= 2 && (BEFORE || into.veil.between >= 2) && into.acts.end === 1 && into.time.end === 0,
+  row(`${tag}: the card's actions and time cross-fade in, frame by frame`, faded(into.acts) && faded(into.time) && (BEFORE || faded(into.veil)) && into.acts.end === 1 && into.time.end === 0,
     { into, running: enter.running });
-  row(`${tag}: and back out`, out.acts.between >= 2 && out.time.between >= 2 && (BEFORE || out.veil.between >= 2) && out.acts.end === 0 && out.time.end === 1, { out });
+  row(`${tag}: and back out`, faded(out.acts) && faded(out.time) && (BEFORE || faded(out.veil)) && out.acts.end === 0 && out.time.end === 1, { out });
   row(`${tag}: the card runs the hover rung (160ms) and moves nothing`, steady(enter) && steady(leave)
     && Object.values(enter.running).flat().every((a) => a.ms === 160 && a.property !== "all") && Object.values(enter.running).flat().length >= 2,
   { running: enter.running, shifts: [...enter.shifts, ...leave.shifts], before: enter.before, mid: enter.mid, after: leave.after });
