@@ -7,8 +7,8 @@
  *     internal dispatch, which is what jsdom uses for the events it fires itself.
  *   - `shadowOf` reads a CLOSED shadow root, as DevTools can and the page cannot.
  */
-const impl = (o: object): { isTrusted: boolean; _dispatch(e: unknown): void } =>
-  (o as Record<symbol, never>)[Object.getOwnPropertySymbols(o).find((s) => s.description === "impl")!];
+type Impl = { isTrusted: boolean; _dispatch(e: unknown): void };
+const impl = (o: object): Impl => (o as Record<symbol, Impl>)[Object.getOwnPropertySymbols(o).find((s) => s.description === "impl")!]!;
 
 /** Dispatch `event` at `target` as the browser dispatches a person's input: trusted. */
 export function input<E extends Event>(target: EventTarget, event: E): E {

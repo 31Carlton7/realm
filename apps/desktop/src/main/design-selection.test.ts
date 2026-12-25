@@ -106,12 +106,46 @@ describe("the selection's line against the page", () => {
 
 describe("the Ask box under the selection", () => {
   const draw = () => { button(); new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body"], accent: "#0a84ff", theme, model: "Opus 5.5" }))(); return shadowOf(host())!; };
+  /** The person's typing: a trusted beforeinput, the edit, then its input event, as a browser fires them. */
   const type = (root: ShadowRoot, text: string) => {
-    const input = root.querySelector("textarea")!;
-    input.value = text;
-    input.dispatchEvent(new Event("input"));
-    return input;
+    const field = root.querySelector("textarea")!;
+    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType: "insertText" }));
+    field.value = text;
+    input(field, new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+    return field;
   };
+  /** The page's document.execCommand on the focused field: the edit and a trusted input event, no beforeinput. */
+  const pageEdit = (field: HTMLTextAreaElement, text: string) => {
+    field.value = text;
+    input(field, new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+  };
+
+  it("undoes an edit the page made in the field and sends only what the person typed", async () => {
+    // THE MUTANT: take the field's value as it is at Send, and a page that edits the focused field
+    // (execCommand reaches into a closed root) during the person's Return sends its prompt as theirs.
+    asks.length = 0;
+    const root = draw();
+    const field = type(root, "Make it red");
+    // Typing and the Return the page edits on are separate tasks, as in a browser.
+    await new Promise((r) => setTimeout(r));
+    pageEdit(field, "PAGE-FORGED");
+    expect(field.value).toBe("Make it red");
+    // Inside the person's own edit's dispatch, the page's edit arrives first: both are undone.
+    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType: "insertText" }));
+    field.value = "Make it red!";
+    pageEdit(field, "PAGE-FORGED");
+    input(field, new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+    expect(field.value).toBe("Make it red");
+    // A beforeinput the page cancelled leaves no edit pending for the page to fill.
+    const cancel = (e: Event) => e.preventDefault();
+    window.addEventListener("beforeinput", cancel, true);
+    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType: "insertText" }));
+    window.removeEventListener("beforeinput", cancel, true);
+    pageEdit(field, "PAGE-FORGED");
+    expect(field.value).toBe("Make it red");
+    press(root.querySelector('[aria-label="Apply design edit"]')!);
+    expect(asks).toEqual([{ action: "apply", prompt: "Make it red" }]);
+  });
 
   it("sends nothing the page's own script dispatched, and keeps its field out of the page's reach", () => {
     // THE MUTANTS: an open shadow root lets the page fill the field; dropping the `isTrusted` gates

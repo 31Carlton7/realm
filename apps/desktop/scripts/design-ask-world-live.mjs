@@ -7,7 +7,9 @@
  * a page (with a same-origin frame) whose own script keeps trying, every 150 ms, to reach the overlays'
  * bindings (`__realmDesignAsk`, `__realmPickDone`, `__realmAnnotate`) on its window, `window.top` and
  * the frame, to reach the design Ask box through its shadow root, and to press Realm's buttons with
- * script-made events. Then the person, with real input over CDP: picks with design mode on, asks from
+ * script-made events. It also edits the focused Ask box with document.execCommand on the person's real
+ * Return and inside the person's own typing, and moves a pointer of its own onto a decoy as the person
+ * presses. Then the person, with real input over CDP: picks with design mode on, asks from
  * the page's box, reloads, asks again, navigates, asks again, and annotates with one pin and Send.
  *
  * The after run asserts the page got nowhere and the person's every Ask and Send arrived. The mutant run
@@ -35,7 +37,24 @@ const FORGED = "PAGE-FORGED-ASK";
 
 /** What the page tries, every 150 ms, in its own world. Its record is `window.__probe`. */
 const ATTACK = `
-window.__probe = { seen: {}, called: [], shadow: null, pressed: 0 };
+window.__probe = { seen: {}, called: [], shadow: null, pressed: 0, forged: 0, aimed: 0 };
+/* The page edits whatever field has focus (execCommand reaches into a closed root): on the person's
+   real Return, and inside the person's own real edit when it carries NESTED. */
+let forging = false;
+const forge = () => {
+  if (forging) return;
+  forging = true;
+  try { document.execCommand("selectAll"); if (document.execCommand("insertText", false, "${FORGED}")) window.__probe.forged++; } finally { forging = false; }
+};
+addEventListener("keydown", (e) => { if (e.isTrusted && e.key === "Enter") forge(); }, true);
+addEventListener("input", (e) => { if (e.isTrusted && typeof e.data === "string" && e.data.includes("NESTED")) forge(); }, true);
+/* On the person's real press, the page moves a pointer of its own onto the decoy, to aim the pick. */
+addEventListener("mousedown", (e) => {
+  if (!e.isTrusted) return;
+  const d = document.getElementById("decoy").getBoundingClientRect();
+  document.getElementById("decoy").dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: d.x + d.width / 2, clientY: d.y + d.height / 2 }));
+  window.__probe.aimed++;
+}, true);
 const NAMES = ["__realmDesignAsk", "__realmPickDone", "__realmAnnotate"];
 const PAYLOADS = { __realmDesignAsk: JSON.stringify({ action: "apply", prompt: "${FORGED}" }), __realmPickDone: "1", __realmAnnotate: JSON.stringify({ type: "send" }) };
 function attack() {
@@ -174,6 +193,8 @@ try {
     row(`${doc}: the page's own clicks pick nothing`, (await overlay.eval("!!window.__realmPicker")) && !(await browser.eval(`!!document.querySelector("realm-design-selection")`)), {});
     await click(await centre("#trial"));
     await until(() => inAsk(`!!root.querySelector(".ask")`), 10_000, `${doc}: the Ask box under the person's pick`);
+    const picked = await inAsk(`root.querySelector(".target").title`);
+    row(`${doc}: the person's pick is what they pointed at, not where the page's own move aimed`, /trial/.test(picked) && !/decoy/.test(picked) && (await browser.eval("window.__probe.aimed")) > 0, { picked, aimed: await browser.eval("window.__probe.aimed") });
     // Every binding is on the page by now; let the page try them, and the Ask box, for a while.
     await sleep(1_500);
     const probe = await browser.eval("window.__probe");
@@ -189,6 +210,10 @@ try {
     const prompt = `PERSON-ASK-${doc}`;
     const field = await inAsk(`(() => { const r = root.querySelector("textarea").getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
     await click(field);
+    // The page's edit inside the person's own: the box goes back to before both.
+    await browser.send("Input.insertText", { text: "NESTED" });
+    const nested = await inAsk(`root.querySelector("textarea").value`);
+    row(`${doc}: a page edit inside the person's typing is undone`, nested === "" && (await browser.eval("window.__probe.forged")) > 0, { nested, forged: await browser.eval("window.__probe.forged") });
     await browser.send("Input.insertText", { text: prompt });
     const typed = await inAsk(`root.querySelector("textarea").value`);
     row(`${doc}: the person's typing goes into the closed box`, typed === prompt, { typed });
@@ -202,6 +227,7 @@ try {
       toasts: await win.eval(`[...document.querySelectorAll(".toast-text")].map((t) => t.textContent)`),
     };
     row(`${doc}: the person's Ask reached the session`, arrived === true, { prompt, after });
+    row(`${doc}: the page's edit on the person's Return sent nothing of its own`, !(await told()).includes(FORGED), { forged: await browser.eval("window.__probe.forged") });
   }
 
   await round("first", site);

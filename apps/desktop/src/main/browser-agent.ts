@@ -2442,6 +2442,8 @@ const PICKER_SCRIPT = `(() => {
   const show = (el) => { current = el; place(el, !shown); shown = true; seen.soon(); };
   const hide = () => { current = null; shown = false; box.removeAttribute("data-on"); label.removeAttribute("data-on"); };
   const onMove = (e) => {
+    /* What a press picks is what the real pointer is over: a page-made move cannot aim it. */
+    if (!e.isTrusted) return;
     if (passes(e)) { hide(); return; }
     const el = document.elementFromPoint(e.clientX, e.clientY);
     if (!el) hide();
@@ -2673,16 +2675,40 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   ask.append(compose, run);
 
   const call = (payload) => { try { window[${JSON.stringify(DESIGN_ASK_BINDING)}](JSON.stringify(payload)); } catch (e) {} };
-  const sync = () => { send.disabled = !input.value.trim(); };
+  /* What is sent is what the person typed. The page shares focus and editing with the box:
+     document.execCommand edits the focused field, closed root or not, and its input event is trusted.
+     But it fires no beforeinput, and every real edit (typing, paste, drop, IME, undo, CDP input) does.
+     So an edit counts only after a trusted beforeinput, and any other is undone. A page edit made
+     inside a real edit's own dispatch reaches the box first, as if it were that edit; the real input
+     event then arrives with nothing pending and the box goes back to before both. */
+  let typed = "", pending = false, settling = null;
+  const sync = () => { send.disabled = !typed.trim(); };
   sync();
+  /* Stopped here, so no page listener after this one can cancel the edit, or make one of its own,
+     while it is pending; and it lapses with the task, so an edit that never came leaves nothing open. */
+  input.addEventListener("beforeinput", (e) => {
+    e.stopPropagation();
+    pending = e.isTrusted && !e.defaultPrevented;
+    if (pending) setTimeout(() => { pending = false; });
+  });
+  input.addEventListener("input", () => {
+    if (pending) {
+      if (settling === null) { settling = typed; setTimeout(() => { settling = null; }); }
+      typed = input.value;
+    } else {
+      typed = settling ?? typed;
+      input.value = typed;
+    }
+    pending = false;
+    sync();
+  });
   const submit = (action) => {
-    const prompt = input.value.trim();
+    const prompt = typed.trim();
     if (!prompt) return;
     call({ action, prompt });
-    input.value = "";
+    input.value = typed = "";
     sync();
   };
-  input.addEventListener("input", sync);
   /* The page's own shortcuts do not see what is typed here. */
   for (const t of ["keydown", "keyup", "keypress"]) ask.addEventListener(t, (e) => e.stopPropagation());
   /* Only the person's own press sends, or an agent's act's, which main marks as that agent's: the
@@ -3125,6 +3151,8 @@ const ANNOTATOR_SCRIPT = `(() => {
   };
   const inBar = (t) => t instanceof Node && bar.contains(t);
   const aim = (e) => {
+    /* What a press pins is what the real pointer is over: a page-made move cannot aim it. */
+    if (!e.isTrusted) return;
     if (inBar(e.target)) { current = null; hover.style.opacity = "0"; return; }
     host.style.display = "none";
     const el = document.elementFromPoint(e.clientX, e.clientY);

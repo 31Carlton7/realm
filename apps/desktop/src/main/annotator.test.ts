@@ -25,7 +25,7 @@ const count = () => toolbar()?.querySelector("span")?.textContent ?? null;
 /** Point at an element and click it, the way a hand does: the move first, then the click. */
 function clickOn(el: Element) {
   under = el;
-  window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+  input(window, new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
   return input(el, new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
 }
 
@@ -110,6 +110,18 @@ describe("the annotator, in the page", () => {
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(reports).toEqual([]);
     expect(count()).toBe("Annotating · 1");
+  });
+
+  it("pins what the real pointer is over, not what a move the page dispatched pointed at", () => {
+    // THE MUTANT: let an untrusted move aim the annotator, and a page swaps the person's pin for its own.
+    arm();
+    under = item("a");
+    input(window, new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+    under = item("b");
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+    input(item("a"), new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
+    expect(item("a").hasAttribute(ANNOTATE_ATTR)).toBe(true);
+    expect(item("b").hasAttribute(ANNOTATE_ATTR)).toBe(false);
   });
 
   it("the toolbar's own buttons work — the page's clicks are taken, never the toolbar's", () => {

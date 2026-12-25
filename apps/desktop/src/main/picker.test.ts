@@ -34,7 +34,7 @@ function element(id: string, rect: { x: number; y: number; w: number; h: number 
 /** The pointer comes to rest over an element, as a hand's does before it clicks. */
 function hover(el: Element | null) {
   under = el;
-  window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+  input(window, new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
 }
 /** A person's press: trusted, as only the browser's own input is. */
 function press(el: Element, type: string) {
@@ -165,6 +165,20 @@ describe("picking", () => {
     expect(reports).toEqual([]);
     expect(el.hasAttribute(PICK_ATTR)).toBe(false);
     expect(hosts()).toHaveLength(1);
+  });
+
+  it("picks what the real pointer is over, not what a move the page dispatched pointed at", () => {
+    // THE MUTANT: let an untrusted move aim the picker, and a page swaps the person's pick for its own.
+    arm();
+    const meant = element("meant", { x: 0, y: 0, w: 10, h: 10 });
+    const bait = element("bait", { x: 0, y: 0, w: 10, h: 10 });
+    hover(meant);
+    under = bait;
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+    under = meant;
+    press(meant, "click");
+    expect(meant.getAttribute(PICK_ATTR)).toBe("1");
+    expect(bait.hasAttribute(PICK_ATTR)).toBe(false);
   });
 
   it("picks the element under the pointer, stamps it, and reports where in it the click landed", () => {
