@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, fakeStandIn, type FakeScript } from "@realm/adapters";
-import { DEFAULT_CLOUD_HOST_SPECS, newId, type Session, type SessionEvent } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, newId, type DelegatedChild, type Session, type SessionEvent } from "@realm/contracts";
 import { createApp, type App } from "../app";
 import { connect, type CtlClient } from "../ctl/client";
 import { runCtl } from "../ctl/commands";
@@ -79,6 +79,12 @@ function remoteOf(mac: App, sessionId: string): string | null {
 const childOn = (app: App, leadId: string) => app.sessions.listAll().find((s) => s.dispatchedBy?.sessionId === leadId);
 const eventsOf = (app: App, id: string): SessionEvent[] => app.sessions.events(id, 0, 1000).map((e) => e.event);
 const cardOf = (app: App, id: string) => eventsOf(app, id).find((e): e is Extract<SessionEvent, { type: "permission_request" }> => e.type === "permission_request");
+/** The lead's child on the Mac waits on a card, and the card has come. The computer says the status a
+ *  moment before the card, and a child adopted as it begins gets both live, one after the other. */
+const askingOn = (mac: App, leadId: string): boolean => {
+  const child = childOn(mac, leadId);
+  return child?.status === "waiting_permission" && !!cardOf(mac, child.id);
+};
 const notes = (app: App, id: string) => eventsOf(app, id).flatMap((e) => (e.type === "error" ? [e.payload.message] : []));
 
 const CASES = [
@@ -99,7 +105,7 @@ for (const { shape, what, tool } of CASES) {
     const remoteChild = childOn(host, remoteLead)!;
 
     // The Mac has the child as a hosted session of the lead's, standing at the same card.
-    await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 10_000 });
+    await waitFor(() => askingOn(mac, lead), { timeout: 10_000 });
     const child = childOn(mac, lead)!;
     expect(child).toMatchObject({ host: hostId, dispatchedBy: { sessionId: lead, kind: remoteChild.dispatchedBy!.kind }, title: remoteChild.title });
     expect(remoteOf(mac, child.id)).toBe(remoteChild.id);
@@ -132,7 +138,7 @@ for (const { shape, what, tool } of CASES) {
 it("adopts only its own sessions' children: another Mac's session there, and the computer's own, stay there", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();
   await c.call("sessions.send", { id: lead, text: "run-perm" });
-  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 15_000 });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
 
   // A session there this Mac did not make, and one that session started, each raising a card.
   const spaceId = host.sessions.get(remoteLead).spaceId;
@@ -152,7 +158,7 @@ const OLD_MAC_LINE = "Update Realm on your Mac";
 it("a sub-agent's own sub-agent shows on the Mac under it, and nothing tells an up-to-date Mac to update", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();
   await c.call("sessions.send", { id: lead, text: "start-perm" });
-  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 15_000 });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
   const child = childOn(mac, lead)!;
   const remoteChild = childOn(host, remoteLead)!;
 
@@ -180,14 +186,14 @@ it("a card a child raised while the link was down shows after the next dial", as
 
   // Any call dials again.
   await c.call("sessions.send", { id: lead, text: "hello" });
-  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 10_000 });
+  await waitFor(() => askingOn(mac, lead), { timeout: 10_000 });
   expect(cardOf(mac, childOn(mac, lead)!.id)?.payload.requestId).toBe(cardOf(host, child.id)!.payload.requestId);
 }, 40_000);
 
 it("Stop on a lead whose turn is over stops its children on the computer too", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();
   await c.call("sessions.send", { id: lead, text: "start-perm" });
-  await waitFor(() => childOn(mac, lead)?.status === "waiting_permission", { timeout: 15_000 });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
   await waitFor(() => mac.sessions.get(lead).status === "idle", { timeout: 10_000 });
 
   await c.call("sessions.interrupt", { id: lead });
@@ -245,4 +251,33 @@ it("a remote client reading the computer's own session is not a Mac: its sub-age
   await waitFor(() => host.sessions.get(child.id).status === "waiting_permission", { timeout: 10_000 });
   await new Promise((r) => setTimeout(r, 200));
   expect(notes(host, own.id).filter((m) => m.includes(OLD_MAC_LINE))).toEqual([]);
+}, 40_000);
+
+it("the Mac's Agents tab says what a child there was asked, where it stands and how it ended, as the computer's does", async () => {
+  const { host, mac, c, lead, remoteLead } = await rig();
+  const changed: { sessionId: string; running: { sessionId: string }[]; childId?: string }[] = [];
+  mac.rpc.onBroadcast((event, payload) => { if (event === "delegation.changed") changed.push(payload as (typeof changed)[number]); });
+  await c.call("sessions.send", { id: lead, text: "start-perm" });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
+  const child = childOn(mac, lead)!;
+
+  // Adopting it is announced as a local child's start is, so the lead's tab and row read it.
+  await waitFor(() => changed.some((p) => p.sessionId === lead && p.childId === child.id), { timeout: 5_000 });
+  const listed = async () => (await c.call<{ children: DelegatedChild[] }>("delegation.children", { sessionId: lead })).children;
+  const waiting = (await listed())[0]!;
+  expect(waiting).toMatchObject({ session: { id: child.id }, goal: "CHILDPERM list the files", outcome: null, settledAt: null });
+  expect(waiting.budgetMs).toBeGreaterThan(0);
+  expect(waiting.working).not.toBeNull();
+  await waitFor(async () => (await c.call<{ running: { sessionId: string }[] }>("delegation.running", { sessionId: lead })).running.some((r) => r.sessionId === child.id), { timeout: 5_000 });
+
+  const card = cardOf(mac, child.id)!;
+  await c.call("sessions.respondPermission", { id: child.id, requestId: card.payload.requestId, decision: "allow" });
+  await waitFor(async () => (await listed())[0]?.outcome === "done", { timeout: 10_000 });
+  const done = (await listed())[0]!;
+  expect(done.settledAt).not.toBeNull();
+  expect(done.report).toBe("FINAL: listed");
+  const { child: one } = await c.call<{ child: DelegatedChild | null }>("delegation.child", { sessionId: lead, childId: child.id });
+  expect(one?.outcome).toBe("done");
+  expect(changed.some((p) => p.sessionId === lead && p.childId === child.id && p.running.length === 0)).toBe(true);
+  expect((await c.call<{ running: unknown[] }>("delegation.running", { sessionId: lead })).running).toEqual([]);
 }, 40_000);
