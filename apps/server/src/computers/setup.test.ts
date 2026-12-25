@@ -8,10 +8,12 @@ import { describe, expect, it } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
+import { ComputerLog } from "./log";
 import { SetupRunner, STEP_TIMEOUT_MS, unpack, type SetupDeps, type SetupStore } from "./setup";
 
 const VERSION = "3.2.0";
-const TOKEN = "realm_tk_secret-token-value";
+/** Shaped as `realm token create` makes them: `rlm_` and 43 base64url characters. */
+const TOKEN = `rlm_${"Qx7_k2-Zp9".repeat(4)}abc`;
 const tarball = Buffer.from("tarball bytes");
 const claudeTgz = Buffer.from("claude package bytes");
 const files: ServerInstall = {
@@ -76,7 +78,7 @@ function setup(rules: Rule[] = [], o: { macFiles?: Record<string, Buffer>; deps?
   const fake = fakeShell(rules);
   const store = memoryStore();
   const events: ComputerSetup[] = [];
-  const logs: string[] = [];
+  const computerLog = new ComputerLog(tempDir("realm-computer-log-"));
   const saved: string[] = [];
   const fetched: string[] = [];
   const macFiles = o.macFiles ?? { tar: tarball, tgz: claudeTgz };
@@ -95,13 +97,14 @@ function setup(rules: Rule[] = [], o: { macFiles?: Record<string, Buffer>; deps?
     saveToken: async (_id, token) => { saved.push(token); },
     check: async () => ({ version: VERSION }),
     emit: (e) => events.push(structuredClone(e)),
-    log: (_id, line) => logs.push(line),
+    log: (id, text) => computerLog.write(id, text),
     ...o.deps,
   };
   // The computer cannot download: every file comes from the Mac.
   fake.ran.length = 0;
   const runner = new SetupRunner(deps);
-  return { runner, store, deps, events, logs, saved, fetched, ...fake };
+  const logFile = () => readFileSync(computerLog.file("h1"), "utf8");
+  return { runner, store, deps, events, logFile, saved, fetched, ...fake };
 }
 
 const stateOf = (store: ReturnType<typeof memoryStore>) => Object.fromEntries([...store.rows.values()].map((r) => [r.step, r.state]));
@@ -149,21 +152,24 @@ describe("SetupRunner", () => {
   });
 
   it("stores the token read from `token create --json`, and it reaches no event, log line, step or command", async () => {
-    const { runner, store, events, logs, saved, ran: cmds } = setup([computerFetch]);
+    const { runner, store, events, logFile, saved, ran: cmds } = setup([computerFetch]);
     runner.start("h1", "attach");
     await runner.settled("h1");
     expect(saved).toEqual([TOKEN]);
     expect(ran(cmds, /token create/)).toEqual(['"$HOME/.realm/app/current/bin/realm" token revoke mac-h1 >/dev/null 2>&1; "$HOME/.realm/app/current/bin/realm" token create mac-h1 --json']);
-    const everything = JSON.stringify({ events, logs, rows: [...store.rows.values()], cmds });
+    expect(logFile()).toContain("token create mac-h1 --json\n    exit 0\n    {\"id\":\"t1\",\"name\":\"mac-h1\",\"token\":\"[redacted]\"");
+    const everything = JSON.stringify({ events, log: logFile(), rows: [...store.rows.values()], cmds });
     expect(everything).not.toContain(TOKEN);
   });
 
   it("does not put the output of a token create that went wrong into the error", async () => {
-    const { runner, store, saved } = setup([computerFetch, [/token create/, () => ({ code: 1, stdout: `${TOKEN} half-written`, stderr: "database is locked" })]]);
+    const { runner, store, saved, logFile } = setup([computerFetch, [/token create/, () => ({ code: 1, stdout: `${TOKEN} half-written`, stderr: "database is locked" })]]);
     runner.start("h1", "attach");
     await runner.settled("h1");
     expect(store.rows.get("token")).toMatchObject({ state: "failed", error: "Realm on that computer did not answer: database is locked" });
     expect(JSON.stringify([...store.rows.values()])).not.toContain(TOKEN);
+    expect(logFile()).toContain("exit 1\n    [redacted] half-written\n    database is locked");
+    expect(logFile()).not.toContain(TOKEN.slice(4, 20));
     expect(saved).toEqual([]);
     expect(store.state).toBe("failed");
   });

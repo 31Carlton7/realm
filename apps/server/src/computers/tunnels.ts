@@ -14,7 +14,8 @@ export interface TunnelOptions {
   idleMs?: number;
   /** The waits between redials: 1, 2, 4 and 8 s, then the last one for as long as it is needed. */
   backoffMs?: number[];
-  log?: (line: string) => void;
+  /** A line for the computer's log: the tunnel going up and down, and why. */
+  log?: (hostId: string, line: string) => void;
 }
 
 type Tunnel = {
@@ -110,21 +111,22 @@ export class TunnelManager {
       t.redial = null;
       t.failures = 0;
       this.kill(t);
+      this.o.log?.(t.hostId, "tunnel dialled again: the Mac woke");
       if (!t.dialing) this.dial(t).catch(() => {});
     }
   }
 
-  close(hostId: string): void {
+  close(hostId: string, why = "closed"): void {
     const t = this.tunnels.get(hostId);
     if (!t) return;
     this.tunnels.delete(hostId);
     for (const timer of [t.idle, t.redial]) if (timer) clearTimeout(timer);
     this.kill(t);
-    this.o.log?.(`[host ${hostId}] tunnel closed`);
+    this.o.log?.(hostId, `tunnel ${why}`);
   }
 
   closeAll(): void {
-    for (const hostId of [...this.tunnels.keys()]) this.close(hostId);
+    for (const hostId of [...this.tunnels.keys()]) this.close(hostId, "closed, Realm is stopping");
   }
 
   /** `dial` on the tunnel's port, holding the tunnel until the client closes so the idle close never
@@ -152,7 +154,8 @@ export class TunnelManager {
 
   private idleFrom(t: Tunnel): void {
     if (t.idle) clearTimeout(t.idle);
-    t.idle = setTimeout(() => this.close(t.hostId), this.idleMs);
+    const seconds = Math.round(this.idleMs / 1000);
+    t.idle = setTimeout(() => this.close(t.hostId, `closed, unused for ${seconds < 1 ? "under 1 s" : `${seconds} s`}`), this.idleMs);
   }
 
   private kill(t: Tunnel): void {
@@ -173,7 +176,7 @@ export class TunnelManager {
       () => { t.error = null; t.failures = 0; },
       (e: unknown) => {
         t.error = e instanceof CtlError ? e : new CtlError("HOST_UNREACHABLE", String(e));
-        this.o.log?.(`[host ${t.hostId}] tunnel failed: ${t.error.message}`);
+        this.o.log?.(t.hostId, `tunnel failed: ${t.error.message}`);
         if (!refused(t.error)) this.redialLater(t);
       },
     ).finally(() => { if (t.dialing === dialing) t.dialing = null; });
@@ -208,7 +211,7 @@ export class TunnelManager {
       t.child = null;
       t.port = null;
       if (!wasUp) return;
-      this.o.log?.(`[host ${t.hostId}] tunnel dropped: ${e.message}`);
+      this.o.log?.(t.hostId, `tunnel dropped: ${e.message}`);
       t.error = e;
       if (!refused(e)) this.redialLater(t);
     });
@@ -225,7 +228,7 @@ export class TunnelManager {
       }
     }
     t.port = local;
-    this.o.log?.(`[host ${t.hostId}] tunnel up on 127.0.0.1:${local}`);
+    this.o.log?.(t.hostId, `tunnel up on 127.0.0.1:${local}`);
     return local;
   }
 }
