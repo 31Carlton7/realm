@@ -179,14 +179,76 @@ describe("who is woken by what Realm sees", () => {
     expect(turns(server, cto)).toEqual(["open it"]);
   });
 
-  it("not the owner while its session that opened the request is still at work", async () => {
-    const { server, gh, spaceId, cto } = await boot();
+  const holding = async (server: App, cto: Teammate, spaceId: string) => {
     await server.team.message(cto.id, "open and hold");
     await waitFor(() => row(server, spaceId)?.headSha === sha("a") && server.sessions.get(cto.homeSessionId!).status === "waiting_permission");
-    await moves(server, gh, github("a", "failed"));
+  };
+  /** Nothing waits for the teammate's running turn, and then that turn ends. */
+  const ends = async (server: App, cto: Teammate) => {
     await new Promise((r) => setTimeout(r, GATHER * 3));
     expect(server.sessions.queuedFor(cto.homeSessionId!)).toEqual([]);
-    expect(row(server, spaceId).checks).toBe("failed");
+    const requestId = server.sessions.events(cto.homeSessionId!, 0, 1_000).flatMap(({ event: e }) => (e.type === "permission_request" ? [e.payload.requestId] : [])).at(-1)!;
+    await server.sessions.respondPermission(cto.homeSessionId!, requestId, "allow");
+    await quiet(server, cto);
+  };
+
+  it("the owner once its session that opened the request ends its turn, when the checks still fail", async () => {
+    const { server, gh, spaceId, cto } = await boot();
+    await holding(server, cto, spaceId);
+    await moves(server, gh, github("a", "failed"));
+    await ends(server, cto);
+    await waitFor(() => turns(server, cto).length === 2);
+    expect(turns(server, cto)[1]).toContain("checks failed at aaaaaaa");
+    await moves(server, gh, github("a", "failed"));
+    await quiet(server, cto);
+    expect(turns(server, cto)).toHaveLength(2);
+  });
+
+  it("nobody when that session pushed again before its turn ended", async () => {
+    const { server, gh, spaceId, cto } = await boot();
+    await holding(server, cto, spaceId);
+    await moves(server, gh, github("a", "failed"));
+    gh.set(github("b", "running")); // which the board has not read
+    await ends(server, cto);
+    await waitFor(() => row(server, spaceId).headSha === sha("b"));
+    await quiet(server, cto);
+    expect(turns(server, cto)).toEqual(["open and hold"]);
+  });
+
+  it("the opener's own teammate when it is next and the checks pass, once its turn ends", async () => {
+    const { server, gh, spaceId, cto } = await boot();
+    await holding(server, cto, spaceId);
+    await call(server, cto, "team_board_update", { pr: 7, next: "cto" });
+    await moves(server, gh, github("a", "passed"));
+    await ends(server, cto);
+    await waitFor(() => turns(server, cto).length === 2);
+    expect(turns(server, cto)[1]).toContain("every check passed at aaaaaaa");
+  });
+
+  it("not whoever is next while the branch conflicts, and then when it is clear", async () => {
+    const { server, gh, spaceId, cto, review } = await boot();
+    await opened(server, cto, spaceId);
+    await call(server, cto, "team_board_update", { pr: 7, next: "review" });
+    await quiet(server, review);
+    await moves(server, gh, github("a", "passed", { mergeable: "CONFLICTING" }));
+    await quiet(server, cto, review);
+    expect(turns(server, review)).toHaveLength(1);
+    expect(turns(server, cto)).toHaveLength(2);
+    await moves(server, gh, github("b", "passed"));
+    await quiet(server, cto, review);
+    expect(turns(server, review)).toHaveLength(2);
+    expect(turns(server, review)[1]).toContain("every check passed at bbbbbbb");
+  });
+
+  it("not somebody handed a request whose checks had passed a second time, for the same head", async () => {
+    const { server, gh, spaceId, cto, review } = await boot();
+    await holding(server, cto, spaceId);
+    await call(server, cto, "team_board_update", { pr: 7, next: "cto" });
+    await moves(server, gh, github("a", "passed")); // owed to @cto, who is at work and hands it on
+    await call(server, cto, "team_board_update", { pr: 7, next: "review" });
+    await moves(server, gh, github("a", "passed"));
+    await quiet(server, review);
+    expect(turns(server, review)).toEqual([expect.stringContaining("The team board has you next")]);
   });
 
   it("asks what is known after a second failed round, and starts over once the checks pass", async () => {
@@ -200,7 +262,7 @@ describe("who is woken by what Realm sees", () => {
     expect(asks).toEqual([false, true, false]);
   });
 
-  it("nobody again after a restart for what was told, nor for what the first look finds", async () => {
+  it("nobody again after a restart for what was told, and the owner for what happened while Realm was closed", async () => {
     const { home, server, gh, spaceId, cto } = await boot();
     await opened(server, cto, spaceId);
     await moves(server, gh, github("a", "failed"));
@@ -219,8 +281,25 @@ describe("who is woken by what Realm sees", () => {
     const { server: third } = await start(home, gh);
     await waitFor(() => row(third, spaceId).headSha === sha("b"));
     await quiet(third, cto);
-    expect(turns(third, cto)).toHaveLength(2);
-    expect(row(third, spaceId).checks).toBe("failed");
+    await waitFor(() => turns(third, cto).length === 3);
+    expect(turns(third, cto)[2]).toMatch(/checks failed at bbbbbbb.*That is 2 failed CI rounds in a row/);
+  });
+
+  it("whoever is next for checks that passed while Realm was closed, and nobody for a request that came to the board failed", async () => {
+    const { home, server, gh, spaceId, cto, review } = await boot();
+    gh.set(github("a", "failed"));
+    await opened(server, cto, spaceId);
+    await moves(server, gh, github("a", "failed"));
+    await quiet(server, cto);
+    expect(row(server, spaceId).checks).toBe("failed");
+    expect(turns(server, cto)).toEqual(["open it"]);
+    await call(server, cto, "team_board_update", { pr: 7, next: "review" });
+    await quiet(server, review);
+
+    gh.set(github("b", "passed"));
+    const { server: next } = await start(home, gh);
+    await waitFor(() => turns(next, review).length === 2);
+    expect(turns(next, review)[1]).toContain("every check passed at bbbbbbb");
   });
 
   it("makes no notification for the person", async () => {

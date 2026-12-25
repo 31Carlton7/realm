@@ -945,11 +945,12 @@ export class SessionService {
     this.broadcastQueue(id);
   }
 
-  /** The queues the last server left, at boot. Other agents' messages go out once their chat is idle,
-   *  which after `markStaleOnBoot` is now. */
+  /** The queues the last server left, at boot, ahead of anything queued since it began. Other agents'
+   *  messages go out once their chat is idle, which after `markStaleOnBoot` is now. */
   restoreQueues(): void {
     for (const [id, queue] of this.d.queueStore?.restore() ?? []) {
-      this.queued.set(id, queue);
+      const since = (this.queued.get(id) ?? []).filter((q) => !queue.some((r) => r.prompt.id === q.prompt.id));
+      this.queued.set(id, [...queue, ...since]);
       this.wakeScheduler(id);
     }
   }
