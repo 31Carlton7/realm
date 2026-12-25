@@ -12,6 +12,10 @@
  *            the log opens with the page's rise, at its newest message, with nothing moving after
  *   quick    the read let through at once: no frame shows the loader
  *   failed   the read fails: the body says so with Try again, and Try again reads it
+ *   joined   a read of the log is already on its way when the viewer opens (as a waiting sub-agent's
+ *            card starts one), and fails on the wire: the viewer, joined to it, shows Try again
+ *   report   a finished sub-agent whose read fails keeps its report under the error
+ *   return   once the log has risen, its tab shown again after another does not replay the rise
  *   harness  a harness agent of the lead's, and the closing row at the panel's narrowest
  *
  * Rosé Pine dark and One light, the side panel wide and at its narrowest. Every part samples the viewer
@@ -27,7 +31,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-subagent-loading-live");
 fs.mkdirSync(OUT, { recursive: true });
-const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,failed,harness").split(",").map((s) => s.trim()).filter(Boolean));
+const PARTS = new Set((process.env.LIVE_PARTS ?? "slow,quick,failed,joined,report,return,harness").split(",").map((s) => s.trim()).filter(Boolean));
 
 const rows = [];
 const samples = {};
@@ -84,12 +88,26 @@ const VIEW = `document.querySelector('#side-panel .subagent-view')`;
  *  theirs). `window.__svRelease()` lets a held read go. */
 const wrapRead = () => ev(`(() => { const s = ${STORE}; if (window.__svReal) return true;
   const real = s.getState().openSession; window.__svReal = real; window.__svPlan = {};
-  s.setState({ openSession: async (id) => {
+  s.setState({ openSession: async (id, opts) => {
     const plan = window.__svPlan[id];
     if (plan?.failing) { await new Promise((r) => setTimeout(r, 300)); throw new Error("The read failed (live check)"); }
     if (plan?.hold) { await new Promise((r) => { window.__svRelease = r; }); plan.hold = false; }
-    return real(id);
+    return real(id, opts);
   } });
+  return true; })()`);
+
+/** The renderer's reads of `window.__svBreak`'s log, held 1.2 s on the wire and then sent under a
+ *  method the server does not have, so the store's own read fails, whoever made it. */
+const breakWire = () => ev(`(() => { if (window.__svWire) return true; window.__svWire = true; const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (data) {
+    let m = null; try { m = typeof data === 'string' ? JSON.parse(data) : null; } catch {}
+    if (m && window.__svBreak && (m.method === 'sessions.tail' || m.method === 'sessions.events') && m.params?.id === window.__svBreak) {
+      const broken = JSON.stringify({ ...m, method: m.method + '.held-back' });
+      setTimeout(() => send.call(this, broken), 1200);
+      return;
+    }
+    return send.call(this, data);
+  };
   return true; })()`);
 
 /** What the viewer shows right now. */
@@ -115,6 +133,10 @@ const probe = () => ev(`(() => { const v = ${VIEW}; if (!v) return null;
     fromBottom: scroller ? Math.round(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) : null,
     lastTop: last ? Math.round(last.getBoundingClientRect().top) : null,
     row: ret ? { ...box(ret), insetLeft: Math.round(ret.getBoundingClientRect().left - vr.left), insetRight: Math.round(vr.right - ret.getBoundingClientRect().right), inLog: !!ret.closest('.transcript, .subagent-view-log') } : null,
+    head: (() => { const t = v.querySelector('.subagent-view-title'), p = v.querySelector('.subagent-view-head > .subagent-status-pill'), el = p?.querySelector('.subagent-status-elapsed');
+      return { w: Math.round(v.querySelector('.subagent-view-head').getBoundingClientRect().width), titleClipped: t ? t.scrollWidth > t.clientWidth : null,
+        elapsedShown: !!el && getComputedStyle(el).display !== 'none', pill: p ? Math.round(p.getBoundingClientRect().width) : null, pillText: p?.textContent ?? null }; })(),
+    report: !!v.querySelector('.subagent-view-failed > .subagent-view-result'),
     stop: stop ? { ...box(stop), where: stop.closest('.subagent-view-head') ? 'head' : stop.closest('.subagent-view-return') ? 'row' : 'other', insetRight: Math.round(vr.right - stop.getBoundingClientRect().right) } : null,
   }; })()`);
 
@@ -245,6 +267,8 @@ try {
       row(`${key}: no closing row while there is no log`, loading.every((s) => s.row === null), { rows: loading.filter((s) => s.row).length });
       const stops = loading.filter((s) => s.stop);
       row(`${key}: Stop is in reach in the head while it loads, not clipped`, stops.length > 0 && stops.every((s) => s.stop.where === "head" && s.stop.insetRight >= 8), stops[0]?.stop ?? null);
+      const heads = seen.filter((s) => s.head);
+      row(`${key}: the head gives the pill's time up before its title is cut short`, heads.length > 0 && heads.every((s) => !(s.head.titleClipped && s.head.elapsedShown)), heads.at(-1)?.head ?? null);
       row(`${key}: the log arrives and the loader goes`, loaded.length > 0 && loaded.every((s) => s.loader === null), { from: loaded[0]?.t ?? null });
       const settled = loaded.filter((s) => s.logOpacity === "1.000" || s.logOpacity === "0.999");
       const lastTops = new Set(settled.slice(-10).map((s) => s.lastTop));
@@ -281,6 +305,93 @@ try {
     }
     await look(api, "dark");
     await panel(0.5);
+  }
+
+  if (PARTS.has("joined")) {
+    await breakWire();
+    for (const [mode, share, tag] of [["dark", 0.5, "wide"], ["light", 0.05, "narrow"]]) {
+      await look(api, mode);
+      await panel(share);
+      const key = `joined-${mode}-${tag}`;
+      await ev(`(() => { ${STORE}.getState().showSubagent(${js(lead)}, null); return true; })()`);
+      await until(() => ev(`!${VIEW}`), 5_000, "the list");
+      // The log dropped, and a read of it started outside the viewer and broken on the wire; then the
+      // viewer, whose own read finds that one on its way.
+      await ev(`(() => { const s = ${STORE}; const t = { ...s.getState().transcripts }; delete t[${js(child)}]; s.setState({ transcripts: t });
+        window.__svPlan[${js(child)}] = {}; window.__svBreak = ${js(child)}; window.__svFirst = 'pending';
+        window.__svReal(${js(child)}).then(() => { window.__svFirst = 'resolved'; }, (e) => { window.__svFirst = 'failed: ' + e.message; }); return true; })()`);
+      await sleep(100);
+      await ev(`(() => { ${STORE}.getState().showSubagent(${js(lead)}, ${js(child)}); return true; })()`);
+      const seen = await watch(key, 2600, [600, 2400]);
+      const first = await ev(`window.__svFirst`);
+      const failedAt = seen.find((s) => s.failed);
+      row(`${key}: while the read it joined is on its way, the loader`, seen.some((s) => s.t < 1000 && s.loader !== null && !s.failed), { firstRead: first });
+      row(`${key}: that read failing shows Try again, with no loader or closing row`, !!failedAt && failedAt.loader === null && failedAt.row === null,
+        { firstRead: first, from: failedAt?.t ?? null, last: seen.at(-1) });
+      await ev(`(() => { window.__svBreak = null; [...${VIEW}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Try again')?.click(); return true; })()`);
+      const back = await until(async () => { const s = await probe(); return s?.log ? s : null; }, 8_000, "the log after Try again").catch(() => null);
+      await sleep(600);
+      await shot(`${key}-after-try-again`);
+      row(`${key}: Try again reads it, and the log shows`, !!back && !back.failed, back);
+    }
+    await look(api, "dark");
+    await panel(0.5);
+  }
+
+  if (PARTS.has("report")) {
+    // A sibling that has finished: its report came with its record, not its log.
+    const done = await until(async () => (await api.call("delegation.children", { sessionId: lead })).children.find((k) => k.report && k.settledAt), 30_000, "a finished sub-agent").catch(() => null);
+    if (!done) row("report: no sub-agent of the lead's finished with a report in 30 s, so this part did not run", null, null);
+    else {
+      const was = child;
+      child = done.session.id;
+      for (const [mode, share, tag] of [["dark", 0.5, "wide"], ["light", 0.05, "narrow"]]) {
+        await look(api, mode);
+        await panel(share);
+        const key = `report-${mode}-${tag}`;
+        await reopen({ failing: true });
+        const failed = await until(async () => { const s = await probe(); return s?.failed ? s : null; }, 5_000, "the failure").catch(() => null);
+        await sleep(400);
+        await shot(`${key}-failed`);
+        row(`${key}: a finished sub-agent's failed read keeps its report under the error`, !!failed && failed.report, failed);
+      }
+      await ev(`(() => { window.__svPlan[${js(child)}] = {}; return true; })()`);
+      child = was;
+      await look(api, "dark");
+      await panel(0.5);
+    }
+  }
+
+  if (PARTS.has("return")) {
+    await reopen({ hold: true });
+    await sleep(600);
+    await ev(`(() => { window.__svRelease?.(); return true; })()`);
+    await until(async () => (await probe())?.log, 8_000, "the log");
+    await sleep(1200);
+    const risen = await ev(`(() => { const body = ${VIEW}.querySelector('.subagent-view-body'); const wrap = body.querySelector(':scope > .transcript-wrap');
+      return { arriving: body.hasAttribute('data-arriving'), running: wrap.getAnimations().map((a) => a.animationName) }; })()`);
+    row("return: once the log has risen, the body no longer says it is arriving", !risen.arriving && risen.running.length === 0, risen);
+    // Another tab in the panel, then this one again: the slot was display: none in between.
+    const tab = await ev(`document.querySelector('#side-panel .pane-tab[data-active]')?.dataset.id ?? null`);
+    const leaf = await ev(`document.querySelector('#side-panel .panel[data-leaf-id]')?.dataset.leafId ?? null`);
+    await ev(`(() => { ${STORE}.getState().run(() => ${STORE}.getState().newTab(${js(leaf)})); return true; })()`);
+    const away = await until(() => ev(`!${VIEW} || ${VIEW}.getClientRects().length === 0`), 5_000, "another tab in front").catch(() => false);
+    await shot("return-away").catch(() => null);
+    await ev(`(() => { document.querySelector('#side-panel .pane-tab[data-id=${js(tab)}] [role=tab]')?.click(); return true; })()`);
+    await until(() => ev(`!!${VIEW} && ${VIEW}.getClientRects().length > 0`), 5_000, "the Agents tab again");
+    await ev(`(() => { window.__svBack = []; const t0 = performance.now();
+      const tick = () => { const t = performance.now() - t0; const body = ${VIEW}?.querySelector('.subagent-view-body'); const wrap = body?.querySelector(':scope > .transcript-wrap');
+        window.__svBack.push({ t: Math.round(t), arriving: body?.hasAttribute('data-arriving') ?? null, wrap: wrap ? wrap.getAnimations().map((a) => a.animationName) : null,
+          o: wrap ? Number(getComputedStyle(wrap).opacity).toFixed(3) : null, tr: wrap ? getComputedStyle(wrap).translate : null });
+        if (t < 500) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); return true; })()`);
+    await sleep(700);
+    await shot("return-back");
+    const back = await ev(`window.__svBack`);
+    samples["return-frames"] = back;
+    row("return: the tab shown again does not replay the rise (no animation on the log, nothing below full opacity)",
+      !!tab && !!leaf && away !== false && back.length > 0 && back.every((f) => f.arriving === false && f.wrap?.length === 0 && f.o === "1.000"),
+      { tab, leaf, frames: back.length, first: back.slice(0, 4) });
   }
 
   if (PARTS.has("harness")) {
