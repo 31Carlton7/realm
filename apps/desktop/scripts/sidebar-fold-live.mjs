@@ -151,10 +151,13 @@ async function launch(build, run) {
     await api.call("sessions.send", { id: long.session.id, text: "LONGCHAT" });
     await until(async () => (await idle(long.session.id)) && (await page.eval(`document.querySelectorAll('.transcript pre').length`)) >= BLOCKS, 240_000, "the long chat drawn");
     await until(() => page.eval(`!!document.querySelector('.sb-resize')`), 10_000, "the sidebar's edge");
+    // Realm applies its own motion setting over any emulated one, so motion goes on through the setting.
+    await page.eval(`${STORE}.getState().setReduceMotion('off').then(() => true)`);
     // Read after a first toggle: from boot the column's change is a cut (App.tsx useSidebarCut), with no transition.
     await page.eval(`(${STORE}.getState().toggleSidebar(), true)`); await sleep(1500);
     await page.eval(`(${STORE}.getState().toggleSidebar(), true)`); await sleep(1500);
     row.durMove = await page.eval(`getComputedStyle(document.getElementById('app-sidebar')).transitionDuration`);
+    if (!(parseFloat(row.durMove) > 0)) throw new Error(`the fold has no transition: ${row.durMove}`);
     const foldMs = Math.max(320, parseFloat(row.durMove) * 1000);
 
     await page.eval(`(() => { const tick = () => { console.timeStamp('f'); requestAnimationFrame(tick); }; requestAnimationFrame(tick); return true; })()`);
