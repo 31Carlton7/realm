@@ -33,7 +33,7 @@ for name in ${ORDER//,/ }; do
   echo "::group::launch $i: $name $sha ($(date -u +%T), load $(uptime | sed 's/.*load averages*: //'))"
   args=(); [ -n "$SEED" ] && args=(run "$SEED")
   LIVE_BUILD=$name LIVE_SHA=$sha LIVE_LAUNCH=$i LIVE_OUT_DIR="$dir" LIVE_OUT="$dir" \
-    wrap node "$DIRS/$name/apps/desktop/scripts/$SCRIPT" "${args[@]}" 2>&1 | tee "$dir/console.txt"
+    wrap node "$DIRS/$name/apps/desktop/scripts/$SCRIPT" ${args[@]+"${args[@]}"} 2>&1 | tee "$dir/console.txt"
   [ "${PIPESTATUS[0]}" = 0 ] || { failed=$((failed + 1)); echo "::warning::launch $i ($name) failed"; }
   echo "::endgroup::"
 done
