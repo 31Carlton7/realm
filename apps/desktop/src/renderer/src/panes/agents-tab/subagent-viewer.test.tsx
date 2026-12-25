@@ -383,7 +383,7 @@ describe("a delegated sub-agent's foot (#993)", () => {
 
   it("joins a read already on its way that succeeds, with no failure on the way", async () => {
     await mount({ shown: "se2", unread: ["se2"], before: (a, store) => {
-      a.delays["sessionEvents:se2"] = 40;
+      a.delays["sessionEvents:se2"] = 800;
       void store.getState().openSession("se2");
     } });
     const view = await viewer("Write the tests");
@@ -391,7 +391,7 @@ describe("a delegated sub-agent's foot (#993)", () => {
     // THE MUTANT: an open that comes back with no log yet taken as a failed one.
     expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
     expect(within(view).getByRole("status", { name: "Reading its log" })).toBeInTheDocument();
-    expect(await within(view).findByRole("log", { name: "Transcript" })).toBeInTheDocument();
+    expect(await within(view).findByRole("log", { name: "Transcript" }, { timeout: 4_000 })).toBeInTheDocument();
     expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
