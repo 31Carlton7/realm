@@ -79,13 +79,15 @@ import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
-import { CloudProviders } from "./cloud/provider";
-import { cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
+import { CloudProviders, type CloudProvider } from "./cloud/provider";
+import { FakeCloudProvider } from "./cloud/fake";
+import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
+import { ComputerEdits } from "./computers/edit";
 import { checkExisting, fingerprint, remoteSuggestions, sshConfigHosts } from "./computers/existing";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, sshRoute, type SshLink } from "./computers/ssh";
-import { SshAgent, makeSshKey } from "./computers/ssh-keys";
+import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
@@ -1013,14 +1015,18 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const account = cloudAccounts.get(accountId);
     return account ? cloudAccounts.provider(account) : undefined;
   };
-  const cloudProviders = new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, storedProvider));
+  // A live check names the providers it wants stood in for by machines that make and bill nothing.
+  const fakeCloud = new Set((process.env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()));
+  const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? new FakeCloudProvider(id) : real);
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
+  const cloudHostService = new CloudHostService(cloudHosts, cloudProviders);
   const cloud = new CloudService({
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
-    hosts: new CloudHostService(cloudHosts, cloudProviders),
+    hosts: cloudHostService,
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
@@ -1045,6 +1051,25 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   const computerSetup = new ComputerSetupStore(db);
   computerSetup.failInterrupted();
+  const computerEdits = new ComputerEdits({
+    store: cloudHosts, hosts: cloudHostService,
+    driver: (id) => {
+      const made = cloudProviders.driver(id);
+      if (!made) return ATTACH_DRIVERS.find((d) => d.id === id);
+      const { forAccount: _, offered: __, ...meta } = made;
+      return meta;
+    },
+    setup: (hostId) => computerSetup.setup(hostId).state,
+    secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
+    forget: async (hostId) => {
+      await computerSecrets?.delete(sshKeyService(hostId));
+      await hostTokens.delete(hostId);
+      knownHosts.forget(hostId);
+    },
+    guard: (c) => {
+      if (cloud.hidden({ id: c.id, provider: c.driver, accountId: c.accountId })) throw disconnectedError(c.driver, c.account ?? c.driver);
+    },
+  });
   const hostToken = async (hostId: string): Promise<string> => {
     const token = await hostTokens.get(hostId);
     if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
@@ -2260,6 +2285,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
       return setupRunner.start(id, "update", from);
     } },
+    computerEdits,
     existingComputers: {
       sshHosts: async () => ({ hosts: await sshConfigHosts(opts.userHome ?? homedir()), remotes: remoteSuggestions(process.env, opts.userHome ?? homedir()) }),
       check: (ssh, hostKeys) => checkExisting(ssh, opts.userHome ?? homedir(), hostKeys),
