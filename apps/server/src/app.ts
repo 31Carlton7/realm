@@ -1024,7 +1024,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
-  hostTokens.load(cloudHosts.list().map((h) => h.id))
+  hostTokens.load(cloudHosts.ids())
     .catch((e: Error) => console.error(`[hosts] could not move host-tokens.json into the Keychain: ${e.message}`));
   const sshAgent = new SshAgent(join(opts.home, "run"), computerSecrets);
   const knownHosts = new KnownHosts(join(opts.home, "ssh"));

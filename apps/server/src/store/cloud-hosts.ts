@@ -111,6 +111,11 @@ export class CloudHostsStore {
     return rows.map(toHost).filter((h) => h !== null);
   }
 
+  /** Every host's id, computers the person has included, which `list` leaves out. */
+  ids(): string[] {
+    return (this.db.prepare("SELECT id FROM cloud_hosts").all() as { id: string }[]).map((r) => r.id);
+  }
+
   /** What create returned. */
   setCreated(id: string, providerRef: string, endpoint: CloudHostEndpoint | null, realmVersion: string | null): void {
     this.db.prepare("UPDATE cloud_hosts SET provider_ref = ?, endpoint_json = ?, realm_version = ?, updated_at = ? WHERE id = ?")

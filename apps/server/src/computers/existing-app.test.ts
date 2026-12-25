@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
 import { waitFor } from "../test-utils";
+import { hostTokenService } from "../hosts/tokens";
 import { memorySecrets } from "./secrets";
 import { sshKeyService } from "./ssh-keys";
 
@@ -47,7 +48,7 @@ async function addUnreachable(secrets: ReturnType<typeof memorySecrets> | undefi
     const space = await c.call("spaces.create", { profileId: (await c.call("profiles.create", { name: "W" })).id, name: "S" });
     const { session } = await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" });
     const moved = await c.call("sessions.setHost", { id: session.id, host: added.hostId, project: null });
-    return { hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts, moved };
+    return { home, hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts, moved };
   } finally {
     c.close();
   }
@@ -72,5 +73,20 @@ describe("computers.add for a computer the person has", () => {
     const { connect } = await addUnreachable(undefined);
     expect(connect.state).toBe("failed");
     expect(connect.error).not.toMatch(/SSH key|Keychain|agent/);
+  });
+
+  it("stays available after a restart when its token is in the Keychain", async () => {
+    const secrets = memorySecrets();
+    const { home, hostId } = await addUnreachable(secrets);
+    await secrets.set(hostTokenService(hostId), "token-from-setup");
+    app!.db.prepare("UPDATE cloud_hosts SET endpoint_json = ? WHERE id = ?").run(JSON.stringify({ kind: "ssh-tunnel" }), hostId);
+    await app!.close();
+    app = await createApp({ home: join(home, "realm"), port: 0, userHome: join(home, "user"), computerSecrets: secrets });
+    const c = await client(app.port);
+    try {
+      await waitFor(async () => (await c.call("hosts.list", {})).hosts.find((h: Any) => h.id === hostId)?.available === true);
+    } finally {
+      c.close();
+    }
   });
 });
