@@ -1,9 +1,12 @@
 import { z } from "zod";
+import type { CloudProviderId } from "./cloud";
+import { DriverIdSchema } from "./computers";
 import { LOCAL_HOST } from "./entities";
 
-/** What kind of computer a host is: this Mac, or a machine on one of the cloud providers (`cloud_hosts`). */
-export const HostKindSchema = z.enum(["mac", "gcp", "aws", "blaxel", "azure"]);
-export type HostKind = z.infer<typeof HostKindSchema>;
+/** What kind of computer a host is: this Mac, or a machine made by one of the drivers (`cloud_hosts`). */
+export type HostKind = "mac" | CloudProviderId;
+/** Checks a driver id, whatever `CloudProviderId` says (see there). */
+export const HostKindSchema = z.union([z.literal("mac"), DriverIdSchema]) as z.ZodType<HostKind, z.ZodTypeDef, HostKind>;
 
 /** A computer a session can run on, as the machine chip under the prompter lists it. */
 export const HostSchema = z.object({
@@ -25,7 +28,7 @@ export const HostSchema = z.object({
 });
 export type Host = z.infer<typeof HostSchema>;
 
-export const HOST_PROVIDER_NAMES: Record<Exclude<HostKind, "mac">, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel", azure: "Azure" };
+export const HOST_PROVIDER_NAMES: Record<string, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel" };
 
 function stateWords(h: Host): string | null {
   switch (h.state) {

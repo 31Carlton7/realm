@@ -2,7 +2,8 @@ import { DrivenBySchema, RelayedSenderSchema } from "./app-drive";
 import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignRunSchema, DesignVersionSchema } from "./browser-design";
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
-import { CloudAccountAddSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
+import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
+import { ComputerDriverSchema, DriverIdSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2266,20 +2267,23 @@ export const Methods = {
    */
   "cloud.status": { params: z.object({}), result: CloudStatusSchema },
   "cloud.gcp.choose": { params: z.object({ billingAccount: z.string().min(1), project: z.string().min(1).nullable() }), result: CloudStatusSchema },
-  "cloud.hosts.add": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional(), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
+  "cloud.hosts.add": { params: z.object({ provider: DriverIdSchema, spaceId: IdSchema.nullable(), spec: CloudHostSpecSchema.optional(), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
   "cloud.hosts.update": { params: z.object({ id: IdSchema, spec: CloudHostSpecSchema }), result: CloudStatusSchema },
   "cloud.hosts.answers": { params: z.object({ id: IdSchema }), result: z.object({ answers: z.boolean() }) },
   "cloud.hosts.remove": { params: z.object({ id: IdSchema }), result: CloudStatusSchema },
   /** Stop using the account the provider's CLI is signed in to, and delete Realm's own Keychain key
    *  for the provider if there is one. The CLI sign-in and its config are left alone. */
   /** `accountId` names an account Realm stores; without it, the CLI sign-in. */
-  "cloud.accounts.disconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
-  "cloud.accounts.reconnect": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), account: z.string().min(1), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
+  "cloud.accounts.disconnect": { params: z.object({ provider: CloudAccountProviderSchema, accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
+  "cloud.accounts.reconnect": { params: z.object({ provider: CloudAccountProviderSchema, account: z.string().min(1), accountId: z.string().min(1).optional() }), result: CloudStatusSchema },
   /** Adds an account Realm stores. A browser sign-in waits for the user to finish it in the browser. */
   "cloud.accounts.add": { params: CloudAccountAddSchema, result: CloudStatusSchema },
   /** Deletes a stored account's Keychain item and config folder. Refused while machines are on it. */
   "cloud.accounts.remove": { params: z.object({ id: z.string().min(1) }), result: CloudStatusSchema },
-  "cloud.accounts.setDefault": { params: z.object({ provider: z.enum(["gcp", "aws", "blaxel"]), id: z.string().min(1) }), result: CloudStatusSchema },
+  "cloud.accounts.setDefault": { params: z.object({ provider: CloudAccountProviderSchema, id: z.string().min(1) }), result: CloudStatusSchema },
+  /** The drivers this build offers, each with what it asks for and can do, and the accounts connected
+   *  for it. AWS is left out unless the server runs with REALM_AWS_HOSTS=1. */
+  "computers.drivers": { params: z.object({}), result: z.array(ComputerDriverSchema) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

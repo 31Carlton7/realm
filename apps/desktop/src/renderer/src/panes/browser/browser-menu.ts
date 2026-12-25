@@ -15,6 +15,7 @@ import { capabilities } from "../../platform";
 
 export type BrowserMenuChoice =
   | { kind: "open-incognito" }
+  | { kind: "open-external" }
   | { kind: "find" }
   | { kind: "print" }
   | { kind: "zoom"; step: "in" | "out" | "reset" }
@@ -55,6 +56,7 @@ export function browserMenuItems(s: BrowserMenuInput): NativeMenuItem[] {
   const atActualSize = Math.abs(s.zoom - 1) < 0.001;
   return [
     { id: "open-incognito", label: "Open in incognito tab", enabled: page },
+    { id: "open-external", label: `Open in ${s.defaultBrowser ?? "default browser"}`, enabled: page },
     { type: "separator" },
     // Shown with its shortcut, which the pane binds whether the keyboard is in the page or the chrome.
     { id: "find", label: "Find in page…", enabled: page, accelerator: "CmdOrCtrl+F" },
@@ -118,7 +120,7 @@ function historyRows(s: BrowserMenuInput): NativeMenuItem[] {
 
 export function parseBrowserMenuChoice(id: string | null): BrowserMenuChoice | null {
   if (id === null) return null;
-  if (id === "open-incognito" || id === "find" || id === "print" || id === "screenshot" || id === "annotate" || id === "clear-data" || id === "settings") return { kind: id };
+  if (id === "open-incognito" || id === "open-external" || id === "find" || id === "print" || id === "screenshot" || id === "annotate" || id === "clear-data" || id === "settings") return { kind: id };
   if (id === "zoom:in" || id === "zoom:out" || id === "zoom:reset") return { kind: "zoom", step: id.slice(5) as "in" | "out" | "reset" };
   if (id === "device:none") return { kind: "device", preset: null };
   const device = DEVICE_ROWS.find((d) => id === `device:${d.id}`);

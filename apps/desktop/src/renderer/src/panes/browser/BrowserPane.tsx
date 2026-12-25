@@ -818,6 +818,7 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     const { host } = getBrowserBridges();
     switch (choice.kind) {
       case "open-incognito": await store?.getState().openInIncognito(url); return;
+      case "open-external": if (!(await host.openExternal(browserId))) toast.say("Only web pages can open in another browser.", "alert"); return;
       case "find": find.show(); return;
       case "print": await host.print(browserId); return;
       case "zoom": await host.zoom(browserId, choice.step); return;

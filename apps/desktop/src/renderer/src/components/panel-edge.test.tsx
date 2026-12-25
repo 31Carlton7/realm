@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { createRef } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PANEL_MIN_WIDTH, PANE_DIVIDER } from "@realm/contracts";
 import { PanelEdge } from "./PanelEdge";
 
@@ -11,9 +13,26 @@ import { PanelEdge } from "./PanelEdge";
 function edge(over: Partial<Parameters<typeof PanelEdge>[0]> = {}) {
   const onResize = vi.fn();
   const column = createRef<HTMLDivElement>();
-  render(<PanelEdge width={600} roomWidth={1200} need={281} column={column} onResize={onResize} {...over} />);
-  return { onResize, sep: screen.getByRole("separator", { name: "Side panel width" }) };
+  const r = render(<PanelEdge width={600} roomWidth={1200} need={281} column={column} onResize={onResize} {...over} />);
+  return { onResize, unmount: r.unmount, sep: screen.getByRole("separator", { name: "Side panel width" }) };
 }
+
+/** jsdom has no PointerEvent: a MouseEvent with the pointer event's name is what React's listener
+ *  is keyed on, and it carries the button and the x the handler reads. */
+const pointer = (el: Element, type: string, clientX = 0) =>
+  fireEvent(el, new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 }));
+
+/** Every attribute on the document's root and body, to see that a drag leaves them alone. */
+const documentAttributes = () => [document.documentElement, document.body]
+  .map((el) => [...el.attributes].map((a) => `${a.name}=${a.value}`).join(" "));
+
+beforeEach(() => {
+  // jsdom implements no pointer capture; the drag depends on it, so it is stubbed.
+  Element.prototype.setPointerCapture = () => {};
+  Element.prototype.releasePointerCapture = () => {};
+  Element.prototype.hasPointerCapture = () => true;
+});
+afterEach(cleanup);
 
 describe("the side panel's edge", () => {
   it("is a separator with the panel's width as its value and the room as its range", () => {
@@ -58,5 +77,63 @@ describe("the side panel's edge", () => {
     const { sep, onResize } = edge();
     fireEvent.doubleClick(sep);
     expect(onResize).toHaveBeenLastCalledWith(0.5, { commit: true });
+  });
+
+  describe("while dragged", () => {
+    it("sets nothing on the document, so a drag never restyles the page around it", () => {
+      // The cursor holds through pointer capture. An attribute on the root, with a rule under it that
+      // reaches every element, restyled about 100,000 elements of a long chat at press and at release.
+      const { sep } = edge();
+      const before = documentAttributes();
+      pointer(sep, "pointerdown", 500);
+      pointer(sep, "pointermove", 450);
+      expect(documentAttributes()).toEqual(before);
+      expect(sep).toHaveAttribute("data-resizing");
+    });
+
+    it("has no style rule left that reaches every element under the root", () => {
+      const dir = join(__dirname, "../styles");
+      const sheets = readdirSync(dir).filter((f) => f.endsWith(".css"))
+        .map((f) => readFileSync(join(dir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
+      expect(sheets).not.toMatch(/\[data-panel-resizing\][^{]*\*/);
+    });
+
+    it("cancels the press, so it starts no text selection", () => {
+      const { sep } = edge();
+      expect(pointer(sep, "pointerdown", 500)).toBe(false);
+    });
+
+    it.each(["pointerup", "pointercancel", "lostpointercapture"])("lets go on %s and keeps the width it reached", (type) => {
+      const column = createRef<HTMLDivElement>();
+      render(<div ref={column} />);
+      const { sep, onResize } = edge({ column });
+      pointer(sep, "pointerdown", 500);
+      pointer(sep, "pointermove", 450);
+      pointer(sep, type, 450);
+      expect(sep).not.toHaveAttribute("data-resizing");
+      expect(onResize).toHaveBeenCalledOnce();
+      expect(onResize).toHaveBeenLastCalledWith(650 / 1200, { commit: true });
+      // Let go: a later move is not a drag.
+      pointer(sep, "pointermove", 300);
+      expect(column.current!.style.width).toBe("650px");
+    });
+
+    it("commits once when the capture is lost after the release", () => {
+      // Chromium sends lostpointercapture after every pointerup, so `end` runs twice per drag.
+      const { sep, onResize } = edge();
+      pointer(sep, "pointerdown", 500);
+      pointer(sep, "pointermove", 450);
+      pointer(sep, "pointerup", 450);
+      pointer(sep, "lostpointercapture", 450);
+      expect(onResize).toHaveBeenCalledOnce();
+    });
+
+    it("leaves nothing behind when the panel closes mid-drag", () => {
+      const { sep, unmount } = edge();
+      const before = documentAttributes();
+      pointer(sep, "pointerdown", 500);
+      unmount();
+      expect(documentAttributes()).toEqual(before);
+    });
   });
 });

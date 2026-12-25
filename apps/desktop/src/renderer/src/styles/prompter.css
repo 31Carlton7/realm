@@ -1044,6 +1044,9 @@
 .delegation-wait-head .spinner { color: var(--accent); }
 .delegation-wait-head strong {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--t-weight-medium);
   color: var(--ink);
 }
@@ -1068,6 +1071,14 @@
   white-space: nowrap;
 }
 .delegation-wait-button:hover { background: var(--fill-2); }
+
+/* Narrow, the title keeps its count and gives up "Waiting on", and the time goes before the tally does,
+   as on the stack's folded line. The pill may take the open tray's width, and only past that does the
+   count end in an ellipsis. */
+@container (max-width: 440px) {
+  .delegation-wait-lead, .delegation-wait-elapsed { display: none; }
+  .delegation-wait:not([data-expanded]) { max-width: 100%; }
+}
 
 .delegation-wait-members {
   max-height: min(240px, 25cqh);
@@ -1329,8 +1340,18 @@
   .stack-agent-time { grid-row: 1; grid-column: 3; }
   .stack-agent-open { grid-row: 1 / span 2; grid-column: 4; align-self: start; }
   .stack-agent-step { grid-row: 2; grid-column: 2 / span 2; }
-  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { visibility: hidden; }
+  /* Taken out rather than hidden: a hidden time still took its width, and with both tabs it pushed Fold
+     past the sheet's edge. */
+  .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { display: none; }
+  .prompter-stack-head { gap: var(--sp-1); }
+  .prompter-stack-head .prompter-stack-fold { margin-left: auto; }
+  .prompter-stack-seg .seg-opt { gap: var(--sp-1); padding: 0 var(--sp-1-5); }
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
+  /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
+  .prompter-stack-line .prompter-stack-roll { flex: none; }
+  .prompter-stack-line .prompter-stack-agents b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .prompter-stack-line { gap: var(--sp-1-5); }
+  .prompter-stack-line .prompter-stack-rule { margin: 0; }
   /* The time and the two marks go before "needs you" would: the head drops its time at this width
      too, and the words already name both kinds. */
   .prompter-stack-line .prompter-stack-time { display: none; }

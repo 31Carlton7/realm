@@ -38,7 +38,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   let devtoolsOpen = false;
   const devtoolsBounds: { id: string; rect: { x: number; y: number; width: number; height: number }; visible: boolean }[] = [];
   /** What the next ⋯ menu is built from, and which row the "user" picks when it pops. */
-  let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false };
+  let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null };
   let menuChoice: string | null = null;
   const menus: { items: NativeMenuItem[]; at: { x: number; y: number } }[] = [];
   let screenshotDir: string | null = "/tmp/space/screenshots";
@@ -106,6 +106,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onDevTools: (cb) => { devtoolsCbs.add(cb); return () => devtoolsCbs.delete(cb); },
     zoom: async (id, step) => { calls.push(`zoom:${id}:${step}`); return 1; },
     print: async (id) => { calls.push(`print:${id}`); },
+    openExternal: async (id) => { calls.push(`open-external:${id}`); return true; },
     setMuted: async (id, muted) => { calls.push(`set-muted:${id}:${muted}`); },
     setDevice: async (id, preset) => { calls.push(`set-device:${id}:${preset}`); },
     screenshot: async (id, dir) => { calls.push(`screenshot:${id}:${dir}`); return screenshotResult; },
@@ -1160,7 +1161,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // Anchored at the button's bottom-left (the mocked rect: x 10, bottom 440), like the trail menu.
     expect(f.calls).toContain("menu:10,440");
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 3)).toEqual(["Open in incognito tab", "—", "Find in page…"]);
+    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 4)).toEqual(["Open in incognito tab", "Open in default browser", "—", "Find in page…"]);
     // Dismissed: nothing ran.
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });
@@ -1247,6 +1248,19 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     fireEvent(screen.getByLabelText("Address"), ev);
     expect(ev.defaultPrevented).toBe(true);
     expect(screen.getByRole("textbox", { name: "Find in page" })).toBeInTheDocument();
+  });
+
+  it("Open in <browser> asks main for the view's own page, and writes nothing to the pane's row", async () => {
+    const { f } = await mount();
+    const before = f.updates.length;
+    await choose(f, "open-external");
+    expect(f.calls).toContain("open-external:b1");
+    expect(f.updates).toHaveLength(before);
+    expect(document.querySelector(".toast")).toBeNull();
+    // Main refuses anything but http and https; the pane says so rather than doing nothing.
+    f.bridges.host.openExternal = async () => false;
+    await choose(f, "open-external");
+    expect(document.querySelector(".toast")).toHaveTextContent("Only web pages can open in another browser.");
   });
 
   it("Print, Zoom and History reach the view they were chosen for", async () => {
