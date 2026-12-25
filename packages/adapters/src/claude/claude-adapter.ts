@@ -480,10 +480,9 @@ export class ClaudeAdapter implements AgentAdapter {
      * A turn a Stop settled itself can still get its result, with the next message's turn running.
      * It echoes the stopped message's uuid, so only its usage is reported: the tokens were spent, and
      * the rest would settle a turn that is not its own. The CLI answers in order, so a result for a
-     * later turn means none of these is coming; a summary's, with no turns and no echo, says nothing of
-     * them. A summary still owed answers before the stopped turn, so while that turn's result is
-     * owed too, a result with no turns and no echo is the summary's, and only its usage is reported.
-     * Any other result that echoes nothing passes as before.
+     * later turn means none of these is coming. A summary whose result is owed (`summaryOwed`) answers
+     * before them, so while they are still owed, a result with no turns and no echo is the summary's,
+     * and it too only reports its usage. Any other result that echoes nothing passes as before.
      */
     async function* dropStale(source: AsyncIterable<SDKMessage>): AsyncGenerator<SDKMessage> {
       const spent = (msg: SDKMessage) => {
@@ -1224,7 +1223,8 @@ export class ClaudeAdapter implements AgentAdapter {
           try { await q?.interrupt(); } catch { /* as above */ }
           if (await answered(turn)) return;
         }
-        // With the compaction still open, neither its result nor the stopped turn's has come.
+        // With the compaction still open, neither its result nor the stopped turn's has come. An
+        // earlier Stop's summary may also still be owed.
         summaryOwed = compaction !== null || (summaryOwed && stale.size > 0);
         endCompaction();
         lateTurn = null;

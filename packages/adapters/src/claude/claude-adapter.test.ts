@@ -1541,9 +1541,9 @@ describe("ClaudeAdapter", () => {
 
       describe("when the summary's result comes after the Stop gave up on its turn", () => {
         /** Stopped past the wait while the summary still runs, so neither its result nor the turn's is in. */
-        const stoppedUnderSummary = async (o: { fast?: boolean } = {}) => {
+        const stoppedUnderSummary = async (o: { fast?: boolean; echo?: boolean } = {}, text = "one") => {
           let release!: (how: "lost" | "ends") => void;
-          const cli = await pastTheWait({ summary: new Promise((res) => { release = res; }), echo: true, ...o }, "one");
+          const cli = await pastTheWait({ summary: new Promise((res) => { release = res; }), echo: true, ...o }, text);
           await stopPastTheWait(cli.h);
           expect(shown(cli.seen)).toEqual(["running", "stopped"]);
           expect(cli.wire).toEqual(["hi", "/compact", "interrupt", "interrupt"]);
@@ -1576,6 +1576,25 @@ describe("ClaudeAdapter", () => {
             await h.dispose();
           });
         }
+
+        it("on a CLI that echoes nothing, settles a local command sent next when the stopped one was a local command too", async () => {
+          const { h, seen, release } = await stoppedUnderSummary({ echo: false }, "/cost");
+          await h.send({ text: "/cost", attachments: [] });
+          release("ends");
+          await vi.waitFor(() => expect(shown(seen).filter((s) => s === "idle")).toHaveLength(2));
+          // The stopped command's result passes, as one that echoes nothing did before: early, but settled.
+          expect(shown(seen)).toEqual(["running", "stopped", "running", "Compaction canceled.", "idle", "idle"]);
+          await h.dispose();
+        });
+      });
+
+      it("settles a local command sent next, when the stopped turn's result was taken for the summary's end", async () => {
+        const { h, seen } = await pastTheWait({ summary: "lost" }, "/cost");
+        await stopPastTheWait(h);
+        expect(shown(seen)).toEqual(["running", "stopped"]);
+        await h.send({ text: "/cost", attachments: [] });
+        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "running", "idle"]));
+        await h.dispose();
       });
     });
 
