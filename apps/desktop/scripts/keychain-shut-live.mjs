@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9262);
@@ -86,7 +87,7 @@ async function shot(c, tag) {
   console.log(`SCREENSHOT ${tag} ${out}`);
 }
 async function palette(c, label) {
-  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5000, "the palette");
   await setInput(c, ".palette input", label);
   await until(() => evalIn(c, `(() => { const hit = [...document.querySelectorAll(".palette-list [role=option]")].find((o) => o.textContent.includes(${js(label)}));

@@ -39,6 +39,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -280,7 +281,7 @@ async function shot(c, tag) {
 async function palette(c, query, option) {
   await evalIn(c, `(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 60 && !document.querySelector(".palette input"); i++) await wait(25);
     const input = document.querySelector(".palette input");
     if (!input) throw new Error("the palette did not open");
@@ -393,7 +394,7 @@ const paneToast = (c) => evalIn(c, `[...document.querySelectorAll('.browser-pane
 async function openFromPalette(c, title, spaceName) {
   await evalIn(c, `(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 60 && !document.querySelector(".palette input"); i++) await wait(25);
     const input = document.querySelector(".palette input");
     if (!input) throw new Error("the palette did not open");

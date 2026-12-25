@@ -20,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-effects-behind-live");
 const TAG = process.env.LIVE_TAG ?? "run";
@@ -75,7 +76,7 @@ function serveRenderer() {
 const evalIn = (page, expr) => page.eval(expr);
 
 async function setTheme(page, mode) {
-  await evalIn(page, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(page, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(page, `!!document.querySelector(".palette input")`), 5000, "the palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await evalIn(page, `(() => { const input = document.querySelector(".palette input");
@@ -89,7 +90,7 @@ async function setTheme(page, mode) {
 
 async function openPage(page, re) {
   await evalIn(page, `(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette-list"); i++) await new Promise((r) => setTimeout(r, 25));
     const input = document.querySelector(".palette input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(re)});

@@ -29,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-quick-chat-model-live");
 const WIRE = process.env.LIVE_WIRE === "1";
@@ -91,7 +92,7 @@ try {
   fs.writeFileSync(path.join(OUT, "probe-claude.json"), js({ available: claude?.available, loggedIn: claude?.loggedIn, version: claude?.version, models: claude?.models?.map((m) => m.id) }));
 
   const openQuickChat = async () => {
-    await ev(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", metaKey: true, altKey: true, bubbles: true })); return true; })()`);
+    await ev(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "n", code: "KeyN", ${MOD_KEY}: true, altKey: true, bubbles: true })); return true; })()`);
     await until(() => ev(`!!document.querySelector('.quick-chat .composer')`), 15_000, "the quick chat");
     return until(async () => (await api.call("settings.get", { key: "ui.quickChat" })).value?.sessionId, 10_000, "the quick chat's session");
   };
@@ -163,7 +164,7 @@ try {
       await sleep(600);
     };
     const openSettings = async () => {
-      await ev(`(() => { if (!document.querySelector('.settings-page-pane')) window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true })); return true; })()`);
+      await ev(`(() => { if (!document.querySelector('.settings-page-pane')) window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
       await until(() => ev(`!!document.querySelector('.settings-page-pane')`), 10_000, "Settings");
       await until(() => ev(`!!document.querySelector('[data-setting="quick-chat-model"] button[aria-label="Model"]')`), 10_000, "the Quick chat model row");
       await ev(`(() => { document.querySelector('[data-setting="quick-chat-model"]').scrollIntoView({ block: "center" }); return true; })()`);

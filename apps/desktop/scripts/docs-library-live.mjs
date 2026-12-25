@@ -21,6 +21,7 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
 const SHOTS = process.env.LIVE_SHOTS ?? process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-docs-library-shots");
@@ -95,7 +96,7 @@ try {
   await api.call("library.add", { profileId: profile.id, paths: picked });
 
   const theme = async (face) => {
-    await page.eval(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${process.platform === "darwin" ? "metaKey" : "ctrlKey"}: true, bubbles: true })); return true; })()`);
+    await page.eval(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
     await until(() => page.eval(`!!document.querySelector(".palette input")`), 5000, "the palette");
     const label = `Theme: ${face[0].toUpperCase()}${face.slice(1)}`;
     await page.eval(`(() => { const input = document.querySelector(".palette input");

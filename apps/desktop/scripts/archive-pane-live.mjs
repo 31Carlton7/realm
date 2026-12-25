@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-archive-pane-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -61,7 +62,7 @@ async function shot(file) {
 }
 
 async function setTheme(mode) {
-  await ev(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await ev(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => ev(`!!document.querySelector(".palette input")`), 5000, "the palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await ev(`(() => { const input = document.querySelector(".palette input");

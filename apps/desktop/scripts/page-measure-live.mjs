@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9347), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8913);
@@ -64,7 +65,7 @@ async function until(fn, ms, tag) {
  * putting the palette away, as the menu it replaced closed on a miss.
  */
 async function paletteRow(c, label) {
-  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5000, "the palette");
   await evalIn(c, `(() => { const input = document.querySelector(".palette input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(label)});
@@ -127,7 +128,7 @@ window.__live = window.__live ?? {
   async destination(label) {
     if (label === "Settings") {
       // Behind the rail's avatar menu, which is the system's: the palette's "Open settings" instead.
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
       for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
       const input = document.querySelector(".palette input");
       if (!input) throw new Error('no palette');
@@ -154,7 +155,7 @@ window.__live = window.__live ?? {
   /** Run a command palette entry by its visible label. Profile and space pages have no sidebar row —
    *  the palette is how a user reaches them. */
   async palette(label) {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 60 && !document.querySelector('.palette input'); i++) await new Promise((r) => setTimeout(r, 25));
     const input = document.querySelector('.palette input');
     if (!input) throw new Error('the palette did not open');

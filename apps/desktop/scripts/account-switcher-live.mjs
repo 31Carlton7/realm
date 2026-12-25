@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -297,7 +298,7 @@ async function main() {
   /* ── 4. The same sign-in on Settings ▸ Engines ── */
   await evalIn(c, `__live.click(__live.q('.model-chip'))`);
   await until(() => evalIn(c, `!__live.q('.model-picker')`), 5_000, "picker away");
-  await evalIn(c, `(window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true, bubbles: true })), true)`);
+  await evalIn(c, `(window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ${MOD_KEY}: true, bubbles: true })), true)`);
   await until(() => evalIn(c, `!!__live.q('.settings-page-pane, .settings-page')`), 8_000, "settings");
   await evalIn(c, `(() => { const t = __live.qa('label, [role=radio], button').find((x) => x.textContent.trim() === 'Engines'); t?.click(); return true; })()`);
   await until(() => evalIn(c, `!!__live.q('.sp-engine[data-setting="engine:claude"] .sp-engine-open')`), 10_000, "Claude's tile");
