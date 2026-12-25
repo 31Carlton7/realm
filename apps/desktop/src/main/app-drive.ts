@@ -146,11 +146,14 @@ export class AppDriveHost {
     await markAct(send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? "", who?.agentKind), this.accent));
     // The check above is of where the act starts. A key can move the focus on its own (a letter in an
     // open menu goes to the row it starts), so the next key may land somewhere the first could not:
-    // "del" typed into a menu's Rename row, then Return, presses Delete. Each key asks again.
+    // "del" typed into a menu's Rename row, then Return, presses Delete. Each key asks again, and a
+    // key that picks a lit row asks of the row too: "/share" typed with submit, or ending in "\n",
+    // lights the row and then presses Return on it.
     let refusedIn: string | null = null;
     const keys: CdpSend = async (method, params) => {
       if (method === "Input.insertText" || (method === "Input.dispatchKeyEvent" && params?.type !== "keyUp")) {
-        refusedIn = await forbiddenFocus(send);
+        refusedIn = await forbiddenFocus(send)
+          ?? (method === "Input.dispatchKeyEvent" && picksLitRow(String(params?.key ?? "")) ? await forbiddenLitRow(send, null) : null);
         if (refusedIn) throw new Error(refusedIn);
       }
       return send(method, params);
@@ -188,7 +191,7 @@ function refOf(action: BrowserAction): number | null {
 }
 
 /** Keys a list picks its lit row with while focus stays in the field (the prompter's slash list). */
-const PICKING_KEYS = new Set(["Enter", "Return", "Tab", "ArrowRight"]);
+const PICKING_KEYS = new Set(["Enter", "NumpadEnter", "Return", "Tab", "ArrowRight"]);
 
 export function picksLitRow(key: string): boolean {
   return PICKING_KEYS.has(key.length > 1 ? key.slice(key.lastIndexOf("+") + 1) : key);

@@ -343,6 +343,7 @@ describe("the Schedule a task modal", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(store.getState().schedules.s1 ?? []).toHaveLength(0);
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("only you can create a scheduled task here");
     drive.by = undefined;
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(store.getState().schedules.s1).toHaveLength(1));
@@ -433,6 +434,14 @@ describe("the task's card", () => {
     for (const name of ["Run now", "Resume"]) {
       expect(await screen.findByRole("menuitem", { name })).toHaveAttribute("data-no-agent", "scheduled run");
     }
+  });
+
+  it("keeps the Run now of a task with no runs yet for the person", async () => {
+    // THE MUTANT: the empty state's Run now unmarked while the menu's is, so an agent starts a billed run from it.
+    await mount({ schedules: [schedule()] });
+    fireEvent.click(task("Morning triage"));
+    await screen.findByRole("heading", { name: "No runs yet" });
+    expect(screen.getByRole("button", { name: "Run now" })).toHaveAttribute("data-no-agent", "scheduled run");
   });
 
   it("draws the trash beside Delete task", async () => {

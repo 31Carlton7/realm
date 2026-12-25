@@ -30,6 +30,7 @@ function windowOver() {
       const fn = (0, eval)(`(${String(params?.functionDeclaration)})`) as (this: unknown) => unknown;
       return { result: { value: fn.call(objects.get(String(params?.objectId))) } };
     }
+    if (method === "DOM.describeNode") return { node: { nodeName: "TEXTAREA", attributes: [] } };
     if (method === "Input.dispatchKeyEvent" && params?.type !== "keyUp") keys.push(String(params?.key));
     return {};
   };
@@ -71,6 +72,29 @@ describe("AppDriveHost and a field's lit row", () => {
     const { drive, keys } = windowOver();
     expect(await drive.act(key("Enter"))).toMatchObject({ ok: true });
     expect(keys).toEqual(["Enter"]);
+  });
+
+  it("refuses the Return a type act ends in when the box has lit a marked row", async () => {
+    // THE MUTANT: ask only of the focus per key, so "/share" typed with submit presses Return on the row.
+    prompter("session share");
+    const { drive, keys } = windowOver();
+    for (const action of [
+      { kind: "type", ref: 7, text: "/share", method: "keys", submit: true },
+      { kind: "type", ref: 7, text: "/share\n", method: "keys", submit: false },
+    ] satisfies BrowserAction[]) {
+      keys.length = 0;
+      const r = await drive.act(action);
+      expect(r).toMatchObject({ ok: false, refused: "realm_protected" });
+      expect(r.ok === false && r.error).toContain("session share");
+      expect(keys).toEqual(["/", "s", "h", "a", "r", "e"]);
+    }
+  });
+
+  it("refuses the keypad's Enter on a marked row", async () => {
+    prompter("session share");
+    const { drive } = windowOver();
+    expect(picksLitRow("NumpadEnter")).toBe(true);
+    expect(await drive.act(key("NumpadEnter"))).toMatchObject({ ok: false, refused: "realm_protected" });
   });
 
   it("reads the key a chord ends in", () => {

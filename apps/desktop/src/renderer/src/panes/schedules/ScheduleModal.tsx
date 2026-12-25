@@ -41,6 +41,7 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
   const [kept] = useState(() => (editing ? exprOf(draftOf(editing, fallbackKind)) : null));
   const [advanced, setAdvanced] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const patch = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   const catalog = useRunCatalog(d.agentKind, d.model);
 
@@ -49,7 +50,9 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
   const valid = draftValid(d, Date.now(), kept);
   const submit = () => {
     // The form submits on Return as well as from the button, and the button's mark does not cover that.
-    if (!valid || saving || appDriver()) return;
+    if (!valid || saving) return;
+    if (appDriver()) { setRefused(`Not ${editing ? "saved" : "created"}: only you can ${editing ? "save" : "create"} a scheduled task here.`); return; }
+    setRefused(null);
     // The goal goes as typed — whitespace and all — because it is somebody's standing instructions.
     const body = {
       title: d.title.trim(), goal: d.goal, cron: editing && whenKept ? editing.cron : exprOf(d)!,
@@ -97,6 +100,7 @@ export function ScheduleModal({ open, spaces, onClose, onSaved }: {
           <WhenRows d={d} patch={patch} />
         </ul>
         <p className="sched-modal-when" data-invalid={(first === null && !whenKept) || undefined}>{when}</p>
+        {refused && <p className="sched-modal-when" role="alert" data-invalid>{refused}</p>}
 
         <button type="button" className="sched-modal-advanced" aria-expanded={advanced} onClick={() => setAdvanced((a) => !a)}>
           Advanced <Icon name="chevronDown" size={12} />
