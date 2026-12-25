@@ -113,6 +113,8 @@ function serve(r: Rally) {
   r.bx = r.width / 2;
   r.by = RALLY.height / 2 + (r.rand() - 0.5) * 40;
   r.speed = RALLY.serveSpeed;
+  // A fresh read for the serve: the misread that lost the last point must not hand over the next.
+  r.rivalMiss = (r.rand() * 2 - 1) * RALLY.misread;
   r.vx = Math.cos(a) * r.speed * r.serveTo;
   r.vy = Math.sin(a) * r.speed;
 }

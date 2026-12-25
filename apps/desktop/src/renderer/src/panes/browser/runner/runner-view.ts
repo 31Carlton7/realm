@@ -46,6 +46,8 @@ export class RunnerView extends ArcadeView {
 
   release() { this.held = false; }
 
+  takes(key: string) { return JUMP_KEYS.has(key); }
+
   key(key: string, down: boolean) {
     if (!JUMP_KEYS.has(key)) return false;
     if (down) this.press(); else this.release();

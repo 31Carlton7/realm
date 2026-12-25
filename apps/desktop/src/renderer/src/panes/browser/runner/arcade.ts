@@ -121,6 +121,8 @@ export abstract class ArcadeView {
   /** The poses `poses()` asks for, once all have decoded; until then a game draws without them. */
   protected sprites: Record<string, HTMLImageElement> | null = null;
   private spritesAsked = false;
+  /** Set once the view is let go: every game shares the one canvas, so a late callback must not paint. */
+  private destroyed = false;
   private raf = 0;
   private last = 0;
   private shownScore = -1;
@@ -173,6 +175,7 @@ export abstract class ArcadeView {
   }
 
   destroy() {
+    this.destroyed = true;
     cancelAnimationFrame(this.raf);
     for (const c of this.cleanups) c();
     this.synth.close();
@@ -206,6 +209,8 @@ export abstract class ArcadeView {
   /** Space, a tap or Play: start a game that is not going, pick up a paused one (and, in the runner,
    *  jump in one that is). */
   abstract press(): void;
+  /** Whether the game plays with this key, so its repeats are kept from scrolling the page. */
+  abstract takes(key: string): boolean;
   /** A key went down or up while the game has focus. True when the game took it. */
   abstract key(key: string, down: boolean): boolean;
   /** The pointer, in client coordinates, over the canvas. */
@@ -303,7 +308,7 @@ export abstract class ArcadeView {
   /** Draw the game as it stands. Cheap enough to call on any change while the loop is stopped. */
   paint() {
     const ctx = this.ctx;
-    if (!ctx || !this.width) return;
+    if (!ctx || !this.width || this.destroyed) return;
     this.palette ??= this.readPalette();
     if (!this.spritesAsked) { this.spritesAsked = true; this.loadSprites(); }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

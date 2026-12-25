@@ -99,6 +99,15 @@ describe("the rival", () => {
     expect(r.lost + r.won).toBe(0);
   });
 
+  it("reads a serve afresh, so a point lost to a misread never hands it the next one", () => {
+    const r = inPlay(WIDTH - 10, 10, 300, 0);
+    r.rival = RALLY.height - RALLY.half;
+    r.rivalMiss = 500;
+    play(r, 0.2);
+    play(r, RALLY.serveWait + 0.02);
+    expect(Math.abs(r.rivalMiss)).toBeLessThanOrEqual(RALLY.misread);
+  });
+
   it("can be beaten: a fast return off the leaf's tip gets past it", () => {
     let beaten = 0;
     for (let seed = 1; seed <= 20; seed++) {

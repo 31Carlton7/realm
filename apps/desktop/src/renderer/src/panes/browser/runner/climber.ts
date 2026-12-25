@@ -121,7 +121,10 @@ function layWorld(c: Climb) {
     // A dry leaf holds once: lay a sound one near it, so a climb never hangs on a leaf that crumbles.
     if (kind === "crumble") {
       const y2 = y + 14 + c.rand() * 20;
-      c.leaves.push({ kind: "leaf", x: wrap(x + CLIMB.width / 2 + (c.rand() - 0.5) * 80), y: y2, w: CLIMB.leafWidth - 6, broken: false, dx: 0 });
+      const w2 = CLIMB.leafWidth - 6;
+      // Kept whole inside the column: a leaf is drawn once, so one across the join would be half air.
+      const x2 = Math.max(w2 / 2, Math.min(CLIMB.width - w2 / 2, wrap(x + CLIMB.width / 2 + (c.rand() - 0.5) * 80)));
+      c.leaves.push({ kind: "leaf", x: x2, y: y2, w: w2, broken: false, dx: 0 });
     }
     const extra = c.rand();
     if (extra < 0.3) {
@@ -163,7 +166,9 @@ export function step(c: Climb, input: ClimbInput, dt: number): ClimbEvent[] {
   for (const k of c.critters) {
     k.x += k.dx * dt;
     k.spin += (k.dx * dt) / CLIMB.critterRadius;
-    if (k.x < 20 || k.x > CLIMB.width - 20) k.dx = -k.dx;
+    // Turned by the side it is on, so one laid inside the margin walks out of it rather than jittering.
+    if (k.x < 20) k.dx = Math.abs(k.dx);
+    else if (k.x > CLIMB.width - 20) k.dx = -Math.abs(k.dx);
   }
 
   const prevY = c.y;

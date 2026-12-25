@@ -11,9 +11,6 @@ const VIEWS: Record<GameId, new (canvas: HTMLCanvasElement, opts: ConstructorPar
   rally: RallyView,
 };
 
-/** Every key some game plays with. */
-const GAME_KEYS = new Set([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "W", "A", "S", "D"]);
-
 const PLAY_LABEL: Record<GameState, string> = { idle: "Play", running: "Pause", paused: "Resume", over: "Play again" };
 /** What each game is played with, for whoever cannot see the canvas say it. */
 const CONTROLS: Record<GameId, string> = {
@@ -53,13 +50,15 @@ export function OfflineGame({ seed }: { seed: string }) {
   }, [game, seed]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // A chord is the app's (⌘W, ⌘⌥ and an arrow), never a move in the game.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if ((e.key === "Escape" || e.key === "p" || e.key === "P") && shown.state === "running") {
       e.preventDefault();
       view.current?.pause();
       return;
     }
     // A held key repeats; the game already has it. Still keep it from scrolling the page.
-    if (e.repeat) { if (GAME_KEYS.has(e.key)) e.preventDefault(); return; }
+    if (e.repeat) { if (view.current?.takes(e.key)) e.preventDefault(); return; }
     if (view.current?.key(e.key, true)) e.preventDefault();
   };
   const onKeyUp = (e: React.KeyboardEvent) => { view.current?.key(e.key, false); };

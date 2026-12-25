@@ -12,6 +12,7 @@ import { formatScore } from "./games";
 import { ageEffects, cloudShape, critter, decor, drawEffects, drawEffectWords, earth, grass, hash, hillRange, leaf, shard, type Effect, type Palette } from "./scenery";
 
 const HERO_SIZE = 40;
+const CLIMBER_KEYS = new Set([" ", "ArrowUp", "w", "W", "ArrowLeft", "a", "A", "ArrowRight", "d", "D"]);
 /** A leaf that gave way, falling and turning as it goes, until it is out of sight. */
 type Fallen = { x: number; y: number; w: number; vy: number; turn: number; age: number };
 
@@ -27,6 +28,7 @@ export class ClimberView extends ArcadeView {
   private facing = 1;
   private effects: Effect[] = [];
   private fallen: Fallen[] = [];
+  private crumbled = new WeakSet<Leaf>();
 
   constructor(canvas: HTMLCanvasElement, opts: ArcadeViewOptions) {
     super(canvas, opts, "realm.climber.best");
@@ -44,6 +46,8 @@ export class ClimberView extends ArcadeView {
     this.keys[dir] = down;
     if (down && this.state !== "running") this.press();
   }
+
+  takes(key: string) { return CLIMBER_KEYS.has(key); }
 
   key(key: string, down: boolean) {
     if (key === " " || key === "ArrowUp" || key === "w" || key === "W") { if (down) this.press(); return true; }
@@ -109,8 +113,10 @@ export class ClimberView extends ArcadeView {
         this.landHard = e === "spring" ? 1.6 : 1;
         if (!still) this.effects.push({ kind: "dust", x: c.x, y: c.y, age: 0 });
       } else if (e === "crumble") {
-        const l = c.leaves.find((x) => x.broken && x.kind === "crumble" && Math.abs(x.y - c.y) < 1);
+        // The hero has bounced off by the end of the frame, so the leaf is found by being newly broken.
+        const l = c.leaves.find((x) => x.broken && !this.crumbled.has(x));
         if (l) {
+          this.crumbled.add(l);
           if (!still) this.fallen.push({ x: l.x, y: l.y, w: l.w, vy: 0, turn: 0, age: 0 });
           if (!still) this.effects.push({ kind: "puff", x: l.x, y: l.y, age: 0 });
         }

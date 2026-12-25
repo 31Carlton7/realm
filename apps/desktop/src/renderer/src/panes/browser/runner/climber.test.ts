@@ -127,6 +127,25 @@ describe("the world", () => {
     }
   });
 
+  it("lays every leaf whole inside the column, never across the join, which is drawn once", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const c = createClimb(seed);
+      c.camera = 30_000;
+      for (let i = 0; i < 60; i++) { c.camera += 400; step(c, hands, TICK); c.over = false; }
+      for (const l of c.leaves) {
+        expect(l.x - l.w / 2).toBeGreaterThanOrEqual(-1e-9);
+        expect(l.x + l.w / 2).toBeLessThanOrEqual(CLIMB.width + 1e-9);
+      }
+    }
+  });
+
+  it("walks a roller laid at the edge out of it", () => {
+    const c = bare([], 400);
+    c.critters = [{ x: 5, y: 900, alive: true, dx: -30, spin: 0 }];
+    for (let i = 0; i < 240; i++) { c.y = 400; c.vy = 0; step(c, hands, TICK); }
+    expect(c.critters[0]!.x).toBeGreaterThan(25);
+  });
+
   it("ends the climb once the hero drops off the foot of the view", () => {
     const c = bare([], 0);
     c.camera = 500;

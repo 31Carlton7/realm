@@ -14,6 +14,7 @@ import { ageEffects, clouds, drawEffects, drawEffectWords, earth, grass, hexPath
 const WORLD_HEIGHT = 170;
 const EARTH = WORLD_HEIGHT - RALLY.height;
 const PLAYER_SIZE = 30;
+const RALLY_KEYS = new Set([" ", "ArrowUp", "w", "W", "ArrowDown", "s", "S"]);
 /** How wide a court the view lays out, in world pixels, from the room it has. */
 const courtWidth = (W: number) => Math.max(260, Math.min(560, W - 40));
 
@@ -60,6 +61,8 @@ export class RallyView extends ArcadeView {
     if (down && this.state !== "running") this.press();
   }
 
+  takes(key: string) { return RALLY_KEYS.has(key); }
+
   key(key: string, down: boolean) {
     if (key === " ") { if (down) this.press(); return true; }
     if (key === "ArrowUp" || key === "w" || key === "W") { this.moveKey("up", down); return true; }
@@ -77,8 +80,8 @@ export class RallyView extends ArcadeView {
   private aimAt(clientY: number | null) {
     if (clientY === null) { this.target = null; return; }
     const rect = this.canvas.getBoundingClientRect();
-    const k = this.height / WORLD_HEIGHT;
-    this.target = RALLY.height - (clientY - rect.top) / k;
+    const { k, oy } = this.layout();
+    this.target = RALLY.height - ((clientY - rect.top) / k - oy);
   }
 
   protected onPause() { this.dir = { up: false, down: false }; }
@@ -133,12 +136,20 @@ export class RallyView extends ArcadeView {
     }
   }
 
+  /** The scale and the court's place: drawn to the view's height, unless the court would not fit across,
+   *  when it is drawn to the width and stands on the view's foot. */
+  private layout() {
+    const k = Math.min(this.height / WORLD_HEIGHT, this.width / (this.rally.width + 40));
+    return { k, W: this.width / k, oy: this.height / k - WORLD_HEIGHT };
+  }
+
   protected draw(ctx: CanvasRenderingContext2D, p: Palette) {
     const still = this.reduced();
-    const k = this.height / WORLD_HEIGHT;
-    const W = this.width / k, ground = RALLY.height;
     // At rest the court takes the room it has; a match keeps the width it started on.
-    if (this.state === "idle" && this.rally.width !== courtWidth(W)) this.rally = createRally(1, courtWidth(W));
+    const room = courtWidth(this.width / (this.height / WORLD_HEIGHT));
+    if (this.state === "idle" && this.rally.width !== room) this.rally = createRally(1, room);
+    const { k, W, oy } = this.layout();
+    const ground = oy + RALLY.height;
     const r = this.rally;
     const x0 = (W - r.width) / 2;
     // A point nudges the whole court sideways, a few pixels, settling at once.
@@ -147,7 +158,7 @@ export class RallyView extends ArcadeView {
     const sy = (y: number) => ground - y;
     ctx.setTransform(this.dpr * k, 0, 0, this.dpr * k, 0, 0);
 
-    clouds(ctx, W, still ? 0 : r.t * 8, p.accent);
+    clouds(ctx, W, still ? 0 : r.t * 8, p.accent, oy + 18);
     hillRange(ctx, W, ground, p.green, 0);
     earth(ctx, W, ground, EARTH, 0, p);
     grass(ctx, 0, W, ground, 0, p.green);
@@ -167,8 +178,8 @@ export class RallyView extends ArcadeView {
     ctx.textBaseline = "middle";
     ctx.fillStyle = p.ink3;
     ctx.globalAlpha = 0.6;
-    ctx.fillText(String(r.won), sx(r.width / 2 - 34) * k, 22 * k);
-    ctx.fillText(String(r.lost), sx(r.width / 2 + 34) * k, 22 * k);
+    ctx.fillText(String(r.won), sx(r.width / 2 - 34) * k, (oy + 22) * k);
+    ctx.fillText(String(r.lost), sx(r.width / 2 + 34) * k, (oy + 22) * k);
     ctx.restore();
     for (let i = 0; i < RALLY.lives; i++) {
       ctx.beginPath();
