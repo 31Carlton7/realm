@@ -384,7 +384,7 @@ export function CloudMachinesSection() {
                       busy={restart === "restarting" || busy === h.id || busy === `stop-${h.id}` || busy === `update-${h.id}`} />
                     {h.lastState === "failed" && h.providerRef === null && !h.neverMade && busy !== h.id && (
                       <span className="settings-row-desc">
-                        Its create failed, and Realm could not ask {hostDriverName(h)} whether it made {h.name} anyway. Check there before you remove it: it may be billing.
+                        Creating {h.name} failed, and Realm couldn't check whether {hostDriverName(h)} made it anyway. Check there before you remove it, because it may be billing.
                       </span>
                     )}
                     {unfinished && (

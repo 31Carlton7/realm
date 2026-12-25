@@ -7,14 +7,20 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
-/** A VM's fields as today's create takes them. Only the labels Realm keeps on it can be changed after
- *  create yet. */
+/** How long a computer waits with no turn and no client before it stops itself. Its switch is never. */
+export const IDLE_STOP_CHOICES = [
+  { value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" },
+  { value: "120", label: "2 hours" }, { value: "240", label: "4 hours" },
+];
+
+/** A VM's fields as today's create takes them. Only its labels, and when it stops itself once Realm
+ *  runs on it, can be changed after create yet. */
 function vmOptions(sizeLabel: string): DriverOption[] {
   return [
     { key: "region", label: "Region", type: "string", group: "basic", mutable: "no", required: true },
     { key: "size", label: sizeLabel, type: "string", group: "advanced", mutable: "no", required: true },
     { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no", min: 1 },
-    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "no" },
+    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", choices: IDLE_STOP_CHOICES, default: 30, group: "advanced", mutable: "live" },
     { key: "spot", label: "Spot", type: "boolean", group: "advanced", mutable: "no", default: false },
     { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
   ];

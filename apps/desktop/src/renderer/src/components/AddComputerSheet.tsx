@@ -6,6 +6,7 @@ import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
 import { cloudAccount, cloudAddCopy, defaultStoredAccount, isCloudAddProvider, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { RemoveConfirm } from "./EditComputerSheet";
+import { IdleStopRow } from "./IdleStopRow";
 import { RadioMark } from "./Radio";
 import { useDissolve } from "./ScrollFades";
 import { Sheet } from "./Sheet";
@@ -555,8 +556,15 @@ function MachineConfirm({ provider, onBack }: { provider: CloudAddProvider; onBa
   const cloud = useApp((s) => s.cloud);
   const closeSheet = useApp((s) => s.closeSheet);
   const addCloudHost = useApp((s) => s.addCloudHost);
+  const drivers = useApp((s) => s.computerDrivers);
   const run = useApp((s) => s.run);
   const copy = cloud === null ? null : cloudAddCopy(cloud, provider, defaultStoredAccount(cloud, provider));
+  const base = cloud === null ? null : provider === "gcp" ? cloud.gcp.spec : provider === "aws" ? cloud.aws?.spec ?? null : null;
+  // Only a computer that stops itself (SPEC 1); its setting reaches Realm there when it is set up.
+  const driver = drivers?.find((d) => d.id === provider);
+  const idleOption = driver?.capabilities.idleStop === "host" ? driver.options.find((o) => o.key === "idleStopMinutes") ?? null : null;
+  const [idle, setIdle] = useState<number | null | undefined>(undefined);
+  const minutes = idle === undefined ? base?.idleStopMinutes ?? null : idle;
   const add = (spec?: CloudHostSpec) => {
     onBack();
     // A machine takes a while to make, and by then another sheet may be up in this one's place.
@@ -572,11 +580,12 @@ function MachineConfirm({ provider, onBack }: { provider: CloudAddProvider; onBa
     <Sheet title={copy.title} onClose={onBack} width={420} tone="confirm"
       footer={<>
         <button type="button" className="btn ghost" onClick={onBack}>Back</button>
-        <button type="button" className="btn primary" onClick={() => add()}>{copy.confirm}</button>
+        <button type="button" className="btn primary" onClick={() => add(base && idle !== undefined ? { ...base, idleStopMinutes: idle } : undefined)}>{copy.confirm}</button>
       </>}>
       <div className="confirm-stack">
         <p className="confirm-line">{copy.line}</p>
         <p className="confirm-body">{copy.body} Realm can't run sessions on it yet.</p>
+        {idleOption && base && <IdleStopRow option={idleOption} minutes={minutes} onChange={setIdle} />}
       </div>
     </Sheet>
   );

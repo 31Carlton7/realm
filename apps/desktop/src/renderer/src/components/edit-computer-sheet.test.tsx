@@ -11,7 +11,8 @@ const VM: DriverMeta = {
     { key: "region", label: "Region", type: "string", group: "basic", mutable: "no" },
     { key: "size", label: "Machine type", type: "string", group: "advanced", mutable: "no" },
     { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no" },
-    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "no" },
+    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "live", default: 30,
+      choices: [{ value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" }] },
     { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
   ],
   capabilities: { stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: true, shell: "ssh", link: "tailnet" },
@@ -87,7 +88,54 @@ describe("Edit computer sheet", () => {
     expect(fixed).toHaveTextContent("Region us-central1");
     expect(fixed).toHaveTextContent("Machine type e2-standard-4");
     expect(fixed).toHaveTextContent("Disk 100 GB");
-    // No idle stop field until it works (row 18).
+    expect(fixed).not.toHaveTextContent(/idle/i);
+  });
+
+  it("changes when a computer with Realm on it stops itself, and saves it as minutes", async () => {
+    const { api, sheet } = await mount(computer());
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeChecked();
+    expect(sheet.getByText("No session running, no terminal busy and no one connected.")).toBeInTheDocument();
+    const after = sheet.getByRole("combobox", { name: "Stop when idle after" });
+    expect(after).toHaveValue("30");
+    expect(within(after).getByRole("option", { name: "After 1 hour" })).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(after, { target: { value: "60" } });
+    expect(sheet.getByText("· changed")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { idleStopMinutes: 60 } })}`));
+  });
+
+  it("turns idle stop off with its switch, and back on at the driver's default", async () => {
+    const { api, sheet } = await mount(computer({ options: { region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 15, spot: false } }));
+    const toggle = sheet.getByRole("switch", { name: "Stop when idle" });
+    fireEvent.click(toggle);
+    expect(sheet.queryByRole("combobox", { name: "Stop when idle after" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(sheet.getByRole("combobox", { name: "Stop when idle after" })).toHaveValue("30");
+    fireEvent.click(toggle);
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { idleStopMinutes: null } })}`));
+  });
+
+  it("asks for the computer to be on before its idle stop can change", async () => {
+    const { sheet } = await mount(computer({ status: "stopped", since: Date.now() - 60_000 }));
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeDisabled();
+    expect(sheet.getByText("Start build-box to change when it stops itself.")).toBeInTheDocument();
+  });
+
+  it.each(["needs-update", "rolled-back"] as const)("shows idle stop but asks for Realm to be updated first when it is %s", async (setup) => {
+    const { sheet } = await mount(computer({ setup }));
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeDisabled();
+    expect(sheet.getByText("Update Realm on build-box first to change when it stops itself.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Realm is not set up on it", { setup: "not-set-up" as const }],
+    ["its setup failed", { setup: "failed" as const }],
+    ["it sleeps by itself", { driver: SANDBOX, options: { region: "us-pdx-1", size: "8192", diskGb: 50 } }],
+    ["its driver does not stop it from inside", { driver: { ...VM, capabilities: { ...VM.capabilities, idleStop: "none" as const } } }],
+  ])("has no idle stop field when %s", async (_why, over) => {
+    const { sheet } = await mount(computer(over));
     expect(sheet.queryByText(/Stop when idle/)).toBeNull();
   });
 

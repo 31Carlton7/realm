@@ -47,7 +47,7 @@ export class CloudHostService {
     const id = newId();
     // Compute Engine and Blaxel names are lowercase letters, digits and hyphens, starting with a letter.
     const name = `realm-${id.slice(-10).toLowerCase()}`;
-    this.store.insert({ id, spaceId, name, spec: withoutEnvValues(spec), account, accountId });
+    this.store.insert({ id, spaceId, name, spec: { ...withoutEnvValues(spec), idleStopSet: true }, account, accountId });
     this.store.setState(id, "creating", this.clock());
     try {
       const made = await p.create(name, spec);

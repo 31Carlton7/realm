@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { CloudStatus, ComputerSetup, ComputerState, ExistingCheck, SetupStep } from "@realm/contracts";
+import type { CloudStatus, ComputerDriver, ComputerSetup, DriverOption, ComputerState, ExistingCheck, SetupStep } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, fakeDrivers, type FakeData } from "../state/store.test-fakes";
 import { AddComputerSheet } from "./AddComputerSheet";
@@ -111,6 +111,53 @@ describe("Add a computer sheet", () => {
     fireEvent.click(sheet.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("dialog", { name: "Add a computer" })).toBeInTheDocument();
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
+  });
+
+  describe("when the computer stops itself", () => {
+    const option: DriverOption = {
+      key: "idleStopMinutes", label: "Stop when idle", type: "duration", default: 30, group: "advanced", mutable: "live",
+      choices: [{ value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" }],
+    };
+    const drivers = (idleStop: "host" | "none"): ComputerDriver[] => fakeDrivers(true).map((d) =>
+      (d.id === "aws" ? { ...d, options: [option], capabilities: { ...d.capabilities, idleStop } } : d));
+    const confirm = async (idleStop: "host" | "none" = "host") => {
+      const { api, store } = await mount({ computerDrivers: drivers(idleStop) });
+      await pressRow("AWS");
+      return { api, store, sheet: within(screen.getByRole("dialog", { name: "Add an AWS instance?" })) };
+    };
+    const made = async (store: Awaited<ReturnType<typeof mount>>["store"]) => {
+      await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
+      return store.getState().cloud!.hosts[0]!.spec;
+    };
+
+    it("makes it with the default when the row is left alone", async () => {
+      const { api, store, sheet } = await confirm();
+      expect(sheet.getByRole("combobox", { name: "Stop when idle after" })).toHaveValue("30");
+      expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeChecked();
+      fireEvent.click(sheet.getByRole("button", { name: "Add instance" }));
+      expect((await made(store)).idleStopMinutes).toBe(30);
+      expect(api.calls).toContain(`cloudAddHost:aws:${store.getState().activeSpaceId}`);
+    });
+
+    it("makes it with the minutes chosen", async () => {
+      const { store, sheet } = await confirm();
+      fireEvent.change(sheet.getByRole("combobox", { name: "Stop when idle after" }), { target: { value: "60" } });
+      fireEvent.click(sheet.getByRole("button", { name: "Add instance" }));
+      expect(await made(store)).toMatchObject({ provider: "aws", region: "us-east-1", idleStopMinutes: 60 });
+    });
+
+    it("makes one that never stops itself once the switch is off", async () => {
+      const { store, sheet } = await confirm();
+      fireEvent.click(sheet.getByRole("switch", { name: "Stop when idle" }));
+      expect(sheet.queryByRole("combobox", { name: "Stop when idle after" })).toBeNull();
+      fireEvent.click(sheet.getByRole("button", { name: "Add instance" }));
+      expect((await made(store)).idleStopMinutes).toBeNull();
+    });
+
+    it("shows no row for a driver whose computers do not stop themselves", async () => {
+      const { sheet } = await confirm("none");
+      expect(sheet.queryByRole("switch", { name: "Stop when idle" })).toBeNull();
+    });
   });
 
   it("sends Google Cloud to Settings ▸ Devices until a project is chosen", async () => {

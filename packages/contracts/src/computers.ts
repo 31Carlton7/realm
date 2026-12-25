@@ -139,6 +139,11 @@ export type SetupStep = z.infer<typeof SetupStepSchema>;
 export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update", "rolled-back"]);
 export type SetupState = z.infer<typeof SetupStateSchema>;
 
+/** Whether Realm is set up and running on a computer, whatever its version: what stops it when idle. */
+export function realmRuns(setup: SetupState): boolean {
+  return setup === "ready" || setup === "needs-update" || setup === "rolled-back";
+}
+
 /** Where a computer's setup is: the whole run's state and each of its steps, in order. */
 export const ComputerSetupSchema = z.object({ hostId: z.string(), state: SetupStateSchema, steps: z.array(SetupStepSchema) });
 export type ComputerSetup = z.infer<typeof ComputerSetupSchema>;
@@ -227,6 +232,11 @@ export const ComputerStateSchema = z.object({
   keeps: z.string().nullable(),
 });
 export type ComputerState = z.infer<typeof ComputerStateSchema>;
+
+/** A computer's own setting for stop when idle (SPEC 5.4): the minutes with no turn and no client
+ *  before realm serve there powers it off, 0 or unset being never. The Mac writes it there, at setup's
+ *  Check and when Edit saves it, for a driver whose `idleStop` is `host`. */
+export const COMPUTER_IDLE_STOP_KEY = "computers.idleStopMinutes";
 
 /** A change Edit saves. Only what the computer's driver marks as changeable is taken: a new name where
  *  it can be renamed, labels where it declares them, and `options` (its spec's own fields, such as
