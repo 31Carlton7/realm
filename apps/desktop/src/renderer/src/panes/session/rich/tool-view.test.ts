@@ -196,37 +196,19 @@ describe("aspectIn", () => {
 });
 
 describe("mediaWorkFor", () => {
-  it("recognises an encode, and takes the frame size the command states", () => {
-    const work = mediaWorkFor("Bash", {
-      command: 'ffmpeg -i in.mov -filter_complex "scale=808:1756,pad=1080:1920" -c:v libx264 out.mp4',
-      description: "Encode all three mockup videos",
-    });
-    expect(work).toEqual({ kind: "video", label: "Encoding video", detail: "Encode all three mockup videos", aspect: "808 / 1756" });
-  });
-
-  it("calls a single-frame grab an image, though it is the same binary", () => {
-    expect(mediaWorkFor("Bash", { command: "ffmpeg -ss 3 -i in.mov -frames:v 1 s1.png -y" }))
-      .toMatchObject({ kind: "image", label: "Rendering image" });
-  });
-
-  it("recognises the image converters", () => {
-    expect(mediaWorkFor("Bash", { command: "magick in.svg -resize 400 out.png" })).toMatchObject({ kind: "image" });
-    expect(mediaWorkFor("Bash", { command: "sips -Z 800 shot.png" })).toMatchObject({ kind: "image" });
-  });
-
-  /* Nothing is being MADE by an inspection, so nothing should be drawn as pending. `ffprobe` is
-     absent from the producer table for exactly this reason. */
-  it("declines commands that only inspect", () => {
-    expect(mediaWorkFor("Bash", { command: "ffprobe -v error -show_streams in.mov" })).toBeNull();
-    expect(mediaWorkFor("Bash", { command: "ls -la ~/Desktop/mockups" })).toBeNull();
-  });
-
-  it("requires the producer to BE the command, not a word inside one", () => {
-    expect(mediaWorkFor("Bash", { command: "cat ffmpeg-notes.txt" })).toBeNull();
-    expect(mediaWorkFor("Bash", { command: "grep convert README.md" })).toBeNull();
-    // …but it survives a path, an env prefix and a pipeline position.
-    expect(mediaWorkFor("Bash", { command: "/opt/homebrew/bin/ffmpeg -i a.mov b.mp4" })).toMatchObject({ kind: "video" });
-    expect(mediaWorkFor("Bash", { command: "cd /tmp && ffmpeg -i a.mov b.mp4" })).toMatchObject({ kind: "video" });
+  /* A command's binary says nothing about whether a picture is being made FOR the reader: the same
+     ffmpeg encodes the launch video and pulls frames out of a recording for an agent to measure.
+     THE MUTANT: the producer table back, and the frame grab below draws a 320px "Encoding video" box. */
+  it("never draws the canvas for a command, whatever its binary", () => {
+    for (const command of [
+      "cd ~/realm-scratch/resize-gray; ffmpeg -v error -y -ss 1.2 -i rec.mov -frames:v 1 f1.png",
+      'ffmpeg -i in.mov -filter_complex "scale=808:1756,pad=1080:1920" -c:v libx264 launch.mp4',
+      "/opt/homebrew/bin/ffmpeg -i a.mov b.mp4",
+      "magick in.svg -resize 400 out.png",
+      "sips -Z 800 shot.png",
+      "qlmanage -t -s 512 -o . doc.pdf",
+    ]) expect(mediaWorkFor("Bash", { command, description: "Encode the launch video" }), command).toBeNull();
+    expect(mediaWorkFor("exec_command", { command: "ffmpeg -i a.mov b.mp4" })).toBeNull();
   });
 
   it("recognises a generator tool by its own name, and captions it with the prompt", () => {
@@ -234,6 +216,19 @@ describe("mediaWorkFor", () => {
       .toEqual({ kind: "image", label: "Generating image", detail: "a calm mountain lake at dawn", aspect: "1 / 1" });
     expect(mediaWorkFor("text_to_video", { prompt: "a drone shot" })).toMatchObject({ kind: "video", aspect: "16 / 9" });
     expect(mediaWorkFor("sora", { prompt: "x", size: "1920x1080" })).toMatchObject({ kind: "video", aspect: "1920 / 1080" });
+  });
+
+  /* THE MUTANT: test the whole name again, and the Flux CD server's `get_status` draws a picture box,
+     under Claude's `mcp__server__tool` and Codex's `server.tool` alike. */
+  it("reads only the tool's own name, never the server's", () => {
+    expect(mediaWorkFor("mcp__flux__get_status", {})).toBeNull();
+    expect(mediaWorkFor("mcp__replicate__flux", { prompt: "x" })).toMatchObject({ kind: "image" });
+    expect(mediaWorkFor("mcp__video_tools__generate_image", { prompt: "x" })).toMatchObject({ kind: "image" });
+    expect(mediaWorkFor("mcp__realm__realm-media__generate_video", { prompt: "x" })).toMatchObject({ kind: "video" });
+    expect(mediaWorkFor("realm.realm-media__generate_video", { prompt: "x" })).toMatchObject({ kind: "video" });
+    expect(mediaWorkFor("flux.get_status", {})).toBeNull();
+    expect(mediaWorkFor("replicate.flux", { prompt: "x" })).toMatchObject({ kind: "image" });
+    expect(mediaWorkFor("video-tools.generate_image", { prompt: "x" })).toMatchObject({ kind: "image" });
   });
 
   it("never mistakes an ordinary tool for a generator", () => {

@@ -3,7 +3,7 @@
  * flight (run with: pnpm build && node apps/desktop/scripts/gen-canvas-live.mjs)
  *
  * Boots the BUILT app on a scratch REALM_HOME and seeds one session straight into its DB: a
- * `generate_image` call and an `ffmpeg` encode, neither with a result, in a session marked running —
+ * `generate_image` call and a `generate_video` call, neither with a result, in a session marked running —
  * so no agent runs and nothing is billed. Then it measures the canvases, samples the ring's turn
  * across frames, and captures both faces, a run of frames, Reduce motion and a quiet window.
  *
@@ -189,7 +189,7 @@ async function boot() {
   return c;
 }
 
-const ASKED = "Make the cover art and encode the teaser";
+const ASKED = "Make the cover art and the teaser";
 
 /** The turn, stopped mid-flight: two media calls with no result, in a session still running. */
 function seed(sessionId) {
@@ -200,7 +200,7 @@ function seed(sessionId) {
     [t += 1_000, "assistant_text", { messageId: "m1", text: "Drawing the cover first." }],
     [t += 1_000, "tool_call", { toolUseId: "img1", name: "mcp__media__generate_image", input: { prompt: "a calm mountain lake at dawn, mist over the water" }, parentToolUseId: null }],
     [t += 1_000, "assistant_text", { messageId: "m2", text: "And the teaser, while that runs." }],
-    [t += 1_000, "tool_call", { toolUseId: "vid1", name: "Bash", input: { command: "ffmpeg -i teaser.mov -vf scale=1920:1080 teaser.mp4", description: "Encode the teaser at 1080p" }, parentToolUseId: null }],
+    [t += 1_000, "tool_call", { toolUseId: "vid1", name: "mcp__media__generate_video", input: { prompt: "the teaser, a slow pass over the lake", size: "1920x1080" }, parentToolUseId: null }],
   ];
   const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
   const sql = ev.map(([ts, type, payload]) => `INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (${q(sessionId)}, ${ts}, ${q(type)}, ${q(JSON.stringify(payload))});`);
@@ -231,11 +231,11 @@ async function main() {
 
   const [img, vid] = await canvases(c);
   note("canvases", { img, vid });
-  check("the picture is a square and the encode its stated 16:9, with its frame size", Math.abs(img.box.w - img.box.h) <= 1 && Math.abs(vid.box.w / vid.box.h - 16 / 9) < 0.02 && vid.res === "1920 × 1080", { img: img.box, vid: vid.box, res: vid.res });
+  check("the picture is a square and the video its stated 16:9, with its frame size", Math.abs(img.box.w - img.box.h) <= 1 && Math.abs(vid.box.w / vid.box.h - 16 / 9) < 0.02 && vid.res === "1920 × 1080", { img: img.box, vid: vid.box, res: vid.res });
   check("each wears its kind's glyph, centred in the canvas and in its ring",
     img.kind === "image" && vid.kind === "video" && [img, vid].every((k) => Math.abs((k.mark.x + k.mark.w / 2) - (k.box.x + k.box.w / 2)) <= 1
       && Math.abs((k.mark.y + k.mark.h / 2) - (k.box.y + k.box.h / 2)) <= 1 && Math.abs((k.glyph.x + k.glyph.w / 2) - (k.mark.x + k.mark.w / 2)) <= 1), { img, vid });
-  check("the caption says what is being made", img.label === "Generating image" && /mountain lake/.test(img.detail ?? "") && vid.label === "Encoding video", { img: img.label, vid: vid.label });
+  check("the caption says what is being made", img.label === "Generating image" && /mountain lake/.test(img.detail ?? "") && vid.label === "Generating video", { img: img.label, vid: vid.label });
 
   // The turn, sampled: the ring advances across the samples (two reads may land on one frame).
   const turns = [];
