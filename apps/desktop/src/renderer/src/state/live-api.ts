@@ -101,6 +101,7 @@ export const liveApi = (): Api => ({
   computerState: (id) => rpc().call("computers.state", { id }),
   computerStart: (id) => rpc().call("computers.start", { id }),
   computerStop: (id) => rpc().call("computers.stop", { id }),
+  sessionHeld: (id) => rpc().call("sessions.held", { id }),
   computerEdit: (id, edit) => rpc().call("computers.edit", { id, edit }),
   computerRemove: async (id) => { await rpc().call("computers.remove", { id }); },
   computerMade: () => rpc().call("computers.made", {}),

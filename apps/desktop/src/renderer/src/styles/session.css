@@ -2478,3 +2478,5 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-col .md-table .md-file,
 .session-pane .edit-file,
 .session-pane .edit-counts { letter-spacing: normal; }
+/* A message held for a computer it has not reached: the person's bubble, saying it waits. */
+.msg-held-note { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }

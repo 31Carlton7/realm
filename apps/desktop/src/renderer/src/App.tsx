@@ -935,6 +935,7 @@ export function App() {
     const offLaya = rpc().on("laya.changed", (status) => store.getState().applyLaya(status));
     // A computer's setup runs on the server whether or not its window is open.
     const offSetup = rpc().on("computers.setup.changed", (setup) => store.getState().applyComputerSetup(setup));
+    const offHeld = rpc().on("sessions.held.changed", ({ sessionId, held }) => store.getState().applySessionHeld(sessionId, held));
     // Broadcast for EVERY space/session (binding rule 5) — applyMcpCall itself is the gate on whether
     // Activity is even open and whether the row matches its filter, same as mcp.serverStatus above.
     const offMC = rpc().on("mcp.call", (call) => store.getState().applyMcpCall(call));
@@ -960,7 +961,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);

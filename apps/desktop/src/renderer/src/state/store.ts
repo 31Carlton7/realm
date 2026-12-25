@@ -5,7 +5,7 @@ import { prKey, prName, type PrRef } from "@realm/contracts";
 import { prKeyOfItem } from "../panes/pull-request/pr-item";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
-import type { SavedTurn } from "@realm/contracts";
+import type { SavedTurn, SessionHeld } from "@realm/contracts";
 import { memoryLearningKey, memoryLearningOn } from "@realm/contracts";
 import { BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
 import { GALLERY } from "../panes/session/backdrop-gallery";
@@ -320,6 +320,8 @@ export type Api = TeammatesApi & {
   computerState(id: string): Promise<ComputerState>;
   computerStart(id: string): Promise<ComputerState>;
   computerStop(id: string): Promise<ComputerState>;
+  /** `sessions.held`: what a session on another computer holds for it. Null for one on this Mac. */
+  sessionHeld(id: string): Promise<SessionHeld | null>;
   computerEdit(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** `computers.remove`: deletes what `computerState(id).removes` lists. */
   computerRemove(id: string): Promise<void>;
@@ -1997,6 +1999,9 @@ export type AppState = TeammatesSlice & {
   computerDrivers: ComputerDriver[] | null;
   /** Each computer's setup as `computers.setup.changed` last said it, by host id. */
   computerSetups: Record<string, ComputerSetup>;
+  /** What each session on another computer holds for it, by session id, as `sessions.held.changed`
+   *  last said. */
+  sessionHeld: Record<string, SessionHeld>;
   /** The projects Realm has on each computer, by host id, as `computers.projects` last said. */
   hostProjects: Record<string, HostProject[]>;
   /** What "Clone this space's repo" would clone for each session on another computer, by session id. */
@@ -2466,6 +2471,8 @@ export type AppState = TeammatesSlice & {
   loadHosts(): Promise<void>;
   loadComputerDrivers(): Promise<void>;
   applyComputerSetup(setup: ComputerSetup): void;
+  applySessionHeld(sessionId: string, held: SessionHeld): void;
+  loadSessionHeld(sessionId: string): Promise<void>;
   /** The person's SSH aliases and saved remotes, read fresh each time Add a computer opens. */
   listSshHosts(): Promise<MethodResult<"computers.ssh.hosts">>;
   /** A first login with the person's own keys; `hostKeys` are the keys they trusted. */
@@ -5563,7 +5570,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], computerDrivers: null, computerSetups: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -7035,6 +7042,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (get().computerDrivers === null) set({ computerDrivers: await api.computerDrivers() });
       },
       applyComputerSetup(setup) { set({ computerSetups: { ...get().computerSetups, [setup.hostId]: setup } }); },
+      applySessionHeld(sessionId, held) { set({ sessionHeld: { ...get().sessionHeld, [sessionId]: held } }); },
+      async loadSessionHeld(sessionId) {
+        const held = await api.sessionHeld(sessionId);
+        if (held) get().applySessionHeld(sessionId, held);
+      },
       listSshHosts: () => api.computerSshHosts(),
       checkComputer: (ssh, hostKeys) => api.computerCheck(ssh, hostKeys),
       async loadComputerSetup(id) { get().applyComputerSetup(await api.computerSetupGet(id)); },
