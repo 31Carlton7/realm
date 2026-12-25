@@ -2468,8 +2468,9 @@ export type AppState = TeammatesSlice & {
   /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
    *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
    *  which is when the promise settles. After that, events after the last known seq are fetched and
-   *  reduced. */
-  openSession(id: string): Promise<void>;
+   *  reduced. A second open while a read is on its way returns at once and reads nothing; with `join`
+   *  it settles with that read instead, and fails if it fails. */
+  openSession(id: string, opts?: { join?: boolean }): Promise<void>;
   /** Say these sessions' transcripts are on screen, so the window keeps them; the function returned
    *  lets go. One nothing holds is dropped after a grace (`transcript-retention.ts`). */
   holdTranscripts(ids: readonly string[]): () => void;
@@ -4283,6 +4284,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** Persisted events that arrive while openSession is fetching; replayed after the fetch so order is kept. */
     const loading = new Map<string, StoredSessionEvent[]>();
+    /** Each of those reads, for an open that asks to `join` it. */
+    const reading = new Map<string, Promise<void>>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
     /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
@@ -7131,12 +7134,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // first pending permission of a focused pane (U-H4). There is nothing further to open.
         return get().revealSession(sid, spaceOf(sid));
       },
-      async openSession(id) {
+      async openSession(id, opts) {
         // A read of this log's end already on its way is waited for rather than made twice.
         const ahead = prefetching.get(id);
         if (ahead) await ahead;
-        if (loading.has(id)) return;
+        if (loading.has(id)) return opts?.join ? reading.get(id) : undefined;
         loading.set(id, []);
+        let done!: () => void, fail!: (e: unknown) => void;
+        const opening = new Promise<void>((resolve, reject) => { done = resolve; fail = reject; });
+        opening.catch(() => {}); // nobody may have joined it
+        reading.set(id, opening);
         // Buffered deltas are discarded rather than replayed onto the transcript this rebuilds: the
         // fetch re-derives it from persisted events and the reply streaming now, which is the same
         // text those deltas were spelling out.
@@ -7186,7 +7193,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (opened) get().run(() => get().refreshScripts(opened.spaceId));
           foldRead(id, read, withStreamed(id, loading.get(id) ?? [], streaming), early ? early.earlier : read.earlier);
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
-        } finally { loading.delete(id); }
+        } catch (e) {
+          fail(e);
+          throw e;
+        } finally {
+          loading.delete(id);
+          if (reading.get(id) === opening) reading.delete(id);
+          done();
+        }
         // Read with nothing holding it (a store action reading a log to act on it), it starts its grace.
         if (!retention.isHeld(id)) sweepTranscripts();
         // The rest of the tail, read in front of the end already on screen.
