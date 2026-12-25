@@ -1,8 +1,12 @@
 import type { CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
-import type { CloudProvider, CreatedHost } from "./provider";
+import type { CloudProvider, CreatedHost, FoundHost, MadeThing } from "./provider";
 
 type FakeMachine = { name: string; spec: CloudHostSpec; state: CloudHostState; endpoint: CloudHostEndpoint };
+
+/** What can go wrong at a fake provider, for a test or a live check: a create that makes the machine
+ *  and then throws, and a delete that fails or never answers. */
+export type FakeTrouble = { createThrows?: boolean; destroy?: "fails" | "hangs" };
 
 /**
  * A provider that makes nothing and bills nothing: machines are entries in a map. It takes the id of
@@ -14,13 +18,16 @@ export class FakeCloudProvider implements CloudProvider {
   readonly pauseKind: CloudPauseKind;
   readonly machines = new Map<string, FakeMachine>();
   readonly calls: string[] = [];
+  /** Changed by a test to make the provider fail, or recover, between calls. */
+  trouble: FakeTrouble;
   private next = 1;
 
   constructor(
     readonly id: string,
-    private opts: { signedIn?: boolean; rates?: { runningPerHour: number; diskPerGbMonth: number } } = {},
+    private opts: { signedIn?: boolean; rates?: { runningPerHour: number; diskPerGbMonth: number }; trouble?: FakeTrouble } = {},
   ) {
     this.pauseKind = id === "blaxel" ? "standby" : "stop";
+    this.trouble = opts.trouble ?? {};
   }
 
   async connect(): Promise<CloudAccount> {
@@ -36,7 +43,35 @@ export class FakeCloudProvider implements CloudProvider {
       ? { kind: "preview", url: `https://${ref}.preview.fake.invalid` }
       : { kind: "tailnet", hostname: `${name}.fake.ts.net`, port: 443 };
     this.machines.set(ref, { name, spec, state: "running", endpoint });
+    if (this.trouble.createThrows) throw new CtlError("CLOUD_CREATE_FAILED", `${this.id} timed out making ${name}`);
     return { providerRef: ref, endpoint: this.pauseKind === "standby" ? endpoint : null };
+  }
+
+  /** A machine Realm made and then lost track of: on the account with its label, and in no row. */
+  leave(name: string, spec: CloudHostSpec): string {
+    const ref = `${this.id}-${this.next++}`;
+    this.machines.set(ref, { name, spec, state: "running", endpoint: { kind: "tailnet", hostname: `${name}.fake.ts.net`, port: 443 } });
+    return ref;
+  }
+
+  async findByName(name: string): Promise<FoundHost | null> {
+    this.calls.push(`find ${name}`);
+    const found = [...this.machines].find(([, m]) => m.name === name);
+    if (!found) return null;
+    const [ref, m] = found;
+    return { providerRef: ref, state: m.state, endpoint: this.pauseKind === "standby" ? m.endpoint : null };
+  }
+
+  async listMade(): Promise<MadeThing[]> {
+    this.calls.push("list made");
+    return [...this.machines].map(([ref, m]) => {
+      const price = this.estimate(m.spec);
+      return { kind: "machine", name: m.name, ref, of: null, perHour: price.runningPerHour, perMonth: price.pausedPerMonth, consoleUrl: this.consoleUrl(ref) };
+    });
+  }
+
+  consoleUrl(ref: string): string {
+    return `https://console.fake.invalid/${this.id}/${ref}`;
   }
 
   async update(ref: string, spec: CloudHostSpec): Promise<void> {
@@ -56,6 +91,8 @@ export class FakeCloudProvider implements CloudProvider {
 
   async destroy(ref: string): Promise<void> {
     this.calls.push(`destroy ${ref}`);
+    if (this.trouble.destroy === "hangs") return new Promise(() => {});
+    if (this.trouble.destroy === "fails") throw new CtlError("CLOUD_DESTROY_FAILED", `${this.id} did not finish deleting ${ref}`);
     this.machine(ref);
     this.machines.delete(ref);
   }

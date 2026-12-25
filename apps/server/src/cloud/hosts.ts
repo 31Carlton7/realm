@@ -1,4 +1,4 @@
-import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec, type CloudHostState } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore } from "../store/cloud-hosts";
@@ -10,9 +10,18 @@ import type { CloudProviders } from "./provider";
  * machine Realm deletes unasked may be holding work nobody brought back.
  */
 export class CloudHostService {
-  constructor(private store: CloudHostsStore, readonly providers: CloudProviders, private clock: () => number = Date.now) {}
+  /** Removes running in this process: a row in `destroying` that is not here is one whose Remove
+   *  stopped short, so its machine may still be billing. */
+  private removing = new Set<string>();
 
-  list(): CloudHost[] { return this.store.list(); }
+  constructor(
+    private store: CloudHostsStore, readonly providers: CloudProviders, private clock: () => number = Date.now,
+    private removeWaitMs = REMOVE_WAIT_MS,
+  ) {}
+
+  list(): CloudHost[] {
+    return this.store.list().map((h) => ({ ...h, removeUnfinished: this.removeUnfinished(h) }));
+  }
 
   get(id: string): CloudHost | null { return this.store.get(id); }
 
@@ -43,10 +52,48 @@ export class CloudHostService {
       this.store.setCreated(id, made.providerRef, made.endpoint, null);
       this.store.setState(id, "running", this.clock());
     } catch (e) {
-      this.store.setState(id, "failed", this.clock());
-      throw e;
+      // A create can fail after the provider has made the machine, so ask for it by name before
+      // saying it was never made.
+      const found = await p.findByName?.(name).catch(() => null) ?? null;
+      if (!found) {
+        this.store.setState(id, "failed", this.clock());
+        throw e;
+      }
+      this.store.setCreated(id, found.providerRef, found.endpoint, null);
+      this.store.setState(id, found.state, this.clock());
+      const why = e instanceof Error ? e.message : String(e);
+      throw new CtlError("CLOUD_MADE_ANYWAY",
+        `The provider made it anyway: ${name} is ${STATE_WORD[found.state] ?? found.state}, about $${p.estimate(spec).runningPerHour.toFixed(2)} an hour while it runs. (${why})`);
     }
     return this.store.get(id)!;
+  }
+
+  /**
+   * At server start, every add the app quit during: a row still `creating` with no ref. Its provider
+   * is asked for the machine by name; one found gets its ref and real state, and `found` is told so
+   * setup can go on from Wait. One not found was never made. A provider that cannot look a machine
+   * up by name, or cannot be reached, leaves the row as it is.
+   */
+  async recover(found: (id: string) => void = () => {}): Promise<void> {
+    const stuck = this.store.list().filter((h) => h.lastState === "creating" && h.providerRef === null);
+    for (const h of stuck) {
+      let p;
+      try {
+        p = this.providers.get(h.provider, h.accountId);
+      } catch {
+        continue;
+      }
+      if (!p.findByName) continue;
+      const machine = await p.findByName(h.name).catch(() => undefined);
+      if (machine === undefined) continue;
+      if (machine === null) {
+        this.store.setState(h.id, "failed", this.clock());
+        continue;
+      }
+      this.store.setCreated(h.id, machine.providerRef, machine.endpoint, null);
+      this.store.setState(h.id, machine.state, this.clock());
+      found(h.id);
+    }
   }
 
   /** Changes a made Blaxel sandbox's memory, display name, labels and expiry. Everything else about
@@ -90,20 +137,55 @@ export class CloudHostService {
       return;
     }
     const p = this.providers.get(host.provider, host.accountId);
+    const ref = host.providerRef;
     this.store.setState(id, "destroying", this.clock());
+    this.removing.add(id);
     try {
-      await p.destroy(host.providerRef);
-    } catch (e) {
-      this.store.setState(id, "unknown", this.clock());
-      throw e;
+      let failed: unknown = null;
+      try {
+        await within(p.destroy(ref), this.removeWaitMs);
+      } catch (e) {
+        failed = e;
+      }
+      // Only the provider saying the machine is gone removes the row. Until then it stays in
+      // `destroying`, which `list` reports as a Remove that may not have finished.
+      const now = await within(p.state(ref), this.removeWaitMs).catch(() => undefined);
+      if (now !== null) {
+        const why = failed instanceof Error ? ` (${failed.message})` : "";
+        throw new CtlError("CLOUD_REMOVE_UNFINISHED", `Removing may not have finished. ${host.name} may still be billing.${why}`);
+      }
+      this.store.delete(id);
+    } finally {
+      this.removing.delete(id);
     }
-    if (await p.state(host.providerRef) !== null) {
-      this.store.setState(id, "unknown", this.clock());
-      throw new CtlError("CLOUD_HOST_STILL_THERE", `${host.name} is still on ${host.provider} after the delete`);
+  }
+
+  private removeUnfinished(h: CloudHost): CloudHost["removeUnfinished"] {
+    if (h.lastState !== "destroying" || this.removing.has(h.id) || h.providerRef === null) return null;
+    let consoleUrl: string | null = null;
+    try {
+      consoleUrl = this.providers.get(h.provider, h.accountId).consoleUrl?.(h.providerRef) ?? null;
+    } catch {
+      // A driver this build no longer has, or an account since removed: there is still no link to give.
     }
-    this.store.delete(id);
+    return { consoleUrl };
   }
 }
+
+/** How long Remove waits on the provider before saying it may not have finished: longer than AWS's
+ *  own ten minutes for a terminate, so a provider's own wait ends first and says why. */
+export const REMOVE_WAIT_MS = 12 * 60_000;
+
+/** `work`, or a rejection once `ms` have passed. `work` itself carries on. */
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer in ${Math.round(ms / 1000)} s`)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
+
+const STATE_WORD: Partial<Record<CloudHostState, string>> = { running: "running", paused: "stopped", starting: "starting", pausing: "stopping" };
 
 /** A spec as Realm keeps it: variable values go to the provider at create and are not written down. */
 function withoutEnvValues(spec: CloudHostSpec): CloudHostSpec {

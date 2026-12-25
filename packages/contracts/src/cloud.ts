@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DriverIdSchema, DriverMetaSchema } from "./computers";
+import { DriverIdSchema, DriverMetaSchema, SetupStateSchema } from "./computers";
 import { IdSchema } from "./ids";
 
 /**
@@ -197,8 +197,33 @@ export const CloudHostSchema = z.object({
   /** The name and mark of the driver that made it, as `Host.driver` carries them: `cloud.status` sets
    *  it from the registry, since `computers.drivers` leaves AWS out while REALM_AWS_HOSTS is off. */
   driver: DriverMetaSchema.pick({ name: true, logo: true }).optional(),
+  /** Set when a Remove ran past its wait or the provider refused it, and the provider has not yet
+   *  said the machine is gone: it may still be billing. `consoleUrl` is its page on the provider. */
+  removeUnfinished: z.object({ consoleUrl: z.string().nullable() }).nullable().optional(),
+  /** Where setting Realm up on it is, as `computers.setup.get` says. */
+  setup: SetupStateSchema.optional(),
 });
 export type CloudHost = z.infer<typeof CloudHostSchema>;
+
+/**
+ * Something on a connected account that carries Realm's `made-by=realm` label and that no computer in
+ * Settings ▸ Devices holds: a machine Realm lost track of, or a disk, volume or spot request that
+ * outlived its machine. Realm only lists these; it offers no delete. `perHour` is what it bills while
+ * it runs and `perMonth` what it bills stopped or as storage, either null where the provider gives none.
+ */
+export const MadeByRealmSchema = z.object({
+  provider: DriverIdSchema,
+  /** The stored account it is on, or null for the provider CLI's sign-in. */
+  accountId: z.string().nullable(),
+  account: z.string(),
+  kind: z.enum(["machine", "disk", "volume", "spot-request"]),
+  name: z.string(),
+  ref: z.string(),
+  perHour: z.number().nonnegative().nullable(),
+  perMonth: z.number().nonnegative().nullable(),
+  consoleUrl: z.string().nullable(),
+});
+export type MadeByRealm = z.infer<typeof MadeByRealmSchema>;
 
 /** The account a provider is signed in as, read from the user's own CLI sign-in and never written. */
 export const CloudAccountSchema = z.object({

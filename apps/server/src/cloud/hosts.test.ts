@@ -9,9 +9,9 @@ import { FakeCloudProvider } from "./fake";
 import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
 
-function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider) {
+function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider, removeWaitMs?: number) {
   const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
-  return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, blaxel })), () => 7) };
+  return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, blaxel })), () => 7, removeWaitMs) };
 }
 
 const SANDBOX: CloudHostSpec = {
@@ -51,21 +51,106 @@ describe("CloudHostService", () => {
     expect(hosts.list()).toEqual([]);
   });
 
-  it("keeps the row when the delete fails or the machine is still there", async () => {
+  it("keeps the row when the delete fails or the machine is still there, saying it may still bill", async () => {
     const { gcp, hosts } = setup();
     const made = await hosts.add("gcp", null);
     const destroy = gcp.destroy.bind(gcp);
     gcp.destroy = async () => { throw new Error("permission denied"); };
-    await expect(hosts.remove(made.id)).rejects.toThrow(/permission denied/);
-    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "unknown" }]);
+    await expect(hosts.remove(made.id)).rejects.toThrow(`Removing may not have finished. ${made.name} may still be billing. (permission denied)`);
+    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "destroying", removeUnfinished: { consoleUrl: "https://console.fake.invalid/gcp/gcp-1" } }]);
 
     gcp.destroy = async () => { /* says yes, deletes nothing */ };
-    await expect(hosts.remove(made.id)).rejects.toThrow(/still on gcp/);
+    await expect(hosts.remove(made.id)).rejects.toThrow(/may still be billing/);
     expect(hosts.list()).toHaveLength(1);
 
     gcp.destroy = destroy;
     await hosts.remove(made.id);
     expect(hosts.list()).toEqual([]);
+  });
+
+  it("keeps the row of a Remove that runs past its wait, and Try Remove again finishes it", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts, store } = setup(gcp, undefined, 20);
+    const made = await hosts.add("gcp", null);
+    gcp.trouble = { destroy: "hangs" };
+    await expect(hosts.remove(made.id)).rejects.toThrow(`Removing may not have finished. ${made.name} may still be billing. (no answer in 0 s)`);
+    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "destroying", removeUnfinished: { consoleUrl: expect.stringContaining("gcp-1") } }]);
+    // The provider still has it running, and that does not move the row out of Removing.
+    store.observe(made.id, "running", 8);
+    expect(hosts.get(made.id)?.lastState).toBe("destroying");
+
+    gcp.trouble = {};
+    await hosts.remove(made.id);
+    expect(hosts.list()).toEqual([]);
+  });
+
+  it("drops the row of a Remove whose delete errored once the provider says the machine is gone", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts } = setup(gcp);
+    const made = await hosts.add("gcp", null);
+    gcp.destroy = async (ref) => { gcp.machines.delete(ref); throw new Error("timed out waiting for the delete"); };
+    await hosts.remove(made.id);
+    expect(hosts.list()).toEqual([]);
+  });
+
+  it("says a row is being removed, not unfinished, while its Remove is still running", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts } = setup(gcp);
+    const made = await hosts.add("gcp", null);
+    let finish = () => {};
+    gcp.destroy = (ref) => new Promise((resolve) => { finish = () => { gcp.machines.delete(ref); resolve(); }; });
+    const removing = hosts.remove(made.id);
+    await Promise.resolve();
+    expect(hosts.list()).toMatchObject([{ lastState: "destroying", removeUnfinished: null }]);
+    finish();
+    await removing;
+  });
+
+  it("finds a machine the provider made even though its create threw, and saves its ref", async () => {
+    const gcp = new FakeCloudProvider("gcp", { trouble: { createThrows: true } });
+    const { hosts } = setup(gcp);
+    await expect(hosts.add("gcp", null)).rejects.toThrow(/^The provider made it anyway: realm-[0-9a-z]{10} is running, about \$0\.10 an hour while it runs\. \(gcp timed out making/);
+    expect(gcp.calls.filter((c) => c.startsWith("find"))).toHaveLength(1);
+    expect(hosts.list()).toMatchObject([{ providerRef: "gcp-1", lastState: "running" }]);
+  });
+
+  it("marks a create that threw and made nothing as never made", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    gcp.create = async () => { throw new Error("quota exceeded"); };
+    const { hosts } = setup(gcp);
+    await expect(hosts.add("gcp", null)).rejects.toThrow("quota exceeded");
+    expect(hosts.list()).toMatchObject([{ providerRef: null, lastState: "failed" }]);
+  });
+
+  it("at start, looks up every add the app quit during: found gets its ref, not found was never made", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts, store } = setup(gcp);
+    const spec = DEFAULT_CLOUD_HOST_SPECS.gcp;
+    for (const id of ["made", "never", "done"]) {
+      store.insert({ id, spaceId: null, name: `realm-${id}`, spec });
+      store.setState(id, "creating", 1);
+    }
+    const ref = gcp.leave("realm-made", spec);
+    gcp.idle(ref);
+    store.setCreated("done", "gcp-9", null, null);
+    const found: string[] = [];
+    await hosts.recover((id) => found.push(id));
+    expect(found).toEqual(["made"]);
+    expect(hosts.get("made")).toMatchObject({ providerRef: ref, lastState: "paused" });
+    expect(hosts.get("never")).toMatchObject({ providerRef: null, lastState: "failed" });
+    // A row with a ref already is not looked up.
+    expect(hosts.get("done")?.lastState).toBe("creating");
+    expect(gcp.calls).toEqual(["find realm-made", "find realm-never"]);
+  });
+
+  it("at start, leaves a stuck row alone when its provider cannot be asked", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    gcp.findByName = async () => { throw new Error("offline"); };
+    const { hosts, store } = setup(gcp);
+    store.insert({ id: "x", spaceId: null, name: "realm-x", spec: DEFAULT_CLOUD_HOST_SPECS.gcp });
+    store.setState("x", "creating", 1);
+    await hosts.recover();
+    expect(hosts.get("x")).toMatchObject({ providerRef: null, lastState: "creating" });
   });
 
   it("makes a sandbox of the shape chosen, handing the variable values to Blaxel and writing down only their names", async () => {

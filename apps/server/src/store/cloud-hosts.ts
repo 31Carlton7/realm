@@ -134,9 +134,11 @@ export class CloudHostsStore {
       .run(state, at, now(), state, at, id);
   }
 
-  /** What its provider says now, which moves the state's time only when the state itself changed. */
+  /** What its provider says now, which moves the state's time only when the state itself changed. A
+   *  machine being removed stays `destroying` while it is still there: only Remove ends that. */
   observe(id: string, state: CloudHostState, at: number): void {
-    if (this.get(id)?.lastState !== state) this.setState(id, state, at);
+    const was = this.get(id)?.lastState;
+    if (was !== state && was !== "destroying") this.setState(id, state, at);
   }
 
   /** When it last started, while it runs; null when stopped or never seen running. */
