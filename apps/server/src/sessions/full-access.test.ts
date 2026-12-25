@@ -129,10 +129,10 @@ describe("a session in Full access", () => {
 });
 
 describe("a task session started by a Full access parent", () => {
-  it("asking for Full access gets it, and is asked nothing a top-level Full access session is not", async () => {
+  it("inherits Full access, and is asked nothing a top-level Full access session is not", async () => {
     const { spaceId, session } = await boot();
     const parentId = session("bypassPermissions");
-    await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go", constraints: { permissionMode: "bypassPermissions" } });
+    await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go" });
     const child = app.sessions.list(spaceId).find((s) => s.id !== parentId)!;
     expect(child.permissionMode).toBe("bypassPermissions");
     await waitFor(() => ran(child.id));

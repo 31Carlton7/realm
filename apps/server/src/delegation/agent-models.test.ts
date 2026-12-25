@@ -153,7 +153,7 @@ describe("agent_start with a model by name", () => {
   it("a named model does not loosen the cap — a request above the lead is held to the lead's mode", async () => {
     const { ctx } = await boot({ parentMode: "default" });
     await app.sessions.probe();
-    await app.agentRuns.start(ctx, { goal: "go", constraints: { model: "GPT-6 Luna", permissionMode: "bypassPermissions" } });
+    await app.agentRuns.start(ctx, { goal: "go", constraints: { model: "GPT-6 Luna", permissionMode: "acceptEdits" } });
     expect(children(ctx)[0]).toMatchObject({ agentKind: "codex", permissionMode: "default" });
   });
 
