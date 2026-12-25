@@ -1,9 +1,9 @@
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import {
-  TEAMMATE_CLOCK_TURN_MS, TEAMMATE_HOME_COMPACT_WINDOW, TEAMMATE_PERMISSION_MODES, TEAM_ACCESS_MODES, TEAM_MESSAGE_WAIT_MS, TeamListArgsSchema, TeamMessageArgsSchema, TeamSetAccessArgsSchema, TeammateGetArgsSchema, TeammateSessionsArgsSchema, fenceAgentOutput, normalizeHandle, sessionLink, teammateHandle, teammateIconFromSeed,
+  TEAMMATE_CLOCK_TURN_MS, TEAMMATE_HOME_COMPACT_WINDOW, TEAMMATE_PERMISSION_MODES, TEAMMATE_USAGE_RANGES, TEAM_ACCESS_MODES, TEAM_MESSAGE_WAIT_MS, TeamListArgsSchema, TeamMessageArgsSchema, TeamSetAccessArgsSchema, TeammateGetArgsSchema, TeammateSessionsArgsSchema, fenceAgentOutput, normalizeHandle, sessionLink, teammateHandle, teammateIconFromSeed, teammateUsageWindow,
   sessionEvent, type CreateTeammateInput, type MentionRef, type ReorderTeammatesInput, type Schedule, type Session, type SessionEvent, type SessionStatus, type TeamAccess, type TeamAccessMode, type Teammate,
-  type TeammatePermissionMode, type TeammateSchedule, type SessionOutcome, type TeammateState, type TeammateTaskSession, type UpdateTeammateInput,
+  type TeammatePermissionMode, type TeammateSchedule, type SessionOutcome, type TeammateState, type TeammateTaskSession, type TeammateUsage, type UpdateTeammateInput,
 } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { leadsWithAgentsAtWork } from "@realm/view";
@@ -19,10 +19,18 @@ import type { ScheduleService } from "../schedules/service";
 import type { EnvironmentsStore } from "../store/environments";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
+import type { UsageService } from "../usage/service";
+import { costLines, costToday } from "./cost-words";
+import { findTeammates } from "./find";
 import type { TeammateRow, TeammateSessionRow, TeammatesStore } from "./store";
 
 /** How many task sessions a teammate's row carries; its page asks `teammates.sessions` for the rest. */
 const ROW_TASKS = 20;
+/** A team this size or smaller is spelled out: each teammate in a chat's instructions, and a full record
+ *  each in `team_list`. A larger one is counted there, listed at a line each, and searched with `query`. */
+const SMALL_TEAM = 8;
+/** How much of a teammate's brief its line in another's instructions carries. */
+const TEAM_LINE = 100;
 /** How long `team_message` waits for its message to come off the target's queue and be answered. */
 const DEFAULT_TIMEOUTS = { waitMs: TEAM_MESSAGE_WAIT_MS, pollMs: 250 };
 
@@ -131,6 +139,7 @@ export class TeammatesService {
     clockTurnMs?: number;
     /** The mode a task session's `agent_start` asked for, when it asked for less than it was given. */
     requestedMode?: (sessionId: string) => string | undefined;
+    usage: Pick<UsageService, "teammates">;
   }) {}
 
   close(): void {
@@ -163,6 +172,14 @@ export class TeammatesService {
     const status = new Map(all.map((s) => [s.id, s.status]));
     const outcomes = await this.d.store.outcomes(list.filter((s) => s.state === "idle").map((s) => ({ id: s.id, status: status.get(s.id)! })));
     return list.map((s) => ({ ...s, outcome: outcomes.get(s.id) ?? null }));
+  }
+
+  /** What the space's teammates cost between two moments, in the Team list's order, or just `id`'s. */
+  async usage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]> {
+    if (!this.d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    if (p.id !== null && this.row(p.id).spaceId !== p.spaceId) throw new NotFoundError("teammate", p.id);
+    const ids = p.id !== null ? [p.id] : this.d.store.list(p.spaceId, false).map((r) => r.id);
+    return this.d.usage.teammates({ ids, from: p.from, to: p.to });
   }
 
   private row(id: string): TeammateRow {
@@ -755,25 +772,32 @@ export class TeammatesService {
 
   /* ──────────────────────────────── the tools ──────────────────────────────── */
 
-  /** `team_list`: every teammate here (or every archived one), a line of who it is and a line of how it is set up. */
-  teamList(ctx: ProviderCallContext, raw: unknown = {}): CallToolResult {
+  /** `team_list`: every teammate here (or every archived one), or those `query` finds, best match first. A
+   *  line of who each is, with what it cost today, and, for a small list, a line of how it is set up; `teammate_get` has that for the rest. */
+  async teamList(ctx: ProviderCallContext, raw: unknown = {}): Promise<CallToolResult> {
     const a = parseArgs(TeamListArgsSchema, raw); if ("error" in a) return a.error;
     const archived = a.value.archived === true;
     const me = this.sessionTeammate(ctx.sessionId);
-    const rows = this.list(ctx.spaceId, archived);
-    if (rows.length === 0) return ok(archived ? "This space has no archived teammates." : "This space has no teammates.");
+    const all = this.list(ctx.spaceId, archived);
+    if (all.length === 0) return ok(archived ? "This space has no archived teammates." : "This space has no teammates.");
+    const { query } = a.value;
+    const rows = query === undefined ? all.map((t) => ({ teammate: t, line: firstLine(t.brief) })) : findTeammates(all, query);
+    if (rows.length === 0) return ok(`No ${archived ? "archived teammate" : "teammate"} here matches "${query}". There ${all.length === 1 ? "is 1" : `are ${all.length}`}: ${all.map((t) => `@${t.handle}`).join(", ")}.`);
     const probes = this.d.sessions.probeCached()?.rows ?? [];
-    return ok(rows.map((t) => {
-      const what = firstLine(t.brief) || t.name;
+    const today = await this.d.usage.teammates({ ids: rows.map((r) => r.teammate.id), ...teammateUsageWindow(1, Date.now()) });
+    const full = rows.length <= SMALL_TEAM;
+    const lines = rows.map(({ teammate: t, line }, i) => {
+      const what = line || t.name;
       const state = stateWords(t.state);
       const task = t.liveTask ? ` on "${t.liveTask}"` : "";
       const model = modelNameOf(t.agentKind, t.model, probes);
-      return `- @${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""} — ${t.name}: ${clip(what, 160)} · ${state}${task} · ${model}\n  ${setupOf(t)}`;
-    }).join("\n"));
+      return `- @${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""} — ${t.name}: ${clip(what, 160)} · ${state}${task} · ${model} · ${costToday(today[i]!)}${full ? `\n  ${setupOf(t)}` : ""}`;
+    });
+    return ok([...lines, ...(full ? [] : ["teammate_get reads one in full: its id, how it is set up and its whole brief."])].join("\n"));
   }
 
-  /** `teammate_get`: one teammate in full — its whole brief, its clock's prompt, its newest task sessions. */
-  teammateGet(ctx: ProviderCallContext, raw: unknown): CallToolResult {
+  /** `teammate_get`: one teammate in full — its whole brief, its clock's prompt, what it costs, its newest task sessions. */
+  async teammateGet(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeammateGetArgsSchema, raw); if ("error" in a) return a.error;
     const row = this.resolveAny(ctx.spaceId, a.value.to);
     if ("error" in row) return err(row.error);
@@ -781,10 +805,17 @@ export class TeammatesService {
     const me = this.sessionTeammate(ctx.sessionId);
     const model = modelNameOf(t.agentKind, t.model, this.d.sessions.probeCached()?.rows ?? []);
     const state = stateWords(t.state);
+    const now = Date.now();
+    const costs: { label: string; usage: TeammateUsage }[] = [];
+    for (const r of TEAMMATE_USAGE_RANGES) {
+      const [usage] = await this.d.usage.teammates({ ids: [t.id], ...teammateUsageWindow(r.days, now) });
+      costs.push({ label: r.label, usage: usage! });
+    }
     const lines = [
       `@${t.handle}${t.lead ? " (Lead)" : ""}${t.id === me?.id ? " (you)" : ""}${t.archived ? " (archived)" : ""} — ${t.name}`,
       setupOf(t),
       `Model: ${model}${t.model ? ` (${t.model})` : " (the CLI's default)"}. Now: ${state}${t.liveTask ? ` on "${t.liveTask}"` : ""}.`,
+      ...costLines(costs),
       ...(t.schedule ? [`Its clock says: ${t.schedule.prompt}${t.schedule.lastRunAt ? ` Last ran ${when(t.schedule.lastRunAt)}.` : ""}${t.schedule.lastSkippedAt ? ` Last skipped ${when(t.schedule.lastSkippedAt)}.` : ""}`] : []),
       "Brief:",
       t.brief.trim() || "(none)",
@@ -1055,9 +1086,11 @@ function acrossNote(by: string, space: string, wait: boolean): string {
 
 /** What a teammate's home session is told about itself and its team, on every start. */
 export function homePreamble(me: TeammateRow, others: readonly TeammateRow[]): string {
-  const team = others.length > 0
-    ? others.map((o) => `- @${o.handle}${o.lead ? " (the Lead)" : ""} — ${o.name}: ${clip(firstLine(o.brief) || "no brief yet", 200)}`).join("\n")
-    : "- Nobody else yet.";
+  const lead = others.find((o) => o.lead);
+  const team = others.length === 0 ? "- Nobody else yet."
+    : others.length <= SMALL_TEAM
+    ? others.map((o) => `- @${o.handle}${o.lead ? " (the Lead)" : ""} — ${o.name}: ${clip(firstLine(o.brief) || "no brief yet", TEAM_LINE)}`).join("\n")
+    : `- ${lead ? `@${lead.handle} is the Lead. ` : ""}${others.length} teammates work here besides you. team_list with \`query\` (a few words of the work) finds who owns something.`;
   return [
     `# You are @${me.handle} (${me.name}), a teammate in Realm`,
     "",
@@ -1069,7 +1102,8 @@ export function homePreamble(me: TeammateRow, others: readonly TeammateRow[]): s
     team,
     "",
     "## How you work",
-    `- Do real work in a task session, not in this chat: start one with agent_start, titled "${me.handle} - <task>" (agent_start's \`title\`), and collect it with agent_wait. It runs in your folder and your permission mode. Answer quick questions here.`,
+    `- Keep this chat for deciding and answering. Work of more than a few tool calls goes in a task session: start one with agent_start, titled "${me.handle} - <task>" (agent_start's \`title\`). It runs in your folder and your permission mode.`,
+    "- Collect it with agent_wait and `deferred: true`, which returns at once. End your turn there: messages still reach you while it works, and its report comes back as a new turn. Wait without `deferred` only when you cannot go on without the result.",
     "- Report back in one or two plain sentences, with a link to the session that did the work: [its title](realm://session/<its handle from agent_start>).",
     "- Ask a teammate, or hand it work, with team_message (to: its handle, or \"lead\"); add wait: true only when you need its answer before you can go on. team_list says who is here and what each is doing.",
     "- A message that starts \"From @someone:\" came from that teammate, not from the person.",

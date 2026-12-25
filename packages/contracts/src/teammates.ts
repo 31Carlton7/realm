@@ -264,9 +264,9 @@ export const TeamMessageArgsSchema = z.object({
 });
 export type TeamMessageArgs = z.infer<typeof TeamMessageArgsSchema>;
 
-/** `team_list`'s arguments: `archived` lists the archived teammates instead; `space` (an id or a
- *  name) another space's, for the Lead. */
-export const TeamListArgsSchema = z.object({ archived: z.boolean().optional(), space: z.string().trim().min(1).max(200).optional() });
+/** `team_list`'s arguments: `query` lists the teammates it finds, best match first; `archived` the
+ *  archived teammates instead; `space` (an id or a name) another space's, for the Lead. */
+export const TeamListArgsSchema = z.object({ query: z.string().trim().min(1).max(200).optional(), archived: z.boolean().optional(), space: z.string().trim().min(1).max(200).optional() });
 
 /** `space_teams` takes nothing: every space of the profile and who is on its team. */
 export const SpaceTeamsArgsSchema = z.object({});

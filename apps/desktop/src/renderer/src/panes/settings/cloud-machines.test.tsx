@@ -242,6 +242,21 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
   });
 
+  it("names and marks a recorded AWS machine by the driver it carries while AWS is not offered", async () => {
+    const host = (n: number) => ({
+      id: `01J0000000000000000000000${n}`, provider: "aws", spaceId: null, name: `realm-aws${n}`, region: "us-east-1", spec: DEFAULT_CLOUD_HOST_SPECS.aws,
+      providerRef: `i-${n}`, endpoint: null, realmVersion: null, lastState: "running" as const, lastStateAt: 1, createdAt: 1, updatedAt: 1,
+      account: `00000000000${n}`, accountId: null, driver: { name: "AWS", logo: "aws" },
+    });
+    await devices({ cloud: { ...fakeApi().data.cloud, aws: null, hosts: [host(1), host(2)] } });
+    expect(screen.queryByRole("list", { name: "AWS" })).toBeNull();
+    expect(screen.getAllByText("AWS · 1 machine")).toHaveLength(2);
+    const rows = machines().getAllByRole("listitem").filter((li) => !li.classList.contains("cloud-account-head"));
+    expect(rows.map((li) => li.querySelector("svg[data-brand]")?.getAttribute("data-brand"))).toEqual(["aws", "aws"]);
+    await pick(machines(), "realm-aws1", "Remove");
+    expect(within(screen.getByRole("dialog", { name: "Remove realm-aws1?" })).getByText("Deletes it on AWS, with its 100 GB disk.")).toBeInTheDocument();
+  });
+
   it("leaves AWS out when the status carries no AWS at all", async () => {
     const { aws: _aws, ...withoutAws } = signedOut;
     await devices({ cloud: withoutAws as unknown as CloudStatus });

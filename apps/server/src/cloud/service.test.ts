@@ -191,12 +191,15 @@ describe("CloudService", () => {
     expect((await cloud.status()).hosts).toEqual([]);
   });
 
-  it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet", async () => {
+  it("adds an EC2 instance and lists it by region and instance id, with no endpoint until it joins the tailnet, and by its driver once AWS is gated off", async () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     const { cloud, awsCalls } = setup();
     const after = await cloud.add("aws", null);
     expect(after.hosts).toMatchObject([{ provider: "aws", lastState: "running", providerRef: "us-east-1/i-00000000000000001", endpoint: null }]);
     expect(awsCalls.filter((c) => c.startsWith("ec2"))).toEqual([expect.stringMatching(/^ec2 describe-security-groups/), expect.stringMatching(/^ec2 authorize-security-group-ingress/), expect.stringMatching(/^ec2 run-instances/)]);
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    expect(cloud.drivers().map((d) => d.id)).not.toContain("aws");
+    expect((await cloud.status()).hosts).toMatchObject([{ provider: "aws", driver: { name: "AWS", logo: "aws" } }]);
   });
 });
 
