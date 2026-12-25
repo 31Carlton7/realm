@@ -2,15 +2,15 @@
  * Live check for the browser pane's ⋯ menu (run with: pnpm build && node apps/desktop/scripts/browser-menu-live.mjs)
  *
  * Boots the BUILT app on a scratch REALM_HOME with the fake agent, opens a session and a browser pane
- * beside it on a local fixture site, and drives the ⋯ menu the way a person does. The OS's own pieces —
- * the native menu, the print dialog, the confirm sheet, the Finder — are stubbed in MAIN over its
- * inspector, so the check needs no human and nothing is left on screen: the stub keeps the menu main
- * built, and the script clicks the row a person would, then closes it as the OS does. Everything about
+ * beside it on a local fixture site, and drives the ⋯ menu the way a person does. The ⋯ menu is Realm's
+ * own, drawn in the window, so the script clicks its rows. The OS's own pieces (the print dialog, the
+ * confirm sheet, the Finder) are stubbed in MAIN over its inspector, so the check needs no human and
+ * nothing is left on screen. Everything about
  * a native view (where it sits, what it shows, its zoom, what it saved) is asked of main, because a
  * page cannot tell: views run unthrottled, so a hidden page still reads as visible to itself.
  *
  * What it proves, on a real page in a real pane:
- *   1. ⋯ pops ONE native menu, at the button, with the browser's rows; nothing opens in the DOM.
+ *   1. ⋯ opens Realm's menu under the button, clear of the page's view, with the browser's rows.
  *   2. Find in page: a strip above the view that pushes the view down, counts from the page itself,
  *      Return and ⇧Return stepping through them, Escape clearing the page's highlight.
  *   3. ⌘F pressed INSIDE the page opens the strip, the page never sees the key, and the keyboard lands
@@ -198,8 +198,6 @@ async function main() {
     env: {
       ...process.env,
       REALM_HOME: home,
-      // The app draws its menus as native OS menus, which CDP cannot click; this asks for drawn ones.
-      REALM_HTML_MENUS: "1",
       REALM_PORT: String(SERVER_PORT),
       REALM_DEVTOOLS_PORT: String(CDP_PORT),
       REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
@@ -229,9 +227,8 @@ async function main() {
     return r.result.value;
   };
   const stubs = await mainEval(`(() => {
-    const { Menu, dialog, shell, BrowserWindow } = require("electron");
-    const L = globalThis.__live = { menus: [], prints: 0, dialogs: [], dialogAnswer: 1, revealed: [], stops: [], opened: [] };
-    Menu.prototype.popup = function (opts) { L.menus.push({ menu: this, opts: opts || {} }); };
+    const { dialog, shell, BrowserWindow } = require("electron");
+    const L = globalThis.__live = { prints: 0, dialogs: [], dialogAnswer: 1, revealed: [], stops: [], opened: [] };
     const fakeBox = async (...args) => {
       const o = args.length > 1 ? args[1] : args[0];
       L.dialogs.push({ attached: args.length > 1, message: o.message, detail: o.detail, buttons: o.buttons, defaultId: o.defaultId, cancelId: o.cancelId });
@@ -242,9 +239,9 @@ async function main() {
     shell.openExternal = async (url) => { L.opened.push(url); };
     const win = BrowserWindow.getAllWindows()[0];
     win.setContentSize(1500, 920);
-    return { menu: Menu.prototype.popup.toString().includes("L.menus"), dialog: dialog.showMessageBox === fakeBox, shell: shell.showItemInFolder.toString().includes("L.revealed") && shell.openExternal.toString().includes("L.opened") };
+    return { dialog: dialog.showMessageBox === fakeBox, shell: shell.showItemInFolder.toString().includes("L.revealed") && shell.openExternal.toString().includes("L.opened") };
   })()`);
-  check("main's OS pieces are stood in for, so nothing waits on a person", stubs.menu && stubs.dialog && stubs.shell, stubs);
+  check("main's OS pieces are stood in for, so nothing waits on a person", stubs.dialog && stubs.shell, stubs);
 
   /** What main says about the fixture's native view: where it is, whether it is shown, its zoom. */
   const view = () => mainEval(`(() => {
@@ -263,38 +260,63 @@ async function main() {
       if (v instanceof WebContentsView && v.webContents.getURL().startsWith(${JSON.stringify(SITE)})) return v.webContents.executeJavaScript(${JSON.stringify(js)});
     return null;
   })()`);
-  /** The last menu main was asked to pop: its rows as the OS would draw them, and where. */
-  const lastMenu = () => mainEval(`(() => {
-    const L = globalThis.__live; const last = L.menus[L.menus.length - 1]; if (!last) return null;
-    const rows = (items) => items.map((i) => ({ label: i.label, type: i.type, enabled: i.enabled, checked: i.checked, accelerator: i.accelerator ?? null, sub: i.submenu ? rows(i.submenu.items) : null }));
-    return { count: L.menus.length, rows: rows(last.menu.items), x: last.opts.x, y: last.opts.y, window: !!last.opts.window };
+  /** The ⋯ menu as drawn: its rows (each submenu opened and read in turn), and where it sits. */
+  const MORE_MENU = `document.querySelector('.popover.menu[aria-label="More"]')`;
+  const lastMenu = () => evalIn(c, `(async () => {
+    const menu = ${MORE_MENU}; if (!menu) return null;
+    const tick = () => new Promise((r) => setTimeout(r, 60));
+    const read = async (m) => {
+      const out = [];
+      for (const el of m.querySelectorAll('.menu-list [role^=menuitem], .menu-list .menu-sep')) {
+        if (el.classList.contains('menu-sep')) { out.push({ label: "", type: "separator" }); continue; }
+        const label = el.querySelector('.menu-label')?.textContent ?? "";
+        const r = { label, enabled: !el.disabled && el.getAttribute('aria-disabled') !== 'true', checked: el.getAttribute('aria-checked') === 'true',
+          accelerator: el.querySelector('.menu-kbd')?.textContent ?? null, noAgent: el.getAttribute('data-no-agent'), sub: null };
+        if (el.getAttribute('aria-haspopup') === 'menu') {
+          el.click(); await tick();
+          const sub = document.querySelector('.popover.menu[aria-label=' + JSON.stringify(label) + ']');
+          r.sub = sub ? await read(sub) : [];
+          if (sub) { sub.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await tick(); }
+        }
+        out.push(r);
+      }
+      return out;
+    };
+    const box = menu.getBoundingClientRect();
+    return { rows: await read(menu), rect: { x: box.x, y: box.y, width: box.width, height: box.height } };
   })()`);
-  /** Click a row the way a person does in the OS's menu, then close it as the OS does. A row that is
-   *  not there, or not enabled, is a FAIL of its own rather than a silent no-op. */
+  /** Click a row the way a person does, through any submenus on the way. A row that is not there, or
+   *  not enabled, is a FAIL of its own rather than a silent no-op. */
   const clickRow = async (labels) => {
     const r = await clickRowRaw(labels);
     if (r !== "ok") check(`the menu has an enabled row ${labels.join(" › ")}`, false, r);
     return r === "ok";
   };
-  const clickRowRaw = (labels) => mainEval(`(() => {
-    const L = globalThis.__live; const last = L.menus[L.menus.length - 1]; if (!last) return "no menu";
-    let items = last.menu.items, item = null;
-    for (const label of ${JSON.stringify(labels)}) {
-      item = items.find((i) => i.label === label);
-      if (!item) return "no row " + label + " in " + items.map((i) => i.label).join(" | ");
-      items = item.submenu ? item.submenu.items : [];
+  const clickRowRaw = (labels) => evalIn(c, `(async () => {
+    let menu = ${MORE_MENU}; if (!menu) return "no menu";
+    const labels = ${JSON.stringify(labels)};
+    for (const [i, label] of labels.entries()) {
+      const rows = [...menu.querySelectorAll('.menu-list [role^=menuitem]')];
+      const row = rows.find((el) => el.querySelector('.menu-label')?.textContent === label);
+      if (!row) return "no row " + label + " in " + rows.map((el) => el.querySelector('.menu-label')?.textContent).join(" | ");
+      if (row.disabled || row.getAttribute('aria-disabled') === 'true') return "disabled: " + label;
+      row.click();
+      if (i < labels.length - 1) {
+        await new Promise((r) => setTimeout(r, 60));
+        menu = document.querySelector('.popover.menu[aria-label=' + JSON.stringify(label) + ']');
+        if (!menu) return "no submenu " + label;
+      }
     }
-    if (!item.enabled) return "disabled: " + item.label;
-    item.click();
-    if (last.opts.callback) last.opts.callback();
     return "ok";
   })()`);
-  const dismissMenu = () => mainEval(`(() => { const L = globalThis.__live; const last = L.menus[L.menus.length - 1]; if (last?.opts.callback) last.opts.callback(); return true; })()`);
-  /** Press ⋯ in the pane and wait for main to be asked for a menu. */
+  const dismissMenu = () => evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
+  /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
-    const before = (await lastMenu())?.count ?? 0;
+    await until(() => evalIn(c, `!${MORE_MENU}`), 5_000, "the last menu gone");
     await evalIn(c, `(() => { document.querySelector('.browser-pane .browser-more').click(); return true; })()`);
-    return until(async () => { const m = await lastMenu(); return m && m.count > before ? m : null; }, 10_000, "a native menu");
+    await until(() => evalIn(c, `!!${MORE_MENU}`), 10_000, "the ⋯ menu");
+    await sleep(150);
+    return lastMenu();
   };
   const choose = async (labels) => {
     await openMenu();
@@ -339,24 +361,26 @@ async function main() {
   check("the first page has no Back — Realm's blank bootstrap page is not in the trail",
     await evalIn(c, `document.querySelector('.browser-pane button[aria-label=Back]').disabled`));
 
-  // ── 1. One native menu, at the button, with a browser's rows ──────────────────────────────────
+  // ── 1. Realm's menu, at the button, clear of the page, with a browser's rows ──────────────────
   const menu = await openMenu();
   const button = await evalIn(c, `(() => { const r = document.querySelector('.browser-pane .browser-more').getBoundingClientRect();
     return { left: Math.round(r.left), bottom: Math.round(r.bottom), lit: document.querySelector('.browser-more').hasAttribute('data-on'),
-      last: document.querySelector('.browser-chrome').lastElementChild === document.querySelector('.browser-more'),
-      domMenu: !!document.querySelector('[role=menu]') }; })()`);
+      last: document.querySelector('.browser-chrome').lastElementChild === document.querySelector('.browser-more') }; })()`);
   const labels = menu.rows.map((r) => r.label || "—");
   note("the ⋯ menu", labels);
   check("⋯ is the last control in the browser's toolbar", button.last, button);
-  check("⋯ pops the OS's menu at its own bottom-left, on this window", Math.abs(menu.x - button.left) <= 1 && Math.abs(menu.y - button.bottom) <= 1 && menu.window, { menu: { x: menu.x, y: menu.y }, button });
-  check("…and nothing opens in the window's DOM, which the page would paint over", !button.domMenu);
+  const shown = await view();
+  const b = shown?.bounds;
+  const overView = !!b && menu.rect.x < b.x + b.width && b.x < menu.rect.x + menu.rect.width && menu.rect.y < b.y + b.height && b.y < menu.rect.y + menu.rect.height;
+  check("⋯ opens Realm's menu under its button", menu.rect.y >= button.bottom && menu.rect.y - button.bottom <= 12, { menu: menu.rect, button });
+  check("…where the page's view is not, or the view has stepped aside", !overView || !shown.shown, { menu: menu.rect, view: shown });
   check("the button is lit while its menu is up", button.lit);
   // The second row names the Mac's default browser, which differs from one Mac to the next.
   const rows = labels.map((l, i) => (i === 1 && l.startsWith("Open in ") ? "Open in <browser>" : l));
   check("the rows are the browser's: open elsewhere, find, print, zoom, screenshot, pins, downloads, history, clear, settings",
     JSON.stringify(rows) === JSON.stringify(["Open in incognito tab", "Open in <browser>", "—", "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—", "Take a screenshot", "Pin elements to send together", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings"]), labels);
   const findRow = menu.rows.find((r) => r.label === "Find in page…");
-  check("Find shows its shortcut", findRow?.accelerator === "CmdOrCtrl+F", findRow);
+  check("Find shows its shortcut", /^(⌘F|Ctrl\+F)$/.test(findRow?.accelerator ?? ""), findRow);
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
   await dismissMenu();
   await sleep(300);
