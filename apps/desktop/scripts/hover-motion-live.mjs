@@ -154,15 +154,30 @@ const HELPER = `(() => {
     const set = new Set();
     for (const e of INV) { if (!e.ok) continue; for (const sel of [e.host, e.live.replace(/:hover(?![\\w-])/g, "")]) { if (!sel || sel === "*") continue; try { root.querySelectorAll(sel).forEach((n) => set.add(n)); } catch {} } }
     root.querySelectorAll(INTERACTIVE).forEach((n) => set.add(n));
-    const out = []; const sigs = new Set(skip);
+    const out = []; const sigs = new Set(skip); const later = []; const lsigs = new Set();
     for (const n of set) {
       if (!n.isConnected || !visible(n)) continue;
       const s = sig(n); if (sigs.has(s)) continue;
-      const p = hitPoint(n); if (!p) continue;
+      const p = hitPoint(n);
+      if (!p) {
+        // Not under the pointer yet (pointer-events: none until its row is hovered): its nearest
+        // ancestor that is, for the second pass.
+        let a = n.parentElement; while (a && a !== document.body && !hitPoint(a)) a = a.parentElement;
+        if (a && a !== document.body && !lsigs.has(s)) { lsigs.add(s); later.push({ n, s, a }); }
+        continue;
+      }
       sigs.add(s); out.push({ n, s, p });
     }
-    hm.candidates = out;
-    return out.map((c, i) => ({ i, sig: c.s, label: label(c.n), path: path(c.n), x: c.p.x, y: c.p.y }));
+    hm.candidates = out; hm.later = later;
+    return { now: out.map((c, i) => ({ i, sig: c.s, label: label(c.n), path: path(c.n), x: c.p.x, y: c.p.y })),
+      later: later.filter((l) => !sigs.has(l.s)).map((l) => ({ j: later.indexOf(l), sig: l.s, label: label(l.n), path: path(l.n) })) };
+  };
+  /** With its ancestor hovered (the pointer on the ancestor, away from it): is the control under the pointer now? */
+  hm.homeOf = (j) => { const l = hm.later[j]; const r = l.a.getBoundingClientRect(); const own = l.n.getBoundingClientRect();
+    const pts = [[r.left + 6, r.top + r.height / 2], [r.left + r.width * 0.25, r.top + r.height / 2], [r.left + r.width / 2, r.top + 4], [r.left + r.width / 2, r.bottom - 4]];
+    for (const [x, y] of pts) { const at = document.elementFromPoint(x, y); if (at && l.a.contains(at) && !l.n.contains(at) && !(x >= own.left && x <= own.right && y >= own.top && y <= own.bottom)) return { x, y }; }
+    return null; };
+  hm.promote = (j) => { const l = hm.later[j]; const p = hitPoint(l.n); if (!p) return null; hm.candidates.push({ n: l.n, s: l.s, p }); return { i: hm.candidates.length - 1, x: p.x, y: p.y };
   };
   const readAll = (list) => list.map(({ n, pseudo }) => { const cs = getComputedStyle(n, pseudo); return PROPS.map((p) => cs.getPropertyValue(p)); });
   const rectOf = (n) => { const r = n.getBoundingClientRect(); return [Math.round(r.width * 2) / 2, Math.round(r.height * 2) / 2, Math.round(r.x * 2) / 2, Math.round(r.y * 2) / 2]; };
@@ -258,24 +273,51 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
   await page.eval(HELPER);
   await page.eval(BLOCK_TIP);
   const parked = await park();
-  const list = await page.eval(`window.__hm.collect(${JSON.stringify([...measured])}, ${JSON.stringify(scope)})`);
+  const { now: list, later } = await page.eval(`window.__hm.collect(${JSON.stringify([...measured])}, ${JSON.stringify(scope)})`);
   const v = { view, n: ++viewCount, candidates: list.length, measured: 0, parked, park: parkAt, at: Date.now() - started };
   views.push(v);
-  log(`VIEW ${view}: ${list.length} controls`);
+  log(`VIEW ${view}: ${list.length} controls, ${later.length} behind a hover`);
+  v.later = later.length; v.laterMeasured = 0;
   for (const [k, c] of list.slice(0, limit).entries()) {
     if (k && k % 40 === 0) log(`  ${view}: ${k} done`);
     if (outOfTime()) { v.cut = "time"; break; }
     measured.add(c.sig);
+    if (await measureOne(view, c, null)) v.measured++;
+  }
+  // Second pass: what only takes the pointer once its row is hovered, measured from the row.
+  for (const l of limit ? later : []) {
+    if (outOfTime()) { v.cut = "time"; break; }
+    if (measured.has(l.sig)) continue;
     try {
       await park();
+      const home = await page.eval(`window.__hm.homeOf(${l.j})`);
+      if (!home) continue;
+      await mouse("mouseMoved", home.x, home.y); await sleep(350);
+      const c = await page.eval(`window.__hm.promote(${l.j})`);
+      if (!c) continue;
+      measured.add(l.sig);
+      if (await measureOne(view, { ...l, i: c.i, x: c.x, y: c.y, from: "its row hovered" }, [home.x, home.y])) v.laterMeasured++;
+    } catch (err) { results.push({ view, ...l, error: String(err?.message ?? err).slice(0, 300) }); }
+  }
+  save();
+}
+
+/** One control: pointer on, sampled; pointer off, sampled. `home` is where the pointer rests between
+ *  (off the page, or on the row that reveals the control). */
+async function measureOne(view, c, home) {
+  const rest = async () => { if (home) { await mouse("mouseMoved", ...home); await sleep(300); } else await park(); };
+  const away = home ?? parkAt;
+  {
+    try {
+      await rest();
       const prep = await page.eval(`(window.__hm.cur = ${c.i}, window.__hm.prepare(${c.i}))`);
-      if (!prep) continue;
+      if (!prep) return false;
       let pIn = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pin")`);
       await mouse("mouseMoved", prep.x, prep.y);
       await pIn;
       // A hover that had not landed by the end of the window: once more, after a park.
       if (!(await page.eval(`window.__hm.candidates[window.__hm.cur].n.matches(":hover")`))) {
-        await park();
+        await rest();
         pIn = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pin")`);
         await mouse("mouseMoved", prep.x + 0.5, prep.y + 0.5);
         await pIn;
@@ -284,16 +326,16 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
       }
       const matched = await page.eval(`window.__hm.matched()`);
       const pOut = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pout")`);
-      await mouse("mouseMoved", ...parkAt);
+      await mouse("mouseMoved", ...away);
       await pOut;
       const fin = await page.eval(`window.__hm.finish(${JSON.stringify(matched)})`);
       results.push({ view, ...c, t: Date.now() - started, tracked: prep.tracked, matched, ...fin });
-      v.measured++;
+      return true;
     } catch (err) {
       results.push({ view, ...c, error: String(err?.message ?? err).slice(0, 300) });
+      return false;
     }
   }
-  save();
 }
 
 /** The tooltip: shown after its wait, and what it does on the way in and out. Read by polling from
