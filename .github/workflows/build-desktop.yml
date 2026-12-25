@@ -190,8 +190,7 @@ jobs:
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
       # A hung shard would hold the next build of main back for the job's whole 30 minutes. The limit is on
-      # the step because a step that runs out of time fails, and a job that does is cancelled, which
-      # continue-on-error does not cover.
+      # the step so that the shard ends as a failure, which continue-on-error covers.
       - run: pnpm vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }}
         timeout-minutes: 15
 
