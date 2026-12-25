@@ -176,8 +176,42 @@ describe("the sheet", () => {
     fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
     expect(stack().querySelector(".the-queue")!.closest(".prompter-stack-panel")).not.toHaveAttribute("hidden");
     expect(stack().querySelector(".stack-agents")!.closest(".prompter-stack-panel")).toHaveAttribute("hidden");
-    fireEvent.click(within(stack()).getByRole("button", { name: "Fold" }));
+    fireEvent.click(line()!);
     expect(isOpen()).toBe(false);
+  });
+
+  it("folds from the one button the line was, which keeps focus, says it is open and has no tooltip", () => {
+    // THE MUTANTS: a separate Fold button in the head again (only a small target folds, and focus drops
+    // when the line unmounts), a `title` back on it, or aria-expanded stuck at false.
+    mount({ queued: [queuedOne("a"), queuedOne("b")] });
+    const toggle = line()!;
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(isOpen()).toBe(true);
+    expect(line()).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("2 queued");
+    expect(toggle).not.toHaveAttribute("title");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toHaveClass("prompter-stack-sheet");
+    expect(within(stack()).getAllByRole("button")[0]).toBe(toggle);
+    expect(stack().querySelector(".prompter-stack-head")).toHaveTextContent("2 queued");
+    fireEvent.click(toggle);
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the tabs out of the button, so a tab switches and does not fold, and nothing nests", () => {
+    // THE MUTANT: the head's words moved inside the button, the tabs with them: buttons in a button.
+    mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
+    fireEvent.click(line()!);
+    const tabs = within(stack()).getAllByRole("tab");
+    for (const tab of tabs) expect(line()!.contains(tab)).toBe(false);
+    expect(stack().querySelector("button button")).toBeNull();
+    fireEvent.click(tabs[1]!);
+    expect(isOpen()).toBe(true);
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   });
 
   it("opens a sub-agent from its row's arrow", () => {
@@ -243,7 +277,7 @@ describe("which tab the stack opens on", () => {
     mount({ queued: [queuedOne("a")], groups: [group(member("x"))] });
     fireEvent.click(line()!);
     fireEvent.click(within(stack()).getByRole("tab", { name: /Queued/ }));
-    fireEvent.click(within(stack()).getByRole("button", { name: "Fold" }));
+    fireEvent.click(line()!);
     fireEvent.click(line()!);
     expect(within(stack()).getByRole("tab", { name: /Queued/ })).toHaveAttribute("aria-selected", "true");
   });
@@ -276,7 +310,7 @@ describe("opening on its own when a sub-agent asks", () => {
     const { rerender } = mount({ groups, subagents: [child("x", "working"), child("y", "working"), child("z", "working")] });
     rerender({ groups, subagents: [child("x", "waiting"), child("y", "working"), child("z", "working")] });
     expect(isOpen()).toBe(true);
-    fireEvent.click(within(stack()).getByRole("button", { name: "Fold" }));
+    fireEvent.click(line()!);
     rerender({ groups, subagents: [child("x", "waiting"), child("y", "done"), child("z", "working")] });
     expect(isOpen()).toBe(false);
     rerender({ groups, subagents: [child("x", "waiting"), child("y", "done"), child("z", "waiting")] });

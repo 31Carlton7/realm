@@ -128,6 +128,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
 
   const agentsId = useId();
   const queuedId = useId();
+  const sheetId = useId();
   const ids = { agents: agentsId, queued: queuedId };
   const seg = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
@@ -181,23 +182,45 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
     </span>
   );
   const tabShown = both ? shownTab : one;
+  const shown = open && !empty;
 
   return (
     <section className="prompter-stack" aria-label={both ? "Sub-agents and queued messages" : one === "agents" ? "Sub-agents" : "Queued"}
-      data-open={(open && !empty) || undefined} data-leaving={empty || undefined} data-tab={tabShown}>
-      <div className="prompter-stack-sheet" inert={!open || empty || undefined}>
-        <div className="prompter-stack-sheet-in">
+      data-open={shown || undefined} data-leaving={empty || undefined} data-tab={tabShown}>
+      {/* One button opens and folds the stack, the whole line folded and the whole head open, so focus
+          stays on it through both. Open, the head's words are drawn over it and let the pointer through;
+          only the tabs take it. */}
+      <div className="prompter-stack-top">
+        <button ref={folded} type="button" className="prompter-stack-line" aria-expanded={shown} aria-controls={sheetId}
+          onClick={shown ? () => setOpen(false) : unfold}
+          aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
+          {!shown && line.hasQueued && (
+            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
+          )}
+          {!shown && line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
+          {!shown && both && <span className="prompter-stack-rule" aria-hidden="true" />}
+          {!shown && line.agents && (
+            <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
+              <Spinner size={14} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
+            </span>
+          )}
+          <span className="prompter-stack-end">
+            {!shown && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+            <Icon name={shown ? "chevronDown" : "chevronUp"} size={16} />
+          </span>
+        </button>
+        {shown && (
           <div className="prompter-stack-head">
             {head}
             <span className="prompter-stack-meta">
               {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
             </span>
             {tabShown === "agents" && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
-            <button type="button" className="prompter-stack-fold" aria-expanded={open} aria-label="Fold" title="Fold"
-              onClick={() => setOpen(false)}>
-              <Icon name="chevronDown" size={16} />
-            </button>
           </div>
+        )}
+      </div>
+      <div id={sheetId} className="prompter-stack-sheet" inert={!shown || undefined}>
+        <div className="prompter-stack-sheet-in">
           <div ref={body} className="prompter-stack-body">
             {agents && (
               <div id={ids.agents} role={both ? "tabpanel" : undefined} className="prompter-stack-panel" hidden={tabShown !== "agents"}>
@@ -210,25 +233,6 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
           </div>
         </div>
       </div>
-      {(!open || empty) && (
-        <button ref={folded} type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
-          aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
-          {line.hasQueued && (
-            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
-          )}
-          {line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
-          {both && <span className="prompter-stack-rule" aria-hidden="true" />}
-          {line.agents && (
-            <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
-              <Spinner size={14} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
-            </span>
-          )}
-          <span className="prompter-stack-end">
-            {line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
-            <Icon name="chevronUp" size={16} />
-          </span>
-        </button>
-      )}
     </section>
   );
 }
