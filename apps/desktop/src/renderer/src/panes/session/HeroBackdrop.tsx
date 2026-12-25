@@ -21,6 +21,26 @@ function calmRect(pane: Element, box: DOMRect): Rect | null {
 }
 
 /**
+ * The hidden spans the inks are read through. A probe has to sit where the words do, so that it
+ * resolves the theme's colours as they do, and that is inside the pane `watchLayout` watches. A watcher
+ * that answered to one would measure again, which reads the inks again: a measure every frame for as
+ * long as the session stays empty. So each probe is noted here, and the watcher passes over them.
+ */
+const probes = new WeakSet<Node>();
+
+/** A hidden span in `host` to read its colours through; the caller removes it. */
+function inkProbe(host: Element): HTMLSpanElement {
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  probes.add(probe);
+  host.appendChild(probe);
+  return probe;
+}
+
+/** Whether a change to the pane is only an ink probe coming or going, which moves nothing. */
+const probeOnly = (m: MutationRecord) => m.type === "childList" && [...m.addedNodes, ...m.removedNodes].every((n) => probes.has(n));
+
+/**
  * Calls `onChange` whenever the greeting or the prompter may have moved: the pane or either box
  * resizing, the dock's lift ending, or anything in the pane changing (the greeting's words arriving,
  * a strip appearing under the card), which moves them without resizing either. Each caller skips
@@ -34,7 +54,7 @@ function watchLayout(pane: Element, onChange: () => void): () => void {
   const greeting = pane.querySelector(".hero-greeting");
   if (greeting) resize.observe(greeting);
   dock?.addEventListener("transitionend", onChange);
-  const edits = new MutationObserver(onChange);
+  const edits = new MutationObserver((changes) => { if (!changes.every(probeOnly)) onChange(); });
   edits.observe(pane, { childList: true, subtree: true, characterData: true });
   return () => {
     resize.disconnect();
@@ -249,9 +269,7 @@ function ShaderBackdrop({ backdrop, look: lookId, held, shown }: { backdrop: Bac
  *  theme's ink cannot read on. Read through a probe, as `chatInks` reads its inks, so the line's own
  *  colour (which may already be the flip) does not answer for the theme's. */
 function greetingInks(greeting: Element): { ink: TextRun["color"]; flip: TextRun["color"] } {
-  const probe = document.createElement("span");
-  probe.hidden = true;
-  greeting.appendChild(probe);
+  const probe = inkProbe(greeting);
   const read = (v: string): TextRun["color"] => { probe.style.color = `var(${v})`; return [...resolveColor(getComputedStyle(probe).color), 1]; };
   const out = { ink: read("--ink"), flip: read("--canvas") };
   probe.remove();
@@ -391,9 +409,7 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
  *  faces. Terminal view's quiet ink is held to 3:1 too, because it prints whole lines in it. Each is
  *  read through a probe in the pane, so a `color-mix()` there arrives as a colour. */
 export function chatInks(pane: Element): { inks: Rgb[]; links: Rgb[] } {
-  const probe = document.createElement("span");
-  probe.hidden = true;
-  pane.appendChild(probe);
+  const probe = inkProbe(pane);
   const ink = (v: string) => { probe.style.color = `var(${v})`; return resolveColor(getComputedStyle(probe).color); };
   const link = getComputedStyle(pane).getPropertyValue("--chat-link").trim() ? "--chat-link" : "--accent";
   const out = { inks: ["--ink", "--ink-2"].map(ink), links: [ink(link), ...(pane.matches('[data-view="terminal"]') ? [ink("--ink-3")] : [])] };
