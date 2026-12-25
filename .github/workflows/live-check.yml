@@ -151,6 +151,7 @@ env:
     cloud-machines-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    incognito-live.mjs
     modal-over-web-live.mjs
     picker-about-hover-live.mjs
     pr-tab-live.mjs
