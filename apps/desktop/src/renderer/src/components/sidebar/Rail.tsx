@@ -125,9 +125,9 @@ function RailWhatsNew() {
  * 11-03). A tile is the space's icon in its colour, lit while the column shows that space, with the
  * count of its Needs you rows at its shoulder — the only colour a tile ever adds. A click shows
  * the space in the column (`selectSpace`), or, on the current space with a page up, puts the page
- * away (`goHome`): selecting it again would restore that page. A right-click offers what the column's title does about
- * it. Tiles drag onto each other to reorder, unless Settings sorts spaces by activity, where a drop
- * would be undone by the next status change.
+ * away (`goHome`): selecting it again would restore that page. A right-click offers what the
+ * column's title does about it. Tiles drag onto each other to reorder, unless Settings sorts spaces
+ * by activity, where a drop would be undone by the next status change.
  */
 function RailSpaces() {
   const spaces = useOrderedSpaces();
