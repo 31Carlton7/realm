@@ -223,9 +223,13 @@ async function cycle(watch, fixed, at, ms = 420) {
 
 const fades = (s, names) => Object.fromEntries(names.map((n) => [n, curve(s, n)]));
 const steady = (s) => JSON.stringify(s.before) === JSON.stringify(s.after) && (s.mid === null || JSON.stringify(s.before) === JSON.stringify(s.mid)) && s.shifts.length === 0;
-// One frame between is the floor: under Xvfb the first frame after a hover takes 100 to 170 ms, on main
-// as here, which leaves a 160 ms fade one frame to show. The rung itself is read off the transitions.
-const faded = (c) => c.between >= 1 && c.movedOnFrame >= 1 && c.movedOnFrame <= 2;
+// Under Xvfb the frame that paints a hover takes 100 to 320 ms, on main as here, so a 160 ms fade has
+// ended by the first painted frame. There the curve is kept as an observation and the transitions read
+// off the elements decide; the frames decide on a Mac.
+const FRAMES_SHOW_A_FADE = process.platform !== "linux";
+const faded = (c) => c.movedOnFrame >= 1 && c.movedOnFrame <= 2 && (!FRAMES_SHOW_A_FADE || c.between >= 1);
+const onRung = (running) => Object.values(running).flat().length > 0
+  && Object.values(running).flat().every((a) => a.ms === 160 && a.easing === "cubic-bezier(0.23, 1, 0.32, 1)");
 
 async function cardFade(tag) {
   await scrollTo(CARD("one"));
@@ -237,9 +241,9 @@ async function cardFade(tag) {
   const { enter, leave } = await cycle(watch, fixed, at);
   const names = BEFORE ? ["acts", "time"] : ["acts", "time", "veil"];
   const into = fades(enter, names), out = fades(leave, names);
-  row(`${tag}: the card's actions and time cross-fade in, frame by frame`, faded(into.acts) && faded(into.time) && (BEFORE || faded(into.veil)) && into.acts.end === 1 && into.time.end === 0,
+  row(`${tag}: the card's actions and time cross-fade in, frame by frame`, faded(into.acts) && faded(into.time) && (BEFORE || faded(into.veil)) && into.acts.end === 1 && into.time.end === 0 && onRung(enter.running),
     { into, running: enter.running });
-  row(`${tag}: and back out`, faded(out.acts) && faded(out.time) && (BEFORE || faded(out.veil)) && out.acts.end === 0 && out.time.end === 1, { out });
+  row(`${tag}: and back out`, faded(out.acts) && faded(out.time) && (BEFORE || faded(out.veil)) && out.acts.end === 0 && out.time.end === 1 && onRung(leave.running), { out, running: leave.running });
   row(`${tag}: the card runs the hover rung (160ms) and moves nothing`, steady(enter) && steady(leave)
     && Object.values(enter.running).flat().every((a) => a.ms === 160 && a.property !== "all") && Object.values(enter.running).flat().length >= 2,
   { running: enter.running, shifts: [...enter.shifts, ...leave.shifts], before: enter.before, mid: enter.mid, after: leave.after });
@@ -254,7 +258,7 @@ async function rowFade(tag) {
   const { enter, leave } = await cycle(watch, fixed, at);
   const into = curve(enter, "line"), out = curve(leave, "line");
   row(`${tag}: an earlier turn's line with Copy and Quote fades in and out on the hover rung`,
-    faded(into) && faded(out) && into.end === 1 && out.end === 0 && enter.running.line.every((a) => a.ms === 160 && a.easing === "cubic-bezier(0.23, 1, 0.32, 1)") && enter.running.line.length === 1,
+    faded(into) && faded(out) && into.end === 1 && out.end === 0 && onRung(enter.running) && onRung(leave.running),
     { into, out, running: enter.running, leaving: leave.running });
   row(`${tag}: the turn's line moves nothing`, steady(enter) && steady(leave), { shifts: [...enter.shifts, ...leave.shifts], before: enter.before, mid: enter.mid, after: leave.after });
 
@@ -265,7 +269,8 @@ async function rowFade(tag) {
   const user = await cycle(uw, uf, u);
   const ui = fades(user.enter, ["time", "actions"]), uo = fades(user.leave, ["time", "actions"]);
   row(`${tag}: your message's time and its Copy and Quote fade in together and out together`,
-    faded(ui.time) && faded(ui.actions) && faded(uo.time) && faded(uo.actions) && ui.time.framesToEnd === ui.actions.framesToEnd && steady(user.enter) && steady(user.leave),
+    faded(ui.time) && faded(ui.actions) && faded(uo.time) && faded(uo.actions) && ui.time.framesToEnd === ui.actions.framesToEnd && onRung(user.enter.running) && onRung(user.leave.running)
+      && steady(user.enter) && steady(user.leave),
     { into: ui, out: uo, running: user.enter.running });
 }
 
@@ -351,7 +356,7 @@ async function waiting(tag) {
   const { enter, leave } = await cycle({ foot: [FOOT, "opacity"] }, [FOOT], at);
   await ev(`(() => { ${WRAP}.removeAttribute("data-delegation-waiting"); return true; })()`);
   const into = curve(enter, "foot"), out = curve(leave, "foot");
-  row(`${tag}: while a wait is open the newest answer's actions fade in and out`, faded(into) && faded(out) && into.end === 1 && out.end === 0 && steady(enter), { into, out });
+  row(`${tag}: while a wait is open the newest answer's actions fade in and out`, faded(into) && faded(out) && into.end === 1 && out.end === 0 && onRung(enter.running) && steady(enter), { into, out, running: enter.running });
 }
 
 async function reduced(tag) {
