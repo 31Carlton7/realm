@@ -924,7 +924,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
    no ground: it is the session's beside it (the owner, 12-06), and its cards step off that. */
 .subagent-view { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
 .subagent-view-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 10px; flex: none;
-  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); container-type: inline-size; }
 .subagent-view-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
 .subagent-view-parent { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 /* One line, said here and not only by the crumbs: the headings' `text-wrap: balance` sets wrapping
@@ -932,7 +932,11 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: inherit; font-weight: var(--t-weight-medium); color: var(--ink); }
 .subagent-view-crumbs > svg { display: block; flex: none; color: var(--ink-3); }
-.subagent-view-head > .subagent-status-pill { margin-left: 6px; }
+.subagent-view-head > .subagent-status-pill { margin-left: 6px; flex: none; }
+/* Its time runs on in the label's text, so the pill's gap does not open between them. */
+.subagent-status-elapsed { display: contents; }
+/* A narrow head gives its room to the title: the pill's time goes before the title is cut short. */
+@container (width < 440px) { .subagent-view-head > .subagent-status-pill > .subagent-status-elapsed { display: none; } }
 .subagent-view-head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 /* A report opened as its own session keeps the session transcript's card. */
 .subagent-view-result { flex: none; max-height: 60%; display: flex; flex-direction: column; margin: 0 12px 10px; padding: 12px 6px 12px 16px;
@@ -1155,6 +1159,10 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
    short hold, so a log that answers at once never shows it. When the log comes, it opens as a page
    does, with the small rise and fade. */
 .subagent-view-loading { flex: 1; display: grid; place-items: center; color: var(--ink-3); --wait-show: var(--wait-page); }
+/* A read that failed: the error in the middle, and a finished sub-agent's report under it, which
+   came with its record and not its log, on the transcript's column. */
+.subagent-view-failed { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 0 24px 24px; }
+.subagent-view-failed > .subagent-view-result { flex: none; width: 100%; max-width: var(--prompter-w); margin-inline: auto; }
 .subagent-view-body[data-arriving] > .transcript-wrap { animation: rl-page-in var(--dur-base) var(--ease-out-strong); }
 /* Under Reduce motion nothing rises, and the log keeps its fade: its arriving is the state change. */
 @media (prefers-reduced-motion: reduce) {
