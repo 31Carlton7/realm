@@ -7,11 +7,29 @@ import { CloudHostsStore } from "../store/cloud-hosts";
 import { cloudDrivers } from "../computers/drivers";
 import { FakeCloudProvider } from "./fake";
 import { CloudHostService } from "./hosts";
-import { CloudProviders } from "./provider";
+import { CloudProviders, type CloudProvider, type CreateAccess } from "./provider";
 
 function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider, removeWaitMs?: number) {
   const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
   return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, blaxel })), () => 7, removeWaitMs) };
+}
+
+/** A fake that keeps the access each create was given. */
+class KeyedFake extends FakeCloudProvider {
+  readonly given: (CreateAccess | undefined)[] = [];
+  target?: CloudProvider["target"];
+  override create(name: string, spec: CloudHostSpec, access?: CreateAccess) {
+    this.given.push(access);
+    return super.create(name, spec);
+  }
+}
+
+/** A service that makes keys with `key` and writes down every machine it hands on to setup. */
+function withBringUp(gcp: FakeCloudProvider, key: (hostId: string) => Promise<string>) {
+  const made: string[] = [];
+  const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
+  const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp })), () => 7, undefined, { key, made: (hostId) => made.push(hostId) });
+  return { hosts, made };
 }
 
 const SANDBOX: CloudHostSpec = {
@@ -27,6 +45,26 @@ describe("CloudHostService", () => {
     expect(made.name).toMatch(/^realm-[0-9a-z]{10}$/);
     expect(gcp.calls).toEqual(["connect", `create ${made.name}`]);
     expect(made.providerRef).toBe("gcp-1");
+  });
+
+  it("makes a machine Realm logs in to with the computer's own key, and sets it up once it is made", async () => {
+    const gcp = new KeyedFake("gcp");
+    gcp.target = async () => ({ host: "203.0.113.7", port: 22, user: "realm" });
+    const { hosts, made } = withBringUp(gcp, async (hostId) => `ssh-ed25519 AAAAKEY realm-${hostId}`);
+    const host = await hosts.add("gcp", null);
+    expect(gcp.given).toEqual([{ sshPublicKey: `ssh-ed25519 AAAAKEY realm-${host.id}` }]);
+    expect(made).toEqual([host.id]);
+    gcp.trouble = { createThrows: true };
+    await expect(hosts.add("gcp", null)).rejects.toThrow(/made it anyway/);
+    expect(made).toEqual([host.id]);
+  });
+
+  it("makes a machine Realm does not log in to with no key, and leaves it unset up", async () => {
+    const gcp = new KeyedFake("gcp");
+    const { hosts, made } = withBringUp(gcp, async () => { throw new Error("no key wanted"); });
+    await hosts.add("gcp", null);
+    expect(gcp.given).toEqual([undefined]);
+    expect(made).toEqual([]);
   });
 
   it("keeps the row of a create that failed, so nothing that may bill goes unrecorded", async () => {

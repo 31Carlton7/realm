@@ -83,7 +83,8 @@ import { CloudProviders, type CloudProvider } from "./cloud/provider";
 import { fakeProvider } from "./cloud/fake";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
 import { ComputerEdits } from "./computers/edit";
-import { checkExisting, fingerprint, remoteSuggestions, sshConfigHosts } from "./computers/existing";
+import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHosts } from "./computers/existing";
+import { waitForMachine } from "./computers/machine-wait";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
 import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
@@ -95,7 +96,7 @@ import { TunnelManager } from "./computers/tunnels";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
 import { IdleStop, poweroff } from "./computers/idle-stop";
-import { SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
+import { SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
@@ -1026,7 +1027,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const fakeCloud = new Set((process.env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()));
   const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
   const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
-  const cloudHostService = new CloudHostService(cloudHosts, cloudProviders);
+  // Without a Keychain there is no key to make, so a machine is made as before and not set up.
+  const cloudHostService = new CloudHostService(cloudHosts, cloudProviders, undefined, undefined, opts.computerSecrets ? {
+    key: (hostId) => makeSshKey(hostId, opts.computerSecrets!),
+    made: (hostId) => {
+      computerSetup.step(hostId, "create", { state: "done", startedAt: null, endedAt: Date.now(), error: null, fix: null });
+      setupRunner.start(hostId, "machine", "wait");
+    },
+  } : null);
   const cloud = new CloudService({
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
@@ -1051,13 +1059,28 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const ownLink = async (hostId: string, target: SshTarget): Promise<SshLink> => ({
     hostId, route: await sshRoute(target, userSshConfig), identityFile: "", agentSocket: sshAgent.socket, knownHosts: knownHosts.file, own: await ownIdentity(target, userSshConfig),
   });
+  /** A made machine's address as its provider says now, recorded when a restart changed it. Null for a
+   *  computer the person has, a provider Realm does not log in to, or one that cannot be asked now, when
+   *  the address on record is tried. */
+  const machineTarget = async (hostId: string): Promise<SshTarget | null> => {
+    const host = cloudHosts.get(hostId);
+    if (!host?.providerRef) return null;
+    let target: SshTarget | null;
+    try {
+      target = await cloudProviders.get(host.provider, host.accountId).target?.(host.providerRef) ?? null;
+    } catch {
+      return null;
+    }
+    if (target && target.host !== cloudHosts.sshTarget(hostId)?.host) cloudHosts.setSsh(hostId, target, null);
+    return target;
+  };
   const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
   const stopLogPrune = computerLog.pruneEvery(60 * 60_000);
   const tunnels = new TunnelManager({
     resolve: async (hostId) => {
       const ssh = cloudHosts.ssh(hostId);
       if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
-      return { remotePort: ssh.remotePort, link: await sshLink(hostId, ssh.target) };
+      return { remotePort: ssh.remotePort, link: await sshLink(hostId, await machineTarget(hostId) ?? ssh.target) };
     },
     log: (hostId, line) => computerLog.write(hostId, line),
   });
@@ -1119,6 +1142,25 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       return sshShell(link);
     },
     publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
+    machine: {
+      create: async (hostId) => {
+        // The machine is made as it is added; Try again from Create has nothing left to make.
+        if (!cloudHosts.get(hostId)?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
+      },
+      wait: async (hostId, signal) => {
+        const host = cloudHosts.get(hostId);
+        if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
+        const up = await waitForMachine({
+          provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
+          scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }),
+        });
+        cloudHosts.setSsh(hostId, up.target, up.hostKeys.map(fingerprint));
+        knownHosts.pin(hostId, up.hostKeys);
+        return up.scanned
+          ? `the provider showed no host keys in time, so the ones ${up.target.host} offered were trusted: ${up.hostKeys.map(fingerprint).join(", ")}`
+          : `host keys from the provider: ${up.hostKeys.map(fingerprint).join(", ")}`;
+      },
+    },
     install: { version: SERVER_VERSION, files: SERVER_INSTALL },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {

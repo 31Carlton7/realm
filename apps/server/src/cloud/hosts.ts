@@ -4,6 +4,10 @@ import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
 import type { CloudProviders } from "./provider";
 
+/** Setting Realm up on a machine it logs in to over SSH: `key` makes the computer's own key and answers
+ *  its public line, and `made` starts setup once the provider has made the machine. */
+export type BringUp = { key(hostId: string): Promise<string>; made(hostId: string): void };
+
 /**
  * Adding and removing cloud machines, each only because the user asked. Nothing in Realm calls
  * `remove` on its own — not a deleted space, not an idle host, not a failed create — because a
@@ -16,7 +20,7 @@ export class CloudHostService {
 
   constructor(
     private store: CloudHostsStore, readonly providers: CloudProviders, private clock: () => number = Date.now,
-    private removeWaitMs = REMOVE_WAIT_MS,
+    private removeWaitMs = REMOVE_WAIT_MS, private bringUp: BringUp | null = null,
   ) {}
 
   list(): CloudHost[] {
@@ -49,8 +53,9 @@ export class CloudHostService {
     const name = `realm-${id.slice(-10).toLowerCase()}`;
     this.store.insert({ id, spaceId, name, spec: { ...withoutEnvValues(spec), idleStopSet: true }, account, accountId });
     this.store.setState(id, "creating", this.clock());
+    const access = p.target && this.bringUp ? { sshPublicKey: await this.bringUp.key(id) } : undefined;
     try {
-      const made = await p.create(name, spec);
+      const made = await p.create(name, spec, access);
       this.store.setCreated(id, made.providerRef, made.endpoint, null);
       this.store.setState(id, "running", this.clock());
     } catch (e) {
@@ -68,6 +73,7 @@ export class CloudHostService {
       throw new CtlError("CLOUD_MADE_ANYWAY",
         `The provider made it anyway: ${name} is ${STATE_WORD[found.state] ?? found.state}, about $${p.estimate(spec).runningPerHour.toFixed(2)} an hour while it runs. (${why})`);
     }
+    if (access) this.bringUp!.made(id);
     return this.store.get(id)!;
   }
 

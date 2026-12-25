@@ -37,7 +37,7 @@ export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider, sto
     return {
       title: "Add a Google Cloud machine?", confirm: "Add machine",
       line: `${g.spec.size}, ${g.spec.diskGb} GB disk, ${g.spec.region}, on ${project}${stored ? ` as ${stored.name}` : ""}.`,
-      body: `It bills about ${usd(g.estimate.runningPerHour)} an hour until you remove it.`,
+      body: `It bills about ${usd(g.estimate.runningPerHour)} an hour until you remove it. Realm sets itself up on it once it is made.`,
     };
   }
   if (provider === "aws") {
@@ -47,7 +47,7 @@ export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider, sto
     return {
       title: "Add an AWS instance?", confirm: "Add instance",
       line: `${a.spec.size}, ${a.spec.diskGb} GB disk, ${a.spec.region}, on account ${account}.`,
-      body: `It bills about ${usd(a.estimate.runningPerHour)} an hour until you remove it.`,
+      body: `It bills about ${usd(a.estimate.runningPerHour)} an hour until you remove it. Realm can't run sessions on it yet.`,
     };
   }
   const b = cloud.blaxel;
@@ -56,7 +56,7 @@ export function cloudAddCopy(cloud: CloudStatus, provider: CloudAddProvider, sto
   return {
     title: "Add a Blaxel sandbox?", confirm: "Add sandbox",
     line: `${sizeWord(b.spec)} memory, ${b.spec.diskGb} GB volume, ${b.spec.region}, in ${workspace}.`,
-    body: `It bills about ${usd(b.estimate.runningPerHour)} an hour while busy and pauses by itself when idle. Paused, it costs about ${usd(b.estimate.pausedPerMonth)} a month until you remove it.`,
+    body: `It bills about ${usd(b.estimate.runningPerHour)} an hour while busy and pauses by itself when idle. Paused, it costs about ${usd(b.estimate.pausedPerMonth)} a month until you remove it. Realm can't run sessions on it yet.`,
   };
 }
 

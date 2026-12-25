@@ -14,8 +14,8 @@
  *   stopped   build-box stopped: the row asks for it to be started first.
  *   needs update  build-box with an older Realm: the row asks for Realm there to be updated first.
  *   not set up  another VM Realm has not set up has no idle stop field at all.
- *   add       Add a computer ▸ Google Cloud: the confirm has the row, on after 30 minutes; picked 1 hour,
- *             the machine made has 60. gcloud on the PATH is a stand-in that only names a project.
+ *   add       Add a computer ▸ Google Cloud: the confirm has the row, on after 30 minutes, and says Realm
+ *             sets itself up on the machine; picked 1 hour, the machine made has 60. gcloud on the PATH is a stand-in that only names a project.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
@@ -280,6 +280,7 @@ async function main() {
   await until(() => evalIn(`!!${ROW(ADD)}`), 5_000, "the confirm with its row");
   check("add: the confirm has the Stop when idle row, on, after 30 minutes",
     (await evalIn(`${ROW(ADD)}.querySelector('select').value`)) === "30" && await evalIn(`${ROW(ADD)}.querySelector('[role=switch]').checked`), await dialogText(ADD));
+  check("add: the confirm says Realm sets itself up on the machine once it is made", (await dialogText(ADD)).includes("Realm sets itself up on it once it is made."), await dialogText(ADD));
   await evalIn(`(() => { const s = ${ROW(ADD)}.querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '60'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await until(() => evalIn(`${ROW(ADD)}.querySelector('select').value === "60"`), 5_000, "1 hour picked");
   await shots("6-add", ADD);
