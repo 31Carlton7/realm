@@ -286,8 +286,10 @@ export class HostRouter {
 
   async interrupt(sessionId: string): Promise<void> {
     // A Stop pressed mid-turn is for that turn: one the mirror sees start after this seq is a later one.
+    // When it is pressed, so a sub-agent started there after it is left be (`drainNow`).
     const running = ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
-    const held = this.hold(sessionId, "sessions.interrupt", running ? { local: { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0 } } : {});
+    const pressedAt = Date.now();
+    const held = this.hold(sessionId, "sessions.interrupt", { local: running ? { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0, pressedAt } : { pressedAt } });
     const wait = setTimeout(() => {
       this.waits.delete(wait);
       if (!this.d.outbox.has(held.id)) return;
@@ -346,6 +348,10 @@ export class HostRouter {
       const confirmed = dedupes ? [...this.confirms.get(row.hostId) ?? []] : [];
       const { local, ...wire } = held.params;
       if (stop === "too" || stop === "only") wire.subAgents = stop;
+      // A Stop with no turn to stop is for the sub-agents at work when it was pressed. Sent as an age,
+      // since the computer's clock is not this Mac's.
+      const pressedAt = (local as { pressedAt?: number } | undefined)?.pressedAt;
+      if (stop === "only" && pressedAt !== undefined) wire.subAgentsOlderThanMs = Math.max(0, Date.now() - pressedAt);
       let params: Record<string, unknown>;
       try {
         params = { id: row.remoteSessionId, ...wire, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),

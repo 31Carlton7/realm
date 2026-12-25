@@ -416,7 +416,7 @@ export class SessionService {
      *  `modeSet` (optional) is told a session's permission mode was just set, so its running
      *  children come down with it (`AgentRunService.cascadeMode`).
      *  Optional — a harness without delegation behaves exactly as before. */
-    browserAgents?: { parentInterrupted(sessionId: string): void; startedByPerson?(sessionId: string): boolean; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
+    browserAgents?: { parentInterrupted(sessionId: string): void; startedByPerson?(sessionId: string): boolean; dropWaiting?(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
       afterCompaction?(sessionId: string): string | undefined;
       modeSet?(sessionId: string, mode: string): Promise<void> };
     /** Plan 12 W5: the notifications feed's session hooks. `handleSessionEvent` gets the session row as
@@ -1686,12 +1686,14 @@ export class SessionService {
   /** `keepDelegated`: the caller has settled this session's delegated runs itself, and only the turn
    *  is stopped (a teammate's clock running past its time keeps the task sessions it started).
    *  `subAgents`: a Mac stopping a session it mirrors here (`HostRouter.interrupt`) also stops every
-   *  sub-agent under it, those no run here tracks included; `only` leaves the session's own turn be. */
-  async interrupt(id: string, opts: { keepDelegated?: boolean; subAgents?: "too" | "only" } = {}): Promise<void> {
+   *  sub-agent under it, those no run here tracks included; `only` leaves the session's own turn be.
+   *  `startedBefore`: a Stop the Mac held while the link was down is for the sub-agents at work when
+   *  it was pressed, and one started since is left be, as are the runs the session started since. */
+  async interrupt(id: string, opts: { keepDelegated?: boolean; subAgents?: "too" | "only"; startedBefore?: number } = {}): Promise<void> {
     if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id);
     if (opts.subAgents === "only") {
-      this.d.browserAgents?.parentInterrupted(id);
-      return this.stopSubAgents(id);
+      if (opts.startedBefore === undefined) this.d.browserAgents?.parentInterrupted(id);
+      return this.stopSubAgents(id, opts.startedBefore);
     }
     if (opts.subAgents === "too") await this.stopSubAgents(id);
     // Interrupting a session also cancels its delegated browser-agent run (W5): the child is
@@ -1706,12 +1708,16 @@ export class SessionService {
     await this.live.get(id)?.handle.interrupt();
   }
 
-  /** Stops each sub-agent running or waiting down `id`'s line, but one a person started. */
-  private async stopSubAgents(id: string): Promise<void> {
+  /** Stops each sub-agent running or waiting down `id`'s line, but one a person started, or whose turn
+   *  now is the person's own: a lead's Stop is for the work its lead gave it, not a chat with it. */
+  private async stopSubAgents(id: string, startedBefore = Number.POSITIVE_INFINITY): Promise<void> {
     for (const child of this.d.sessions.listDispatchedBy(id)) {
-      if (!CHILD_KINDS.has(child.dispatchedBy!.kind) || this.d.browserAgents?.startedByPerson?.(child.id)) continue;
-      await this.stopSubAgents(child.id);
+      if (!CHILD_KINDS.has(child.dispatchedBy!.kind) || this.d.browserAgents?.startedByPerson?.(child.id) || this.personStartedTurn(child.id)) continue;
+      if (child.createdAt > startedBefore) continue;
+      await this.stopSubAgents(child.id, startedBefore);
       if (this.statusActive(child.id)) await this.interrupt(child.id);
+      // Still waiting for a slot, or being set up.
+      else this.d.browserAgents?.dropWaiting?.(child.id);
     }
   }
 
