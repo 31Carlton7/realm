@@ -147,7 +147,7 @@ export type Deps = {
   existingComputers?: {
     sshHosts(): Promise<{ hosts: SshConfigHost[]; remotes: RemoteSuggestion[] }>;
     check(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
-    add(input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): ComputerSetup;
+    add(input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup>;
     log(id: string): string;
   };
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */

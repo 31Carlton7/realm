@@ -7,16 +7,16 @@
  * (the container, logged in to with the scratch home's own key), `gpu-rig` (an address nothing answers)
  * and `piped` (a ProxyCommand, which Realm refuses). Its known_hosts knows `lab`; a remotes.json holds
  * one saved remote. The container has no systemd, so it carries a stand-in `systemctl` for Connect's
- * check, and a branch build bundles no tarball checksums, so setup stops at Install Realm.
+ * check. Linux has no Keychain to make Realm's own key in, so setup stops at Add Realm's key.
  *
  *   choose   step 1: the SSH list first, then the providers.
  *   ssh      step 2: `lab` picked, checked with the person's own key, answered.
  *   typed    step 2: a typed address and port that known_hosts does not know: its key to trust, nothing logged in to.
  *   remotes  step 2: the saved remote offered under the address.
  *   setup    step 3: setup running.
- *   failed   step 3: Install Realm failed, with Try again from it and Show the log.
+ *   failed   step 3: Add Realm's key failed, with Try again from it and Show the log.
  *   ready    step 4: the same computer's setup handed to the window as all done, as the server's
- *            `computers.setup.changed` would, since this build cannot finish setting up.
+ *            `computers.setup.changed` would, since setup cannot finish on Linux.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
@@ -227,9 +227,10 @@ async function main() {
   await shots("3-setup", "Setting up lab");
   await until(async () => (await dialogText("Setting up lab")).includes("Try again from"), 60_000, "setup to stop");
   const failed = await dialogText("Setting up lab");
-  check("Connect and Add Realm's key finish over the person's key, and Install stops this build", /Try again from Install Realm/.test(failed), failed);
-  const authorized = execFileSync("docker", ["exec", CONTAINER, "cat", "/home/realm/.ssh/authorized_keys"], { encoding: "utf8" });
-  check("Add Realm's key put Realm's own key on the computer, and only there", authorized.trim().split("\n").length === 1 && !authorized.includes("you@stub"), authorized.split(" ").slice(0, 1));
+  check("Connect logs in with the person's key, and Add Realm's key stops for want of a Keychain", /Try again from Add Realm's key/.test(failed) && failed.includes("Keychain")
+    && await evalIn(`[...document.querySelectorAll('.cc-stp[data-state="done"] .cc-nm')].map((n) => n.textContent).join() === "Connect"`), failed);
+  const authorized = execFileSync("docker", ["exec", CONTAINER, "sh", "-c", "cat /home/realm/.ssh/authorized_keys 2>/dev/null || true"], { encoding: "utf8" });
+  check("nothing was written to the computer's authorized_keys", authorized.trim() === "", authorized.split(" ").slice(0, 1));
   check("the person's ~/.ssh is left as it was", fs.readFileSync(path.join(sshDir, "config"), "utf8").startsWith("Host lab") && !fs.existsSync(path.join(sshDir, "authorized_keys")));
   await shots("3-failed", "Setting up lab");
 
