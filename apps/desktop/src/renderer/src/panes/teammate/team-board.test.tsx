@@ -114,11 +114,40 @@ describe("the board on the Team page", () => {
     api.calls.length = 0;
     await act(async () => { hear({ spaceId: "s1" }); });
     await waitFor(() => expect(shown()).toEqual([["Waiting on you", ["Here"]]]));
-    // A board nobody has opened is not read.
+    // The board of a space with no teammates is not read.
     await act(async () => { hear({ spaceId: "s2" }); });
     expect(api.calls.filter((c) => c.startsWith("teamBoard:"))).toEqual(["teamBoard:s1"]);
     stop();
     expect(off).toHaveBeenCalled();
+  });
+
+  it("is never drawn after the teammates below it, which would push them down", async () => {
+    const { api, store } = await mount([boardRow(1, "s1", { title: "Here" })]);
+    act(() => store.setState({ teammates: {}, teamBoard: {} }));
+    const page = document.querySelector(".space-team")!;
+    const listFirst: boolean[] = [];
+    const seen = new MutationObserver(() => listFirst.push(page.textContent!.includes("CTO") && !page.querySelector(".tm-board")));
+    seen.observe(page, { childList: true, subtree: true });
+    let answer!: () => void;
+    const read = api.teamBoard.bind(api);
+    api.teamBoard = (id) => new Promise((resolve) => { answer = () => resolve(read(id)); });
+    const refreshed = store.getState().refreshTeammates("s1");
+    await act(async () => { await vi.waitFor(() => expect(answer).toBeDefined()); });
+    expect(page).not.toHaveTextContent("CTO");
+    await act(async () => { answer(); await refreshed; });
+    await waitFor(() => expect(page).toHaveTextContent("CTO"));
+    expect(shown()).toEqual([["Nobody next", ["Here"]]]);
+    seen.disconnect();
+    expect(listFirst.length).toBeGreaterThan(0);
+    expect(listFirst).not.toContain(true);
+  });
+
+  it("shows the teammates even when the board cannot be read", async () => {
+    const { api, store } = await mount([boardRow(1, "s1")]);
+    act(() => store.setState({ teammates: {}, teamBoard: {} }));
+    api.teamBoard = async () => { throw new Error("no"); };
+    await act(() => store.getState().refreshTeammates("s1"));
+    expect(document.querySelector(".space-team")).toHaveTextContent("CTO");
   });
 
   it("is read again with every space's teammates, as after the socket was down", async () => {

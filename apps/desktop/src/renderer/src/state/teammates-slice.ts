@@ -32,7 +32,7 @@ export type TeammatesSlice = {
   teamGroupsFolded: string[];
   /** By space: its Team access, held once a control has read it, and read again with its teammates. */
   teamAccess: Record<string, TeamAccess>;
-  /** By space: its team board, held once its Team page has shown it, and read again when a row changes. */
+  /** By space: its team board, held wherever there are teammates, and read again when a row changes. */
   teamBoard: Record<string, BoardRow[]>;
 
   /** One space's teammates again, or every space's, and the sessions held for them. */
@@ -91,14 +91,15 @@ export function teammatesSlice<S extends Host>(
         get().sendReadMarks();
         const list = await api.teammates(id);
         get().sendReadMarks();
+        /* A team's board is held before its teammates are, so the Team page draws both at once. After the
+           socket was down it is read again: a row's change went unheard. */
+        if (list.some((t) => !t.archived) && !(spaceId && get().teamBoard[id])) await get().loadTeamBoard(id).catch(() => undefined);
         putSpace(id, list);
       }));
       const held = Object.keys(get().teammateSessions)
         .filter((tid) => ids.some((id) => get().teammates[id]?.some((t) => t.id === tid)));
       await Promise.all(held.map((tid) => get().loadTeammateSessions(tid).catch(() => undefined)));
       await Promise.all(ids.filter((id) => get().teamAccess[id]).map((id) => get().loadTeamAccess(id).catch(() => undefined)));
-      // Every space's teammates are read again after the socket was down, when a row's change went unheard.
-      if (!spaceId) await Promise.all(Object.keys(get().teamBoard).map((id) => get().loadTeamBoard(id).catch(() => undefined)));
     },
     async createTeammate(input) {
       const made = await api.teammateCreate(input);
