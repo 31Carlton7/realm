@@ -33,7 +33,11 @@ const stamp = (paths: string[]): string => paths.map((p) => { try { return Strin
  * lose their open connections within `sweepMs`, and a certificate renewed on disk (`tailscale cert`,
  * certbot) is picked up without a restart, so a server up for months never starts serving an expired one.
  */
-export async function startAccess(o: { rpc: RpcServer; home: string; log: (line: string) => void } & AccessOptions): Promise<Access> {
+export async function startAccess(o: {
+  rpc: RpcServer; home: string; log: (line: string) => void;
+  /** Told the valid token ids at start and on every sweep, so what a revoked token left behind goes with it. */
+  tokensNow?: (valid: ReadonlySet<string>) => void;
+} & AccessOptions): Promise<Access> {
   checkListen(o.listen);
   const tlsFiles = o.listen.tls;
   const tokens = new AccessTokens(o.home, o.log);
@@ -47,7 +51,12 @@ export async function startAccess(o: { rpc: RpcServer; home: string; log: (line:
   const url = listenUrl(o.listen, listener.port);
   o.log(`[realm-server] listening for remote clients on ${url}`);
   if (tokens.count() === 0) o.log("[realm-server] no access tokens yet: make one on this machine with `realm token create <name>`");
-  const sweep = setInterval(() => listener.dropRevoked(tokens.ids()), o.sweepMs ?? 2_000);
+  o.tokensNow?.(tokens.ids());
+  const sweep = setInterval(() => {
+    const valid = tokens.ids();
+    listener.dropRevoked(valid);
+    o.tokensNow?.(valid);
+  }, o.sweepMs ?? 2_000);
   sweep.unref?.();
   let seen = tlsFiles ? stamp([tlsFiles.cert, tlsFiles.key]) : "";
   const renew = tlsFiles ? setInterval(() => {
