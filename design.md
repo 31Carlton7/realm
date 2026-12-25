@@ -1147,11 +1147,14 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   each time a hover was looked at: a tool row's "a slight animation" (12-04), an underline "very
   quick and snappy, not instant" (12-05), and the sessions in the sidebar and the buttons inside a
   session (12-17). An eased fill moves on the first frame, so the pointer never waits on it; the
-  fade on the way out is what keeps a sweep across a row of buttons from strobing. What the pointer
-  reveals (a row's actions, a tooltip) still appears at once, because a control that fades in is one
-  the pointer has to wait for. Inside a session a button lightens on the see-through step (`--hover`),
-  as a tool row does, so over a session's picture it stays "brighter but still transparent" (12-05)
-  rather than the solid step the transcript turns its fills into.
+  fade on the way out is what keeps a sweep across a row of buttons from strobing. A control the
+  pointer reveals, a row's actions or a message's time, fades in and out on the same timing, in
+  opacity alone (the owner, 12-25: "I need a hover animation here"). It takes clicks from the frame
+  the pointer arrives, so nobody waits for it, and hidden it takes none; focus inside the row reveals
+  it too. Nothing changes size or moves. Where the actions stand in for something, a finished
+  sub-agent's time, the two cross-fade in that one spot. Inside a session a button lightens on the
+  see-through step (`--hover`), as a tool row does, so over a session's picture it stays "brighter but
+  still transparent" (12-05) rather than the solid step the transcript turns its fills into.
 - A row chosen from a list — a menu item, a palette result, a segment — changes instantly in both
   directions. The highlight is the current choice, and a choice is never half-made.
 - A sidebar row lights under the pointer as every control does: a see-through step a rung under

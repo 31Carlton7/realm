@@ -733,8 +733,6 @@ describe("§6 motion table", () => {
     const reveals = [
       ".pane-tab:hover .pane-tab-close",
       ".skill-row:hover .skill-more",
-      ".msg-teammate-row:hover .msg-user-at",
-      ".msg-user-row:hover .msg-user-at",
       ".composer-queue-item:is(:hover, :focus-within) .queue-grip",
       ".composer-queue-item:is(:hover, :focus-within) .queue-steps",
       ".attach-tile:hover .attach-tip",
@@ -748,6 +746,45 @@ describe("§6 motion table", () => {
     // A tab is a div, not a button, so the pressed-control list has to name it for its own press.
     const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:active, [data-press-tracking])")));
     expect(list!.selectors.join(", ")).toContain(".pane-tab");
+  });
+
+  /* 12-25: "I need a hover animation here": a finished sub-agent's time swapped for its actions in one
+     frame, and a message's Copy, Quote and run line popped in and out. THE mutants: a reveal back on
+     `--dur-instant` or its own rung, a fade that animates anything but opacity, and a hidden control
+     that leaves `pointer-events` to the fade, so it waits for the fade before it takes a click. */
+  it("a control revealed by hovering its row fades in and out on the hover timing, opacity alone", () => {
+    const FADE = "transition: opacity var(--dur-hover) var(--ease-out)";
+    const reveals: [rest: string, shown: string][] = [
+      [".delegation-group-acts", ".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts"],
+      [".delegation-group-line > [data-elapsed]", ".delegation-group-member:is(:hover, :focus-within) > .delegation-group-line > [data-elapsed]"],
+      [".msg-actions[data-hover]", ".msg-assistant-row:is(:hover, :focus-within) > .msg-actions[data-hover]"],
+      [".msg-actions[data-hover]", ".msg-user-row:is(:hover, :focus-within) > .msg-user-meta > .msg-actions[data-hover]"],
+      [".msg-actions[data-hover]", ".msg-run:is(:hover, :focus-within) > .msg-actions[data-hover]"],
+      [".msg-actions[data-hover]", ":is(.msg-assistant-row, .edit-summary):hover + .msg-run > .msg-actions[data-hover]"],
+      [".msg-user-at", ".msg-user-row:hover .msg-user-at"],
+      [".msg-user-at", ".msg-teammate-row:hover .msg-user-at"],
+      [".session-pane .transcript-col .msg-run[data-quiet]", ".session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within)"],
+      [".session-pane .transcript-col .msg-run[data-quiet]", ".session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet]"],
+      [".session-pane .transcript-wrap[data-delegation-waiting] .msg-actions",
+        ".session-pane .transcript-wrap[data-delegation-waiting] :is(.msg-assistant-row:is(:hover, :focus-within) .msg-actions, .transcript-col > :is(.msg-assistant-row, .edit-summary):hover ~ .msg-actions, .msg-actions:is(:hover, :focus-within))"],
+    ];
+    for (const [rest, shown] of reveals) {
+      const at = bodiesFor(rest).join(" ");
+      expect(at, rest).toContain(FADE);
+      const on = bodiesFor(shown).join(" ");
+      expect(on, shown).toMatch(/opacity: [01]\b/);
+      // The shown state keeps the rest state's timing, so the way in eases as the way out does.
+      expect(on, shown).not.toMatch(/transition/);
+      expect(`${at} ${on}`, shown).not.toMatch(/visibility|display: none|transform|scale|transition: all/);
+    }
+    // A hidden control that cannot be clicked takes clicks on the frame its row is entered, not after the fade.
+    for (const shown of [".delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts",
+      ".session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within)"]) expect(bodiesFor(shown).join(" "), shown).toContain("pointer-events: auto");
+    // The card's line clears under the actions on the same timing: a registered number in a mask that
+    // is on at rest, since a gradient swapped in on hover would cut in.
+    expect(bodiesFor("@property --acts-veil").join(" ")).toContain('syntax: "<number>"');
+    expect(bodiesFor(".delegation-group-line").join(" ")).toContain("transition: --acts-veil var(--dur-hover) var(--ease-out)");
+    expect(bodiesFor(".delegation-group-member:is(:hover, :focus-within) > .delegation-group-line").join(" ")).toBe("--acts-veil: 1;");
   });
 
   it("draws nothing of a folded sidebar once its slide has run (TN-02)", () => {
@@ -2507,7 +2544,7 @@ describe("Plan 9 W2 — BUI transcript primitives", () => {
     const body = RULES.filter((r) => partsOf(r).includes(".session-pane .transcript-col .msg-run[data-quiet]")).map((r) => r.body).join(" ");
     expect(body).toContain("padding: var(--sp-1) 0");
     expect(body).not.toMatch(/position:\s*absolute|background/);
-    expect(body).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
+    expect(body).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
   });
 
   it("an open card's rules reach its own row and body only — the cards inside it are a sub-agent's", () => {
