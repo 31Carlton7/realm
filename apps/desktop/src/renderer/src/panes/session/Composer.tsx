@@ -1262,7 +1262,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       checked: p.id === session.hostProject?.id, onSelect: () => onPickHostProject(p) })),
     ...(onCloneRepo ? [
       ...(cloneSource ? [{ label: "Clone this space's repo", icon: <Icon name="branch" size={16} />, disabled: cloneSource.ahead > 0,
-        detail: cloneSource.ahead > 0 ? `Push your branch first: ${cloneSource.ahead === 1 ? "1 commit is" : `${cloneSource.ahead} commits are`} only on this Mac` : `${cloneSource.repo} · ${cloneSource.branch}, into ~/realm/${cloneSource.repo.split("/").pop()}`,
+        title: `${cloneSource.repo} at ${cloneSource.branch}`,
+        detail: cloneSource.ahead > 0 ? `Push your branch first: ${cloneSource.ahead === 1 ? "1 commit is" : `${cloneSource.ahead} commits are`} only on this Mac` : `${cloneSource.repo}, into ~/realm/${cloneSource.repo.split("/").pop()}`,
         onSelect: () => onCloneRepo(cloneSource) } as MenuItem] : []),
       { label: "Clone another repo…", detail: `Any git address ${hostName} can reach`, icon: <Icon name="fork" size={16} />, onSelect: () => onCloneRepo(null) } as MenuItem,
     ] : []),

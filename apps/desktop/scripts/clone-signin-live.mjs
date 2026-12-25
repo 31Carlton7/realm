@@ -158,7 +158,7 @@ async function shots(tag, finds) {
 /** The app's store, from the React context the window is drawn in, as add-computer-live.mjs finds it. */
 const STORE = `(() => { const el = document.querySelector('#root > *'); const k = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
   for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v?.getState?.().openSheet) return v; } return null; })()`;
-const COMPOSER = `document.querySelector('.composer-position')`;
+const COMPOSER = `__live.shown('.strip-host-project')?.closest('.composer-position') ?? __live.shown('.composer-position')`;
 const MENUS = `...document.querySelectorAll('.machine-menu')`;
 
 /** What a terminal of this Mac's has printed so far. */
@@ -249,7 +249,7 @@ async function main() {
   await until(() => evalIn(`!!__live.shown('.strip-host-project')`), 20_000, "the project chip");
   await openMenu(`__live.shown('.strip-host-project')`, "Clone another repo");
   const menu = await menuText();
-  check("the project chip offers this space's repo and another", menu.includes("Clone this space's repo") && menu.includes(`octocat/Hello-World · ${source?.branch}, into ~/realm/Hello-World`) && menu.includes("Any git address lab can reach"), menu);
+  check("the project chip offers this space's repo and another", menu.includes("Clone this space's repo") && menu.includes("octocat/Hello-World, into ~/realm/Hello-World") && menu.includes("Any git address lab can reach"), menu);
   await shots("1-menu", [COMPOSER, MENUS]);
 
   // cloned
