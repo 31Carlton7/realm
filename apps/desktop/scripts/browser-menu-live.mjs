@@ -351,9 +351,12 @@ async function main() {
   check("⋯ pops the OS's menu at its own bottom-left, on this window", Math.abs(menu.x - button.left) <= 1 && Math.abs(menu.y - button.bottom) <= 1 && menu.window, { menu: { x: menu.x, y: menu.y }, button });
   check("…and nothing opens in the window's DOM, which the page would paint over", !button.domMenu);
   check("the button is lit while its menu is up", button.lit);
-  check("the rows are the browser's: find, print, zoom, screenshot, downloads, history, clear, settings",
-    JSON.stringify(labels) === JSON.stringify(["Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—", "Take a screenshot", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings"]), labels);
-  check("Find shows its shortcut", menu.rows[0].accelerator === "CmdOrCtrl+F", menu.rows[0]);
+  // The second row names the Mac's default browser, which differs from one Mac to the next.
+  const rows = labels.map((l, i) => (i === 1 && l.startsWith("Open in ") ? "Open in <browser>" : l));
+  check("the rows are the browser's: open elsewhere, find, print, zoom, screenshot, pins, downloads, history, clear, settings",
+    JSON.stringify(rows) === JSON.stringify(["Open in incognito tab", "Open in <browser>", "—", "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—", "Take a screenshot", "Pin elements to send together", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings"]), labels);
+  const findRow = menu.rows.find((r) => r.label === "Find in page…");
+  check("Find shows its shortcut", findRow?.accelerator === "CmdOrCtrl+F", findRow);
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
   await dismissMenu();
   await sleep(300);
