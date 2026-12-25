@@ -202,12 +202,12 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       <div className="cc-acts-row">
         {driver.capabilities.stop && status !== null && status !== "not-found" && (running
           ? <button type="button" className="btn" disabled={busy !== null} onClick={() => act("stop", () => powerComputer(computer.id, "stop"))}>
-            {busy === "stop" ? <Spinner size={14} /> : <Icon name="stop" size={15} className="cc-filled" />}Stop</button>
+            {busy === "stop" ? <Spinner size={14} /> : <Icon name="stop" size={14} className="cc-filled" />}Stop</button>
           : <button type="button" className="btn" disabled={busy !== null} onClick={() => act("start", () => powerComputer(computer.id, "start"))}>
-            {busy === "start" ? <Spinner size={14} /> : <Icon name="play" size={15} className="cc-filled" />}Start</button>)}
-        <button type="button" className="btn ghost" onClick={() => run(() => openComputerLog(computer.id))}><Icon name="terminal" size={15} />Show the log</button>
+            {busy === "start" ? <Spinner size={14} /> : <Icon name="play" size={14} className="cc-filled" />}Start</button>)}
+        <button type="button" className="btn ghost" onClick={() => run(() => openComputerLog(computer.id))}><Icon name="terminal" size={14} />Show the log</button>
         <span className="cc-sp" />
-        <button type="button" className="cc-danger" disabled={busy !== null} onClick={onRemove}><Icon name="trash" size={15} />Remove…</button>
+        <button type="button" className="cc-danger" disabled={busy !== null} onClick={onRemove}><Icon name="trash" size={14} />Remove…</button>
       </div>
     </>} foot={<>
       <span className="cc-price">{computer.price === null ? "Yours, so Realm adds no cost."
