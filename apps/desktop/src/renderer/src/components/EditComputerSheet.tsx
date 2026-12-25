@@ -260,7 +260,7 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
     const failed = setup?.steps.find((s) => s.state === "failed");
     row = <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="The update was rolled back"
       line={`${failed?.error ? `${failed.error} ` : ""}${computer.name} is back on the version it had.`}
-      act={<button type="button" className="btn sm" onClick={() => run(() => updateComputer(computer.id, failed?.step))}>Try again</button>} />;
+      act={<button type="button" className="btn sm" onClick={() => run(() => updateComputer(computer.id))}>Try again</button>} />;
   } else if (state === "setting-up" && setup?.steps.some((s) => s.step === "idle")) {
     row = <Status tone="neu" glyph={<Spinner size={16} />} title={`Updating Realm on ${computer.name}`} line="It waits until no turn is running there." act={log} />;
   }

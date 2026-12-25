@@ -544,6 +544,20 @@ describe("updating Realm on a computer", () => {
     expect(u.events.at(-1)).toMatchObject({ state: "rolled-back" });
   });
 
+  it("runs the whole update again when one that went back is tried again from the step that failed", async () => {
+    const u = update(tarballOf("3.1.0"));
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(() => u.runner.start("h1", "attach", "start")).toThrow(/try it again with computers\.update/);
+    expect(() => u.runner.start("h1", "update", "rollback")).toThrow(/has no rollback step/);
+    u.runner.start("h1", "update", "check");
+    await u.runner.settled("h1");
+    expect(u.store.state).toBe("rolled-back");
+    expect(stateOf(u.store)).toEqual({ install: "done", claude: "done", idle: "done", start: "done", check: "failed", rollback: "done" });
+    expect(u.order.filter((o) => o.startsWith("service install"))).toEqual([`service install ${VERSION}`, "service install 3.1.0", `service install ${VERSION}`, "service install 3.1.0"]);
+    expect(u.pointsAt("current")).toBe("3.1.0");
+  });
+
   it("goes back when the new version's service will not start, and never checks the new one", async () => {
     const u = update(tarballOf(VERSION, { serviceFails: true }));
     u.runner.start("h1", "update");
