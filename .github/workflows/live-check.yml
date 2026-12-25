@@ -59,7 +59,7 @@ jobs:
           git checkout -q HEAD -- "${PATHS[@]}"
           mkdir -p "$OUT"
           { echo "a $BASE"; echo "b $(git rev-parse HEAD)"; shasum apps/server/dist-?/main.js apps/desktop/out-?/main/index.js; ls apps/desktop/out-?/renderer/assets | grep -E 'out-|^index.*(js|css)$'; } | tee "$OUT/builds.txt"
-          ! cmp -s apps/server/dist-a/main.js apps/server/dist-b/main.js
+          if cmp -s apps/desktop/out-a/main/index.js apps/desktop/out-b/main/index.js; then echo 'the two apps are the same'; exit 1; fi
       - name: Measure ${{ matrix.what }}
         env:
           LIVE_OUT: ${{ github.workspace }}/live-out
