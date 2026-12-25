@@ -288,7 +288,7 @@ try {
   await until(() => page.eval(`!!${BROWSER}?.querySelector('input[aria-label=Address]')`), 15_000, "the first browser tab");
   await goTo(`${SITE}/one`);
   await openSideTool(page, TITLE, "New tab");
-  await until(() => page.eval(`(${BROWSER})?.querySelector('input[aria-label=Address]') && document.querySelectorAll('.pane-tab').length >= 2`), 15_000, "the second browser tab");
+  await until(() => page.eval(`(${BROWSER})?.querySelector('input[aria-label=Address]')?.value === '' && document.querySelectorAll('.pane-tab').length >= 2`), 15_000, "the second browser tab, with no page yet");
   await goTo(`${SITE}/two`);
   await sleep(500);
 

@@ -181,8 +181,8 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     else if (e.key === "ArrowLeft" && sub && bs[cur]) { e.preventDefault(); closeSubmenu(bs[cur]!); }
   };
 
-  /* A click into a browser pane's page, or into another app, takes the window's focus and puts the
-     menu away, as an OS menu goes. The renderer never hears a press inside a page, only the blur. */
+  /* Another app taking the window's focus puts the menu away, as an OS menu goes. A press in a browser
+     pane's page does too, and comes from main (`onPagePressed`, use-anchored-popover.ts). */
   useEffect(() => {
     window.addEventListener("blur", close);
     return () => window.removeEventListener("blur", close);
