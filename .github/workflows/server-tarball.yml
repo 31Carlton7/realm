@@ -10,7 +10,9 @@
 # pdf.js, and install and run `claude` from npm (server-tarball-check.sh). Its size packed and unpacked,
 # what takes the room, and the same tarball as xz, are in the log and the job summary. The sums job
 # writes SHA256SUMS over both tarballs and claude.json beside them, and keeps them as the artifact
-# realm-server-linux. The download job times fetching the tarball and the claude package one after the
+# realm-server-linux. The install file job dry-runs `pnpm release:server` on that artifact against the
+# placeholder address, then installs the tarball into bare containers from a stand-in address, with
+# downloads on and off (computers/install-file.live.test.ts). The download job times fetching the tarball and the claude package one after the
 # other and side by side.
 name: Server tarball
 
@@ -28,6 +30,7 @@ on:
       - apps/desktop/scripts/lib/**
       - .github/actions/setup/**
       - .github/workflows/server-tarball.yml
+      - scripts/release-server*
   workflow_dispatch:
 
 concurrency:
@@ -193,3 +196,32 @@ jobs:
             echo
           } | tee -a "$GITHUB_STEP_SUMMARY"
           rm -rf "$work"
+
+  # What a release would publish, and how setup gets the tarball onto a computer, with nothing real behind
+  # the address: release:server only prints its plan for the placeholder in downloads.json, and the live
+  # test serves the artifact itself, answering 403 when it turns downloads off.
+  install-file:
+    name: Server tarball (install file)
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux
+          path: apps/desktop/release/server
+      - name: Release dry run against the placeholder address
+        run: |
+          pnpm release:server | tee plan.txt
+          { echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Pull the computers' images
+        run: for image in buildpack-deps:bookworm-curl debian:12-slim; do docker pull -q "$image"; done
+      - name: Install into bare containers, with downloads on and off
+        env:
+          REALM_INSTALL_FILE_LIVE: ${{ github.workspace }}/apps/desktop/release/server
+        run: pnpm vitest run apps/server/src/computers/install-file.live.test.ts --reporter=verbose

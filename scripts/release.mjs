@@ -122,6 +122,8 @@ export function nextStepsText({ tag, branch, artifacts }) {
     `         ${fileArgs}`,
     `     then paste the CHANGELOG.md section as the notes and publish the draft in the GitHub UI.`,
     `     Once published, this public release becomes the in-app feed for signed builds.`,
+    `  4. Publish the files cloud computers install Realm from (a dry run without --upload):`,
+    `       pnpm release:server --upload --bucket gs://<bucket>`,
     ``,
   ].join("\n");
 }

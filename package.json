@@ -23,7 +23,8 @@
     "app:icons": "node scripts/icon-registrations.mjs",
     "daemon:status": "node scripts/daemon.mjs status",
     "daemon:stop": "node scripts/daemon.mjs stop",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "release:server": "node scripts/release-server.mjs"
   },
   "devDependencies": {
     "@realm/test-utils": "workspace:*",
