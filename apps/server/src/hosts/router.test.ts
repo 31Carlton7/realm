@@ -50,6 +50,8 @@ class FakeHost {
   holding: string[] = [];
   /** Links ever dialled. */
   dials = 0;
+  /** Each `delegation.child` waits for this before it answers. */
+  readingChild: Promise<void> = Promise.resolve();
 
   record(type: "error", message: string): StoredSessionEvent {
     return this.recordEvent(sessionEvent(type, { message }));
@@ -61,6 +63,9 @@ class FakeHost {
   }
   broadcast(e: StoredSessionEvent, ephemeral = false): void {
     for (const c of this.clients) for (const l of c.listeners) l("session.event", { ...e, ephemeral });
+  }
+  announce(event: string, payload: unknown): void {
+    for (const c of this.clients) for (const l of c.listeners) l(event, payload);
   }
   dial(): CtlClient {
     if (this.refuse) throw new Error("ECONNREFUSED");
@@ -78,6 +83,7 @@ class FakeHost {
         if (method === "spaces.list") await this.listing;
         if (method === "sessions.send") await this.sending;
         if (method === "sessions.create") await this.creating;
+        if (method === "delegation.child") await this.readingChild;
         // A link closed under a call fails it, as a closed socket fails what it was waiting on.
         if (!open) throw new CtlError("DISCONNECTED", "the Realm server closed the connection");
         if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
@@ -89,6 +95,8 @@ class FakeHost {
         if (method === "spaces.list") return Object.keys(this.projects).map((id) => ({ id })) as T;
         if (method === "projects.list") return this.projects[params.spaceId as string] as T;
         if (method === "sessions.create") return { session: { id: "remote-1" } } as T;
+        if (method === "sessions.children") return { sessions: [] } as T;
+        if (method === "delegation.child") return { child: { goal: "list the files", outcome: "done" } } as T;
         if (method === "sessions.holding") return { ids: (params.ids as string[]).filter((i) => this.holding.includes(i)) } as T;
         if (method === "projects.clone") {
           if (this.cloneRefusal) throw new CtlError(this.cloneRefusal, "acme/private-app needs a sign-in to clone");
@@ -139,7 +147,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle", more: Partial
 
 const messages = (evs: SessionEvent[]) => evs.map((e) => (e.payload as { message?: string }).message);
 /** The engine calls the host was sent, without the reads and confirmations around them. */
-const engineCalls = (host: FakeHost) => host.calls.filter((c) => c.method.startsWith("sessions.") && !["sessions.events", "sessions.create", "sessions.holding"].includes(c.method));
+const engineCalls = (host: FakeHost) => host.calls.filter((c) => c.method.startsWith("sessions.") && !["sessions.events", "sessions.create", "sessions.holding", "sessions.children"].includes(c.method));
 const sent = (outbox: HostOutboxStore, id: string) => () => outbox.first(id) === null;
 
 describe("HostRouter", () => {
@@ -607,6 +615,45 @@ describe("HostRouter", () => {
     expect(engineCalls(host).map((c) => c.method)).toEqual(["sessions.respondPermission"]);
   });
 
+  it("still stops the sub-agents there with a Stop whose turn is over, on a host that lists them, and says so once it goes", async () => {
+    const host = new FakeHost();
+    host.protocol = 3;
+    const { id, outbox, emitted, local } = setup(host, "running");
+    await router.ready(id);
+    host.refuse = true;
+    host.clients[0]!.close();
+    await router.interrupt(id);
+    await waitFor(() => messages(emitted).at(-1) === "Could not reach Lab box to stop the turn. Realm will stop it when Lab box is back.");
+    local.session = { ...local.session, status: "idle" };
+    host.refuse = false;
+    await router.ready(id);
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).map((c) => c.params)).toEqual([expect.objectContaining({ id: "remote-1", subAgents: "only" })]);
+    expect(engineCalls(host)[0]!.params.local).toBeUndefined();
+    expect(messages(emitted).at(-1)).toBe("Lab box is back, and Realm stopped its sub-agents.");
+
+    // A Stop for a turn still running stops it and its sub-agents, and one that went at once says nothing more.
+    local.session = { ...local.session, status: "running" };
+    const said = emitted.length;
+    await router.interrupt(id);
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).at(-1)!.params).toMatchObject({ subAgents: "too" });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(emitted.length).toBe(said);
+  });
+
+  it("keeps the note a held Stop was waiting with, so a restarted Mac still says when it went", async () => {
+    const host = new FakeHost();
+    host.protocol = 3;
+    const { id, outbox, emitted } = setup(host);
+    await router.ready(id);
+    host.refuse = true;
+    host.clients[0]!.close();
+    await router.interrupt(id);
+    await waitFor(() => messages(emitted).at(-1) === "Could not reach Lab box to stop its sub-agents. Realm will stop them when Lab box is back.");
+    expect((outbox.first(id)!.params.local as { told?: boolean }).told).toBe(true);
+  });
+
   it("mirrors each host event once, in the host's order, holding live events back until the catch-up is read", async () => {
     const host = new FakeHost();
     const { id, store, emitted } = setup(host);
@@ -806,6 +853,29 @@ describe("HostRouter", () => {
       await sleep(150);
       answer();
       expect(await projects).toEqual([{ id: "p1", name: "web", path: "/home/realm/web", environmentId: null }]);
+      await waitFor(() => host.clients.length === 0);
+    });
+
+    it("keeps the link while it reads how a sub-agent ended, after the turn that ended it", async () => {
+      const host = new FakeHost();
+      host.protocol = 3;
+      let answer!: () => void;
+      host.readingChild = new Promise((r) => { answer = r; });
+      const relayed: { id: string; outcome: string | null }[] = [];
+      let child: Session | null = null;
+      const { id, store } = setup(host, "idle", { idleLinkMs: 30, children: () => (child ? [child] : []), relay: (sid, c) => relayed.push({ id: sid, outcome: c.outcome }) });
+      await router.ready(id);
+      const lead = new SessionsStore(db).get(id)!;
+      child = new SessionsStore(db).create({ spaceId: lead.spaceId, projectId: null, agentKind: "fake", model: null, effort: null, permissionMode: "default", environmentId: lead.environmentId, title: "Child", host: "h1" });
+      store.insert({ sessionId: child.id, hostId: "h1", remoteSpaceId: "remote-space", remoteSessionId: "remote-child" });
+
+      // Every turn there has ended, so only the read keeps the link past the wait.
+      host.announce("delegation.changed", { sessionId: "remote-1", running: [], childId: "remote-child" });
+      await sleep(150);
+      expect(host.clients).toHaveLength(1);
+      answer();
+      await waitFor(() => relayed.length === 1);
+      expect(relayed).toEqual([{ id: child.id, outcome: "done" }]);
       await waitFor(() => host.clients.length === 0);
     });
 

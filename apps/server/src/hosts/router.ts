@@ -277,10 +277,15 @@ export class HostRouter {
   }
 
   /** `call` on the host's link, which is not let go while it runs. */
-  private async use<T>(hostId: string, call: (c: CtlClient) => Promise<T>): Promise<T> {
+  private use<T>(hostId: string, call: (c: CtlClient) => Promise<T>): Promise<T> {
+    return this.busy(hostId, async () => call(await this.link(hostId)));
+  }
+
+  /** `work` on the host's link, which is not let go while it runs. */
+  private async busy<T>(hostId: string, work: () => Promise<T>): Promise<T> {
     this.using.set(hostId, (this.using.get(hostId) ?? 0) + 1);
     try {
-      return await call(await this.link(hostId));
+      return await work();
     } finally {
       const left = this.using.get(hostId)! - 1;
       if (left > 0) this.using.set(hostId, left);
@@ -302,13 +307,17 @@ export class HostRouter {
 
   async interrupt(sessionId: string): Promise<void> {
     // A Stop pressed mid-turn is for that turn: one the mirror sees start after this seq is a later one.
-    // One whose own turn is over still stops the sub-agents it started there, as it does on this Mac.
+    // When it is pressed, so a sub-agent started there after it is left be (`drainNow`).
     const running = ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
-    const children = !running && this.d.children(sessionId).some((c) => ACTIVE.has(c.status));
-    const held = this.hold(sessionId, "sessions.interrupt", running ? { local: { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0 } } : children ? { local: { children: true } } : {});
+    const pressedAt = Date.now();
+    const held = this.hold(sessionId, "sessions.interrupt", { local: running ? { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0, pressedAt } : { pressedAt } });
     const wait = setTimeout(() => {
       this.waits.delete(wait);
-      if (this.d.outbox.has(held.id)) this.note(sessionId, `Could not reach ${this.nameOf(sessionId)} to stop the turn. Realm will stop it when ${this.nameOf(sessionId)} is back.`);
+      if (!this.d.outbox.has(held.id)) return;
+      const name = this.nameOf(sessionId);
+      this.note(sessionId, `Could not reach ${name} to stop ${running ? "the turn" : "its sub-agents"}. Realm will stop ${running ? "it" : "them"} when ${name} is back.`);
+      // Kept with the held Stop, so its delivery is said even after Realm restarts.
+      this.d.outbox.setParams(held.id, { ...held.params, local: { ...held.params.local as object, told: true } });
     }, this.d.interruptWaitMs ?? INTERRUPT_WAIT_MS);
     wait.unref?.();
     this.waits.add(wait);
@@ -360,13 +369,19 @@ export class HostRouter {
       try { row = await this.ready(sessionId); } catch { return; }
       const c = this.open.get(row.hostId);
       if (!c || !this.d.outbox.has(held.id)) return;
-      if (held.method === "sessions.interrupt" && !this.forRunningTurn(sessionId, held, startedTurn)) {
+      const stop = held.method === "sessions.interrupt" ? this.stopFor(sessionId, row.hostId, held, startedTurn) : null;
+      if (stop === "none") {
         this.d.outbox.remove(held.id);
         continue;
       }
       const dedupes = (this.protocols.get(row.hostId) ?? 1) >= DEDUPES_FROM;
       const confirmed = dedupes ? [...this.confirms.get(row.hostId) ?? []] : [];
-      const { local: _, ...wire } = held.params;
+      const { local, ...wire } = held.params;
+      if (stop === "too" || stop === "only") wire.subAgents = stop;
+      // A Stop with no turn to stop is for the sub-agents at work when it was pressed. Sent as an age,
+      // since the computer's clock is not this Mac's.
+      const pressedAt = (local as { pressedAt?: number } | undefined)?.pressedAt;
+      if (stop === "only" && pressedAt !== undefined) wire.subAgentsOlderThanMs = Math.max(0, Date.now() - pressedAt);
       let params: Record<string, unknown>;
       try {
         params = { id: row.remoteSessionId, ...wire, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),
@@ -402,6 +417,7 @@ export class HostRouter {
       this.uploads.delete(held.id);
       this.tried.delete(held.id);
       if (held.method === "sessions.send") startedTurn = true;
+      if ((local as { told?: true } | undefined)?.told) this.note(sessionId, `${this.nameOf(sessionId)} is back, and Realm stopped ${stop === "only" ? "its sub-agents" : "the turn"}.`);
       if (!dedupes) continue;
       this.d.outbox.remove(held.id);
       const pending = this.confirms.get(row.hostId) ?? new Set<string>();
@@ -413,16 +429,18 @@ export class HostRouter {
   }
 
   /**
-   * A held Stop goes only to the turn it was for. One pressed mid-turn is for the turn running then, so
-   * it is dropped once that turn has ended or another has started; one pressed while nothing ran is for
-   * the turn a message held before it has just started in this drain.
+   * What a held Stop stops. One pressed mid-turn is for the turn running then, and one pressed while
+   * nothing ran is for the turn a message held before it has just started in this drain; each also
+   * stops the sub-agents under the session there. With no such turn, a host at `ADOPTS_FROM` still
+   * stops those sub-agents, adopted here or not, and an older one is sent nothing.
    */
-  private forRunningTurn(sessionId: string, held: Held, startedTurn: boolean): boolean {
-    const local = held.params.local as { turnAfter?: number; children?: true } | undefined;
-    if (local?.children) return true;
-    const turnAfter = local?.turnAfter;
-    if (turnAfter === undefined) return startedTurn;
-    return ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter;
+  private stopFor(sessionId: string, hostId: string, held: Held, startedTurn: boolean): "too" | "only" | "plain" | "none" {
+    const adopts = (this.protocols.get(hostId) ?? 1) >= ADOPTS_FROM;
+    const turnAfter = (held.params.local as { turnAfter?: number } | undefined)?.turnAfter;
+    const forTurn = turnAfter === undefined ? startedTurn
+      : ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter;
+    if (forTurn) return adopts ? "too" : "plain";
+    return adopts ? "only" : "none";
   }
 
   /**
@@ -633,7 +651,9 @@ export class HostRouter {
     for (const r of rows) this.held.set(r.sessionId, []);
     c.onEvent((event, payload) => {
       if (event === "session.event") this.onRemote(hostId, c, payload as Remote);
-      else if (event === "delegation.changed") void this.onDelegation(hostId, c, payload as Delegation).catch((e) => this.d.log?.(`[host ${hostId}] could not read a sub-agent: ${e instanceof Error ? e.message : String(e)}`));
+      // Read on the link it came on, which is kept until the read is done: the turn that settled the
+      // sub-agent has ended by now, so nothing else may be holding it.
+      else if (event === "delegation.changed") void this.busy(hostId, () => this.onDelegation(hostId, c, payload as Delegation)).catch((e) => this.d.log?.(`[host ${hostId}] could not read a sub-agent: ${e instanceof Error ? e.message : String(e)}`));
     });
     c.onClose(() => this.dropped(hostId, c));
     try {
@@ -678,7 +698,8 @@ export class HostRouter {
    *  Mac shows them. */
   private async adoptChildren(c: CtlClient, hostId: string, ids: string[]): Promise<void> {
     const { sessions } = await c.call<{ sessions: Session[] }>("sessions.children", { ids });
-    for (const there of sessions) await this.claim(hostId, c, there.id, there);
+    // One that has ended has nothing left to show. One that starts later is adopted by its first event.
+    for (const there of sessions) if (ACTIVE.has(there.status)) await this.claim(hostId, c, there.id, there);
   }
 
   /**
