@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type DriverId, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -304,6 +304,8 @@ export type Api = TeammatesApi & {
    *  first name for the hero greeting. One call: boot wants both labels at the same moment. */
   systemInfo(): Promise<{ userName: string; detachedSince: number | null }>;
   listHosts(): Promise<Host[]>;
+  /** `computers.drivers`: the kinds of computer this server can make, each with its accounts. */
+  computerDrivers(): Promise<ComputerDriver[]>;
   /** Native folder picker; resolves null when cancelled. */
   pickFolder(): Promise<string | null>;
   /** Native multi-select file picker; resolves [] when cancelled. */
@@ -482,19 +484,19 @@ export type Api = TeammatesApi & {
   cloudStatus(): Promise<CloudStatus>;
   cloudChooseGcp(billingAccount: string, project: string | null): Promise<CloudStatus>;
   /** `accountId` is a stored account, or `cli`; the provider's default account when left out. */
-  cloudAddHost(provider: "gcp" | "aws" | "blaxel", spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus>;
+  cloudAddHost(provider: DriverId, spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus>;
   cloudUpdateHost(id: string, spec: CloudHostSpec): Promise<CloudStatus>;
   cloudHostAnswers(id: string): Promise<{ answers: boolean }>;
   cloudRemoveHost(id: string): Promise<CloudStatus>;
   /** Stops using the account the provider's CLI is signed in to and deletes Realm's own Keychain key
    *  for it, if any. The CLI stays signed in. */
-  cloudDisconnect(provider: "gcp" | "aws" | "blaxel", accountId?: string): Promise<CloudStatus>;
-  cloudReconnect(provider: "gcp" | "aws" | "blaxel", account: string, accountId?: string): Promise<CloudStatus>;
+  cloudDisconnect(provider: CloudAccountProvider, accountId?: string): Promise<CloudStatus>;
+  cloudReconnect(provider: CloudAccountProvider, account: string, accountId?: string): Promise<CloudStatus>;
   /** Accounts Realm stores beside each CLI sign-in: added by browser sign-in or key, removed with
    *  their Keychain item and config folder. */
   cloudAddAccount(input: CloudAccountAdd): Promise<CloudStatus>;
   cloudRemoveAccount(id: string): Promise<CloudStatus>;
-  cloudSetDefaultAccount(provider: "gcp" | "aws" | "blaxel", id: string): Promise<CloudStatus>;
+  cloudSetDefaultAccount(provider: CloudAccountProvider, id: string): Promise<CloudStatus>;
   layaStatus(): Promise<LayaStatus>;
   layaInstall(): Promise<LayaStatus>;
   layaSetMode(mode: LayaMode): Promise<LayaStatus>;
@@ -1951,6 +1953,9 @@ export type AppState = TeammatesSlice & {
   quickChatPos: { x: number; y: number } | null;
   /** The computers a session can run on (`hosts.list`), for the machine chip. Empty until `loadHosts`. */
   hosts: Host[];
+  /** The drivers `computers.drivers` lists, read once with the first `loadHosts`: what the chip and
+   *  Add a computer name and draw each kind of computer by. Null until then. */
+  computerDrivers: ComputerDriver[] | null;
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
    *  the space, not the person" rather than as a blank to print. */
@@ -2415,6 +2420,7 @@ export type AppState = TeammatesSlice & {
   setSpacesOpen(open: boolean): void;
   openSheet(sheet: Sheet): void;
   loadHosts(): Promise<void>;
+  loadComputerDrivers(): Promise<void>;
   closeSheet(): void;
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
@@ -2591,18 +2597,18 @@ export type AppState = TeammatesSlice & {
   cloud: CloudStatus | null;
   loadCloud(): Promise<void>;
   chooseGcp(billingAccount: string, project: string | null): Promise<void>;
-  addCloudHost(provider: "gcp" | "aws" | "blaxel", spec?: CloudHostSpec, accountId?: string): Promise<void>;
+  addCloudHost(provider: DriverId, spec?: CloudHostSpec, accountId?: string): Promise<void>;
   updateCloudHost(id: string, spec: CloudHostSpec): Promise<void>;
   /** Machines restarting after a memory change, until the machine itself answers, and those that did
    *  not answer within CLOUD_RESTART_LIMIT_MS. */
   cloudRestarts: Record<string, "restarting" | "unreachable">;
   awaitCloudRestart(id: string): Promise<void>;
   removeCloudHost(id: string): Promise<void>;
-  disconnectCloud(provider: "gcp" | "aws" | "blaxel", accountId?: string): Promise<void>;
-  reconnectCloud(provider: "gcp" | "aws" | "blaxel", account: string, accountId?: string): Promise<void>;
+  disconnectCloud(provider: CloudAccountProvider, accountId?: string): Promise<void>;
+  reconnectCloud(provider: CloudAccountProvider, account: string, accountId?: string): Promise<void>;
   addCloudAccount(input: CloudAccountAdd): Promise<void>;
   removeCloudAccount(id: string): Promise<void>;
-  setDefaultCloudAccount(provider: "gcp" | "aws" | "blaxel", id: string): Promise<void>;
+  setDefaultCloudAccount(provider: CloudAccountProvider, id: string): Promise<void>;
   installLaya(): Promise<void>;
   setLayaMode(mode: LayaMode): Promise<void>;
   deleteLayaLog(): Promise<void>;
@@ -5469,7 +5475,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -6938,7 +6944,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // Same one-slot rule the palette and the sheets keep: two overlays are never on screen at once.
       setSpacesOpen(open) { set(open ? { spacesOpen: true, paletteOpen: false, sheet: null } : { spacesOpen: false }); },
       openSheet(sheet) { set({ sheet, paletteOpen: false, spacesOpen: false }); },
-      async loadHosts() { set({ hosts: await api.listHosts() }); },
+      async loadHosts() {
+        const [hosts] = await Promise.all([api.listHosts(), get().loadComputerDrivers().catch(() => {})]);
+        set({ hosts });
+      },
+      // The list changes only with the server's build and its environment, so one read is enough.
+      async loadComputerDrivers() {
+        if (get().computerDrivers === null) set({ computerDrivers: await api.computerDrivers() });
+      },
       closeSheet() { set({ sheet: null }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/
       // sheet subscribers only re-place on real movement, not on every rAF echo.

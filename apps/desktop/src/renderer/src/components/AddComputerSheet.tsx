@@ -3,11 +3,9 @@ import type { CloudHostSpec, CloudStatus } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
-import { cloudAccount, cloudAddCopy, defaultStoredAccount, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
+import { cloudAccount, cloudAddCopy, defaultStoredAccount, isCloudAddProvider, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { Sheet } from "./Sheet";
 import { Spinner } from "./Spinner";
-
-const NAME: Record<CloudAddProvider | "mac", string> = { mac: "A Mac on this network", gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel" };
 
 const LINE: Record<CloudAddProvider, string> = {
   gcp: "A VM in your own project, from your gcloud sign-in.",
@@ -37,13 +35,16 @@ function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
  * account, the user's own sign-in unless Settings ▸ Devices picked an account Realm stores,
  * after a confirm that names its shape and what it bills, the same confirm Settings ▸ Devices shows.
  * Blaxel's confirm is the sheet of its options, the defaults chosen.
- * A row whose sign-in isn't ready, or was disconnected from Realm, says what to do instead. AWS shows only where the server offers it.
+ * A row whose sign-in isn't ready, or was disconnected from Realm, says what to do instead. The rows are
+ * the machine drivers `computers.drivers` lists, so AWS shows only where the server offers it.
  */
 export function AddComputerSheet() {
   const store = useAppStore();
   const closeSheet = useApp((s) => s.closeSheet);
   const cloud = useApp((s) => s.cloud);
   const loadCloud = useApp((s) => s.loadCloud);
+  const drivers = useApp((s) => s.computerDrivers);
+  const loadComputerDrivers = useApp((s) => s.loadComputerDrivers);
   const addCloudHost = useApp((s) => s.addCloudHost);
   const openSettingsPage = useApp((s) => s.openSettingsPage);
   const run = useApp((s) => s.run);
@@ -51,6 +52,7 @@ export function AddComputerSheet() {
   const [making, setMaking] = useState<CloudAddProvider | null>(null);
 
   useEffect(() => { void run(() => loadCloud()); }, [run, loadCloud]);
+  useEffect(() => { void run(() => loadComputerDrivers()); }, [run, loadComputerDrivers]);
 
   const copy = confirming !== null && cloud !== null ? cloudAddCopy(cloud, confirming, defaultStoredAccount(cloud, confirming)) : null;
   if (copy !== null && confirming !== null) {
@@ -81,18 +83,19 @@ export function AddComputerSheet() {
     );
   }
 
-  const providers: CloudAddProvider[] = cloud?.aws ? ["gcp", "aws", "blaxel"] : ["gcp", "blaxel"];
+  // Only the drivers whose sign-in this sheet knows how to read, until Add is drawn from the driver alone.
+  const machines = (drivers ?? []).flatMap((d) => (d.kind === "machine" && isCloudAddProvider(d.id) ? [{ id: d.id, name: d.name }] : []));
   return (
     <Sheet title="Add a computer" onClose={closeSheet} width={480}>
       <div className="form">
         <p className="sheet-lede">Each machine is made on your own account and stays until you remove it in Settings ▸ Devices.</p>
         <ul className="add-computer-kinds">
-          {providers.map((p) => {
+          {machines.map(({ id: p, name }) => {
             const row = cloud === null ? null : rowAction(cloud, p);
             return (
               <li key={p}>
                 <HostMark kind={p} size={20} />
-                <span><b>{NAME[p]}</b><span>{row === null ? "Checking your sign-in…" : row.line}</span></span>
+                <span><b>{name}</b><span>{row === null ? "Checking your sign-in…" : row.line}</span></span>
                 {row === null || row.action === "add" ? (
                   <button type="button" className="btn" disabled={row === null || making !== null}
                     onClick={() => setConfirming(p)}>
@@ -109,7 +112,7 @@ export function AddComputerSheet() {
           })}
           <li>
             <HostMark kind="mac" size={20} />
-            <span><b>{NAME.mac}</b><span>Paired with a code Realm shows on it. Coming later.</span></span>
+            <span><b>A Mac on this network</b><span>Paired with a code Realm shows on it. Coming later.</span></span>
           </li>
         </ul>
         <div className="sheet-actions">

@@ -1,12 +1,10 @@
 import { z } from "zod";
-import type { CloudProviderId } from "./cloud";
-import { DriverIdSchema } from "./computers";
+import { DriverIdSchema, type DriverId } from "./computers";
 import { LOCAL_HOST } from "./entities";
 
 /** What kind of computer a host is: this Mac, or a machine made by one of the drivers (`cloud_hosts`). */
-export type HostKind = "mac" | CloudProviderId;
-/** Checks a driver id, whatever `CloudProviderId` says (see there). */
-export const HostKindSchema = z.union([z.literal("mac"), DriverIdSchema]) as z.ZodType<HostKind, z.ZodTypeDef, HostKind>;
+export const HostKindSchema = z.union([z.literal("mac"), DriverIdSchema]);
+export type HostKind = "mac" | DriverId;
 
 /** A computer a session can run on, as the machine chip under the prompter lists it. */
 export const HostSchema = z.object({
@@ -28,8 +26,6 @@ export const HostSchema = z.object({
 });
 export type Host = z.infer<typeof HostSchema>;
 
-export const HOST_PROVIDER_NAMES: Record<string, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel" };
-
 function stateWords(h: Host): string | null {
   switch (h.state) {
     case "running": return "Running";
@@ -43,8 +39,9 @@ function stateWords(h: Host): string | null {
   }
 }
 
-/** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running"). */
-export function hostLine(h: Host): string {
+/** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running").
+ *  `driverName` is the name its driver gives itself (`DriverMeta.name`). */
+export function hostLine(h: Host, driverName?: string): string {
   if (h.kind === "mac") return h.machine ?? (h.id === LOCAL_HOST ? "This Mac" : "");
-  return [HOST_PROVIDER_NAMES[h.kind], h.region, stateWords(h)].filter(Boolean).join(" · ");
+  return [driverName, h.region, stateWords(h)].filter(Boolean).join(" · ");
 }

@@ -11,9 +11,13 @@ describe("hostLine", () => {
   });
 
   it("says where a cloud host is and what it is doing, in the words its pause kind calls for", () => {
-    expect(hostLine(cloud({}))).toBe("Google Cloud · us-central1 · Running");
-    expect(hostLine(cloud({ kind: "aws", region: "us-east-1", state: "paused" }))).toBe("AWS · us-east-1 · Paused, starts on send");
-    expect(hostLine(cloud({ kind: "blaxel", region: null, state: "paused", pauseKind: "standby" }))).toBe("Blaxel · Asleep, wakes on send");
-    expect(hostLine(cloud({ state: "unknown" }))).toBe("Google Cloud · us-central1");
+    expect(hostLine(cloud({}), "Google Cloud")).toBe("Google Cloud · us-central1 · Running");
+    expect(hostLine(cloud({ kind: "aws", region: "us-east-1", state: "paused" }), "AWS")).toBe("AWS · us-east-1 · Paused, starts on send");
+    expect(hostLine(cloud({ kind: "blaxel", region: null, state: "paused", pauseKind: "standby" }), "Blaxel")).toBe("Blaxel · Asleep, wakes on send");
+    expect(hostLine(cloud({ state: "unknown" }), "Google Cloud")).toBe("Google Cloud · us-central1");
+  });
+
+  it("leaves the provider out where the driver is not known", () => {
+    expect(hostLine(cloud({ kind: "hetzner" }))).toBe("us-central1 · Running");
   });
 });

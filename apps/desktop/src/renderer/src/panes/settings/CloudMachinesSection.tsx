@@ -1,4 +1,4 @@
-import type { CloudHost, CloudHostState, CloudProviderId } from "@realm/contracts";
+import type { CloudHost, CloudHostState } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
@@ -8,18 +8,13 @@ import { Spinner } from "../../components/Spinner";
 import { CLOUD_RESTART_LIMIT_MS, useApp } from "../../state/store";
 import { BlaxelSandboxSheet } from "./BlaxelSandboxSheet";
 import { CloudAccountSheet } from "./CloudAccountSheet";
-import { cloudAccount, cloudAddCopy, hostAccountLabel, isDisconnected, sizeWord, type CloudAddProvider, type StoredCloudAccount } from "./cloud-add";
+import { cloudAccount, cloudAddCopy, hostAccountLabel, isCloudAddProvider, isDisconnected, sizeWord, type CloudAddProvider, type StoredCloudAccount } from "./cloud-add";
 import { DisconnectAccountSheet, DisconnectCloudSheet } from "./CloudDisconnect";
 
 const STATE_WORD: Record<CloudHostState, string> = {
   unknown: "Not checked yet", creating: "Being made", starting: "Starting", running: "Running",
   pausing: "Stopping", paused: "Stopped", destroying: "Being removed", failed: "Couldn't be made",
 };
-
-/** Each provider's own mark, in its own colours. */
-const PROVIDER_MARK: Record<CloudProviderId, string> = { gcp: "googleCloud", aws: "aws", blaxel: "blaxel", azure: "machine" };
-
-const PROVIDER_NAME: Record<CloudProviderId, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel", azure: "Azure" };
 
 const CLI: Record<CloudAddProvider, string> = { gcp: "gcloud", aws: "aws", blaxel: "bl" };
 
@@ -54,6 +49,8 @@ export function CloudMachinesSection() {
   const addCloudAccount = useApp((s) => s.addCloudAccount);
   const removeCloudAccount = useApp((s) => s.removeCloudAccount);
   const setDefaultCloudAccount = useApp((s) => s.setDefaultCloudAccount);
+  const drivers = useApp((s) => s.computerDrivers);
+  const loadComputerDrivers = useApp((s) => s.loadComputerDrivers);
   const run = useApp((s) => s.run);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   /** The stored account a machine being added goes on; null for the CLI sign-in. */
@@ -69,13 +66,14 @@ export function CloudMachinesSection() {
   const keepHost = useCallback(() => setRemoving(null), []);
 
   useEffect(() => { void run(() => loadCloud()); }, [run, loadCloud]);
+  useEffect(() => { void run(() => loadComputerDrivers()); }, [run, loadComputerDrivers]);
 
   const act = (what: string, fn: () => Promise<void>) => {
     setBusy(what);
     run(() => fn().finally(() => setBusy(null)));
   };
 
-  if (cloud === null) {
+  if (cloud === null || drivers === null) {
     return (
       <>
         <h3 className="settings-head" data-setting="cloud-machines">Cloud machines</h3>
@@ -83,6 +81,10 @@ export function CloudMachinesSection() {
       </>
     );
   }
+
+  /** Each driver's name and its own mark, in its own colours, from `computers.drivers`. */
+  const driverName = (id: string) => drivers.find((d) => d.id === id)?.name ?? id;
+  const driverMark = (id: string) => drivers.find((d) => d.id === id)?.logo ?? "machine";
 
   const g = cloud.gcp;
   const a = cloud.aws;
@@ -92,7 +94,7 @@ export function CloudMachinesSection() {
     <li className="settings-row cloud-row cloud-sub-row" data-setting={`cloud-${provider}-key`}>
       <div className="settings-row-main">
         <span className="settings-row-name">Keychain key</span>
-        <span className="settings-row-desc">Usage reads {PROVIDER_NAME[provider]} spend with {keyName} from your Keychain.</span>
+        <span className="settings-row-desc">Usage reads {driverName(provider)} spend with {keyName} from your Keychain.</span>
       </div>
     </li>
   );
@@ -196,7 +198,7 @@ export function CloudMachinesSection() {
           <span className="settings-row-name">Default account</span>
           <span className="settings-row-desc">Add a computer, on the machine chip, makes machines here.</span>
         </div>
-        <select aria-label={`Default ${PROVIDER_NAME[provider]} account`} value={cloud.defaultAccounts[provider]} disabled={busy !== null}
+        <select aria-label={`Default ${driverName(provider)} account`} value={cloud.defaultAccounts[provider]} disabled={busy !== null}
           onChange={(e) => act("default", () => setDefaultCloudAccount(provider, e.target.value))}>
           <option value="cli">{signedIn === null ? `Your ${CLI[provider]} sign-in` : `${signedIn} (${CLI[provider]})`}</option>
           {choices.map((acc) => <option key={acc.id} value={acc.id}>{acc.name}</option>)}
@@ -217,11 +219,11 @@ export function CloudMachinesSection() {
   );
 
   /** The machines by the account they were made on, in the order each account first appears. */
-  const groups = new Map<string, { label: string; provider: CloudProviderId; hosts: CloudHost[] }>();
+  const groups = new Map<string, { label: string; provider: string; hosts: CloudHost[] }>();
   for (const h of cloud.hosts) {
     const name = hostAccountLabel(cloud, h);
     // A stored account can share its name with the CLI sign-in, so the CLI's heading says whose it is.
-    const label = h.accountId === null && h.provider !== "azure" ? `${name} (${CLI[h.provider]})` : name;
+    const label = h.accountId === null && isCloudAddProvider(h.provider) ? `${name} (${CLI[h.provider]})` : name;
     const key = `${h.provider}:${h.accountId ?? `cli:${name}`}`;
     const group = groups.get(key) ?? { label, provider: h.provider, hosts: [] };
     group.hosts.push(h);
@@ -240,7 +242,7 @@ export function CloudMachinesSection() {
       <h3 className="settings-head" data-setting="cloud-machines">Cloud machines</h3>
       <ul className="settings-list" aria-label="Google Cloud">
         <li className="settings-row cloud-row">
-          <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK.gcp} size={16} colored /></span>
+          <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark("gcp")} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Google Cloud</span>
             {providerLine("gcp", accountLine("gcp", `Signed in as ${g.account} in gcloud`, g.problem))}
@@ -293,7 +295,7 @@ export function CloudMachinesSection() {
       {a != null && (
         <ul className="settings-list" aria-label="AWS">
           <li className="settings-row cloud-row">
-            <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK.aws} size={16} colored /></span>
+            <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark("aws")} size={16} colored /></span>
             <div className="settings-row-main">
               <span className="settings-row-name">AWS</span>
               {providerLine("aws", accountLine("aws", `Signed in to account ${a.account} in aws`, a.problem))}
@@ -318,7 +320,7 @@ export function CloudMachinesSection() {
 
       <ul className="settings-list" aria-label="Blaxel">
         <li className="settings-row cloud-row">
-          <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK.blaxel} size={16} colored /></span>
+          <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark("blaxel")} size={16} colored /></span>
           <div className="settings-row-main">
             <span className="settings-row-name">Blaxel</span>
             {providerLine("blaxel", accountLine("blaxel", `Signed in to the ${b.workspace} workspace in bl. Pauses by itself when idle.`, b.problem))}
@@ -348,7 +350,7 @@ export function CloudMachinesSection() {
                 <span className="sp-tile32" aria-hidden="true"><Icon name="user" size={16} /></span>
                 <div className="settings-row-main">
                   <span className="settings-row-name" title={group.label}>{group.label}</span>
-                  <AccountCap detail={`${PROVIDER_NAME[group.provider]} · ${group.hosts.length === 1 ? "1 machine" : `${group.hosts.length} machines`}`} />
+                  <AccountCap detail={`${driverName(group.provider)} · ${group.hosts.length === 1 ? "1 machine" : `${group.hosts.length} machines`}`} />
                 </div>
               </li>
             )}
@@ -360,7 +362,7 @@ export function CloudMachinesSection() {
               const settings = h.provider === "blaxel" && h.providerRef !== null && restart === undefined;
               return (
                 <li key={h.id} className="settings-row cloud-row">
-                  <span className="sp-tile32" aria-hidden="true"><Icon name={PROVIDER_MARK[h.provider]} size={16} colored /></span>
+                  <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark(h.provider)} size={16} colored /></span>
                   <div className="settings-row-main">
                     <span className="settings-row-name" title={h.name}>{h.name}</span>
                     <AccountCap detail={restart === "unreachable" ? undefined : `${sizeWord(h.spec)} · ${h.region}`} state={state}
@@ -424,7 +426,7 @@ export function CloudMachinesSection() {
         onConfirm={(spec) => { const h = editing; setEditing(null); act(`update-${h.id}`, () => updateCloudHost(h.id, spec)); }} />}
       {removing && (
         <ConfirmSheet title={`Remove ${removing.name}?`}
-          line={`Deletes it on ${PROVIDER_NAME[removing.provider]}, with its ${removing.spec.diskGb} GB ${removing.provider === "blaxel" ? "volume" : "disk"}.`}
+          line={`Deletes it on ${driverName(removing.provider)}, with its ${removing.spec.diskGb} GB ${removing.provider === "blaxel" ? "volume" : "disk"}.`}
           body="Anything on it that was not brought back, agent sign-ins included, goes with it."
           confirmLabel="Remove machine" onCancel={keepHost}
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />

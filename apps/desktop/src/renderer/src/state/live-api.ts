@@ -91,6 +91,7 @@ export const liveApi = (): Api => ({
   listComputerAllowedApps: async (spaceId) => (await rpc().call("computer.allowedApps.list", { spaceId })).apps,
   setComputerAllowedApps: async (spaceId, apps) => (await rpc().call("computer.allowedApps.set", { spaceId, apps })).apps,
   listHosts: async () => (await rpc().call("hosts.list", {})).hosts,
+  computerDrivers: () => rpc().call("computers.drivers", {}),
   systemInfo: async () => { const i = await rpc().call("system.info", {}); return { userName: i.userName, detachedSince: i.detachedSince }; },
   pickFolder: () => window.realm.pickFolder(),
   pickFiles: () => window.realm.pickFiles(),

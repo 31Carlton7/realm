@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { render, fireEvent, waitFor, act, within } from "@testing-library/react";
-import type { Host } from "@realm/contracts";
+import type { ComputerDriver, Host } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
-import { fakeApi, item, session } from "../../state/store.test-fakes";
+import { fakeApi, fakeDrivers, item, session } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
 
 const here: Host = { id: "local", kind: "mac", name: "This Mac", machine: "Studio · M4 Max", region: null, state: null, pauseKind: null, available: true };
@@ -10,8 +10,9 @@ const gpu: Host = { id: "h1", kind: "gcp", name: "acme-gpu-1", machine: null, re
 
 /** The machine chip under the prompter, opened: every computer on two lines, this Mac checked, the
  *  cloud hosts greyed under their own head, and "Add a computer…" at the foot. */
-async function mount(hosts: Host[]) {
+async function mount(hosts: Host[], computerDrivers?: ComputerDriver[]) {
   const api = fakeApi({
+    computerDrivers,
     sessions: [session("se1", "s1", { status: "idle", title: "Train the model" })],
     items: { s1: [item("i1", "s1", { kind: "session", refId: "se1", title: "Train the model" })] },
   });
@@ -62,6 +63,19 @@ describe("machine chip", () => {
     const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
     expect(within(menu).getAllByRole("menuitemcheckbox")).toHaveLength(1);
     expect(within(menu).queryByRole("group", { name: "Cloud" })).toBeNull();
+  });
+
+  it("names and marks a cloud host as its driver in computers.drivers says, and a host whose driver is not listed plainly", async () => {
+    const drivers = fakeDrivers(false).map((d) => (d.id === "gcp" ? { ...d, name: "Compute Engine", logo: "blaxel" } : d));
+    const other: Host = { ...gpu, id: "h2", kind: "hetzner", name: "acme-box", region: "fsn1" };
+    const { chip } = await mount([here, gpu, other], drivers);
+    fireEvent.click(chip);
+    const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
+    const cloud = within(menu).getByRole("menuitemcheckbox", { name: "acme-gpu-1" });
+    expect(cloud.textContent).toContain("Compute Engine · us-central1 · Running");
+    expect(cloud.querySelector('svg[data-brand="blaxel"]')).not.toBeNull();
+    const unknown = within(menu).getByRole("menuitemcheckbox", { name: "acme-box" });
+    expect(unknown.textContent).toContain("fsn1 · Running");
   });
 
   it("opens the Add a computer sheet from the menu's foot", async () => {
