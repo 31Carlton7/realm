@@ -10,7 +10,7 @@
  * - each tick's centre against the centre of the gutter between the two sheets under it, and the room
  *   from the tick to the control on either side of it;
  * - the last top-right button's right edge against the right edge of the sheet under it;
- * - the sidebar sheet's four corners against the chat's, and its gap to the chat and to the window's foot.
+ * - the sidebar sheet's four corners and the frame's line round them against the chat's, and its gap to the chat and to the window's foot.
  * A row fails when a reading is more than 0.5 px off. On a build whose sidebar draws no tick of its own
  * (`.sb-resize::before`) it only prints (LIVE_TAG=before forces that). Rows go to results.json
  * beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
@@ -87,10 +87,16 @@ const MEASURE = `(() => {
   const mBox = mainEl.getBoundingClientRect(), mAfter = getComputedStyle(mainEl, "::after");
   const folded = document.querySelector(".app").hasAttribute("data-sidebar-folded") || sidebar.hasAttribute("data-collapsed");
   const sbSheet = folded || sbBox.width === 0 ? null : { left: sbBox.left + px(sbBefore.left), right: sbBox.right - px(sbBefore.right), bottom: sbBox.bottom - px(sbBefore.bottom),
-    radius: [sbBefore.borderTopLeftRadius, sbBefore.borderTopRightRadius, sbBefore.borderBottomRightRadius, sbBefore.borderBottomLeftRadius],
-    border: [sbBefore.borderTopWidth, sbBefore.borderRightWidth, sbBefore.borderBottomWidth, sbBefore.borderLeftWidth] };
+    radius: [sbBefore.borderTopLeftRadius, sbBefore.borderTopRightRadius, sbBefore.borderBottomRightRadius, sbBefore.borderBottomLeftRadius] };
+  // The sheet's line is the frame's (\`.workspace-frame::after\`), drawn over the column's ground, not the ground's own border.
+  const frame = document.querySelector(".workspace-frame"), fBox = frame.getBoundingClientRect(), fAfter = getComputedStyle(frame, "::after");
+  const line = fAfter.content === "none" || fAfter.display === "none" ? null : {
+    left: fBox.left + px(fAfter.left), right: fBox.right - px(fAfter.right), bottom: fBox.bottom - px(fAfter.bottom),
+    radius: [fAfter.borderTopLeftRadius, fAfter.borderTopRightRadius, fAfter.borderBottomRightRadius, fAfter.borderBottomLeftRadius],
+    width: [fAfter.borderTopWidth, fAfter.borderRightWidth, fAfter.borderBottomWidth, fAfter.borderLeftWidth], colour: fAfter.borderTopColor };
   const chat = { left: mBox.left + px(mAfter.left), right: mBox.right - px(mAfter.right),
-    radius: [mAfter.borderTopLeftRadius, mAfter.borderTopRightRadius, mAfter.borderBottomRightRadius, mAfter.borderBottomLeftRadius] };
+    radius: [mAfter.borderTopLeftRadius, mAfter.borderTopRightRadius, mAfter.borderBottomRightRadius, mAfter.borderBottomLeftRadius],
+    line: [mAfter.borderTopWidth, mAfter.borderRightWidth, mAfter.borderBottomWidth, mAfter.borderLeftWidth], colour: mAfter.borderTopColor };
   const panelBody = seen(document.querySelector(".panehost[data-panel='beside'] > .view-panel > .panel > .panel-body"));
 
   // The left tick, over the gutter between the sidebar's sheet and the chat's.
@@ -122,7 +128,9 @@ const MEASURE = `(() => {
   const paneRight = panelBody ? panelBody.right : chat.right;
   const topRight = trail.length ? { buttons: trail.length, button: r2(Math.max(...trail.map((b) => b.right))), pane: r2(paneRight), off: r2(Math.max(...trail.map((b) => b.right)) - paneRight) } : { buttons: 0 };
 
-  const sheet = sbSheet ? { radius: sbSheet.radius, chatRadius: chat.radius, border: sbSheet.border, gapRight: r2(chat.left - sbSheet.right), gapBottom: r2(innerHeight - sbSheet.bottom),
+  const sheet = sbSheet ? { radius: sbSheet.radius, chatRadius: chat.radius,
+    line: line && { radius: line.radius, width: line.width, colour: line.colour, offLeft: r2(line.left - sbSheet.left), offRight: r2(line.right - sbSheet.right), offBottom: r2(line.bottom - sbSheet.bottom) },
+    chatLine: chat.line, chatColour: chat.colour, gapRight: r2(chat.left - sbSheet.right), gapBottom: r2(innerHeight - sbSheet.bottom),
     chatGapBottom: r2(innerHeight - (mBox.bottom - px(mAfter.bottom))) } : null;
   return { folded, sidebarWidth: r2(sbBox.width), panel: document.querySelector(".panehost")?.dataset.panel ?? null, trail: document.querySelector(".app").dataset.trail ?? null,
     left, right, topRight, sheet, sidebarRight: sbSheet ? r2(sbSheet.right) : r2(sbBox.right), chatLeft: r2(chat.left), chatRight: r2(chat.right), panelLeft: panelBody ? r2(panelBody.left) : null, frameTop };
@@ -144,6 +152,13 @@ const fold = async (folded) => {
   await sleep(700);
 };
 
+/** The sidebar's ground has the chat's corners, and the frame's line runs round all four of them, as wide and
+ *  as strong as the chat's line, on the ground's own edges. */
+const sheetLike = (s) => !!s && s.radius.every((r, i) => r === s.chatRadius[i]) && !!s.line
+  && s.line.radius.every((r, i) => r === s.chatRadius[i])
+  && s.line.width.every((w, i) => w === s.chatLine[i] && parseFloat(w) > 0) && s.line.colour === s.chatColour
+  && near(s.line.offLeft, 0) && near(s.line.offRight, 0) && near(s.line.offBottom, 0);
+
 /** The rows for one state; `want` says which measures the state has. */
 function judge(tag, state, m, want) {
   console.log(`${tag} ${state} ${js(m)}`);
@@ -160,7 +175,7 @@ function judge(tag, state, m, want) {
   if (want.topRight) row(`${tag} ${state}: the last top-right button ends on the pane's right edge`, m.topRight.buttons === want.topRight && near(m.topRight.off, 0), m.topRight);
   if (want.sheet) {
     const s = m.sheet;
-    row(`${tag} ${state}: the sidebar is a sheet with the chat's four corners`, !!s && s.radius.every((r, i) => r === s.chatRadius[i]) && s.border.every((b) => b === "1px"), s);
+    row(`${tag} ${state}: the sidebar is a sheet with the chat's four corners`, sheetLike(s), s);
     row(`${tag} ${state}: the sidebar's gap to the chat and to the window's foot is the chat's`, !!s && near(s.gapRight, 8) && near(s.gapBottom, s.chatGapBottom), s);
   }
 }
@@ -236,7 +251,7 @@ try {
     {
       const m = await measure();
       console.log(`${tag} mid-fold ${js(m.sheet)}`);
-      if (AFTER) row(`${tag} mid-fold: the sidebar keeps the chat's four corners`, !!m.sheet && m.sheet.radius.every((r, i) => r === m.sheet.chatRadius[i]), m.sheet);
+      if (AFTER) row(`${tag} mid-fold: the sidebar keeps the chat's four corners`, sheetLike(m.sheet), m.sheet);
       const png = await shoot(`${tag}-4-mid-fold.png`);
       await crop(png, `${tag}-4-mid-fold-sidebar-edge.png`, { x: m.sidebarRight - 36, y: 0, width: 72, height: H });
     }
@@ -272,7 +287,7 @@ try {
       const m = await measure();
       const body = await ev(`(() => { const b = document.querySelector("#side-panel .panel-body")?.getBoundingClientRect(); return b ? +b.right.toFixed(2) : null; })()`);
       console.log(`${tag} panel full ${js({ m, body })}`);
-      if (AFTER) row(`${tag} panel full: the sidebar keeps its sheet`, !!m.sheet && m.sheet.radius.every((r, i) => r === m.sheet.chatRadius[i]) && near(m.sheet.gapRight, 8), m.sheet);
+      if (AFTER) row(`${tag} panel full: the sidebar keeps its sheet`, sheetLike(m.sheet) && near(m.sheet.gapRight, 8), m.sheet);
       await pictures(`${tag}-7-panel-full`, m);
     }
     await ev(`(async () => { await ${S}.unfocusPane(); return true; })()`);
@@ -295,7 +310,7 @@ try {
       await sleep(1300);
       const m = await measure();
       console.log(`${tag} ${name} ${js(m)}`);
-      if (AFTER) row(`${tag} ${name}: the sidebar keeps its sheet, corners and gaps`, !!m.sheet && m.sheet.radius.every((r, i) => r === m.sheet.chatRadius[i]) && near(m.sheet.gapRight, 8) && near(m.sheet.gapBottom, m.sheet.chatGapBottom), m.sheet);
+      if (AFTER) row(`${tag} ${name}: the sidebar keeps its sheet, corners and gaps`, sheetLike(m.sheet) && near(m.sheet.gapRight, 8) && near(m.sheet.gapBottom, m.sheet.chatGapBottom), m.sheet);
       await pictures(`${tag}-${n}-${name}`, m);
       await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
       await until(() => ev(`!document.querySelector(".page-overlay")`), 10_000, "the page closed");
