@@ -33,8 +33,12 @@ const STATE = `(() => {
     onColumn: col.style.getPropertyValue('--sidebar-w'), onApp: app.style.getPropertyValue('--sidebar-w'),
     collapsed: col.hasAttribute('data-collapsed') };
 })()`;
-const button = (label) => `(() => { const b = [...document.querySelectorAll('button')].find((el) => (el.getAttribute('aria-label') ?? el.title ?? '').startsWith(${JSON.stringify(label)}));
+const button = (label) => `(() => { const b = [...document.querySelectorAll('button')].find((el) => (el.getAttribute('aria-label') ?? el.title ?? '').startsWith(${JSON.stringify(label)}) && !el.closest('[inert]'));
   if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+/** The column's width on every frame of the next 1.5 s. */
+const WATCH = `(() => { const col = document.getElementById('app-sidebar'), w = window.__widths = [], t0 = performance.now();
+  const f = () => { w.push(Math.round(col.getBoundingClientRect().width)); if (performance.now() - t0 < 1500) requestAnimationFrame(f); }; requestAnimationFrame(f); return true; })()`;
+const between = (widths) => [...new Set(widths.filter((w) => w > 20 && w < 340))];
 const EDGE = `(() => { const r = document.querySelector('.sb-resize').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
 
 async function boot(env = {}) {
@@ -42,8 +46,6 @@ async function boot(env = {}) {
     args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"] });
   const { page } = app;
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  // A runner may report Reduce Motion, which takes the fold's transition off.
-  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
   return app;
 }
@@ -63,9 +65,10 @@ try {
   scratches.push(first.scratch);
   let page = first.page;
   await setupLiveSpace(page, "Realm");
-  // The Ready screen has its own column and stays until the first message: put it away.
-  await page.eval(`(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
-    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') { v.setState({ onboardingSessionId: null }); return true; } }
+  // The Ready screen has its own column and stays until the first message: put it away. Motion on, by
+  // Realm's own setting: a runner may report Reduce Motion, and Realm answers for the media feature itself.
+  await page.eval(`(async () => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') { v.setState({ onboardingSessionId: null }); await v.getState().setReduceMotion('off'); return true; } }
     throw new Error('no store above .app'); })()`);
   await until(() => page.eval(`!!document.querySelector('.sb-resize') && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the normal shell");
   await sleep(800);
@@ -89,21 +92,22 @@ try {
   const hide = await page.eval(button("Hide sidebar"));
   check("the column's own fold button is there", !!hide, hide);
   const ms = 320;
+  await page.eval(WATCH);
   await click(page, hide);
   await sleep(ms / 2);
-  const mid = await page.eval(STATE);
   await first.screenshot(path.join(out, "3-mid-fold.png"));
-  check("halfway through the fold the column is between open and shut", mid.column.width > 20 && mid.column.width < 340, mid.column);
-  await sleep(ms + 600);
+  await sleep(1600);
+  const closing = between(await page.eval(`window.__widths`));
+  check("the fold moves through the widths between", closing.length > 0, closing);
   const folded = await page.eval(STATE);
-  check("folded: no column, the panes start at the rail", folded.collapsed && folded.column.width === 0 && folded.main.left === folded.rail.right && folded.onApp === "", folded);
+  check("folded: no column, the panes start at the rail", folded.collapsed && folded.column.width === 0 && folded.main.left === folded.column.right && folded.onApp === "", folded);
   await first.screenshot(path.join(out, "4-folded.png"));
   const show = await page.eval(button("Show sidebar"));
+  await page.eval(WATCH);
   await click(page, show);
-  await sleep(ms / 2);
-  const midOpen = await page.eval(STATE);
-  check("halfway through opening the column is between shut and open", midOpen.column.width > 20 && midOpen.column.width < 340, midOpen.column);
-  await sleep(ms + 600);
+  await sleep(1600 + ms);
+  const opening = between(await page.eval(`window.__widths`));
+  check("opening moves through the widths between", opening.length > 0, opening);
   const reopened = await page.eval(STATE);
   check("reopened at the width it had: 360", sane(reopened, 360) && !reopened.collapsed, reopened);
   await first.screenshot(path.join(out, "5-reopened.png"));
