@@ -88,7 +88,7 @@ import { SshAgent } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
-import { SetupRunner, systemInfoThrough } from "./computers/setup";
+import { SetupRunner, busyThrough, systemInfoThrough } from "./computers/setup";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
@@ -1037,6 +1037,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   });
   const computerSetup = new ComputerSetupStore(db);
   computerSetup.failInterrupted();
+  const hostToken = async (hostId: string): Promise<string> => {
+    const token = await hostTokens.get(hostId);
+    if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
+    return token;
+  };
   const setupRunner = new SetupRunner({
     store: computerSetup,
     shell: async (hostId) => {
@@ -1047,11 +1052,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
     install: { version: SERVER_VERSION, files: SERVER_INSTALL },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
-    check: async (hostId) => {
-      const token = await hostTokens.get(hostId);
-      if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
-      return systemInfoThrough(tunnels, hostId, token);
-    },
+    check: async (hostId) => systemInfoThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
     emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
     log: (hostId, text) => computerLog.write(hostId, text),
   });
@@ -2203,7 +2205,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) }, resources: resourceControls, storage, agentSignIn, accounts,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id) => {
+      if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
+      return setupRunner.start(id, "update");
+    } }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     owner,

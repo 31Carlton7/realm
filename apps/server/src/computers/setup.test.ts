@@ -1,15 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ComputerSetup, SetupStep, SetupStepId } from "@realm/contracts";
+import { DAEMON_PROTOCOL, type ComputerSetup, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
 import { ComputerLog } from "./log";
-import { SetupRunner, STEP_TIMEOUT_MS, unpack, type SetupDeps, type SetupStore } from "./setup";
+import { SetupRunner, STEP_TIMEOUT_MS, switchVersion, unpack, type SetupDeps, type SetupStore } from "./setup";
 
 const VERSION = "3.2.0";
 /** Shaped as `realm token create` makes them: `rlm_` and 43 base64url characters. */
@@ -95,7 +95,7 @@ function setup(rules: Rule[] = [], o: { macFiles?: Record<string, Buffer>; deps?
       }) as unknown as typeof fetch,
     },
     saveToken: async (_id, token) => { saved.push(token); },
-    check: async () => ({ version: VERSION }),
+    check: async () => ({ version: VERSION, protocol: DAEMON_PROTOCOL }),
     emit: (e) => events.push(structuredClone(e)),
     log: (id, text) => computerLog.write(id, text),
     ...o.deps,
@@ -128,7 +128,7 @@ describe("SetupRunner", () => {
       `/home/realm/.realm/download/${installFileName(VERSION, "x64")}`, "/home/realm/.realm/download/claude-0.2.1-linux-x64.tgz",
     ]));
     expect(ran(cmds, /authorized_keys/)[0]).toContain("'ssh-ed25519 AAAAC3Nza realm-h1'");
-    expect(cmds).toContain("ln -sfn /home/realm/.realm/app/3.2.0 /home/realm/.realm/app/current");
+    expect(ran(cmds, /ln -sfn "\$PWD\/"3\.2\.0 current/)).toHaveLength(1);
     expect(cmds.filter((c) => c.includes("ln -sfn /home/realm/.realm/claude/0.2.1/claude /home/realm/.realm/bin/claude"))).toHaveLength(1);
   });
 
@@ -315,7 +315,7 @@ describe("SetupRunner", () => {
   });
 
   it("fails Check when Realm there is not this Mac's version", async () => {
-    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9" }) } });
+    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9", protocol: DAEMON_PROTOCOL }) } });
     runner.start("h1", "attach");
     await runner.settled("h1");
     expect(store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there is 3.1.9, and this Mac's is 3.2.0" });
@@ -328,6 +328,200 @@ describe("SetupRunner", () => {
     expect(events[0]).toMatchObject({ hostId: "h1", state: "setting-up" });
     expect(events.at(-1)).toMatchObject({ hostId: "h1", state: "ready" });
     expect(events.length).toBeGreaterThanOrEqual(1 + 8 * 2);
+  });
+});
+
+describe("SetupRunner.version", () => {
+  it.each([
+    ["the same version", { version: VERSION, protocol: DAEMON_PROTOCOL }, "same", "ready"],
+    ["an older version", { version: "3.1.4", protocol: DAEMON_PROTOCOL }, "older", "needs-update"],
+    ["a newer version on this Mac's protocol", { version: "3.3.0", protocol: DAEMON_PROTOCOL }, "newer", "ready"],
+    ["a newer version on another protocol", { version: "3.3.0", protocol: DAEMON_PROTOCOL + 1 }, "update-mac", "ready"],
+    ["an older version on an older protocol", { version: "3.1.4", protocol: DAEMON_PROTOCOL - 1 }, "older", "needs-update"],
+  ])("says how %s there fits this Mac's, and marks a set-up computer that is older", async (_what, there, fit, state) => {
+    const { runner, store } = setup([], { deps: { check: async () => there } });
+    store.state = "ready";
+    expect(await runner.version("h1")).toEqual({ ...there, fit });
+    expect(store.state).toBe(state);
+  });
+
+  it("keeps saying an update was rolled back while the computer is still older", async () => {
+    const { runner, store } = setup([], { deps: { check: async () => ({ version: "3.1.4", protocol: DAEMON_PROTOCOL }) } });
+    store.state = "rolled-back";
+    expect(await runner.version("h1")).toMatchObject({ fit: "older" });
+    expect(store.state).toBe("rolled-back");
+  });
+
+  it("marks a computer that has caught up ready again", async () => {
+    const { runner, store } = setup();
+    store.state = "needs-update";
+    expect(await runner.version("h1")).toMatchObject({ fit: "same" });
+    expect(store.state).toBe("ready");
+  });
+});
+
+describe("updating Realm on a computer", () => {
+  const sh = (script: string, env: NodeJS.ProcessEnv = {}) => spawnSync("sh", ["-c", script], { encoding: "utf8", env: { ...process.env, ...env } });
+
+  /** A tarball shaped like realm-server's, whose `realm` answers what setup runs and whose VERSION is
+   *  what Check reads back. `serviceFails` makes `realm service install` exit 1. */
+  function tarballOf(says: string, o: { serviceFails?: boolean } = {}): Buffer {
+    const root = tempDir("realm-update-tar-");
+    const bin = join(root, "realm-server", "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "realm"), o.serviceFails
+      ? "#!/bin/sh\n[ \"$1\" = service ] && { echo 'unit failed' >&2; exit 1; }\nexit 0\n"
+      : "#!/bin/sh\n[ \"$1\" = service ] && echo '{\"linger\":\"on\"}'\nexit 0\n");
+    chmodSync(join(bin, "realm"), 0o755);
+    writeFileSync(join(root, "realm-server", "VERSION"), says);
+    const file = join(root, "server.tar.gz");
+    expect(spawnSync("tar", ["-czf", file, "-C", root, "realm-server"]).status).toBe(0);
+    return readFileSync(file);
+  }
+
+  /** A computer that runs every command in a real sh with its own HOME, on Realm 3.1.0 with 3.0.0 kept
+   *  from the update before, and claude already in place. Its own downloads fail, so files come from the Mac. */
+  function computer(newTarball: Buffer, o: { busy?: boolean[] } = {}) {
+    const home = tempDir("realm-update-home-");
+    const app = join(home, ".realm", "app");
+    for (const v of ["3.0.0", "3.1.0"]) {
+      mkdirSync(join(app, v, "bin"), { recursive: true });
+      writeFileSync(join(app, v, "VERSION"), v);
+      writeFileSync(join(app, v, "bin", "realm"), "#!/bin/sh\n[ \"$1\" = service ] && echo '{\"linger\":\"on\"}'\nexit 0\n");
+      chmodSync(join(app, v, "bin", "realm"), 0o755);
+    }
+    symlinkSync(join(app, "3.1.0"), join(app, "current"));
+    symlinkSync(join(app, "3.0.0"), join(app, "previous"));
+    mkdirSync(join(home, ".realm", "claude", "0.2.1"), { recursive: true });
+    writeFileSync(join(home, ".realm", "claude", "0.2.1", "claude"), "#!/bin/sh\necho '2.1.0 (Claude Code)'\n");
+    chmodSync(join(home, ".realm", "claude", "0.2.1", "claude"), 0o755);
+
+    const order: string[] = [];
+    const busy = [...(o.busy ?? [false])];
+    const shell: Shell = {
+      async run(cmd) {
+        if (/curl -fsSL/.test(cmd)) return { code: 127, stdout: "", stderr: "neither curl nor wget is installed" };
+        if (/service install/.test(cmd)) order.push(`service install ${readlinkSync(join(app, "current")).split("/").pop()}`);
+        const r = sh(cmd, { HOME: home });
+        return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr };
+      },
+      async put(local, remote) { mkdirSync(join(remote, ".."), { recursive: true }); copyFileSync(local, remote); },
+      async close() {},
+    };
+    const sha = createHash("sha256").update(newTarball).digest("hex");
+    const fetched: string[] = [];
+    const deps: Partial<SetupDeps> = {
+      shell: async () => shell,
+      install: {
+        version: VERSION, files: { ...files, sha256: { [installFileName(VERSION, "x64")]: sha } }, base: "https://downloads.invalid/realm/",
+        registry: "https://registry.invalid", cacheDir: tempDir("realm-update-cache-"),
+        fetch: (async (url: string) => { fetched.push(url); return new Response(new Uint8Array(url.endsWith(".tgz") ? claudeTgz : newTarball)); }) as unknown as typeof fetch,
+      },
+      check: async () => ({ version: readFileSync(join(app, "current", "VERSION"), "utf8"), protocol: DAEMON_PROTOCOL }),
+      busy: async () => { const now = busy.shift() ?? false; order.push(`busy ${now}`); return now; },
+      idlePollMs: 1,
+    };
+    const versions = () => readdirSync(app).sort();
+    const pointsAt = (link: string) => existsSync(join(app, link)) ? readlinkSync(join(app, link)).split("/").pop() : null;
+    return { home, app, deps, order, fetched, versions, pointsAt };
+  }
+
+  function update(newTarball: Buffer, o: { busy?: boolean[] } = {}) {
+    const box = computer(newTarball, o);
+    const run = setup([], { deps: box.deps });
+    run.store.f = { os: "linux", arch: "x64", remotePort: 8787 };
+    run.store.state = "needs-update";
+    return { ...box, ...run };
+  }
+
+  it("installs this Mac's version, moves to it, and keeps only the version it had before", async () => {
+    const u = update(tarballOf(VERSION));
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.store.state).toBe("ready");
+    expect(stateOf(u.store)).toEqual({ install: "done", claude: "done", idle: "done", start: "done", check: "done", rollback: "skipped" });
+    expect(u.pointsAt("current")).toBe(VERSION);
+    expect(u.pointsAt("previous")).toBe("3.1.0");
+    expect(u.versions()).toEqual(["3.1.0", VERSION, "current", "previous"]);
+    expect(u.logFile()).toContain("start: Realm 3.2.0 in place of 3.1.0, which is kept to go back to");
+  });
+
+  it("fetches claude again only when its pinned version changed", async () => {
+    const u = update(tarballOf(VERSION));
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.fetched.filter((url) => url.endsWith(".tgz"))).toEqual([]);
+    expect(u.store.rows.get("claude")?.state).toBe("done");
+  });
+
+  it("goes back to the version it had when the new one fails its check, and says so", async () => {
+    const u = update(tarballOf("3.1.0"));
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.store.state).toBe("rolled-back");
+    expect(u.store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there is 3.1.0, and this Mac's is 3.2.0" });
+    expect(u.store.rows.get("rollback")).toMatchObject({ state: "done", error: null });
+    expect(u.pointsAt("current")).toBe("3.1.0");
+    expect(u.versions()).toEqual(["3.1.0", "current"]);
+    expect(u.order.filter((o) => o.startsWith("service install"))).toEqual([`service install ${VERSION}`, "service install 3.1.0"]);
+    expect(u.logFile()).toMatch(/check: failed: Realm there is 3\.1\.0, and this Mac's is 3\.2\.0\n[\s\S]*rollback: done, back on Realm 3\.1\.0/);
+    expect(u.events.at(-1)).toMatchObject({ state: "rolled-back" });
+  });
+
+  it("goes back when the new version's service will not start, and never checks the new one", async () => {
+    const u = update(tarballOf(VERSION, { serviceFails: true }));
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.store.state).toBe("rolled-back");
+    expect(stateOf(u.store)).toMatchObject({ start: "failed", check: "skipped", rollback: "done" });
+    expect(u.store.rows.get("start")?.error).toMatch(/^Realm's service did not start: unit failed/);
+    expect(u.pointsAt("current")).toBe("3.1.0");
+  });
+
+  it("waits for the turns there to end before it restarts Realm", async () => {
+    const u = update(tarballOf(VERSION), { busy: [true, true, false] });
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.order).toEqual(["busy true", "busy true", "busy false", `service install ${VERSION}`]);
+    expect(u.logFile()).toContain("idle: a turn is running there, so the update waits for it to end");
+    expect(u.store.state).toBe("ready");
+  });
+
+  it("leaves Realm as it was when it cannot tell whether a turn is running there", async () => {
+    const u = update(tarballOf(VERSION));
+    u.deps.busy = async () => { throw new CtlError("HOST_UNREACHABLE", "the tunnel is down"); };
+    u.runner.start("h1", "update");
+    await u.runner.settled("h1");
+    expect(u.store.rows.get("idle")).toMatchObject({ state: "failed", error: "the tunnel is down" });
+    expect(stateOf(u.store)).toMatchObject({ start: "waiting", rollback: "waiting" });
+    expect(u.order.filter((o) => o.startsWith("service install"))).toEqual([]);
+    expect(u.pointsAt("current")).toBe("3.1.0");
+    expect(u.store.state).toBe("failed");
+  });
+});
+
+describe("switchVersion", () => {
+  const sh = (script: string) => spawnSync("sh", ["-c", script], { encoding: "utf8" });
+
+  it("changes nothing when it already points at the version, so Start can run again", () => {
+    const app = tempDir("realm-switch-");
+    for (const v of ["3.1.0", VERSION]) mkdirSync(join(app, v));
+    symlinkSync(join(app, VERSION), join(app, "current"));
+    symlinkSync(join(app, "3.1.0"), join(app, "previous"));
+    const r = sh(switchVersion(app, VERSION));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe(VERSION);
+    expect(readlinkSync(join(app, "previous"))).toBe(join(app, "3.1.0"));
+    expect(readdirSync(app).sort()).toEqual(["3.1.0", VERSION, "current", "previous"]);
+  });
+
+  it("keeps no previous version on a first install", () => {
+    const app = tempDir("realm-switch-");
+    mkdirSync(join(app, VERSION));
+    const r = sh(switchVersion(app, VERSION));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
+    expect(readdirSync(app).sort()).toEqual([VERSION, "current"]);
   });
 });
 
