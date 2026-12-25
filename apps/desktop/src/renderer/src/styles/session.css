@@ -17,6 +17,10 @@
    under the pane's own ground. The prompter over it stays the opaque card it is. */
 .session-pane:is([data-composer="hero"], :has(> .hero-backdrop)) { isolation: isolate; }
 .hero-backdrop { position: absolute; inset: 0; z-index: var(--z-effect); width: 100%; height: 100%; pointer-events: none; }
+/* The wallpaper's canvas is the window's size, set by WallBackdrop with its clip to the pane. It hangs
+   from the pane's bottom-right corner, so what lies past the pane is up and to the left, where it
+   adds nothing a box could scroll to. */
+.hero-backdrop[data-wall] { inset: auto 0 0 auto; }
 /* While the pane is resized the empty session's picture keeps its last frame until the size settles,
    centred and cover-cropped, so it crops and
    grows rather than squeezing. The chat's is softened enough to simply stretch. */
