@@ -559,7 +559,7 @@ export type SettledRun = {
   /** The files its write calls named (Edit, Write, apply_patch…), in the order it first touched them. */
   editedFiles: string[];
   /** What git says changed in a worktree the child had to itself, when `watch` was given a reader. */
-  worktreeFiles?: string[];
+  worktreeFiles?: WorktreeFiles;
   /** Set when the budget ran out and the child was asked for its report: whether it answered. */
   reported?: boolean;
   /** What it said after the request reached it and before it settled: its report. */
@@ -569,9 +569,12 @@ export type SettledRun = {
   background?: "settled" | "running";
 };
 
+/** Every file changed in `path` since the commit `base`. */
+export type WorktreeFiles = { files: string[]; path: string; base: string };
+
 /** The deadline's first step, when a run has one: ask the child for its report, then wait `ms`. */
 export type Grace = { ms: number; askForReport: () => Promise<void> };
-export type WatchOptions = { grace?: Grace; worktreeFiles?: () => Promise<string[]> };
+export type WatchOptions = { grace?: Grace; worktreeFiles?: () => Promise<WorktreeFiles> };
 
 /** The files a write call names: one path for Claude's tools, every change for Codex's `apply_patch`. */
 export function editedPaths(name: string, input: Record<string, unknown>): string[] {
