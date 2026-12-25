@@ -222,6 +222,9 @@ try {
   await s.setLook("dark");
   await openSideTool(app.page, null, "New tab");
   await until(() => app.page.eval(`!!${PANE}?.querySelector('input[aria-label=Address]')`), 20_000, "address field");
+  // The run's first capture holds the page for one to three seconds on a Linux runner; taken here, it
+  // stays out of the first part's timings.
+  await app.page.send("Page.captureScreenshot", { format: "png" });
 
   if (PARTS.has("slow")) {
     for (const [mode, w] of [["dark", 1440], ["dark", 1000], ["light", 1440]]) {

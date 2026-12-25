@@ -293,7 +293,6 @@ try {
           const settled = frames.at(-1);
           const sectionOfSamePage = !!c.click;
           // A section slow to draw may already be partly in on its first frame: the entrance runs from the click.
-          // "Whole by 260 ms" is counted from that first frame.
           const enters = frames.some((f) => f.op !== undefined && f.op < 0.95) && settled.op === 1;
           row(`${mode}: ${s.id} ${c.click ?? c.args?.[0]} settles in (faint at first, whole 260 ms after its first frame)`, enters, { first, settled });
           if (sectionOfSamePage) row(`${mode}: ${s.id} ${c.click} kept the page it had (no remount)`, frames.every((f) => f.same), { same: frames.map((f) => f.same).join("") });
