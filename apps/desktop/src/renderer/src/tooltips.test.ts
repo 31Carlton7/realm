@@ -119,6 +119,26 @@ describe("the tooltip layer", () => {
     expect(open()).toBe(true);
   });
 
+  it("stays away through a drag pressed where it never heard the pointer arrive", () => {
+    /* The pointer rests on a divider while the window loses the focus and gets it back, which lets go
+       of the hold. The press takes the pointer, and that sends a pointerover for the divider itself.
+       THE mutant: a press with nothing held is forgotten, and the tooltip opens mid-drag. */
+    setup('<div id="edge" role="separator" title="Drag to resize"></div><p id="p">x</p>');
+    hover($("#edge"));
+    window.dispatchEvent(new Event("blur"));
+    expect($("#edge").getAttribute("title")).toBe("Drag to resize");
+    fire($("#edge"), "pointerdown");
+    hover($("#edge"));
+    vi.advanceTimersByTime(TIP_DELAY_MS * 5);
+    expect(open()).toBe(false);
+    expect($("#edge").getAttribute("title")).toBe(""); // held, so no grey box either
+    hover($("#p"));
+    expect($("#edge").getAttribute("title")).toBe("Drag to resize");
+    hover($("#edge"));
+    vi.advanceTimersByTime(TIP_DELAY_MS);
+    expect(open()).toBe(true);
+  });
+
   it("goes on Escape, without taking the key from anyone", () => {
     setup('<button id="b" title="Close"></button>');
     const heard = vi.fn();
