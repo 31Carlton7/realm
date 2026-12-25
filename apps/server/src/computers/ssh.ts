@@ -29,10 +29,13 @@ export interface SshLink {
 }
 
 /** The keys the person's own ssh would offer a computer: the IdentityFiles their config names for it
- *  (or ssh's defaults), and the agent it would ask, null being the one in SSH_AUTH_SOCK. */
+ *  (or ssh's defaults), the agent it would ask, null being the one in SSH_AUTH_SOCK, and whether it
+ *  offers only agent keys that match one of those files. Off (ssh's default), a key held only in the
+ *  agent (1Password, Secretive, a hardware key) is offered too. */
 export interface OwnIdentity {
   identityFiles: string[];
   agent: string | null;
+  identitiesOnly: boolean;
 }
 
 const quote = (path: string) => `"${path}"`;
@@ -119,19 +122,24 @@ export async function ownIdentity(target: SshTarget, userConfig: string): Promis
   return {
     identityFiles: lines.filter(([key]) => key === "identityfile").map(([, value]) => value),
     agent: agent && agent !== "SSH_AUTH_SOCK" ? agent : null,
+    identitiesOnly: lines.find(([key]) => key === "identitiesonly")?.[1] === "yes",
   };
 }
 
 /**
  * The arguments for `/usr/bin/ssh` to `link`, with `flags` before the destination and `command`
- * after it. No config file is read (`-F /dev/null`), so the only key offered is Realm's, the only
- * forwards are the ones in `flags`, the host key check is Realm's pin, and no shared connection is
- * joined or left running.
+ * after it. No config file is read (`-F /dev/null`), so the only keys offered are Realm's (or, with
+ * `link.own`, the ones the person's ssh would offer), the only forwards are the ones in `flags`, the
+ * host key check is Realm's pin, and no shared connection is joined or left running.
  */
 export function sshArgv(link: SshLink, flags: string[] = [], command?: string): string[] {
   const identity = link.own
-    ? [...(link.own.agent ? [`IdentityAgent=${quote(link.own.agent)}`] : []), ...link.own.identityFiles.map((f) => `IdentityFile=${quote(f)}`)]
-    : [`IdentityAgent=${quote(link.agentSocket)}`, `IdentityFile=${quote(link.identityFile)}`];
+    ? [
+        ...(link.own.agent ? [`IdentityAgent=${quote(link.own.agent)}`] : []),
+        ...link.own.identityFiles.map((f) => `IdentityFile=${quote(f)}`),
+        `IdentitiesOnly=${link.own.identitiesOnly ? "yes" : "no"}`,
+      ]
+    : [`IdentityAgent=${quote(link.agentSocket)}`, `IdentityFile=${quote(link.identityFile)}`, "IdentitiesOnly=yes"];
   const options = [
     "BatchMode=yes",
     "StrictHostKeyChecking=yes",
@@ -139,7 +147,6 @@ export function sshArgv(link: SshLink, flags: string[] = [], command?: string): 
     "GlobalKnownHostsFile=/dev/null",
     `HostKeyAlias=${hostKeyAlias(link.hostId)}`,
     ...identity,
-    "IdentitiesOnly=yes",
     "ForwardAgent=no",
     "ControlMaster=no",
     "ControlPath=none",

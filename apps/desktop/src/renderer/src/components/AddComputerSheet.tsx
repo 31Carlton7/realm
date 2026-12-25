@@ -412,7 +412,7 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
 
   if (setup?.state === "ready") {
     return (
-      <Frame title={`${name} is ready`} step="4 of 4" mark={<span className="cc-ok"><Icon name="checkCircle" size={22} /></span>} body={<>
+      <Frame title={`${name} is ready`} step="4 of 4" mark={<span className="cc-ok"><Icon name="checkCircle" size={20} /></span>} body={<>
         <p className="cc-lede">Agents you run there reach what its user can: its files, the internet and sign-ins made there. Nothing on this Mac.</p>
         <div className="cc-steps">{setup.steps.map((s) => <StepRow key={s.step} step={s} now={now} />)}</div>
         <p className="cc-linkline">{showLog}</p>
@@ -462,7 +462,7 @@ function FixBlock({ step, retry, log }: { step: SetupStep; retry: ReactNode; log
       {text && <span className="cc-fix-text">{text}</span>}
       {command && (
         <div className="cc-cmd"><span>{command}</span>
-          <button type="button" className="icon-btn" aria-label="Copy" title="Copy" onClick={() => void navigator.clipboard?.writeText(command)}><Icon name="copy" size={15} /></button>
+          <button type="button" className="icon-btn" aria-label="Copy" title="Copy" onClick={() => void navigator.clipboard?.writeText(command)}><Icon name="copy" size={14} /></button>
         </div>
       )}
       <div className="cc-acts">{retry}{log}</div>
