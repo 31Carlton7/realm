@@ -276,6 +276,9 @@ export class SessionService {
   /** Sessions whose settle reached a held head and so did not drain: the drain is owed, and paid when
    *  the hold lets go. A settle the user caused never owes one — Stop has to mean stop. */
   private drainOwed = new Set<string>();
+  /** What was queued when the user pressed Stop, per session, until the stopped turn settles. Those
+   *  stay parked; a message typed after the Stop, before the settle, goes out on it. */
+  private parkedByStop = new Map<string, Set<string>>();
   /** Sessions switched to a permission mode their running engine takes only at launch. The engine is
    *  started again — same conversation, the row's mode — before the next message goes out. */
   private restartOwed = new Set<string>();
@@ -1046,11 +1049,11 @@ export class SessionService {
    * The person's messages, and one whose sender is blocked on the answer, go ahead of sub-agents'
    * reports. One being edited holds what is behind it in the queue, and never the reports.
    */
-  private wakeScheduler(id: string, drainOrdinary = true): boolean {
+  private wakeScheduler(id: string, drainOrdinary = true, parked?: ReadonlySet<string>): boolean {
     if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
     const heldId = this.queueHolds.get(id)?.queuedId;
     const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
-    const waiting = drainOrdinary ? this.queuedFor(id) : [];
+    const waiting = drainOrdinary ? this.queuedFor(id).filter((w) => !parked?.has(w.prompt.id)) : [];
     const [next] = waiting;
     if (!deferred && !next) return false;
     if (this.turnActive(id)) return true;
@@ -1686,6 +1689,7 @@ export class SessionService {
     // A scheduled retry dies with the turn it belonged to. Resuming work somebody just cancelled is
     // the rudest thing failover could do, and the one that would make people turn it off.
     this.d.failover?.cancel(id);
+    if (this.statusActive(id)) this.parkedByStop.set(id, new Set(this.queuedFor(id).map((w) => w.prompt.id)));
     await this.live.get(id)?.handle.interrupt();
   }
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
@@ -3629,7 +3633,9 @@ export class SessionService {
         // Not beside a move already under way, which a request to stop the turn started.
         const move = this.moveAborts.has(id) ? undefined : this.pendingMoves.get(id);
         this.pendingMoves.delete(id);
+        const parked = this.parkedByStop.get(id);
         if (move) void this.moveNow(id, move, new AbortController(), ev.payload.interrupted === true).catch(() => {});
+        else if (ev.payload.interrupted && parked) queuedNext = this.wakeScheduler(id, true, parked);
         else queuedNext = this.wakeScheduler(id, !ev.payload.interrupted);
         /* …and then the goal, if this session is pursuing one. AFTER the drain and never instead of
            it: a message the user typed during the turn is the next turn, and the goal picks up
@@ -3643,6 +3649,7 @@ export class SessionService {
       }
       if (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error") {
         if (turnClosed && ev.payload.status !== "idle") this.wakeScheduler(id, false);
+        this.parkedByStop.delete(id);
         for (const settle of this.settleWaiters.get(id) ?? []) settle();
       }
       // The engine stopped: whatever the session said since its last recap is all it will say.
