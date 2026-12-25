@@ -72,6 +72,12 @@ contextBridge.exposeInMainWorld("realm", {
       ipcRenderer.on("quick-chat-panel:shown", handler);
       return () => ipcRenderer.removeListener("quick-chat-panel:shown", handler);
     },
+    /** The panel's window was hidden, by the page or by main. */
+    onHidden: (cb: () => void): (() => void) => {
+      const handler = () => cb();
+      ipcRenderer.on("quick-chat-panel:hidden", handler);
+      return () => ipcRenderer.removeListener("quick-chat-panel:hidden", handler);
+    },
     shortcut: (): Promise<QuickChatShortcutState> => ipcRenderer.invoke("quick-chat-panel:shortcut"),
     /** Register this chord in place of the one held, or none for null. The answer says whether the
      *  system took it. */
