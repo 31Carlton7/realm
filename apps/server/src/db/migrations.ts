@@ -1589,6 +1589,17 @@ export const migrations: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (client, delivery_id));
   `,
+  // The messages waiting for a session's turn to end (`sessions/queue-store.ts`), which a restart used
+  // to clear. `message_json` is the whole `SendMessage`. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS queued_messages (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    queued_at INTEGER NOT NULL,
+    message_json TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS queued_messages_session ON queued_messages(session_id, position);
+  `,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column

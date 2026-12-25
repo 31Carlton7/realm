@@ -106,7 +106,7 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   const queuedWords = own > 0 ? `${own} queued` : others.length > 0 ? fromOthers(others) : "";
   const othersWords = own > 0 && others.length > 0 ? fromOthers(others) : null;
   const agentWords = delegationGroupSize(members.length);
-  const when = queueWhen(queued.filter((q) => !q.from && !q.afterGroupId).length, running);
+  const when = queueWhen(queued.filter((q) => !q.from), running);
 
   // The last line drawn, kept so an emptied stack can sink behind the card rather than vanish.
   const empty = !agents && !hasQueued;
