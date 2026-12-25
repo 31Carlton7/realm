@@ -10,6 +10,8 @@
  * out: the thumb is chrome.
  */
 
+import { afterWindowResize, windowResizing } from "../window-resize";
+
 const NS = "http://www.w3.org/2000/svg";
 const SCROLLBAR = 10;
 /** Where the near radius is reached, from the band's inner edge. */
@@ -200,7 +202,27 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
   // Drawn the first time an end opens, so a scroller that never moves builds nothing. The content is
   // watched as well: content growing under a scroller held short of its end puts more past the bar
   // with no scroll, and the band stayed where the last scroll left it.
-  const resized = () => { if (shape) fit(); scrolled(); };
+  // While the window is resized the filter is not built again at each width: the bands stay as they
+  // were and are fitted once the size settles. Its region is opened to the screen meanwhile, as the
+  // content outside a filter's region is not drawn at all.
+  let waiting: (() => void) | null = null;
+  const settled = () => {
+    waiting = null;
+    if (shape) shape = { ...shape, width: 0 };
+    resized();
+  };
+  const resized = () => {
+    if (windowResizing()) {
+      if (!waiting && images) {
+        filter.setAttribute("width", String(window.screen.width));
+        filter.setAttribute("height", String(window.screen.height));
+      }
+      waiting ??= afterWindowResize(settled);
+      return;
+    }
+    if (shape) fit();
+    scrolled();
+  };
   const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
   // By its border box: padding or a border grows a child's share of the column and not its content box.
   const watch = (child: Element) => sized?.observe(child, { box: "border-box" });
@@ -231,6 +253,7 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
     },
     stop() {
       if (frame) cancelAnimationFrame(frame);
+      waiting?.();
       sized?.disconnect();
       mounted?.disconnect();
       el.removeEventListener("scroll", scrolled);

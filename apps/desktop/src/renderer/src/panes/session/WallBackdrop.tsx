@@ -4,6 +4,7 @@ import { readPalette, type Palette } from "./hero-backdrop";
 import { loopMayRun, type Backdrop } from "./backdrop-gallery";
 import { THREAD_LOOK, WallRenderer, wallLevels, wallSample, wallTones, type WallLook } from "./wall-gl";
 import { pictureFor } from "./backdrop-picture";
+import { afterWindowResize, windowResizing } from "../../window-resize";
 
 /** A frame every 1/12 s is plenty for a drift on a 24 s loop (effect.js's driftWallpaper). */
 const DRIFT_FPS = 12;
@@ -91,9 +92,10 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       if (canvas.width !== W || canvas.height !== H) {
         canvas.width = W;
         canvas.height = H;
-        canvas.style.width = `${W / dpr}px`;
-        canvas.style.height = `${H / dpr}px`;
       }
+      const cssW = `${W / dpr}px`, cssH = `${H / dpr}px`;
+      if (canvas.style.width !== cssW) canvas.style.width = cssW;
+      if (canvas.style.height !== cssH) canvas.style.height = cssH;
       const clip = `inset(${(H - h) / dpr}px 0px 0px ${(W - w) / dpr}px)`;
       if (canvas.style.clipPath !== clip) canvas.style.clipPath = clip;
       return { w, h, dpr };
@@ -135,10 +137,20 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
         settled();
       }
     };
+    /** While the window is resized the last frame is held, stretched to cover the pane, and drawn
+     *  again once the size settles: a new size each frame would resize the canvas and redraw it. */
+    let held = false;
+    let waiting = () => {};
+    const release = () => {
+      held = false;
+      canvas.style.objectFit = "";
+      painted = "";
+      paint(performance.now());
+    };
     const tick = (now: number) => {
       raf = 0;
       if (disposed || !drifting()) return;
-      if (now - last >= 1000 / DRIFT_FPS - 1) { last = now; paint(now); }
+      if (!held && now - last >= 1000 / DRIFT_FPS - 1) { last = now; paint(now); }
       raf = requestAnimationFrame(tick);
     };
     // Draws what changed (a size, a theme, a picture) once, and starts the drift if it may run.
@@ -147,6 +159,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       if (disposed || queued) return;
       queued = requestAnimationFrame(() => {
         queued = 0;
+        if (held) return;
         const box = pane.getBoundingClientRect();
         const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting()]);
         if (key !== painted || drifting()) { painted = key; paint(performance.now()); }
@@ -179,6 +192,17 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     const resize = new ResizeObserver(() => {
       const { w, h } = paneSize();
       if (w === fitted.w && h === fitted.h) return;
+      // A divider dragged moves the clip below; a window resized holds the picture until it settles.
+      if (windowResizing() && !wide && canvas.hasAttribute("data-drawn")) {
+        if (!held) {
+          held = true;
+          canvas.style.width = "100%";
+          canvas.style.height = "100%";
+          canvas.style.objectFit = "cover";
+        }
+        waiting = afterWindowResize(release);
+        return;
+      }
       wide = true;
       window.clearTimeout(narrow);
       narrow = window.setTimeout(() => { wide = false; painted = ""; refresh(); }, WALL_SETTLE_MS);
@@ -197,6 +221,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       cancelAnimationFrame(queued);
       window.clearTimeout(timer);
       window.clearTimeout(narrow);
+      waiting();
       resize.disconnect();
       watch.disconnect();
       reduce?.removeEventListener?.("change", refresh);

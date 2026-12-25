@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { afterWindowResize, windowResizing } from "../window-resize";
 
 /**
  * What a tab menu's Close others and Close to the right take from a strip, read in the order the strip
@@ -77,9 +78,11 @@ export function usePinsCrowd(strip: RefObject<HTMLElement | null>, pins: number)
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
+    // The computed style is a forced recalc at each width of a window resize: asked once it settles.
+    let waiting = () => {};
+    const ro = new ResizeObserver(() => { if (windowResizing()) waiting = afterWindowResize(measure); else measure(); });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); waiting(); };
   }, [strip, pins]);
   return crowd;
 }

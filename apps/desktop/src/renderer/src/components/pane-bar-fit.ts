@@ -54,13 +54,14 @@ export function actionsThatFit(width: number): number {
  * width when a SPLIT moves or a sidebar collapses, and neither of those is a window resize.
  */
 export function useActionBudget(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
+  // The count, not the width: a bar that changes width but still fits as many does not render again.
+  const [fit, setFit] = useState(() => actionsThatFit(0));
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+    const ro = new ResizeObserver(([entry]) => setFit(actionsThatFit(entry?.contentRect.width ?? 0)));
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref]);
-  return actionsThatFit(width);
+  return fit;
 }
