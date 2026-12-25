@@ -2268,7 +2268,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const shell = bodiesFor(".app").join(" ");
     expect(shell).toContain("overflow: clip");
     expect(shell).not.toMatch(/overflow: (hidden|auto|scroll)/);
-    expect(bodiesFor(".page-overlay").join(" ")).toContain("animation: rl-page-in");
+    expect(bodiesFor(".page-overlay .page-wall-host > .page").join(" ")).toContain("animation: rl-page-in");
   });
 
   it("navigation lands the column at once: the cut takes the motion off everything on the column's clock", () => {
@@ -2289,7 +2289,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     }
     expect(bodiesFor(".window-lead > .icon-btn").join(" ")).toContain("animation: rl-lead-in");
     expect(bodiesFor(".app[data-sidebar-cut] > .window-lead > .icon-btn").join(" ")).toContain("animation: none");
-    expect(bodiesFor(".page-overlay").join(" ")).toContain("animation: rl-page-in");
+    expect(bodiesFor(".page-overlay .page-wall-host > .page").join(" ")).toContain("animation: rl-page-in");
   });
 
   it("lifts the whole workspace frame below the title bar", () => {

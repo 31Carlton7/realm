@@ -705,6 +705,18 @@ describe("the column, in the sidebar's place", () => {
     expect(within(column()).getByRole("button", { name: /^Stream the tokenizer/ })).toBeInTheDocument();
   });
 
+  it("is one page element from before gh answers to after, so its entrance plays once", async () => {
+    /* The overlay plays the page's entrance on its `.page`. A new element when gh answered played it
+       again: the page faded in, dropped to nothing and faded in a second time.
+       THE MUTANT: Ready rendering its own `.page` again. */
+    await mountInWindow();
+    const first = page().querySelector(".page-wall-host > .page");
+    expect(first).toHaveAttribute("aria-busy", "true");
+    expect(await within(sidebar()).findByRole("button", { name: /^Stream the tokenizer/ })).toBeInTheDocument();
+    expect(page().querySelector(".page-wall-host > .page")).toBe(first);
+    expect(first).not.toHaveAttribute("aria-busy");
+  });
+
   it("gives the column back to the spaces while gh is not set up — the page is its setup then", async () => {
     // THE MUTANT: a column left claiming the sidebar over a page that has nothing to list in it.
     status = { state: "signed-out", login: null, reason: null };

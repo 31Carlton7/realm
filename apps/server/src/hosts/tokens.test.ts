@@ -57,3 +57,35 @@ it("keeps tokens in the file where there is no Keychain", async () => {
   expect(await tokens.get("h1")).toBe("one");
   expect(tokens.has("h1")).toBe(true);
 });
+
+it("moves a file 3.0 wrote on a start any number of releases later", async () => {
+  const home = tempDir("realm-");
+  const secrets = memorySecrets();
+  for (let start = 0; start < 3; start++) await new HostTokens(new TokenFile(home), secrets).load(["h1"]);
+
+  const file = new TokenFile(home);
+  writeFileSync(file.file, `${JSON.stringify({ version: 1, tokens: { h1: "one" } }, null, 2)}\n`, { mode: 0o600 });
+  const tokens = new HostTokens(file, secrets);
+  await tokens.load(["h1"]);
+  expect(existsSync(file.file)).toBe(false);
+  expect(secrets.items.get(hostTokenService("h1"))).toBe("one");
+  expect(await tokens.get("h1")).toBe("one");
+});
+
+it("moves a token 3.1 wrote after a downgrade on the next start, and it replaces the Keychain's older one", async () => {
+  const home = tempDir("realm-");
+  const secrets = memorySecrets();
+  const file = new TokenFile(home);
+  file.set("h1", "old");
+  await new HostTokens(file, secrets).load(["h1"]);
+  expect(existsSync(file.file)).toBe(false);
+
+  // Back on 3.1, which reads and writes only the file: the token is made again there.
+  file.set("h1", "new");
+
+  const tokens = new HostTokens(new TokenFile(home), secrets);
+  await tokens.load(["h1"]);
+  expect(existsSync(file.file)).toBe(false);
+  expect(secrets.items.get(hostTokenService("h1"))).toBe("new");
+  expect(await tokens.get("h1")).toBe("new");
+});

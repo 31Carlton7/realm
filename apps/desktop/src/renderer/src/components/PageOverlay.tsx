@@ -1,8 +1,9 @@
 import { Icon } from "@realm/ui";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { PaneFor } from "../panes/registry";
 import { PAGE_LABEL, pageItemOf } from "../state/page-item";
 import { InPageOverlay } from "./page-nav";
+import { PageEntranceProvider, replayEntrance, startNow } from "./page-entrance";
 import { useApp } from "../state/store";
 
 /**
@@ -33,6 +34,19 @@ export function PageOverlay() {
   // as a session's crumb is: "Overview" over a team's role page named the tab, not the place.
   const spaceName = useApp((s) => (page?.kind === "space-page" ? s.spaces.find((sp) => sp.id === page.spaceId)?.name : undefined));
   const ref = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // The page itself, never its wallpaper or the bar: they hold still while the content settles in.
+  const replay = useCallback(() => {
+    const shown = body.current?.querySelector<HTMLElement>(":scope > .page-wall-host > .page");
+    if (shown) replayEntrance(shown);
+  }, []);
+  // A page that replaces another mounts and plays its entrance from the stylesheet; its clock starts at
+  // the click too, for the reason `replayEntrance` gives. A page whose code is still loading has no
+  // `.page` yet, and plays its entrance as it arrives.
+  useLayoutEffect(() => {
+    const shown = body.current?.querySelector<HTMLElement>(":scope > .page-wall-host > .page");
+    if (shown) startNow(shown);
+  }, [page?.kind]);
 
   /* Escape goes back to where you were, and nothing else does from the keyboard. Registered while the
      overlay is up, so it cannot answer for a sheet opened over it: a sheet mounts later and its own
@@ -63,8 +77,10 @@ export function PageOverlay() {
         <Icon name={page.kind} size={14} className="page-overlay-mark" />
         <span className="page-overlay-title">{label}</span>
       </header>
-      <div className="page-overlay-body">
-        <InPageOverlay value={true}><PaneFor item={item} visible focused /></InPageOverlay>
+      <div className="page-overlay-body" ref={body}>
+        <PageEntranceProvider value={replay}>
+          <InPageOverlay value={true}><PaneFor item={item} visible focused /></InPageOverlay>
+        </PageEntranceProvider>
       </div>
     </div>
   );

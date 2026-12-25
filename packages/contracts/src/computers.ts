@@ -110,3 +110,30 @@ export const SshTargetSchema = z.object({
   alias: SshWordSchema.optional(),
 });
 export type SshTarget = z.infer<typeof SshTargetSchema>;
+
+/** Bring-up's steps in the order they run (SPEC 2). A computer Realm makes starts at `create`; one the
+ *  person already has starts at `connect` and has its key added. `claude` installs the Claude CLI; when
+ *  only it fails, setup still finishes and Codex still works. */
+export const SetupStepIdSchema = z.enum(["create", "wait", "connect", "add-key", "install", "claude", "packages", "start", "token", "check"]);
+export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
+
+export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
+export type SetupStepState = z.infer<typeof SetupStepStateSchema>;
+
+/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`. */
+export const SetupStepSchema = z.object({
+  step: SetupStepIdSchema,
+  state: SetupStepStateSchema,
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  error: z.string().nullable(),
+  fix: z.string().nullable(),
+});
+export type SetupStep = z.infer<typeof SetupStepSchema>;
+
+export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update"]);
+export type SetupState = z.infer<typeof SetupStateSchema>;
+
+/** Where a computer's setup is: the whole run's state and each of its steps, in order. */
+export const ComputerSetupSchema = z.object({ hostId: z.string(), state: SetupStateSchema, steps: z.array(SetupStepSchema) });
+export type ComputerSetup = z.infer<typeof ComputerSetupSchema>;

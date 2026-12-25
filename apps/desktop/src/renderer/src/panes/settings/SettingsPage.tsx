@@ -11,6 +11,7 @@ import { StoragePanel } from "./StoragePanel";
 import { DevicesPanel } from "./DevicesPanel";
 import { KeybindingsPanel } from "../../components/settings/KeybindingsPanel";
 import { PageRail } from "../../components/page-nav";
+import { usePageSection } from "../../components/page-entrance";
 import { SETTINGS_INDEX, searchSettings, settingPlace, settingsTabLabel, tabAvailable, visibleSettingsGroups, type SettingEntry, type SettingsTab } from "./settings-index";
 import { AppearanceTab } from "./AppearanceTab";
 import { ArchivedTab } from "./ArchivedTab";
@@ -45,6 +46,7 @@ export function SettingsPage(_props: PaneProps) {
   const askedTab = useApp((s) => s.settingsPageTab);
   const tab = tabAvailable(askedTab) ? askedTab : "general";
   const setTab = useApp((s) => s.setSettingsPageTab);
+  usePageSection(tab);
   const [query, setQuery] = useState("");
   /** The row a search result asked for, held until its page has rendered it. */
   const [landing, setLanding] = useState<string | null>(null);

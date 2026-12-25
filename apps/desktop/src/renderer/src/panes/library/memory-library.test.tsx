@@ -7,6 +7,7 @@ import { linkWikiLinks, withoutTitle } from "./MemoryLibrary";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
 import { unloadRefusal } from "../../unload-guard";
+import { PageEntranceProvider } from "../../components/page-entrance";
 
 /* The reader and the editor are the documents pane's, split out of the page's chunk; their first
    import is a transform of ProseMirror and CodeMirror. Taken once, so each test times the page. */
@@ -41,13 +42,13 @@ const files = (): MemoryLibraryFile[] => [
     path: "/Users/me/.claude/CLAUDE.md", displayPath: "~/.claude/CLAUDE.md", external: true, readBy: [{ who: "Claude", where: "in every space", how: null }], updatedAt: Date.now() - 86_400_000 }),
 ];
 
-async function mount(data: FakeData = {}) {
+async function mount(data: FakeData = {}, replay: () => void = () => {}) {
   const api = fakeApi({ memoryLibrarySources: SOURCES, memoryFiles: files(), ...data });
   const store = createAppStore(api);
   await store.getState().boot();
   store.getState().setLibraryTab("s1", "memory");
   const pageItem = item("lib-s1", "s1", { kind: "library-page", title: "Library", refId: PAGE_REF_IDS["library-page"] });
-  render(<StoreContext.Provider value={store}><LibraryPage item={pageItem} visible /></StoreContext.Provider>);
+  render(<StoreContext.Provider value={store}><PageEntranceProvider value={replay}><LibraryPage item={pageItem} visible /></PageEntranceProvider></StoreContext.Provider>);
   await screen.findByRole("heading", { name: "Creator campaign", level: 2 });
   return { api, store };
 }
@@ -91,6 +92,17 @@ describe("the Library's Memory section", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Memory" }));
     expect(await screen.findByRole("heading", { name: "Memory", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Memory" }).closest("label")).toHaveClass("on");
+  });
+
+  it("cuts to a source, as the Files filters cut: a source narrows the one list, it is not a section", async () => {
+    // design.md, Motion: a filter of the list already shown is the same place.
+    // THE MUTANT: the source in the page's section, so each source picked replays the page's entrance.
+    const replay = vi.fn();
+    const { api } = await mount({}, replay);
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Where memory is kept" })).getByRole("button", { name: /User memory/ }));
+    await waitFor(() => expect(api.calls).toContain("memoryLibraryList:p1:claude-user:"));
+    expect(await screen.findByRole("heading", { name: "User memory", level: 1 })).toBeInTheDocument();
+    expect(replay).not.toHaveBeenCalled();
   });
 
   it("names an index by its folder once, and shows a file's path from the home folder with the whole of it a hover away", async () => {

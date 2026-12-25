@@ -47,7 +47,7 @@ import { createCatalogTools } from "./workspace/catalog";
 import { harnessFakeScript } from "./harness-fake-script";
 import { GoalsStore } from "./store/goals";
 import { MachineWsProxy } from "./machines/ws-proxy";
-import { statfsSync } from "node:fs";
+import { readFileSync, statfsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -83,9 +83,14 @@ import { CloudProviders } from "./cloud/provider";
 import { cloudDrivers } from "./computers/drivers";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
-import { sshRoute } from "./computers/ssh";
+import { sshRoute, type SshLink } from "./computers/ssh";
 import { SshAgent } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
+import { SERVER_INSTALL } from "./computers/install-file";
+import { ComputerLog } from "./computers/log";
+import { SetupRunner, systemInfoThrough } from "./computers/setup";
+import { sshShell } from "./computers/ssh-shell";
+import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
 import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
@@ -155,7 +160,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes } from "@realm/contracts";
+import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes, SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -1016,20 +1021,49 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     .catch((e: Error) => console.error(`[hosts] could not move host-tokens.json into the Keychain: ${e.message}`));
   const sshAgent = new SshAgent(join(opts.home, "run"), computerSecrets);
   const knownHosts = new KnownHosts(join(opts.home, "ssh"));
+  const sshLink = async (hostId: string, target: SshTarget): Promise<SshLink> => ({
+    hostId, route: await sshRoute(target, join(opts.userHome ?? homedir(), ".ssh", "config")),
+    identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
+  });
+  const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
+  const stopLogPrune = computerLog.pruneEvery(60 * 60_000);
   const tunnels = new TunnelManager({
     resolve: async (hostId) => {
       const ssh = cloudHosts.ssh(hostId);
       if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
-      return {
-        remotePort: ssh.remotePort,
-        link: {
-          hostId, route: await sshRoute(ssh.target, join(opts.userHome ?? homedir(), ".ssh", "config")),
-          identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
-        },
-      };
+      return { remotePort: ssh.remotePort, link: await sshLink(hostId, ssh.target) };
     },
-    log: (line) => console.error(line),
+    log: (hostId, line) => computerLog.write(hostId, line),
   });
+  const computerSetup = new ComputerSetupStore(db);
+  computerSetup.failInterrupted();
+  const setupRunner = new SetupRunner({
+    store: computerSetup,
+    shell: async (hostId) => {
+      const target = cloudHosts.sshTarget(hostId);
+      if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
+      return sshShell(await sshLink(hostId, target));
+    },
+    publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
+    install: { version: SERVER_VERSION, files: SERVER_INSTALL },
+    saveToken: (hostId, token) => hostTokens.set(hostId, token),
+    check: async (hostId) => {
+      const token = await hostTokens.get(hostId);
+      if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
+      return systemInfoThrough(tunnels, hostId, token);
+    },
+    emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
+    log: (hostId, text) => computerLog.write(hostId, text),
+  });
+  /** How setup runs for a row: from Create for a computer a driver makes, from Connect for one the
+   *  person has. A driver this build does not know cannot be set up. */
+  const setupKind = (hostId: string): "machine" | "attach" => {
+    const driver = computerSetup.driver(hostId);
+    if (driver === null) throw new CtlError("HOST_NOT_FOUND", `no computer ${hostId} is recorded on this Mac`);
+    if (driver === "existing") return "attach";
+    if (cloudProviders.driver(driver)?.kind === "machine") return "machine";
+    throw new CtlError("NEEDS_NEWER_REALM", `This computer was added by a newer Realm (${driver})`);
+  };
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
      spawn sites (TerminalService and SessionService) so they can never resolve a space differently.
@@ -2169,7 +2203,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     owner,
@@ -2338,6 +2372,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     meetingNotes.close();
     hostRouter.close();
     tunnels.closeAll();
+    stopLogPrune();
     sshAgent.stop();
     await sessions.closeAll();
     // Gateway before hub: stop accepting new proxied calls before the upstream clients they'd need go
