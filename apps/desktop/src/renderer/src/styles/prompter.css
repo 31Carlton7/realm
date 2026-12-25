@@ -1356,6 +1356,9 @@
      below and is clipped whole, so the line never reads "8…". */
   .prompter-stack-line .prompter-stack-agents b { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: var(--t-small-line); overflow: hidden; }
   .prompter-stack-line .prompter-stack-agent-word { white-space: pre; }
+  /* Wrapped out of sight, the word still held its width in the count's box, a gap before the roll;
+     PrompterStack takes it out once it wraps. */
+  .prompter-stack-line .prompter-stack-agents[data-word-hidden] .prompter-stack-agent-word { display: none; }
   .prompter-stack-line { gap: var(--sp-1-5); }
   .prompter-stack-line .prompter-stack-rule { margin: 0; }
   /* The time and the two marks go before "needs you" would: the head drops its time at this width
