@@ -1688,6 +1688,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       || (runs?.listLive().some((r) => r.sessionId === sessionId) ?? false)
       || delegationEngine.involves(sessionId),
     awaitsGoal: (sessionId) => delegationEngine.awaitsGoal(sessionId),
+    neverBegan: (sessionId) => agentRuns?.neverBegan(sessionId) ?? false,
     handsBackPlan: (sessionId) => delegationEngine.awaitsReport(sessionId),
     // Sooner when memory is short; never for an engine holding a command its agent backgrounded.
     adaptIdle,

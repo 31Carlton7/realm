@@ -502,8 +502,8 @@ export const QueuedPromptSchema = z.object({
   /** Another session's agent sent it, so the prompter can keep it apart from the person's own. Absent
    *  on the person's messages and Realm's, and from a server that did not say. */
   from: z.object({ sessionId: z.string(), title: z.string(), teammateId: z.string().optional() }).optional(),
-  /** The person queued it before Realm last restarted. It never goes by itself: it waits for them to
-   *  send or remove it. */
+  /** The person queued it before Realm last restarted, or it was sent to a sub-agent that was stopped
+   *  before it began. It never goes by itself: it waits for them to send or remove it. */
   restored: z.literal(true).optional(),
 });
 export type QueuedPrompt = z.infer<typeof QueuedPromptSchema>;

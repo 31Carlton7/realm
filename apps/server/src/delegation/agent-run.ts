@@ -230,6 +230,12 @@ export class AgentRunService {
     return this.childRecord(sessionId);
   }
 
+  /** Whether a child that has settled was still in line when it did, so its goal never went out. */
+  neverBegan(sessionId: string): boolean {
+    const record = this.childRecord(sessionId);
+    return record?.waiting === true && record.outcome !== undefined;
+  }
+
   /** The records of several children in one read, by session id; one nobody delegated with
    *  `agent_run` is absent. */
   records(sessionIds: readonly string[]): Map<string, AgentChildRecord> {

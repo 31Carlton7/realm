@@ -1019,13 +1019,21 @@ describe("a sub-agent that waits its turn", () => {
   }, 30_000);
 
   it("after a restart it is stopped, says it had not begun, and does not start", async () => {
-    const { home, ctx } = await full();
+    const { home, ctx, parentId, holder } = await full();
     const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt" })));
+    // THE MUTANT: let what its lead sent it go out as any other agent's message does after a restart. It
+    // starts on that alone, with no goal, in the space's own folder.
+    const from = { sessionId: parentId, title: "Lead" };
+    await app.sessions.send(id, { text: "and keep it short", attachments: [], from }, "queue");
+    await app.sessions.send(holder, { text: "one more thing", attachments: [], from }, "queue");
     await app.close();
     const fake = new CaptureFake({ script: CHILD_SCRIPT });
     app = await createApp({ home, port: 0, adapters: { fake, claude: fake }, agentRun: { timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 20 } } });
     expect(app.agentRuns.record(id)).toMatchObject({ outcome: "stopped", stopNote: "Realm restarted while it was waiting for the Mac, before it began." });
+    // One that had begun is sent what was waiting for it, so by then this one's would have gone too.
+    await waitFor(() => userMessages(holder).some((t) => t.includes("one more thing")), { timeout: 10_000 });
     expect(userMessages(id)).toEqual([]);
+    expect(app.sessions.queuedPrompts(id)).toMatchObject([{ text: "and keep it short", restored: true }]);
   }, 30_000);
 });
 
