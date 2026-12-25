@@ -147,8 +147,8 @@
    width: ended at the chat, the rim's edge stood in the page as a stray line where the split was. */
 .app[data-page-open] .workspace-frame::before, .app[data-page-open] .workspace-frame::after,
 .app[data-page-open] .main::before { right: 0; }
-/* The radius the web page's native view is cut to (BrowserPane), which draws above all of this. One
-   radius for its four corners, so the larger: a smaller one would put the page over the panel's line. */
+/* The radius the web page's native view is cut to (BrowserPane), which draws above all of this. The
+   panel's corner, inside its line. */
 @property --pane-view-radius { syntax: "<length>"; inherits: true; initial-value: 0px; }
 /* The gap's colour, from the rim down: the title row above it is the window's, as beside the sidebar. */
 .panehost[data-panel="beside"] > .view-panel { background: linear-gradient(var(--chrome-ground) 0 0) 0 var(--frame-top) / 100% 100% no-repeat; }

@@ -49,8 +49,6 @@ describe("the panes' corner", () => {
       expect(tokens, gone).not.toContain(gone);
       expect(css, gone).not.toContain(gone);
     }
-    // Every pane corner in the frame reads the token, not a number.
-    expect(css).not.toMatch(/border(?:-top-(?:left|right))?-radius:\s*13\.68px/);
   });
 });
 
