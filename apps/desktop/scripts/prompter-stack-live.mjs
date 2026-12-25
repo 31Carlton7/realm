@@ -123,13 +123,13 @@ const THEIRS = [["@cto", "The build is green on main. The icon change can go in 
   ["@ops", "Nightly backup finished, nothing to do."], ["@cto", "Two reviews are waiting on you, neither is urgent."],
   ["@research", "The notes on the three competitors are in the folder."], ["@design", "I moved the empty state up by one step."]];
 
-/** `others`: how many messages from other agents wait behind the person's. `agents`: a state per row ("waiting", "running", "done", "failed"). */
-async function seed({ queued = 0, others = 0, agents = [] }, id = lead) {
+/** `restored`: how many of the queued were there before a restart. `others`: how many messages from other agents wait behind the person's. `agents`: a state per row ("waiting", "running", "done", "failed"). */
+async function seed({ queued = 0, restored = 0, others = 0, agents = [] }, id = lead) {
   await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(id)}; const now = Date.now();
     const row = s.sessions[lead];
     const agents = ${js(agents)};
     const ids = agents.map((_, i) => "01JSTACKCH1LD000000000000" + "ABCDEFGHJK"[i]);
-    const queue = Array.from({ length: ${queued} }, (_, i) => ({ id: "q" + i, text: ${js(QUEUED)}[i], attachments: [], ts: now - (5 - i) * 1000, held: false }))
+    const queue = Array.from({ length: ${queued} }, (_, i) => ({ id: "q" + i, text: ${js(QUEUED)}[i], attachments: [], ts: now - (5 - i) * 1000, held: false, ...(i < ${restored} ? { restored: true } : {}) }))
       .concat(${js(THEIRS)}.slice(0, ${others}).map(([title, words], i) => ({ id: "o" + i, text: "From " + title + ": " + words, attachments: [], ts: now, held: false,
         from: { sessionId: "01JSTACKHOME00000000000000", title, teammateId: "01JSTACKTEAM00000000000000" } })));
     const outcome = { waiting: null, running: null, done: "done", failed: "failed" };
@@ -206,6 +206,7 @@ const MIXES = {
   both: { queued: 3, agents: ["running", "waiting", "done", "running"] },
   team: { queued: 2, others: 6 },
   teamonly: { others: 3 },
+  restored: { queued: 2, restored: 1, others: 2 },
   teamboth: { queued: 2, others: 6, agents: ["running", "waiting", "done"] },
   many: { queued: 5, agents: ["running", "done", "waiting", "running", "failed", "running", "done", "running"] },
 };
@@ -250,7 +251,7 @@ async function shootMix(t, width, mix) {
     }
     await crop(`${tag}-open-${label}`);
   }
-  if (MIXES[mix].others && MIXES[mix].queued) {
+  if (mix === "team" || mix === "teamboth") {
     const list = () => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); const f = s.querySelector(".queue-others");
       f?.scrollIntoView({ block: "nearest" }); return { fold: f?.textContent ?? null, open: f?.getAttribute("aria-expanded"), over: !!f && f.scrollWidth > f.clientWidth + 1,
         senders: [...s.querySelectorAll(".queue-from")].map((e) => e.textContent), places: [...s.querySelectorAll(".queue-place")].map((e) => e.textContent) }; })()`);
