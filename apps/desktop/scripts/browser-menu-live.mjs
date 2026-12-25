@@ -770,21 +770,20 @@ async function main() {
   check("Send takes the pins and the toolbar off the page and frees Design mode", after);
   const landed = await until(() => evalIn(c, `(() => {
     const pane = [...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector('.panel-title')?.textContent === ${JSON.stringify(TITLE)});
-    const draft = pane?.querySelector('textarea')?.value ?? "";
+    // The pane keeps another session mounted, hidden, with a prompter of its own.
+    const box = [...(pane?.querySelectorAll('.composer') ?? [])].find((b) => b.getClientRects().length > 0);
+    const draft = box?.querySelector('textarea')?.value ?? "";
     // Attachments are picture squares that print no name, so each is read by the path it carries.
-    const files = [...(pane?.querySelectorAll('.composer-attach-item:not([data-overflow]) > .attach-tile') ?? [])].map((t) => t.dataset.path ?? "");
+    const files = [...(box?.querySelectorAll('.composer-attach-item:not([data-overflow]) > .attach-tile') ?? [])].map((t) => t.dataset.path ?? "");
     return draft.includes("@[3 annotations]") ? { draft, files, toast: document.querySelector('.toast[data-front] .toast-text')?.textContent ?? null } : null; })()`), 5_000, "the chip in the prompter").catch(() => null);
-  check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft ?? await evalIn(c, `(() => {
-    const s = ${STORE}.getState(); return { toasts: [...document.querySelectorAll('.toast-text')].map((t) => t.textContent), drafts: s.drafts,
-      sessions: s.items.filter((i) => i.kind === "session").map((i) => [i.refId, i.title]), focused: s.focusedLeafId,
-      prompters: [...document.querySelectorAll('.panehost .panel')].map((p) => [p.querySelector('.panel-title')?.textContent ?? null, [...p.querySelectorAll('textarea')].map((t) => t.value)]) }; })()`));
+  check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft);
   check("…with the capture of the pins attached beside it", !!landed?.files.some((f) => f.includes(capture ?? "nothing")), landed?.files);
   check("…and a receipt that names the chip and the session", landed?.toast === `Added 3 annotations to ${TITLE}.`, landed?.toast);
   await shot(c, "annotate-prompter");
   // Sent for real, through the composer: the fake agent echoes what it was handed, which is the message
   // plus what the chip stands for — so this reads exactly what an agent would be told.
   const box = await evalIn(c, `(() => { const pane = [...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector('.panel-title')?.textContent === ${JSON.stringify(TITLE)});
-    const r = pane.querySelector('textarea').getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height / 2 }; })()`);
+    const r = [...pane.querySelectorAll('textarea')].find((t) => t.getClientRects().length > 0).getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height / 2 }; })()`);
   for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
   await sleep(200);
   await key("Enter");
@@ -841,7 +840,7 @@ async function main() {
   check("…and a screenshot is the page at that width, not the scaled box", !!widePng && widePng.readUInt32BE(16) / 1440 === Math.round(widePng.readUInt32BE(16) / 1440) && widePng.readUInt32BE(16) >= 1440, widePng && { w: widePng.readUInt32BE(16), h: widePng.readUInt32BE(20) });
   if (wideShot) { fs.copyFileSync(path.join(shotsDir, wideShot), OUT("device-desktop-screenshot")); console.log(`SCREENSHOT device-desktop-screenshot ${OUT("device-desktop-screenshot")}`); }
   await choose(["Device size", "Fit the pane"]);
-  await sleep(500);
+  await until(async () => (await pageWidth()).width === (await hostRect()).width, 5_000, "the page at the pane's width").catch(() => {});
   const fitted = { view: (await view()).bounds, host: await hostRect(), page: await pageWidth() };
   check("Fit the pane puts the view back over the whole pane, at the pane's width", fitted.view.width === fitted.host.width && fitted.view.x === fitted.host.x && fitted.page.width === fitted.host.width && fitted.host.device === null, fitted);
 
