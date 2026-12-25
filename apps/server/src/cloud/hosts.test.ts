@@ -7,6 +7,7 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { cloudDrivers } from "../computers/drivers";
 import { FakeCloudProvider } from "./fake";
+import { GcpProvider, type Gcloud } from "./gcp";
 import { CloudHostService } from "./hosts";
 import { CloudProviders, type CloudProvider, type CreateAccess } from "./provider";
 
@@ -305,16 +306,60 @@ describe("CloudHostService", () => {
     expect(gcp.machines.get(made.providerRef!)!.spec.size).toBe("e2-small");
   });
 
-  it("keeps a VM's new machine type when the provider took it and then failed to start it", async () => {
-    const gcp = new FakeCloudProvider("gcp");
-    const { hosts } = setup(gcp);
-    const made = await hosts.add("gcp", null);
-    gcp.update = async (_ref: string, _spec: CloudHostSpec, taken?: () => void) => {
-      taken?.();
-      throw new CtlError("CLOUD_PROVIDER_FAILED", "zone has no room for e2-standard-8");
-    };
-    await expect(hosts.update(made.id, { ...made.spec, size: "e2-standard-8" })).rejects.toThrow("zone has no room for e2-standard-8");
-    expect(hosts.get(made.id)!.spec.size).toBe("e2-standard-8");
+  describe("after a machine type change fails part way", () => {
+    const REF = "projects/realm-hosts/zones/us-central1-a/instances/realm-h1";
+    const fail = (verb: string) => new CtlError("CLOUD_PROVIDER_FAILED", `ERROR: (gcloud.compute.instances.${verb}) Could not fetch resource`);
+
+    /** A running e2-standard-4 VM behind gcloud: `set-machine-type` changes what `describe` answers,
+     *  `stop` and `start` its status, and a verb in `fails` throws instead. After `describeFailsAfter`
+     *  answers, `describe` throws too. */
+    function vmOn(fails: string[], describeFailsAfter = Infinity) {
+      const vm = { name: "realm-h1", status: "RUNNING", machineType: "zones/us-central1-a/machineTypes/e2-standard-4" };
+      let described = 0;
+      const run: Gcloud = async (args) => {
+        const verb = args[2]!;
+        if (fails.includes(verb)) throw fail(verb);
+        if (verb === "describe") {
+          if (++described > describeFailsAfter) throw fail(verb);
+          return { ...vm };
+        }
+        if (verb === "stop") vm.status = "TERMINATED";
+        if (verb === "start") vm.status = "RUNNING";
+        if (verb === "set-machine-type") vm.machineType = `zones/us-central1-a/machineTypes/${args.at(-1)!.replace("--machine-type=", "")}`;
+        return null;
+      };
+      const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
+      const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp: new GcpProvider(run, () => "realm-hosts") })), () => 7);
+      store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account: null, accountId: null });
+      store.setCreated("h1", REF, null, null);
+      store.setState("h1", "running", 1);
+      return { hosts, change: () => hosts.update("h1", { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "e2-standard-8" }) };
+    }
+
+    it("keeps the new type Google reports when the start after it fails, and passes the start's error on", async () => {
+      const { hosts, change } = vmOn(["start"]);
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.start");
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-8" }, lastState: "paused" });
+    });
+
+    it("keeps the old type Google reports when it refuses the new one", async () => {
+      const { hosts, change } = vmOn(["set-machine-type"]);
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.set-machine-type");
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-4" }, lastState: "running" });
+    });
+
+    it("keeps the type Google reports when the stop fails", async () => {
+      const { hosts, change } = vmOn(["stop"]);
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.stop");
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-4" }, lastState: "running" });
+    });
+
+    it("leaves the row as it was when Google cannot be asked afterwards, and passes the first error on", async () => {
+      const { hosts, change } = vmOn(["start"], 1);
+      const before = hosts.get("h1")!;
+      await expect(change()).rejects.toThrow("gcloud.compute.instances.start");
+      expect(hosts.get("h1")).toMatchObject({ spec: before.spec, lastState: "running" });
+    });
   });
 
   it("refuses to change a VM's region, disk or spot, and asks the provider nothing", async () => {

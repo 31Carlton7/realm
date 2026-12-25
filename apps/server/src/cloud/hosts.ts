@@ -124,9 +124,19 @@ export class CloudHostService {
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
     if (spec.provider !== host.provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a ${host.provider} machine`);
     const kept = host.provider === "blaxel" ? sandboxChange(host.spec, spec) : machineTypeChange(host.spec, spec);
-    const save = () => this.store.setSpec(id, kept);
-    await p.update(host.providerRef, kept, save);
-    save();
+    try {
+      await p.update(host.providerRef, kept);
+    } catch (e) {
+      // Any step can fail after the machine took the new size, or Google can take it after a call
+      // timed out, so the row gets what the provider says the machine is now, never what was asked for.
+      const now = await p.sizeNow?.(host.providerRef).catch(() => undefined);
+      if (now) {
+        this.store.setSpec(id, { ...host.spec, size: now.size });
+        this.store.observe(id, now.state, this.clock());
+      }
+      throw e;
+    }
+    this.store.setSpec(id, kept);
     return this.store.get(id)!;
   }
 

@@ -146,9 +146,9 @@ export class GcpProvider implements CloudProvider {
    * stopped one stays stopped. When Google refuses the type, a VM that was running is started again
    * and Google's error is passed on as it wrote it. When the type is taken and the start after it fails,
    * as it can when the zone has no room or the quota no CPUs for the bigger type, the VM stays stopped
-   * with its new type and the start's error is passed on.
+   * with its new type and the start's error is passed on. Which type it ended up with is `sizeNow`'s.
    */
-  async update(ref: string, spec: CloudHostSpec, taken?: () => void): Promise<void> {
+  async update(ref: string, spec: CloudHostSpec): Promise<void> {
     if (!GCP_HOURLY[spec.size]) {
       throw new CtlError("CLOUD_SPEC_FIXED", `Realm can change a Google Cloud machine to ${Object.keys(GCP_HOURLY).join(", ")}, not ${spec.size}`);
     }
@@ -166,8 +166,12 @@ export class GcpProvider implements CloudProvider {
       if (running) await this.start(ref).catch(() => {});
       throw e;
     }
-    taken?.();
     if (running) await this.start(ref);
+  }
+
+  async sizeNow(ref: string): Promise<{ size: string; state: CloudHostState }> {
+    const vm = await this.run(instanceArgs("describe", ref)) as Instance;
+    return { size: lastPart(vm.machineType), state: STATES[vm.status] ?? "unknown" };
   }
 
   async start(ref: string): Promise<void> { await this.run(instanceArgs("start", ref)); }
