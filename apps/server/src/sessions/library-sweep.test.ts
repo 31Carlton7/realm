@@ -145,7 +145,8 @@ describe("the #1271 Library sweep", () => {
 
   it("keeps a file its own turn's Bash named, though another session indexed it", async () => {
     const theirWrite = join(work, "shared/theirs-wrote.png");
-    seed({ ownCalls: [`screencapture -x ${theirWrite}`] });
+    // The second name of a file stays a second name, named or not.
+    seed({ ownCalls: [`screencapture -x ${theirWrite}`, `open ${join(work, "shared/second-name.png")}`] });
     const result = await runLibrarySweep({ db, settings, home });
     expect(result).toMatchObject({ files: 2, namedByOwnCall: 1, groups: { indexedElsewhere: 0, otherFolder: 1, dataVolume: 1 } });
   });
