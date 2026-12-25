@@ -308,6 +308,22 @@ describe("a teammate's session outcomes", () => {
   }
   const statusOf = (db: DatabaseSync, id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: SessionStatus }).status;
 
+  it("lists the requests a session opened, reading only what it wrote since the last time", async () => {
+    const { db, store, session, call, result, filler } = home();
+    session("s1", "running");
+    call("s1", "a", "gh pr create -t one"); result("s1", "a", pr(1)); filler(10, "s1");
+    call("s1", "b", "gh pr create -t two" + " ".repeat(2100));
+    // Asked while the second create runs: its answer comes later, and is not missed for that.
+    expect(await store.openedPrs("s1", "running")).toEqual(["https://github.com/a/b/pull/1"]);
+    result("s1", "b", pr(2)); filler(5, "s1");
+    expect(await store.openedPrs("s1", "running")).toEqual(["https://github.com/a/b/pull/1", "https://github.com/a/b/pull/2"]);
+    // THE MUTANT: read from the start each time. The first create's row is gone, so only memory has it.
+    db.exec("DELETE FROM session_events WHERE session_id = 's1' AND seq <= 2");
+    call("s1", "c", "gh pr create -t three"); result("s1", "c", pr(3));
+    expect(await store.openedPrs("s1", "idle")).toEqual([1, 2, 3].map((n) => `https://github.com/a/b/pull/${n}`));
+    db.close();
+  });
+
   it("reads the same outcome as reading every result did, from plain and compressed logs", async () => {
     for (const deflated of [false, true]) {
       const { db, store, all } = histories();

@@ -188,6 +188,22 @@ describe("checks — where each is in its run, and when", () => {
     await expect(limited.live(ref, 0)).rejects.toMatchObject({ code: "GH_RATE_LIMITED" });
     expect(await limited.rateLimitReset()).toBe(1_800_000_000_000);
   });
+
+  it("knows the limit in GitHub's other words, and gives no refill time for a burst it refused", async () => {
+    for (const stderr of ["GraphQL: API rate limit already exceeded for user ID 1.", "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."]) {
+      const limited = new GhClient(async (args) => (args[0] === "api"
+        ? { code: 0, stdout: JSON.stringify({ resources: { graphql: { reset: 1_800_000_000, remaining: 4_000 } } }), stderr: "" }
+        : { code: 1, stdout: "", stderr }));
+      await expect(limited.live(ref, 0), stderr).rejects.toMatchObject({ code: "GH_RATE_LIMITED" });
+      expect(await limited.rateLimitReset()).toBeNull();
+    }
+  });
+
+  it("lists a repository's open requests by number", async () => {
+    const { gh, client: c } = client({ prs: { "acme/widgets#42": pr("acme", "widgets", 42), "acme/widgets#43": pr("acme", "widgets", 43, { state: "MERGED" }), "acme/other#44": pr("acme", "other", 44) } });
+    expect(await c.openNumbers(ref)).toEqual(new Set([42]));
+    expect(gh.calls()[0]!.args.slice(0, 6)).toEqual(["pr", "list", "--repo", "acme/widgets", "--state", "open"]);
+  });
 });
 
 describe("files — every page of the files endpoint, with its patches", () => {

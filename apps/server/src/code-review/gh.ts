@@ -64,7 +64,8 @@ function githubMessage(r: GhResult): string | null {
 /** A failed call as the error the page shows: one of the states it has words for, or gh's own line. */
 function failure(r: GhResult): RpcError {
   if (r.code === 127) return new RpcError("GH_MISSING", "gh is not installed on this Mac");
-  if (/API rate limit exceeded/i.test(`${r.stderr}\n${r.stdout}`)) return new RpcError("GH_RATE_LIMITED", "GitHub's rate limit for this account is spent");
+  // The hourly limit in both of GitHub's wordings ("already exceeded for user ID …"), and its limit on bursts.
+  if (/API rate limit (?:already )?exceeded|secondary rate limit/i.test(`${r.stderr}\n${r.stdout}`)) return new RpcError("GH_RATE_LIMITED", "GitHub's rate limit for this account is spent");
   if (signedOut(r)) return new RpcError("GH_SIGNED_OUT", "gh is not signed in to GitHub");
   if (/could not resolve to a (?:pullrequest|repository)|HTTP 404/i.test(`${r.stderr}\n${r.stdout}`)) {
     return new RpcError("PR_NOT_FOUND", "GitHub has no pull request there, or this account cannot see it");
@@ -341,13 +342,20 @@ export class GhClient {
     } catch { throw new RpcError("GH_FAILED", "gh answered with something that is not JSON"); }
   }
 
-  /** When GitHub's GraphQL budget for this account refills, in ms, or null when it will not say. */
+  /** The numbers of a repository's open requests. */
+  async openNumbers(repo: Pick<PrRef, "owner" | "repo">): Promise<Set<number>> {
+    const rows = json<{ number?: unknown }[]>(await this.run(["pr", "list", "--repo", `${repo.owner}/${repo.repo}`, "--state", "open", "--limit", "1000", "--json", "number"]));
+    return new Set(rows.flatMap((r) => (typeof r.number === "number" ? [r.number] : [])));
+  }
+
+  /** When GitHub's GraphQL budget for this account refills, in ms, or null when it will not say or is
+   *  not what ran out (a burst was refused, which has no refill time). */
   async rateLimitReset(): Promise<number | null> {
     const r = await this.run(["api", "rate_limit"]);
     if (r.code !== 0) return null;
     try {
-      const reset = (JSON.parse(r.stdout) as { resources?: { graphql?: { reset?: unknown } } }).resources?.graphql?.reset;
-      return typeof reset === "number" ? reset * 1000 : null;
+      const graphql = (JSON.parse(r.stdout) as { resources?: { graphql?: { reset?: unknown; remaining?: unknown } } }).resources?.graphql;
+      return typeof graphql?.reset === "number" && !(Number(graphql.remaining) > 0) ? graphql.reset * 1000 : null;
     } catch { return null; }
   }
 
