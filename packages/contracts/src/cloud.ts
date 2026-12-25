@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DriverIdSchema } from "./computers";
+import { DriverIdSchema, DriverMetaSchema } from "./computers";
 import { IdSchema } from "./ids";
 
 /**
@@ -194,6 +194,9 @@ export const CloudHostSchema = z.object({
   account: z.string().nullable().default(null),
   /** The account Realm stores that made it (`CloudStoredAccount.id`), or null for the CLI sign-in. */
   accountId: z.string().nullable().default(null),
+  /** The name and mark of the driver that made it, as `Host.driver` carries them: `cloud.status` sets
+   *  it from the registry, since `computers.drivers` leaves AWS out while REALM_AWS_HOSTS is off. */
+  driver: DriverMetaSchema.pick({ name: true, logo: true }).optional(),
 });
 export type CloudHost = z.infer<typeof CloudHostSchema>;
 

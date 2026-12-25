@@ -85,6 +85,9 @@ export function CloudMachinesSection() {
   /** Each driver's name and its own mark, in its own colours, from `computers.drivers`. */
   const driverName = (id: string) => drivers.find((d) => d.id === id)?.name ?? id;
   const driverMark = (id: string) => drivers.find((d) => d.id === id)?.logo ?? "machine";
+  // A host names its own driver, which `computers.drivers` may leave out (AWS, while it is gated off).
+  const hostDriverName = (h: CloudHost) => h.driver?.name ?? driverName(h.provider);
+  const hostDriverMark = (h: CloudHost) => h.driver?.logo ?? driverMark(h.provider);
 
   const g = cloud.gcp;
   const a = cloud.aws;
@@ -350,7 +353,7 @@ export function CloudMachinesSection() {
                 <span className="sp-tile32" aria-hidden="true"><Icon name="user" size={16} /></span>
                 <div className="settings-row-main">
                   <span className="settings-row-name" title={group.label}>{group.label}</span>
-                  <AccountCap detail={`${driverName(group.provider)} · ${group.hosts.length === 1 ? "1 machine" : `${group.hosts.length} machines`}`} />
+                  <AccountCap detail={`${hostDriverName(group.hosts[0]!)} · ${group.hosts.length === 1 ? "1 machine" : `${group.hosts.length} machines`}`} />
                 </div>
               </li>
             )}
@@ -362,7 +365,7 @@ export function CloudMachinesSection() {
               const settings = h.provider === "blaxel" && h.providerRef !== null && restart === undefined;
               return (
                 <li key={h.id} className="settings-row cloud-row">
-                  <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark(h.provider)} size={16} colored /></span>
+                  <span className="sp-tile32" aria-hidden="true"><Icon name={hostDriverMark(h)} size={16} colored /></span>
                   <div className="settings-row-main">
                     <span className="settings-row-name" title={h.name}>{h.name}</span>
                     <AccountCap detail={restart === "unreachable" ? undefined : `${sizeWord(h.spec)} · ${h.region}`} state={state}
@@ -426,7 +429,7 @@ export function CloudMachinesSection() {
         onConfirm={(spec) => { const h = editing; setEditing(null); act(`update-${h.id}`, () => updateCloudHost(h.id, spec)); }} />}
       {removing && (
         <ConfirmSheet title={`Remove ${removing.name}?`}
-          line={`Deletes it on ${driverName(removing.provider)}, with its ${removing.spec.diskGb} GB ${removing.provider === "blaxel" ? "volume" : "disk"}.`}
+          line={`Deletes it on ${hostDriverName(removing)}, with its ${removing.spec.diskGb} GB ${removing.provider === "blaxel" ? "volume" : "disk"}.`}
           body="Anything on it that was not brought back, agent sign-ins included, goes with it."
           confirmLabel="Remove machine" onCancel={keepHost}
           onConfirm={() => { const h = removing; setRemoving(null); act(h.id, () => removeCloudHost(h.id)); }} />

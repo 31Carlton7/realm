@@ -1249,7 +1249,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
     },
-    listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "Carlton's M4 MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
+    listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
     computerDrivers: async () => { calls.push("computerDrivers"); return data.computerDrivers; },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
