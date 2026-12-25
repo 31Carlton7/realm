@@ -268,7 +268,9 @@ try {
       const stops = loading.filter((s) => s.stop);
       row(`${key}: Stop is in reach in the head while it loads, not clipped`, stops.length > 0 && stops.every((s) => s.stop.where === "head" && s.stop.insetRight >= 8), stops[0]?.stop ?? null);
       const heads = seen.filter((s) => s.head);
-      row(`${key}: the head gives the pill's time up before its title is cut short`, heads.length > 0 && heads.every((s) => !(s.head.titleClipped && s.head.elapsedShown)), heads.at(-1)?.head ?? null);
+      // Under 440px the head gives the pill's time up to the title; wider, a long title may still end in
+      // an ellipsis beside it.
+      row(`${key}: a head under 440px drops the pill's time, and one wider keeps it`, heads.length > 0 && heads.every((s) => s.head.elapsedShown === s.head.w >= 440), heads.at(-1)?.head ?? null);
       row(`${key}: the log arrives and the loader goes`, loaded.length > 0 && loaded.every((s) => s.loader === null), { from: loaded[0]?.t ?? null });
       const settled = loaded.filter((s) => s.logOpacity === "1.000" || s.logOpacity === "0.999");
       const lastTops = new Set(settled.slice(-10).map((s) => s.lastTop));
