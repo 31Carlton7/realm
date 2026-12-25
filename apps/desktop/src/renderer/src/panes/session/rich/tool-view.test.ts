@@ -231,6 +231,14 @@ describe("mediaWorkFor", () => {
     expect(mediaWorkFor("video-tools.generate_image", { prompt: "x" })).toMatchObject({ kind: "image" });
   });
 
+  /* THE MUTANT: flux back as a word anywhere in the tool's name, and Flux CD's own tools draw a picture box. */
+  it("takes flux as a model's name, never a word inside a tool's", () => {
+    for (const name of ["mcp__flux-operator__get_flux_instance", "mcp__flux-operator__reconcile_flux_kustomization", "flux-operator.get_flux_instance"])
+      expect(mediaWorkFor(name, {}), name).toBeNull();
+    for (const name of ["mcp__replicate__flux", "mcp__replicate__flux_pro", "mcp__bfl__flux-dev", "mcp__bfl__flux_schnell", "replicate.flux_kontext"])
+      expect(mediaWorkFor(name, { prompt: "x" }), name).toMatchObject({ kind: "image" });
+  });
+
   it("never mistakes an ordinary tool for a generator", () => {
     for (const name of ["Read", "Edit", "Write", "Grep", "TodoWrite", "WebFetch", "reimagine_the_docs"])
       expect(mediaWorkFor(name, { prompt: "x", file_path: "/a/b.png" }), name).toBeNull();
