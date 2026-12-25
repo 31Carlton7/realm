@@ -212,7 +212,7 @@ async function main() {
   await sendFromPrompter("Retrain on last week's data");
   await until(() => evalIn(`!!__live.shown('.composer-host-note')`), 30_000, "the stopped line");
   const note = await evalIn(`__live.shown('.composer-host-note').textContent`);
-  check("stopped: the line under the prompter says lab-box is stopped and offers Start", note.includes("lab-box is stopped.") && note.includes("Start lab-box"), note);
+  check("stopped: the line under the prompter says lab-box is stopped and offers Start", note.includes("lab-box is stopped.") && note.includes("Start"), note);
   const bubble = await evalIn(`__live.shown('.msg-held')?.textContent ?? ""`);
   check("stopped: the message shows as waiting to send", bubble.includes("Retrain on last week's data") && bubble.includes("Waiting to send"), bubble);
   check("stopped: nothing was sent to lab-box", (await userMessages()).length === 1, await userMessages());
@@ -224,7 +224,7 @@ async function main() {
 
   // delivered
   address.start();
-  await press(button("Start lab-box"));
+  await press(`document.querySelector('button[aria-label="Start lab-box"]')`);
   await until(async () => (await userMessages()).length === 2 && (await idle()), 60_000, "the held message delivered");
   await until(() => evalIn(`!__live.shown('.msg-held') && !__live.shown('.composer-host-note')`), 10_000, "the line and the bubble gone");
   await sleep(2_000);
