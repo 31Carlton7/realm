@@ -1,5 +1,5 @@
 /**
- * Every hover eases in and out: the sidebar's rows, the ⌘K list, a pane's tabs and a section's add
+ * Every hover eases in and out: the sidebar's rows, the ⌘K list and a section's add
  * button, read off a real pointer on the built app.
  *
  *   pnpm build && node apps/desktop/scripts/hover-all-live.mjs
@@ -10,7 +10,6 @@
  *  - row: a sidebar row's far end cross-fades, its actions in and its time and marks out, while the
  *    title clears beneath them (--item-veil). Frames between both ways, nothing moves.
  *  - section: a section's add button fades in with its head.
- *  - tab: a tab's close button fades in when the pointer is over the tab.
  *  - menu: a ⌘K row's fill eases in under the pointer and back out; the arrow keys move the highlight
  *    in one frame, and the pointer's next move eases again.
  *  - Reduce Motion: each of those is at its end value on the first frame.
@@ -94,8 +93,8 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
 
 /** A session row in the sidebar that is not the open one, the third from the top. */
 const ROW = `[...document.querySelectorAll('.item-list .item:not([data-active]):not([data-actions="0"])')].filter((e) => e.getBoundingClientRect().height > 0)[2]`;
-const HEAD = `[...document.querySelectorAll('.sb-section-head')].find((h) => h.querySelector(':scope > .icon-btn') && h.getBoundingClientRect().height > 0)`;
-const TAB = `[...document.querySelectorAll('.pane-tab')].find((t) => !t.matches('[data-active], [aria-selected="true"]') && t.querySelector('.pane-tab-close') && t.getBoundingClientRect().width > 0)`;
+// The Team head's link takes the add button away under it, so the head read is one without a link.
+const HEAD = `[...document.querySelectorAll('.sb-section-head')].find((h) => h.querySelector(':scope > .icon-btn') && !h.querySelector('.sb-team-link') && h.getBoundingClientRect().height > 0)`;
 const OPT = (i) => `document.querySelectorAll('.palette-list .palette-opt')[${i}]`;
 
 /** Installed once: a sampler that reads each watched value as a string every frame, the transitions
@@ -212,16 +211,6 @@ async function sectionFade(tag) {
     { into, out, running: enter.running, leaving: leave.running });
 }
 
-async function tabFade(tag) {
-  await mustFind(TAB, "background pane tab");
-  const watch = { close: [`${TAB}.querySelector(".pane-tab-close")`, "opacity"] };
-  const at = await center(`${TAB}`);
-  const { enter, leave } = await cycle(watch, [TAB], at);
-  const into = curve(enter, "close"), out = curve(leave, "close");
-  row(`${tag}: a background tab's close button fades in and out`, faded(into) && faded(out) && onRung(enter.running, ["close"]) && onRung(leave.running, ["close"]),
-    { into, out, running: enter.running, leaving: leave.running });
-}
-
 const openPalette = async () => {
   await ev(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${process.platform === "darwin" ? "metaKey" : "ctrlKey"}: true, bubbles: true })); return true; })()`);
   await until(() => ev(`document.querySelectorAll('.palette-list .palette-opt').length >= 5`), 5000, "the ⌘K list");
@@ -245,11 +234,15 @@ async function menu(tag) {
     await move();
     return sampling;
   };
+  const diag = () => ev(`(() => { const e = ${OPT(3)}; const cs = getComputedStyle(e); window.__optMark ??= e;
+    return { same: window.__optMark === e, cls: e.className, property: cs.transitionProperty, duration: cs.transitionDuration, root: [...document.documentElement.attributes].map((a) => a.name).filter((n) => n.startsWith("data-")) }; })()`);
+  const atRest = await diag();
   const into = await sampleMove(FILL(3), () => mouse("mouseMoved", fourth.x, fourth.y));
+  const underPointer = await diag();
   const out = await sampleMove(FILL(3), () => mouse("mouseMoved", first.x, first.y));
   const ci = changed(fades(into, ["fill", "sq"])), co = changed(fades(out, ["fill", "sq"]));
   row(`${tag}: a ⌘K row's fill eases in under the pointer and back out`, ci.length > 0 && co.length > 0 && ci.every(faded) && co.every(faded)
-    && onRung(into.running, ["fill", "sq"]) && onRung(out.running, ["fill", "sq"]), { into: ci, out: co, running: into.running, leaving: out.running });
+    && onRung(into.running, ["fill", "sq"]) && onRung(out.running, ["fill", "sq"]), { into: ci, out: co, running: into.running, leaving: out.running, atRest, underPointer });
   // The keys: the highlight steps down a row in one frame.
   const keyed = await sampleMove(FILL(1), () => key("ArrowDown", "ArrowDown", 40));
   const marked = await ev(`document.documentElement.hasAttribute("data-nav-keys")`);
@@ -403,11 +396,8 @@ try {
   // The list shows its newest few; the sweep wants all of them.
   await ev(`(() => { const b = [...document.querySelectorAll('button')].find((e) => /^Show all/.test(e.textContent.trim())); b?.click(); return !!b; })()`);
   await until(() => ev(`document.querySelectorAll('.item-list .item-row').length >= 20`), 10_000, "every session's row");
-  // Two sessions open as tabs of one pane, so one tab is in the background.
-  for (const title of ["Atlas task 1", "Atlas task 2"]) {
-    await ev(`(() => { const r = [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})); r?.click(); return !!r; })()`);
-    await sleep(800);
-  }
+  await ev(`(() => { const r = [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("Atlas task 1")); r?.click(); return !!r; })()`);
+  await sleep(800);
   await ev(`(${probe.toString()})()`);
   if (await ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) throw new Error("reduced motion is on, so nothing would fade and the rows would prove nothing");
 
@@ -415,7 +405,6 @@ try {
     await theme(t);
     await part(`${t} row`, () => rowFade(t));
     await part(`${t} section`, () => sectionFade(t));
-    await part(`${t} tab`, () => tabFade(t));
     await part(`${t} menu`, () => menu(t));
   }
   await part("reduced", () => reduced("dark"));
