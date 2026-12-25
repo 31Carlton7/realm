@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, waitFor } from "@testing-library/react";
 import { sessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { Main } from "../App";
+import { Toasts } from "./Toasts";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { cascaded } from "../test-utils/cascade";
@@ -117,6 +118,43 @@ describe("switching back to a session the pane showed", () => {
     expect(cascaded(alpha, "pointer-events")).toBe("none");
     expect(cascaded(bravo, "content-visibility")).toBeUndefined();
     expect(cascaded(bravo, "position")).toBeUndefined();
+  });
+
+  it("places the toasts again on the prompter of the chat it switches to", async () => {
+    const api = fakeApi({
+      items: { s1: [item("ia", "s1", { kind: "session", refId: "a", title: "Alpha" }), item("ic", "s1", { kind: "session", refId: "c", title: "Empty" })] },
+      sessions: [session("a", "s1", { status: "idle" }), session("c", "s1", { status: "idle" })],
+      sessionEvents: { a: said("a", "Alpha"), c: [] },
+    });
+    const store = createAppStore(api);
+    await store.getState().boot();
+    // A chat's prompter at the pane's foot; an empty session's in the middle of it, clear of a toast in
+    // the corner. jsdom lays nothing out, and a hidden chat's prompter keeps its box, as it does now.
+    const foot = window.innerHeight - 140;
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (!this.matches(".composer-dock")) return new DOMRect(0, 0, 0, 0);
+      return this.closest('.session-pane[data-composer="hero"]') ? new DOMRect(312, 300, 400, 120) : new DOMRect(200, foot, window.innerWidth - 220, 124);
+    });
+    try {
+      render(<StoreContext.Provider value={store}><Main /><Toasts /></StoreContext.Provider>);
+      const bottom = () => parseFloat(document.querySelector<HTMLElement>(".toasts")!.style.bottom);
+      await act(async () => { await store.getState().revealSession("a", "s1"); });
+      await waitFor(() => expect(shownPane()?.textContent).toContain("Answered in Alpha"));
+      await act(async () => { await store.getState().revealSession("c", "s1"); });
+      await waitFor(() => expect(shownPane()?.getAttribute("data-composer")).toBe("hero"));
+      act(() => { store.getState().toast({ text: "Saved" }); });
+      // THE MUTANT: the hidden chat's prompter measured. The toast stands over a prompter nobody sees.
+      expect(bottom()).toBe(16);
+
+      // Both prompters keep their sizes, so only the switch itself can move the toast.
+      // THE MUTANT: no DOCKS_SWAPPED from SessionPane. The toast stays in the corner, on Alpha's prompter.
+      act(() => { void store.getState().revealSession("a", "s1"); });
+      expect(bottom()).toBe(window.innerHeight - foot + 16);
+      act(() => { void store.getState().revealSession("c", "s1"); });
+      expect(bottom()).toBe(16);
+    } finally {
+      rect.mockRestore();
+    }
   });
 
   it("still takes a hidden browser tab out of the layout", () => {

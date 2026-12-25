@@ -172,6 +172,11 @@ export type ToastPlacement = { left: number; bottom: number; width: number };
  *  mid-way is where it was, not where it lands. */
 export const LIFT_MOVED = "realm:lift-moved";
 
+/** Dispatched on `document` when a pane shows or hides a chat it keeps (warm-panes.ts). The prompter
+ *  on screen is then another one, and none of them changed size, since a kept chat stays laid out
+ *  behind the one showing: the Running tray, the toasts and the approvals are placed again on it. */
+export const DOCKS_SWAPPED = "realm:docks-swapped";
+
 /**
  * Where the toast stack stands (v2): the window's bottom-right corner, unless something there must
  * not be covered.

@@ -1,7 +1,7 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { LIFT_MOVED, placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
+import { DOCKS_SWAPPED, LIFT_MOVED, placeToastStack, type Rect, type ToastPlacement } from "../state/no-overlay";
 import { useApp, useBrowserRects } from "../state/store";
 import type { Toast, ToastTone } from "../state/toasts";
 
@@ -103,7 +103,8 @@ export function Toasts() {
       const win = { width: window.innerWidth, height: window.innerHeight };
       const width = Math.min(WIDTH, win.width - 2 * MARGIN);
       // A page covers the prompters behind it, but not what floats over it, as the Running tray does.
-      const lift = docks.filter((d) => !pageOverlay || !d.matches(".composer-dock")).map(rectOf);
+      // A chat a pane keeps behind the one showing is laid out under it and not drawn.
+      const lift = docks.filter((d) => (!pageOverlay || !d.matches(".composer-dock")) && !d.closest(".pane-slot[hidden]")).map(rectOf);
       const placed = placeToastStack({ win, width, minWidth: Math.min(MIN_WIDTH, width), height: fannedHeight, margin: MARGIN, avoid: browserRects, lift });
       const next = placed ?? { left: win.width - MARGIN - width, bottom: MARGIN, width };
       setSpot((cur) => (cur && cur.left === next.left && cur.bottom === next.bottom && cur.width === next.width ? cur : next));
@@ -127,6 +128,7 @@ export function Toasts() {
     place();
     window.addEventListener("resize", place);
     document.addEventListener(LIFT_MOVED, place);
+    document.addEventListener(DOCKS_SWAPPED, place);
     // A dock that arrives under a toast already up — Review's decision bar as the next review opens —
     // or one that leaves. Only while there is a toast to move: the observer goes with the last one. It
     // reads only what changed, since a transcript streaming beside the toast changes the DOM constantly.
@@ -135,7 +137,7 @@ export function Toasts() {
       if ((arrived || docks.some((el) => !el.isConnected)) && track()) place();
     });
     mo.observe(document.body, { childList: true, subtree: true });
-    return () => { window.removeEventListener("resize", place); document.removeEventListener(LIFT_MOVED, place); ro?.disconnect(); mo.disconnect(); };
+    return () => { window.removeEventListener("resize", place); document.removeEventListener(LIFT_MOVED, place); document.removeEventListener(DOCKS_SWAPPED, place); ro?.disconnect(); mo.disconnect(); };
   }, [toasts.length, fannedHeight, browserRects, pageOverlay, setReserve]);
   useEffect(() => () => setReserve(null), [setReserve]);
   // The approvals stand above the stack, which moves without resizing when what it stands above moves;

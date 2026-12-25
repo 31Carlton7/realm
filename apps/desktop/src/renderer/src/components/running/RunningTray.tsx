@@ -2,7 +2,7 @@ import { Icon } from "@realm/ui";
 import { AGENT_META, type AgentKind, type Space } from "@realm/contracts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { LIFT_MOVED, type Rect } from "../../state/no-overlay";
+import { DOCKS_SWAPPED, LIFT_MOVED, type Rect } from "../../state/no-overlay";
 import { useApp, useBrowserRects } from "../../state/store";
 import { useDissolve } from "../ScrollFades";
 import { SpaceTile } from "../SpaceIcon";
@@ -306,6 +306,7 @@ function Tray({ rows, prefs, update, spaces }: {
       else if (e.target === el && e.propertyName === "transform") document.dispatchEvent(new Event(LIFT_MOVED));
     };
     document.addEventListener("transitionend", onSettle);
+    document.addEventListener(DOCKS_SWAPPED, layout);
     // Its own size (a row joins, the clock widens the pill), the sidebar's (the dock and the left corners
     // stand on it) and a prompter's (a line typed grows it under the tray).
     const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => layout());
@@ -332,7 +333,7 @@ function Tray({ rows, prefs, update, spaces }: {
       frame = requestAnimationFrame(() => { frame = 0; if (track()) layout(); });
     });
     mo.observe(document.body, { childList: true, subtree: true });
-    return () => { window.removeEventListener("resize", onResize); document.removeEventListener("transitionend", onSettle); ro?.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
+    return () => { window.removeEventListener("resize", onResize); document.removeEventListener("transitionend", onSettle); document.removeEventListener(DOCKS_SWAPPED, layout); ro?.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
   }, [layout]);
 
   const moveTo = useCallback((next: TrayPlace, from: DOMRect | null) => {

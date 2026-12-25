@@ -45,6 +45,7 @@ import { MediaSessionContext } from "../../components/viewer/open";
 import { capabilities } from "../../platform";
 import { visibleAgentsSession } from "../../state/view-room";
 import { FindBar } from "../../find/FindBar";
+import { DOCKS_SWAPPED } from "../../state/no-overlay";
 
 /** Stable empty array: a fresh `[]` from the selector on every render makes useSyncExternalStore
  *  re-render (and warn) forever. */
@@ -340,6 +341,14 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const readTo = entry?.lastSeq ?? 0;
   const windowActive = useApp((s) => s.windowActive);
   useEffect(() => { if (focused && windowActive && readTo > 0) void run(() => markSessionSeen(id)); }, [focused, windowActive, readTo, id, markSessionSeen, run]);
+  // Shown or hidden behind another, this pane's prompter keeps its size, so no observer hears the
+  // switch: what stands clear of the prompter on screen is told before the frame is painted.
+  const wasVisible = useRef(visible);
+  useLayoutEffect(() => {
+    if (wasVisible.current === visible) return;
+    wasVisible.current = visible;
+    document.dispatchEvent(new Event(DOCKS_SWAPPED));
+  }, [visible]);
   // Store-owned, keyed by session id (A-M9): layout reshapes/remounts never lose typed text, and a
   // suggestion chip in the empty state can fill the draft without sending it. The pane only WRITES it;
   // the composer reads it (`DraftedComposer`), so a keystroke re-renders the composer and not this.
