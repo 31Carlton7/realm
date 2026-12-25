@@ -225,10 +225,22 @@ describe("agents waiting", () => {
     // THE MUTANT: each cached answer starts the clock again, and a caller asking every 5 s stops the reads.
     r.answer(reading({ checks: [running] }));
     await r.watcher.watch(ref, "agent:s1~1");
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 5; i++) {
       await tick(5_000);
       await r.watcher.watch(ref, `agent:s2~${i}`, { maxAgeMs: 30_000 });
     }
+    expect(r.reads()).toBe(1);
+    await tick(5_000);
+    expect(r.reads()).toBe(2);
+  });
+
+  it("quickens a request only a ship held, from the reading it already had", async () => {
+    r.answer(reading({ checks: [running] }));
+    r.watcher.watchShip({ id: "ship1", prUrl: "https://github.com/acme/widgets/pull/42", createdAt: Date.now() });
+    await tick(4_000);
+    await r.watcher.watch(ref, "agent:s1~1", { maxAgeMs: 5_000 });
+    expect(r.reads()).toBe(1);
+    await tick(26_000);
     expect(r.reads()).toBe(2);
   });
 });

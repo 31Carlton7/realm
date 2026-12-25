@@ -168,6 +168,17 @@ describe("pr_wait until the checks are done", () => {
     expect(text(conflicts.result!)).toContain("It conflicts with main, and GitHub does not run a request's checks");
   });
 
+  it("gives a new head its own time to list its checks", async () => {
+    r.answer(reading({ checks: [running] }));
+    const w = r.wait();
+    await tick(120_000);
+    r.answer(reading({ headSha: "bbb2222333", checks: [] }));
+    await tick(60_000);
+    expect(w.result).toBeNull();
+    await tick(60_000);
+    expect(text(w.result!)).toContain("No checks have started at this head");
+  });
+
   it("answers at its timeout with where things stand, and not as an error", async () => {
     r.answer(reading({ checks: [running, check("lint")] }));
     const w = r.wait({ timeoutMs: 120_000 });
