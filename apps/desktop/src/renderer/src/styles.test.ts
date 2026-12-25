@@ -1829,6 +1829,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // Where a transcript permission card's fold starts (PendingRequest.tsx): its height as it
       // begins to leave, set inline because the fold runs from a measured height to none.
       "--leave-h",
+      // How far that card's foot runs past the prompter's top as it folds (Transcript.tsx's `holdUnder`),
+      // set inline because it is measured on the frames the fold runs.
+      "--fold-past",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
