@@ -223,7 +223,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-sub .sp-info { display: block; }
 .sp-divide { height: 1px; background: var(--line); margin: 16px 0; }
 .sp-face[data-off] { display: none; }
-.sp-modes, .sp-treat, .sp-appearance .fold-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.sp-modes, .sp-appearance .fold-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 
 /* Mode choice: three option cards, clear until chosen. The chosen card fills with --accent-tint and
    its radio fills; no ring. Each thumbnail is a small Realm window peeking in
@@ -231,7 +231,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .sp-mode { position: relative; display: block; padding: 6px 6px 0; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-mode[data-selected] { background: var(--accent-tint); }
-.sp-mode input, .sp-th input, .sp-pic input, .sp-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-mode input, .sp-th input, .sp-pic input { position: absolute; opacity: 0; pointer-events: none; }
 .sp-mode .mini { position: relative; display: block; height: 92px; overflow: hidden; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .sp-mode .mini::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--sp-a-shadow-1); pointer-events: none; }
 .sp-mode .w { position: absolute; inset: 0; display: block; padding: 14px 0 0 18px; }
@@ -252,7 +252,7 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-mode .lab { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .sp-mode .lab .radio { margin-left: auto; }
 .sp-mode[data-selected] .lab { font-weight: var(--t-weight-medium); }
-.sp-mode:has(input:focus-visible), .sp-th:has(input:focus-visible), .sp-pic:has(input:focus-visible), .sp-opt:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
+.sp-mode:has(input:focus-visible), .sp-th:has(input:focus-visible), .sp-pic:has(input:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
 
 
 /* Theme previews */
@@ -279,19 +279,6 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-pic[data-selected] .im { box-shadow: var(--sp-a-shadow-9); }
 .sp-pic[data-selected] .im::after { display: none; }
 .sp-pic[data-selected] .nm { color: var(--ink); font-weight: var(--t-weight-medium); }
-
-/* Treatment: two option cards, radio in the corner, chosen card on accent-tint */
-.sp-treat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.sp-opt { position: relative; display: block; padding: 8px; background: var(--fill-1); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
-.sp-opt[data-selected] { background: var(--accent-tint); }
-.sp-opt .radio { position: absolute; top: 16px; right: 16px; z-index: var(--z-local-control); }
-.sp-opt .pv { position: relative; display: block; height: 96px; overflow: hidden; background: center / cover; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.sp-opt .pv[data-tint] { filter: grayscale(1) contrast(1.15); }
-.sp-opt .pv .wash { position: absolute; inset: 0; background: var(--page); opacity: 0.55; }
-.sp-opt .pv .dither { position: absolute; inset: 0; background-image: radial-gradient(rgb(var(--ink-rgb) / 0.22) 0.6px, transparent 0.9px); background-size: 3px 3px; mix-blend-mode: overlay; }
-.sp-opt .pv .ui { position: absolute; left: 12px; right: 40px; bottom: 12px; height: 22px; background: color-mix(in oklab, var(--canvas) 70%, transparent); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
-.sp-opt .t { display: block; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: 8px 4px 0; }
-.sp-opt .c { display: block; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin: 0 4px 2px; }
 
 /* The Window card's sliders, at the mockup's size: 160 x 20 on a 4 track. */
 .sp-appearance .sp-set .slider-row { gap: 12px; }

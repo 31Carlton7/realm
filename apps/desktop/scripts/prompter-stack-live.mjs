@@ -265,6 +265,8 @@ async function shootMix(t, width, mix) {
     row(`${tag}: no row has a fill with the list open (${m?.rows} rows)`, m && m.rows === 8 && m.fills.length === 0, m);
     await ev(`(() => { [...document.querySelectorAll(".queue-others")].find((e) => e.getBoundingClientRect().width > 0)?.scrollIntoView({ block: "start" }); return true; })()`);
     await crop(`${tag}-team-open`);
+    // The tray keeps the list as it was left, so the next mix would find it open.
+    await ev(`(() => { [...document.querySelectorAll(".queue-others")].find((e) => e.getBoundingClientRect().width > 0)?.click(); return true; })()`);
   }
   if (mix === "agents" || mix === "both") row(`${tag}: opens on the sub-agents while one needs you`, opened?.tab === "agents", opened);
   if (mix === "both") {
