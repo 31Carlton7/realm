@@ -50,22 +50,26 @@ export function CodeReviewPage({ item }: PaneProps) {
     away.current = !windowActive;
   }, [windowActive, status, check]);
 
-  /* Not asked yet in this window: the page as it will be once gh answers — the column's head and
+  /* One `.page` whatever gh says: the overlay plays its entrance on that element, and a new one when
+     gh answered would play it a second time, over a page already shown.
+     Not asked yet in this window: the page as it will be once gh answers — the column's head and
      search in the sidebar's place, nothing chosen beside it — and the lists fill in under the head,
      rather than the spaces standing in the column's place until gh answers and the column replacing
      them a few frames into the page. */
-  if (!status) {
-    return (
-      <div className="page code-review-page" aria-busy="true">
-        <PageRail label="Code review"><PrColumnPending /></PageRail>
-        <div className="cr-main"><NothingChosen /></div>
-      </div>
-    );
-  }
-  if (status.state !== "ready" || !profileId) {
-    return <div className="page code-review-page"><Setup status={status} vantage={vantage} checking={checking} onCheck={() => void check(true)} /></div>;
-  }
-  return <Ready login={status.login} profileId={profileId} vantage={vantage} onLost={() => void check(true)} />;
+  return (
+    <div className="page code-review-page" aria-busy={!status || undefined}>
+      {!status ? (
+        <>
+          <PageRail label="Code review"><PrColumnPending /></PageRail>
+          <div className="cr-main"><NothingChosen /></div>
+        </>
+      ) : status.state !== "ready" || !profileId ? (
+        <Setup status={status} vantage={vantage} checking={checking} onCheck={() => void check(true)} />
+      ) : (
+        <Ready login={status.login} profileId={profileId} vantage={vantage} onLost={() => void check(true)} />
+      )}
+    </div>
+  );
 }
 
 function Ready({ login, profileId, vantage, onLost }: { login: string | null; profileId: string; vantage: string; onLost: () => void }) {
@@ -92,7 +96,7 @@ function Ready({ login, profileId, vantage, onLost }: { login: string | null; pr
   const isPinned = (ref: PrRef) => pins.some((p) => prKey(p.ref) === prKey(ref));
 
   return (
-    <div className="page code-review-page">
+    <>
       <PageRail label="Code review">
         <PrColumn login={login} pins={pins} selected={selected} onSelect={(ref) => select(ref)} onSignIn={() => signIn(GH_LOGIN_COMMAND)} onLost={onLost} />
       </PageRail>
@@ -102,7 +106,7 @@ function Ready({ login, profileId, vantage, onLost }: { login: string | null; pr
             pinned={isPinned(selected)} onPin={pin} />
         ) : <NothingChosen />}
       </div>
-    </div>
+    </>
   );
 }
 
