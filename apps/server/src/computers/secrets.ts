@@ -1,7 +1,4 @@
-import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
-import { addKeychainItem, hasKeychainItem, readKeychainItem, runFile, type RunFile } from "../cloud-spend/keychain";
-import { defaultRealmHome } from "../paths";
+import { addKeychainItem, deleteKeychainItem, hasKeychainItem, keychainService, readKeychainItem, runFile, type RunFile } from "../cloud-spend/keychain";
 
 /**
  * Where Realm keeps the secrets it makes for a computer: its SSH key and the access token its
@@ -13,27 +10,15 @@ export interface SecretStore {
   /** Whether the item is there, without reading the secret. */
   has(service: string): Promise<boolean>;
   set(service: string, secret: string): Promise<void>;
-}
-
-const resolveHome = (home: string): string => {
-  try { return realpathSync(home); } catch { return home.replace(/(.)\/+$/, "$1"); }
-};
-
-/**
- * The Keychain item name for `service` in this Realm home. The Keychain is shared by every home on the
- * Mac, so any home but the default one gets a short hash of its folder on the end, and a scratch home
- * can never read, replace or delete the real home's items.
- */
-export function keychainService(service: string, home: string): string {
-  const resolved = resolveHome(home);
-  if (resolved === resolveHome(defaultRealmHome())) return service;
-  return `${service}-${createHash("sha256").update(resolved).digest("hex").slice(0, 8)}`;
+  /** Deletes the item under exactly this name, if there is one. */
+  delete(service: string): Promise<void>;
 }
 
 export const keychainSecrets = (home: string, run: RunFile = runFile): SecretStore => ({
   get: async (service) => (await readKeychainItem(keychainService(service, home), run))?.secret ?? null,
   has: (service) => hasKeychainItem(keychainService(service, home), run),
   set: (service, secret) => addKeychainItem(keychainService(service, home), "realm", secret, run),
+  delete: (service) => deleteKeychainItem(keychainService(service, home), run),
 });
 
 export function memorySecrets(): SecretStore & { items: Map<string, string> } {
@@ -43,5 +28,6 @@ export function memorySecrets(): SecretStore & { items: Map<string, string> } {
     get: async (service) => items.get(service) ?? null,
     has: async (service) => items.has(service),
     set: async (service, secret) => { items.set(service, secret); },
+    delete: async (service) => { items.delete(service); },
   };
 }
