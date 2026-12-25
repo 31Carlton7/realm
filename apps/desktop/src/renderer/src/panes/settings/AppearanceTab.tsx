@@ -501,6 +501,7 @@ export function AppearanceTab() {
   const setGroundAlpha = useApp((s) => s.setGroundAlpha);
   const paneAlpha = useApp((s) => s.paneAlpha);
   const setPaneAlpha = useApp((s) => s.setPaneAlpha);
+  const background = useApp((s) => s.background);
   const reduceMotion = useApp((s) => s.reduceMotion);
   const setReduceMotion = useApp((s) => s.setReduceMotion);
   const themeBubble = useApp((s) => s.themeBubble);
@@ -605,10 +606,11 @@ export function AppearanceTab() {
              the one case where the sentence has to stay on the page. Once, on the first of the two:
              the second is disabled for the same reason, directly under it. */
           why={material ? undefined : `${PLATFORM_NAMES[window.realm?.platform ?? ""] ?? "This platform"} has no window material — there is nothing behind the window to reveal. Both settings are kept and apply on a Mac.`} />
-        <TranslucencyRow id="pane-translucency" label="Pane translucency" amount="Pane transparency"
+        {/* With the background Off the panes are solid whatever this says (other-02.css), so it goes. */}
+        {background !== "off" && <TranslucencyRow id="pane-translucency" label="Pane translucency" amount="Pane transparency"
           alpha={paneAlpha} range={PANE_ALPHA_RANGE} fallback={DEFAULT_PANE_ALPHA} material={material}
           onChange={(v) => run(() => setPaneAlpha(v))}
-          title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />
+          title="How much of the desktop behind the window shows through the panes, all the way to none of the pane at all. Realm starts at the see-through end; over a bright or busy desktop, move it toward opaque to keep text easy to read. Reduce Transparency makes the panes opaque as well." />}
         {sliderRow("your-messages", "Your messages", tabs("Your messages", "settings-your-messages", themeBubble,
           [[false, "See-through"], [true, "Theme colour"]], setThemeBubble, "See-through follows Pane translucency and over a background shows the picture. Theme colour keeps the theme's solid bubble."))}
         <BackgroundMotionRow />

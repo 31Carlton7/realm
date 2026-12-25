@@ -83,7 +83,6 @@ function onceQuiet(fn: () => void) {
 export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: string; hero: boolean; shown?: boolean }) {
   const pref = useApp((s) => s.background);
   const motion = useApp((s) => s.backgroundMotion);
-  const original = useApp((s) => s.backgroundOriginal);
   const mine = useYourBackgrounds();
   const backdrop = useMemo(() => resolveBackdrop(pref, sessionId, motion, mine), [pref, sessionId, motion, mine]);
   const [under, setUnder] = useState(hero);
@@ -95,8 +94,8 @@ export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: 
   const loops = !!backdrop.loop;
   const keepPicture = backdrop.effect === "as-is" && !loops;
   // Once the chat has begun every look but a picture shown as it is is the Realm 3.0 wallpaper: black
-  // and white in the theme's own hue. Colour stays in the empty session, and in "as it is" or under Appearance's Original colours.
-  const wall = backdrop.effect !== "as-is" && !original;
+  // and white in the theme's own hue. Colour stays in the empty session, and in "as it is".
+  const wall = backdrop.effect !== "as-is";
   // One shape for both states, so the empty session's canvas is the same element through the settle.
   return <>
     {(hero || under) && <HeroBackdrop key="hero" backdrop={backdrop} held={!hero} underLoop={looping.hero} shown={shown} />}

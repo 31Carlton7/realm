@@ -42,7 +42,7 @@ export const BACKGROUND_SCHEME = "realm-background";
 /** Where phase 1 kept the choice, read once and then cleared. */
 export const LEGACY_BACKGROUND_KEY = "realm.heroBackdrop";
 
-export const DEFAULT_BACKGROUND = "sky-and-cliffs";
+export const DEFAULT_BACKGROUND = "wave";
 export const MINE_PREFIX = "mine:";
 
 /** The stored choice as one the app acts on: a string it can resolve, or the default. */

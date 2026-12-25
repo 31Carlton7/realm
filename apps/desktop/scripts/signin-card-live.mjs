@@ -257,7 +257,7 @@ try {
   await ev(`window.realm?.motion?.set?.("off"), true`);
   const s = `${STORE}.getState()`;
   await ev(`(async () => { const s = ${s}; await s.setBackground("rain-boulevard"); await s.setGroundAlpha(55); await s.setPaneAlpha(0);
-    await s.setFonts({ ui: "system", uiWeight: "medium", code: "bundled" }); await s.setBackgroundOriginal(false); await s.setLowPower(false); return true; })()`);
+    await s.setFonts({ ui: "system", uiWeight: "medium", code: "bundled" }); await s.setLowPower(false); return true; })()`);
   const probe = await until(async () => (await api.call("agents.probe", { force: false })).find((p) => p.kind === "claude"), 30_000, "claude's probe");
   row("claude reads as installed and signed out", probe.available && probe.loggedIn === false, { reason: probe.reason, version: probe.version });
 
