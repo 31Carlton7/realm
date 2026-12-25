@@ -137,6 +137,13 @@ async function closeEdit(name) {
   await until(() => evalIn(`!document.querySelector('.cc-sheet')`), 5_000, "the window closed");
 }
 
+/** Save, then wait for the window to take the answer: it resets the draft to what was saved, so a
+ *  press before then is undone. */
+async function save(name) {
+  await press(button("Save", dialog(name)));
+  await until(() => evalIn(`${button("Save", dialog(name))}.disabled`), 10_000, "the save taken");
+}
+
 /** Realm on build-box's own setting, read there. */
 const told = async () => (await computer.api.call("settings.get", { key: KEY })).value;
 
@@ -197,19 +204,19 @@ async function main() {
   await evalIn(`(() => { const s = ${ROW("build-box")}.querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '60'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await until(async () => (await evalIn(`${ROW("build-box")}.textContent`)).includes("changed"), 5_000, "the change said");
   await shots("2-changed", "build-box");
-  await press(button("Save", dialog("build-box")));
+  await save("build-box");
   await until(async () => (await told()) === 60, 10_000, "Realm on build-box told 60");
   check("Save gives Realm on build-box 60 minutes, and the row keeps it", (await told()) === 60 && (await api.call("computers.state", { id: vm.id })).options.idleStopMinutes === 60);
 
   // off
   await press(`${ROW("build-box")}.querySelector('[role=switch]')`);
   check("off: the switch hides how long", !(await evalIn(`!!${ROW("build-box")}.querySelector('select')`)));
-  await press(button("Save", dialog("build-box")));
+  await save("build-box");
   await until(async () => (await told()) === 0, 10_000, "Realm on build-box told 0");
   check("Save with the switch off tells Realm on build-box never", (await told()) === 0 && (await api.call("computers.state", { id: vm.id })).options.idleStopMinutes === null);
   await shots("3-off", "build-box");
   await press(`${ROW("build-box")}.querySelector('[role=switch]')`);
-  await press(button("Save", dialog("build-box")));
+  await save("build-box");
   await until(async () => (await told()) === 30, 10_000, "Realm on build-box told 30 again");
   check("turned back on, it is the driver's 30 minutes", (await told()) === 30);
 
