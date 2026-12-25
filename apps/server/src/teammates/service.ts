@@ -116,6 +116,8 @@ export class TeammatesService {
   private readonly since = new Map<string, { state: TeammateState; at: number }>();
   /** The session that handed each home session the turn it is on, so a task it starts nests under it. */
   private readonly askedBy = new Map<string, string | null>();
+  /** Home sessions a message has reached since their last turn ended. */
+  private readonly turnHasSender = new Set<string>();
   private readonly waits = new Map<object, Wait>();
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
   /** By home session. In memory, like the session's queue it waits in: a restart clears both. */
@@ -586,8 +588,14 @@ export class TeammatesService {
     if (!session.teammateId) return;
     if (session.teammateHome) this.followClockTurn(session, ev);
     if (ev.type === "user_message") {
-      if (session.teammateHome) this.askedBy.set(session.id, ev.payload.from?.sessionId ?? null);
+      if (session.teammateHome) {
+        const sender = ev.payload.from?.sessionId ?? null;
+        // Messages of several senders in one turn: a task it starts is no one sender's.
+        this.askedBy.set(session.id, this.turnHasSender.has(session.id) && this.askedBy.get(session.id) !== sender ? null : sender);
+        this.turnHasSender.add(session.id);
+      }
     } else if (ev.type === "status") {
+      if (ev.payload.status !== "running" && ev.payload.status !== "waiting_permission") this.turnHasSender.delete(session.id);
       // Read before the event is written, so this session's own row still holds the status it leaves.
       const row = this.d.store.get(session.teammateId);
       if (row) {
@@ -666,6 +674,7 @@ export class TeammatesService {
   /** A home session was deleted: the next message makes another. */
   release(sessionId: string): void {
     this.askedBy.delete(sessionId);
+    this.turnHasSender.delete(sessionId);
     this.endClockTurn(sessionId);
     const row = this.d.store.byHomeSession(sessionId);
     if (row) { this.d.store.update(row.id, { homeSessionId: null }); this.changed(row.spaceId); }
@@ -717,7 +726,11 @@ export class TeammatesService {
     const turn = this.clockTurns.get(session.id);
     if (!turn) return;
     if (ev.type === "user_message") {
-      if (ev.payload.scheduled?.scheduleId !== turn.scheduleId) { if (turn.timer) this.endClockTurn(session.id); return; }
+      if (ev.payload.scheduled?.scheduleId !== turn.scheduleId) {
+        // Another agent's message the turn read while it waited (`readFromAgents`) leaves it the clock's.
+        if (turn.timer && !(ev.payload.from && session.status === "running")) this.endClockTurn(session.id);
+        return;
+      }
       if (turn.timer) return;
       turn.timer = setTimeout(() => {
         if (this.clockTurns.get(session.id) !== turn) return;
@@ -876,17 +889,18 @@ export class TeammatesService {
     let home: string;
     try { home = this.ensureHome(target.id); } catch (e) { return err(e instanceof Error ? e.message : String(e)); }
     const by = me ? `@${me.handle}` : `the session "${clip(sender.title, 80)}"`;
-    const text = `From ${by}: ${message}`;
+    const text = `From ${by}: ${withoutOwnPrefix(message, by)}`;
     const note = across
       ? acrossNote(by, across.from, wait === true)
       : wait
       ? `\n\n[Realm] ${by} sent this with team_message and is waiting for your answer: your final message of this turn goes back to it. Answer in a sentence or two; start a task session for real work and say where it is.`
       : `\n\n[Realm] ${by} sent this with team_message and is not waiting. If it needs an answer, send one with team_message to ${me ? `@${me.handle}` : "it"}.`;
+    const batchNote = across ? acrossNote(by, across.from, false) : undefined;
     const where = across ? ` in "${across.to}"` : "";
     const busy = this.statusOf(home) !== "idle";
     if (!wait) {
       try {
-        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note }, "queue");
+        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note, batchNote }, "queue");
       } catch (e) { return err(`could not reach @${target.handle}: ${e instanceof Error ? e.message : String(e)}`); }
       return ok(`Sent to @${target.handle}${where}${busy ? "; it reads it when its current turn ends" : ""}. You are not waiting for it — carry on.`);
     }
@@ -899,7 +913,7 @@ export class TeammatesService {
     try {
       const cursor = this.d.sessions.get(home).lastEventSeq;
       try {
-        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note }, "queue");
+        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note, awaited: true }, "queue");
       } catch (e) { return err(`could not reach @${target.handle}: ${e instanceof Error ? e.message : String(e)}`); }
       const at = await this.delivered(home, cursor, sender.id, text, run, deadline, t.pollMs, ctx);
       if (at === "gone") return err(`@${target.handle}'s chat was deleted before it answered.`);
@@ -1084,6 +1098,15 @@ export class TeammatesService {
 }
 
 
+/** A message without the "From @cto:" its sender typed itself: Realm puts it there. Only the sender's
+ *  own, since a message that opens with somebody else's is passing their words on. */
+function withoutOwnPrefix(message: string, by: string): string {
+  const own = `from ${by}:`.toLowerCase();
+  let words = message.trimStart();
+  while (words.toLowerCase().startsWith(own)) words = words.slice(own.length).trimStart();
+  return words || message;
+}
+
 /** What Realm adds under a message from another space's Lead: whose words they are, and that they are not the person's. */
 function acrossNote(by: string, space: string, wait: boolean): string {
   const answer = wait
@@ -1114,7 +1137,7 @@ export function homePreamble(me: TeammateRow, others: readonly TeammateRow[]): s
     "- Collect it with agent_wait and `deferred: true`, which returns at once. End your turn there: messages still reach you while it works, and its report comes back as a new turn. Wait without `deferred` only when you cannot go on without the result.",
     "- Report back in one or two plain sentences, with a link to the session that did the work: [its title](realm://session/<its handle from agent_start>).",
     "- Ask a teammate, or hand it work, with team_message (to: its handle, or \"lead\"); add wait: true only when you need its answer before you can go on. team_list says who is here and what each is doing.",
-    "- A message that starts \"From @someone:\" came from that teammate, not from the person.",
+    "- A message that starts \"From @someone:\" came from that teammate, not from the person. Several that arrive while you work come together, in one turn.",
     ...(me.lead
       ? ["- You are the Lead. When the person asks for something, route it to the teammate whose work it is with team_message, keep the person out of the middle, and come back with the finished work, not a plan."]
       : []),

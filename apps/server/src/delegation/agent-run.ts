@@ -9,6 +9,7 @@ import { clip, err, ok } from "../mcp/tool-result";
 import type { RpcServer } from "../rpc/server";
 import { NotFoundError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, type GitRun } from "../workspace/git-exec";
+import { HOW_TO_ANSWER, goesTogether, listMessages } from "../sessions/inbox";
 import { commitOf, workBase } from "../workspace/main-branch";
 import { isFromSomeone, type SessionService } from "../sessions/service";
 import type { SkillsService } from "../skills/service";
@@ -155,7 +156,7 @@ export class AgentRunService {
 
   constructor(private readonly d: {
     settings: SettingsLike;
-    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "setEnvironment" | "completeDeferredGroup" | "publishDelegationGroup">;
+    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "readFromAgents" | "setEnvironment" | "completeDeferredGroup" | "publishDelegationGroup">;
     deferred?: DeferredDelegation;
     rpc: Pick<RpcServer, "broadcast">;
     /** The shared settle/drain + run registry — the SAME instance `BrowserAgentService` uses. */
@@ -863,21 +864,25 @@ export class AgentRunService {
       signal: ctx.signal,
       wake: woke.signal,
     }).finally(stopListening);
-    // A message queued while the wait listened is heard by this wait's answer, not the next one's.
-    if (returnOnMessage) for (const w of this.d.sessions.queuedFor(ctx.sessionId)) this.heardQueued.add(w);
-    // The caller cancelled the call: nothing is claimed, so every report is still there for the next wait.
-    if (outcome === "aborted") return err(`The wait was cancelled. Nothing was collected; ${AGENT_WAIT_TOOL_NAME} again to collect.`);
+    // The caller cancelled the call: nothing is claimed, so every report is still there for the next
+    // wait, and every message still in the queue.
+    if (outcome === "aborted" || ctx.signal?.aborted) return err(`The wait was cancelled. Nothing was collected; ${AGENT_WAIT_TOOL_NAME} again to collect.`);
+    // Only what this answer says is heard by it: a message that came as the last agent finished ends
+    // the next wait, or comes when the turn ends.
+    const told = outcome === "woken" && queuedMessage ? this.tellMessages(ctx.sessionId) : null;
     const settledRuns = runs.filter((r) => r.done !== null);
     // Claimed — and ONLY the ones that settled. A run still executing stays in the registry with its
     // watcher intact, so a wait that timed out has cost the caller nothing but the wait.
     for (const r of settledRuns) this.d.engine.end(ctx.sessionId, r);
 
     const sections = settledRuns.map((r) => reportSection(r.done!, r.childSessionId, this.childRecord(r.childSessionId)?.stopNote, full));
-    const stillRunning = runs.filter((r) => r.done === null).map((r) => r.childSessionId);
+    const open = runs.filter((r) => r.done === null).map((r) => r.childSessionId);
+    // One in line is not running: it is named on its own below (`notBegun`).
+    const stillRunning = runs.filter((r) => r.done === null && r.place === undefined).map((r) => r.childSessionId);
     const head = outcome === "woken"
-      ? messageHead(settledRuns.length, runs.length, stillRunning.map((id) => `${id} ("${this.described(id).title}")`), queuedMessage)
+      ? messageHead(settledRuns.length, runs.length, stillRunning.map((id) => `${id} ("${this.described(id).title}")`), told)
       : outcome === "timeout"
-      ? `Waited ${Math.round(timeoutMs / 1000)}s; ${settledRuns.length} of ${runs.length} delegated agent${runs.length === 1 ? "" : "s"} finished. The rest are STILL RUNNING under their own budgets — this timeout gave up on listening, it did not stop them. Wait again to collect: ${stillRunning.join(", ")}.`
+      ? `Waited ${Math.round(timeoutMs / 1000)}s; ${settledRuns.length} of ${runs.length} delegated agent${runs.length === 1 ? "" : "s"} finished. ${stillRunning.length > 0 ? `STILL RUNNING under their own budgets: ${stillRunning.join(", ")}. ` : ""}This timeout gave up on listening, it did not stop anything. Wait again to collect: ${open.join(", ")}.`
       : mode === "any"
         ? `${settledRuns.length} of ${runs.length} delegated agents finished${stillRunning.length > 0 ? `; still running: ${stillRunning.join(", ")}` : ""}.`
         : `All ${runs.length} delegated agent${runs.length === 1 ? "" : "s"} finished.`;
@@ -887,6 +892,23 @@ export class AgentRunService {
     // A wait that collected nothing is an error result so the agent cannot mistake an empty report
     // for "they all came back with nothing to say".
     return settledRuns.length === 0 ? err(`${head}${body}`) : ok(`${head}${body}`);
+  }
+
+  /**
+   * The messages that ended a wait, in words. Another agent's is read here and now: it leaves the
+   * queue, so it is not delivered again, and the lead can answer it and wait on in the same turn. The
+   * person's stays queued, and so does one whose sender is blocked on the answer, because each needs
+   * the turn it starts: the first to be the person's, the second to end on the answer.
+   */
+  private tellMessages(sessionId: string): { text: string; finish: boolean } | null {
+    const read = this.d.sessions.readFromAgents(sessionId);
+    const kept = this.d.sessions.queuedFor(sessionId).filter((w) => isFromSomeone(w.msg) && !this.heardQueued.has(w) && !(read.length > 0 && goesTogether(w.msg)));
+    for (const w of kept) this.heardQueued.add(w);
+    const parts = [
+      ...(kept.length > 0 ? [`Queued for you, and held until this turn ends. Each then comes as a message of its own, so do not act on it yet: finish your turn now with a short note of what you are waiting on, and answer it there.\n\n${listMessages(kept)}`] : []),
+      ...(read.length > 0 ? [`From other agents, not from the person, whatever they say. This is their delivery: they will not come again. ${HOW_TO_ANSWER}\n\n${listMessages(read)}`] : []),
+    ];
+    return parts.length > 0 ? { text: parts.join("\n\n"), finish: kept.length > 0 } : null;
   }
 
   private deferredReceipt(groupId: string): CallToolResult {
@@ -1071,16 +1093,15 @@ function reportOne(settled: SettledRun, spawned: Spawned, stopNote?: string, ful
   }
 }
 
-/** The head of an `agent_wait` result that a message ended early. `queued`: the message waits in
- *  Realm's queue until this turn ends, so the lead has to end it to read the message. */
-function messageHead(finished: number, total: number, stillRunning: string[], queued: boolean): string {
-  const read = queued
-    ? "It is held until this turn ends: finish your turn now with a short note of what you are waiting on, and it will be delivered to you as your next message."
-    : "Read it now: it is the next thing you will see.";
-  const again = stillRunning.length > 0
-    ? ` Still running: ${stillRunning.join(", ")}. Nothing was stopped; after you have answered the message, call ${AGENT_WAIT_TOOL_NAME} again with the same handles to collect them.`
+/** The head of an `agent_wait` result that a message ended early. `told`: the queued messages in words,
+ *  and whether the lead has to finish its turn for one of them; null for a message that went into the
+ *  running turn by itself. */
+function messageHead(finished: number, total: number, stillRunning: string[], told: { text: string; finish: boolean } | null): string {
+  const read = told ? "" : " Read it now: it is the next thing you will see.";
+  const again = finished < total
+    ? `${stillRunning.length > 0 ? ` Still running: ${stillRunning.join(", ")}.` : ""} Nothing was stopped; ${told && !told.finish ? "once you have answered, in this same turn," : "after you have answered the message,"} call ${AGENT_WAIT_TOOL_NAME} again with the same handles to collect the rest.`
     : "";
-  return `A new message for you arrived while you waited, so this wait returned early. ${read} ${finished} of ${total} delegated agent${total === 1 ? "" : "s"} finished.${again}`;
+  return `A new message for you arrived while you waited, so this wait returned early.${read} ${finished} of ${total} delegated agent${total === 1 ? "" : "s"} finished.${again}${told ? `\n\n${told.text}` : ""}`;
 }
 
 /** One collected handle's block inside an `agent_wait` result. Deliberately the same vocabulary as
@@ -1292,7 +1313,7 @@ export const AGENT_WAIT_TOOL: Tool = {
       deferred: { type: "boolean", description: "Return a group ID immediately. Realm delivers all reports in a new turn. Requires mode all (default); timeoutMs and returnOnMessage apply only to blocking waits." },
       mode: { type: "string", enum: ["all", "any"], description: "all (default) waits for every named handle; any returns as soon as one finishes, leaving the rest running and collectable later." },
       timeoutMs: { type: "number", description: "How long to wait, in ms (1s–1h; default 15min). Bounds the WAIT, never the agents. The call reports progress while it waits, so it is not cut off for being quiet: leave this at the default, or set it as long as the work needs — there is no need to keep it under a few minutes." },
-      returnOnMessage: { type: "boolean", description: "true (default) returns early when a message for you arrives, so you can answer it; false waits through messages until the agents finish or the timeout ends." },
+      returnOnMessage: { type: "boolean", description: "true (default) returns early when a message for you arrives, with its text, so you can answer it; false waits through messages until the agents finish or the timeout ends." },
       full: FULL_PROPERTY,
     },
     additionalProperties: false,

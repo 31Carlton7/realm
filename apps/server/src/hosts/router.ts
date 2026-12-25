@@ -36,13 +36,15 @@ export function relayedOf(msg: SendMessage): RelayedSender | undefined {
   return {
     ...(msg.from ? { from: msg.from } : {}), ...(msg.goal ? { goal: msg.goal } : {}),
     ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.windowDrive ? { windowDrive: true as const } : {}),
+    ...(msg.awaited ? { awaited: true as const } : {}),
   };
 }
 
 /** The sender fields for a message `relayedOf` sent here: never the person's. */
-export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goal" | "scheduled" | "windowDrive"> {
+export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goal" | "scheduled" | "windowDrive" | "awaited"> {
   return { ...(r.from ? { from: r.from } : {}), ...(r.goal ? { goal: r.goal } : {}),
-    ...(r.scheduled ? { scheduled: r.scheduled } : {}), ...(r.windowDrive && r.from ? { windowDrive: true as const } : {}) };
+    ...(r.scheduled ? { scheduled: r.scheduled } : {}), ...(r.windowDrive && r.from ? { windowDrive: true as const } : {}),
+    ...(r.awaited && r.from ? { awaited: true as const } : {}) };
 }
 
 /**

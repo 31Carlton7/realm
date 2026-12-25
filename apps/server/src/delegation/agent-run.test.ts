@@ -970,6 +970,33 @@ describe("a sub-agent that waits its turn", () => {
     await app.sessions.interrupt(parentId);
   });
 
+  it("a wait that ends early never calls one in line running", async () => {
+    // THE MUTANT: every open handle under "still running", so the lead takes one with no goal yet for work under way.
+    const { ctx, parentId, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
+    const inLine = `Waiting for the Mac, not begun yet: ${id} (next in line)`;
+
+    const timedOut = text(await app.agentRuns.wait(ctx, { timeoutMs: 1_000 }));
+    expect(timedOut).toContain(`STILL RUNNING under their own budgets: ${holder}. `);
+    expect(timedOut).toContain(`Wait again to collect: ${holder}, ${id}.`);
+    expect(timedOut).toContain(inLine);
+
+    new SessionsStore(app.db).update({ id: parentId, status: "running" });
+    const messageSoon = () => setTimeout(() => void app.sessions.send(parentId, { text: "are you there?", attachments: [], byPerson: true }), 100);
+    messageSoon();
+    const woken = text(await app.agentRuns.wait(ctx, {}));
+    expect(woken).toMatch(new RegExp(`Still running: ${holder} \\("[^"]*"\\)\\. Nothing was stopped`));
+    expect(woken).toContain(inLine);
+
+    // With nothing but the line to wait for, nothing is called running, and it is still told to come back.
+    messageSoon();
+    const only = text(await app.agentRuns.wait(ctx, { handles: [id] }));
+    expect(only).not.toContain("Still running");
+    expect(only).toContain(`call ${AGENT_WAIT_TOOL_NAME} again with the same handles`);
+    expect(only).toContain(inLine);
+    await app.sessions.interrupt(parentId);
+  }, 20_000);
+
   it("the lead's own sub-agent cannot be asked a question before it has begun", async () => {
     const { ctx } = await full();
     const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
@@ -1368,6 +1395,10 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
     const out = text(early);
     expect(out).toContain("A new message for you arrived while you waited");
     expect(out).toContain("held until this turn ends");
+    expect(out).toMatch(/From the person, .+\n<<<message-\w+\nare you there\?\n/);
+    expect(out).toContain("do not act on it yet");
+    // Shown, not taken: it still gets a turn of its own, with the person's standing.
+    expect(app.sessions.queuedFor(parentId).map((w) => w.msg.text)).toEqual([hello.text]);
     expect(out).toContain(`Still running: ${handle} ("Count files")`);
     expect(out).toContain(`call ${AGENT_WAIT_TOOL_NAME} again with the same handles`);
     expect(app.sessions.get(handle).status).not.toBe("ended");
@@ -1410,6 +1441,57 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
     expect(text(early)).toContain("A new message for you arrived while you waited");
     const later = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle], timeoutMs: 30_000 });
     expect(text(later)).toContain("All 1 delegated agent finished");
+  }, 40_000);
+
+  it("another agent's message is read in the wait's answer: on the transcript, off the queue, and never the person's", async () => {
+    // THE MUTANTS: leave it queued, so it comes twice; take it without an event; the turn stays the person's.
+    const leadTurn: FakeScript = [{ on: "LEAD TURN", emit: Array.from({ length: 60 }, (_, i) => ({ kind: "text" as const, text: `lead ${i}` })) }];
+    const { spaceId, parentId } = await boot({ script: [...leadTurn, ...longScript(20)], delayMs: 100 });
+    const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files", title: "Count files" })));
+    await app.sessions.send(parentId, { text: "LEAD TURN", attachments: [], byPerson: true });
+    await waitFor(() => app.sessions.get(parentId).status === "running");
+    expect(app.sessions.personStartedTurn(parentId)).toBe(true);
+    const from = { sessionId: handle, title: "@design" };
+    setTimeout(() => void app.sessions.send(parentId, { text: "From @design: the icon is ready", attachments: [], from, note: "NOTE" }, "queue"), 200);
+    const early = text(await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle] }));
+    expect(early).toMatch(/From @design, .+\n<<<message-\w+\nthe icon is ready\n/);
+    expect(early).toContain("not from the person");
+    expect(early).toContain("in this same turn");
+    expect(early).not.toContain("held until this turn ends");
+    expect(app.sessions.queuedFor(parentId)).toEqual([]);
+    const said = app.sessions.events(parentId, 0, 500).map((e) => e.event).flatMap((e) => (e.type === "user_message" ? [e.payload] : []));
+    expect(said).toEqual([expect.objectContaining({ text: "LEAD TURN" }), expect.objectContaining({ text: "From @design: the icon is ready", from })]);
+    expect(app.sessions.personStartedTurn(parentId)).toBe(false);
+    expect(app.sessions.get(parentId).status).toBe("running");
+    const later = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle], timeoutMs: 30_000 });
+    expect(text(later)).toContain("All 1 delegated agent finished");
+  }, 40_000);
+
+  it("a message whose sender is blocked is shown and stays queued, since its answer is a turn's final words", async () => {
+    // THE MUTANT: read it like the rest — the sender waits for a turn that never starts.
+    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 100 });
+    const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files" })));
+    leadRunning(parentId);
+    const from = { sessionId: handle, title: "@design" };
+    await app.sessions.send(parentId, { text: "From @design: which colour?", attachments: [], from, awaited: true }, "queue");
+    await app.sessions.send(parentId, { text: "From @design: no hurry", attachments: [], from }, "queue");
+    const early = text(await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle] }));
+    expect(early).toContain("which colour?");
+    expect(early).toContain("held until this turn ends");
+    expect(early).toContain("no hurry");
+    expect(app.sessions.queuedFor(parentId).map((w) => w.msg.text)).toEqual(["From @design: which colour?"]);
+  }, 40_000);
+
+  it("a cancelled wait takes no message", async () => {
+    // THE MUTANT: read the queue before looking at the cancel — the words go to a call nobody reads.
+    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 100 });
+    const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files" })));
+    leadRunning(parentId);
+    await app.sessions.send(parentId, { text: "From @design: hi", attachments: [], from: { sessionId: handle, title: "@design" } }, "queue");
+    const stop = new AbortController();
+    stop.abort();
+    expect(text(await app.agentRuns.wait({ sessionId: parentId, spaceId, signal: stop.signal }, { handles: [handle] }))).toContain("cancelled");
+    expect(app.sessions.queuedFor(parentId)).toHaveLength(1);
   }, 40_000);
 
   it("a question from another session through agent_ask ends the wait too", async () => {
@@ -1727,10 +1809,11 @@ describe("when the budget runs out: the report first, then the interrupt", () =>
 
   it("lists a worktree's changes from git, including a file only a shell command made", async () => {
     // THE MUTANT: the tool calls read even where git can see more — the shell-made file is missing.
+    // The budget has to outlast the worktree and the edit, or the shell step this waits for never comes.
     const { spaceId, parentId, folder } = await boot({ script: [{ on: "You are a delegated agent.", emit: [
       { kind: "tool", name: "Edit", input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok", apply: true },
       { kind: "tool", name: "Bash", input: { command: "make gen" }, result: "ok", holdMs: 60_000 },
-    ] }, { on: REPORT_ASK, emit: [{ kind: "text", text: "REPORT: done what I could" }] }], timeouts });
+    ] }, { on: REPORT_ASK, emit: [{ kind: "text", text: "REPORT: done what I could" }] }], timeouts: { ...timeouts, baseMs: 3_000 } });
     initRepo(folder);
     const pending = app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "change a.txt", constraints: { newWorktree: true } });
     await waitFor(() => app.sessions.list(spaceId).length === 2);

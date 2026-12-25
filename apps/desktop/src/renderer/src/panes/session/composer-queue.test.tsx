@@ -4,6 +4,7 @@ import type { AgentKind, MidTurnMode, PlanLimits, QueuedPrompt, Session } from "
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { resetThumbnailCache } from "../../components/use-thumbnail";
+import { fromOthers } from "./ComposerQueue";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 
@@ -614,5 +615,67 @@ describe("what a queued message runs on", () => {
     fireEvent.change(document.querySelector(".queue-edit")!, { target: { value: "q1, edited" } });
     fireEvent.keyDown(document.querySelector(".queue-edit")!, { key: "Enter" });
     await waitFor(() => expect(api.calls).toContain("editQueued:se1:q1=q1, edited"));
+  });
+});
+
+describe("messages from other agents", () => {
+  const cto = { sessionId: "h1", title: "@cto", teammateId: "t1" };
+  const design = { sessionId: "h2", title: "@design", teammateId: "t2" };
+  const theirs = (id: string, from: typeof cto, words: string) => prompt(id, `From ${from.title}: ${words}`, { from });
+  const mixed = () => [prompt("m1", "mine"), prompt("m2", "mine too"), theirs("a1", cto, "the build is green"), theirs("a2", design, "the icon is ready"), theirs("a3", cto, "ship it")];
+  const fold = () => screen.getByRole("button", { name: /^3 from teammates/ });
+  const ids = () => rows().map((r) => r.getAttribute("data-queued-id"));
+
+  it("fold into one row under the person's own, which opens to who sent each", async () => {
+    // THE MUTANT: draw them all, and the person's two are lost among them.
+    await mount(mixed());
+    expect(ids()).toEqual(["m1", "m2"]);
+    expect(rows().map((r) => r.querySelector(".queue-place")?.textContent)).toEqual(["Next", "2nd"]);
+    expect(fold()).toHaveAttribute("aria-expanded", "false");
+    expect(fold()).toHaveTextContent("@cto, @design");
+    fireEvent.click(fold());
+    expect(ids()).toEqual(["m1", "m2", "a1", "a2", "a3"]);
+    expect(rows().slice(2).map((r) => [r.querySelector(".queue-text")?.textContent, r.querySelector(".queue-from")?.textContent]))
+      .toEqual([["the build is green", "@cto"], ["the icon is ready", "@design"], ["ship it", "@cto"]]);
+  });
+
+  it("show without a fold when nothing of the person's waits", async () => {
+    await mount([theirs("a1", cto, "one"), theirs("a2", design, "two")]);
+    expect(ids()).toEqual(["a1", "a2"]);
+    expect(screen.queryByRole("button", { name: /from teammates@/ })).toBeNull();
+  });
+
+  it("say other agents when one of them is not a teammate", () => {
+    const session = prompt("s", "hi", { from: { sessionId: "x", title: 'the session "Docs"' } });
+    expect(fromOthers([session])).toBe("1 from another agent");
+    expect(fromOthers([session, theirs("a", cto, "x")])).toBe("2 from other agents");
+    expect(fromOthers([theirs("a", cto, "x")])).toBe("1 from a teammate");
+  });
+
+  it("are sent, removed and edited from their rows, the edit on the whole message", async () => {
+    const { api } = await mount(mixed());
+    fireEvent.click(fold());
+    const rowOf = (id: string) => rows().find((r) => r.getAttribute("data-queued-id") === id)!;
+    fireEvent.click(rowOf("a3").querySelector(".queue-edit-btn")!);
+    const field = await screen.findByRole("textbox", { name: "Edit queued message from @cto 3" });
+    expect(field).toHaveValue("From @cto: ship it");
+    expect(fold()).toBeDisabled();
+    fireEvent.keyDown(field, { key: "Escape" });
+    fireEvent.click(rowOf("a2").querySelector(".queue-send")!);
+    await waitFor(() => expect(api.calls).toContain("releaseQueued:se1:a2"));
+    fireEvent.click(rowOf("a1").querySelector(".queue-drop")!);
+    await waitFor(() => expect(api.calls).toContain("dequeue:se1:a1"));
+  });
+
+  it("are reordered among themselves, and the person's stay in front of them", async () => {
+    // THE MUTANT: the person's last row moves to the end of the whole queue, behind the agents'.
+    const { api } = await mount(mixed());
+    fireEvent.click(rows()[0]!.querySelector(".queue-down")!);
+    await waitFor(() => expect(api.calls).toContain("moveQueued:se1:m1>a1"));
+    expect(rows()[1]!.querySelector(".queue-down")).toBeDisabled();
+    fireEvent.click(fold());
+    expect(rows()[2]!.querySelector(".queue-up")).toBeDisabled();
+    fireEvent.click(rows()[3]!.querySelector(".queue-down")!);
+    await waitFor(() => expect(api.calls).toContain("moveQueued:se1:a2>end"));
   });
 });

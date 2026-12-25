@@ -285,6 +285,18 @@
 .composer-queue-item .queue-runs { display: flex; min-width: 0; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-queue-item .queue-runs > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Other agents' messages, one line under the person's own that opens to a row for each. Who wrote is the
+   part that gives way. */
+.composer-queue .queue-others { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-width: 0; min-height: var(--h-md);
+  padding: 0 var(--sp-2) 0 calc(var(--sp-2) + var(--sp-0-5)); border: 0; border-radius: var(--r-md); corner-shape: var(--corner-md); background: transparent;
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); text-align: left; white-space: nowrap;
+  transition: background var(--dur-hover) var(--ease-out-strong); }
+.composer-queue .queue-others:hover:not(:disabled) { background: var(--fill-2); }
+.composer-queue .queue-others > svg { flex: none; }
+.composer-queue .queue-others b { flex: none; font-weight: var(--t-weight-medium); color: var(--ink-2); }
+.composer-queue .queue-others-who { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.composer-queue-item .queue-from > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* The files going with it: the prompter's squares at the prompter's size, on one row that ends in
    "+N" and opens in place, as the prompter's row does. */
 .composer-queue-item .queue-files { position: relative; display: flex; flex-wrap: nowrap; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
@@ -1149,6 +1161,7 @@
 .prompter-stack-part > svg { flex: none; color: var(--ink-3); }
 .prompter-stack-part b, .prompter-stack-title b { flex: none; font-weight: var(--t-weight-medium); color: var(--ink); }
 .prompter-stack-agents { flex: 0 1 auto; overflow: hidden; }
+.prompter-stack-others { flex: 0 1 auto; display: block; overflow: hidden; text-overflow: ellipsis; }
 .prompter-stack-rule { flex: none; width: var(--hairline-w); height: 16px; margin: 0 var(--sp-1); background: var(--line-strong); }
 .prompter-stack :is(.spinner) { flex: none; color: var(--accent); }
 .prompter-stack-roll { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); }
@@ -1323,6 +1336,9 @@
 .prompter-stack .composer-queue-item + .composer-queue-item { border-top: var(--hairline-w) solid var(--line); }
 .prompter-stack .composer-queue-item .queue-item-body { padding: 10px var(--sp-1) 10px var(--sp-3); border-radius: 0; }
 .prompter-stack .composer-queue-item[data-held] .queue-item-body { background: none; }
+.prompter-stack .queue-list + .queue-others { border-top: var(--hairline-w) solid var(--line); }
+.prompter-stack .queue-others { height: 40px; padding: 0 var(--sp-2) 0 var(--sp-3); border-radius: 0; }
+.prompter-stack .queue-others + .queue-list { border-top: var(--hairline-w) solid var(--line); }
 
 /* Narrow, a sub-agent's row goes to two lines: what it is and its time over what it is doing. */
 @container (max-width: 440px) {
