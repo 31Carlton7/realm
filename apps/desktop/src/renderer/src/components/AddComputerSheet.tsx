@@ -201,11 +201,12 @@ function CheckStatus({ name, check, checking, onTrust, onAgain }: {
     line="Realm adds its own key for it, kept in your Keychain." />;
 }
 
-export function Status({ tone, glyph, title, line, act }: { tone: "ok" | "bad" | "you" | "neu"; glyph: ReactNode; title: string; line?: string; act?: ReactNode }) {
+/** `act` sits beside the text; `acts`, a row of several, goes under it. */
+export function Status({ tone, glyph, title, line, act, acts }: { tone: "ok" | "bad" | "you" | "neu"; glyph: ReactNode; title: string; line?: string; act?: ReactNode; acts?: ReactNode }) {
   return (
     <div className="cc-status" role="status">
       <span className="cc-g" data-tone={tone}>{glyph}</span>
-      <span className="cc-tx"><span>{title}</span>{line && <span className="cc-ln">{line}</span>}</span>
+      <span className="cc-tx"><span>{title}</span>{line && <span className="cc-ln">{line}</span>}{acts && <span className="cc-acts">{acts}</span>}</span>
       {act && <span className="cc-act">{act}</span>}
     </div>
   );
@@ -435,7 +436,7 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
         // It bills while it runs and nothing uses it, so Stop comes before Try again.
         <Status tone="you" glyph={<Icon name="alert" size={18} />} title={`Running, $${billing.perHour.toFixed(2)} an hour`}
           line="Setup stopped, and it bills while it runs. Stop it until you try again."
-          act={<>
+          acts={<>
             <button type="button" className="btn sm primary" disabled={stranded.stopping} onClick={stranded.stop}>
               {stranded.stopping ? <Spinner size={14} /> : <Icon name="stop" size={14} className="cc-filled" />}Stop
             </button>

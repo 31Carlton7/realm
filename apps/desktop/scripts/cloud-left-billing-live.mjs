@@ -203,9 +203,9 @@ async function main() {
 
   // space-delete
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
-  await press(`document.querySelector('[title="Space settings and more"]')`);
-  await until(() => evalIn(`!!${menuItem("Space settings")}`), 5_000, "the space menu");
-  await press(menuItem("Space settings"));
+  await press(`document.querySelector('[aria-label="Open Computers check"]')`);
+  await until(() => evalIn(`!!document.querySelector('.space-page-pane')`), 10_000, "the space page");
+  await evalIn(`document.querySelector('.space-page-pane input[type=radio][value="general"]')?.click(), true`);
   await until(() => evalIn(`!!${button("Delete space…")}`), 10_000, "the space's General tab");
   await press(button("Delete space…"));
   const zone = `document.querySelector('.danger-zone')`;

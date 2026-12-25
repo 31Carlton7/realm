@@ -546,7 +546,7 @@ describe("Settings ▸ Devices: machines left billing", () => {
 
   it("says a Remove that stopped short may still be billing, links to the machine there, and tries again", async () => {
     const { api } = await devices({ cloud: cloudWith([host({ lastState: "destroying", removeUnfinished: { consoleUrl: "https://console.fake.invalid/gcp/gcp-1" } })]) });
-    expect(caption(machines(), "build-box")).toBe("Default · us-central1 · Removing may not have finished");
+    expect(caption(machines(), "build-box")).toBe("e2-standard-4 · us-central1 · Removing may not have finished");
     expect(rowOf("build-box").getByText(/build-box may still be billing\./)).toBeInTheDocument();
     expect(rowOf("build-box").getByRole("link", { name: "See it on Google Cloud" })).toHaveAttribute("href", "https://console.fake.invalid/gcp/gcp-1");
     fireEvent.click(rowOf("build-box").getByRole("button", { name: "Try Remove again" }));
@@ -556,12 +556,12 @@ describe("Settings ▸ Devices: machines left billing", () => {
 
   it("says a machine whose create made nothing was never made", async () => {
     await devices({ cloud: cloudWith([host({ providerRef: null, lastState: "failed" })]) });
-    expect(caption(machines(), "build-box")).toBe("Default · us-central1 · Never made");
+    expect(caption(machines(), "build-box")).toBe("e2-standard-4 · us-central1 · Never made");
   });
 
   it("puts Stop first on a running machine whose setup failed, then Try again and Remove", async () => {
     const { api, store } = await devices({ cloud: cloudWith([host({ setup: "failed" })]), computerStates: { h1: vmState() } });
-    expect(caption(machines(), "build-box")).toBe("Default · us-central1 · Running · setup failed");
+    expect(caption(machines(), "build-box")).toBe("e2-standard-4 · us-central1 · Running · setup failed");
     const buttons = rowOf("build-box").getAllByRole("button").map((b) => b.textContent?.trim() || b.getAttribute("aria-label"));
     expect(buttons).toEqual(["Stop", "Try again", "Remove", "More for build-box"]);
     fireEvent.click(rowOf("build-box").getByRole("button", { name: "Stop" }));
