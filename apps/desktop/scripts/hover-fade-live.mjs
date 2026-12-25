@@ -150,7 +150,8 @@ function probe() {
         frames.push({ t: ts, v: read() });
         if (st.over !== null && !seen.length) { const r = running(); if (Object.values(r).some((a) => a.length)) seen.push(r); }
         if (frames.length === 3) mid.push(boxes());
-        if (performance.now() - t0 < ms) return requestAnimationFrame(tick);
+        // `ms` of frames after the pointer arrives, however long the move took to come.
+        if (st.over === null ? performance.now() - t0 < 3000 : ts - st.over < ms) return requestAnimationFrame(tick);
         done({ over: st.over, rest, frames, before, mid: mid[0] ?? null, after: boxes(), shifts: st.shifts.slice(), running: seen[0] ?? running(), scrolled: top === null ? 0 : (scroller.scrollTop - top) });
       };
       requestAnimationFrame(tick);
