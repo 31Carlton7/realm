@@ -144,7 +144,7 @@
 }
 .main::before {
   background: var(--pane-ground);
-  box-shadow: 0 0 0 calc(var(--pane-gap) + var(--pane-corner)) var(--chrome-ground);
+  box-shadow: var(--shadow-pane-ground);
   clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) var(--frame-border));
 }
 .app[data-sidebar-folded] .main::before {

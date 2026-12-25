@@ -87,7 +87,8 @@ describe("the panes' sheet", () => {
     expect(rule(".main::before")).toContain("--sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));");
     expect(rule(".main::before")).toContain("inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));");
     // The frame's colour is laid into the gaps and the corner cutouts, inside `.main`'s own box.
-    expect(rule(".main::before")).toContain("box-shadow: 0 0 0 calc(var(--pane-gap) + var(--pane-corner)) var(--chrome-ground);");
+    expect(rule(".main::before")).toContain("box-shadow: var(--shadow-pane-ground);");
+    expect(token("--shadow-pane-ground")).toBe("0 0 0 calc(var(--pane-gap) + var(--pane-corner)) var(--chrome-ground)");
     // What the sheet holds stops at the same gaps.
     expect(rule('.panehost:not([data-panel="beside"])')).toContain("margin: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0;");
     expect(rule('.panehost[data-panel="beside"] > .view-main')).toContain("margin-bottom: var(--pane-gap);");
