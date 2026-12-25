@@ -263,11 +263,17 @@ try {
           const canvas = await canvasRgb();
           // The dots on a picture's canvas are its own; off for the scan, so only the frame is measured.
           await ev(`(() => { const st = document.createElement("style"); st.id = "no-dots"; st.textContent = ":root { --viewer-dot: transparent !important; }"; document.head.append(st); return true; })()`);
-          // The clip's own opening frame, not its poster: QuickLook's poster arrives after the first open
-          // and is a frame of the test pattern, which the player shows until it plays.
-          if (kind === "video") await ev(`new Promise((done) => { const v = document.querySelector(".media-viewer video"); v.removeAttribute("poster");
-            if (v.currentTime === 0) return done(true); v.addEventListener("seeked", () => done(true), { once: true }); v.currentTime = 0; })`);
-          await sleep(kind === "video" ? 400 : 150);
+          // The clip's own opening frame, not its poster: QuickLook's poster is a frame of the test pattern,
+          // shown until the clip plays, and it lands a moment after the player does.
+          if (kind === "video") {
+            const video = `document.querySelector(".media-viewer video")`;
+            await until(() => ev(`${video}.hasAttribute("poster")`), 8_000, "the clip's poster").catch(() => {});
+            await ev(`new Promise((done) => { const v = ${video}; v.removeAttribute("poster");
+              if (v.currentTime === 0) return done(true); v.addEventListener("seeked", () => done(true), { once: true }); v.currentTime = 0; })`);
+            await sleep(400);
+            if (await ev(`${video}.hasAttribute("poster")`)) throw new Error(`${tag}: the clip's poster came back over its opening frame`);
+          }
+          await sleep(150);
           const png = await shoot();
           const v = await rectOf(`document.querySelector(".media-viewer")`);
           const head = await rectOf(`document.querySelector(".media-viewer-head")`);
