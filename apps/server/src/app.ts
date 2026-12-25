@@ -229,6 +229,8 @@ import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
 import { TeammatesService } from "./teammates/service";
+import { TeamBoard } from "./teammates/board";
+import { BoardStore } from "./teammates/board-store";
 import { TeammatesStore } from "./teammates/store";
 import { createTeammatesProvider } from "./teammates/agent-tools";
 import { TeamManageTools } from "./teammates/manage";
@@ -237,7 +239,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -869,7 +871,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
    *  unset (test harnesses configure the fake once); `timeouts` shrinks the settle budget. */
   agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; atOnce?: number };
   /** How long a teammate's clock turn may run before it is stopped (`TEAMMATE_CLOCK_TURN_MS`), shortened by suites. */
-  teammates?: { clockTurnMs?: number; idleCompactMs?: number };
+  teammates?: { clockTurnMs?: number; idleCompactMs?: number; boardGatherMs?: number };
   /** How long the quick chat's spare engine waits before it is stopped (`QUICK_CHAT_WARM_MS`), shortened by suites. */
   quickChat?: { warmMs?: number };
   /** Plan 13 W3: the same knobs for the reviewer recipe. `fallbackKind` (the reviewer's kind when the
@@ -1344,6 +1346,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let schedules: ScheduleService | null = null;
   // Teammates: read back through the session-event hook and the delegation seams below, like `runs`.
   let team: TeammatesService | null = null;
+  let board: TeamBoard | null = null;
   // Plan 16 W3: forked sessions carry ancestor context through the same extraSystemContext seam the
   // delegation children use. Late-bound for the same knot: ForkService needs SessionService.create.
   let forks: ForkService | null = null;
@@ -1711,7 +1714,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // reports rather than off a poll of its own (runs/service.ts).
     notifications: {
       handleSessionEvent: (session, ev) => {
-        notifications.handleSessionEvent(session, ev); runs?.handleSessionEvent(session, ev); team?.handleSessionEvent(session, ev);
+        notifications.handleSessionEvent(session, ev); runs?.handleSessionEvent(session, ev); team?.handleSessionEvent(session, ev); board?.handleSessionEvent(session, ev);
         memoryLearner?.handleSessionEvent(session, ev);
         // The usage hook reads the month's spend back from the saved events, and this runs BEFORE the
         // event is saved — in the same call, so a microtask later it is there.
@@ -2012,7 +2015,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     usage: { teammates: (p) => usage!.teammates(p) },
   });
   mcpGateway.registerProvider(createTeammatesProvider({
-    store: teammatesStore, teammates: team, mcp,
+    store: teammatesStore, teammates: team, mcp, board: () => board!,
     manage: new TeamManageTools({
       team, schedules, sessions, broker: browserBroker, userHome, realmHome: opts.home,
       defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
@@ -2107,6 +2110,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       if (kind === "ship") return ships.get(id)?.spaceId ?? null;
       return null;
     } });
+  board = new TeamBoard({ store: new BoardStore(db), teammates: teammatesStore, team, sessions: sessionsStore, watcher: prWatcher, git: gitCapture,
+    ...(opts.teammates?.boardGatherMs === undefined ? {} : { gatherMs: opts.teammates.boardGatherMs }) });
   for (const ship of ships.withPrSince(Date.now() - SHIP_WATCH_MS)) prWatcher.watchShip(ship);
   // The ship leg's `gh` is the Code Review page's, so a live check's fake answers `pr create` too.
   const gitWrite = new GitWriteService({ ghCommand: opts.codeReview?.gh, shipLog: (entry) => {
@@ -2255,6 +2260,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   runs.recoverOnBoot();
   sessions.recoverDeferredDeliveries();
   sessions.restoreQueues();
+  board.start();
   // …and only then does the clock start. A schedule that came due while the app was closed fires on
   // this first tick, and it must not race the recovery that decides which runs are still alive.
   schedules.start();
@@ -2370,6 +2376,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
     agentRuns?.close();
     codeReview?.close(); // and a reviewer settling now must not write its findings to one
+    board?.close(); // nor the board's next word reach a chat
     prWatcher.close(); // nor a pull request's next read land on one
     summaries?.close(); // a debounced recap must not fire onto a closing handle, or outlive the process
     memoryLearner?.close(); // likewise a session's quiet timer
@@ -2435,7 +2442,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, codeReview, prWatcher, gateway: mcpGateway,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway,
     close: closeApp,
   };
 }

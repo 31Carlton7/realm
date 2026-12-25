@@ -39,7 +39,7 @@ const RESUME_GAP_MS = 500;
 export const SHIP_WATCH_MS = 86_400_000;
 
 /** Errors that another read will not fix. */
-const FINAL_ERRORS = new Set(["GH_MISSING", "GH_SIGNED_OUT", "PR_NOT_FOUND"]);
+export const FINAL_ERRORS = new Set(["GH_MISSING", "GH_SIGNED_OUT", "PR_NOT_FOUND"]);
 
 /** The required checks' names at one head, out of the checks that had been listed when it was asked. */
 type Required = { sha: string; asked: Set<string>; names: Set<string> };
@@ -92,14 +92,15 @@ export const baseHolder = (holder: string): string => holder.replace(/[~@].*$/s,
 
 /**
  * Pull requests kept live while something needs them: a Pull request tab (`tab:<itemId>`), a Changes
- * pane (`changes:<environmentId>`), a ship (`ship:<shipId>`, for a day), or an agent's `pr_wait`
- * (`agent:<sessionId>`, while the call is open). Each request is read on its own clock until its last
- * holder lets go or it merges or closes, and a reading that changed is broadcast as
- * `codeReview.prChanged` and written over Code review's held detail.
+ * pane (`changes:<environmentId>`), a ship (`ship:<shipId>`, for a day), an agent's `pr_wait`
+ * (`agent:<sessionId>`, while the call is open), or an open row of the team board
+ * (`board:<rowId>`). Each request is read on its own clock until its last holder lets go or it merges
+ * or closes, and a reading that changed is broadcast as `codeReview.prChanged` and written over Code
+ * review's held detail.
  *
  * It reads and never writes to GitHub. What it writes is Realm's own: a notification when a request it
- * saw open merges, and one when checks fail at a head it had not seen fail. A request only agents hold
- * makes neither: the agent asked, and hears it.
+ * saw open merges, and one when checks fail at a head it had not seen fail. A request only agents
+ * or the board hold makes neither: the agent asked, and the board tells its owner.
  */
 export class PrWatcher {
   private readonly watched = new Map<string, Watched>();
@@ -344,7 +345,7 @@ export class PrWatcher {
    * already failing, is old news to whoever opened it.
    */
   private tell(w: Watched, prev: PrLive | null, live: PrLive): void {
-    if (!prev || ![...w.holders.keys()].some((h) => !h.startsWith("agent:"))) return;
+    if (!prev || ![...w.holders.keys()].some((h) => !/^(agent|board):/.test(h))) return;
     const spaceId = this.spaceOf(w);
     if (prev.state === "open" && live.state === "merged") {
       this.d.notifications.prMerged({ spaceId, ref: w.ref, title: `#${w.ref.number} merged into ${live.base}`, body: live.title || null });
@@ -395,8 +396,10 @@ export class PrWatcher {
   /** How often a request outside the fast lane is read when there is budget for all of them. */
   private pace(w: Watched): number {
     if (this.seen(w)) return SETTLED_MS;
-    if (![...w.holders.keys()].some((h) => h.startsWith("agent:"))) return UNSEEN_MS;
-    return !w.live || busy(w.live) || w.live.checks.length === 0 ? AGENT_MS : SETTLED_MS;
+    const holds = (kind: string) => [...w.holders.keys()].some((h) => h.startsWith(kind));
+    const moving = !w.live || busy(w.live) || w.live.checks.length === 0;
+    if (holds("agent:")) return moving ? AGENT_MS : SETTLED_MS;
+    return holds("board:") && moving ? SETTLED_MS : UNSEEN_MS;
   }
 
   /** How many times slower than its pace each group is read, to keep to `HOURLY_READS`. */
@@ -414,9 +417,9 @@ export class PrWatcher {
     return { seen: share(slow.filter((w) => this.seen(w))), unseen: share(slow.filter((w) => !this.seen(w))) };
   }
 
-  /** Held by a tab or a pane someone can see, not only by a ship or an agent. */
+  /** Held by a tab or a pane someone can see, not only by a ship, an agent or the team board. */
   private seen(w: Watched): boolean {
-    return [...w.holders.keys()].some((h) => !h.startsWith("ship:") && !h.startsWith("agent:"));
+    return [...w.holders.keys()].some((h) => !/^(ship|agent|board):/.test(h));
   }
 
   private fastPolled(): Watched[] {

@@ -505,6 +505,9 @@ export const QueuedPromptSchema = z.object({
   /** The person queued it before Realm last restarted, or it was sent to a sub-agent that was stopped
    *  before it began. It never goes by itself: it waits for them to send or remove it. */
   restored: z.literal(true).optional(),
+  /** Another agent left it for the chat to read (`team_message` with `kind: "fyi"`). It starts no turn:
+   *  it goes with whichever comes next, or when the person sends it. */
+  fyi: z.literal(true).optional(),
 });
 export type QueuedPrompt = z.infer<typeof QueuedPromptSchema>;
 /** The model, level and fast mode the session's running turn went out on, beside its queue: a queued

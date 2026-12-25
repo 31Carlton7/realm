@@ -65,6 +65,7 @@ export * from "./import";
 export * from "./models";
 export * from "./catalog";
 export * from "./usage";
+export * from "./team-board";
 export * from "./teammate-usage";
 export * from "./cloud-spend";
 export * from "./plan-limits";

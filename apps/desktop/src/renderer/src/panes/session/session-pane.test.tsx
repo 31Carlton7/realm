@@ -363,6 +363,26 @@ describe("SessionPane", () => {
     expect(rows[1]!.querySelector(".msg-user")).toHaveTextContent("an agent asked this");
   });
 
+  it("says what the team board or an fyi told the agent was not asked", async () => {
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "Team board: #7 merged.", attachments: [], from: { sessionId: "se1", title: "Realm" }, board: true, fyi: true }),
+      sessionEvent("user_message", { text: "the build is green", attachments: [], from: { sessionId: "s2", title: "Nightly build" }, fyi: true }),
+    ]));
+    const [board, fyi] = [...document.querySelectorAll(".msg-user-from")];
+    expect(board).toHaveTextContent(/^From the team board$/);
+    expect(board!.querySelector("[role=link]")).toBeNull(); // it would open this chat beside itself
+    expect(fyi).toHaveTextContent(/^FYI from Nightly build$/);
+  });
+
+  it("says a teammate's fyi is one, by its handle", async () => {
+    const from = { sessionId: "s2", title: "@design", teammateId: "t-design" };
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "From @design: the icon is in", attachments: [], from, fyi: true }),
+      sessionEvent("user_message", { text: "From @design: can you review it?", attachments: [], from }),
+    ]));
+    expect([...document.querySelectorAll(".msg-teammate-head")].map((e) => e.textContent)).toEqual(["FYI from @design", "@design"]);
+  });
+
   it("names a scheduled run's task above its first message, and keeps the note Realm added for the agent out of the bubble", async () => {
     const note = "(Scheduled task \"Morning triage\". Nobody is watching this run: end with a short report.)";
     const goal = "Read the new issues and group them by area.";

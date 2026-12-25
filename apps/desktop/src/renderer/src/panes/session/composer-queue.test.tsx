@@ -696,3 +696,22 @@ describe("a message from before a restart", () => {
     expect(queueWhen([prompt("r1", "x", { restored: true }), prompt("q1", "y")], true)).toBe("sends when this turn ends");
   });
 });
+
+it("an fyi names its sender and what it waits for, and has no place in the order", async () => {
+  const from = { sessionId: "s-cto", title: "@cto", teammateId: "t-cto" };
+  const { api } = await mount([prompt("f1", "From @cto: #12 merged", { from, fyi: true })]);
+  expect(rows()[0]!.querySelector(".queue-status")?.textContent).toBe("@cto");
+  expect(rows()[0]!.querySelector(".queue-grip")).toBeNull();
+  fireEvent.click(rows()[0]!.querySelector(".queue-send")!);
+  await waitFor(() => expect(api.calls).toContain("releaseQueued:se1:f1"));
+});
+
+it("fyis are counted only where nothing goes by itself, and are named as such beside what does", async () => {
+  const from = { sessionId: "s-cto", title: "@cto", teammateId: "t-cto" };
+  const fyi = (id: string) => prompt(id, "merged", { from, fyi: true });
+  expect(fromOthers([fyi("f1")])).toBe("1 FYI");
+  expect(fromOthers([fyi("f1"), fyi("f2"), fyi("f3")])).toBe("3 FYIs");
+  expect(fromOthers([fyi("f1"), prompt("q1", "review it", { from }), fyi("f2")])).toBe("1 from a teammate");
+  await mount([prompt("q1", "review it", { from }), fyi("f1")]);
+  expect(rows().map((r) => r.querySelector(".queue-status")?.textContent)).toEqual(["@cto", "@cto · FYI"]);
+});

@@ -1,7 +1,8 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { EFFORT_LEVELS, TEAMMATE_COLORS, TEAMMATE_PERMISSION_MODES, TEAMMATE_SHAPES, TEAM_LIST_TOOL, TEAM_MESSAGE_TOOL, TEAM_SET_ACCESS_TOOL, TEAMMATE_ARCHIVE_TOOL, TEAMMATE_CREATE_TOOL, TEAMMATE_GET_TOOL, TEAMMATE_REORDER_TOOL, TEAMMATE_RUN_CLOCK_TOOL, TEAMMATE_SET_LEAD_TOOL, TEAMMATE_SESSIONS_TOOL, TEAMMATE_UPDATE_TOOL, TEAMMATES_PROVIDER_NAME, SPACE_TEAMS_TOOL } from "@realm/contracts";
+import { EFFORT_LEVELS, TEAMMATE_COLORS, TEAMMATE_PERMISSION_MODES, TEAMMATE_SHAPES, TEAM_BOARD_TOOL, TEAM_BOARD_UPDATE_TOOL, TEAM_LIST_TOOL, TEAM_MESSAGE_TOOL, TEAM_SET_ACCESS_TOOL, TEAMMATE_ARCHIVE_TOOL, TEAMMATE_CREATE_TOOL, TEAMMATE_GET_TOOL, TEAMMATE_REORDER_TOOL, TEAMMATE_RUN_CLOCK_TOOL, TEAMMATE_SET_LEAD_TOOL, TEAMMATE_SESSIONS_TOOL, TEAMMATE_UPDATE_TOOL, TEAMMATES_PROVIDER_NAME, SPACE_TEAMS_TOOL } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import { err } from "../mcp/tool-result";
+import type { TeamBoard } from "./board";
 import type { TeammatesStore } from "./store";
 import type { TeamManageTools } from "./manage";
 import { SPACE_ARG, SPACE_TEAMS, type CrossSpaceTeamTools } from "./cross-space";
@@ -164,6 +165,7 @@ const TOOLS: Tool[] = [
       "Message a teammate: your message becomes a turn in its own chat, marked as from you, after the turn it is on. Use it to ask a teammate something or to hand it work that is its to do.",
       "`to` is its handle (\"cto\" or \"@cto\"), or \"lead\" for the space's Lead. Without `wait` you go on at once, and it answers in its own chat (or messages you back).",
       "With `wait: true` this call holds until it has answered and returns its reply — only when you cannot go on without it. Waiting on yourself, or on a teammate that is waiting on you, is refused.",
+      "`kind: \"fyi\"` is for something it should know and need not act on: it wakes nobody, and the teammate reads it at the top of its next turn.",
       "`space` reaches a teammate in another space of this profile: only the Lead, in its own chat, in a turn the person started.",
     ].join(" "),
     inputSchema: {
@@ -171,10 +173,46 @@ const TOOLS: Tool[] = [
       properties: {
         to: { type: "string", description: "a teammate's handle, e.g. \"cto\", or \"lead\"" },
         message: { type: "string", description: "what you want, in plain words, with what it needs to know" },
+        kind: { type: "string", enum: ["ask", "fyi"], description: "\"ask\" (the default) wakes it for a turn; \"fyi\" waits for its next one, and cannot be used with wait" },
         wait: { type: "boolean", description: "hold until it answers, and return the answer" },
         space: { ...SPACE_ARG, description: `${SPACE_ARG.description}; only in a turn the person started, on a card unless you are on Full access` },
       },
       required: ["to", "message"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: TEAM_BOARD_TOOL,
+    description: [
+      "Where this space's work stands, a line a row: each open pull request a teammate's session opened, and other work put on the board. Each line has its row number, state, owner, who acts next, the last verdict with the commit it was given at, a note, and how long it has stood so.",
+      "Realm keeps the checks, conflicts, drafts and merges up to date by itself. Read it instead of asking a teammate. Read-only.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: { filter: { type: "string", enum: ["mine", "next", "all"], description: "\"mine\": what you own; \"next\": what waits for you; \"all\": what merged, closed or was done in the last 7 days too. Every open row when left out" } },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: TEAM_BOARD_UPDATE_TOOL,
+    description: [
+      "Change one row of the team board, or add one: a `pr` or a `title` that is not on it yet makes a row, owned by you unless you say otherwise. Fields left out keep their value.",
+      "Naming somebody as `next` wakes them with the row, so handing a pull request to review, or back with \"needs fixes\", is this one call and no message.",
+      "The owner is woken by itself when checks fail or the branch conflicts, and `next` when every check passes.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        row: { type: "integer", description: "the row's number, as team_board shows it" },
+        pr: { type: ["string", "integer"], description: "or its pull request: a number, owner/repo#number or a URL" },
+        title: { type: "string", description: "or, for new work without a pull request, what it is" },
+        owner: { type: "string", description: "the handle of the teammate whose work it is" },
+        next: { type: ["string", "null"], description: "who has to act now: a handle, \"owner\", \"person\" (woken by nothing; it waits for them), or null for nobody. With \"needs fixes\" it is the owner unless you say otherwise" },
+        verdict: { type: ["string", "null"], enum: ["ready", "needs fixes", null], description: "your review's outcome, or null to take it back" },
+        head: { type: "string", description: "the commit you reviewed, for a verdict; its newest when left out. A later push makes the verdict out of date" },
+        note: { type: ["string", "null"], description: "one line the next one needs, or null to clear it" },
+        done: { type: "boolean", description: "true takes the row off the open list; false puts it back. A merged or closed pull request leaves by itself" },
+      },
       additionalProperties: false,
     },
   },
@@ -200,7 +238,7 @@ const TOOLS: Tool[] = [
 
 /**
  * The `realm-team` provider: `team_list`, `teammate_get`, `teammate_sessions`, `teammate_create`, `teammate_update`,
- * `teammate_archive`, `teammate_set_lead`, `teammate_reorder`, `teammate_run_clock`, `team_message`, `team_set_access` and `space_teams`, in every session of a
+ * `teammate_archive`, `teammate_set_lead`, `teammate_reorder`, `teammate_run_clock`, `team_message`, `team_board`, `team_board_update`, `team_set_access` and `space_teams`, in every session of a
  * space that has teammates — theirs and the person's own, so "ask @cto" works from anywhere in the
  * space. `team_set_access` refuses every caller but the Lead in a turn the person started.
  */
@@ -209,6 +247,7 @@ export function createTeammatesProvider(d: {
   teammates: Pick<TeammatesService, "teamList" | "teammateGet" | "teammateSessions" | "teamMessage" | "teamSetAccess">;
   manage: Pick<TeamManageTools, "create" | "update" | "archive" | "setLead" | "reorder" | "runClock">;
   across: Pick<CrossSpaceTeamTools, "teamList" | "teamMessage" | "spaceTeams">;
+  board: () => Pick<TeamBoard, "read" | "update">;
   mcp: { providerEnabled(spaceId: string, name: string): boolean };
 }): RealmToolProvider {
   return {
@@ -232,6 +271,8 @@ export function createTeammatesProvider(d: {
           case TEAMMATE_REORDER_TOOL: return await d.manage.reorder(ctx, args);
           case TEAMMATE_RUN_CLOCK_TOOL: return await d.manage.runClock(ctx, args);
           case TEAM_MESSAGE_TOOL: return await d.across.teamMessage(ctx, args);
+          case TEAM_BOARD_TOOL: return d.board().read(ctx, args);
+          case TEAM_BOARD_UPDATE_TOOL: return await d.board().update(ctx, args);
           case TEAM_SET_ACCESS_TOOL: return await d.teammates.teamSetAccess(ctx, args);
           case SPACE_TEAMS_TOOL: return d.across.spaceTeams(ctx, args);
           default: return err(`unknown tool "${tool}" — this provider has: ${TOOLS.map((t) => t.name).join(", ")}`);

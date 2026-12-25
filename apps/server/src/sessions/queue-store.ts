@@ -23,7 +23,7 @@ function restore(row: Row): QueuedMessage {
   const msg: SendMessage = awaited ? { ...rest, batchNote: stale, note: `${stale} ${HOW_TO_ANSWER}` } : rest;
   const { model, effort, fastMode } = msg.runsWith ?? {};
   return {
-    prompt: { id: row.id, text: msg.text, attachments: msg.attachments, ts: row.queued_at, model, effort, fastMode, ...(msg.byPerson ? { restored: true as const } : {}) },
+    prompt: { id: row.id, text: msg.text, attachments: msg.attachments, ts: row.queued_at, model, effort, fastMode, ...(msg.byPerson ? { restored: true as const } : {}), ...(msg.fyi ? { fyi: true as const } : {}) },
     msg,
   };
 }

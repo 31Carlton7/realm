@@ -1,5 +1,5 @@
 import { basenameOf, movedSentence } from "@realm/contracts";
-import type { Block, Transcript } from "./transcript-model";
+import { creditOf, type Block, type Transcript } from "./transcript-model";
 import { toolSummary } from "./tool-summary";
 
 /**
@@ -70,7 +70,7 @@ export function exportSessionMarkdown(input: {
 function sectionFor(b: Block): string | null {
   switch (b.kind) {
     case "user": {
-      const lines: string[] = [b.from ? `## Asked by ${b.from.title}` : "## User"];
+      const lines: string[] = [b.from ? `## ${creditOf(b, b.from.title)}` : "## User"];
       if (b.attachments?.length) lines.push("", `_Attached: ${b.attachments.map((a) => basenameOf(a.path)).join(", ")}_`);
       if (b.text) lines.push("", b.text);
       return lines.join("\n");

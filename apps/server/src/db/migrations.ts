@@ -1600,6 +1600,31 @@ export const migrations: string[] = [
     message_json TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS queued_messages_session ON queued_messages(session_id, position);
   `,
+  // The team board (`teammates/board-store.ts`): a row per pull request in a space, and per piece of work
+  // without one. `round_head` is the last head a failed
+  // round was counted for, and the `told_` columns the head each kind of news was last told for. Safe to meet twice.
+  `
+  CREATE TABLE IF NOT EXISTS team_board (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+    pr_key TEXT, pr_owner TEXT, pr_repo TEXT, pr_number INTEGER,
+    title TEXT NOT NULL,
+    owner_id TEXT,
+    session_id TEXT,
+    next_id TEXT,
+    verdict TEXT, verdict_head TEXT, verdict_by TEXT,
+    note TEXT,
+    state TEXT NOT NULL DEFAULT 'open',
+    head_sha TEXT,
+    draft INTEGER NOT NULL DEFAULT 0,
+    checks TEXT NOT NULL DEFAULT 'none',
+    conflicts INTEGER NOT NULL DEFAULT 0,
+    failed_rounds INTEGER NOT NULL DEFAULT 0, round_head TEXT,
+    told_failed TEXT, told_finished TEXT, told_conflicts TEXT,
+    moved_at INTEGER NOT NULL, created_at INTEGER NOT NULL, closed_at INTEGER);
+  CREATE UNIQUE INDEX IF NOT EXISTS team_board_pr ON team_board(space_id, pr_key) WHERE pr_key IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS team_board_open ON team_board(pr_key) WHERE state = 'open';
+  `,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column

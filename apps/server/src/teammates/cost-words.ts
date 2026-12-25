@@ -15,7 +15,7 @@ export function costToday(u: TeammateUsage): string {
 /** Whose message started a turn. */
 const HEAVY_BY: Record<TeammateHeavyTurn["by"], string> = {
   person: "a message from the person", teammate: "a teammate's message", reports: "its sub-agents' reports",
-  clock: "its clock", session: "another session's message", goal: "its own goal",
+  clock: "its clock", session: "another session's message", goal: "its own goal", board: "the team board",
 };
 
 function heavyLine(t: TeammateHeavyTurn): string {

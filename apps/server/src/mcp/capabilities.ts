@@ -110,7 +110,9 @@ const BLOCKS: Record<string, string> = {
     "`teammate_get` reads one in full (its whole brief, what its clock says and what it costs), and `teammate_sessions` lists the " +
     "task sessions it started and what came of each, a PR, a release or a failure. `team_message` puts a message in a teammate's own chat (`to`: its handle, " +
     "or `lead`): to ask it something, or to hand it work that is its to do. Add `wait: true` only when you cannot go on " +
-    "without its answer; otherwise carry on, and it answers in its own chat. `team_set_access` sets a teammate's access " +
+    "without its answer; otherwise carry on, and it answers in its own chat. With `kind: \"fyi\"` it wakes nobody and is read with that teammate's next turn. " +
+    "`team_board` says where the space's work stands (each pull request's checks, owner, verdict and who acts next), and " +
+    "`team_board_update` changes a row; naming who is `next` wakes them, so it needs no message. `team_set_access` sets a teammate's access " +
     "when the person asks: only the Lead, in its own chat, in a turn the person started (never one a teammate's message, " +
     "a schedule or another session started), never above the Lead's own mode, and with a line in both chats the person can Undo. " +
     "`teammate_create` adds a teammate and `teammate_update` changes one (brief, model, effort, access, folder, group, Lead, clock) " +

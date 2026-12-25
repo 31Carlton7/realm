@@ -25,10 +25,11 @@ export const joinedTurn = (payload: unknown): boolean => (payload as { joined?: 
 
 /** Who sent a stored `user_message`, by the marks its payload carries. One with none was typed. */
 export function wakerOf(payload: unknown): TeammateWaker {
-  const p = (payload ?? {}) as { from?: { teammateId?: unknown }; scheduled?: unknown; goal?: unknown; delegation?: { kind?: unknown } };
+  const p = (payload ?? {}) as { from?: { teammateId?: unknown }; scheduled?: unknown; goal?: unknown; board?: unknown; delegation?: { kind?: unknown } };
   if (p.delegation?.kind === "reports") return "reports";
   if (p.scheduled) return "clock";
   if (p.goal) return "goal";
+  if (p.board) return "board";
   if (p.from) return p.from.teammateId ? "teammate" : "session";
   return "person";
 }

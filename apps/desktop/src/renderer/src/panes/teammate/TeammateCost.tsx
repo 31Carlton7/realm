@@ -64,7 +64,7 @@ function CostRow({ label, detail, value, total }: { label: string; detail?: stri
 /** Who a turn with no words of anyone's came from. */
 const HEAVY_FROM: Record<TeammateHeavyTurn["by"], string> = {
   person: "Your message", teammate: "A teammate's message", reports: "Its sub-agents' reports",
-  clock: "Its clock", session: "Another session's message", goal: "Its own goal",
+  clock: "Its clock", session: "Another session's message", goal: "Its own goal", board: "The team board",
 };
 
 /** The one turn that took in most of a day's new text, opening its chat there. */
