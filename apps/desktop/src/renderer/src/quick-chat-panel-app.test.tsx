@@ -18,13 +18,19 @@ function mount(overrides: FakeData = {}, { opening = true, blurDismisses }: { op
   const fit = vi.fn();
   let shown = () => {};
   let changed = () => {};
+  let hidden = () => {};
   (window as any).realm = { surface: "quick-chat", quickChatPanel: {
     hide, fit, chatChanged: () => {}, opening: async () => await opening, blurDismisses,
     onShown: (cb: () => void) => { shown = cb; return () => {}; },
+    onHidden: (cb: () => void) => { hidden = cb; return () => {}; },
     onChatChanged: (cb: () => void) => { changed = cb; return () => {}; },
   } };
   render(<QuickChatPanelApp />);
-  return { hide, fit, shown: () => act(async () => { shown(); }), changed: () => act(async () => { changed(); }) };
+  return {
+    hide, fit, shown: () => act(async () => { shown(); }), changed: () => act(async () => { changed(); }),
+    /** Main's "shown" alone, without waiting on what the page does with it. */
+    shownNow: () => shown(), hidden: () => act(async () => { hidden(); }),
+  };
 }
 
 const made = () => api.calls.filter((c) => c.startsWith("startQuickChat:")).length;
@@ -216,5 +222,86 @@ describe("the panel page's boot mark", () => {
     mount();
     await screen.findByRole("dialog", { name: "Quick chat" });
     expect(boot()?.hasAttribute("data-held")).toBe(false);
+  });
+});
+
+describe("the panel's way in", () => {
+  const root = document.documentElement;
+  /** The shapes are folded away: clipped to nothing past their right end and see-through, or at the very
+   *  start of the way in. */
+  const folded = () => root.dataset.panelTween !== undefined && root.style.getPropertyValue("--panel-reveal") === "0";
+  const whole = () => root.dataset.panelTween === undefined && root.style.getPropertyValue("--panel-reveal") === "";
+  const bar = () => document.querySelector(".quick-chat .composer-input");
+
+  afterEach(() => { delete root.dataset.panelTween; root.style.removeProperty("--panel-reveal"); root.style.removeProperty("--panel-alpha"); });
+
+  it("starts folded on the first open of a page made ahead, the moment the bar exists", async () => {
+    const main = mount({}, { opening: false });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    let foldedWhenMade: boolean | null = null;
+    const watch = new MutationObserver(() => { if (foldedWhenMade === null && bar()) foldedWhenMade = folded(); });
+    watch.observe(document.body, { childList: true, subtree: true });
+    await main.shown();
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    watch.disconnect();
+    expect(foldedWhenMade).toBe(true);
+    await waitFor(() => expect(whole()).toBe(true));
+  });
+
+  it("starts folded again on an open after main hid the window without a way out", async () => {
+    const main = mount();
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    await waitFor(() => expect(whole()).toBe(true));
+    await main.hidden();
+    expect(folded()).toBe(true);
+    // Folded as main's word arrives, before the chat is read again and the bar drawn.
+    act(() => main.shownNow());
+    expect(folded()).toBe(true);
+    await waitFor(() => expect(whole()).toBe(true));
+  });
+
+  it("stays folded when main hides the window before the chat is up, and opens from folded after", async () => {
+    const main = mount({}, { opening: false });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    const start = api.startQuickChat;
+    let go: (() => void) | null = null;
+    api.startQuickChat = (...args) => new Promise((resolve) => { go = () => resolve(start(...args)); });
+    act(() => main.shownNow());
+    await waitFor(() => expect(go).not.toBeNull());
+    await main.hidden();
+    await act(async () => { go!(); });
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    expect(folded()).toBe(true);
+    act(() => main.shownNow());
+    expect(folded()).toBe(true);
+    await waitFor(() => expect(whole()).toBe(true));
+  });
+
+  it("does not fold a bar that is already up when main says it opened again", async () => {
+    const main = mount();
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    await waitFor(() => expect(whole()).toBe(true));
+    act(() => main.shownNow());
+    expect(folded()).toBe(false);
+  });
+
+  it("ends whole, with no way in, under Reduce Motion", async () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes("reduced-motion"), addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      const main = mount({}, { opening: false });
+      await main.shown();
+      await screen.findByRole("dialog", { name: "Quick chat" });
+      expect(whole()).toBe(true);
+    } finally { window.matchMedia = matchMedia; }
+  });
+
+  it("is not left folded when the open fails", async () => {
+    const main = mount({}, { opening: false });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    api.startQuickChat = () => Promise.reject(new Error("the server went away"));
+    await main.shown();
+    await waitFor(() => expect(whole()).toBe(true));
   });
 });
