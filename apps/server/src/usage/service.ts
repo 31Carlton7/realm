@@ -8,6 +8,7 @@ import {
 import { hasColumn, type Db } from "../db/database";
 import type { SettingsStore } from "../store/settings";
 import { payloadSql } from "../store/event-payload";
+import { toolNamesComplete } from "../store/tool-names";
 import { CodexRolloutReader, summarizeOutside } from "./outside";
 import { LOCAL_HOST_ID, aggregateUsage, modelKey, sliceSession, turnDurations, type PriceLookup, type SessionFacts, type StatusSample } from "./aggregate";
 
@@ -262,15 +263,17 @@ export class UsageService {
     return ranked([...by.values()], (r) => r.effort);
   }
 
-  /** The skills agents loaded, by their `Skill` tool calls. `command` is the field older CLIs used. */
+  /** The skills agents loaded, by their `Skill` tool calls. `command` is the field older CLIs used.
+   *  Only those calls' payloads are opened: `event_tool_names` says which they are (once it holds
+   *  every call; until then each call's own payload does). */
   private topSkills(): UsageRecords["skills"] {
     const by = new Map<string, number>();
-    for (const r of this.d.db.prepare(`
-      SELECT COALESCE(json_extract(${PAYLOAD}, '$.input.skill'), json_extract(${PAYLOAD}, '$.input.command')) AS skill, COUNT(*) AS n
-        FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
-       WHERE type = 'tool_call' AND COALESCE(tn.tool, json_extract(${PAYLOAD}, '$.name')) = 'Skill'
-       GROUP BY skill
-    `).all() as Row[]) {
+    const skill = `COALESCE(json_extract(${EV_PAYLOAD}, '$.input.skill'), json_extract(${EV_PAYLOAD}, '$.input.command')) AS skill, COUNT(*) AS n`;
+    for (const r of this.d.db.prepare(toolNamesComplete(this.d.db)
+      ? `SELECT ${skill} FROM event_tool_names tn JOIN session_events ev ON ev.seq = tn.seq WHERE tn.tool = 'Skill' GROUP BY skill`
+      : `SELECT ${skill} FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+          WHERE ev.type = 'tool_call' AND COALESCE(tn.tool, json_extract(${EV_PAYLOAD}, '$.name')) = 'Skill' GROUP BY skill`,
+    ).all() as Row[]) {
       const name = skillUseName(str(r.skill));
       if (name) by.set(name, (by.get(name) ?? 0) + num(r.n));
     }
@@ -484,10 +487,13 @@ export class UsageService {
     }
     const scope = where.join(" AND ");
 
-    const counts = new Map<string, number>();
-    for (const r of this.d.db.prepare(
-      `SELECT type, COUNT(*) AS n FROM session_events ev WHERE ${scope} GROUP BY type`,
-    ).all(...args) as Row[]) counts.set(str(r.type), num(r.n));
+    // One count per type the card shows, each off an index: `user_message` and `error` have partial
+    // indexes on `session_events`, and a tool call is a row of `event_tool_names`. Grouping every
+    // event in the range by type read the whole table for three numbers.
+    const count = (from: string, type?: string): number => num((this.d.db.prepare(
+      `SELECT COUNT(*) AS n FROM ${from} ev WHERE ${scope}${type ? ` AND ev.type = '${type}'` : ""}`,
+    ).get(...args) as Row | undefined)?.n);
+    const toolCalls = toolNamesComplete(this.d.db) ? count("event_tool_names") : count("session_events", "tool_call");
 
     const topTools = this.topTools(scope, args, 8);
 
@@ -513,22 +519,26 @@ export class UsageService {
     `).all(...mcpArgs) as Row[]).map((r) => ({ name: str(r.name) || "(unnamed)", calls: num(r.n), failures: num(r.bad) }));
 
     return {
-      toolCalls: counts.get("tool_call") ?? 0,
-      userMessages: counts.get("user_message") ?? 0,
-      errors: counts.get("error") ?? 0,
+      toolCalls,
+      userMessages: count("session_events", "user_message"),
+      errors: count("session_events", "error"),
       mcpCalls, mcpFailures: num(mcpAgg?.bad), mcpMedianMs: num(medianRow?.d),
       topTools, topMcpServers,
     };
   }
 
   /** The most-called tools under a `WHERE` fragment over `session_events ev` — the Activity card's
-   *  ranking, shared with the page about you so the two can never order tools differently. */
+   *  ranking, shared with the page about you so the two can never order tools differently.
+   *
+   *  `event_tool_names` carries the two columns such a fragment may name (`ts`, `session_id`), so once
+   *  it holds every call it stands in for the events table under the same alias, and no payload is read. */
   private topTools(scope: string, args: readonly (string | number)[], limit: number): { name: string; calls: number }[] {
-    return (this.d.db.prepare(`
-      SELECT COALESCE(tn.tool, json_extract(${EV_PAYLOAD}, '$.name')) AS name, COUNT(*) AS n
-        FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq WHERE ${scope} AND ev.type = 'tool_call'
-       GROUP BY name ORDER BY n DESC, name ASC LIMIT ?
-    `).all(...args, limit) as Row[]).map((r) => ({ name: str(r.name) || "(unnamed)", calls: num(r.n) }));
+    return (this.d.db.prepare(toolNamesComplete(this.d.db)
+      ? `SELECT ev.tool AS name, COUNT(*) AS n FROM event_tool_names ev WHERE ${scope} GROUP BY name ORDER BY n DESC, name ASC LIMIT ?`
+      : `SELECT COALESCE(tn.tool, json_extract(${EV_PAYLOAD}, '$.name')) AS name, COUNT(*) AS n
+           FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq WHERE ${scope} AND ev.type = 'tool_call'
+          GROUP BY name ORDER BY n DESC, name ASC LIMIT ?`,
+    ).all(...args, limit) as Row[]).map((r) => ({ name: str(r.name) || "(unnamed)", calls: num(r.n) }));
   }
 
   /* ── prices ─────────────────────────────────────────────────────────────── */

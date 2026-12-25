@@ -15,6 +15,7 @@ import { SettingsStore } from "./store/settings";
 import { LibraryFileDetailsIndex } from "./store/library-file-details";
 import { ArtifactsStore } from "./store/artifacts";
 import { PayloadCompactor } from "./store/payload-compaction";
+import { ToolNameBackfill } from "./store/tool-names";
 import { EventRetention, agentsNeedTheServer } from "./store/event-retention";
 import { StorageService } from "./storage/service";
 import { allocationMeasurer, extentMeasurer } from "./storage/measure";
@@ -2271,6 +2272,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // resumable, and standing aside while an agent works (`PayloadCompactor` states the design).
   const payloadCompactor = new PayloadCompactor({ db, busy: () => sessions.statusCounts().working > 0 });
   void payloadCompactor.run();
+  // The tool calls written before every call had an `event_tool_names` row get theirs the same way;
+  // the Usage page reads the payloads, as it used to, until the last batch.
+  const toolNameBackfill = new ToolNameBackfill({ db });
+  void toolNameBackfill.run();
   const eventRetention = new EventRetention({
     db, dbPath: dbPath(opts.home), settings,
     busy: () => agentsNeedTheServer(sessions.statusCounts()),
@@ -2343,6 +2348,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
     payloadCompactor.stop(); // likewise its batches
+    toolNameBackfill.stop();
     eventRetention.stop(); // and retention's, and its VACUUM
     schedules?.close(); // before runs: a tick must not create a run on a service that is stopping
     team?.close(); // and a teammate's clock turn must not stop a session on one
