@@ -19,8 +19,9 @@
  *  - Reduce Motion: what is revealed is at its end value on the first frame.
  *  - sweep: the pointer runs down the whole chat; frame intervals and layer counts are read.
  *
- * LIVE_TAG=before runs the same measures on a build without the change and fails nothing. LIVE_FILM=1
- * records the enter and leave at full speed and at a tenth of it, in both modes, as mp4 and a sheet.
+ * LIVE_TAG=before (parts=before on the workflow) runs the same measures on a build without the change
+ * and fails nothing. LIVE_FILM=1 (parts=film) records the pointer entering and leaving the card and the
+ * line at full speed and at a tenth of it, in both modes, as mp4.
  * Rows go to <tag>-results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
 import { execFileSync } from "node:child_process";
@@ -32,9 +33,11 @@ import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-hover-fade-live");
-const TAG = process.env.LIVE_TAG ?? "after";
+// On the workflow, parts carries them: `before`, `film`, or both.
+const PARTS = (process.env.LIVE_PARTS ?? "").split(",").map((p) => p.trim());
+const TAG = process.env.LIVE_TAG ?? (PARTS.includes("before") ? "before" : "after");
 const BEFORE = TAG === "before";
-const FILM = process.env.LIVE_FILM === "1";
+const FILM = process.env.LIVE_FILM === "1" || PARTS.includes("film");
 fs.mkdirSync(OUT, { recursive: true });
 
 const head = (() => { try { return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(); } catch { return null; } })();
