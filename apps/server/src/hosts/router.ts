@@ -560,7 +560,9 @@ export class HostRouter {
     const name = this.d.hostName?.(hostId) ?? this.names.get(hostId) ?? "Its computer";
     for (const h of this.d.outbox.all(sessionId)) {
       this.settle(h);
-      if (h.method === "sessions.send") this.note(sessionId, `Not sent: ${name} was removed. "${String(h.params.text ?? "").slice(0, 80)}"`);
+      if (h.method !== "sessions.send") continue;
+      const text = String(h.params.text ?? "");
+      this.note(sessionId, `Not sent: ${name} was removed. "${text.length > 80 ? `${text.slice(0, 80)}…` : text}"`);
     }
   }
 

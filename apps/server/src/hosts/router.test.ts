@@ -339,6 +339,26 @@ describe("HostRouter", () => {
       expect(engineCalls(host)).toEqual([]);
     });
 
+    it("marks a long dropped message as cut, and leaves a short one whole", async () => {
+      const long = "x".repeat(80);
+      const { id, outbox, emitted, remove } = stoppedHost();
+      await router.send(id, `${long}tail`, [], "auto");
+      await waitFor(() => router.heldOf(id)?.stopped === true);
+      remove();
+      await waitFor(sent(outbox, id));
+      expect(messages(emitted)).toContain(`Not sent: Lab box was removed. "${long}…"`);
+    });
+
+    it("does not add an ellipsis to a message of exactly 80 characters", async () => {
+      const exact = "y".repeat(80);
+      const { id, outbox, emitted, remove } = stoppedHost();
+      await router.send(id, exact, [], "auto");
+      await waitFor(() => router.heldOf(id)?.stopped === true);
+      remove();
+      await waitFor(sent(outbox, id));
+      expect(messages(emitted)).toContain(`Not sent: Lab box was removed. "${exact}"`);
+    });
+
     it("drops on boot what was held for a computer removed before this fix", async () => {
       const host = new FakeHost();
       host.refuse = true;

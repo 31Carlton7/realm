@@ -26,8 +26,8 @@ export function StoppedComputer({ name, onStart }: { name: string; onStart: () =
     <p className="composer-host-note" role="status">
       <Icon name="machine" size={14} />
       <span>{name} is stopped.</span>
-      <button type="button" className="btn-quiet" disabled={starting} onClick={start}>
-        {starting ? `Starting ${name}…` : `Start ${name}`}
+      <button type="button" className="btn sm" aria-label={starting ? `Starting ${name}` : `Start ${name}`} disabled={starting} onClick={start}>
+        {starting ? "Starting…" : "Start"}
       </button>
     </p>
   );

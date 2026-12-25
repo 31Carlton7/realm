@@ -30,6 +30,8 @@ const check = (name, ok, detail) => {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${detail !== undefined ? ` ${js(detail)}` : ""}`);
 };
 
+/* STOPPED_VM_NAME=<a long name> runs the same flow with that name, in a 340 px pane. */
+const NAME = process.env.STOPPED_VM_NAME ?? "lab-box";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-stopped-send-"));
 
 /* The stand-in gcloud answers only what Google Cloud's status reads; the machine itself is the fake's. */
@@ -180,7 +182,7 @@ async function main() {
   // lab-box as this Mac records a VM it has set up, reached on its tailnet name with the token Realm
   // there gave it. With no Keychain here, the token stays in the home's 0600 file.
   const db = await import("node:sqlite").then(({ DatabaseSync }) => new DatabaseSync(path.join(app.home, "realm.db")));
-  db.prepare("UPDATE cloud_hosts SET name = 'lab-box', setup_state = 'ready', endpoint_json = ? WHERE id = ?").run(js({ kind: "tailnet", hostname: "127.0.0.1", port: addressPort }), vm.id);
+  db.prepare("UPDATE cloud_hosts SET name = ?, setup_state = 'ready', endpoint_json = ? WHERE id = ?").run(NAME, js({ kind: "tailnet", hostname: "127.0.0.1", port: addressPort }), vm.id);
   db.close();
   fs.writeFileSync(path.join(app.home, "host-tokens.json"), js({ version: 1, tokens: { [vm.id]: computer.token } }), { mode: 0o600 });
 
@@ -211,8 +213,13 @@ async function main() {
   await sleep(500);
   await sendFromPrompter("Retrain on last week's data");
   await until(() => evalIn(`!!__live.shown('.composer-host-note')`), 30_000, "the stopped line");
+  if (NAME !== "lab-box") await evalIn(`(() => { document.querySelector('.session-pane').style.cssText += ';width:340px;max-width:340px'; return true; })()`);
   const note = await evalIn(`__live.shown('.composer-host-note').textContent`);
-  check("stopped: the line under the prompter says lab-box is stopped and offers Start", note.includes("lab-box is stopped.") && note.includes("Start lab-box"), note);
+  if (NAME !== "lab-box") {
+    const fit = await evalIn(`(() => { const n = __live.shown('.composer-host-note'); const b = n.querySelector('button'); return b.getBoundingClientRect().right <= n.getBoundingClientRect().right + 0.5; })()`);
+    check("stopped: with a long name in a narrow pane, Start stays inside the line", fit === true, fit);
+  }
+  check("stopped: the line under the prompter says lab-box is stopped and offers Start", note.includes(`${NAME} is stopped.`) && note.includes("Start"), note);
   const bubble = await evalIn(`__live.shown('.msg-held')?.textContent ?? ""`);
   check("stopped: the message shows as waiting to send", bubble.includes("Retrain on last week's data") && bubble.includes("Waiting to send"), bubble);
   check("stopped: nothing was sent to lab-box", (await userMessages()).length === 1, await userMessages());
@@ -220,11 +227,11 @@ async function main() {
   check("stopped: sessions.held says stopped, with the message", held?.stopped === true && held.sends.length === 1, held);
   await sleep(3_000);
   check("stopped: Realm did not start lab-box on its own", (await api.call("computers.state", { id: vm.id })).status === "stopped");
-  await shots("1-stopped");
+  await shots(NAME === "lab-box" ? "1-stopped" : "3-long-name");
 
   // delivered
   address.start();
-  await press(button("Start lab-box"));
+  await press(`document.querySelector('button[aria-label=${js(`Start ${NAME}`)}]')`);
   await until(async () => (await userMessages()).length === 2 && (await idle()), 60_000, "the held message delivered");
   await until(() => evalIn(`!__live.shown('.msg-held') && !__live.shown('.composer-host-note')`), 10_000, "the line and the bubble gone");
   await sleep(2_000);
