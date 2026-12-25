@@ -5,7 +5,7 @@
  *   node apps/desktop/scripts/sidebar-width-live.mjs
  *
  * Real mouse input on the built app, on a scratch home: drag the edge wider, fold the column with its
- * own button (and read the width halfway, so the fold is seen moving) and bring it back, quit and launch
+ * own button (reading the width on every frame, so the fold is seen moving) and bring it back, quit and launch
  * again on the same home, then double-click the edge to reset it. At each step: the column's width, the
  * variable on the column, nothing on `.app`, and the panes beside it taking exactly the rest. A picture
  * of each step goes to LIVE_OUT.
@@ -94,14 +94,13 @@ try {
   const ms = 320;
   await page.eval(WATCH);
   await click(page, hide);
-  await sleep(ms / 2);
-  await first.screenshot(path.join(out, "3-mid-fold.png"));
-  await sleep(1600);
+  // No picture here: taking one holds the frames the fold is read from.
+  await sleep(1600 + ms);
   const closing = between(await page.eval(`window.__widths`));
   check("the fold moves through the widths between", closing.length > 0, closing);
   const folded = await page.eval(STATE);
   check("folded: no column, the panes start at the rail", folded.collapsed && folded.column.width === 0 && folded.main.left === folded.column.right && folded.onApp === "", folded);
-  await first.screenshot(path.join(out, "4-folded.png"));
+  await first.screenshot(path.join(out, "3-folded.png"));
   const show = await page.eval(button("Show sidebar"));
   await page.eval(WATCH);
   await click(page, show);
@@ -110,7 +109,7 @@ try {
   check("opening moves through the widths between", opening.length > 0, opening);
   const reopened = await page.eval(STATE);
   check("reopened at the width it had: 360", sane(reopened, 360) && !reopened.collapsed, reopened);
-  await first.screenshot(path.join(out, "5-reopened.png"));
+  await first.screenshot(path.join(out, "4-reopened.png"));
 
   // The store writes the width on a short debounce; give it time to land before quitting.
   await sleep(1500);
@@ -121,16 +120,20 @@ try {
   scratches.push(second.scratch);
   page = second.page;
   await until(() => page.eval(`!!document.querySelector('.sb-resize') && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the shell after a restart");
+  // The second launch opens What's new over the whole window, so it is put away before the edge is used.
+  await until(() => page.eval(`!!document.querySelector('.wn [data-action="close"]')`), 15_000, "What's new").catch(() => {});
+  await page.eval(`(document.querySelector('.wn [data-action="close"]')?.click(), true)`);
+  await until(() => page.eval(`!document.querySelector('.wn')`), 10_000, "What's new put away");
   await sleep(1000);
   const restarted = await page.eval(STATE);
   check("after quitting and launching again: still 360", sane(restarted, 360), restarted);
-  await second.screenshot(path.join(out, "6-after-restart.png"));
+  await second.screenshot(path.join(out, "5-after-restart.png"));
 
   await click(page, await page.eval(EDGE), 2);
   await sleep(600);
   const reset = await page.eval(STATE);
   check("double-click on the edge: back to 280", sane(reset, 280), reset);
-  await second.screenshot(path.join(out, "7-reset.png"));
+  await second.screenshot(path.join(out, "6-reset.png"));
 } catch (err) {
   failed++;
   console.log(`FAIL ${err.stack ?? err}`);
