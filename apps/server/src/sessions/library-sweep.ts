@@ -16,8 +16,9 @@ import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, mtimeOnDisk, paced, tu
  * not give this turn, it removes the ones that are also:
  *  - `indexedElsewhere`: in another session's Library rows, under the same path;
  *  - `otherFolder`: under the cwd or space folder of a session whose turn ran alongside, unless that
- *    folder is also this turn's own (two sessions in one checkout are a tie there);
- *  - `dataVolume`: listed under `/System/Volumes/Data`, a second name for a real path.
+ *    folder is this turn's own or above it, or the home or above it (two sessions in one checkout are a
+ *    tie there);
+ *  - `dataVolume`: listed under `/System/Volumes/Data`, a second name for a path the turn also lists.
  *
  * It removes them from the event's payload, from the same turn's `turn_deliverables`, and from the
  * Library, after saving the payload and the rows as they were (`undoLibrarySweep` puts them back). A
@@ -240,6 +241,7 @@ export async function* wrongTurnFiles(
       .filter((f): f is { path: string; size: number } => typeof f?.path === "string" && f.path !== "")
       .map((f) => ({ stored: f.path, path: storedForm(f.path), size: typeof f.size === "number" ? f.size : 0 }));
     if (listed.length === 0) continue;
+    const listedByRealName = new Set(listed.filter((f) => !f.stored.startsWith(DATA_VOLUME + "/")).map((f) => f.path));
 
     const own = turnsOf.get(s.id) ?? [];
     const turn = own.find((t) => t.settle === settledAt) ?? own.filter((t) => t.settle <= settledAt).at(-1);
@@ -250,8 +252,10 @@ export async function* wrongTurnFiles(
     const { turns: [mine] } = await turnsReach([{ cwd: s.cwd, spaceFolder: s.spaceFolder, events: turnEvents }], home);
 
     const folderOf = async (f: string) => storedForm(await canonicalRealPath(expandHome(f, home)));
-    // A peer in this turn's own checkout or space folder is a tie there, not proof of another owner.
+    // A peer in this turn's own checkout or space folder, or in one above it, is a tie there, not proof
+    // of another owner; so is a peer in the home or above it, whose folder holds everyone's files.
     const ownFolders = await Promise.all([s.cwd, s.spaceFolder].flatMap((f) => (f ? [f] : [])).map(folderOf));
+    const sharedFolder = (d: string) => within(storedForm(home), d) || ownFolders.some((own) => within(own, d));
     let alongside: Promise<{ reach: Reach; folders: string[] }> | undefined;
     const others = () => alongside ??= (async () => {
       const ids = new Set(turns.filter((t) => t.sessionId !== s.id && t.start <= settledAt && t.settle >= startedAt - MTIME_SLACK_MS).map((t) => t.sessionId));
@@ -262,7 +266,7 @@ export async function* wrongTurnFiles(
       }
       const reach = await turnsReach(peerTurns, home);
       const folders = (await Promise.all(peers.flatMap((o) => [o.cwd, o.spaceFolder].flatMap((f) => (f ? [f] : []))).map(folderOf)))
-        .filter((d) => !ownFolders.includes(d));
+        .filter((d) => !sharedFolder(d));
       return { reach: { turns: reach.turns.map(storedTurn), printed: reach.printed.map(storedForm) }, folders };
     })();
 
@@ -300,9 +304,10 @@ export async function* wrongTurnFiles(
       // through all their inputs.
       await breathe();
       const { folders } = await others();
-      // A second name goes whoever else indexed the file: once this run takes out the other session's
-      // row, a later run would find it under `dataVolume` anyway.
-      const group: WrongGroup | null = f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
+      // A second name the turn also lists by its real name goes whoever else indexed the file: once this
+      // run takes out the other session's row, a later run would find it under `dataVolume` anyway. A
+      // file listed only by its second name is weighed like any other.
+      const group: WrongGroup | null = f.stored.startsWith(DATA_VOLUME + "/") && listedByRealName.has(f.path) ? "dataVolume"
         : [...indexedBy.get(f.path) ?? []].some((id) => id !== s.id) ? "indexedElsewhere"
         : folders.some((d) => within(f.path, d)) ? "otherFolder"
         : null;

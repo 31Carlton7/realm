@@ -25,15 +25,17 @@ let work: string;
  * Two sessions in two spaces whose turns overlapped, written by hand as a build before #1263 left
  * them: the first turn's `files_made` (stored compressed) and its deliverables card list its own
  * render, a screenshot in the other session's checkout, a file the other session wrote itself, a
- * second name for a file under the Data volume, and a file in a folder both turns named (a tie).
+ * file by its real name and by its second name under the Data volume, and a file in a folder both turns
+ * named (a tie).
  */
 type Extra = { path: string; mtime: number; theirsWrote?: boolean };
 
 /** `extra` files are listed by the turn too, on disk with `mtime`, and written by the other session's
- *  Write (so it indexes them and was writing them) when `theirsWrote`. */
+ *  Write (so it indexes them and was writing them) when `theirsWrote`. `secondNameOnly` lists the Data
+ *  volume's file by its second name alone. */
 function seed(
-  { theirsCwd = join(work, "theirs"), lastRows = false, filler = 0, ownCalls = [], earlierCalls = [], extra = [], theirsMade = [] }:
-  { theirsCwd?: string; lastRows?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[]; extra?: Extra[]; theirsMade?: string[] } = {},
+  { theirsCwd = join(work, "theirs"), lastRows = false, secondNameOnly = false, filler = 0, ownCalls = [], earlierCalls = [], extra = [], theirsMade = [] }:
+  { theirsCwd?: string; lastRows?: boolean; secondNameOnly?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[]; extra?: Extra[]; theirsMade?: string[] } = {},
 ) {
   const profileId = new ProfilesStore(db).create({ name: "P", icon: "x", color: "#000" }).id;
   const spaces = new SpacesStore(db, home);
@@ -81,10 +83,12 @@ function seed(
     ownAlsoTheirs: join(work, "mine/out/also-indexed.png"),
     theirFolder: join(work, "theirs/shot.png"),
     theirWrite: join(shared, "theirs-wrote.png"),
+    realName: join(shared, "second-name.png"),
     dataVolume: `/System/Volumes/Data${join(shared, "second-name.png")}`,
     tie: join(shared, "tie.png"),
   };
-  const made = { settledAt: T + 10_000, files: [...Object.values(listed), ...extra.map((x) => x.path)].map((path) => ({ path, size: 3 })), totalFiles: 8 };
+  const files = Object.values(listed).filter((p) => !secondNameOnly || p !== listed.realName);
+  const made = { settledAt: T + 10_000, files: [...files, ...extra.map((x) => x.path)].map((path) => ({ path, size: 3 })), totalFiles: files.length + 2 };
   const madeSeq = append("mine", T + 10_000, "files_made", made, encodePayload(JSON.stringify(made), 0));
   const card = {
     settledAt: T + 10_000, startedAfterSeq: null, totalFiles: 3,
@@ -150,6 +154,37 @@ describe("the #1271 Library sweep", () => {
     expect(files).toContainEqual({ path: peerOnly, group: "otherFolder" });
     expect(files.map((f) => f.path)).not.toContain(join(work, "mine/out/own.png"));
     expect(files.filter((f) => f.group === "otherFolder")).toHaveLength(1);
+  });
+
+  it("leaves the files under a peer's folder that holds the turn's own, ties and its own cwd's files alike", async () => {
+    // The other session ran in the folder above this one's checkout, as a space linked to a parent folder.
+    const { listed, madeSeq } = seed({ theirsCwd: work });
+    // THE mutants: no filter on the peer's folders, or one that drops only a folder equal to the turn's.
+    expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ files: 1, groups: { otherFolder: 0, dataVolume: 1 } });
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toEqual(Object.values(listed).filter((p) => p !== listed.dataVolume));
+  });
+
+  it("leaves the files under the home of a peer started there", async () => {
+    const inHome = join(home, "Desktop/shot.png");
+    const { madeSeq } = seed({ theirsCwd: home, extra: [{ path: inHome, mtime: T + 5_000 }] });
+    // THE mutant: a peer folder dropped only when it holds the turn's own, so the whole home is the peer's.
+    expect((await found()).flatMap((t) => t.files).map((f) => f.path)).not.toContain(inHome);
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toContain(inHome);
+  });
+
+  it("weighs a file listed only by its second name like any other path", async () => {
+    const { listed, madeSeq } = seed({ secondNameOnly: true });
+    // Under the other session's checkout, and named only by its second name: it still goes, as that.
+    const theirs = `/System/Volumes/Data${join(work, "theirs/other.png")}`;
+    const made = payload(madeSeq);
+    db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ?")
+      .run(JSON.stringify({ ...made, files: [...made.files, { path: theirs, size: 3 }] }), madeSeq);
+    const files = (await found()).flatMap((t) => t.files);
+    expect(files).toContainEqual({ path: theirs, group: "otherFolder" });
+    // A tie listed only by its second name stays: THE mutant takes every second name out by its name.
+    expect(files.map((f) => f.path)).not.toContain(listed.dataVolume);
+    await runLibrarySweep({ db, settings, home });
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toContain(listed.dataVolume);
   });
 
   it("keeps a file its own turn's Bash named, though another session indexed it", async () => {
@@ -334,12 +369,13 @@ describe("the #1271 Library sweep", () => {
     const { listed, madeSeq, cardSeq } = seed({ lastRows: true });
     const before = dump();
     const result = await runLibrarySweep({ db, settings, home, groups: ALL });
-    expect(result).toMatchObject({ files: 3, madeRows: 1, deliverableRows: 1, keptLastRow: 2 });
+    expect(result).toMatchObject({ files: 3, madeRows: 2, deliverableRows: 1, keptLastRow: 1 });
     // Out of the turn's lists all the same.
-    expect(payload(madeSeq).files.map((f: Any) => f.path)).toEqual([listed.own, listed.ownAlsoTheirs, listed.tie]);
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toEqual([listed.own, listed.ownAlsoTheirs, listed.realName, listed.tie]);
     expect(payload(cardSeq).files.map((f: Any) => f.path)).toEqual([listed.own, listed.tie]);
     // THE mutant: deleting every wrong row, so a file the Library held only here could no longer be found.
-    expect(rowsOf(madeSeq)).toEqual([listed.ownAlsoTheirs, listed.own, listed.dataVolume, listed.theirFolder, listed.tie].sort());
+    // The second name's row goes: its real name's row still finds the file.
+    expect(rowsOf(madeSeq)).toEqual([listed.ownAlsoTheirs, listed.own, listed.realName, listed.theirFolder, listed.tie].sort());
     // One row each is enough: the card's second row of the file in the other checkout still goes.
     expect(rowsOf(cardSeq)).toEqual([listed.own, listed.tie].sort());
     undoLibrarySweep(db, settings);
@@ -350,9 +386,9 @@ describe("the #1271 Library sweep", () => {
     const { listed, madeSeq, cardSeq } = seed();
     const result = await runLibrarySweep({ db, settings, home, groups: ALL });
     expect(result).toMatchObject({ turns: 1, files: 3, events: 2, madeRows: 3, deliverableRows: 1, groups: { indexedElsewhere: 1, otherFolder: 1, dataVolume: 1 } });
-    expect(payload(madeSeq)).toEqual({ settledAt: T + 10_000, files: [listed.own, listed.ownAlsoTheirs, listed.tie].map((path) => ({ path, size: 3 })), totalFiles: 5 });
+    expect(payload(madeSeq)).toEqual({ settledAt: T + 10_000, files: [listed.own, listed.ownAlsoTheirs, listed.realName, listed.tie].map((path) => ({ path, size: 3 })), totalFiles: 6 });
     expect(payload(cardSeq)).toMatchObject({ totalFiles: 2, files: [{ path: listed.own }, { path: listed.tie }] });
-    expect(rowsOf(madeSeq)).toEqual([listed.ownAlsoTheirs, listed.own, listed.tie].sort());
+    expect(rowsOf(madeSeq)).toEqual([listed.ownAlsoTheirs, listed.own, listed.realName, listed.tie].sort());
     expect(rowsOf(cardSeq)).toEqual([listed.own, listed.tie].sort());
     // The other session's own row for the file it wrote stays.
     expect((db.prepare("SELECT COUNT(*) AS n FROM artifacts WHERE session_id = 'theirs' AND path = ?").get(listed.theirWrite) as { n: number }).n).toBe(1);
@@ -391,10 +427,10 @@ describe("the #1271 Library sweep", () => {
     let breaths = 0;
     // The app dies right before the payloads are written: their rows are gone, the turn still lists them.
     await expect(removeWrongFiles(db, turn!, async () => { if (++breaths === 2) throw new Error("quit"); })).rejects.toThrow("quit");
-    expect(payload(madeSeq).files).toHaveLength(6);
-    expect(rowsOf(madeSeq)).toHaveLength(3);
+    expect(payload(madeSeq).files).toHaveLength(7);
+    expect(rowsOf(madeSeq)).toHaveLength(4);
     expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toMatchObject({ turns: 1, files: 3, events: 2 });
-    expect(payload(madeSeq).files).toHaveLength(3);
+    expect(payload(madeSeq).files).toHaveLength(4);
     undoLibrarySweep(db, settings);
     expect(dump()).toEqual(before);
   });
