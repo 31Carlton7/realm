@@ -21,6 +21,22 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-12",
+    title: "Realm v3.0.12",
+    date: "2026-12-24",
+    version: "v3.0.12",
+    area: "Release",
+    summary:
+      "Realm no longer stops responding for several seconds at a time on a Mac with a lot of history. Only the first load after you open the app can still take a few seconds.",
+    short: "Fewer long pauses on a Mac with a lot of history",
+    body: [
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "On a Mac with a lot of history, Realm could stop responding for several seconds at a time. Switching sessions, opening a diff and loading a teammate all waited until it came back. The cause was a teammate's list of past sessions: every time it loaded, Realm read everything those sessions had ever stored. Realm now remembers the answer, so only the first load after you open the app can still take a few seconds.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-11",
     title: "Realm v3.0.11",
     date: "2026-12-23",
