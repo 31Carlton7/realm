@@ -116,7 +116,7 @@ describe("Add a computer sheet", () => {
   describe("when the computer stops itself", () => {
     const option: DriverOption = {
       key: "idleStopMinutes", label: "Stop when idle", type: "duration", default: 30, group: "advanced", mutable: "live",
-      choices: [{ value: 15, label: "15 minutes" }, { value: 30, label: "30 minutes" }, { value: 60, label: "1 hour" }],
+      choices: [{ value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" }],
     };
     const drivers = (idleStop: "host" | "none"): ComputerDriver[] => fakeDrivers(true).map((d) =>
       (d.id === "aws" ? { ...d, options: [option], capabilities: { ...d.capabilities, idleStop } } : d));
