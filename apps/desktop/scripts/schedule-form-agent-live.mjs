@@ -154,7 +154,8 @@ try {
   const task = await api.call("schedules.create", { spaceId: space.id, title: "Stub summary", goal: GOAL, cron: "0 9 * * 1", enabled: false,
     permissionMode: "bypassPermissions", constraints: { agentKind: "fake" } });
   check("a Full access task stands to be edited", task.permissionMode === "bypassPermissions", task.permissionMode);
-  await until(() => ev(`(() => { const r = [...document.querySelectorAll('.schedules-page *')].find((e) => e.children.length === 0 && e.textContent === 'Stub summary'); r?.click(); return !!r; })()`), 15_000, "the task in the column");
+  await until(() => ev(`(() => { const r = [...document.querySelectorAll('.sched-task-name')].find((e) => e.textContent === 'Stub summary');
+    (r?.closest('button') ?? r)?.click(); return !!r; })()`), 15_000, "the task in the column");
   await until(() => ev(`(() => { const b = document.querySelector('button[aria-label="Edit Stub summary"]'); b?.click(); return !!b; })()`), 10_000, "the task's Edit");
   await until(() => ev(`!!(${dialog("Edit task")})`), 10_000, "the Edit task sheet");
   const fieldSnap = await ask("snap Instructions.");
