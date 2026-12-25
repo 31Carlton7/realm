@@ -651,16 +651,16 @@ describe("one submenu after another", () => {
   const menu = (name: string) => screen.queryByRole("menu", { name });
   const open = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
 
-  it("keeps the second up when it opens while the first is still fading", async () => {
-    // THE MUTANT: no key on the submenu. React keeps the fading one for the new row, and its timer
-    // then closes what the person just opened.
+  it.each(["History", "Device size"])("keeps %s up when it opens while Device size is still fading", async (next) => {
+    // THE MUTANTS: no key on the submenu, or its row's index for one. React keeps the fading one for the
+    // new opening, and its timer then closes what the person just opened.
     mount(two([plain("iPhone")]));
     open("Device size");
     fireEvent.keyDown(menu("Device size")!, { key: "ArrowLeft" });
-    open("History");
+    open(next);
     await exited();
-    expect(menu("History")).toBeInTheDocument();
-    expect(menu("History")!.inert).not.toBe(true);
+    expect(menu(next)).toBeInTheDocument();
+    expect(menu(next)!.inert).not.toBe(true);
   });
 
   it("goes back with ArrowLeft from a submenu whose rows are all off, and one Escape then closes the menu", async () => {

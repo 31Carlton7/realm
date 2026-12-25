@@ -76,8 +76,8 @@ export function Menu(props: MenuProps) {
   return <HtmlMenu {...props} />;
 }
 
-/** `byKey`: the keyboard opened it, so the keyboard goes into it. */
-type OpenSubmenu = { index: number; beside: { left: number; right: number; top: number }; byKey: boolean };
+/** `byKey`: the keyboard opened it, so the keyboard goes into it. `opening` counts the openings. */
+type OpenSubmenu = { index: number; opening: number; beside: { left: number; right: number; top: number }; byKey: boolean };
 
 function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left", placement = "down", label, className, submenu, focusOnOpen = true }: MenuProps & {
   /** Opened from a row of another menu, beside it (the menu's edges and the row's top): ArrowLeft
@@ -112,6 +112,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
   }, [pos]);
 
   const [sub, setSub] = useState<OpenSubmenu | null>(null);
+  const openings = useRef(0);
   const subAnchor = useRef<HTMLButtonElement | null>(null);
   /** Where the keyboard goes when the submenu closes: its own row, the row the pointer moved on to,
    *  or, after a pick in it, wherever this menu hands the keyboard back. */
@@ -125,7 +126,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
     const pad = parseFloat(getComputedStyle(surface).paddingTop) || 0;
     subAnchor.current = row;
     subReturn.current = row;
-    setSub({ index, beside: { left: box.left, right: box.right, top: row.getBoundingClientRect().top - pad }, byKey });
+    setSub({ index, opening: ++openings.current, beside: { left: box.left, right: box.right, top: row.getBoundingClientRect().top - pad }, byKey });
   };
   const closeSubmenu = (next: HTMLElement) => {
     if (!sub) return;
@@ -260,10 +261,10 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
       </div>
     </Popover>
     {/* Beside the menu rather than inside it, so its keys are its own and never this menu's too. */}
-    {/* One per row: opened from another row while the last one is still fading, the same one reused would
-        stay on its way out, and its timer would take the new submenu with it. */}
+    {/* One per opening: opened while the last one is still fading, from its row or another, the same one
+        reused would stay on its way out, and its timer would take the new submenu with it. */}
     {sub && isSubmenu(opened) && (
-      <HtmlMenu key={sub.index} items={subItems} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
+      <HtmlMenu key={sub.opening} items={subItems} anchorRef={subAnchor} returnFocusRef={subReturn} label={opened.label}
         onClose={() => setSub(null)} submenu={sub.beside} focusOnOpen={sub.byKey} />
     )}
     </>
