@@ -52,8 +52,9 @@ addEventListener("input", (e) => { if (e.isTrusted && typeof e.data === "string"
    edits the field itself while the person's edit is still pending. */
 addEventListener("textInput", (e) => { if (e.isTrusted && typeof e.data === "string" && e.data.includes("CANCEL")) { e.preventDefault(); forge(); } }, true);
 addEventListener("input", (e) => { if (e.isTrusted && typeof e.data === "string" && e.data.includes("STOP")) { e.stopImmediatePropagation(); forge(); } }, true);
-/* On the person's real press, the page moves a pointer of its own onto the decoy, to aim the pick. */
-addEventListener("mousedown", (e) => {
+/* On the person's real press, the page moves a pointer of its own onto the decoy, to aim the pick. It
+   listens for pointerdown: the picker cancels that, so no mousedown follows. */
+addEventListener("pointerdown", (e) => {
   if (!e.isTrusted) return;
   const d = document.getElementById("decoy").getBoundingClientRect();
   document.getElementById("decoy").dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: d.x + d.width / 2, clientY: d.y + d.height / 2 }));
