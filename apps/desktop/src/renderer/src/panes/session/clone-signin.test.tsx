@@ -55,7 +55,7 @@ describe("cloning a repo on another computer", () => {
     const { api, store, menu } = await openProjectChip({ cloneSource: source });
     const row = menu.getByRole("menuitem", { name: /Clone this space's repo/ });
     expect(row.textContent).toContain("acme/web-app, into ~/realm/web-app");
-    expect(row.getAttribute("title")).toBe("acme/web-app at feature");
+    expect(row.getAttribute("title")).toBe("acme/web-app at feature, into ~/realm/web-app");
     fireEvent.click(row);
     await waitFor(() => expect(store.getState().sessions.se1?.hostProject?.name).toBe("web-app"));
     expect(api.calls).toContain("computerClone:h4:s1:https://github.com/acme/web-app.git:feature");

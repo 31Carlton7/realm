@@ -158,7 +158,7 @@ async function shots(tag, finds) {
 /** The app's store, from the React context the window is drawn in, as add-computer-live.mjs finds it. */
 const STORE = `(() => { const el = document.querySelector('#root > *'); const k = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
   for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v?.getState?.().openSheet) return v; } return null; })()`;
-const COMPOSER = `__live.shown('.strip-host-project')?.closest('.composer-position') ?? __live.shown('.composer-position')`;
+const COMPOSER = `__live.shown('.strip-host-project')?.closest('.composer-dock')`;
 const MENUS = `...document.querySelectorAll('.machine-menu')`;
 
 /** What a terminal of this Mac's has printed so far. */
