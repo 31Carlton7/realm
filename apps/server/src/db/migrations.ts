@@ -64,6 +64,17 @@ const sessionPlanSeqBackfill = `
       ORDER BY call.seq DESC LIMIT 1), 0));
 `;
 
+/** The first line of a session's newest reply (`sessions.last_reply`, null for none), as `replyLine`
+ *  cuts it. `SessionEventsStore.append` keeps it current, so a space's Sessions list reads one row per
+ *  session: finding, inflating and parsing each one's newest reply took 157 ms for 4,000 sessions,
+ *  on every status change in the space while the list showed. The backfill does that once, here
+ *  (`realm_reply_line`, registered by `openDatabase`). */
+const sessionLastReplyMigration = "ALTER TABLE sessions ADD COLUMN last_reply TEXT;";
+const sessionLastReplyBackfill = `
+  UPDATE sessions SET last_reply = realm_reply_line(
+    (SELECT payload_json FROM session_events WHERE session_id = sessions.id AND type = 'assistant_text' ORDER BY seq DESC LIMIT 1));
+`;
+
 /** An incognito browser tab (3.1, `BrowserSchema.incognito`). */
 const browsersIncognitoMigration = "ALTER TABLE browsers ADD COLUMN incognito INTEGER NOT NULL DEFAULT 0;";
 
@@ -1589,6 +1600,8 @@ export const migrations: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (client, delivery_id));
   `,
+  sessionLastReplyMigration,
+  sessionLastReplyBackfill,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1610,6 +1623,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostSetupStateMigration, ["cloud_hosts", "setup_state"]],
   [cloudHostLabelsMigration, ["cloud_hosts", "labels_json"]],
   [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
+  [sessionLastReplyMigration, ["sessions", "last_reply"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1637,4 +1651,6 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
   [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
+  [sessionLastReplyMigration, [["sessions", "id"]]],
+  [sessionLastReplyBackfill, [["sessions", "last_reply"], ["session_events", "payload_json"]]],
 ]);
