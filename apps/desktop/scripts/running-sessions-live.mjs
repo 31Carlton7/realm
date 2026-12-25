@@ -265,7 +265,15 @@ const closeUps = async (name, crops) => {
 };
 /** The prompter's corner and an open popover's, captured once per theme for the sheets beside the tray. */
 const refs = {};
+/** The fake session whose prompter the references are cut from; set once it exists. */
+let refSession = null;
 const captureRefs = async (pref) => {
+  // A new session for a signed-out engine can take the pane, showing a sign-in card where the prompter was.
+  if (refSession && !(await cornerOf(".composer"))) {
+    await page.eval(`window.__liveStore.getState().revealSession(${JSON.stringify(refSession.id)}, ${JSON.stringify(refSession.space)}).then(() => true)`);
+    await until(async () => cornerOf(".composer"), 10_000, "the fake session's prompter").catch(() => null);
+    await sleep(500);
+  }
   const composer = await cornerOf(".composer");
   const crops = [];
   if (composer) crops.push({ label: "prompter", png: await capture(cornerClip(composer.box, "bl")) });
@@ -418,6 +426,7 @@ try {
   const notes = await make(wiki.id, "Tidy the design notes");
   const docs = await make(site.id, "Fix the docs build");
   const deps = await make(site.id, "Bump the site deps");
+  refSession = { id: ship, space: realm.id };
   // Opened first, so its prompter is the one under the tray's corner.
   await page.eval(`window.__liveStore.getState().revealSession(${JSON.stringify(ship)}, ${JSON.stringify(realm.id)}).then(() => true)`);
   await send(ship, "RS tray");
@@ -450,7 +459,8 @@ try {
   await theme("dark");
   {
     await mouse("mouseMoved", { x: W / 2, y: 60 });
-    const [tray_, composer, popover] = [await cornerOf("section.running-tray"), await cornerOf(".composer"), (await captureRefs("dark")).popover];
+    const { composer, popover } = await captureRefs("dark");
+    const tray_ = await cornerOf("section.running-tray");
     row("what draws each corner: the tray and a popover by corner-shape, the prompter by the paint worklet", tray_ !== null && composer !== null,
       { tray: tray_, prompter: composer, menu: popover });
     await mouse("mouseMoved", { x: W / 2, y: 60 });
