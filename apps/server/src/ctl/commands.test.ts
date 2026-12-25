@@ -113,7 +113,8 @@ describe("realm, against a real server", () => {
     const repo = initRepo();
     const names = ["a", "b", "c", "d"];
     const runs = await Promise.all(names.map((n) => realm("run", repo, "--worktree", n, "--", n === "b" ? "exec sh -c 'kill -9 $$'" : `echo ${n} > mine.txt`)));
-    expect(runs.map((r) => r.code)).toEqual([0, 0, 0, 0]);
+    const failures = runs.filter((r) => r.code !== 0).map((r) => JSON.stringify(r.json?.error ?? r.err));
+    expect(runs.map((r) => r.code), failures.join("\n")).toEqual([0, 0, 0, 0]);
     expect(new Set(runs.map((r) => r.json.spaceId)).size).toBe(1); // one space for the repo, not one per racing call
     expect(new Set(runs.map((r) => r.json.path)).size).toBe(4);
     // Generous: four git worktree adds and four shells on a loaded machine are slow, and a 124 here

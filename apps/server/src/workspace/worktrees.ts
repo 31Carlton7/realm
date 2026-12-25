@@ -113,17 +113,31 @@ export class WorktreeService {
     // One git process in the common case — a repository whose base names a commit — since a script
     // opening six worktrees at once pays for every spawn six times over. Only a refusal runs the
     // checks below, which exist to say WHICH refusal it is.
-    const ready = !base.startsWith("-") && (await this.git(src, ["rev-parse", "--git-dir", "--verify", "--quiet", `${base}^{commit}`])).code === 0;
-    if (!ready) await this.diagnose(src, base);
+    const commonDir = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    let ready = base.startsWith("-") ? null : await this.git(src, [...commonDir, "--verify", "--quiet", `${base}^{commit}`]);
+    if (ready?.code !== 0) {
+      await this.diagnose(src, base);
+      ready = await this.git(src, commonDir);
+    }
 
     const root = this.spaceRoot(input.spaceId);
     mkdirSync(root, { recursive: true });
-    const { path, branch } = await this.pickName(src, root, slugifyBranch(input.title?.trim() || "session"));
-
-    // `--no-track`: a branch started from `origin/main` would otherwise track it, and a later push of
-    // the worktree's branch would go to main.
-    const added = await this.git(src, ["worktree", "add", "--no-track", "-b", branch, path, base]);
-    if (added.code !== 0) throw new RpcError("WORKTREE_ADD_FAILED", gitReason(added));
+    // One add at a time per repository: while one is half made, git fails every other add that lists
+    // the worktrees, and two picks of the same name would both find it free.
+    const { path, branch } = await oneAtATime(ready.stdout.split("\n")[0]!, async () => {
+      const picked = await this.pickName(src, root, slugifyBranch(input.title?.trim() || "session"));
+      // Not `worktree add -b`: when another program's half-made worktree fails it, it has already made
+      // the branch, and gitCapture's second try fails on that. `--no-track`: a branch started from
+      // `origin/main` would otherwise track it, and a later push of the worktree's branch would go to main.
+      const branched = await this.git(src, ["branch", "--no-track", picked.branch, base]);
+      if (branched.code !== 0) throw new RpcError("WORKTREE_ADD_FAILED", gitReason(branched));
+      const added = await this.git(src, ["worktree", "add", picked.path, picked.branch]);
+      if (added.code !== 0) {
+        await this.git(src, ["branch", "-D", picked.branch]);
+        throw new RpcError("WORKTREE_ADD_FAILED", gitReason(added));
+      }
+      return picked;
+    });
     // Not awaited: the clone takes seconds, and the seed gives way to any install an agent starts.
     void this.seed(src, path).then(
       (outcome) => console.log(`[worktrees] node_modules seed for ${path}: ${outcome}`),
@@ -360,6 +374,16 @@ export class WorktreeService {
       await this.git(sourcePath, ["branch", "-D", branch]);
     } catch { /* the row failure is the error worth reporting */ }
   }
+}
+
+const adding = new Map<string, Promise<unknown>>();
+
+/** Run `fn` after every earlier one for `key` has settled. A failure does not hold up the next. */
+async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (adding.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = run.catch(() => undefined);
+  adding.set(key, tail);
+  try { return await run; } finally { if (adding.get(key) === tail) adding.delete(key); }
 }
 
 /** A checkout's local branches, most recently committed first, and the one checked out (null when
