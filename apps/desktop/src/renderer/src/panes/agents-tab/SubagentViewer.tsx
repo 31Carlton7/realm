@@ -296,15 +296,24 @@ function ChildView({ tabLeadId, leadId, child, onKeyDownCapture }: { tabLeadId: 
           onExpandPlan={(planId) => openSheet({ kind: "session-plan", sessionId: id, planId })}
           onDecide={(requestId, d, answers) => run(() => respondPermission(id, requestId, d, answers))} />
         : readFailed
-          ? <div className="subagent-view-failed">
-            <EmptyState icon="alert" title="Couldn't read its log"
-              actions={<button type="button" className="btn" onClick={() => setReads((n) => n + 1)}>Try again</button>}>
-              Nothing it did is lost. Try again asks for it again.
-            </EmptyState>
-            {result}
-          </div>
+          ? <FailedRead onRetry={() => setReads((n) => n + 1)}>{result}</FailedRead>
           : <div className="subagent-view-loading" role="status" aria-label="Reading its log"><Spinner size={32} /></div>}
     </Frame>
+  );
+}
+
+/** A read of a child's log that failed, with Try again, over the report its record carries. */
+function FailedRead({ onRetry, children }: { onRetry: () => void; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  useDissolve(scroller);
+  return (
+    <div className="subagent-view-failed" ref={scroller}>
+      <EmptyState icon="alert" title="Couldn't read its log"
+        actions={<button type="button" className="btn" onClick={onRetry}>Try again</button>}>
+        Nothing it did is lost. Try again asks for it again.
+      </EmptyState>
+      {children}
+    </div>
   );
 }
 
