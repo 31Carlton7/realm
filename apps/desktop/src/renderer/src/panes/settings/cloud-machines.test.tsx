@@ -494,7 +494,17 @@ describe("Settings ▸ Devices ▸ Cloud machines with accounts Realm stores", (
     fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
     await machines().findByText("realm-host1");
     const items = (await menuOf(machines(), "realm-host1")).getAllByRole("menuitem");
-    expect(items.map((i) => [i.textContent, i.classList.contains("danger")])).toEqual([["Settings", false], ["Remove", true]]);
+    expect(items.map((i) => [i.textContent, i.classList.contains("danger")])).toEqual([["Edit…", false], ["Settings", false], ["Remove", true]]);
+  });
+
+  it("opens a machine's Edit window from its ⋯", async () => {
+    const { store } = await devices();
+    fireEvent.click(blaxel().getByRole("button", { name: "Add a sandbox" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
+    await machines().findByText("realm-host1");
+    await pick(machines(), "realm-host1", "Edit…");
+    const host = store.getState().cloud!.hosts[0]!;
+    expect(store.getState().sheet).toEqual({ kind: "edit-computer", hostId: host.id });
   });
 
   it("starts Add account from its row", async () => {

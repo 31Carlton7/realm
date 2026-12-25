@@ -1,5 +1,5 @@
 import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver } from "@realm/contracts";
-import { awsHostsOn } from "../computers/drivers";
+import { ATTACH_DRIVERS, awsHostsOn } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
@@ -70,17 +70,17 @@ export class CloudService {
     };
   }
 
-  /** `computers.drivers`: each driver a new computer can be made with, and the accounts connected for
-   *  it, the CLI sign-in first. */
+  /** `computers.drivers`: the computers a person can attach, then each driver a new computer can be
+   *  made with and the accounts connected for it, the CLI sign-in first. */
   drivers(): ComputerDriver[] {
     const stored = this.d.accounts?.list() ?? [];
-    return this.d.hosts.providers.offered().map(({ forAccount, offered: _, ...meta }) => ({
+    return [...ATTACH_DRIVERS.map((meta) => ({ ...meta, accounts: [] })), ...this.d.hosts.providers.offered().map(({ forAccount, offered: _, ...meta }) => ({
       ...meta,
       accounts: [
         ...(forAccount(null) ? [{ id: null, label: "CLI sign-in" }] : []),
         ...stored.filter((a) => a.provider === meta.id && !this.d.disconnected.has(a.provider, a.name, a.id)).map((a) => ({ id: a.id, label: a.name })),
       ],
-    }));
+    }))];
   }
 
   /** A host made on a disconnected account: left out of every list and never dialled, but kept,
@@ -89,9 +89,10 @@ export class CloudService {
     return this.d.disconnected.has(host.provider, this.d.hosts.account(host.id), host.accountId);
   }
 
-  /** Whether a session can be started on the host: Realm made it, on an account not disconnected. */
+  /** Whether a session can be started on the host: one Realm made, on an account not disconnected, or
+   *  one the person has. */
   runsOn(id: string): boolean {
-    const host = this.d.hosts.get(id);
+    const host = this.d.hosts.reach(id);
     return host !== null && !this.hidden(host);
   }
 

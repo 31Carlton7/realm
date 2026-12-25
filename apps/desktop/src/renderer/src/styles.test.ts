@@ -37,7 +37,7 @@ const stylesheetOrder = {
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
-    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter",
+    "teammates", "settings-pages", "settings-passwords", "settings-misc", "settings-usage", "settings-ram", "whats-new", "find", "terminal-view", "terminal-prompter", "computers",
   ],
   "theme/tokens": [
     "colour", "other-01", "motion-01", "motion", "other-02", "colour-01", "other-03",
@@ -5997,7 +5997,7 @@ describe("what stacks over the prompter, and its drop state", () => {
   it("keeps a wait's title on one line, giving up words on a narrow pane before the count is cut", () => {
     // 3.0.9 at a 340px pane: "Waiting on 1 sub-agent" broke onto four lines, over the weekly-limit line
     // above and the row below.
-    const title = bodiesFor(".delegation-wait-head strong").join(" ");
+    const title = [...bodiesFor(".delegation-wait-head strong"), ...bodiesFor(".delegation-wait-name")].join(" ");
     for (const rule of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis", "min-width: 0"]) expect(title).toContain(rule);
     const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
     expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
@@ -6011,7 +6011,16 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
     expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
+    // The folded line's count and its word are two items on a one-row line, so a word that does not fit
+    // wraps out of sight whole instead of ending in "8…".
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
+    expect(narrow).not.toMatch(/\.prompter-stack-agents b \{[^}]*text-overflow/);
+    // Wrapped out of sight, the word kept its width in the count's box: "8", a gap, then "· 1 needs you".
+    // THE MUTANT: `visibility: hidden` for `display: none`, and the gap is back.
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
+    // THE MUTANT: Fold's `margin-left: auto` gone, so with the time out of the layout it sits right after
+    // the tabs instead of at the head's right edge.
+    expect(narrow).toMatch(/\.prompter-stack-head \.prompter-stack-fold \{\s*margin-left: auto/);
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {

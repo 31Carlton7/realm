@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { tempDir } from "@realm/test-utils";
 import { describe, expect, it } from "vitest";
-import { SSH, sshArgv, sshRoute, type SshLink, type SshRoute } from "./ssh";
+import { SSH, ownIdentity, sshArgv, sshRoute, type SshLink, type SshRoute } from "./ssh";
 
 const link = (dir: string, route: SshRoute = { host: "10.0.0.5", port: 2222, user: "realm" }): SshLink => ({
   hostId: "h1", route, identityFile: join(dir, "h1.pub"), agentSocket: join(dir, "agent.sock"), knownHosts: join(dir, "known_hosts"),
@@ -42,6 +42,7 @@ describe.skipIf(!existsSync(SSH))("against the system ssh", () => {
     "Host bastion", "  HostName 10.0.0.9", "  User ops", "  Port 2201",
     "Host piped", "  HostName 10.0.0.8", "  ProxyCommand nc %h %p",
     "Host hop-piped", "  HostName 10.0.0.10", "  ProxyJump piped",
+    "Host strict", "  HostName 10.0.0.11", "  IdentitiesOnly yes", "  IdentityFile /keys/strict",
     "Host *", "  ControlMaster auto", `  ControlPath ${dir}/cm-%C`, "  ControlPersist 10m", "",
   ].join("\n"));
 
@@ -74,5 +75,34 @@ describe.skipIf(!existsSync(SSH))("against the system ssh", () => {
     expect(got.get("remoteforward")).toBeUndefined();
     expect(got.get("dynamicforward")).toBeUndefined();
     expect(["hostname", "port", "user", "proxyjump"].map((k) => got.get(k)?.[0])).toEqual(["10.0.0.7", "2200", "me", route.jump]);
+  });
+
+  it("offers the person's own keys instead of Realm's for a computer Realm's key is not on yet, still pinned and forwarding nothing", async () => {
+    const route = await sshRoute({ host: "x", port: 22, user: "x", alias: "box" }, config);
+    const got = await resolved(sshArgv({ ...link(dir, route), own: { identityFiles: ["/keys/mine", "/keys/other"], agent: null, identitiesOnly: true } }, [], "true"));
+    expect(got.get("identityfile")).toEqual(["/keys/mine", "/keys/other"]);
+    expect(got.get("identityagent")).toBeUndefined();
+    expect(got.get("identitiesonly")).toEqual(["yes"]);
+    expect(got.get("forwardagent")).toEqual(["no"]);
+    expect(got.get("userknownhostsfile")).toEqual([join(dir, "known_hosts")]);
+    const withAgent = await resolved(sshArgv({ ...link(dir, route), own: { identityFiles: [], agent: "/run/their.sock", identitiesOnly: true } }));
+    expect(withAgent.get("identityagent")).toEqual(["/run/their.sock"]);
+  });
+
+  it("offers keys held only in the person's agent when their config leaves IdentitiesOnly off", async () => {
+    const target = { host: "x", port: 22, user: "x", alias: "box" };
+    const own = await ownIdentity(target, config);
+    expect(own).toMatchObject({ agent: "/elsewhere.sock", identitiesOnly: false });
+    const got = await resolved(sshArgv({ ...link(dir, await sshRoute(target, config)), own }));
+    expect(got.get("identitiesonly")).toEqual(["no"]);
+    expect(got.get("identityagent")).toEqual(["/elsewhere.sock"]);
+  });
+
+  it("keeps IdentitiesOnly on for the person's keys when their config turns it on", async () => {
+    const target = { host: "x", port: 22, user: "x", alias: "strict" };
+    const own = await ownIdentity(target, config);
+    expect(own).toMatchObject({ identityFiles: ["/keys/strict"], identitiesOnly: true });
+    const got = await resolved(sshArgv({ ...link(dir, await sshRoute(target, config)), own }));
+    expect(got.get("identitiesonly")).toEqual(["yes"]);
   });
 });

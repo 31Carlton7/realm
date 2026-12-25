@@ -1,0 +1,279 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Icon } from "@realm/ui";
+import type { ComputerLabels, ComputerState, DriverOption, RemovedThing, SetupState } from "@realm/contracts";
+import { useApp } from "../state/store";
+import { HostMark } from "../panes/session/MachineChip";
+import { Frame, Status } from "./AddComputerSheet";
+import { Spinner } from "./Spinner";
+
+/** How often Edit asks for the computer's state while it is open. */
+export const EDIT_POLL_MS = 5_000;
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/** "3 h 12 m", "2 days": how long it has been in its state, to the coarsest unit that says it. */
+export function lasted(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return "under a minute";
+  if (m < 60) return `${m} m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ${m % 60} m`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? "1 day" : `${d} days`;
+}
+
+const SETUP: Record<SetupState, { word: string; tone: "ok" | "bad" | "you" | "neu" }> = {
+  ready: { word: "Ready", tone: "ok" }, "not-set-up": { word: "Not set up", tone: "neu" }, "setting-up": { word: "Setting up", tone: "neu" },
+  failed: { word: "Setup failed", tone: "bad" }, "needs-update": { word: "Out of date", tone: "you" }, "rolled-back": { word: "Rolled back", tone: "bad" },
+};
+
+const REMOVED_ICON: Record<RemovedThing["what"], string> = { machine: "serverStack", disk: "database", key: "key", token: "lock" };
+
+/** `team=web, owner=me` as labels, or what is wrong with it. */
+export function parseLabels(text: string): ComputerLabels | string {
+  const labels: ComputerLabels = {};
+  for (const pair of text.split(/[,\s]+/).filter(Boolean)) {
+    const m = /^([a-z][a-z0-9_-]{0,62})=([a-z0-9_-]{0,63})$/.exec(pair);
+    if (!m) return `"${pair}" is not key=value in lowercase letters, digits, - and _.`;
+    labels[m[1]!] = m[2]!;
+  }
+  return labels;
+}
+
+const labelsText = (labels: ComputerLabels) => Object.entries(labels).map(([k, v]) => `${k}=${v}`).join(", ");
+
+/** An option's value as the read-only line says it. */
+function shown(option: DriverOption, value: unknown): string | null {
+  if (value === null || value === undefined || value === false || value === "") return null;
+  if (option.type === "size") return `${String(value)} GB`;
+  if (value === true) return "Yes";
+  return option.choices?.find((c) => c.value === String(value))?.label ?? String(value);
+}
+
+type Draft = { name: string; labels: string; options: Record<string, string> };
+
+/**
+ * Edit computer (SPEC.md section 1, "Edit computer"), ported from redesigns/68-cloud-computers.html: what
+ * is true of it now, asked again every few seconds while the window is open; then only the fields its
+ * driver lets change, a change that needs a restart said before Save; Start and Stop where the driver
+ * can stop it; Update Realm on it when it is behind; and Remove, which names exactly what it deletes.
+ */
+export function EditComputerSheet() {
+  const sheet = useApp((s) => s.sheet);
+  const hostId = sheet?.kind === "edit-computer" ? sheet.hostId : null;
+  return hostId ? <EditComputer hostId={hostId} /> : null;
+}
+
+function EditComputer({ hostId }: { hostId: string }) {
+  const readComputer = useApp((s) => s.readComputer);
+  const closeSheet = useApp((s) => s.closeSheet);
+  const run = useApp((s) => s.run);
+  const [computer, setComputer] = useState<ComputerState | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const read = () => readComputer(hostId).then(
+      (c) => { if (!live) return; setComputer(c); setProblem(null); setDraft((d) => d ?? draftOf(c)); },
+      (e: unknown) => { if (live) setProblem(e instanceof Error ? e.message : String(e)); },
+    );
+    void read();
+    const t = setInterval(() => void read(), EDIT_POLL_MS);
+    return () => { live = false; clearInterval(t); };
+  }, [hostId, readComputer]);
+
+  if (computer === null || draft === null) {
+    return <Frame title="Edit computer" body={problem
+      ? <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />
+      : <Status tone="neu" glyph={<Spinner size={16} />} title="Asking for its state…" />} />;
+  }
+  if (removing) return <RemoveConfirm computer={computer} onCancel={() => setRemoving(false)} />;
+  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onClose={closeSheet} run={run} />;
+}
+
+function draftOf(c: ComputerState): Draft {
+  return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])) };
+}
+
+function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onClose, run }: {
+  computer: ComputerState; problem: string | null; draft: Draft; setDraft: (d: Draft) => void;
+  onComputer: (c: ComputerState) => void; onRemove: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
+}) {
+  const powerComputer = useApp((s) => s.powerComputer);
+  const editComputer = useApp((s) => s.editComputer);
+  const openComputerLog = useApp((s) => s.openComputerLog);
+  const openSettingsPage = useApp((s) => s.openSettingsPage);
+  const [busy, setBusy] = useState<"start" | "stop" | "save" | null>(null);
+  const { driver, name, status } = computer;
+  const now = Date.now();
+
+  const labelled = driver.options.find((o) => o.type === "labels" && o.mutable !== "no");
+  const changeable = driver.options.filter((o) => o.mutable !== "no" && o.type !== "labels" && o.key !== "name" && o.key in computer.options);
+  // Idle stop waits for the watcher that makes it work (SPEC 7, row 18).
+  const fixed = driver.options.flatMap((o) => {
+    if (o.mutable !== "no" || o.key === "idleStopMinutes") return [];
+    const value = shown(o, computer.options[o.key]);
+    return value === null ? [] : [{ label: o.label, value }];
+  });
+  const labels = labelled ? parseLabels(draft.labels) : computer.labels;
+  const changed = changeable.filter((o) => draft.options[o.key] !== String(computer.options[o.key]));
+  const restarts = changed.some((o) => o.mutable === "restart");
+  const renamed = driver.capabilities.rename && draft.name.trim() !== name && draft.name.trim() !== "";
+  const relabelled = typeof labels !== "string" && labelsText(labels) !== labelsText(computer.labels);
+  const dirty = renamed || relabelled || changed.length > 0;
+
+  const act = (what: "start" | "stop" | "save", fn: () => Promise<ComputerState>) => {
+    setBusy(what);
+    run(() => fn().then(onComputer).finally(() => setBusy(null)));
+  };
+  const save = () => act("save", async () => {
+    const saved = await editComputer(computer.id, {
+      ...(renamed ? { name: draft.name.trim() } : {}),
+      ...(relabelled && typeof labels !== "string" ? { labels } : {}),
+      ...(changed.length > 0 ? { options: Object.fromEntries(changed.map((o) => [o.key, draft.options[o.key]])) } : {}),
+    });
+    setDraft(draftOf(saved));
+    return saved;
+  });
+
+  const running = status === "running" || status === "busy";
+  const facts = (
+    <div className="cc-facts">
+      <div>
+        <span className="cc-k">{status === "running" ? "Up for" : status === "stopped" ? "Stopped for" : "State"}</span>
+        <span className="cc-v">{status === null ? "Reached over SSH"
+          : status === "busy" ? <><Spinner size={12} />Changing</>
+          : status === "not-found" ? <><span className="cc-dot" data-tone="bad" />Not found</>
+          : <><span className="cc-dot" data-tone={status === "running" ? "ok" : "neu"} />{computer.since === null ? (status === "running" ? "Running" : "Stopped") : lasted(now - computer.since)}</>}</span>
+      </div>
+      <div>
+        <span className="cc-k">An hour</span>
+        <span className="cc-v">{computer.price ? usd(computer.price.perHour) : "Nothing extra"}
+          <button type="button" className="cc-link" onClick={() => { onClose(); openSettingsPage("usage"); }}>Usage</button></span>
+      </div>
+      <div>
+        <span className="cc-k">Realm on it</span>
+        <span className="cc-v"><span className="cc-dot" data-tone={SETUP[computer.setup].tone} />{SETUP[computer.setup].word}</span>
+      </div>
+    </div>
+  );
+
+  return (
+    <Frame title={name} mark={<HostMark logo={driver.logo} size={22} />} body={<>
+      <p className="cc-lede">{driver.name}{computer.account ? ` · ${computer.account}` : ""}</p>
+      {facts}
+      {problem && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />}
+      <UpdateRow computer={computer} />
+      <div className={labelled ? "cc-two" : undefined}>
+        <label className="cc-fld"><span className="cc-lb">Name</span>
+          <input className="cc-inp" value={draft.name} maxLength={64} readOnly={!driver.capabilities.rename} data-ro={driver.capabilities.rename ? undefined : ""}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+        {labelled && <label className="cc-fld"><span className="cc-lb">{labelled.label}</span>
+          <input className="cc-inp" value={draft.labels} placeholder="team=web, stage=dev" spellCheck={false} onChange={(e) => setDraft({ ...draft, labels: e.target.value })} /></label>}
+      </div>
+      {typeof labels === "string" && <p className="cc-quiet" role="alert">{labels}</p>}
+      {changeable.map((o) => {
+        const value = draft.options[o.key] ?? "";
+        const isChanged = changed.includes(o);
+        return (
+          <label key={o.key} className="cc-fld"><span className="cc-lb">{o.label}{isChanged && <span className="cc-hint">· changed</span>}</span>
+            {o.choices ? (
+              <span className="cc-selwrap">
+                <select className="cc-inp" value={value} onChange={(e) => setDraft({ ...draft, options: { ...draft.options, [o.key]: e.target.value } })}>
+                  {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+                <Icon name="chevronDown" size={16} />
+              </span>
+            ) : (
+              <input className="cc-inp" value={value} onChange={(e) => setDraft({ ...draft, options: { ...draft.options, [o.key]: e.target.value } })} />
+            )}
+          </label>
+        );
+      })}
+      {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`} line="A running turn stops, and files on its disk stay." />}
+      {fixed.length > 0 && (
+        <div className="cc-rorow">
+          {fixed.map((f) => <span key={f.label}>{f.label} <b>{f.value}</b></span>)}
+          <span className="cc-neu">Set when it was made</span>
+        </div>
+      )}
+      <div className="cc-acts-row">
+        {driver.capabilities.stop && status !== null && status !== "not-found" && (running
+          ? <button type="button" className="btn" disabled={busy !== null} onClick={() => act("stop", () => powerComputer(computer.id, "stop"))}>
+            {busy === "stop" ? <Spinner size={14} /> : <Icon name="stop" size={14} className="cc-filled" />}Stop</button>
+          : <button type="button" className="btn" disabled={busy !== null} onClick={() => act("start", () => powerComputer(computer.id, "start"))}>
+            {busy === "start" ? <Spinner size={14} /> : <Icon name="play" size={14} className="cc-filled" />}Start</button>)}
+        <button type="button" className="btn ghost" onClick={() => run(() => openComputerLog(computer.id))}><Icon name="terminal" size={14} />Show the log</button>
+        <span className="cc-sp" />
+        <button type="button" className="cc-danger" disabled={busy !== null} onClick={onRemove}><Icon name="trash" size={14} />Remove…</button>
+      </div>
+    </>} foot={<>
+      <span className="cc-price">{computer.price === null ? "Yours, so Realm adds no cost."
+        : status === "stopped" ? <>Stopped, only its disk bills: <b>about {usd(computer.price.perMonthStopped)} a month</b>.</>
+        : restarts ? "" : <><b>About {usd(computer.price.perHour)} an hour</b> while on.</>}</span>
+      <button type="button" className="btn lg ghost" onClick={onClose}>Cancel</button>
+      <button type="button" className="btn lg primary" disabled={!dirty || typeof labels === "string" || busy !== null} onClick={save}>
+        {busy === "save" && <Spinner size={14} />}{restarts ? "Save and restart" : "Save"}
+      </button>
+    </>} />
+  );
+}
+
+/** "Update Realm on it" when Realm there is behind this Mac's, and what happened when an update went back. */
+function UpdateRow({ computer }: { computer: ComputerState }) {
+  const setup = useApp((s) => s.computerSetups[computer.id]);
+  const loadComputerSetup = useApp((s) => s.loadComputerSetup);
+  const updateComputer = useApp((s) => s.updateComputer);
+  const openComputerLog = useApp((s) => s.openComputerLog);
+  const run = useApp((s) => s.run);
+  const state = setup?.state ?? computer.setup;
+  // The step that failed says why an update went back.
+  useEffect(() => { if (computer.setup === "rolled-back") run(() => loadComputerSetup(computer.id)); }, [computer.id, computer.setup, run, loadComputerSetup]);
+  const log = <button type="button" className="btn sm ghost" onClick={() => run(() => openComputerLog(computer.id))}>Show the log</button>;
+
+  let row: ReactNode = null;
+  if (state === "needs-update") {
+    row = <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Realm on ${computer.name} is older than this Mac's`}
+      line="The update waits until no turn is running there, and goes back if the new version fails its check."
+      act={<button type="button" className="btn sm" onClick={() => run(() => updateComputer(computer.id))}>Update Realm on it</button>} />;
+  } else if (state === "rolled-back") {
+    const failed = setup?.steps.find((s) => s.state === "failed");
+    row = <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="The update was rolled back"
+      line={`${failed?.error ? `${failed.error} ` : ""}${computer.name} is back on the version it had.`}
+      act={<button type="button" className="btn sm" onClick={() => run(() => updateComputer(computer.id, failed?.step))}>Try again</button>} />;
+  } else if (state === "setting-up" && setup?.steps.some((s) => s.step === "idle")) {
+    row = <Status tone="neu" glyph={<Spinner size={16} />} title={`Updating Realm on ${computer.name}`} line="It waits until no turn is running there." act={log} />;
+  }
+  return row;
+}
+
+/** Remove, in the window's place: exactly what goes, and what stays. */
+function RemoveConfirm({ computer, onCancel }: { computer: ComputerState; onCancel: () => void }) {
+  const removeComputer = useApp((s) => s.removeComputer);
+  const run = useApp((s) => s.run);
+  const [removing, setRemoving] = useState(false);
+  const region = typeof computer.options.region === "string" ? computer.options.region : null;
+  return (
+    <Frame title={`Remove ${computer.name}?`} width={440} onCancel={onCancel} body={<>
+      <p className="cc-lede">{computer.driver.name}{computer.account ? ` · ${computer.account}` : ""}{region ? ` · ${region}` : ""}</p>
+      {computer.removes.length > 0 ? <>
+        <p className="cc-body-line">This deletes:</p>
+        <div className="cc-gone">
+          {computer.removes.map((r) => (
+            <div key={r.what}><Icon name={REMOVED_ICON[r.what]} size={16} />{r.label}{r.detail && <span className="cc-k">{r.detail}</span>}</div>
+          ))}
+        </div>
+      </> : <p className="cc-body-line">Realm forgets it. Nothing else is deleted.</p>}
+      <p className="cc-quiet">{computer.keeps ? `${computer.keeps} ` : ""}Sessions that ran there stay in Realm to read.</p>
+    </>} foot={<>
+      <span className="cc-price" />
+      <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn lg danger" disabled={removing}
+        onClick={() => { setRemoving(true); run(() => removeComputer(computer.id).finally(() => setRemoving(false))); }}>
+        {removing && <Spinner size={14} />}Remove {computer.name}
+      </button>
+    </>} />
+  );
+}

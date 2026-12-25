@@ -3,11 +3,11 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
-import { ComputerDriverSchema, ComputerRealmSchema, ComputerSetupSchema, DriverIdSchema, SetupStepIdSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, HostProjectSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -470,6 +470,10 @@ export const Methods = {
 
   "projects.list":   { params: z.object({ spaceId: IdSchema }), result: z.array(ProjectSchema) },
   "projects.create": { params: z.object({ spaceId: IdSchema, name: z.string().min(1), rootPath: z.string(), defaultBranch: z.string().default("main") }), result: ProjectSchema },
+  /** Clones `url` into `path` (default ~/realm/<repo>) on this machine and makes it a project in
+   *  `spaceId`: what another Mac's `computers.clone` asks. Git never prompts; a repo that needs a
+   *  sign-in is refused with GIT_AUTH. A folder already cloned from the same address is used as it is. */
+  "projects.clone": { params: z.object({ spaceId: IdSchema, url: z.string().min(1), path: z.string().min(1).optional(), branch: z.string().min(1).optional() }), result: ProjectSchema },
   "projects.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** A git checkout on disk as a project, idempotently: the project already rooted at `path` (in
    *  `spaceId` when given, else in any space), or a new one — in `spaceId`, or in a new space named
@@ -2309,10 +2313,50 @@ export const Methods = {
   /** Asks Realm on a computer its version and protocol and says how it fits this Mac's. A set-up
    *  computer that is older reads `needs-update` from then on, until it is updated. */
   "computers.version": { params: z.object({ id: IdSchema }), result: ComputerRealmSchema },
+  /** The projects Realm on a computer has, in every space there, one per folder. */
+  "computers.projects": { params: z.object({ id: IdSchema }), result: z.object({ projects: z.array(HostProjectSchema) }) },
+  /** Clones `url` on a computer, into ~/realm/<repo> there, as a project in the space there that holds
+   *  `spaceId`'s sessions. An SSH address is cloned over HTTPS, since this Mac's keys stay here. A
+   *  private repo the computer cannot read is refused with GIT_AUTH. */
+  "computers.clone": { params: z.object({ id: IdSchema, spaceId: IdSchema, url: z.string().min(1), branch: z.string().min(1).optional() }), result: HostProjectSchema },
+  /** What "Clone this space's repo" would clone for this session, null when its checkout has no `origin`. */
+  "computers.cloneSource": { params: z.object({ sessionId: IdSchema }), result: CloneSourceSchema.nullable() },
+  /** Claude and Codex on a computer, as Realm there probes them. */
+  "computers.agents": { params: z.object({ id: IdSchema }), result: z.array(ComputerAgentSchema) },
+  /** Opens a terminal in `spaceId` logged in to the computer over SSH, running that sign-in there. */
+  "computers.signIn": { params: z.object({ id: IdSchema, spaceId: IdSchema, what: ComputerSignInSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
   /** Updates Realm on a computer to this Mac's version once no turn is running there, and goes back to
    *  the version it had if the new one fails its check. Answers at once, like `computers.setup`; `from`
    *  tries an update that stopped again from that step. */
   "computers.update": { params: z.object({ id: IdSchema, from: SetupStepIdSchema.optional() }), result: ComputerSetupSchema },
+  /** The computers the person already reaches over SSH: the aliases in their `~/.ssh/config`, each as
+   *  `ssh -G` resolves it, and the servers `realm remote add` saved. Reads those files and writes nothing. */
+  "computers.ssh.hosts": { params: z.object({}), result: z.object({ hosts: z.array(SshConfigHostSchema), remotes: z.array(RemoteSuggestionSchema) }) },
+  /** Logs in to a computer with the person's own SSH keys and runs `uname -sm`, changing nothing there.
+   *  Its host key comes from their known_hosts; a host they have never connected to has its key read
+   *  and answered unchecked, and is only logged in to once `hostKeys` names the keys they trusted. */
+  "computers.ssh.check": { params: z.object({ ssh: SshTargetSchema, hostKeys: z.array(z.string().min(1)).min(1).optional() }), result: ExistingCheckSchema },
+  /** Records a computer the person has, pins `hostKeys` as its host keys, and starts setting Realm up
+   *  on it. Answers with its setup as it stands; `computers.setup.changed` reports the rest. */
+  "computers.add": {
+    params: z.object({ name: z.string().trim().min(1).max(64), spaceId: IdSchema.nullable(), ssh: SshTargetSchema, hostKeys: z.array(z.string().min(1)).min(1) }),
+    result: ComputerSetupSchema,
+  },
+  /** Where a computer's own log file is (`~/Realm/logs/computers/<id>.log`). */
+  "computers.log": { params: z.object({ id: IdSchema }), result: z.object({ path: z.string() }) },
+  /** What Edit shows about a computer now: its provider asked afresh, its setup, labels and price, and
+   *  exactly what Remove would delete. Edit asks again every few seconds while it is open. */
+  "computers.state": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+  /** Start and Stop, for a driver that can stop its computers. Each is only ever the person's click,
+   *  and answers once the provider has done it. */
+  "computers.start": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+  "computers.stop": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+  /** Saves Edit: a new name, labels, and the options its driver lets change. A change to anything its
+   *  driver keeps fixed is refused before the provider is asked. */
+  "computers.edit": { params: z.object({ id: IdSchema, edit: ComputerEditSchema }), result: ComputerStateSchema },
+  /** Removes a computer and deletes what `computers.state` says Remove deletes: a machine Realm made and
+   *  its disk, and Realm's key and token for it. A computer the person has is left as it is. */
+  "computers.remove": { params: z.object({ id: IdSchema }), result: z.object({}) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
@@ -2560,6 +2604,11 @@ export const Methods = {
    *  that produced them. Cross-space environments are refused (ENVIRONMENT_WRONG_SPACE). `cwd` follows,
    *  since it is derived from the environment row on every read. */
   "sessions.setEnvironment": { params: z.object({ id: IdSchema, environmentId: IdSchema }), result: SessionSchema },
+  /** Puts an untouched session on another computer (the machine chip), and on a project there (the
+   *  project chip beside it), or back on this Mac with `LOCAL_HOST`. Guarded like `setEnvironment`:
+   *  rejected (SESSION_STARTED) once the session has any event. The session is made on that computer
+   *  with its first message. */
+  "sessions.setHost": { params: z.object({ id: IdSchema, host: z.string().min(1), project: HostProjectSchema.nullable().default(null) }), result: SessionSchema },
   /** Move an untouched session to another space (the sidebar's "Move to space…"). Server-guarded
    *  exactly like setAgent/setEnvironment: rejected (SESSION_STARTED) once the session has any event.
    *  Re-points environment_id at the destination space's primary checkout and clears project_id — a

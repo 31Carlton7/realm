@@ -52,6 +52,7 @@ export function CloudMachinesSection() {
   const drivers = useApp((s) => s.computerDrivers);
   const loadComputerDrivers = useApp((s) => s.loadComputerDrivers);
   const run = useApp((s) => s.run);
+  const openSheet = useApp((s) => s.openSheet);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   /** The stored account a machine being added goes on; null for the CLI sign-in. */
   const [addingOn, setAddingOn] = useState<StoredCloudAccount | null>(null);
@@ -375,7 +376,9 @@ export function CloudMachinesSection() {
                     <button type="button" className="sf-btn secondary sm" onClick={() => void awaitCloudRestart(h.id)}>Check again</button>
                   )}
                   <MoreMenu name={h.name} items={[
-                    ...(settings ? [{ label: "Settings", icon: <Icon name="settings" size={14} />, disabled: busy !== null, onSelect: () => setEditing(h) }, { kind: "separator" } as const] : []),
+                    { label: "Edit…", icon: <Icon name="edit" size={14} />, disabled: busy !== null, onSelect: () => openSheet({ kind: "edit-computer", hostId: h.id }) },
+                    ...(settings ? [{ label: "Settings", icon: <Icon name="settings" size={14} />, disabled: busy !== null, onSelect: () => setEditing(h) }] : []),
+                    { kind: "separator" } as const,
                     { label: "Remove", icon: <Icon name="trash" size={14} />, danger: true, disabled: busy !== null, onSelect: () => setRemoving(h) },
                   ]} />
                 </li>

@@ -296,14 +296,14 @@ try {
     await press(`document.querySelector('.strip-machine')`);
     await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
     await press(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer'))`);
-    const blaxelAdd = `[...document.querySelectorAll('.add-computer-kinds li')].find((li) => li.querySelector('b')?.textContent === "Blaxel")?.querySelector('button')`;
+    const blaxelAdd = `[...document.querySelectorAll('[aria-label="Make a new one"] .cc-row')].find((r) => r.querySelector('.cc-nm')?.textContent === "Blaxel")`;
     await until(() => evalIn(`!!(${blaxelAdd}) && !(${blaxelAdd}).disabled`), 15_000, "Blaxel's Add");
     await evalIn(`(${blaxelAdd}).click()`);
     await until(() => evalIn(`!!${DIALOG} && ${DIALOG}.textContent.includes("Add a Blaxel sandbox")`), 5_000, "the add sheet from the picker");
     if (theme === "dark") check("the picker's Blaxel Add opens the options sheet, with Back", await evalIn(`!!${button(DIALOG, "Back")}`));
     await shoot(`picker-${theme}`);
     await evalIn(`${button(DIALOG, "Back")}.click()`);
-    await until(() => evalIn(`!!document.querySelector('.add-computer-kinds')`), 5_000, "back on the list");
+    await until(() => evalIn(`!!document.querySelector('[aria-label="Make a new one"]')`), 5_000, "back on the list");
     await escape();
     await until(() => evalIn(`!document.querySelector('[role="dialog"]')`), 5_000, "the sheet closed");
   }

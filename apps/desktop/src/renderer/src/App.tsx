@@ -12,7 +12,8 @@ import { NewSpaceSheet } from "./components/sidebar/NewSpaceSheet";
 import { NewProfileSheet } from "./components/profiles/NewProfileSheet";
 import { ProfileWindowBridge } from "./components/profiles/ProfileWindowBridge";
 import { NewLectureSheet, WrapUpLectureSheet } from "./components/LectureSheets";
-import { AddComputerSheet } from "./components/AddComputerSheet";
+import { AddComputerSheet, CloneRepoSheet, ComputerOlderSheet } from "./components/AddComputerSheet";
+import { EditComputerSheet } from "./components/EditComputerSheet";
 import { SessionPlanSheet } from "./panes/session/SessionSummary";
 import { ShareSheet } from "./panes/session/share/ShareSheet";
 import { MoveSheet } from "./panes/session/MoveSheet";
@@ -489,6 +490,9 @@ function SheetHost() {
   if (sheet.kind === "whats-new") return <WhatsNewSheet />;
   if (sheet.kind === "new-lecture") return <NewLectureSheet />;
   if (sheet.kind === "add-computer") return <AddComputerSheet />;
+  if (sheet.kind === "edit-computer") return <EditComputerSheet />;
+  if (sheet.kind === "computer-older") return <ComputerOlderSheet sessionId={sheet.sessionId} hostId={sheet.hostId} name={sheet.name} realm={sheet.realm} />;
+  if (sheet.kind === "clone-repo") return <CloneRepoSheet sessionId={sheet.sessionId} hostId={sheet.hostId} name={sheet.name} source={sheet.source} />;
   if (sheet.kind === "wrap-up-lecture") return <WrapUpLectureSheet />;
   if (sheet.kind === "plynn-import") return <PlynnImportSheet />;
   if (sheet.kind === "session-plan") return <SessionPlanSheet sessionId={sheet.sessionId} planId={sheet.planId} />;
@@ -929,6 +933,8 @@ export function App() {
     // Laya's status, whole: an install narrating its steps, the runtime coming up or going down, and
     // the step count while agents work — all of it the Settings section's one state line.
     const offLaya = rpc().on("laya.changed", (status) => store.getState().applyLaya(status));
+    // A computer's setup runs on the server whether or not its window is open.
+    const offSetup = rpc().on("computers.setup.changed", (setup) => store.getState().applyComputerSetup(setup));
     // Broadcast for EVERY space/session (binding rule 5) — applyMcpCall itself is the gate on whether
     // Activity is even open and whether the row matches its filter, same as mcp.serverStatus above.
     const offMC = rpc().on("mcp.call", (call) => store.getState().applyMcpCall(call));
@@ -954,7 +960,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);

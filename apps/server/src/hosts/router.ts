@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { sessionEvent, type AskAnswers, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { sessionEvent, type AskAnswers, type ComputerAgent, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
@@ -109,6 +109,9 @@ export class HostRouter {
   private turnStarts = new Map<string, number>();
   /** Per held send, its files already on the host and the times the link dropped while they went. */
   private uploads = new Map<string, { put: Map<string, string>; drops: number }>();
+  /** Held calls put on the wire at least once since Realm started, which may have reached the host. */
+  private tried = new Set<string>();
+  private readonly startedAt = Date.now();
   private closed = false;
 
   constructor(private d: HostRouterDeps) {}
@@ -134,10 +137,13 @@ export class HostRouter {
       const c = await this.link(s.host);
       const remoteSpaceId = this.d.store.remoteSpaceFor(s.host, s.spaceId) ?? await this.makeSpace(c, s.host, s.spaceId);
       // Each id is made from what the call is for, so a retry after a lost reply sends the same one
-      // and the host hands back what it made the first time.
+      // and the host hands back what it made the first time. A session moved to another project there
+      // before its first message is another call.
+      const project = s.hostProject ?? null;
       const { session: remote } = await c.call<{ session: Session }>("sessions.create", {
         spaceId: remoteSpaceId, agentKind: s.agentKind, model: s.model, effort: s.effort, permissionMode: s.permissionMode, title: s.title,
-        deliveryId: `session:${sessionId}`,
+        projectId: project?.id ?? null, environmentId: project?.environmentId ?? null,
+        deliveryId: project ? `session:${sessionId}:${project.id}:${project.environmentId ?? ""}` : `session:${sessionId}`,
       });
       const row = this.d.store.insert({ sessionId, hostId: s.host, remoteSpaceId, remoteSessionId: remote.id });
       // Anything the host recorded before the row existed had no local session to land on.
@@ -148,6 +154,66 @@ export class HostRouter {
       this.d.emit(sessionId, sessionEvent("error", { message: `Could not start this session on its computer: ${e instanceof Error ? e.message : String(e)}` }));
       throw e;
     }
+  }
+
+  /**
+   * Takes out every call held for the session, so it can move to another computer with its sends
+   * (`sessions.setHost`). Null, with nothing taken, while the session is being made on its computer or
+   * when a held call may already be there: put on the wire, or held before Realm last started.
+   */
+  takeBack(sessionId: string): Held[] | null {
+    if (this.attaching.has(sessionId)) return null;
+    const held = this.d.outbox.all(sessionId);
+    if (held.some((h) => this.tried.has(h.id) || h.createdAt < this.startedAt)) return null;
+    for (const h of held) {
+      this.d.outbox.remove(h.id);
+      this.uploads.delete(h.id);
+    }
+    // A drain still dialing the old computer finds nothing to send, and the next one does not wait for it.
+    this.draining.delete(sessionId);
+    return held;
+  }
+
+  /** Lets go of the host session made for `sessionId`, which has not run yet, so its next call makes
+   *  one where it is now (`sessions.setHost`). */
+  forget(sessionId: string): void {
+    this.d.store.delete(sessionId);
+    this.held.delete(sessionId);
+  }
+
+  /** The projects Realm on a computer has, in every space there, one per folder. */
+  async projects(hostId: string): Promise<HostProject[]> {
+    const c = await this.link(hostId);
+    const spaces = await c.call<{ id: string }[]>("spaces.list");
+    const byPath = new Map<string, HostProject>();
+    for (const space of spaces) {
+      for (const p of await c.call<Project[]>("projects.list", { spaceId: space.id })) {
+        if (!byPath.has(p.rootPath)) byPath.set(p.rootPath, { id: p.id, name: p.name, path: p.rootPath, environmentId: null });
+      }
+    }
+    return [...byPath.values()];
+  }
+
+  /** Clones `url` on the computer, in the space there that holds `localSpaceId`'s sessions, made now
+   *  when none is. The host's refusal (GIT_AUTH, PATH_TAKEN, BRANCH_NOT_PUSHED) keeps its code. */
+  async clone(hostId: string, localSpaceId: string, url: string, branch?: string): Promise<HostProject> {
+    const c = await this.link(hostId);
+    try {
+      const spaceId = this.d.store.remoteSpaceFor(hostId, localSpaceId) ?? await this.makeSpace(c, hostId, localSpaceId);
+      const p = await c.call<Project>("projects.clone", { spaceId, url, ...(branch ? { branch } : {}) });
+      return { id: p.id, name: p.name, path: p.rootPath, environmentId: null };
+    } catch (e) {
+      throw e instanceof CtlError ? new RpcError(e.code, e.message) : e;
+    }
+  }
+
+  /** Claude and Codex on the computer, as Realm there probes them. */
+  async agents(hostId: string): Promise<ComputerAgent[]> {
+    const rows = await (await this.link(hostId)).call<{ kind: string; available: boolean; loggedIn: boolean | null }[]>("agents.probe", {});
+    return (["claude", "codex"] as const).map((kind) => {
+      const r = rows.find((row) => row.kind === kind);
+      return { kind, available: r?.available ?? false, loggedIn: r?.loggedIn ?? null };
+    });
   }
 
   private async makeSpace(c: CtlClient, hostId: string, localSpaceId: string): Promise<string> {
@@ -209,7 +275,7 @@ export class HostRouter {
       // A link that is down redials while anything waits (`retryIfNeeded`), and drains on connecting.
       try { row = await this.ready(sessionId); } catch { return; }
       const c = this.open.get(row.hostId);
-      if (!c) return;
+      if (!c || !this.d.outbox.has(held.id)) return;
       if (held.method === "sessions.interrupt" && !this.forRunningTurn(sessionId, held, startedTurn)) {
         this.d.outbox.remove(held.id);
         continue;
@@ -222,19 +288,24 @@ export class HostRouter {
         params = { id: row.remoteSessionId, ...wire, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),
           ...(dedupes ? { deliveryId: held.deliveryId, ...(confirmed.length > 0 ? { confirmedDeliveries: confirmed } : {}) } : {}) };
       } catch (e) {
-        if (linkFailure(e)) return;
+        if (linkFailure(e) || !this.d.outbox.has(held.id)) return;
         this.settle(held);
         this.note(sessionId, this.refusal(held, row.hostId, e));
         continue;
       }
+      // Taken back while its files went up: it goes from the computer the session moved to.
+      if (!this.d.outbox.has(held.id)) return;
       // Taken out before it goes, so a call that may have reached an older host is never sent again.
       if (!dedupes) this.d.outbox.remove(held.id);
+      this.tried.add(held.id);
       try {
         await c.call(held.method, params);
       } catch (e) {
         if (linkFailure(e)) {
-          if (!dedupes && e.code === "NOT_CONNECTED") this.d.outbox.put(held);
-          else if (!dedupes) {
+          if (e.code === "NOT_CONNECTED") {
+            this.tried.delete(held.id);
+            if (!dedupes) this.d.outbox.put(held);
+          } else if (!dedupes) {
             this.settle(held);
             this.note(sessionId, this.mayNotHaveGone(held, row.hostId));
           }
@@ -245,6 +316,7 @@ export class HostRouter {
         continue;
       }
       this.uploads.delete(held.id);
+      this.tried.delete(held.id);
       if (held.method === "sessions.send") startedTurn = true;
       if (!dedupes) continue;
       this.d.outbox.remove(held.id);
@@ -324,6 +396,7 @@ export class HostRouter {
   private settle(held: Held): void {
     this.d.outbox.remove(held.id);
     this.uploads.delete(held.id);
+    this.tried.delete(held.id);
     if (held.method !== "sessions.setOptions") return;
     const was = (held.params.local as { was?: Options } | undefined)?.was ?? {};
     const now = this.d.session(held.sessionId);
@@ -402,6 +475,8 @@ export class HostRouter {
   private async connect(hostId: string): Promise<CtlClient> {
     if (this.closed) throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down");
     const c = await this.d.dial(hostId);
+    // A dial that answers after close() would mirror into a database that is closing.
+    if (this.closed) { c.close(); throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down"); }
     const rows = this.d.store.onHost(hostId);
     for (const r of rows) this.held.set(r.sessionId, []);
     c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, payload as Remote); });
@@ -430,6 +505,8 @@ export class HostRouter {
   }
 
   private onRemote(hostId: string, e: Remote): void {
+    // close() lets go of its links without waiting, so an event can still arrive on one.
+    if (this.closed) return;
     const row = this.d.store.byRemote(hostId, e.sessionId);
     if (!row) return;
     const held = this.held.get(row.sessionId);

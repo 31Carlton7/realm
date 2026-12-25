@@ -13,6 +13,7 @@ import { EnvironmentsStore } from "../store/environments";
 import { SessionsStore } from "../store/sessions";
 import { waitFor } from "../test-utils";
 import { HostRouter } from "./router";
+import { RpcError } from "../store/rows";
 
 /** One host's realm-server, as much of it as the router talks to. */
 class FakeHost {
@@ -22,6 +23,8 @@ class FakeHost {
   /** Live events a test sends while a catch-up read is in flight. */
   duringRead: (() => void) | null = null;
   refuse = false;
+  /** Each dial waits for this before it answers. */
+  dialing: Promise<void> = Promise.resolve();
   /** `system.info.protocol`: 2 keeps delivery ids, 1 is a Realm from before them. */
   protocol = 2;
   /** The next call to this method reaches the host, then the link drops before the reply. */
@@ -30,6 +33,12 @@ class FakeHost {
   dropEvery: string | null = null;
   /** This method's calls are refused by the host, as a card that is already closed is. */
   refuseMethod: string | null = null;
+  /** Each `files.put` waits for this before it answers. */
+  putting: Promise<void> = Promise.resolve();
+  /** The host's projects, by the space they are in. */
+  projects: Record<string, { id: string; name: string; rootPath: string }[]> = {};
+  /** The code `projects.clone` is refused with, as git's failure there is. */
+  cloneRefusal: string | null = null;
 
   record(type: "error", message: string): StoredSessionEvent {
     return this.recordEvent(sessionEvent(type, { message }));
@@ -53,13 +62,21 @@ class FakeHost {
       call: async <T,>(method: string, params: Record<string, unknown> = {}) => {
         if (!open) throw new CtlError("NOT_CONNECTED", "the connection to the Realm server is closed");
         this.calls.push({ method, params });
+        if (method === "files.put") await this.putting;
         if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
         if (method === this.refuseMethod) throw new CtlError("SESSION_NOT_LIVE", "the request is stale");
         if (method === "system.info") return { protocol: this.protocol } as T;
         if (method === "files.put") return { path: `/host/attachments/${String(params.name)}` } as T;
         if (method === "profiles.list") return [{ id: "p1" }] as T;
         if (method === "spaces.create") return { id: "remote-space" } as T;
+        if (method === "spaces.list") return Object.keys(this.projects).map((id) => ({ id })) as T;
+        if (method === "projects.list") return this.projects[params.spaceId as string] as T;
         if (method === "sessions.create") return { session: { id: "remote-1" } } as T;
+        if (method === "projects.clone") {
+          if (this.cloneRefusal) throw new CtlError(this.cloneRefusal, "acme/private-app needs a sign-in to clone");
+          return { id: "cloned", name: "web-app", rootPath: "/home/realm/realm/web-app" } as T;
+        }
+        if (method === "agents.probe") return [{ kind: "fake", available: true, loggedIn: null }, { kind: "claude", available: true, loggedIn: true }] as T;
         if (method === "sessions.events") {
           const page = this.events.filter((e) => e.seq > (params.afterSeq as number));
           this.duringRead?.(); this.duringRead = null;
@@ -91,7 +108,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle") {
   const local = { session: { ...made, status } };
   const id = made.id;
   router = new HostRouter({
-    store, outbox, dial: async () => host.dial(), knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
+    store, outbox, dial: async () => { await host.dialing; return host.dial(); }, knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
     hostName: () => "Lab box", retryMs: 10, interruptWaitMs: 30, maxFileBytes: 8,
     // The mirror row takes the host's status as the real one does.
     emit: (_sid, ev) => { emitted.push(ev); if (ev.type === "status") local.session = { ...local.session, status: ev.payload.status }; },
@@ -120,7 +137,7 @@ describe("HostRouter", () => {
     // Each call carries a fresh id, and each id the Mac has a reply for is handed back on the next call.
     const [spaceCall, createCall] = host.calls.filter((c) => c.method === "spaces.create" || c.method === "sessions.create");
     expect(spaceCall!.params).toMatchObject({ profileId: "p1", name: "Space", deliveryId: expect.stringMatching(/^space:/) });
-    expect(createCall!.params).toEqual({ spaceId: "remote-space", agentKind: "fake", model: null, effort: null, permissionMode: "default", title: "T", deliveryId: `session:${id}` });
+    expect(createCall!.params).toEqual({ spaceId: "remote-space", agentKind: "fake", model: null, effort: null, permissionMode: "default", title: "T", projectId: null, environmentId: null, deliveryId: `session:${id}` });
     const [send, stop, answer, options] = engineCalls(host);
     expect(send!.params).toMatchObject({ id: "remote-1", text: "hello", delivery: "auto", attachments: [] });
     expect(stop!.params).toMatchObject({ id: "remote-1", confirmedDeliveries: [send!.params.deliveryId] });
@@ -129,6 +146,91 @@ describe("HostRouter", () => {
     expect(new Set([send, stop, answer, options].map((c) => c!.params.deliveryId)).size).toBe(4);
     await waitFor(() => host.calls.at(-1)?.method === "deliveries.confirm");
     expect(host.calls.at(-1)!.params).toEqual({ ids: [options!.params.deliveryId] });
+  });
+
+  it("makes the session in the project picked on its host, by that host's ids", async () => {
+    const host = new FakeHost();
+    const { id, outbox, local } = setup(host);
+    local.session = { ...local.session, hostProject: { id: "proj-1", name: "web-app", path: "/home/realm/web-app", environmentId: "env-9" } };
+    await router.send(id, "hello", [], "auto");
+    await waitFor(sent(outbox, id));
+    expect(host.calls.find((c) => c.method === "sessions.create")?.params).toMatchObject({ projectId: "proj-1", environmentId: "env-9", deliveryId: `session:${id}:proj-1:env-9` });
+  });
+
+  it("forgets the session made on a host before it ran, and makes it again with its next call", async () => {
+    const host = new FakeHost();
+    const { id, outbox, store, local } = setup(host);
+    await router.ready(id);
+    router.forget(id);
+    expect(store.get(id)).toBeNull();
+    local.session = { ...local.session, hostProject: { id: "proj-2", name: "api", path: "/srv/api", environmentId: null } };
+    await router.send(id, "hello", [], "auto");
+    await waitFor(sent(outbox, id));
+    const creates = host.calls.filter((c) => c.method === "sessions.create").map((c) => c.params);
+    expect(creates).toMatchObject([{ projectId: null, deliveryId: `session:${id}` }, { projectId: "proj-2", environmentId: null, deliveryId: `session:${id}:proj-2:` }]);
+  });
+
+  it("mirrors nothing once closed, from a link still open or a dial that answers late", async () => {
+    const host = new FakeHost();
+    const { id, emitted } = setup(host);
+    await router.ready(id);
+    router.close();
+    host.broadcast(host.record("error", "after close"));
+    expect(messages(emitted)).not.toContain("after close");
+    db.close();
+
+    const late = new FakeHost();
+    const second = setup(late);
+    const ready = router.ready(second.id);
+    router.close();
+    await expect(ready).rejects.toMatchObject({ code: "HOST_ROUTER_CLOSED" });
+    expect(late.clients).toEqual([]);
+  });
+
+  it("lists a host's projects in every space there, one per folder", async () => {
+    const host = new FakeHost();
+    host.projects = {
+      s1: [{ id: "a", name: "web-app", rootPath: "/home/realm/web-app" }],
+      s2: [{ id: "b", name: "web-app", rootPath: "/home/realm/web-app" }, { id: "c", name: "api", rootPath: "/srv/api" }],
+    };
+    setup(host);
+    expect(await router.projects("h1")).toEqual([
+      { id: "a", name: "web-app", path: "/home/realm/web-app", environmentId: null },
+      { id: "c", name: "api", path: "/srv/api", environmentId: null },
+    ]);
+  });
+
+  it("clones a repo on a host into the space there that holds this space's sessions, making it once", async () => {
+    const host = new FakeHost();
+    const { id, local } = setup(host);
+    const spaceId = local.session.spaceId;
+    expect(await router.clone("h1", spaceId, "https://github.com/acme/web-app.git", "feature")).toEqual({ id: "cloned", name: "web-app", path: "/home/realm/realm/web-app", environmentId: null });
+    expect(host.calls.find((c) => c.method === "projects.clone")?.params).toEqual({ spaceId: "remote-space", url: "https://github.com/acme/web-app.git", branch: "feature" });
+    expect(host.calls.find((c) => c.method === "spaces.create")?.params).toMatchObject({ deliveryId: `space:${spaceId}` });
+    // Once a session there holds the space, a clone goes to it with no new space asked for.
+    await router.ready(id);
+    host.calls = [];
+    await router.clone("h1", spaceId, "https://github.com/acme/api.git");
+    expect(host.calls.map((c) => c.method)).toEqual(["projects.clone"]);
+    expect(host.calls[0]!.params).toEqual({ spaceId: "remote-space", url: "https://github.com/acme/api.git" });
+  });
+
+  it("keeps the host's code when it refuses a clone, so a sign-in can be offered", async () => {
+    const host = new FakeHost();
+    host.cloneRefusal = "GIT_AUTH";
+    const { local } = setup(host);
+    const refused = router.clone("h1", local.session.spaceId, "https://github.com/acme/private-app.git");
+    await expect(refused).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("needs a sign-in") });
+    // Only an RpcError's code crosses to the window; any other error reaches it as INTERNAL.
+    await expect(refused).rejects.toBeInstanceOf(RpcError);
+  });
+
+  it("answers Claude and Codex on a host, and a CLI it has not got as not there", async () => {
+    setup(new FakeHost());
+    expect(await router.agents("h1")).toEqual([
+      { kind: "claude", available: true, loggedIn: true },
+      { kind: "codex", available: false, loggedIn: null },
+    ]);
   });
 
   it("holds a call while its host cannot be reached, says so, and sends it once the host is back", async () => {
@@ -142,6 +244,74 @@ describe("HostRouter", () => {
     host.refuse = false;
     await waitFor(sent(outbox, id));
     expect(engineCalls(host).map((c) => c.params.text)).toEqual(["hello"]);
+  });
+
+  it("gives back the calls held for a host they never reached, and sends them nowhere after", async () => {
+    const host = new FakeHost();
+    host.refuse = true;
+    const { id, outbox, emitted } = setup(host);
+    await router.send(id, "hello", [], "auto");
+    await waitFor(() => messages(emitted).length > 0);
+    expect(router.takeBack(id)?.map((h) => h.params.text)).toEqual(["hello"]);
+    expect(outbox.first(id)).toBeNull();
+    host.refuse = false;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engineCalls(host)).toEqual([]);
+  });
+
+  it("keeps a held call that may have reached its host", async () => {
+    const host = new FakeHost();
+    const { id, outbox } = setup(host);
+    await router.ready(id);
+    host.dropEvery = "sessions.send";
+    await router.send(id, "hello", [], "auto");
+    await waitFor(() => engineCalls(host).length > 0);
+    expect(router.takeBack(id)).toBeNull();
+    expect(outbox.first(id)).toMatchObject({ params: { text: "hello" } });
+    host.dropEvery = null;
+    await waitFor(sent(outbox, id));
+  });
+
+  it("sends nothing to the host a drain was still dialing when its calls were taken back", async () => {
+    const host = new FakeHost();
+    const { id } = setup(host);
+    await router.ready(id);
+    let answer = () => {};
+    host.dialing = new Promise((r) => { answer = r; });
+    host.clients[0]!.close();
+    await router.send(id, "hello", [], "auto");
+    expect(router.takeBack(id)?.map((h) => h.params.text)).toEqual(["hello"]);
+    router.forget(id);
+    answer();
+    await waitFor(() => host.clients.length > 0);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engineCalls(host)).toEqual([]);
+  });
+
+  it.each([["goes up", null], ["is refused", "files.put"]])("sends nothing to the old host, nor a note, when a message is taken back while its file %s", async (_, refuse) => {
+    const host = new FakeHost();
+    host.refuseMethod = refuse;
+    const { id, emitted } = setup(host);
+    const file = join(tempDir("realm-router-file-"), "notes.txt");
+    writeFileSync(file, "hi");
+    await router.ready(id);
+    let answer = () => {};
+    host.putting = new Promise((r) => { answer = r; });
+    await router.send(id, "read this", [{ path: file, mime: "text/plain" }], "auto");
+    await waitFor(() => host.calls.some((c) => c.method === "files.put"));
+    expect(router.takeBack(id)?.map((h) => h.params.text)).toEqual(["read this"]);
+    router.forget(id);
+    answer();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engineCalls(host)).toEqual([]);
+    expect(messages(emitted)).toEqual([]);
+  });
+
+  it("keeps a call held before Realm started, which it cannot tell went or not", () => {
+    const { id, outbox } = setup(new FakeHost());
+    outbox.put({ id: "before", sessionId: id, method: "sessions.send", params: { text: "hello" }, deliveryId: "d1", createdAt: Date.now() - 60_000 });
+    expect(router.takeBack(id)).toBeNull();
+    expect(outbox.first(id)?.id).toBe("before");
   });
 
   it("sends a call again, with the same delivery id, when the link drops before its reply", async () => {

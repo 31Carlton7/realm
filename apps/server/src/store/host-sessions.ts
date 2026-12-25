@@ -45,6 +45,10 @@ export class HostSessionsStore {
     return r?.id ?? null;
   }
 
+  delete(sessionId: string): void {
+    this.db.prepare("DELETE FROM host_sessions WHERE session_id = ?").run(sessionId);
+  }
+
   setMirroredSeq(sessionId: string, seq: number): void {
     this.db.prepare("UPDATE host_sessions SET mirrored_seq = ? WHERE session_id = ?").run(seq, sessionId);
   }

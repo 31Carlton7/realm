@@ -23,6 +23,19 @@ export interface SshLink {
   identityFile: string;
   agentSocket: string;
   knownHosts: string;
+  /** The person's own keys, for a computer Realm's key is not on yet (`ownIdentity`). Set, ssh offers
+   *  these instead of Realm's. */
+  own?: OwnIdentity;
+}
+
+/** The keys the person's own ssh would offer a computer: the IdentityFiles their config names for it
+ *  (or ssh's defaults), the agent it would ask, null being the one in SSH_AUTH_SOCK, and whether it
+ *  offers only agent keys that match one of those files. Off (ssh's default), a key held only in the
+ *  agent (1Password, Secretive, a hardware key) is offered too. */
+export interface OwnIdentity {
+  identityFiles: string[];
+  agent: string | null;
+  identitiesOnly: boolean;
 }
 
 const quote = (path: string) => `"${path}"`;
@@ -34,21 +47,30 @@ const aliasRefused = (message: string) => new CtlError("HOST_ALIAS_REFUSED", mes
 const HOP_HOST = /^[A-Za-z0-9._%:-]+$/;
 const HOP_USER = /^[A-Za-z0-9._-]+$/;
 
-/** What `ssh -G` resolves for `args`, reading the person's config and connecting to nothing. */
-async function resolve(userConfig: string, args: string[]): Promise<Map<string, string>> {
+/** Every line `ssh -G` resolves for `args` as a key and its value, in order, reading the person's
+ *  config and connecting to nothing. A key ssh can take more than once (IdentityFile) comes once a line. */
+async function resolveLines(userConfig: string, args: string[]): Promise<[string, string][]> {
   let stdout: string;
   try {
     ({ stdout } = await promisify(execFile)(SSH, ["-G", "-F", userConfig, ...args]));
   } catch (e) {
     throw new CtlError("HOST_UNREACHABLE", `ssh could not read ${userConfig}: ${(e as { stderr?: string }).stderr?.trim() || String(e)}`);
   }
-  const got = new Map<string, string>();
-  for (const line of stdout.split("\n")) {
+  return stdout.split("\n").flatMap((line) => {
     const at = line.indexOf(" ");
-    if (at > 0 && !got.has(line.slice(0, at))) got.set(line.slice(0, at), line.slice(at + 1));
-  }
+    return at > 0 ? [[line.slice(0, at), line.slice(at + 1)] as [string, string]] : [];
+  });
+}
+
+/** What `ssh -G` resolves for `args`, the first value of each key. */
+async function resolve(userConfig: string, args: string[]): Promise<Map<string, string>> {
+  const got = new Map<string, string>();
+  for (const [key, value] of await resolveLines(userConfig, args)) if (!got.has(key)) got.set(key, value);
   return got;
 }
+
+/** ssh -G's arguments for `target`: its alias, or its address spelled out. */
+const resolveArgs = (target: SshTarget) => (target.alias ? ["--", target.alias] : ["-l", target.user, "-p", String(target.port), "--", target.host]);
 
 function spelledOut(got: Map<string, string>, name: string): { host: string; port: number; user: string } {
   const proxy = got.get("proxycommand");
@@ -81,29 +103,50 @@ async function hop(userConfig: string, spec: string): Promise<string> {
  */
 export async function sshRoute(target: SshTarget, userConfig: string): Promise<SshRoute> {
   if (!target.alias) return { host: target.host, port: target.port, user: target.user };
-  const got = await resolve(userConfig, ["--", target.alias]);
-  const route: SshRoute = spelledOut(got, target.alias);
+  return aliasRoute(target.alias, userConfig);
+}
+
+/** Where `alias` in the person's config goes, as `sshRoute` resolves it. */
+export async function aliasRoute(alias: string, userConfig: string): Promise<SshRoute> {
+  const got = await resolve(userConfig, ["--", alias]);
+  const route: SshRoute = spelledOut(got, alias);
   const jumps = got.get("proxyjump");
   if (jumps && jumps !== "none") route.jump = (await Promise.all(jumps.split(",").map((spec) => hop(userConfig, spec)))).join(",");
   return route;
 }
 
+/** The keys the person's own ssh would offer `target`, from their config as `ssh -G` reads it. */
+export async function ownIdentity(target: SshTarget, userConfig: string): Promise<OwnIdentity> {
+  const lines = await resolveLines(userConfig, resolveArgs(target));
+  const agent = lines.find(([key]) => key === "identityagent")?.[1];
+  return {
+    identityFiles: lines.filter(([key]) => key === "identityfile").map(([, value]) => value),
+    agent: agent && agent !== "SSH_AUTH_SOCK" ? agent : null,
+    identitiesOnly: lines.find(([key]) => key === "identitiesonly")?.[1] === "yes",
+  };
+}
+
 /**
  * The arguments for `/usr/bin/ssh` to `link`, with `flags` before the destination and `command`
- * after it. No config file is read (`-F /dev/null`), so the only key offered is Realm's, the only
- * forwards are the ones in `flags`, the host key check is Realm's pin, and no shared connection is
- * joined or left running.
+ * after it. No config file is read (`-F /dev/null`), so the only keys offered are Realm's (or, with
+ * `link.own`, the ones the person's ssh would offer), the only forwards are the ones in `flags`, the
+ * host key check is Realm's pin, and no shared connection is joined or left running.
  */
 export function sshArgv(link: SshLink, flags: string[] = [], command?: string): string[] {
+  const identity = link.own
+    ? [
+        ...(link.own.agent ? [`IdentityAgent=${quote(link.own.agent)}`] : []),
+        ...link.own.identityFiles.map((f) => `IdentityFile=${quote(f)}`),
+        `IdentitiesOnly=${link.own.identitiesOnly ? "yes" : "no"}`,
+      ]
+    : [`IdentityAgent=${quote(link.agentSocket)}`, `IdentityFile=${quote(link.identityFile)}`, "IdentitiesOnly=yes"];
   const options = [
     "BatchMode=yes",
     "StrictHostKeyChecking=yes",
     `UserKnownHostsFile=${quote(link.knownHosts)}`,
     "GlobalKnownHostsFile=/dev/null",
     `HostKeyAlias=${hostKeyAlias(link.hostId)}`,
-    `IdentityAgent=${quote(link.agentSocket)}`,
-    `IdentityFile=${quote(link.identityFile)}`,
-    "IdentitiesOnly=yes",
+    ...identity,
     "ForwardAgent=no",
     "ControlMaster=no",
     "ControlPath=none",

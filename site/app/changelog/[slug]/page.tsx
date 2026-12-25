@@ -33,6 +33,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       description: plainText(entry.summary),
       publishedTime: entry.date,
     },
+    twitter: { card: "summary_large_image", title: entry.title, description: plainText(entry.summary) },
   }
 }
 

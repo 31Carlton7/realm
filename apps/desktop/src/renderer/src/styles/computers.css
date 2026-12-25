@@ -1,0 +1,130 @@
+/* Add a computer (components/AddComputerSheet.tsx), ported from redesigns/68-cloud-computers.html,
+   direction A: the sheet with its own head (Back, mark, title, step, Close), a body that scrolls, and a
+   foot holding the price line and the one decision. Groups are Codex's card; rows divide on inset
+   hairlines; a status row is a glyph, a sentence and one action; setup is a column of steps. */
+.cc-sheet { width: 560px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--canvas); color: var(--ink); box-shadow: var(--shadow-sheet); outline: none;
+  border-radius: var(--sq-xl); corner-shape: superellipse(var(--sq-k)); }
+.cc-head { display: flex; align-items: center; gap: var(--sp-2); height: 60px; padding: 0 var(--sp-3) 0 var(--sp-6); flex: none; }
+.cc-head[data-back] { padding-left: var(--sp-3); }
+.cc-head h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--t-weight-semibold) var(--t-title-s)/var(--t-title-s-line) var(--font-ui); letter-spacing: var(--t-tracking-title); }
+.cc-mark { display: grid; flex: none; }
+.cc-stepn { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-sp { flex: 1; }
+.cc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-4);
+  padding: 0 var(--sp-6) var(--sp-5); --fade-top-h: 24px; --fade-h: 28px; }
+.cc-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4) var(--sp-6); flex: none; }
+.cc-price { flex: 1; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; text-wrap: balance; }
+.cc-lede { margin: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); text-wrap: balance; }
+.cc-quiet { margin: 0; padding: 0 var(--sp-1); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); text-wrap: balance; }
+.cc-linkline { margin: 0; display: flex; }
+
+/* A group: a step above the ground, its rows divided by hairlines inset past the mark. */
+.cc-ghd { display: flex; align-items: flex-end; gap: var(--sp-2); padding: 0 var(--sp-1) var(--sp-2);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.cc-ghd-end { margin-left: auto; font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.cc-grp { display: flex; flex-direction: column; padding: var(--sp-1); background: var(--fill-1);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.cc-row { position: relative; display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 60px; padding: 10px var(--sp-3);
+  border: 0; background: none; color: inherit; font: inherit; text-align: left;
+  border-radius: var(--r-md); corner-shape: var(--corner-md); }
+.cc-row + .cc-row::before { content: ""; position: absolute; top: 0; left: 52px; right: var(--sp-3); height: var(--hairline-w); background: var(--line); }
+button.cc-row:hover:not(:disabled) { background: var(--fill-2); }
+button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); }
+.cc-row[data-on] { background: var(--accent-tint); }
+:is(button.cc-row:hover:not(:disabled), .cc-row[data-on])::before,
+:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { display: none; }
+.cc-row:disabled { opacity: .55; }
+.cc-mk { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink); }
+.cc-glyph { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink-2); }
+.cc-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
+.cc-nm { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-neu { font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.cc-ln { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.cc-end { display: flex; align-items: center; gap: var(--sp-2); flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
+
+/* A status row: a glyph in its state's ink, the sentence in body ink, one action. */
+.cc-status { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3) 14px; background: var(--fill-1);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.cc-status .cc-tx .cc-ln { white-space: normal; text-wrap: balance; }
+.cc-g { display: grid; flex: none; margin-top: 1px; }
+.cc-act { flex: none; align-self: center; }
+:is(.cc-g, .cc-mk-step)[data-tone="ok"], .cc-ok { color: var(--green); display: grid; }
+:is(.cc-g, .cc-mk-step)[data-tone="bad"] { color: var(--red); }
+.cc-g[data-tone="you"] { color: var(--orange); }
+.cc-g[data-tone="neu"] { color: var(--ink-3); }
+
+/* Fields: tall, the task's own. */
+.cc-three { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: var(--sp-3); }
+.cc-fld { display: flex; flex-direction: column; gap: var(--sp-1-5); min-width: 0; }
+.cc-lb { font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.cc-inp { height: var(--h-lg); min-width: 0; padding: 0 var(--sp-3); border: 0; outline: none; background: var(--fill-2); color: var(--ink);
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.cc-inp::placeholder { color: var(--ink-3); }
+.cc-inp:focus-visible { box-shadow: var(--ring-focus); }
+
+/* Setup: a column of steps, each a mark, its name, how long it took, and a line under. */
+.cc-steps { display: flex; flex-direction: column; }
+.cc-stp { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: start; padding: 10px var(--sp-1); }
+.cc-stp + .cc-stp::before { content: ""; position: absolute; left: 15.5px; top: -6px; width: 1px; height: 12px; background: var(--line-strong); }
+.cc-mk-step { display: grid; place-items: center; width: 24px; height: 24px; color: var(--accent); }
+.cc-mk-step[data-pend]::after { content: ""; box-sizing: border-box; width: 14px; height: 14px; border-radius: var(--r-circle); border: 1.5px solid var(--line-strong); }
+.cc-stp .cc-nm { line-height: 24px; }
+.cc-stp[data-state="waiting"] .cc-nm { color: var(--ink-2); font-weight: var(--t-weight-regular); }
+.cc-stp .cc-tm { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); line-height: 24px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.cc-stp .cc-ln { grid-column: 2 / 4; margin-top: calc(-1 * var(--sp-1)); white-space: normal; text-wrap: pretty; }
+.cc-stp[data-state="waiting"] .cc-ln { color: var(--ink-3); }
+.cc-fix { grid-column: 2 / 4; margin-top: var(--sp-1-5); }
+.cc-fix-text { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.cc-cmd { display: flex; align-items: center; gap: var(--sp-2); height: 40px; margin-top: var(--sp-2); padding: 0 var(--sp-1-5) 0 var(--sp-3); overflow: hidden;
+  background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink); white-space: nowrap; }
+.cc-cmd { letter-spacing: normal; }
+.cc-cmd > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.cc-acts { display: flex; gap: var(--sp-2); margin-top: 10px; }
+
+/* Edit computer (components/EditComputerSheet.tsx), the mockup's frame 6: a strip of what is true now,
+   the fields the driver lets change, a read-only line of what was set when it was made, the row of
+   actions with Remove at its far end, and Remove's own confirm listing exactly what goes. */
+.cc-facts { display: grid; grid-template-columns: repeat(3, 1fr); padding: var(--sp-3) var(--sp-1); background: var(--fill-1);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.cc-facts > div { display: flex; flex-direction: column; gap: var(--sp-0-5); min-width: 0; padding: 0 14px; }
+.cc-facts > div + div { border-left: var(--hairline-w) solid var(--line); }
+.cc-k { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.cc-v { display: flex; align-items: center; gap: var(--sp-1-5); overflow: hidden; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); font-variant-numeric: tabular-nums; }
+.cc-dot { flex: none; width: 7px; height: 7px; border-radius: var(--r-circle); background: currentColor; color: var(--ink-3); }
+.cc-dot[data-tone="ok"] { color: var(--green); }
+.cc-dot[data-tone="you"] { color: var(--orange); }
+.cc-dot[data-tone="bad"] { color: var(--red); }
+.cc-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent-ink);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.cc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cc-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.cc-lb .cc-hint { margin-left: var(--sp-1-5); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.cc-inp[data-ro] { background: none; box-shadow: var(--shadow-hairline-inset); color: var(--ink-2); }
+.cc-selwrap { position: relative; display: flex; color: var(--ink-3); }
+.cc-selwrap > select { flex: 1; appearance: none; padding-right: 36px; }
+.cc-selwrap > svg { position: absolute; right: var(--sp-3); top: 50%; translate: 0 -50%; pointer-events: none; }
+.cc-rorow { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); padding: 0 var(--sp-0-5);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.cc-rorow b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.cc-acts-row { display: flex; align-items: center; gap: var(--sp-2); }
+.cc-acts-row .btn { gap: var(--sp-1-5); }
+.cc-filled path { fill: currentColor; }
+.cc-danger { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-2); border: 0; background: none; color: var(--red);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.cc-danger:hover:not(:disabled) { background: var(--fill-2); }
+.cc-body-line { margin: 0; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.cc-gone { display: flex; flex-direction: column; padding: var(--sp-1) 14px; background: var(--fill-1);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.cc-gone > div { display: flex; align-items: center; gap: 10px; min-height: 36px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.cc-gone > div + div { border-top: var(--hairline-w) solid var(--line); }
+.cc-gone .cc-k { margin-left: auto; font-size: var(--t-small); }
+/* Tabular figures space out the hyphens in names like build-box and e2-standard-4. */
+.cc-status .cc-tx .cc-ln { font-variant-numeric: normal; }
+/* Step 4's agents: a state in words, signed in with a green dot before it. */
+.cc-st { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+.cc-after { margin-top: var(--sp-2); }

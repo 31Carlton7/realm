@@ -159,3 +159,97 @@ export function realmFit(computer: Realm, mac: Realm): RealmFit {
   if (order < 0) return "older";
   return computer.protocol === mac.protocol ? "newer" : "update-mac";
 }
+
+/** An alias from the person's `~/.ssh/config` (and its Includes), with where `ssh -G` says it goes.
+ *  `problem` says why Realm will not dial it, such as an alias that needs a ProxyCommand. */
+export const SshConfigHostSchema = z.object({
+  alias: z.string(),
+  host: z.string(),
+  user: z.string(),
+  port: z.number().int(),
+  jump: z.string().nullable(),
+  problem: z.string().nullable(),
+});
+export type SshConfigHost = z.infer<typeof SshConfigHostSchema>;
+
+/** A server `realm remote add` saved in `remotes.json`, offered as a host to set up properly. */
+export const RemoteSuggestionSchema = z.object({ name: z.string(), host: z.string() });
+export type RemoteSuggestion = z.infer<typeof RemoteSuggestionSchema>;
+
+/** A first look at a computer the person has, with their own SSH setup, before Realm changes anything
+ *  there. `hostKeys` are its public key lines and `fingerprints` their SHA256s: from the person's
+ *  known_hosts, or read off the computer (`scanned`) and not trusted until the person says so, or the
+ *  ones they trusted (`trusted`). `answered` is whether their login worked, and `system` what
+ *  `uname -sm` said. */
+export const ExistingCheckSchema = z.object({
+  answered: z.boolean(),
+  hostKeys: z.array(z.string()),
+  fingerprints: z.array(z.string()),
+  keySource: z.enum(["known_hosts", "scanned", "trusted"]).nullable(),
+  system: z.string().nullable(),
+  problem: z.string().nullable(),
+});
+export type ExistingCheck = z.infer<typeof ExistingCheckSchema>;
+
+/** Labels Realm keeps on a computer, `key=value` as a cloud labels its machines: lowercase letters,
+ *  digits, `-` and `_`, a key starting with a letter. */
+export const ComputerLabelsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/), z.string().regex(/^[a-z0-9_-]{0,63}$/));
+export type ComputerLabels = z.infer<typeof ComputerLabelsSchema>;
+
+/** One thing Remove deletes, as its confirm lists it. `detail` is its size or type, where it has one. */
+export const RemovedThingSchema = z.object({
+  what: z.enum(["machine", "disk", "key", "token"]),
+  label: z.string(),
+  detail: z.string().nullable(),
+});
+export type RemovedThing = z.infer<typeof RemovedThingSchema>;
+
+/** What Edit shows about a computer as it is now, drawn from its `driver`. `status` is what its provider says, null for a
+ *  computer Realm did not make, which has no provider to ask. `since` is when it last started or
+ *  stopped as far as Realm saw. `price` is the driver's list price for its shape, null where the
+ *  person already pays for it. `removes` is exactly what Remove deletes, and `keeps` what it leaves
+ *  that the person might expect gone. */
+export const ComputerStateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** The driver it was added with, as `computers.drivers` lists it (AWS too while it is hidden there). */
+  driver: DriverMetaSchema,
+  /** Who it was made as, where Realm recorded that. */
+  account: z.string().nullable(),
+  /** Its options as chosen, by `DriverOption.key`; empty for a computer Realm did not make. */
+  options: z.record(z.unknown()),
+  status: ComputerStatusSchema.nullable(),
+  since: z.number().nullable(),
+  setup: SetupStateSchema,
+  labels: ComputerLabelsSchema,
+  price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative() }).nullable(),
+  removes: z.array(RemovedThingSchema),
+  keeps: z.string().nullable(),
+});
+export type ComputerState = z.infer<typeof ComputerStateSchema>;
+
+/** A change Edit saves. Only what the computer's driver marks as changeable is taken: a new name where
+ *  it can be renamed, labels where it declares them, and `options` (its spec's own fields, such as
+ *  `size`) where they are `live` or `restart`. */
+export const ComputerEditSchema = z.object({
+  name: z.string().trim().min(1).max(64).optional(),
+  labels: ComputerLabelsSchema.optional(),
+  options: z.record(z.unknown()).optional(),
+});
+export type ComputerEdit = z.infer<typeof ComputerEditSchema>;
+
+/** What a session's own checkout would clone on another computer ("Clone this space's repo"): its
+ *  `origin` as an address that computer can fetch without this Mac's keys, the branch, and how many
+ *  commits the branch has that `origin` does not, which a clone there would not get. */
+export const CloneSourceSchema = z.object({ url: z.string(), repo: z.string(), branch: z.string(), ahead: z.number().int() });
+export type CloneSource = z.infer<typeof CloneSourceSchema>;
+
+/** The sign-ins a computer can be given, each once, in a terminal over SSH: an agent's own login, or
+ *  GitHub's (`gh`), which git there then uses for private repos. */
+export const ComputerSignInSchema = z.enum(["claude", "codex", "github"]);
+export type ComputerSignIn = z.infer<typeof ComputerSignInSchema>;
+
+/** An agent on a computer as Realm there probes it: whether its CLI is there, and signed in (null
+ *  when the CLI did not say). */
+export const ComputerAgentSchema = z.object({ kind: z.enum(["claude", "codex"]), available: z.boolean(), loggedIn: z.boolean().nullable() });
+export type ComputerAgent = z.infer<typeof ComputerAgentSchema>;

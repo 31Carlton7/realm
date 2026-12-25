@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { CloudStatus } from "@realm/contracts";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { CloudStatus, ComputerSetup, ExistingCheck, SetupStep } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, fakeDrivers, type FakeData } from "../state/store.test-fakes";
 import { AddComputerSheet } from "./AddComputerSheet";
@@ -18,22 +18,28 @@ async function mount(overrides: FakeData = {}, tweak: (api: ReturnType<typeof fa
   return { api, store };
 }
 
-const row = (name: string) => within(screen.getByText(name).closest("li")!);
+/** A row of the window by the name it shows, the row itself when it is the button. */
+const rowEl = (name: string) => screen.getByText(name).closest<HTMLElement>(".cc-row")!;
+const row = (name: string) => within(rowEl(name));
+/** Waits for a machine driver's row to take a press, then presses it. */
+async function pressRow(name: string) {
+  await screen.findByText(name);
+  await waitFor(() => expect(rowEl(name)).toBeEnabled());
+  fireEvent.click(rowEl(name));
+}
 
 afterEach(cleanup);
 
 describe("Add a computer sheet", () => {
   it("says only what a cloud machine does in this build: no session runs on it, so nothing wakes on send", async () => {
     await mount();
-    await row("Blaxel").findByText("A sandbox in your own workspace that pauses by itself when idle.");
+    await screen.findByText("A sandbox in your own workspace that pauses by itself when idle.");
     expect(screen.queryByText(/wakes on send|wake/i)).toBeNull();
   });
 
   it("adds a Blaxel sandbox from its row with the defaults, after its sheet shows the shape and the price", async () => {
     const { api, store } = await mount();
-    const add = await row("Blaxel").findByRole("button", { name: "Add" });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
+    await pressRow("Blaxel");
     const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
     expect(sheet.getByRole("combobox", { name: "Memory" })).toHaveValue("8192");
     expect(sheet.getByText(/About \$0\.33 an hour while busy/)).toBeInTheDocument();
@@ -48,9 +54,7 @@ describe("Add a computer sheet", () => {
 
   it("makes the sandbox with the options chosen under More options, and says what is wrong before it can be added", async () => {
     const { store } = await mount();
-    const add = await row("Blaxel").findByRole("button", { name: "Add" });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
+    await pressRow("Blaxel");
     const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
     fireEvent.change(sheet.getByRole("combobox", { name: "Region" }), { target: { value: "eu-lon-1" } });
     fireEvent.change(sheet.getByRole("combobox", { name: "Memory" }), { target: { value: "4096" } });
@@ -90,21 +94,17 @@ describe("Add a computer sheet", () => {
     let made = () => {};
     const addHost = api.cloudAddHost;
     api.cloudAddHost = async (...args) => { await new Promise<void>((r) => { made = r; }); return addHost(...args); };
-    const add = await row("Blaxel").findByRole("button", { name: "Add" });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
+    await pressRow("Blaxel");
     fireEvent.click(screen.getByRole("button", { name: "Add sandbox" }));
     store.getState().openSheet({ kind: "new-space" });
     made();
-    await waitFor(() => expect(row("Blaxel").getByRole("button", { name: "Add" })).toBeEnabled());
+    await waitFor(() => expect(store.getState().cloud!.hosts).toHaveLength(1));
     expect(store.getState().sheet).toEqual({ kind: "new-space" });
   });
 
   it("Back from the confirm makes nothing and returns to the list", async () => {
     const { api } = await mount();
-    const add = await row("AWS").findByRole("button", { name: "Add" });
-    await waitFor(() => expect(add).toBeEnabled());
-    fireEvent.click(add);
+    await pressRow("AWS");
     const sheet = within(screen.getByRole("dialog", { name: "Add an AWS instance?" }));
     expect(sheet.getByText(/until you remove it\. Realm can't run sessions on it yet\.$/)).toBeInTheDocument();
     expect(sheet.queryByText(/stops? (itself|after|when)|idle/i)).toBeNull();
@@ -115,6 +115,7 @@ describe("Add a computer sheet", () => {
 
   it("sends Google Cloud to Settings ▸ Devices until a project is chosen", async () => {
     const { store } = await mount();
+    await screen.findByText("Google Cloud");
     const open = await row("Google Cloud").findByRole("button", { name: "Open Settings" });
     expect(row("Google Cloud").getByText("Choose its billing account and project in Settings first.")).toBeInTheDocument();
     fireEvent.click(open);
@@ -126,8 +127,8 @@ describe("Add a computer sheet", () => {
     const base = fakeApi().data.cloud;
     const cloud: CloudStatus = { ...base, blaxel: { ...base.blaxel, workspace: null, problem: "Not signed in to Blaxel. Run bl login in Terminal." } };
     const { api } = await mount({ cloud });
-    await row("Blaxel").findByText(/Run bl login/);
-    expect(row("Blaxel").queryByRole("button", { name: "Add" })).toBeNull();
+    await screen.findByText(/Run bl login/);
+    expect(rowEl("Blaxel").tagName).toBe("DIV");
     fireEvent.click(row("Blaxel").getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(api.calls.filter((c) => c === "cloudStatus")).toHaveLength(2));
   });
@@ -135,8 +136,8 @@ describe("Add a computer sheet", () => {
   it("offers no Add on a disconnected account, only the way to reconnect it", async () => {
     const base = fakeApi().data.cloud;
     const { store } = await mount({ cloud: { ...base, disconnectedAccounts: [{ provider: "blaxel", account: "your-team", disconnectedAt: 1 }] } });
-    await row("Blaxel").findByText("Disconnected from your-team. Reconnect it in Settings.");
-    expect(row("Blaxel").queryByRole("button", { name: "Add" })).toBeNull();
+    await screen.findByText("Disconnected from your-team. Reconnect it in Settings.");
+    expect(rowEl("Blaxel").tagName).toBe("DIV");
     fireEvent.click(row("Blaxel").getByRole("button", { name: "Open Settings" }));
     expect(store.getState().settingsPageTab).toBe("devices");
   });
@@ -144,7 +145,7 @@ describe("Add a computer sheet", () => {
   it("leaves AWS out where the server doesn't offer it", async () => {
     const base = fakeApi().data.cloud;
     await mount({ cloud: { ...base, aws: null } });
-    await row("Blaxel").findByRole("button", { name: "Add" });
+    await waitFor(() => expect(rowEl("Blaxel")).toBeEnabled());
     expect(screen.queryByText("AWS")).toBeNull();
   });
 
@@ -156,7 +157,7 @@ describe("Add a computer sheet", () => {
 
   it("draws its rows from computers.drivers: AWS stays out when REALM_AWS_HOSTS leaves it off the list", async () => {
     const { api } = await mount({ computerDrivers: fakeDrivers(false) });
-    await row("Blaxel").findByRole("button", { name: "Add" });
+    await waitFor(() => expect(rowEl("Blaxel")).toBeEnabled());
     expect(api.calls).toContain("computerDrivers");
     expect(screen.queryByText("AWS")).toBeNull();
   });
@@ -164,22 +165,24 @@ describe("Add a computer sheet", () => {
   it("names each row and draws its mark as its driver says", async () => {
     const drivers = fakeDrivers(true).map((d) => (d.id === "gcp" ? { ...d, name: "Compute Engine", logo: "aws" } : d));
     await mount({ computerDrivers: drivers });
+    await screen.findByText("Compute Engine");
     expect(await row("Compute Engine").findByRole("button", { name: "Open Settings" })).toBeInTheDocument();
-    expect(screen.getByText("Compute Engine").closest("li")!.querySelector('svg[data-brand="aws"]')).not.toBeNull();
+    expect(rowEl("Compute Engine").querySelector('svg[data-brand="aws"]')).not.toBeNull();
     expect(screen.queryByText("Google Cloud")).toBeNull();
   });
 
   it("lists AWS once the server offers it", async () => {
     await mount();
-    expect(await row("AWS").findByRole("button", { name: "Add" })).toBeInTheDocument();
+    await screen.findByText("AWS");
+    await waitFor(() => expect(rowEl("AWS")).toBeEnabled());
   });
 
   it("makes the machine on the default account Settings picked, and names it in the row and the sheet", async () => {
     const base = fakeApi().data.cloud;
     const stored = { id: "acct-1", provider: "blaxel" as const, name: "stub-workspace", method: "key" as const, project: null, addedAt: 1, disconnected: false };
     const { api, store } = await mount({ cloud: { ...base, accounts: [stored], defaultAccounts: { ...base.defaultAccounts, blaxel: "acct-1" } } });
-    await row("Blaxel").findByText("On stub-workspace, your default account.");
-    fireEvent.click(row("Blaxel").getByRole("button", { name: "Add" }));
+    await screen.findByText("On stub-workspace, your default account.");
+    fireEvent.click(rowEl("Blaxel"));
     const sheet = within(screen.getByRole("dialog", { name: "Add a Blaxel sandbox" }));
     expect(sheet.getByText(/stub-workspace/)).toBeInTheDocument();
     fireEvent.click(sheet.getByRole("button", { name: "Add sandbox" }));
@@ -187,3 +190,136 @@ describe("Add a computer sheet", () => {
     await waitFor(() => expect(api.calls).toContain(`cloudAddHost:blaxel:${store.getState().activeSpaceId}`));
   });
 });
+
+const HOSTS = {
+  hosts: [
+    { alias: "homelab", host: "10.0.4.12", user: "dev", port: 22, jump: null, problem: null },
+    { alias: "gpu-rig", host: "gpu-rig.tail-example.ts.net", user: "ml", port: 2201, jump: null, problem: null },
+    { alias: "piped", host: "", user: "", port: 22, jump: null, problem: "piped reaches its computer through a ProxyCommand, which Realm does not run" },
+  ],
+  remotes: [{ name: "rack", host: "rack-02.example.net" }],
+};
+const SCANNED: ExistingCheck = { answered: false, hostKeys: ["ssh-ed25519 AAAAnew"], fingerprints: ["SHA256:n3wK3yF1ngerpr1nt"], keySource: "scanned", system: null, problem: null };
+
+/** A computer's setup with each step in the state named, the rest waiting. */
+function setupOf(hostId: string, states: Partial<Record<SetupStep["step"], Partial<SetupStep>>>, state: ComputerSetup["state"] = "setting-up"): ComputerSetup {
+  const steps = (["connect", "add-key", "install", "claude", "packages", "start", "token", "check"] as const).map((step): SetupStep =>
+    ({ step, state: "waiting", startedAt: null, endedAt: null, error: null, fix: null, ...states[step] }));
+  return { hostId, state, steps };
+}
+
+describe("Add a computer: one you already have", () => {
+  it("lists the computers you have first, from your SSH config, before the providers", async () => {
+    await mount({ sshHosts: HOSTS });
+    expect(await screen.findByText("homelab, gpu-rig and 1 more in ~/.ssh/config")).toBeInTheDocument();
+    const names = [...document.querySelectorAll(".cc-row .cc-nm")].map((n) => n.textContent);
+    expect(names.slice(0, 2)).toEqual(["From your SSH config", "Type an address"]);
+    expect(names.indexOf("From your SSH config")).toBeLessThan(names.indexOf("Google Cloud"));
+  });
+
+  it("checks the host you pick with your key, then sets it up under the name you give it", async () => {
+    const { api, store } = await mount({ sshHosts: HOSTS });
+    fireEvent.click(await screen.findByText("From your SSH config"));
+    const dialog = within(screen.getByRole("dialog", { name: "From your SSH config" }));
+    expect(dialog.getByText("2 of 4")).toBeInTheDocument();
+    expect(dialog.getByRole("radio", { name: /piped/ })).toBeDisabled();
+    expect(dialog.getByRole("button", { name: /^Set up/ })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("radio", { name: /homelab/ }));
+    expect(await dialog.findByText("homelab answered with your key")).toBeInTheDocument();
+    expect(api.calls).toContain("computerCheck:homelab");
+    expect(dialog.getByText("Linux x86_64")).toBeInTheDocument();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name in Realm" }), { target: { value: "lab" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Set up lab" }));
+    const setup = within(await screen.findByRole("dialog", { name: "Setting up lab" }));
+    expect(api.calls).toContain(`computerAdd:lab:${store.getState().activeSpaceId}:ssh-ed25519 AAAAC3Nza`);
+    expect(setup.getByText("3 of 4")).toBeInTheDocument();
+    expect(setup.getByText("Logs in with your key and reads what it runs")).toBeInTheDocument();
+    expect(setup.getByText("You can close this. Setup carries on.")).toBeInTheDocument();
+  });
+
+  it("never logs in to a computer it has not seen before until you trust its host key", async () => {
+    const trusted: ExistingCheck = { ...SCANNED, answered: true, keySource: "trusted", system: "Linux aarch64" };
+    const { api } = await mount({ sshHosts: HOSTS, computerCheck: (_ssh, hostKeys) => (hostKeys ? trusted : SCANNED) });
+    fireEvent.click(await screen.findByText("From your SSH config"));
+    fireEvent.click(screen.getByRole("radio", { name: /gpu-rig/ }));
+    expect(await screen.findByText("First time Realm sees gpu-rig")).toBeInTheDocument();
+    expect(screen.getByText(/SHA256:n3wK3yF1ngerpr1nt/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set up gpu-rig" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Trust" }));
+    expect(await screen.findByText("gpu-rig answered with your key")).toBeInTheDocument();
+    expect(api.calls).toContain("computerCheck:gpu-rig:trusted");
+    fireEvent.click(screen.getByRole("button", { name: "Set up gpu-rig" }));
+    await waitFor(() => expect(api.calls).toContain(`computerAdd:gpu-rig:${api.data.spaces[0]!.id}:ssh-ed25519 AAAAnew`));
+  });
+
+  it("says what is wrong when none of your keys opens it, and sets nothing up", async () => {
+    const { api } = await mount({ sshHosts: HOSTS, computerCheck: () => ({ ...SCANNED, keySource: "known_hosts", problem: "None of your SSH keys worked on homelab." }) });
+    fireEvent.click(await screen.findByText("From your SSH config"));
+    fireEvent.click(screen.getByRole("radio", { name: /homelab/ }));
+    expect(await screen.findByText("None of your SSH keys worked on homelab.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set up homelab" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => expect(api.calls.filter((c) => c === "computerCheck:homelab")).toHaveLength(2));
+    expect(api.calls.some((c) => c.startsWith("computerAdd"))).toBe(false);
+  });
+
+  it("checks a typed address once typing stops, asks for the user, and offers saved remotes", async () => {
+    const { api } = await mount({ sshHosts: HOSTS });
+    fireEvent.click(await screen.findByText("Type an address"));
+    const dialog = within(screen.getByRole("dialog", { name: "Type an address" }));
+    expect(dialog.getByText("rack-02.example.net")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Set up" })).toBeDisabled();
+    fireEvent.click(dialog.getByText("rack"));
+    expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue("@rack-02.example.net");
+    expect(await dialog.findByText("Add the user to log in as: user@host.", {}, { timeout: 2000 })).toBeInTheDocument();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Address" }), { target: { value: "dev@192.0.2.44" } });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Port" }), { target: { value: "2222" } });
+    expect(await dialog.findByText("192.0.2.44 answered with your key", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.startsWith("computerCheck"))).toEqual(["computerCheck:dev@192.0.2.44:2222"]);
+    expect(dialog.getByRole("button", { name: "Set up rack" })).toBeEnabled();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name in Realm" }), { target: { value: "" } });
+    expect(dialog.getByRole("button", { name: "Set up 192.0.2.44" })).toBeEnabled();
+  });
+
+  it("shows a failed step's fix, tries again from that step, and links to the computer's log", async () => {
+    const { api, store } = await mount();
+    store.getState().applyComputerSetup(setupOf("h1", {
+      connect: { state: "done", startedAt: 0, endedAt: 3000 },
+      "add-key": { state: "done", startedAt: 3000, endedAt: 4000 },
+      install: { state: "done", startedAt: 4000, endedAt: 62_000 },
+      claude: { state: "done", startedAt: 4000, endedAt: 40_000 },
+      packages: { state: "done", startedAt: 62_000, endedAt: 63_000 },
+      start: { state: "failed", startedAt: 63_000, endedAt: 67_000, error: "Linger is off, so Realm would stop when you log out there", fix: 'Run `sudo loginctl enable-linger "$USER"` there, then Try again.' },
+    }, "failed"));
+    cleanup();
+    store.getState().openSheet({ kind: "add-computer", hostId: "h1", name: "homelab" });
+    render(<StoreContext.Provider value={store}><AddComputerSheet /></StoreContext.Provider>);
+    const dialog = within(screen.getByRole("dialog", { name: "Setting up homelab" }));
+    expect(dialog.getByText("Linger is off, so Realm would stop when you log out there")).toBeInTheDocument();
+    expect(dialog.getByText('sudo loginctl enable-linger "$USER"')).toBeInTheDocument();
+    expect(dialog.getByText("0:58")).toBeInTheDocument();
+    expect(dialog.getByText("Nothing is removed. Steps that worked are kept.")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Try again from Start" }));
+    await waitFor(() => expect(api.calls).toContain("computerSetup:h1:start"));
+    fireEvent.click(dialog.getByRole("button", { name: "Show the log" }));
+    await waitFor(() => expect(api.calls.some((c) => c.startsWith("openDocumentPath:") && c.endsWith("/logs/computers/h1.log"))).toBe(true));
+    expect(store.getState().sheet).toBeNull();
+  });
+
+  it("follows the setup as the server reports it, and says it is ready at step 4", async () => {
+    const { store } = await mount();
+    store.getState().applyComputerSetup(setupOf("h2", { connect: { state: "running", startedAt: Date.now() } }));
+    cleanup();
+    store.getState().openSheet({ kind: "add-computer", hostId: "h2", name: "homelab" });
+    render(<StoreContext.Provider value={store}><AddComputerSheet /></StoreContext.Provider>);
+    expect(screen.getByRole("dialog", { name: "Setting up homelab" })).toBeInTheDocument();
+    const done = { state: "done" as const, startedAt: 0, endedAt: 1000 };
+    act(() => store.getState().applyComputerSetup(setupOf("h2", { connect: done, "add-key": done, install: done, claude: done, packages: done, start: done, token: done, check: done }, "ready")));
+    const ready = within(await screen.findByRole("dialog", { name: "homelab is ready" }));
+    expect(ready.getByText("4 of 4")).toBeInTheDocument();
+    expect(ready.getByText(/Nothing on this Mac\./)).toBeInTheDocument();
+    fireEvent.click(ready.getByRole("button", { name: "Done" }));
+    expect(store.getState().sheet).toBeNull();
+  });
+});
+

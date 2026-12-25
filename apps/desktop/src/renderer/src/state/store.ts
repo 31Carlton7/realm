@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type ComputerDriver, type DriverId, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type CloneSource, type ComputerAgent, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerSignIn, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -306,6 +306,37 @@ export type Api = TeammatesApi & {
   listHosts(): Promise<Host[]>;
   /** `computers.drivers`: the kinds of computer this server can make, each with its accounts. */
   computerDrivers(): Promise<ComputerDriver[]>;
+  /** `computers.ssh.hosts`: the person's SSH aliases as ssh resolves them, and their saved remotes. */
+  computerSshHosts(): Promise<MethodResult<"computers.ssh.hosts">>;
+  /** `computers.ssh.check`: a first login with the person's own keys, which changes nothing there. */
+  computerCheck(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
+  /** `computers.add`: records a computer the person has and starts setting it up. */
+  computerAdd(input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup>;
+  /** `computers.setup`: Try again from `from`. */
+  computerSetup(id: string, from?: SetupStepId): Promise<ComputerSetup>;
+  computerSetupGet(id: string): Promise<ComputerSetup>;
+  computerLog(id: string): Promise<{ path: string }>;
+  /** `computers.state`: what Edit shows about a computer now, its provider asked afresh. */
+  computerState(id: string): Promise<ComputerState>;
+  computerStart(id: string): Promise<ComputerState>;
+  computerStop(id: string): Promise<ComputerState>;
+  computerEdit(id: string, edit: ComputerEdit): Promise<ComputerState>;
+  /** `computers.remove`: deletes what `computerState(id).removes` lists. */
+  computerRemove(id: string): Promise<void>;
+  /** `computers.update`: Update Realm on it, or Try again from `from`. */
+  computerUpdate(id: string, from?: SetupStepId): Promise<ComputerSetup>;
+  /** `computers.version`: Realm's version there, and how it fits this Mac's. */
+  computerVersion(id: string): Promise<ComputerRealm>;
+  /** `computers.projects`: the projects Realm has on that computer. */
+  computerProjects(id: string): Promise<{ projects: HostProject[] }>;
+  /** `computers.clone`: clones a repo on that computer as a project there. */
+  computerClone(id: string, spaceId: string, url: string, branch?: string): Promise<HostProject>;
+  /** `computers.cloneSource`: what "Clone this space's repo" would clone for the session. */
+  computerCloneSource(sessionId: string): Promise<CloneSource | null>;
+  /** `computers.agents`: Claude and Codex on that computer. */
+  computerAgents(id: string): Promise<ComputerAgent[]>;
+  /** `computers.signIn`: a terminal in the space, signing in on that computer. */
+  computerSignIn(id: string, spaceId: string, what: ComputerSignIn): Promise<{ terminalId: string; itemId: string }>;
   /** Native folder picker; resolves null when cancelled. */
   pickFolder(): Promise<string | null>;
   /** Native multi-select file picker; resolves [] when cancelled. */
@@ -511,6 +542,8 @@ export type Api = TeammatesApi & {
   layaDeleteRecordings(): Promise<LayaStatus>;
   /** `sessions.setEnvironment` — same guard: rejected once the session has any event. */
   setSessionEnvironment(id: string, environmentId: string): Promise<Session>;
+  /** `sessions.setHost`: the same guard, rejected once the session has any event. */
+  setSessionHost(id: string, host: string, project: HostProject | null): Promise<Session>;
   /** `sessions.moveToSpace` — same guard as setAgent/setEnvironment: rejected once the session has any event. */
   moveSessionToSpace(id: string, spaceId: string): Promise<Session>;
   /** `sessions.keep`: list an unlisted session (the quick chat) in a space, moving it there first. */
@@ -1142,8 +1175,17 @@ export type Sheet =
   | { kind: "whats-new" }
   /** Plan 22: start a lecture (title prompt), wrap one up (pick which), import Plynn recordings. */
   | { kind: "new-lecture" }
-  /** The ways to add a computer sessions can run on, from the machine chip's "Add a computer…". */
-  | { kind: "add-computer" }
+  /** The ways to add a computer sessions can run on, from the machine chip's "Add a computer…".
+   *  With `hostId`, the window opens on that computer's setup. */
+  | { kind: "add-computer"; hostId?: string; name?: string }
+  /** Edit computer: what is true of it now, and what its driver lets change. */
+  | { kind: "edit-computer"; hostId: string }
+  /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
+   *  what `computers.version` said of it. */
+  | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }
+  /** Cloning a repo on the session's computer, from the project chip: `source` is this space's own
+   *  repo, cloned at once; without it the window asks for an address. */
+  | { kind: "clone-repo"; sessionId: string; hostId: string; name: string; source?: CloneSource }
   | { kind: "wrap-up-lecture" }
   | { kind: "plynn-import" }
   /** One plan out of a session's summary, named by the session that proposed it and the plan's own
@@ -1951,6 +1993,12 @@ export type AppState = TeammatesSlice & {
   /** The drivers `computers.drivers` lists, read once with the first `loadHosts`: what Add a computer
    *  and Settings ▸ Devices name and draw each kind of computer by. Null until then. */
   computerDrivers: ComputerDriver[] | null;
+  /** Each computer's setup as `computers.setup.changed` last said it, by host id. */
+  computerSetups: Record<string, ComputerSetup>;
+  /** The projects Realm has on each computer, by host id, as `computers.projects` last said. */
+  hostProjects: Record<string, HostProject[]>;
+  /** What "Clone this space's repo" would clone for each session on another computer, by session id. */
+  cloneSources: Record<string, CloneSource | null>;
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
    *  the space, not the person" rather than as a blank to print. */
@@ -2415,6 +2463,43 @@ export type AppState = TeammatesSlice & {
   openSheet(sheet: Sheet): void;
   loadHosts(): Promise<void>;
   loadComputerDrivers(): Promise<void>;
+  applyComputerSetup(setup: ComputerSetup): void;
+  /** The person's SSH aliases and saved remotes, read fresh each time Add a computer opens. */
+  listSshHosts(): Promise<MethodResult<"computers.ssh.hosts">>;
+  /** A first login with the person's own keys; `hostKeys` are the keys they trusted. */
+  checkComputer(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
+  /** Reads a computer's setup, for a window opened after it started. */
+  loadComputerSetup(id: string): Promise<void>;
+  /** Adds a computer the person has in the active space and starts its setup. Answers its host id. */
+  addExistingComputer(input: { name: string; ssh: SshTarget; hostKeys: string[] }): Promise<string>;
+  /** Try again from `from` and the steps after it. */
+  retryComputerSetup(id: string, from: SetupStepId): Promise<void>;
+  /** Opens the computer's log file in Documents. */
+  openComputerLog(id: string): Promise<void>;
+  /** What Edit shows about a computer now, read afresh each time. */
+  readComputer(id: string): Promise<ComputerState>;
+  /** Start, Stop and Save from the Edit window. Each answers the computer's state after it, and reads
+   *  the lists that name it again. */
+  powerComputer(id: string, to: "start" | "stop"): Promise<ComputerState>;
+  editComputer(id: string, edit: ComputerEdit): Promise<ComputerState>;
+  /** Removes a computer from the Edit window, and the lists that showed it. */
+  removeComputer(id: string): Promise<void>;
+  /** Update Realm on a computer, or Try again from `from` after it rolled back. */
+  updateComputer(id: string, from?: SetupStepId): Promise<void>;
+  loadHostProjects(hostId: string): Promise<void>;
+  loadCloneSource(sessionId: string): Promise<void>;
+  /** Claude and Codex on a computer, as Realm there probes them. */
+  listComputerAgents(hostId: string): Promise<ComputerAgent[]>;
+  /** Puts an untouched session on another computer, asking first (`computer-older`) when Realm there
+   *  does not match this Mac's. */
+  pickSessionHost(sessionId: string, hostId: string): Promise<void>;
+  setSessionHost(sessionId: string, hostId: string, project: HostProject | null): Promise<void>;
+  /** Updates Realm on the computer, puts the session there, and shows the update's steps. */
+  updateComputerFor(sessionId: string, hostId: string, name: string): Promise<void>;
+  /** Clones `url` on the session's computer and puts the session on that project. */
+  cloneOnComputer(sessionId: string, hostId: string, url: string, branch?: string): Promise<void>;
+  /** Opens a terminal in the active space signing in to `what` on the computer, closing any window. */
+  signInOnComputer(hostId: string, what: ComputerSignIn): Promise<void>;
   closeSheet(): void;
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
@@ -5472,7 +5557,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], computerDrivers: null, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, computerSetups: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -6942,6 +7027,78 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       // The list changes only with the server's build and its environment, so one read is enough.
       async loadComputerDrivers() {
         if (get().computerDrivers === null) set({ computerDrivers: await api.computerDrivers() });
+      },
+      applyComputerSetup(setup) { set({ computerSetups: { ...get().computerSetups, [setup.hostId]: setup } }); },
+      listSshHosts: () => api.computerSshHosts(),
+      checkComputer: (ssh, hostKeys) => api.computerCheck(ssh, hostKeys),
+      async loadComputerSetup(id) { get().applyComputerSetup(await api.computerSetupGet(id)); },
+      async addExistingComputer(input) {
+        const setup = await api.computerAdd({ ...input, spaceId: get().activeSpaceId });
+        get().applyComputerSetup(setup);
+        return setup.hostId;
+      },
+      async retryComputerSetup(id, from) { get().applyComputerSetup(await api.computerSetup(id, from)); },
+      async openComputerLog(id) {
+        const { path } = await api.computerLog(id);
+        set({ sheet: null });
+        await get().openDocumentPath(path);
+      },
+      readComputer: (id) => api.computerState(id),
+      async powerComputer(id, to) {
+        const state = await (to === "start" ? api.computerStart(id) : api.computerStop(id));
+        await get().loadCloud();
+        return state;
+      },
+      async editComputer(id, edit) {
+        const state = await api.computerEdit(id, edit);
+        await Promise.all([get().loadCloud(), get().loadHosts()]);
+        return state;
+      },
+      async removeComputer(id) {
+        await api.computerRemove(id);
+        set({ sheet: null });
+        await Promise.all([get().loadCloud(), get().loadHosts()]);
+      },
+      async updateComputer(id, from) { get().applyComputerSetup(await api.computerUpdate(id, from)); },
+      async loadHostProjects(hostId) {
+        const { projects } = await api.computerProjects(hostId);
+        set({ hostProjects: { ...get().hostProjects, [hostId]: projects } });
+      },
+      listComputerAgents: (hostId) => api.computerAgents(hostId),
+      async loadCloneSource(sessionId) {
+        const source = await api.computerCloneSource(sessionId);
+        set({ cloneSources: { ...get().cloneSources, [sessionId]: source } });
+      },
+      async pickSessionHost(sessionId, hostId) {
+        const host = get().hosts.find((h) => h.id === hostId);
+        if (host && host.kind !== "mac") {
+          const realm = await api.computerVersion(hostId);
+          if (realm.fit === "older" || realm.fit === "update-mac") {
+            get().openSheet({ kind: "computer-older", sessionId, hostId, name: host.name, realm });
+            return;
+          }
+        }
+        await get().setSessionHost(sessionId, hostId, null);
+      },
+      async setSessionHost(sessionId, hostId, project) {
+        mergeSession(await api.setSessionHost(sessionId, hostId, project));
+      },
+      async cloneOnComputer(sessionId, hostId, url, branch) {
+        const spaceId = get().sessions[sessionId]?.spaceId; if (!spaceId) return;
+        const project = await api.computerClone(hostId, spaceId, url, branch);
+        await get().setSessionHost(sessionId, hostId, project);
+        await get().loadHostProjects(hostId);
+      },
+      async signInOnComputer(hostId, what) {
+        const sid = get().activeSpaceId; if (!sid) return;
+        const { itemId } = await api.computerSignIn(hostId, sid, what);
+        set({ sheet: null });
+        await adoptItem(sid, itemId, null);
+      },
+      async updateComputerFor(sessionId, hostId, name) {
+        get().applyComputerSetup(await api.computerUpdate(hostId));
+        await get().setSessionHost(sessionId, hostId, null);
+        get().openSheet({ kind: "add-computer", hostId, name });
       },
       closeSheet() { set({ sheet: null }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/

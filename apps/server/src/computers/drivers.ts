@@ -7,7 +7,8 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
-/** A VM's fields as today's create takes them. None can be changed after create yet. */
+/** A VM's fields as today's create takes them. Only the labels Realm keeps on it can be changed after
+ *  create yet. */
 function vmOptions(sizeLabel: string): DriverOption[] {
   return [
     { key: "region", label: "Region", type: "string", group: "basic", mutable: "no", required: true },
@@ -15,12 +16,14 @@ function vmOptions(sizeLabel: string): DriverOption[] {
     { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no", min: 1 },
     { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "no" },
     { key: "spot", label: "Spot", type: "boolean", group: "advanced", mutable: "no", default: false },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
   ];
 }
 
-/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it. */
+/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it.
+ *  A rename changes Realm's name for one, never the instance's. */
 const VM_CAPABILITIES: Capabilities = {
-  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "tailnet",
+  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: true, shell: "ssh", link: "tailnet",
 };
 
 const choices = (values: readonly (string | number)[]) => values.map((v) => ({ value: String(v), label: String(v) }));
@@ -66,6 +69,23 @@ export const BLAXEL_DRIVER: DriverMeta = {
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
   capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
 };
+
+/** A computer the person already has, reached over SSH with their own keys first and Realm's after.
+ *  Only its name can change once it is added. */
+export const EXISTING_DRIVER: DriverMeta = {
+  id: "existing", kind: "attach", name: "A computer you have", logo: "linux",
+  options: [
+    { key: "host", label: "Address", help: "user@host, an IP, or a tailnet name", type: "string", group: "basic", mutable: "no", required: true },
+    { key: "name", label: "Name in Realm", type: "string", group: "basic", mutable: "live", required: true },
+    { key: "port", label: "Port", type: "number", group: "basic", mutable: "no", default: 22, min: 1, max: 65535 },
+    { key: "user", label: "User", type: "string", group: "advanced", mutable: "no" },
+  ],
+  presets: [],
+  capabilities: { stop: false, resize: "none", growDisk: "none", spot: false, gpu: false, idleStop: "none", rename: true, shell: "ssh", link: "ssh-tunnel" },
+};
+
+/** The kinds of computer that are attached rather than made, listed before the ones made. */
+export const ATTACH_DRIVERS: DriverMeta[] = [EXISTING_DRIVER];
 
 /**
  * The registry: every driver this build has. A provider's CLI sign-in drives the machines made as

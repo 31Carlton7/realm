@@ -1,15 +1,23 @@
 import type { Db } from "../db/database";
 import {
-  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, DriverIdSchema, SshTargetSchema,
-  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type SshTarget,
+  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, ComputerLabelsSchema, DriverIdSchema, SshTargetSchema,
+  type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type ComputerLabels, type SshTarget,
 } from "@realm/contracts";
 import { now } from "./rows";
+
+export type HostReach = Pick<CloudHost, "id" | "provider" | "name" | "endpoint" | "account" | "accountId">;
 
 type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
   provider_ref: string | null; endpoint_json: string | null; realm_version: string | null;
   last_state: string; last_state_at: number | null; created_at: number; updated_at: number;
   account: string | null; account_id: string | null;
+};
+
+/** A row as Edit reads it, whatever kind of computer it is. */
+export type Computer = {
+  id: string; name: string; driver: string; spec: CloudHostSpec | null; providerRef: string | null;
+  account: string | null; accountId: string | null; lastState: CloudHostState; lastStateAt: number | null;
 };
 
 /** Null for a row this build cannot read, a provider id or a spec it has never heard of: it cannot
@@ -49,6 +57,15 @@ export class CloudHostsStore {
     return this.get(input.id)!;
   }
 
+  /** A computer the person already has: no provider, no region and no spec of a made machine, and
+   *  where Realm logs in to it. `hostKeyFp` is its pinned keys' fingerprints. */
+  insertAttached(input: { id: string; spaceId: string | null; name: string; driver: string; ssh: SshTarget; hostKeyFp: string[] }): void {
+    const t = now();
+    this.db.prepare(`INSERT INTO cloud_hosts (id, provider, driver, space_id, name, region, spec_json, ssh_json, host_key_fp, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, '', '{}', ?, ?, ?, ?)`)
+      .run(input.id, input.driver, input.driver, input.spaceId, input.name, JSON.stringify(input.ssh), input.hostKeyFp.join(","), t, t);
+  }
+
   account(id: string): string | null {
     const r = this.db.prepare("SELECT account FROM cloud_hosts WHERE id = ?").get(id) as { account: string | null } | undefined;
     return r?.account ?? null;
@@ -68,6 +85,28 @@ export class CloudHostsStore {
   get(id: string): CloudHost | null {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
     return r ? toHost(r) : null;
+  }
+
+  /** Any computer this Mac has, attached ones included, which have no spec of a made machine (null
+   *  here, as for a spec this build cannot read). */
+  computer(id: string): Computer | null {
+    const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as (Row & { driver: string | null }) | undefined;
+    if (!r) return null;
+    const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
+    return {
+      id: r.id, name: r.name, driver: r.driver ?? r.provider, spec: spec.success ? spec.data : null, providerRef: r.provider_ref,
+      account: r.account, accountId: r.account_id, lastState: CloudHostStateSchema.safeParse(r.last_state).data ?? "unknown", lastStateAt: r.last_state_at,
+    };
+  }
+
+  /** What a session needs to reach a computer, one Realm made or one the person has. `get` leaves out
+   *  a computer the person has, which has no spec of a made machine. */
+  reach(id: string): HostReach | null {
+    const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
+    const provider = DriverIdSchema.safeParse(r?.provider);
+    if (!r || !provider.success) return null;
+    return { id: r.id, provider: provider.data, name: r.name, account: r.account, accountId: r.account_id,
+      endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)) };
   }
 
   /** Where Realm logs in to the computer, null for one it has never been told how to reach. */
@@ -90,6 +129,11 @@ export class CloudHostsStore {
     return rows.map(toHost).filter((h) => h !== null);
   }
 
+  /** Every host's id, computers the person has included, which `list` leaves out. */
+  ids(): string[] {
+    return (this.db.prepare("SELECT id FROM cloud_hosts").all() as { id: string }[]).map((r) => r.id);
+  }
+
   /** What create returned. */
   setCreated(id: string, providerRef: string, endpoint: CloudHostEndpoint | null, realmVersion: string | null): void {
     this.db.prepare("UPDATE cloud_hosts SET provider_ref = ?, endpoint_json = ?, realm_version = ?, updated_at = ? WHERE id = ?")
@@ -100,8 +144,37 @@ export class CloudHostsStore {
     this.db.prepare("UPDATE cloud_hosts SET spec_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(spec), now(), id);
   }
 
+  /** `running_since` holds when it last started, for its uptime, and is cleared when it stops. */
   setState(id: string, state: CloudHostState, at: number): void {
-    this.db.prepare("UPDATE cloud_hosts SET last_state = ?, last_state_at = ?, updated_at = ? WHERE id = ?").run(state, at, now(), id);
+    this.db.prepare(`UPDATE cloud_hosts SET last_state = ?, last_state_at = ?, updated_at = ?,
+      running_since = CASE WHEN ? = 'running' THEN COALESCE(running_since, ?) ELSE NULL END WHERE id = ?`)
+      .run(state, at, now(), state, at, id);
+  }
+
+  /** What its provider says now, which moves the state's time only when the state itself changed. */
+  observe(id: string, state: CloudHostState, at: number): void {
+    if (this.get(id)?.lastState !== state) this.setState(id, state, at);
+  }
+
+  /** When it last started, while it runs; null when stopped or never seen running. */
+  runningSince(id: string): number | null {
+    const r = this.db.prepare("SELECT running_since FROM cloud_hosts WHERE id = ?").get(id) as { running_since: number | null } | undefined;
+    return r?.running_since ?? null;
+  }
+
+  rename(id: string, name: string): void {
+    this.db.prepare("UPDATE cloud_hosts SET name = ?, updated_at = ? WHERE id = ?").run(name, now(), id);
+  }
+
+  /** Realm's own labels on it; a row with none has `{}`. */
+  labels(id: string): ComputerLabels {
+    const r = this.db.prepare("SELECT labels_json FROM cloud_hosts WHERE id = ?").get(id) as { labels_json: string | null } | undefined;
+    const parsed = ComputerLabelsSchema.safeParse(r?.labels_json ? JSON.parse(r.labels_json) : {});
+    return parsed.success ? parsed.data : {};
+  }
+
+  setLabels(id: string, labels: ComputerLabels): void {
+    this.db.prepare("UPDATE cloud_hosts SET labels_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(labels), now(), id);
   }
 
   delete(id: string): void {

@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -20,7 +20,8 @@ import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
 import { recordWithMessage } from "../hosts/deliveries";
-import { relayedOf, type HostRouter } from "../hosts/router";
+import { relayedOf, relayedSender, type HostRouter } from "../hosts/router";
+import type { Held } from "../store/host-outbox";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import type { QueueStore } from "./queue-store";
 import { agentMessages, composeTurn, fyiNote, fyisFor, nextTurn, placed, queueRank, turnLabel, type QueuedMessage } from "./inbox";
@@ -1921,6 +1922,38 @@ export class SessionService {
     if (s.environmentId === environmentId) return s;
     if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another checkout");
     return this.d.sessions.setEnvironment(id, environmentId);
+  }
+
+  /**
+   * Puts an untouched session on another computer and a project there, or back on this Mac. Refused
+   * once it has run, as `setEnvironment` is: its transcript belongs to the computer it ran on. Refused
+   * too while it is being made on its computer or a message may already be there. A message still
+   * waiting for a computer it never reached goes with it, and is sent where it is now. A session
+   * already made on a computer for it is let go of, and its first message makes it again there.
+   */
+  setHost(id: string, host: string, project: HostProject | null): Session {
+    const s = this.get(id);
+    if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another computer");
+    if (host !== LOCAL_HOST && !this.d.hostRouter?.knows(host)) throw new RpcError("HOST_UNAVAILABLE", `Realm has no computer ${host} to run a session on`);
+    const held = s.host === LOCAL_HOST || !this.d.hostRouter ? [] : this.d.hostRouter.takeBack(id);
+    if (held === null) throw new RpcError("SESSION_STARTED", "this session is starting on its computer, or its first message may already be there; it can no longer move to another one");
+    if (s.host !== LOCAL_HOST) this.d.hostRouter?.forget(id);
+    const moved = this.d.sessions.setHost(id, host, host === LOCAL_HOST ? null : project);
+    void this.resend(id, held);
+    return moved;
+  }
+
+  /** Sends again, in order, the messages a session held for the computer it has just left. */
+  private async resend(id: string, held: Held[]): Promise<void> {
+    for (const h of held) {
+      if (h.method !== "sessions.send") continue;
+      const p = h.params as { text: string; attachments?: { path: string; mime: string }[]; delivery: "auto" | "queue" | "steer"; relayed?: RelayedSender };
+      try {
+        await this.send(id, { text: p.text, attachments: p.attachments ?? [], ...(p.relayed ? relayedSender(p.relayed) : { byPerson: true }) }, p.delivery);
+      } catch (e) {
+        this.onEvent(id, sessionEvent("error", { message: `Could not send "${p.text.slice(0, 80)}" after the move: ${e instanceof Error ? e.message : String(e)}` }));
+      }
+    }
   }
 
   /**
