@@ -65,12 +65,12 @@
 .transcript-col > .msg-handoff[data-enter],
 .transcript-col > .msg-error[data-enter] { animation: rl-fade-in var(--dur-slow) var(--ease-fade); }
 
-/* A new session opens the way an existing one does. An existing session's rows replay rl-msg-in
-   as its slot comes out of `hidden`, while its prompter and picture hold still; an empty session has
-   no rows, so its greeting's words take the same rise and the prompter holds still the same way. The
-   words rather than the greeting's box, because HeroBackdrop reads that box to calm the picture under
-   it, and a box that starts 6px low would calm the wrong place. Nothing here blocks the prompter: it
-   has the keyboard from the first frame. */
+/* A new session opens the way an existing one does. An existing session's rows rise on rl-msg-in as
+   it opens, and again as its slot comes out of `hidden`, while its prompter and picture hold still; an
+   empty session has no rows, so its greeting's words take the same rise and the prompter holds still
+   the same way. The words rather than the greeting's box, because HeroBackdrop reads that box to calm
+   the picture under it, and a box that starts 6px low would calm the wrong place. Nothing here blocks
+   the prompter: it has the keyboard from the first frame. */
 .session-pane[data-composer="hero"] .hero-greeting > span { animation: rl-msg-in var(--dur-enter) var(--ease-out-strong); }
 
 /* Streamed prose, arriving (`arrival-fade.ts`): each run of new text fades in where it lands rather
