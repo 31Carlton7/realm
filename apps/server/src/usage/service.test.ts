@@ -54,8 +54,16 @@ const appendUsage = (sessionId: string, ts: number, p: SessionEventPayload<"usag
     .run(sessionId, ts, JSON.stringify(p));
   seq++;
 };
-const appendEvent = (sessionId: string, ts: number, type: string, payload: unknown) =>
-  db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)").run(sessionId, ts, type, JSON.stringify(payload));
+/** An event row as `SessionEventsStore.append` leaves it: a tool call has its name row beside it,
+ *  which is what the Usage page ranks tools and skills from. */
+const appendEvent = (sessionId: string, ts: number, type: string, payload: unknown) => {
+  const r = db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)").run(sessionId, ts, type, JSON.stringify(payload));
+  if (type === "tool_call") {
+    db.prepare("INSERT INTO event_tool_names (seq, tool, session_id, ts) VALUES (?, ?, ?, ?)")
+      .run(r.lastInsertRowid, String((payload as { name?: unknown }).name ?? ""), sessionId, ts);
+  }
+  return r;
+};
 
 beforeEach(() => {
   const home = tempDir("realm-usage-");
@@ -258,7 +266,7 @@ describe("UsageService.records — the page about you", () => {
     expect(deflateEveryPayload(db)).toBe(5);
     expect(service().records()).toEqual(plain);
     // The name beside a call is what ranks it: no call is inflated just to be counted.
-    db.prepare("INSERT INTO event_tool_names (seq, tool) SELECT MAX(seq), 'Grep' FROM session_events WHERE type = 'tool_call'").run();
+    db.prepare("UPDATE event_tool_names SET tool = 'Grep' WHERE seq = (SELECT MAX(seq) FROM session_events WHERE type = 'tool_call')").run();
     expect(service().records().tools).toEqual([{ name: "Grep", calls: 1 }, { name: "Skill", calls: 1 }]);
   });
 });

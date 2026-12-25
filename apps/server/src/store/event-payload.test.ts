@@ -108,12 +108,13 @@ describe("SessionEventsStore over compressed payloads", () => {
     expect(events.listAfter(session.id, 0, 10)).toHaveLength(4);
   });
 
-  it("names each compressed tool call beside its payload, and it goes with its event", () => {
+  it("names each tool call beside its payload, compressed or not, and it goes with its event", () => {
     const { db, session, events } = fresh();
     const big = events.append(session.id, sessionEvent("tool_call", { toolUseId: "t", name: "Write", input: { content: page(60) }, parentToolUseId: null }, 1));
-    events.append(session.id, sessionEvent("tool_call", { toolUseId: "u", name: "Read", input: {}, parentToolUseId: null }, 2));
+    const small = events.append(session.id, sessionEvent("tool_call", { toolUseId: "u", name: "Read", input: {}, parentToolUseId: null }, 2));
     events.append(session.id, sessionEvent("tool_result", { toolUseId: "t", content: page(60), isError: false }, 3));
-    expect(db.prepare("SELECT seq, tool FROM event_tool_names").all()).toEqual([{ seq: big.seq, tool: "Write" }]);
+    expect(db.prepare("SELECT seq, tool, session_id, ts FROM event_tool_names ORDER BY seq").all()).toEqual([
+      { seq: big.seq, tool: "Write", session_id: session.id, ts: 1 }, { seq: small.seq, tool: "Read", session_id: session.id, ts: 2 }]);
     events.truncate(session.id, 0);
     expect(db.prepare("SELECT COUNT(*) AS n FROM event_tool_names").get()).toEqual({ n: 0 });
   });

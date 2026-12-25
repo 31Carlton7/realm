@@ -162,7 +162,7 @@ export class EventRetention {
     db.exec("BEGIN");
     try {
       const put = db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ? AND payload_json = ?");
-      const name = db.prepare("INSERT OR IGNORE INTO event_tool_names (seq, tool) VALUES (?, ?)");
+      const name = db.prepare("INSERT OR IGNORE INTO event_tool_names (seq, tool, session_id, ts) SELECT seq, ?, session_id, ts FROM session_events WHERE seq = ?");
       for (const r of rows) {
         let payload: unknown;
         try { payload = JSON.parse(decodePayload(r.payload_json)); } catch { continue; }
@@ -170,7 +170,7 @@ export class EventRetention {
         if (cut === null) continue;
         const stored = encodePayload(JSON.stringify(cut), TRIMMED_COMPRESS_MIN_BYTES);
         if (Number(put.run(stored, r.seq, r.payload_json).changes) === 0) continue;
-        if (r.type === "tool_call" && typeof stored !== "string") name.run(r.seq, String((cut as { name: unknown }).name));
+        if (r.type === "tool_call" && typeof stored !== "string") name.run(String((cut as { name: unknown }).name), r.seq);
         out.trimmed++;
         out.bytesBefore += byteLength(r.payload_json);
         out.bytesAfter += byteLength(stored);

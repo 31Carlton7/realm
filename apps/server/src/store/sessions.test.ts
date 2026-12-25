@@ -271,11 +271,14 @@ describe("a session's harness sub-agents (harnessLaunches)", () => {
     const prepared: string[] = [];
     const spy = new Proxy(db, { get: (t, k) => (k === "prepare" ? (sql: string) => { prepared.push(sql); return t.prepare(sql); } : Reflect.get(t, k)) });
     new SessionEventsStore(spy).harnessLaunches(id, seqs.prompt);
-    expect(prepared).toHaveLength(3);
-    for (const sql of prepared) {
+    // Besides the one that asks whether every call has its name row yet.
+    const reads = prepared.filter((sql) => !sql.includes("event_tool_names_backfill"));
+    expect(reads).toHaveLength(3);
+    for (const sql of reads) {
       const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...sql.split("?").slice(1).map(() => "[]")) as { detail: string }[]).map((r) => r.detail).join(" | ");
-      expect(plan).toMatch(/session_events_type \(session_id=\? AND type=\? AND seq[<>]\?\)/);
-      expect(plan).not.toMatch(/SCAN (ev|session_events)\b/);
+      // The calls come off their names' index; results and background events off the type index.
+      expect(plan).toMatch(/session_events_type \(session_id=\? AND type=\? AND seq[<>]\?\)|event_tool_names_tool \(tool=\? AND session_id=\?/);
+      expect(plan).not.toMatch(/SCAN (ev|tn|session_events|event_tool_names)\b/);
     }
     expect(ev.harnessLaunches(id, seqs.prompt)).toHaveLength(8);
   });

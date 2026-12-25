@@ -86,6 +86,28 @@ const cloudHostSetupStateMigration = "ALTER TABLE cloud_hosts ADD COLUMN setup_s
 const cloudHostLabelsMigration = "ALTER TABLE cloud_hosts ADD COLUMN labels_json TEXT;";
 const cloudHostRunningSinceMigration = "ALTER TABLE cloud_hosts ADD COLUMN running_since INTEGER;";
 
+/** A name row for EVERY tool call, with its session and time (`event_tool_names.session_id`, `.ts`).
+ *  Until now only a compressed call had a row, so ranking tools (Settings ▸ Usage, the You page) and
+ *  finding a session's sub-agent launches read the name out of every call's payload: the whole event
+ *  table, on the server's one thread. `SessionEventsStore.append` writes the row for every new call;
+ *  the calls already here get theirs after boot, in batches (`ToolNameBackfill`), and both columns
+ *  stay NULL on an old row until its batch. Readers use the table only once
+ *  `event_tool_names_backfill.done` has reached `target` (the last seq when this ran), and read the
+ *  payloads as before until then. Two statements, because SQLite adds one column at a time. */
+const toolNameSessionMigration = "ALTER TABLE event_tool_names ADD COLUMN session_id TEXT;";
+const toolNameTsMigration = "ALTER TABLE event_tool_names ADD COLUMN ts INTEGER;";
+/** The two reads the name rows serve, both index-only: tools ranked over a range of time, optionally
+ *  within some sessions; and one tool's calls, in one session or in all of them. `error` events get
+ *  the partial index `usage` and `user_message` already have, so the Usage page counts each of its
+ *  three event types off an index instead of grouping every event in the range. Safe to meet twice. */
+const toolNameIndexMigration = `
+  CREATE INDEX IF NOT EXISTS event_tool_names_ts ON event_tool_names(ts, tool, session_id);
+  CREATE INDEX IF NOT EXISTS event_tool_names_tool ON event_tool_names(tool, session_id);
+  CREATE INDEX IF NOT EXISTS session_events_errors ON session_events(ts, session_id) WHERE type = 'error';
+  CREATE TABLE IF NOT EXISTS event_tool_names_backfill (id INTEGER PRIMARY KEY CHECK (id = 1), done INTEGER NOT NULL, target INTEGER NOT NULL);
+  INSERT OR IGNORE INTO event_tool_names_backfill (id, done, target) VALUES (1, 0, COALESCE((SELECT MAX(seq) FROM session_events), 0));
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1589,6 +1611,9 @@ export const migrations: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (client, delivery_id));
   `,
+  toolNameSessionMigration,
+  toolNameTsMigration,
+  toolNameIndexMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1610,6 +1635,8 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostSetupStateMigration, ["cloud_hosts", "setup_state"]],
   [cloudHostLabelsMigration, ["cloud_hosts", "labels_json"]],
   [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
+  [toolNameSessionMigration, ["event_tool_names", "session_id"]],
+  [toolNameTsMigration, ["event_tool_names", "ts"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1637,4 +1664,7 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
   [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
+  [toolNameSessionMigration, [["event_tool_names", "tool"]]],
+  [toolNameTsMigration, [["event_tool_names", "tool"]]],
+  [toolNameIndexMigration, [["event_tool_names", "ts"], ["session_events", "ts"]]],
 ]);

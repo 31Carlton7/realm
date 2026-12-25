@@ -3,6 +3,7 @@ import { statements, type Db } from "../db/database";
 import { HARNESS_AGENT_TOOLS, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
+import { toolNamesComplete } from "./tool-names";
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
@@ -358,8 +359,9 @@ export class SessionEventsStore {
     const r = this.stmt("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
       .run(sessionId, event.ts, event.type, payload);
     const seq = Number(r.lastInsertRowid);
-    if (event.type === "tool_call" && typeof payload !== "string") {
-      this.stmt("INSERT INTO event_tool_names (seq, tool) VALUES (?, ?)").run(seq, event.payload.name);
+    // Every call's name beside it, so ranking tools or finding a session's launches never opens a payload.
+    if (event.type === "tool_call") {
+      this.stmt("INSERT INTO event_tool_names (seq, tool, session_id, ts) VALUES (?, ?, ?, ?)").run(seq, event.payload.name, sessionId, event.ts);
     }
     // The session's newest plan, kept on its row so `latestPlanProgress` never searches the log.
     if (isPlanEvent(event)) this.stmt("UPDATE sessions SET plan_seq = ? WHERE id = ?").run(seq, sessionId);
@@ -616,17 +618,23 @@ export class SessionEventsStore {
    * first (`sessions.harnessAgents`): its top-level `HARNESS_AGENT_TOOLS` calls, each one's result and
    * the `background_task` events naming it. Those are all the transcript reads an agent's row from.
    *
-   * Each kind is read off its own range of `session_events_type`. A call's name is its
-   * `event_tool_names` row when the payload is compressed, so only the few calls that match are
-   * inflated. A result is found by seeking forward from its call to the first that names it: reading
-   * every result after the first call to match them in one statement inflates the whole log's
-   * results, about 100 ms on a 33,000-event lead against under a millisecond this way.
+   * The calls are found by name in `event_tool_names`, so only the few that match are read at all
+   * (until `ToolNameBackfill` has given every older call its row, the name is read off each call's
+   * payload instead, as it always was). A result is found by seeking forward from its call to the
+   * first that names it: reading every result after the first call to match them in one statement
+   * inflates the whole log's results, about 100 ms on a 33,000-event lead against under a millisecond
+   * this way.
    */
   harnessLaunches(sessionId: string, beforeSeq: number): StoredSessionEvent[] {
-    const calls = decoded(sessionId, this.db.prepare(`SELECT ev.* FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
-      WHERE ev.session_id = ? AND ev.type = 'tool_call' AND ev.seq < ?
-        AND COALESCE(tn.tool, json_extract(${payloadSql("ev.payload_json")}, '$.name')) IN (SELECT value FROM json_each(?))
-      ORDER BY ev.seq`).all(sessionId, beforeSeq, JSON.stringify(HARNESS_AGENT_TOOLS)) as EventRow[])
+    const rows = toolNamesComplete(this.db)
+      ? this.db.prepare(`SELECT ev.* FROM event_tool_names tn JOIN session_events ev ON ev.seq = tn.seq
+          WHERE tn.tool IN (SELECT value FROM json_each(?)) AND tn.session_id = ? AND tn.seq < ?
+          ORDER BY tn.seq`).all(JSON.stringify(HARNESS_AGENT_TOOLS), sessionId, beforeSeq)
+      : this.db.prepare(`SELECT ev.* FROM session_events ev LEFT JOIN event_tool_names tn ON tn.seq = ev.seq
+          WHERE ev.session_id = ? AND ev.type = 'tool_call' AND ev.seq < ?
+            AND COALESCE(tn.tool, json_extract(${payloadSql("ev.payload_json")}, '$.name')) IN (SELECT value FROM json_each(?))
+          ORDER BY ev.seq`).all(sessionId, beforeSeq, JSON.stringify(HARNESS_AGENT_TOOLS));
+    const calls = decoded(sessionId, rows as EventRow[])
       // One a sub-agent made inside itself is that sub-agent's, not the session's.
       .filter((e) => e.event.type === "tool_call" && !e.event.payload.parentToolUseId);
     if (calls.length === 0) return [];
