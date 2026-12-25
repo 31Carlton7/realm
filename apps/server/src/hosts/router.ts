@@ -431,6 +431,8 @@ export class HostRouter {
   private async connect(hostId: string): Promise<CtlClient> {
     if (this.closed) throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down");
     const c = await this.d.dial(hostId);
+    // A dial that answers after close() would mirror into a database that is closing.
+    if (this.closed) { c.close(); throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down"); }
     const rows = this.d.store.onHost(hostId);
     for (const r of rows) this.held.set(r.sessionId, []);
     c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, payload as Remote); });
@@ -459,6 +461,8 @@ export class HostRouter {
   }
 
   private onRemote(hostId: string, e: Remote): void {
+    // close() lets go of its links without waiting, so an event can still arrive on one.
+    if (this.closed) return;
     const row = this.d.store.byRemote(hostId, e.sessionId);
     if (!row) return;
     const held = this.held.get(row.sessionId);

@@ -157,6 +157,23 @@ describe("HostRouter", () => {
     expect(creates).toMatchObject([{ projectId: null, deliveryId: `session:${id}` }, { projectId: "proj-2", environmentId: null, deliveryId: `session:${id}:proj-2:` }]);
   });
 
+  it("mirrors nothing once closed, from a link still open or a dial that answers late", async () => {
+    const host = new FakeHost();
+    const { id, emitted } = setup(host);
+    await router.ready(id);
+    router.close();
+    host.broadcast(host.record("error", "after close"));
+    expect(messages(emitted)).not.toContain("after close");
+    db.close();
+
+    const late = new FakeHost();
+    const second = setup(late);
+    const ready = router.ready(second.id);
+    router.close();
+    await expect(ready).rejects.toMatchObject({ code: "HOST_ROUTER_CLOSED" });
+    expect(late.clients).toEqual([]);
+  });
+
   it("lists a host's projects in every space there, one per folder", async () => {
     const host = new FakeHost();
     host.projects = {
