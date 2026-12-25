@@ -1,13 +1,14 @@
 /**
- * Draw the Doorway share cards: the home page's, the Realm 3 article's and the tour's.
+ * Draw the Doorway share cards: the home page's, the Realm 3 article's and each tour's.
  *
- *   node scripts/share-cards.mjs              # all three, or name the ones to draw: home article tour
+ *   node scripts/share-cards.mjs              # all of them, or name the ones to draw: home article tour tour-3-1
  *
  * For each card it writes a 1200 × 630 JPEG and an eight second silent loop whose first frame is that
  * same picture, so a network that does not play og:video shows what one that does starts on:
  *   home     app/opengraph-image.jpg, app/twitter-image.jpg, public/og/doorway/home.mp4
  *   article  public/og/doorway/article.jpg, which app/blog/[slug] serves, and public/og/doorway/article.mp4
  *   tour     app/tour/3-0-3/opengraph-image.jpg, its twitter-image.jpg, public/og/doorway/tour.mp4
+ *   tour-3-1 app/tour/3-1/opengraph-image.jpg, its twitter-image.jpg, public/og/doorway/tour-3-1.mp4
  * The alt text beside each picture is written by hand. Run `next build` again after.
  *
  * The picture is scripts/share-cards.html, a WebGL2 shader, drawn in headless Chrome as
@@ -70,6 +71,14 @@ const CARDS = {
     sun: 0,
     over: lockup("Realm 3 tour"),
     stills: ["app/tour/3-0-3/opengraph-image.jpg", "app/tour/3-0-3/twitter-image.jpg"],
+  },
+  // The same view as the Realm 3 tour's, under the 3.1 tour's name.
+  "tour-3-1": {
+    art: { fx: 0.75, fy: -0.0157, zoom: 2.3, calm: [70, 150, 960, 290] },
+    push: 0.04,
+    sun: 0,
+    over: lockup("Realm 3.1 tour"),
+    stills: ["app/tour/3-1/opengraph-image.jpg", "app/tour/3-1/twitter-image.jpg"],
   },
 }
 

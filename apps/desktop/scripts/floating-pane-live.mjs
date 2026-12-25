@@ -12,6 +12,12 @@
  * area and cursor, the rim's end, the top lines' colours, and the corner read from the pixels (where
  * the panel's line leaves its top edge, and how far in it is along the diagonal).
  *
+ * Over the split it opens every page in turn (the Library, Connections, Schedules, Changes, Settings,
+ * Profile and the space's page), one while the divider is held mid-drag, and the Library with the
+ * sidebar folded and with the panel put away, reading the rim's end, the column where the split was and
+ * the corners each time. Under a loop background it reads the corners beside the panel, at the panel's
+ * foot and on the Library's wall from 3x captures.
+ *
  * The page's native view is not in a CDP capture. The 2x pictures draw the view's own capture into its
  * place, cut to the radius main gives it (`setBorderRadius` cuts a circle on all four corners). On a Mac
  * CI runner (`GITHUB_ACTIONS=true`) the window is shown and `screencapture -l` takes it as composited,
@@ -148,7 +154,67 @@ const setTab = async (id) => {
   await sleep(700);
 };
 
+/** The pages over the split, and the store call that opens each. */
+const PAGES = [
+  ["library", `openDestinationPage("library-page")`], ["connections", `openDestinationPage("connections-page")`],
+  ["schedules", `openDestinationPage("schedules-page")`], ["changes", `openDestinationPage("code-review-page")`],
+  ["settings", `openDestinationPage("settings-page")`], ["profile", `openDestinationPage("you-page")`],
+  ["space", `openSpacePage(${S}.activeSpaceId)`],
+];
+/** A gallery entry with a loop. */
+const LOOP = "lantern-market";
+/** The pane's corner as computed (`--pane-corner`), and where the sheet ends with no panel beside it. */
+const CORNER = "13.68px";
+let GAP_END = 7;
+const near = (v, want, tol = 0.05) => Math.abs(parseFloat(v) - want) <= tol;
+
+/** The rim's boxes: the computed `right` of the frame's two and the sheet's two, and `--rim-end` on each. */
+const rimFacts = () => ev(`(() => { const f = document.querySelector(".workspace-frame"), m = document.querySelector(".main"), r = f.getBoundingClientRect();
+  const right = (e, p) => getComputedStyle(e, p).right;
+  return { pageOpen: document.querySelector(".app").hasAttribute("data-page-open"), kind: ${S}.pageOverlay?.kind ?? null,
+    frame: [right(f, "::before"), right(f, "::after")], sheet: [right(m, "::before"), right(m, "::after")],
+    rimEnd: parseFloat(f.style.getPropertyValue("--rim-end")) || 0, sheetEnd: parseFloat(m.style.getPropertyValue("--rim-end")) || 0,
+    frameRight: r.right, bottom: r.bottom }; })()`);
+
+/** One row of a 2x capture at `y`: the column at `x0` against its neighbours 12 pt either side. */
+const seamAt = (png, x0, y) => ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
+  const cv = document.createElement("canvas"); cv.width = i.width; cv.height = i.height; const c = cv.getContext("2d"); c.drawImage(i, 0, 0);
+  const lum = (x) => { const [r, g, b] = c.getImageData(Math.round(x * ${S2}), Math.round(${y} * ${S2}), 1, 1).data; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const near = [-1.5, -1, -0.5, 0, 0.5].map((d) => lum(${x0} + d)), away = (lum(${x0} - 12) + lum(${x0} + 12)) / 2;
+  return { away: Math.round(away), worst: Math.round(Math.max(...near.map((v) => Math.abs(v - away)))) }; })()`);
+
+const openPage = async (name, call) => {
+  await ev(`(() => { ${S}.${call}; return true; })()`);
+  await until(() => ev(`!!document.querySelector(".page-overlay")`), 10_000, `the ${name} page`);
+  await sleep(1200);
+};
+const closePage = async () => {
+  await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
+  await until(() => ev(`!document.querySelector(".page-overlay")`), 10_000, "the page closed");
+  await sleep(600);
+};
+const panelRadius = () => ev(`(() => { const b = ${BODY}; if (!b) return []; const cs = getComputedStyle(b);
+  return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius]; })()`);
+
+/** A box's corner (`tr`, `br`, `bl`) at 3x, saved to `file`: the pixels at the tip of the square corner,
+ *  outside any curve, against the gap's colour just outside the box and the picture 20 pt inside it. */
+async function cornerTip(file, box, corner) {
+  const sx = corner.endsWith("r") ? 1 : -1, sy = corner.startsWith("t") ? -1 : 1;
+  const C = { x: sx > 0 ? box.right : box.x, y: sy < 0 ? box.y : box.bottom };
+  const r = { x: C.x - (sx > 0 ? 34 : 12), y: C.y - (sy < 0 ? 12 : 34), width: 46, height: 46 };
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...r, scale: 3 } });
+  fs.writeFileSync(path.join(OUT, file), Buffer.from(data, "base64"));
+  return ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(data)}; await i.decode();
+    const cv = document.createElement("canvas"); cv.width = i.width; cv.height = i.height; const c = cv.getContext("2d"); c.drawImage(i, 0, 0);
+    const o = ${js(r)}, k = i.width / o.width, C = ${js(C)}, sx = ${sx}, sy = ${sy};
+    const lum = (x, y) => { const [r, g, b] = c.getImageData(Math.floor((x - o.x) * k), Math.floor((y - o.y) * k), 1, 1).data; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ground = lum(C.x + sx * 4, C.y - sy * 6), picture = lum(C.x - sx * 20, C.y - sy * 20);
+    const tip = [0.17, 0.5].flatMap((a) => [0.17, 0.5].map((b) => lum(C.x - sx * a, C.y - sy * b)));
+    return { ground: Math.round(ground), picture: Math.round(picture), tip: tip.map(Math.round), worst: Math.round(Math.max(...tip.map((v) => Math.abs(v - ground)))) }; })()`);
+}
+
 try {
+  console.log(`electron ${await main.eval("process.versions.electron")}`);
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await main.eval(`(() => { const w = ${WIN}; w.setContentSize(${W}, ${H}); ${onCi ? "w.center(); w.show(); w.moveTop();" : ""} return true; })()`);
   ({ W, H } = await ev(`({ W: innerWidth, H: innerHeight })`));
@@ -163,6 +229,7 @@ try {
   await ev(`(() => { const st = document.createElement("style"); st.id = "ground"; st.textContent = "html { background: var(--page) !important; }"; document.head.append(st); return true; })()`);
   if (!/\b8px\b/.test(await ev(`getComputedStyle(document.documentElement).getPropertyValue("--pane-corner")`))) { TAG = "before"; AFTER = false; }
   console.log(`tag ${TAG}`);
+  GAP_END = await ev(`(() => { const cs = getComputedStyle(document.querySelector(".main")); return parseFloat(cs.getPropertyValue("--pane-gap")) - parseFloat(cs.getPropertyValue("--frame-border")); })()`) || GAP_END;
   const sessionId = await ev(`(() => { const s = ${S}; return s.items.find((i) => i.kind === "session")?.refId ?? null; })()`);
 
   // ── The four tabs ──
@@ -301,31 +368,113 @@ try {
         await crop(png, `${tag}-top-lines.png`, { x: body.x - 60, y: top - 10, width: 120, height: 40 });
       }
 
-      // A page over the split: the rim and its outline are the page's, full width, with no line where the split was.
-      for (const [name, open] of [["library", `${S}.openDestinationPage("library-page")`], ["settings", `${S}.openSettingsPage()`]]) {
-        const rimEnd = await ev(`parseFloat(document.querySelector(".workspace-frame").style.getPropertyValue("--rim-end")) || 0`);
-        await ev(`(() => { ${open}; return true; })()`);
-        await until(() => ev(`!!document.querySelector(".page-overlay")`), 10_000, `the ${name} page`);
-        await sleep(1200);
+      // Every page over the split: the rim and its outline are the page's, full width, with no line where
+      // the split was; closed, the rim ends at the chat again and the panel keeps its corners.
+      for (const [name, open] of PAGES) {
+        const before = await rimFacts();
+        const opened = await openPage(name, open).then(() => null, (err) => String(err?.message ?? err));
+        if (opened) { if (AFTER) row(`${tag}: the ${name} page opens over the split`, false, { couldNotOpen: opened }); continue; }
         const png = await shoot2x(`${tag}-${name}-over-split.png`);
-        const facts = await ev(`(() => { const f = document.querySelector(".workspace-frame"), r = f.getBoundingClientRect();
-          return { pageOpen: document.querySelector(".app").hasAttribute("data-page-open"), rimRight: getComputedStyle(document.querySelector(".main"), "::after").right, frameRight: r.right, bottom: r.bottom }; })()`);
+        const facts = await rimFacts();
         // Across the page near its foot, where nothing is drawn: the old rim end's column against its neighbours.
-        const x0 = facts.frameRight - rimEnd, y = facts.bottom - 24;
-        const seam = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
-          const cv = document.createElement("canvas"); cv.width = i.width; cv.height = i.height; const c = cv.getContext("2d"); c.drawImage(i, 0, 0);
-          const lum = (x) => { const [r, g, b] = c.getImageData(Math.round(x * ${S2}), Math.round(${y} * ${S2}), 1, 1).data; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-          const near = [-1.5, -1, -0.5, 0, 0.5].map((d) => lum(${x0} + d)), away = (lum(${x0} - 12) + lum(${x0} + 12)) / 2;
-          return { away: Math.round(away), worst: Math.round(Math.max(...near.map((v) => Math.abs(v - away)))) }; })()`);
-        console.log(`${tag} ${name} over the split ${js({ ...facts, rimEnd, seam })}`);
+        const x0 = before.frameRight - before.rimEnd, y = before.bottom - 24;
+        const seam = await seamAt(png, x0, y);
+        console.log(`${tag} ${name} over the split ${js({ before, facts, seam })}`);
         await crop(png, `${tag}-${name}-over-split-seam.png`, { x: x0 - 40, y: Math.max(0, y - 120), width: 80, height: 140 });
+        await closePage();
+        const back = await rimFacts(), radius = await panelRadius();
+        console.log(`${tag} back from ${name} ${js({ back, radius })}`);
         if (AFTER) {
-          row(`${tag}: the ${name} page owns the sheet, to the window's gap`, facts.pageOpen && facts.rimRight === "7px", facts);
-          row(`${tag}: no stray line in the ${name} page where the split was`, rimEnd > 0 && seam.worst < 4, { rimEnd, seam });
+          row(`${tag}: the ${name} page owns the sheet, to the window's gap`,
+            facts.pageOpen && facts.sheet.every((r) => near(r, GAP_END)) && facts.frame.join() === before.frame.join(),
+            { kind: facts.kind, sheet: facts.sheet, gapEnd: GAP_END, frame: facts.frame, frameBefore: before.frame });
+          row(`${tag}: no stray line in the ${name} page where the split was`, before.rimEnd > 0 && seam.worst < 4, { rimEnd: before.rimEnd, seam });
+          row(`${tag}: back from the ${name} page, the rim ends at the chat again and the panel keeps its corners`,
+            !back.pageOpen && back.sheetEnd > 0 && near(back.sheetEnd, before.sheetEnd) && back.sheet.every((r) => near(r, back.sheetEnd)) && radius.every((r) => r === CORNER),
+            { sheet: back.sheet, rimEnd: back.sheetEnd, rimEndBefore: before.sheetEnd, radius });
         }
-        await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
-        await until(() => ev(`!document.querySelector(".page-overlay")`), 10_000, "the page closed");
-        await sleep(600);
+      }
+
+      // A page opened mid-drag: pressed on the panel's divider and moved 60 pt, the Library opens, then the
+      // press lets go. Under the page the rim is the page's; after it, the rim ends where the chat now does.
+      {
+        const before = await rimFacts();
+        const e = await rectOf(`document.querySelector('.panehost[data-panel="beside"] > .panel-edge')`);
+        const top = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"))`);
+        if (!e) { if (AFTER) row(`${tag}: a page opened mid-drag`, false, "no divider beside the panel"); }
+        else {
+          const x = e.x + e.width / 2, y = Math.round((top + e.bottom) / 2);
+          const mouse = (type, mx, extra = {}) => page.send("Input.dispatchMouseEvent", { type, x: mx, y, button: "left", ...extra });
+          await mouse("mouseMoved", x, { button: "none" });
+          await mouse("mousePressed", x, { buttons: 1, clickCount: 1 });
+          for (let d = 10; d <= 60; d += 10) { await mouse("mouseMoved", x - d, { buttons: 1 }); await sleep(30); }
+          await sleep(300);
+          const opened = await openPage("library mid-drag", `openDestinationPage("library-page")`).then(() => null, (err) => String(err?.message ?? err));
+          const png = opened ? null : await shoot2x(`${tag}-mid-drag-library.png`);
+          const facts = await rimFacts();
+          const x0 = before.frameRight - before.rimEnd, sy = before.bottom - 24;
+          const seam = png ? await seamAt(png, x0, sy) : null;
+          if (png) await crop(png, `${tag}-mid-drag-library-seam.png`, { x: x0 - 100, y: Math.max(0, sy - 120), width: 160, height: 140 });
+          await mouse("mouseReleased", x - 60, { buttons: 0, clickCount: 1 });
+          await sleep(400);
+          if (!opened) await closePage();
+          await sleep(400);
+          const after = await rimFacts();
+          const chatEnd = await ev(`(() => { const m = document.querySelector(".main").getBoundingClientRect(), v = document.querySelector(".panehost > .view-main")?.getBoundingClientRect();
+            return v ? +(m.right - v.right).toFixed(2) : null; })()`);
+          await shoot2x(`${tag}-mid-drag-after.png`);
+          console.log(`${tag} mid-drag ${js({ before, facts, seam, after, chatEnd })}`);
+          if (AFTER) {
+            row(`${tag}: a page opened mid-drag owns the sheet, to the window's gap, with no line where the split was`,
+              !opened && facts.pageOpen && facts.sheet.every((r) => near(r, GAP_END)) && seam.worst < 4,
+              { couldNotOpen: opened, sheet: facts.sheet, gapEnd: GAP_END, seam });
+            row(`${tag}: after the drag and the page, the rim ends where the chat now ends`,
+              !after.pageOpen && chatEnd != null && near(after.sheetEnd, chatEnd, 0.5) && after.sheet.every((r) => near(r, after.sheetEnd)),
+              { rimEnd: after.sheetEnd, chatEnd, rimEndBefore: before.sheetEnd, moved: +(after.sheetEnd - before.sheetEnd).toFixed(2), sheet: after.sheet });
+          }
+        }
+        await share(0.5);
+        await sleep(500);
+      }
+
+      // A page opened with the sidebar folded, and with the side panel put away: no stray edge where the
+      // split was, the wall's folded corner clips, and coming back restores the split's rim.
+      for (const [name, away, back, gone] of [
+        ["sidebar folded", `${S}.toggleSidebar()`, `${S}.toggleSidebar()`, `document.querySelector(".app").hasAttribute("data-sidebar-folded")`],
+        ["panel put away", `document.querySelector('[aria-label="Hide side panel"]')?.click()`, `document.querySelector('[aria-label="Show side panel"]')?.click()`, `!${BODY}`],
+      ]) {
+        const split = await rimFacts();
+        const slug = name.replaceAll(" ", "-");
+        await ev(`(async () => { await ${away}; return true; })()`);
+        const went = await until(() => ev(gone), 5_000, name).then(() => true, () => false);
+        await sleep(900);
+        const now = await rimFacts();
+        const at = now.rimEnd > 0 ? now : split;
+        const opened = await openPage(`library, ${name}`, `openDestinationPage("library-page")`).then(() => null, (err) => String(err?.message ?? err));
+        const png = opened ? null : await shoot2x(`${tag}-${slug}-library.png`);
+        const x0 = at.frameRight - at.rimEnd, y = at.bottom - 24;
+        const seam = png ? await seamAt(png, x0, y) : null;
+        const wall = opened ? null : await ev(`(() => { const cs = getComputedStyle(document.querySelector(".page-overlay .page-wall-host"));
+          return { topLeft: cs.borderTopLeftRadius, topRight: cs.borderTopRightRadius, overflow: cs.overflowX }; })()`);
+        if (png) {
+          const w = await rectOf(`document.querySelector(".page-overlay .page-wall-host")`);
+          if (w) await crop(png, `${tag}-${slug}-wall-corner.png`, { x: w.x - 12, y: w.y - 12, width: 46, height: 46 });
+          await crop(png, `${tag}-${slug}-seam.png`, { x: x0 - 40, y: Math.max(0, y - 120), width: 80, height: 140 });
+        }
+        if (!opened) await closePage();
+        await ev(`(async () => { await ${back}; return true; })()`);
+        await until(() => ev(`!(${gone})`), 5_000, `${name}, undone`).catch(() => {});
+        await sleep(900);
+        const restored = await rimFacts();
+        console.log(`${tag} ${name} ${js({ went, split, now, seam, wall, restored })}`);
+        if (AFTER) {
+          row(`${tag}: ${name}, the Library has no stray edge and its wall's corners clip`,
+            went && !opened && seam.worst < 4 && wall.topLeft === CORNER && wall.overflow === "clip",
+            { went, couldNotOpen: opened, column: +x0.toFixed(2), seam, wall });
+          row(`${tag}: ${name} and back, the split's rim is restored`,
+            restored.sheetEnd > 0 && near(restored.sheetEnd, split.sheetEnd, 1) && restored.sheet.every((r) => near(r, restored.sheetEnd)),
+            { rimEnd: restored.sheetEnd, rimEndBefore: split.sheetEnd, sheet: restored.sheet });
+        }
       }
 
       // The background picture at the pane's corner: the session's beside the panel, and the Library's wall.
@@ -351,6 +500,60 @@ try {
         if (AFTER) row(`${tag}: the page's picture stops at the pane's corner`, wall.radius === "13.68px" && wall.overflow === "clip", wall);
         await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
         await sleep(600);
+      }
+      // A loop at the corners: the session's beside the panel, the Library's wall, and the panel's two at
+      // its foot. Outside each curve is the gap's colour, never the picture.
+      {
+        await ev(`(() => { if (!window.__liveVideos) { window.__liveVideos = new Set(); const play = HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play = function () { window.__liveVideos.add(this); return play.call(this); }; } return true; })()`);
+        await ev(`(async () => { await ${S}.setBackground(${js(LOOP)}); await ${S}.setBackgroundMotion(true); document.getElementById("ground").disabled = true; return true; })()`);
+        // The window goes quiet after half a minute untouched (use-idle.ts) and a quiet window stops its loop: a nudge each poll.
+        let nudge = 0;
+        const playing = () => until(() => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5 + (nudge++ % 2), y: H - 5 }).then(() => ev(`(() => { const v = [...window.__liveVideos].find((v) => v.src.includes(${js(`${LOOP}-${look.mode}`)}) && !v.paused && v.currentTime > 0);
+          return v ? { src: v.src.split("/").pop(), currentTime: +v.currentTime.toFixed(2) } : null; })()`)), 20_000, "the loop playing").catch((err) => ({ error: String(err?.message ?? err) }));
+        // A Linux runner has no WebGL2 (Xvfb, no GPU), and the loop draws only through it: there the corners
+        // are read over the loop's still, and the row for the loop says why it did not run.
+        const webgl2 = await ev(`!!document.createElement("canvas").getContext("webgl2")`);
+        const video = webgl2 ? await playing() : { skipped: "no WebGL2 on this runner, so no loop can play; the corners are read over its still" };
+        await sleep(800);
+        // What stopped it, when it did not play: the gates loop-player reads, the loop canvases, the videos.
+        if (webgl2 && !video.currentTime) video.why = await ev(`(() => { const r = document.documentElement;
+          return { attrs: ["data-quiet", "data-low-power-mode", "data-window-covered", "data-display-asleep", "data-screen-locked"].filter((a) => r.hasAttribute(a)).map((a) => a + "=" + r.getAttribute(a)),
+            reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, hidden: document.hidden, motion: ${S}.backgroundMotion, background: ${S}.background,
+            canvases: [...document.querySelectorAll("canvas[data-loop]")].map((c) => ({ phase: c.dataset.phase ?? "hero", drawn: c.hasAttribute("data-drawn") })),
+            videos: [...window.__liveVideos].map((v) => ({ src: v.src.split("/").pop(), paused: v.paused, t: v.currentTime, ready: v.readyState, error: v.error?.code ?? null })) }; })()`);
+        console.log(`${tag} loop ${js(video)}`);
+        if (AFTER && video.skipped) console.log(`SKIP ${tag}: the ${LOOP} loop plays ${js(video)}`);
+        else if (AFTER) row(`${tag}: the ${LOOP} loop plays`, !!video.currentTime, video);
+        const under = video.skipped ? "the loop's still" : "a loop";
+        const reads = [];
+        const lead = await rectOf(`document.querySelector(".panehost > .view-main .panel[data-rim-right] > .panel-body")`);
+        const leadClip = await ev(`(() => { const b = document.querySelector(".panehost > .view-main .panel[data-rim-right] > .panel-body"); if (!b) return null;
+          const cs = getComputedStyle(b); return { radius: cs.borderTopRightRadius, overflow: cs.overflowX }; })()`);
+        if (lead) reads.push(["session's top right beside the panel", leadClip, await cornerTip(`${tag}-loop-session-top-right-3x.png`, lead, "tr")]);
+        else reads.push(["session's top right beside the panel", null, null]);
+        const panel = await rectOf(BODY), panelR = await panelRadius();
+        for (const [c, i] of [["br", 2], ["bl", 3]]) {
+          reads.push([`panel's bottom ${c === "br" ? "right" : "left"}`, { radius: panelR[i], overflow: "clip" }, panel ? await cornerTip(`${tag}-loop-panel-${c === "br" ? "bottom-right" : "bottom-left"}-3x.png`, panel, c) : null]);
+        }
+        const opened = await openPage("library over the loop", `openDestinationPage("library-page")`).then(() => null, (err) => String(err?.message ?? err));
+        if (!opened) {
+          await until(() => ev(`!!document.querySelector(".page-overlay .page-wall-host")`), 10_000, "the Library over its wall").catch(() => {});
+          const wallVideo = webgl2 ? await playing() : video;
+          await sleep(800);
+          const wall = await rectOf(`document.querySelector(".page-overlay .page-wall-host")`);
+          const wallClip = await ev(`(() => { const cs = getComputedStyle(document.querySelector(".page-overlay .page-wall-host")); return { radius: cs.borderTopRightRadius, overflow: cs.overflowX }; })()`);
+          await shoot2x(`${tag}-loop-library.png`);
+          reads.push(["Library wall's top right", { ...wallClip, video: wallVideo }, wall ? await cornerTip(`${tag}-loop-library-top-right-3x.png`, wall, "tr") : null]);
+          await closePage();
+        } else reads.push(["Library wall's top right", { couldNotOpen: opened }, null]);
+        await shoot2x(`${tag}-loop-beside-panel.png`);
+        for (const [where, clip, tip] of reads) {
+          console.log(`${tag} loop ${where} ${js({ clip, tip })}`);
+          if (AFTER) row(`${tag}: under ${under}, the ${where} corner clips at ${CORNER} with no picture outside its curve`,
+            clip?.radius === CORNER && clip.overflow === "clip" && !!tip && tip.worst <= 10, { ...clip, ...tip });
+        }
+        await ev(`(async () => { await ${S}.setBackgroundMotion(false); return true; })()`);
       }
       await ev(`(async () => { await ${S}.setBackground("off"); document.getElementById("ground").disabled = false; return true; })()`);
       await sleep(800);

@@ -1829,6 +1829,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // Where a transcript permission card's fold starts (PendingRequest.tsx): its height as it
       // begins to leave, set inline because the fold runs from a measured height to none.
       "--leave-h",
+      // How far that card's foot runs past the prompter's top as it folds (Transcript.tsx's `holdUnder`),
+      // set inline because it is measured on the frames the fold runs.
+      "--fold-past",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
@@ -4892,10 +4895,10 @@ describe("§6 do-NOT-animate list", () => {
     expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
     expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
     expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
-    // The card pushed past the pane with them ends its fade there and then, keeping its fold.
+    // The card pushed behind the prompter with them keeps its fade and its fold, cut at the prompter's top.
     const overflows = bodiesFor(".transcript-col[data-fold-overflows] > .pending-request[data-leaving]").join(" ");
-    expect(overflows).toContain("transition: none");
-    expect(overflows).not.toMatch(/animation/);
+    expect(overflows).toContain("clip-path: inset(0 0 var(--fold-past, 0px) 0)");
+    expect(overflows).not.toMatch(/transition|animation|opacity/);
     // Under Reduce motion the app's `animation: none` takes the fold and the sink, and the card goes on
     // the press (leaving-requests.ts), so no leaving card is drawn there at all.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
@@ -5994,7 +5997,7 @@ describe("what stacks over the prompter, and its drop state", () => {
   it("keeps a wait's title on one line, giving up words on a narrow pane before the count is cut", () => {
     // 3.0.9 at a 340px pane: "Waiting on 1 sub-agent" broke onto four lines, over the weekly-limit line
     // above and the row below.
-    const title = bodiesFor(".delegation-wait-head strong").join(" ");
+    const title = [...bodiesFor(".delegation-wait-head strong"), ...bodiesFor(".delegation-wait-name")].join(" ");
     for (const rule of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis", "min-width: 0"]) expect(title).toContain(rule);
     const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
     expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
@@ -6008,7 +6011,13 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
     expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
+    // The folded line's count and its word are two items on a one-row line, so a word that does not fit
+    // wraps out of sight whole instead of ending in "8…".
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
+    expect(narrow).not.toMatch(/\.prompter-stack-agents b \{[^}]*text-overflow/);
+    // THE MUTANT: Fold's `margin-left: auto` gone, so with the time out of the layout it sits right after
+    // the tabs instead of at the head's right edge.
+    expect(narrow).toMatch(/\.prompter-stack-head \.prompter-stack-fold \{\s*margin-left: auto/);
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {
