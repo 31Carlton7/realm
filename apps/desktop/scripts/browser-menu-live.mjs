@@ -146,7 +146,7 @@ const page = (title, body) => `<!doctype html><html><head><meta charset="utf-8">
   body { font: 17px/1.6 -apple-system, sans-serif; margin: 0; color: #222; }
   nav { padding: 10px 24px; border-bottom: 1px solid #ddd; } nav a { margin-right: 18px; } main { padding: 8px 24px; }
 </style></head><body><nav><a href="/">Home</a><a href="/docs">Docs</a><a href="/files">Files</a></nav><main>${body}</main>
-<script>window.__keys = []; addEventListener("keydown", (e) => window.__keys.push((e.metaKey ? "Meta+" : "") + e.key), true);</script></body></html>`;
+<script>window.__keys = []; addEventListener("keydown", (e) => window.__keys.push((e.metaKey ? "Meta+" : e.ctrlKey ? "Ctrl+" : "") + e.key), true);</script></body></html>`;
 
 const ROUTES = {
   "/": () => page("Fixture", "<h1>Fixture</h1><p>An agent is a program that works for you. The agent reads this page, and each agent runs on your Mac.</p>"),
@@ -486,8 +486,8 @@ async function main() {
       // take the front (macOS refuses the activation).
       const active = BrowserWindow.getFocusedWindow() !== null;
       const before = webContents.getFocusedWebContents()?.id === v.webContents.id;
-      v.webContents.sendInputEvent({ type: "keyDown", keyCode: "f", modifiers: ["meta"] });
-      v.webContents.sendInputEvent({ type: "keyUp", keyCode: "f", modifiers: ["meta"] });
+      v.webContents.sendInputEvent({ type: "keyDown", keyCode: "f", modifiers: ["${process.platform === "darwin" ? "meta" : "control"}"] });
+      v.webContents.sendInputEvent({ type: "keyUp", keyCode: "f", modifiers: ["${process.platform === "darwin" ? "meta" : "control"}"] });
       await new Promise((r) => setTimeout(r, 400));
       return { active, pageHadKeyboard: before, windowHasKeyboard: webContents.getFocusedWebContents()?.id === win.webContents.id, windowFocused: L.windowFocus };
     }
@@ -495,7 +495,7 @@ async function main() {
   const fromPageStrip = await until(() => evalIn(c, `(() => { const s = document.querySelector('.browser-find'); return s ? { focused: document.activeElement === s.querySelector('input') } : null; })()`), 5_000, "find from the page").catch(() => null);
   const pageKeys = await inView(`window.__keys.slice()`);
   check("⌘F pressed inside the page opens the find strip, its field focused", !!fromPageStrip?.focused, { fromPage, fromPageStrip });
-  check("…the page never sees the ⌘F", !(pageKeys ?? []).some((k) => /^Meta\+f$/i.test(k)), pageKeys);
+  check("…the page never sees the ⌘F", !(pageKeys ?? []).some((k) => /^(Meta|Ctrl)\+f$/i.test(k)), pageKeys);
   check("…and main hands the keyboard to the window's own page before the pane focuses its field", fromPage?.windowFocused === 1, fromPage);
   if (fromPage?.active) {
     check("…which moves the keyboard out of the site and into the find field", fromPage.pageHadKeyboard && fromPage.windowHasKeyboard, fromPage);
@@ -570,10 +570,11 @@ async function main() {
   check("…the receipt is a toast, and no strip is left over the page", !(await evalIn(c, `[...document.querySelectorAll('.browser-notice')].some((n) => n.textContent.includes("notes.txt"))`)));
   const saved = fs.existsSync(savedPath);
   check("…and saving it from the menu puts the file in the space's downloads/", !!savedNote && saved && fs.readFileSync(savedPath, "utf8").startsWith("Notes"), { savedNote, savedPath });
+  const SHOW_NOTES = `Show notes.txt in ${process.platform === "darwin" ? "Finder" : "Files"}`;
   const showMenu = await openMenu();
   const showRows = showMenu.rows.find((r) => r.label === "Downloads")?.sub?.map((r) => r.label);
-  check("then Downloads lists it as saved", JSON.stringify(showRows) === JSON.stringify(["Show notes.txt in Finder"]), showRows);
-  await clickRow(["Downloads", "Show notes.txt in Finder"]);
+  check("then Downloads lists it as saved", JSON.stringify(showRows) === JSON.stringify([SHOW_NOTES]), showRows);
+  await clickRow(["Downloads", SHOW_NOTES]);
   await sleep(300);
   const revealed = await mainEval(`globalThis.__live.revealed.slice()`);
   check("…and Show in Finder selects that file", revealed.some((p) => fs.realpathSync(p) === fs.realpathSync(savedPath)), revealed);
