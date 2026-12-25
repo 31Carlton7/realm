@@ -7,7 +7,7 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
 import { keychainService, type RunFile } from "../cloud-spend/keychain";
-import { cloudDrivers } from "../computers/drivers";
+import { cloudDrivers, OFFERED_IN_ADD } from "../computers/drivers";
 import { browserLogin, CloudAccounts, type Login } from "./accounts";
 import { AwsProvider } from "./aws";
 import { BlaxelProvider } from "./blaxel";
@@ -105,7 +105,7 @@ function setup(opts: { awsAccount?: string | null } = {}) {
   return { home, accounts, keys, securityCalls, calls, logins, cloud, cliCalls, blaxelCalls, store };
 }
 
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("CloudAccounts", () => {
   it("keeps a Google key in the Keychain and gcloud's config under the Realm home, never the user's own", async () => {
@@ -307,6 +307,8 @@ describe("CloudService with stored accounts", () => {
     expect(blaxelCalls.length).toBeGreaterThan(0);
     expect(blaxelCalls.every((c) => c.endsWith("Bearer stub-key-2"))).toBe(true);
     expect(store.list().map((h) => h.accountId)).toEqual([one.id, two.id]);
+    // Add leaves Blaxel out in 3.2; its accounts list the same once it is offered again.
+    vi.spyOn(OFFERED_IN_ADD, "blaxel").mockReturnValue(true);
     expect(cloud.drivers().find((d) => d.id === "blaxel")?.accounts).toEqual([
       { id: null, label: "CLI sign-in" }, { id: one.id, label: "stub-workspace-1" }, { id: two.id, label: "stub-workspace-2" },
     ]);
