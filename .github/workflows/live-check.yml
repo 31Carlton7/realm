@@ -96,6 +96,7 @@ on:
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
+          - wave-background-live.mjs
           - web-loading-live.mjs
       parts:
         description: For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
