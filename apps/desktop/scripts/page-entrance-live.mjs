@@ -15,7 +15,7 @@
  *      every animation in the page overlay and shoots the window at 0, 33, 67, 100, 150 and 200 ms in.
  *      A change that starts no animation is shot as it is: a cut.
  *   2. Samples: for every change, unheld, the page's opacity and translate on each animation frame for
- *      260 ms from the click, and whether the page element was the one already there.
+ *      260 ms from the first frame after the click, and whether the page element was the one already there.
  *   3. Quick picks: five Settings sections and four Library sections clicked 50 ms apart, counting the
  *      animations running on the page at each frame (never more than one) and where it ends.
  *   4. Reduce motion: a Library section under prefers-reduced-motion: reduce, sampled and shot in both themes.
@@ -35,6 +35,9 @@ import { execFileSync } from "node:child_process";
 import { desktopRoot, launchLiveApp, repoRoot, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+// The setup needs a Claude sign-in to reach the prompter, and Linux runners have none.
+if (process.platform !== "darwin") { console.error("page-entrance-live runs on a Mac only: it needs a Claude sign-in"); process.exit(1); }
 
 const AFTER = fs.existsSync(path.join(desktopRoot, "src/renderer/src/components/page-entrance.ts"));
 const TAG = AFTER ? "after" : "before";
@@ -117,16 +120,20 @@ const PROBE = `(() => {
   const read = (el) => { if (!el) return null; const s = getComputedStyle(el); return { op: Math.round(Number(s.opacity) * 1000) / 1000, translate: s.translate, name: s.animationName }; };
   window.__pe = {
     go,
-    /** Makes the change and samples the page on every frame for ms. */
+    /** Makes the change and samples the page on every frame for ms from the first frame after it, so the
+     *  section's own first render is not counted against the entrance. t is from the click. */
     sample: (what, ms) => new Promise((resolve) => {
       const before = shown();
       const t0 = performance.now();
       go(what);
       const frames = [];
+      let first = null;
       const tick = () => {
+        const now = performance.now();
+        first ??= now;
         const el = shown();
-        frames.push({ t: Math.round(performance.now() - t0), same: !!el && el === before, anims: el ? el.getAnimations().length : 0, ...(read(el) ?? {}) });
-        if (performance.now() - t0 < ms) requestAnimationFrame(tick); else resolve(frames);
+        frames.push({ t: Math.round(now - t0), same: !!el && el === before, anims: el ? el.getAnimations().length : 0, ...(read(el) ?? {}) });
+        if (now - first < ms) requestAnimationFrame(tick); else resolve(frames);
       };
       requestAnimationFrame(tick);
     }),
@@ -286,8 +293,9 @@ try {
           const settled = frames.at(-1);
           const sectionOfSamePage = !!c.click;
           // A section slow to draw may already be partly in on its first frame: the entrance runs from the click.
+          // "Whole by 260 ms" is counted from that first frame.
           const enters = frames.some((f) => f.op !== undefined && f.op < 0.95) && settled.op === 1;
-          row(`${mode}: ${s.id} ${c.click ?? c.args?.[0]} settles in (faint at first, whole by 260 ms)`, enters, { first, settled });
+          row(`${mode}: ${s.id} ${c.click ?? c.args?.[0]} settles in (faint at first, whole 260 ms after its first frame)`, enters, { first, settled });
           if (sectionOfSamePage) row(`${mode}: ${s.id} ${c.click} kept the page it had (no remount)`, frames.every((f) => f.same), { same: frames.map((f) => f.same).join("") });
           await sleep(450);
         }
