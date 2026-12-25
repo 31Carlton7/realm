@@ -71,7 +71,7 @@ export function SlashPicker({ menu, activeIndex, anchorRef, onPick, onHover, onC
       }
       case "command":
         return (
-          <ListRow key={r.dom} {...common} className="mention-row slash-row">
+          <ListRow key={r.dom} {...common} className="mention-row slash-row" data-no-agent={r.command.noAgent}>
             <span className="mention-row-mark"><Icon name={r.command.icon} size={14} /></span>
             <span className="mention-row-id">/{r.command.id}</span>
             <span className="mention-row-desc">{r.command.hint}</span>

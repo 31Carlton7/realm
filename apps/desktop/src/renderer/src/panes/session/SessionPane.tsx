@@ -770,6 +770,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
     },
     {
       id: "share", label: "Share as web page", hint: "Save this session as one web page", icon: "browser",
+      // The whole conversation, written out as a page to hand to someone: the person's to choose to share.
+      noAgent: "session share",
       run: () => shareSession(id),
     },
     // Each of the rest is gated on the thing it would act on actually existing: a command that could

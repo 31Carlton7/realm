@@ -1120,6 +1120,17 @@ describe("the prompter's / commands", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
+  it("keeps /share from agents on the row the prompter lights, where Return picks it with focus in the box", async () => {
+    // THE MUTANT: the command row drawn without its mark. app_act follows the box's lit row, and finds nothing.
+    await mountSkills([]);
+    type("/share");
+    expect(lit()).toBe("slash-share");
+    const row = document.getElementById(box().getAttribute("aria-activedescendant")!)!;
+    expect(row).toHaveAttribute("data-no-agent", "session share");
+    type("/export");
+    expect(document.getElementById(box().getAttribute("aria-activedescendant")!)!.closest("[data-no-agent]")).toBeNull();
+  });
+
   it("ends the skills with the line about the rest, ahead of the commands", async () => {
     await mountSkills(Array.from({ length: 42 }, (_, i) => skillRow(`skill-${String(i).padStart(2, "0")}`)));
     type("/skill");

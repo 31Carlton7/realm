@@ -138,18 +138,22 @@ export class AppDriveHost {
     const ref = refOf(action);
     // A key with no ref lands on whatever has focus — so Tab, Tab, Return would press a protected
     // button without ever naming it. Asked of the focused element instead.
-    const forbidden = ref !== null ? await forbiddenAncestor(send, ref) : action.kind === "key" ? await forbiddenFocus(send) : null;
+    const forbidden = (ref !== null ? await forbiddenAncestor(send, ref) : action.kind === "key" ? await forbiddenFocus(send) : null)
+      ?? (action.kind === "key" && picksLitRow(action.key) ? await forbiddenLitRow(send, ref) : null);
     if (forbidden) return protectedRefusal(forbidden);
     // The mark first, then the act, exactly as the browser path orders them: the press flash is what
     // marks the moment, so drawing after would depict the act late.
     await markAct(send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? "", who?.agentKind), this.accent));
     // The check above is of where the act starts. A key can move the focus on its own (a letter in an
     // open menu goes to the row it starts), so the next key may land somewhere the first could not:
-    // "del" typed into a menu's Rename row, then Return, presses Delete. Each key asks again.
+    // "del" typed into a menu's Rename row, then Return, presses Delete. Each key asks again, and a
+    // key that picks a lit row asks of the row too: "/share" typed with submit, or ending in "\n",
+    // lights the row and then presses Return on it.
     let refusedIn: string | null = null;
     const keys: CdpSend = async (method, params) => {
       if (method === "Input.insertText" || (method === "Input.dispatchKeyEvent" && params?.type !== "keyUp")) {
-        refusedIn = await forbiddenFocus(send);
+        refusedIn = await forbiddenFocus(send)
+          ?? (method === "Input.dispatchKeyEvent" && picksLitRow(String(params?.key ?? "")) ? await forbiddenLitRow(send, null) : null);
         if (refusedIn) throw new Error(refusedIn);
       }
       return send(method, params);
@@ -183,6 +187,42 @@ function refOf(action: BrowserAction): number | null {
   switch (action.kind) {
     case "click": case "type": return action.ref;
     case "key": case "scroll": return action.ref ?? null;
+  }
+}
+
+/** Keys a list picks its lit row with while focus stays in the field (the prompter's slash list). */
+const PICKING_KEYS = new Set(["Enter", "NumpadEnter", "Return", "Tab", "ArrowRight"]);
+
+export function picksLitRow(key: string): boolean {
+  return PICKING_KEYS.has(key.length > 1 ? key.slice(key.lastIndexOf("+") + 1) : key);
+}
+
+/**
+ * The forbidden region of the row a field has lit, or null. A list that keeps focus in its field (the
+ * prompter's slash list) names its lit row with `aria-activedescendant`, and Return picks that row
+ * without focus ever reaching it, so neither the field nor the focused element says what is pressed.
+ * The field is the ref when the key names one, else the focused element. A failure refuses.
+ */
+async function forbiddenLitRow(send: CdpSend, ref: number | null): Promise<string | null> {
+  const fn = `function () {
+    try {
+      var id = this && this.getAttribute && this.getAttribute("aria-activedescendant");
+      var row = id ? document.getElementById(id) : null;
+      var hit = row && row.closest("[${NO_AGENT_ATTR}]");
+      return hit ? (hit.getAttribute("${NO_AGENT_ATTR}") || UNNAMED) : null;
+    } catch (e) { return UNNAMED; }
+  }`.replace(/UNNAMED/g, JSON.stringify(UNNAMED_REGION));
+  try {
+    if (ref === null) {
+      const res = (await send("Runtime.evaluate", { expression: `(${fn}).call(document.activeElement)`, returnByValue: true })) as { result?: { value?: string | null } };
+      return res.result?.value ?? null;
+    }
+    const { object } = (await send("DOM.resolveNode", { backendNodeId: ref })) as { object?: { objectId?: string } };
+    if (!object?.objectId) return UNNAMED_REGION;
+    const res = (await send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: fn, returnByValue: true })) as { result?: { value?: string | null } };
+    return res.result?.value ?? null;
+  } catch {
+    return UNNAMED_REGION;
   }
 }
 
