@@ -360,6 +360,20 @@ describe("AcpAdapter", () => {
     await handle.dispose();
   });
 
+  it("settles a stopped turn as interrupted and a finished one as a plain idle", async () => {
+    // The session service keeps messages queued before Stop parked only on an interrupted idle; a
+    // plain one would drain them.
+    const { handle, evs } = await booted();
+    await handle.send({ text: "HANG", attachments: [] });
+    await waitFor(() => expect(statuses(evs)).toEqual(["idle", "running"]));
+    await handle.interrupt();
+    await waitFor(() => expect(statuses(evs).at(-1)).toBe("idle"));
+    expect(of(evs, "status").at(-1)!.payload).toEqual({ status: "idle", interrupted: true });
+    await turn(handle, evs, "again");
+    expect(of(evs, "status").at(-1)!.payload).toEqual({ status: "idle" });
+    await handle.dispose();
+  });
+
   it("bridges a permission request, allows it, and surfaces the tool result", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "PERMIT", attachments: [] });

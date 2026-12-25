@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -20,7 +20,8 @@ import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
 import { recordWithMessage } from "../hosts/deliveries";
-import { relayedOf, type HostRouter } from "../hosts/router";
+import { relayedOf, relayedSender, type HostRouter } from "../hosts/router";
+import type { Held } from "../store/host-outbox";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import type { QueueStore } from "./queue-store";
 import { agentMessages, composeTurn, fyiNote, fyisFor, nextTurn, placed, queueRank, turnLabel, type QueuedMessage } from "./inbox";
@@ -275,6 +276,9 @@ export class SessionService {
   /** Sessions whose settle reached a held head and so did not drain: the drain is owed, and paid when
    *  the hold lets go. A settle the user caused never owes one — Stop has to mean stop. */
   private drainOwed = new Set<string>();
+  /** What was queued when the user pressed Stop, per session, until the stopped turn settles. Those
+   *  stay parked; a message typed after the Stop, before the settle, goes out on it. */
+  private parkedByStop = new Map<string, Set<string>>();
   /** Sessions switched to a permission mode their running engine takes only at launch. The engine is
    *  started again — same conversation, the row's mode — before the next message goes out. */
   private restartOwed = new Set<string>();
@@ -1045,11 +1049,11 @@ export class SessionService {
    * The person's messages, and one whose sender is blocked on the answer, go ahead of sub-agents'
    * reports. One being edited holds what is behind it in the queue, and never the reports.
    */
-  private wakeScheduler(id: string, drainOrdinary = true): boolean {
+  private wakeScheduler(id: string, drainOrdinary = true, parked?: ReadonlySet<string>): boolean {
     if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
     const heldId = this.queueHolds.get(id)?.queuedId;
     const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
-    const waiting = drainOrdinary ? this.queuedFor(id) : [];
+    const waiting = drainOrdinary ? this.queuedFor(id).filter((w) => !parked?.has(w.prompt.id)) : [];
     const [next] = waiting;
     if (!deferred && !next) return false;
     if (this.turnActive(id)) return true;
@@ -1685,6 +1689,7 @@ export class SessionService {
     // A scheduled retry dies with the turn it belonged to. Resuming work somebody just cancelled is
     // the rudest thing failover could do, and the one that would make people turn it off.
     this.d.failover?.cancel(id);
+    if (this.statusActive(id)) this.parkedByStop.set(id, new Set(this.queuedFor(id).map((w) => w.prompt.id)));
     await this.live.get(id)?.handle.interrupt();
   }
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
@@ -1921,6 +1926,38 @@ export class SessionService {
     if (s.environmentId === environmentId) return s;
     if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another checkout");
     return this.d.sessions.setEnvironment(id, environmentId);
+  }
+
+  /**
+   * Puts an untouched session on another computer and a project there, or back on this Mac. Refused
+   * once it has run, as `setEnvironment` is: its transcript belongs to the computer it ran on. Refused
+   * too while it is being made on its computer or a message may already be there. A message still
+   * waiting for a computer it never reached goes with it, and is sent where it is now. A session
+   * already made on a computer for it is let go of, and its first message makes it again there.
+   */
+  setHost(id: string, host: string, project: HostProject | null): Session {
+    const s = this.get(id);
+    if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another computer");
+    if (host !== LOCAL_HOST && !this.d.hostRouter?.knows(host)) throw new RpcError("HOST_UNAVAILABLE", `Realm has no computer ${host} to run a session on`);
+    const held = s.host === LOCAL_HOST || !this.d.hostRouter ? [] : this.d.hostRouter.takeBack(id);
+    if (held === null) throw new RpcError("SESSION_STARTED", "this session is starting on its computer, or its first message may already be there; it can no longer move to another one");
+    if (s.host !== LOCAL_HOST) this.d.hostRouter?.forget(id);
+    const moved = this.d.sessions.setHost(id, host, host === LOCAL_HOST ? null : project);
+    void this.resend(id, held);
+    return moved;
+  }
+
+  /** Sends again, in order, the messages a session held for the computer it has just left. */
+  private async resend(id: string, held: Held[]): Promise<void> {
+    for (const h of held) {
+      if (h.method !== "sessions.send") continue;
+      const p = h.params as { text: string; attachments?: { path: string; mime: string }[]; delivery: "auto" | "queue" | "steer"; relayed?: RelayedSender };
+      try {
+        await this.send(id, { text: p.text, attachments: p.attachments ?? [], ...(p.relayed ? relayedSender(p.relayed) : { byPerson: true }) }, p.delivery);
+      } catch (e) {
+        this.onEvent(id, sessionEvent("error", { message: `Could not send "${p.text.slice(0, 80)}" after the move: ${e instanceof Error ? e.message : String(e)}` }));
+      }
+    }
   }
 
   /**
@@ -3596,7 +3633,9 @@ export class SessionService {
         // Not beside a move already under way, which a request to stop the turn started.
         const move = this.moveAborts.has(id) ? undefined : this.pendingMoves.get(id);
         this.pendingMoves.delete(id);
+        const parked = this.parkedByStop.get(id);
         if (move) void this.moveNow(id, move, new AbortController(), ev.payload.interrupted === true).catch(() => {});
+        else if (ev.payload.interrupted && parked) queuedNext = this.wakeScheduler(id, true, parked);
         else queuedNext = this.wakeScheduler(id, !ev.payload.interrupted);
         /* …and then the goal, if this session is pursuing one. AFTER the drain and never instead of
            it: a message the user typed during the turn is the next turn, and the goal picks up
@@ -3610,6 +3649,7 @@ export class SessionService {
       }
       if (ev.payload.status === "idle" || ev.payload.status === "ended" || ev.payload.status === "error") {
         if (turnClosed && ev.payload.status !== "idle") this.wakeScheduler(id, false);
+        this.parkedByStop.delete(id);
         for (const settle of this.settleWaiters.get(id) ?? []) settle();
       }
       // The engine stopped: whatever the session said since its last recap is all it will say.

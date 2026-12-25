@@ -266,12 +266,17 @@ describe("CloudService with stored accounts", () => {
     calls.length = 0;
     const picked = await cloud.add("gcp", null, undefined, account.id);
     expect(picked.hosts).toMatchObject([{ accountId: account.id, account: "you@example.com" }]);
-    expect(calls.map((c) => c.args)).toEqual(["auth list --filter=status:ACTIVE", expect.stringMatching(/^compute instances create realm-\S+ --project=stub-project /)]);
+    expect(calls.map((c) => c.args)).toEqual([
+      "auth list --filter=status:ACTIVE",
+      "resource-manager org-policies describe compute.requireOsLogin --project=stub-project --effective",
+      expect.stringMatching(/^compute instances create realm-\S+ --project=stub-project /),
+      expect.stringMatching(/^compute disks add-labels realm-\S+ --project=stub-project /),
+    ]);
     expect(calls.every((c) => c.env.CLOUDSDK_CONFIG === join(home, "cloud-accounts", account.id, "gcloud"))).toBe(true);
     expect(cliCalls.some((c) => c.startsWith("compute"))).toBe(false);
 
     await cloud.add("gcp", null);
-    expect(cliCalls.filter((c) => c.startsWith("compute"))).toEqual([expect.stringMatching(/--project=cli-project/)]);
+    expect(cliCalls.filter((c) => c.startsWith("compute"))).toEqual([expect.stringMatching(/--project=cli-project/), expect.stringMatching(/--project=cli-project/)]);
 
     const status = await cloud.setDefaultAccount("gcp", account.id);
     expect(status.defaultAccounts.gcp).toBe(account.id);

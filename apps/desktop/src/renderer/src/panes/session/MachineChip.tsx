@@ -11,18 +11,19 @@ export function HostMark({ logo, size }: { logo: string; size: number }) {
 }
 
 /** The menu's rows: this Mac and any other Mac, then the cloud hosts under their own head, then
- *  "Add a computer…". A host Realm cannot run a turn on yet is listed, greyed, with its state. */
-export function machineMenuItems(hosts: readonly Host[], current: string, onAddComputer: () => void): MenuItem[] {
+ *  "Add a computer…". A host Realm cannot run a turn on yet is listed, greyed, with its state. Once
+ *  the session has run (`onPick` absent) it stays where it is, and the others are greyed. */
+export function machineMenuItems(hosts: readonly Host[], current: string, onAddComputer: () => void, onPick?: (hostId: string) => void): MenuItem[] {
   const row = (h: Host): MenuItem => ({
     label: h.name, detail: hostLine(h), icon: <HostMark logo={markOf(h)} size={20} />,
-    checked: h.id === current, disabled: !h.available,
-    title: h.available ? undefined : `Realm cannot run sessions on ${h.name} yet`,
-    onSelect: () => {},
+    checked: h.id === current, disabled: !h.available || (!onPick && h.id !== current),
+    title: !h.available ? `Realm cannot run sessions on ${h.name} yet` : !onPick && h.id !== current ? "A session stays on the computer it started on" : undefined,
+    onSelect: () => { if (h.id !== current) onPick?.(h.id); },
   });
   const macs = hosts.filter((h) => h.kind === "mac");
   const cloud = hosts.filter((h) => h.kind !== "mac");
   return [
-    { kind: "header", label: "Run the next turn on" },
+    { kind: "header", label: "Run this session on" },
     ...macs.map(row),
     ...(cloud.length > 0 ? [{ kind: "header", label: "Cloud" } as const, ...cloud.map(row)] : []),
     { kind: "separator" },
@@ -31,13 +32,13 @@ export function machineMenuItems(hosts: readonly Host[], current: string, onAddC
 }
 
 /** The machine chip under the prompter: which computer this session's turns run on, and the others it
- *  could. Only this Mac can run a turn today, so picking is limited to it. */
-export function MachineChip({ hosts, current, onAddComputer }: { hosts: readonly Host[]; current: string; onAddComputer: () => void }) {
+ *  could, picked from until the session has run. */
+export function MachineChip({ hosts, current, onAddComputer, onPick }: { hosts: readonly Host[]; current: string; onAddComputer: () => void; onPick?: (hostId: string) => void }) {
   const here = hosts.find((h) => h.id === current);
   const name = here?.name ?? (current === LOCAL_HOST ? "This Mac" : "Another computer");
   return (
     <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" inApp menuClassName="machine-menu"
       icon={<HostMark logo={here ? markOf(here) : "apple"} size={12} />} label={name}
-      items={machineMenuItems(hosts, current, onAddComputer)} />
+      items={machineMenuItems(hosts, current, onAddComputer, onPick)} />
   );
 }

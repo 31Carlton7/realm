@@ -79,16 +79,25 @@ import { gcloud, GcpProvider, type Gcloud } from "./cloud/gcp";
 import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
-import { CloudProviders } from "./cloud/provider";
-import { cloudDrivers } from "./computers/drivers";
+import { CloudProviders, type CloudProvider } from "./cloud/provider";
+import { fakeProvider } from "./cloud/fake";
+import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
+import { ComputerEdits } from "./computers/edit";
+import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHosts } from "./computers/existing";
+import { waitForMachine } from "./computers/machine-wait";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
-import { sshRoute, type SshLink } from "./computers/ssh";
-import { SshAgent } from "./computers/ssh-keys";
-import { TunnelManager } from "./computers/tunnels";
+import { ownIdentity, SSH, sshArgv, sshRoute, type SshLink } from "./computers/ssh";
+import { signInCommand } from "./computers/clone";
+import { shellQuote } from "./ctl/commands";
+import { RpcError } from "./store/rows";
+import { SshAgent, makeSshKey, sshKeyService } from "./computers/ssh-keys";
+import { TunnelManager, type TunnelOptions } from "./computers/tunnels";
+import type { Shell } from "./computers/driver";
 import { SERVER_INSTALL } from "./computers/install-file";
 import { ComputerLog } from "./computers/log";
-import { SetupRunner, busyThrough, systemInfoThrough } from "./computers/setup";
+import { IdleStop, poweroff } from "./computers/idle-stop";
+import { SetupError, SetupRunner, busyThrough, callThrough, idleStopSetting } from "./computers/setup";
 import { sshShell } from "./computers/ssh-shell";
 import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
@@ -164,7 +173,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { agentsAtOnce, type AgentKind, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
+import { agentsAtOnce, newId, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { runLibrarySweep } from "./sessions/library-sweep";
@@ -242,7 +251,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; idleStop: IdleStop | null; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -959,6 +968,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   layaAutoInstall?: boolean;
   /** The gcloud that cloud machines are made through. Absent, the user's own `gcloud` on the PATH. */
   gcloud?: Gcloud;
+  /** How Realm reaches a computer over SSH: the shell setup runs in, the `ssh -L` a tunnel spawns, and
+   *  whether a made machine's port 22 answers. Absent, /usr/bin/ssh and a real TCP connect. */
+  ssh?: { shell(hostId: string): Promise<Shell>; spawn: NonNullable<TunnelOptions["spawn"]>; answers(target: SshTarget): Promise<boolean> };
   /** The aws CLI that EC2 machines are made through. Absent, the user's own `aws` on the PATH. */
   aws?: Aws;
   /** The Blaxel sign-in and API cloud sandboxes are made through. Absent, the user's own bl sign-in. */
@@ -966,6 +978,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** A second listener, for clients on other machines (`realm serve --listen`). Absent, the server
    *  listens on loopback only, as it always has. */
   access?: AccessOptions;
+  /** Stop when idle (`computers/idle-stop.ts`), which watches only on a Linux computer serving others
+   *  (`access`). A test hands in its own poweroff, tick and clock, and gets the watcher anywhere. */
+  idleStop?: { poweroff?: () => Promise<void>; tickMs?: number; now?: () => number };
   /** What Settings ▸ Storage reads beyond the home: the `diskusage` helper (null measures allocation
    *  instead), and Chromium's user data folder, whose partitions are the browser row. Only `main.ts`
    *  passes them, from what the app handed over. */
@@ -1013,54 +1028,155 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const account = cloudAccounts.get(accountId);
     return account ? cloudAccounts.provider(account) : undefined;
   };
-  const cloudProviders = new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, storedProvider));
+  // A live check names the providers it wants stood in for by machines that make and bill nothing.
+  const fakeCloud = new Set((process.env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()));
+  const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
+  // Without a Keychain there is no key to make, so a machine is made as before and not set up.
+  const cloudHostService = new CloudHostService(cloudHosts, cloudProviders, undefined, undefined, opts.computerSecrets ? {
+    key: (hostId) => makeSshKey(hostId, opts.computerSecrets!),
+    made: (hostId) => { setupRunner.start(hostId, "machine"); },
+  } : null);
   const cloud = new CloudService({
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
-    hosts: new CloudHostService(cloudHosts, cloudProviders),
+    hosts: cloudHostService,
+    setup: (hostId) => computerSetup.setup(hostId).state,
   });
   const computerSecrets = opts.computerSecrets ?? null;
   const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
-  hostTokens.load(cloudHosts.list().map((h) => h.id))
+  hostTokens.load(cloudHosts.ids())
     .catch((e: Error) => console.error(`[hosts] could not move host-tokens.json into the Keychain: ${e.message}`));
   const sshAgent = new SshAgent(join(opts.home, "run"), computerSecrets);
   const knownHosts = new KnownHosts(join(opts.home, "ssh"));
+  const userSshConfig = join(opts.userHome ?? homedir(), ".ssh", "config");
   const sshLink = async (hostId: string, target: SshTarget): Promise<SshLink> => ({
-    hostId, route: await sshRoute(target, join(opts.userHome ?? homedir(), ".ssh", "config")),
+    hostId, route: await sshRoute(target, userSshConfig),
     identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
   });
+  /** The person's own login to a computer they have, as their ssh would offer it. */
+  const ownLink = async (hostId: string, target: SshTarget): Promise<SshLink> => ({
+    hostId, route: await sshRoute(target, userSshConfig), identityFile: "", agentSocket: sshAgent.socket, knownHosts: knownHosts.file, own: await ownIdentity(target, userSshConfig),
+  });
+  /** A made machine's address as its provider says now, recorded when a restart changed it. Null for a
+   *  computer the person has, a provider Realm does not log in to, or one that cannot be asked now, when
+   *  the address on record is tried. */
+  const machineTarget = async (hostId: string): Promise<SshTarget | null> => {
+    const host = cloudHosts.get(hostId);
+    if (!host?.providerRef) return null;
+    let target: SshTarget | null;
+    try {
+      target = await cloudProviders.get(host.provider, host.accountId).target?.(host.providerRef) ?? null;
+    } catch {
+      return null;
+    }
+    if (target && target.host !== cloudHosts.sshTarget(hostId)?.host) cloudHosts.setSsh(hostId, target, null);
+    return target;
+  };
   const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
   const stopLogPrune = computerLog.pruneEvery(60 * 60_000);
   const tunnels = new TunnelManager({
     resolve: async (hostId) => {
       const ssh = cloudHosts.ssh(hostId);
       if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
-      return { remotePort: ssh.remotePort, link: await sshLink(hostId, ssh.target) };
+      return { remotePort: ssh.remotePort, link: await sshLink(hostId, await machineTarget(hostId) ?? ssh.target) };
     },
+    spawn: opts.ssh?.spawn,
     log: (hostId, line) => computerLog.write(hostId, line),
   });
   const computerSetup = new ComputerSetupStore(db);
   computerSetup.failInterrupted();
+  // An add the app quit during: a machine found by name goes on from Wait, so Try again cannot make a second one.
+  void cloud.recover((hostId) => {
+    if (!computerSetup.setup(hostId).steps.some((s) => s.step === "create")) return;
+    const at = Date.now();
+    computerSetup.step(hostId, "create", { state: "done", startedAt: null, endedAt: at, error: null, fix: null });
+    computerSetup.step(hostId, "wait", { state: "failed", startedAt: null, endedAt: at, error: "Realm quit while this computer was being made. It was made.", fix: "Try again from Wait." });
+    computerSetup.setState(hostId, "failed");
+  }).catch((e: Error) => console.error(`[cloud] could not look up machines left being made: ${e.message}`));
+  const computerEdits = new ComputerEdits({
+    store: cloudHosts, hosts: cloudHostService,
+    driver: (id) => {
+      const made = cloudProviders.driver(id);
+      if (!made) return ATTACH_DRIVERS.find((d) => d.id === id);
+      const { forAccount: _, offered: __, ...meta } = made;
+      return meta;
+    },
+    setup: (hostId) => computerSetup.setup(hostId).state,
+    secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
+    idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
+    forget: async (hostId) => {
+      await computerSecrets?.delete(sshKeyService(hostId));
+      await hostTokens.delete(hostId);
+      knownHosts.forget(hostId);
+    },
+    guard: (c) => {
+      if (cloud.hidden({ id: c.id, provider: c.driver, accountId: c.accountId })) throw disconnectedError(c.driver, c.account ?? c.driver);
+    },
+  });
   const hostToken = async (hostId: string): Promise<string> => {
     const token = await hostTokens.get(hostId);
     if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
     return token;
   };
+  /** One call to realm serve on a computer: straight to its tailnet name where it has one, as
+   *  `HostRouter` dials it, and through its tunnel otherwise. */
+  const callComputer = async <T>(hostId: string, method: string, params?: unknown): Promise<T> => {
+    const host = cloudHosts.reach(hostId);
+    if (host?.endpoint?.kind !== "tailnet") return callThrough<T>(tunnels, hostId, await hostToken(hostId), method, params);
+    const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
+    try {
+      return await client.call<T>(method, params);
+    } finally {
+      client.close();
+    }
+  };
   const setupRunner = new SetupRunner({
     store: computerSetup,
     shell: async (hostId) => {
+      if (opts.ssh) return opts.ssh.shell(hostId);
       const target = cloudHosts.sshTarget(hostId);
       if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
-      return sshShell(await sshLink(hostId, target));
+      // Realm's key is not on a computer the person has until Add key puts it there, so setup logs in
+      // as they do and never asks Realm's agent for it. The tunnel afterwards uses Realm's key alone.
+      const link = computerSetup.driver(hostId) === EXISTING_DRIVER.id ? await ownLink(hostId, target) : await sshLink(hostId, target);
+      return sshShell(link);
     },
     publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
+    machine: {
+      // The machine is made as Add asks for it, before setup starts. Wait refuses a row with none.
+      create: async () => {},
+      wait: async (hostId, signal) => {
+        const host = cloudHosts.get(hostId);
+        if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
+        const up = await waitForMachine({
+          provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
+          scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }),
+          answers: opts.ssh?.answers, pinned: knownHosts.pinned(hostId),
+        });
+        cloudHosts.setSsh(hostId, up.target, up.hostKeys?.map(fingerprint) ?? null);
+        if (!up.hostKeys) return "the provider showed no host keys in time, so the ones pinned before are kept";
+        knownHosts.pin(hostId, up.hostKeys);
+        return up.scanned
+          ? `the provider showed no host keys in time, so the ones ${up.target.host} offered were trusted: ${up.hostKeys.map(fingerprint).join(", ")}`
+          : `host keys from the provider: ${up.hostKeys.map(fingerprint).join(", ")}`;
+      },
+    },
     install: { version: SERVER_VERSION, files: SERVER_INSTALL },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
-    check: async (hostId) => systemInfoThrough(tunnels, hostId, await hostToken(hostId)),
+    check: async (hostId) => {
+      const { version, protocol } = await callComputer<{ version: string; protocol: number }>(hostId, "system.info");
+      return { version, protocol };
+    },
     busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    idleStop: async (hostId) => {
+      const minutes = computerEdits.idleStop(hostId);
+      if (minutes !== undefined) await callComputer(hostId, "settings.set", idleStopSetting(minutes));
+      return minutes;
+    },
     emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
     log: (hostId, text) => computerLog.write(hostId, text),
   });
@@ -1072,6 +1188,25 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (driver === "existing") return "attach";
     if (cloudProviders.driver(driver)?.kind === "machine") return "machine";
     throw new CtlError("NEEDS_NEWER_REALM", `This computer was added by a newer Realm (${driver})`);
+  };
+  /** A terminal in the space, logged in to the computer, running one sign-in there. Without a Keychain
+   *  Realm has no key of its own, and a computer the person has still takes theirs. */
+  const signInTerminal = async (hostId: string, spaceId: string, what: ComputerSignIn) => {
+    const target = cloudHosts.sshTarget(hostId);
+    if (!target) throw new RpcError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer");
+    const link = !computerSecrets && computerSetup.driver(hostId) === EXISTING_DRIVER.id ? await ownLink(hostId, target) : await sshLink(hostId, target);
+    const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
+    return terminals.open({ spaceId, cols: 100, rows: 30, command });
+  };
+  /** Records a computer the person has, pins the host keys they saw, and starts setting it up. */
+  const addExisting = async (input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup> => {
+    const id = newId();
+    // Without a Keychain there is no key to make, and Add Realm's key says so.
+    if (computerSecrets) await makeSshKey(id, computerSecrets);
+    cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp: input.hostKeys.map(fingerprint) });
+    knownHosts.pin(id, input.hostKeys);
+    computerLog.write(id, `added ${input.name}: ${input.ssh.alias ?? `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`}, host keys ${input.hostKeys.map(fingerprint).join(", ")}`);
+    return setupRunner.start(id, "attach");
   };
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
@@ -1659,7 +1794,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     store: new HostSessionsStore(db),
     outbox: new HostOutboxStore(db),
     dial: async (hostId) => {
-      const host = cloudHosts.get(hostId);
+      const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
       if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
       return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
@@ -1667,7 +1802,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
     spaceName: (id) => spaces.get(id)?.name ?? null,
-    hostName: (id) => cloudHosts.get(id)?.name ?? null,
+    hostName: (id) => cloudHosts.reach(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
     restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),
@@ -2221,6 +2356,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const projectSearch = new ProjectSearchService();
   /** The remote listener, once it is up (below, after the loopback socket). */
   let access: Access | null = null;
+  let idleStop: IdleStop | null = null;
+  const offIdleStop: (() => void)[] = [];
   const owner = opts.owner ?? "app";
   const quickChats = new QuickChatEngines({ sessions, settings, registered: Object.keys(adapterRegistry) as AgentKind[], ...(opts.quickChat?.warmMs ? { warmMs: opts.quickChat.warmMs } : {}) });
   const liveAnswers = new LiveAnswers({ model: () => quickChats.model(), engine: opts.liveAnswers ?? null });
@@ -2237,13 +2374,21 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
   forgetStaleDeliveries.unref?.();
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
+    computerWork: { clone: (id, spaceId, url, branch) => hostRouter.clone(id, spaceId, url, branch), agents: (id) => hostRouter.agents(id), signIn: signInTerminal }, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
       return setupRunner.start(id, "update", from);
-    } }, resources: resourceControls, storage, agentSignIn, accounts,
+    } },
+    computerEdits,
+    existingComputers: {
+      sshHosts: async () => ({ hosts: await sshConfigHosts(opts.userHome ?? homedir()), remotes: remoteSuggestions(process.env, opts.userHome ?? homedir()) }),
+      check: (ssh, hostKeys) => checkExisting(ssh, opts.userHome ?? homedir(), hostKeys),
+      add: addExisting,
+      log: (id) => computerLog.file(id),
+    }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     deliveries,
@@ -2422,6 +2567,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     liveAnswers.close();
     meetingNotes.close();
     hostRouter.close();
+    await setupRunner.close(); // a run's last row goes to the database, which closes below
     clearInterval(forgetStaleDeliveries);
     tunnels.closeAll();
     stopLogPrune();
@@ -2446,6 +2592,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     phonePushes?.close();
     for (const off of offKeepAwake) off();
     keepAwake.close();
+    for (const off of offIdleStop) off();
+    idleStop?.close();
     remote.close();
     await access?.close();
     await rpc.close();
@@ -2466,10 +2614,30 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       await closeApp();
       throw e;
     }
+    if (process.platform === "linux" || opts.idleStop) {
+      idleStop = new IdleStop({
+        settings,
+        busy: () => {
+          const { working, needsYou } = sessions.statusCounts();
+          // A build or a dev server in a terminal there keeps going once the Mac has gone.
+          return working + needsYou + (runs?.activeCount() ?? 0) + Object.keys(terminals.programs()).length > 0;
+        },
+        clients: () => rpc.clientCount,
+        poweroff: opts.idleStop?.poweroff ?? poweroff,
+        log: (line) => console.error(line),
+        now: opts.idleStop?.now,
+      });
+      const watching = idleStop;
+      offIdleStop.push(
+        rpc.onClients(() => watching.touch()),
+        rpc.onBroadcast((event) => { if (event === "session.status" || event === "terminal.program") watching.touch(); }),
+      );
+      idleStop.start(opts.idleStop?.tickMs);
+    }
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway, idleStop,
     close: closeApp,
   };
 }

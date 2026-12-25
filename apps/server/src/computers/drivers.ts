@@ -7,20 +7,29 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
-/** A VM's fields as today's create takes them. None can be changed after create yet. */
+/** How long a computer waits with no turn and no client before it stops itself. Its switch is never. */
+export const IDLE_STOP_CHOICES = [
+  { value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" },
+  { value: "120", label: "2 hours" }, { value: "240", label: "4 hours" },
+];
+
+/** A VM's fields as today's create takes them. Only its labels, and when it stops itself once Realm
+ *  runs on it, can be changed after create yet. */
 function vmOptions(sizeLabel: string): DriverOption[] {
   return [
     { key: "region", label: "Region", type: "string", group: "basic", mutable: "no", required: true },
     { key: "size", label: sizeLabel, type: "string", group: "advanced", mutable: "no", required: true },
     { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no", min: 1 },
-    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "no" },
+    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", choices: IDLE_STOP_CHOICES, default: 30, group: "advanced", mutable: "live" },
     { key: "spot", label: "Spot", type: "boolean", group: "advanced", mutable: "no", default: false },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
   ];
 }
 
-/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it. */
+/** AWS's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it.
+ *  A rename changes Realm's name for one, never the instance's. */
 const VM_CAPABILITIES: Capabilities = {
-  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "tailnet",
+  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: true, shell: "ssh", link: "tailnet",
 };
 
 const choices = (values: readonly (string | number)[]) => values.map((v) => ({ value: String(v), label: String(v) }));
@@ -31,11 +40,22 @@ function defaultPreset(spec: (typeof DEFAULT_CLOUD_HOST_SPECS)[keyof typeof DEFA
   return { id: "default", label: "Default", vcpu, memoryGb, options };
 }
 
+/** Small, Medium and Large (SPEC decision 3), Medium being the default shape. */
+const gcpPreset = (id: string, label: string, size: string, vcpu: number, memoryGb: number) => {
+  const { provider: _, ...options } = DEFAULT_CLOUD_HOST_SPECS.gcp;
+  return { id, label, vcpu, memoryGb, options: { ...options, size } };
+};
+
+/** Logged in to over SSH with the computer's own key and reached through a tunnel (SPEC 5.2). */
 export const GCP_DRIVER: DriverMeta = {
   id: "gcp", kind: "machine", name: "Google Cloud", logo: "googleCloud",
   options: vmOptions("Machine type"),
-  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.gcp, 4, 16)],
-  capabilities: VM_CAPABILITIES,
+  presets: [
+    gcpPreset("small", "Small", "e2-standard-2", 2, 8),
+    gcpPreset("medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.gcp.size, 4, 16),
+    gcpPreset("large", "Large", "e2-standard-8", 8, 32),
+  ],
+  capabilities: { ...VM_CAPABILITIES, link: "ssh-tunnel" },
 };
 
 export const AWS_DRIVER: DriverMeta = {
@@ -66,6 +86,23 @@ export const BLAXEL_DRIVER: DriverMeta = {
   presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.blaxel, 4, 8)],
   capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
 };
+
+/** A computer the person already has, reached over SSH with their own keys first and Realm's after.
+ *  Only its name can change once it is added. */
+export const EXISTING_DRIVER: DriverMeta = {
+  id: "existing", kind: "attach", name: "A computer you have", logo: "linux",
+  options: [
+    { key: "host", label: "Address", help: "user@host, an IP, or a tailnet name", type: "string", group: "basic", mutable: "no", required: true },
+    { key: "name", label: "Name in Realm", type: "string", group: "basic", mutable: "live", required: true },
+    { key: "port", label: "Port", type: "number", group: "basic", mutable: "no", default: 22, min: 1, max: 65535 },
+    { key: "user", label: "User", type: "string", group: "advanced", mutable: "no" },
+  ],
+  presets: [],
+  capabilities: { stop: false, resize: "none", growDisk: "none", spot: false, gpu: false, idleStop: "none", rename: true, shell: "ssh", link: "ssh-tunnel" },
+};
+
+/** The kinds of computer that are attached rather than made, listed before the ones made. */
+export const ATTACH_DRIVERS: DriverMeta[] = [EXISTING_DRIVER];
 
 /**
  * The registry: every driver this build has. A provider's CLI sign-in drives the machines made as

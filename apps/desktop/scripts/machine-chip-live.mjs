@@ -229,7 +229,7 @@ try {
   await ev(`document.querySelector('.strip-machine').click()`);
   await until(() => ev(`!!document.querySelector('.machine-menu')`), 5_000, "menu");
   await ev(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer')).click()`);
-  await until(() => ev(`!!document.querySelector('.add-computer-kinds')`), 5_000, "sheet");
+  await until(() => ev(`!!document.querySelector('.cc-sheet')`), 5_000, "sheet");
   await sleep(300);
   await shoot("add-computer-dark");
   }

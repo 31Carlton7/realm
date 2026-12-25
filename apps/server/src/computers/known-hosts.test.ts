@@ -15,5 +15,6 @@ it("pins each computer's keys under its own alias in a file only this user can r
   expect(readFileSync(known.file, "utf8")).toBe("realm-h2 ssh-ed25519 AAAAthree\nrealm-h1 ssh-ed25519 AAAAnew\n");
   known.forget("h2");
   expect(readFileSync(known.file, "utf8")).toBe("realm-h1 ssh-ed25519 AAAAnew\n");
+  expect([known.pinned("h1"), known.pinned("h2")]).toEqual([true, false]);
   expect(() => known.pin("h3", ["ssh-ed25519"])).toThrow(/not a public key line/);
 });

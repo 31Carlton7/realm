@@ -85,6 +85,15 @@ const cloudHostRemotePortMigration = "ALTER TABLE cloud_hosts ADD COLUMN remote_
 const cloudHostSetupStateMigration = "ALTER TABLE cloud_hosts ADD COLUMN setup_state TEXT NOT NULL DEFAULT 'not-set-up';";
 const cloudHostLabelsMigration = "ALTER TABLE cloud_hosts ADD COLUMN labels_json TEXT;";
 const cloudHostRunningSinceMigration = "ALTER TABLE cloud_hosts ADD COLUMN running_since INTEGER;";
+/** A session on another computer: the project there it runs in (`HostProject`, as JSON), or null. */
+const sessionHostProjectMigration = "ALTER TABLE sessions ADD COLUMN host_project_json TEXT;";
+/** 1 once a failed create's provider, asked for the machine by name, said it has none. A failed row
+ *  from before it may have been made. */
+const cloudHostNeverMadeMigration = "ALTER TABLE cloud_hosts ADD COLUMN never_made INTEGER NOT NULL DEFAULT 0;";
+/** Computers set up before setup recorded how they are reached. Every computer setup runs on is
+ *  reached through its SSH tunnel. */
+const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind":"ssh-tunnel"}'
+  WHERE endpoint_json IS NULL AND setup_state IN ('ready', 'needs-update', 'rolled-back');`;
 
 export const migrations: string[] = [
   // v1
@@ -1625,6 +1634,9 @@ export const migrations: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS team_board_pr ON team_board(space_id, pr_key) WHERE pr_key IS NOT NULL;
   CREATE INDEX IF NOT EXISTS team_board_open ON team_board(pr_key) WHERE state = 'open';
   `,
+  sessionHostProjectMigration,
+  cloudHostNeverMadeMigration,
+  cloudHostTunnelBackfill,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1646,6 +1658,8 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostSetupStateMigration, ["cloud_hosts", "setup_state"]],
   [cloudHostLabelsMigration, ["cloud_hosts", "labels_json"]],
   [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
+  [sessionHostProjectMigration, ["sessions", "host_project_json"]],
+  [cloudHostNeverMadeMigration, ["cloud_hosts", "never_made"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1672,5 +1686,8 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostSetupStateMigration, [["cloud_hosts", "id"]]],
   [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
   [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
+  [sessionHostProjectMigration, [["sessions", "id"]]],
+  [cloudHostNeverMadeMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
+  [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
 ]);

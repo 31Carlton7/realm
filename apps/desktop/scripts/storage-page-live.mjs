@@ -30,6 +30,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-storage-page-live");
 const EXACT = path.resolve(process.argv[2] ?? path.join(os.homedir(), "Desktop/Home/Work/Projects/realm-scratch/asks/2026-11-25/storage-page/unique-bytes-exact.py"));
@@ -108,7 +109,7 @@ const exact = (targets, keep) => JSON.parse(execFileSync("python3", ["-I", EXACT
 const openStorage = async () => {
   await page.eval(`(async () => {
     if (!document.querySelector(".settings-page-pane")) {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
       for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
       const input = document.querySelector(".palette input");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "settings");

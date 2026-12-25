@@ -1,10 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerRealm, type ComputerSetup, type MethodName, type MethodResult, type SetupStepId } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
+import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
 import type { ServerOwner } from "./cli-methods";
+import type { ComputerEdits } from "../computers/edit";
 import { LIVE_SETTINGS, REMOTE_RELAY_KEY, sessionListRow, TERMINALS_HISTORY_KEY } from "@realm/contracts";
 import { BOOT_ID } from "../daemon/state";
 
@@ -142,6 +144,25 @@ export type Deps = {
   cloud: CloudService;
   /** Setting Realm up on a computer (`computers/setup.ts`). */
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
+  /** The Edit window's reads and changes (`computers/edit.ts`). */
+  computerEdits?: ComputerEdits;
+  /** The projects Realm on a computer has (`HostRouter.projects`). */
+  hostProjects?: (hostId: string) => Promise<HostProject[]>;
+  /** Cloning onto a computer and signing in there (`HostRouter.clone`, `HostRouter.agents`, and a
+   *  terminal over SSH). */
+  computerWork?: {
+    clone(hostId: string, spaceId: string, url: string, branch?: string): Promise<HostProject>;
+    agents(hostId: string): Promise<ComputerAgent[]>;
+    signIn(hostId: string, spaceId: string, what: ComputerSignIn): Promise<{ terminalId: string; itemId: string }>;
+  };
+  /** Computers the person already has (`computers/existing.ts`): their SSH list, a first login, and
+   *  adding one, which starts its setup. `log` is where its log file is. */
+  existingComputers?: {
+    sshHosts(): Promise<{ hosts: SshConfigHost[]; remotes: RemoteSuggestion[] }>;
+    check(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
+    add(input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup>;
+    log(id: string): string;
+  };
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
   /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
@@ -837,6 +858,13 @@ export function registerMethods(d: Deps): void {
 
   reg("projects.list", (p) => d.projects.list(p.spaceId));
   reg("projects.create", (p) => { const r = d.projects.create(p); rpc.broadcast("items.changed", { spaceId: r.spaceId }); return r; });
+  reg("projects.clone", async (p) => {
+    const rootPath = p.path ?? cloneFolder(p.url);
+    const { defaultBranch } = await cloneRepo({ url: p.url, into: rootPath, branch: p.branch });
+    const r = d.projects.findByRoot(rootPath, p.spaceId) ?? d.projects.create({ spaceId: p.spaceId, name: basename(rootPath), rootPath, defaultBranch });
+    rpc.broadcast("items.changed", { spaceId: r.spaceId });
+    return r;
+  });
   reg("projects.open", (p) => {
     const opened = openProject({ profiles: d.profiles, spaces: d.spaces, projects: d.projects, environments: d.environments }, p);
     if (opened.createdSpace) rpc.broadcast("spaces.changed", {});
@@ -1479,10 +1507,46 @@ export function registerMethods(d: Deps): void {
   reg("cloud.accounts.remove", (p) => d.cloud.removeAccount(p.id));
   reg("cloud.accounts.setDefault", (p) => d.cloud.setDefaultAccount(p.provider, p.id));
   reg("computers.drivers", () => d.cloud.drivers());
+  reg("computers.made", () => d.cloud.made());
   reg("computers.setup", (p) => d.computerSetup.start(p.id, p.from));
   reg("computers.setup.get", (p) => d.computerSetup.get(p.id));
   reg("computers.version", (p) => d.computerSetup.version(p.id));
+  reg("computers.projects", async (p) => {
+    if (!d.hostProjects) throw new RpcError("UNAVAILABLE", "this server cannot reach another computer");
+    return { projects: await d.hostProjects(p.id) };
+  });
+  const work = () => {
+    if (!d.computerWork) throw new RpcError("UNAVAILABLE", "this server cannot reach another computer");
+    return d.computerWork;
+  };
+  reg("computers.clone", (p) => work().clone(p.id, p.spaceId, httpsUrl(p.url), p.branch));
+  reg("computers.cloneSource", (p) => cloneSource(d.sessions.get(p.sessionId).cwd));
+  reg("computers.agents", (p) => work().agents(p.id));
+  reg("computers.signIn", (p) => work().signIn(p.id, p.spaceId, p.what));
   reg("computers.update", (p) => d.computerSetup.update(p.id, p.from));
+  const existing = () => {
+    if (!d.existingComputers) throw new RpcError("UNAVAILABLE", "this server cannot add a computer");
+    return d.existingComputers;
+  };
+  reg("computers.ssh.hosts", () => existing().sshHosts());
+  reg("computers.ssh.check", (p) => existing().check(p.ssh, p.hostKeys));
+  reg("computers.add", (p) => {
+    if (p.spaceId !== null && !d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    return existing().add({ name: p.name, spaceId: p.spaceId, ssh: p.ssh, hostKeys: p.hostKeys });
+  });
+  reg("computers.log", (p) => ({ path: existing().log(p.id) }));
+  const edits = () => {
+    if (!d.computerEdits) throw new RpcError("UNAVAILABLE", "this server cannot edit a computer");
+    return d.computerEdits;
+  };
+  reg("computers.state", (p) => edits().state(p.id));
+  reg("computers.start", (p) => edits().start(p.id));
+  reg("computers.stop", (p) => edits().stop(p.id));
+  reg("computers.edit", (p) => edits().edit(p.id, p.edit));
+  reg("computers.remove", async (p) => {
+    await edits().remove(p.id);
+    return {};
+  });
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));
@@ -1508,6 +1572,7 @@ export function registerMethods(d: Deps): void {
     return d.failover.setPolicy(p.spaceId, p.policy);
   });
   reg("sessions.setEnvironment", (p) => d.sessions.setEnvironment(p.id, p.environmentId));
+  reg("sessions.setHost", (p) => d.sessions.setHost(p.id, p.host, p.project));
   reg("sessions.moveToSpace", (p) => d.sessions.moveToSpace(p.id, p.spaceId));
   reg("sessions.keep", (p) => { const kept = d.sessions.keep(p.id, p.spaceId); d.quickChats.kept(p.id); return kept; });
   reg("sessions.moveOptions", (p) => d.sessions.moveOptions(p.id));

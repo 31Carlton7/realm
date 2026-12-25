@@ -41,6 +41,7 @@ on:
         required: false
         type: choice
         options:
+          - add-computer-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
@@ -48,9 +49,12 @@ on:
           - browser-design-live.mjs
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
+          - chip-computer-live.mjs
+          - clone-signin-live.mjs
           - cloud-accounts-live.mjs
           - cloud-cli-disconnect-live.mjs
           - cloud-disconnect-live.mjs
+          - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
           - cloud-machines-live.mjs
@@ -60,7 +64,9 @@ on:
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
+          - edit-computer-live.mjs
           - effort-sparks-live.mjs
+          - empty-pane-ground-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
           - floating-chat-live.mjs
@@ -71,6 +77,7 @@ on:
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
           - icon-row-live.mjs
+          - idle-stop-live.mjs
           - incognito-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
@@ -150,13 +157,17 @@ env:
   CHECK_MINUTES: "12"
   # The checks auto runs on Linux.
   LINUX_CHECKS: >-
+    add-computer-live.mjs
     aws-gate-off-live.mjs
     back-home-live.mjs
     browser-design-live.mjs
+    chip-computer-live.mjs
+    clone-signin-live.mjs
     cloud-accounts-live.mjs
     cloud-machines-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
+    idle-stop-live.mjs
     incognito-live.mjs
     modal-over-web-live.mjs
     picker-about-hover-live.mjs

@@ -366,6 +366,14 @@
 .settings-row + .settings-row.cloud-sub-row::before { left: var(--cloud-indent); }
 .settings-list > li.cloud-add-row { padding: 4px 6px; }
 .cloud-add-row > .account-add { min-height: 48px; }
+/* A row that may still bill, and what a provider holds with Realm's label: its link sits in the caption's
+   ink, and the confirm that removes an account lists those things one to a line. */
+.cloud-row .settings-row-desc a, .made-link { color: var(--accent); }
+.made-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.made-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; font-size: var(--t-small); line-height: var(--t-small-line); }
+.made-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: var(--t-weight-medium); }
+.made-detail { grid-column: 1; color: var(--ink-2); }
+.made-link { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 /* Narrow, a settings row stands its action under its text; an account's row keeps its one line, as the
    engine card's does, and its name gives way. A row choosing from a list keeps its tile beside its
    text and takes the list on the line under them. */

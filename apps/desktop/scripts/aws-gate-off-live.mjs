@@ -99,21 +99,21 @@ async function main() {
   await press(`document.querySelector('[data-session="${session.id}"]')`);
   await until(() => evalIn(`!!document.querySelector('.strip-machine')`), 20_000, "the machine chip");
 
-  const names = () => evalIn(`[...document.querySelectorAll('.add-computer-kinds li b')].map((b) => b.textContent)`);
+  const names = () => evalIn(`[...document.querySelectorAll('.cc-sheet [aria-label="Make a new one"] .cc-nm')].map((b) => b.textContent)`);
   for (const mode of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
     await press(`document.querySelector('.strip-machine')`);
     await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
     await press(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer'))`);
-    await until(() => evalIn(`!!document.querySelector('.add-computer-kinds')`), 5_000, "the sheet");
+    await until(() => evalIn(`!!document.querySelector('.cc-sheet')`), 5_000, "the sheet");
     // Looked at the moment the sheet opens, while the status may still be loading, and again once it has settled.
     check(`${mode}: no AWS row as the sheet opens`, !(await names()).includes("AWS"), await names());
-    await until(() => evalIn(`!document.querySelector('.add-computer-kinds').textContent.includes('Checking your sign-in')`), 15_000, "the status");
+    await until(() => evalIn(`!document.querySelector('.cc-sheet').textContent.includes('Checking your sign-in')`), 15_000, "the status");
     const settled = await names();
-    check(`${mode}: no AWS row once the status is in`, js(settled) === js(["Google Cloud", "Blaxel", "A Mac on this network"]), settled);
+    check(`${mode}: no AWS row once the status is in`, js(settled) === js(["Google Cloud", "Blaxel"]), settled);
     await sleep(350);
-    const b = await box('.sheet[role="dialog"]');
+    const b = await box('.cc-sheet[role="dialog"]');
     const r = await app.page.send("Page.captureScreenshot", { format: "png", clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.w + 32, height: b.h + 32, scale: 2 } });
     const file = path.join(OUT_DIR, `add-computer-${mode}.png`);
     fs.writeFileSync(file, Buffer.from(r.data, "base64"));

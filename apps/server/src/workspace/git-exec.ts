@@ -46,7 +46,7 @@ export const GIT_MAX_BYTES = 8 * 1024 * 1024;
  *
  * Always execFile — paths are user data and must never reach a shell string.
  */
-export const gitCapture: GitRun = (cwd, args, opts = {}) =>
+const spawnGit: GitRun = (cwd, args, opts = {}) =>
   new Promise((resolve, reject) => {
     execFile("git", [...GIT_HARDENING, ...args],
       {
@@ -71,6 +71,32 @@ export const gitCapture: GitRun = (cwd, args, opts = {}) =>
         resolve({ code: typeof e?.code === "number" ? e.code : e ? 1 : 0, stdout, stderr });
       });
   });
+
+/**
+ * What git says when it lists a repository's worktrees while another `git worktree add` has made
+ * `.git/worktrees/<name>/` but not yet written its `commondir`, or while a removal is taking one apart.
+ * `worktree add`, `worktree remove`, `branch -d`/`-m` and `fetch` all list them first, and die on it.
+ * The other process may be any program at all, so Realm cannot just stay out of its way.
+ */
+const HALF_MADE_WORKTREE = /failed to read \S*worktrees\/[^/\s]+\/commondir/;
+/** Waits between tries. The half-made state lasts as long as git takes to write a few small files. */
+export const HALF_MADE_WORKTREE_WAITS_MS = [25, 50, 100, 200, 400];
+
+/** Run `run` again while it fails only because a worktree of the repository was half made. git dies
+ *  on that before changing anything, except `worktree add -b`, which has made its branch by then. */
+export function retryHalfMadeWorktree(run: GitRun): GitRun {
+  return async (cwd, args, opts) => {
+    let result = await run(cwd, args, opts);
+    for (const ms of HALF_MADE_WORKTREE_WAITS_MS) {
+      if (result.code === 0 || !HALF_MADE_WORKTREE.test(result.stderr)) break;
+      await new Promise((r) => setTimeout(r, ms));
+      result = await run(cwd, args, opts);
+    }
+    return result;
+  };
+}
+
+export const gitCapture: GitRun = retryHalfMadeWorktree(spawnGit);
 
 /** How a service reads a blob — injectable for the same reason `GitRun` is. */
 export type GitBytes = (cwd: string, args: string[], maxBytes: number) => Promise<Buffer | null>;

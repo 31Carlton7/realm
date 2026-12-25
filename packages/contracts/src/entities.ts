@@ -365,6 +365,11 @@ export const AgentKindSchema = z.enum([
 ]);
 export type AgentKind = z.infer<typeof AgentKindSchema>;
 
+/** A project on another computer, as its own server lists it. `environmentId` names a checkout of it
+ *  there, or is null for the project's own folder. */
+export const HostProjectSchema = z.object({ id: IdSchema, name: z.string().min(1), path: z.string(), environmentId: IdSchema.nullable().default(null) });
+export type HostProject = z.infer<typeof HostProjectSchema>;
+
 /**
  * How a session came to exist when something other than the user's own click created it (Plan 13 W1)
  * — the seam W2's Tasks lens filters on. `agent_run`/`browser_agent_run` are the two delegation
@@ -447,6 +452,9 @@ export const SessionSchema = z.object({
   /** The computer its turns run on: `LOCAL_HOST` for the Mac this server runs on, or the id of a cloud
    *  host. Defaulted, so a row from before the field still parses. */
   host: z.string().default(LOCAL_HOST),
+  /** On another computer, the project there its turns run in, by that computer's ids; null or absent
+   *  is that computer's own folder for the space. The path is the computer's, for display. */
+  hostProject: HostProjectSchema.nullable().optional(),
   ...Timestamps,
 });
 export type Session = z.infer<typeof SessionSchema>;

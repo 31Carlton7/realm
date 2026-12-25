@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9333), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8899);
@@ -179,7 +180,7 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('.panel')`), 20000, "first pane");
 
   // 1. Palette → New lecture… → sheet → start.
-  await evalIn(c, `__live.key(window, "k", { metaKey: true })`);
+  await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette");
   await evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'New lecture…')`);
   await until(() => evalIn(c, `!!document.querySelector('input[aria-label="Lecture topic"]')`), 5000, "new lecture sheet");
@@ -276,7 +277,7 @@ async function main() {
   await sleep(1200); // let Chromium's viewer paint before the screenshot
 
   // 5. Import from Plynn.
-  await evalIn(c, `__live.key(window, "k", { metaKey: true })`);
+  await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette 2");
   await evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'Import recording from Plynn…')`);
   await until(() => evalIn(c, `!!document.querySelector('input[aria-label="Import EE 457 lecture"]')`), 10000, "plynn sheet");

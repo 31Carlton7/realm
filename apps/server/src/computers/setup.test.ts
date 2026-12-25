@@ -4,7 +4,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { join } from "node:path";
 import { DAEMON_PROTOCOL, type ComputerSetup, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
@@ -189,6 +189,22 @@ describe("SetupRunner", () => {
     expect(store.state).toBe("failed");
   });
 
+  it("stops a run still going when Realm closes, and has written its last row by the time close resolves", async () => {
+    let release!: () => void;
+    const hang: Rule = [/apt-get/, () => new Promise<ShellResult>((res) => { release = () => res({ code: 0, stdout: "", stderr: "" }); })];
+    const { runner, store } = setup([computerFetch, hang]);
+    runner.start("h1", "attach");
+    await vi.waitFor(() => expect(store.rows.get("packages")?.state).toBe("running"));
+    await runner.close();
+    // Nothing is written after close resolves: the app closes its database next.
+    const after = JSON.stringify([...store.rows.values()]) + store.state;
+    expect(store.rows.get("packages")).toMatchObject({ state: "failed", error: "Realm closed before this step finished" });
+    expect(store.state).toBe("failed");
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(JSON.stringify([...store.rows.values()]) + store.state).toBe(after);
+  });
+
   it("gives every step its own time limit from the spec", () => {
     expect(STEP_TIMEOUT_MS).toMatchObject({ create: 180_000, wait: 180_000, connect: 30_000, "add-key": 15_000, install: 360_000, packages: 240_000, start: 60_000, token: 15_000, check: 30_000 });
   });
@@ -343,11 +359,34 @@ describe("SetupRunner", () => {
     expect(store.rows.get("connect")).toMatchObject({ state: "failed", error: "This computer's identity changed, so Realm will not log in to it" });
   });
 
+  it("gives Realm there its stop-when-idle minutes at Check, once it answers as this Mac's version", async () => {
+    const told: string[] = [];
+    const { runner, store, logFile } = setup([computerFetch], { deps: { idleStop: async (id) => { told.push(id); return 30; } } });
+    runner.start("h1", "attach");
+    await runner.settled("h1");
+    expect(store.state).toBe("ready");
+    expect(told).toEqual(["h1"]);
+    expect(logFile()).toContain("check: stops itself after 30 min with no turn and no client");
+  });
+
+  it("fails Check when Realm there cannot be told its idle stop, and says never when it has none", async () => {
+    const off = setup([computerFetch], { deps: { idleStop: async () => null } });
+    off.runner.start("h1", "attach");
+    await off.runner.settled("h1");
+    expect(off.logFile()).toContain("check: never stops itself when idle");
+    const down = setup([computerFetch], { deps: { idleStop: async () => { throw new Error("Realm there did not answer"); } } });
+    down.runner.start("h1", "attach");
+    await down.runner.settled("h1");
+    expect(down.store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there did not answer" });
+  });
+
   it("fails Check when Realm there is not this Mac's version", async () => {
-    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9", protocol: DAEMON_PROTOCOL }) } });
+    const told: string[] = [];
+    const { runner, store } = setup([computerFetch], { deps: { check: async () => ({ version: "3.1.9", protocol: DAEMON_PROTOCOL }), idleStop: async (id) => { told.push(id); return 30; } } });
     runner.start("h1", "attach");
     await runner.settled("h1");
     expect(store.rows.get("check")).toMatchObject({ state: "failed", error: "Realm there is 3.1.9, and this Mac's is 3.2.0" });
+    expect(told).toEqual([]);
   });
 
   it("emits the whole setup on every change, ending with its final state", async () => {

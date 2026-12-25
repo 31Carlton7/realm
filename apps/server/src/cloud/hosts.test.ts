@@ -7,11 +7,29 @@ import { CloudHostsStore } from "../store/cloud-hosts";
 import { cloudDrivers } from "../computers/drivers";
 import { FakeCloudProvider } from "./fake";
 import { CloudHostService } from "./hosts";
-import { CloudProviders } from "./provider";
+import { CloudProviders, type CloudProvider, type CreateAccess } from "./provider";
 
-function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider) {
+function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider, removeWaitMs?: number) {
   const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
-  return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, blaxel })), () => 7) };
+  return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, blaxel })), () => 7, removeWaitMs) };
+}
+
+/** A fake that keeps the access each create was given. */
+class KeyedFake extends FakeCloudProvider {
+  readonly given: (CreateAccess | undefined)[] = [];
+  target?: CloudProvider["target"];
+  override create(name: string, spec: CloudHostSpec, access?: CreateAccess) {
+    this.given.push(access);
+    return super.create(name, spec);
+  }
+}
+
+/** A service that makes keys with `key` and writes down every machine it hands on to setup. */
+function withBringUp(gcp: FakeCloudProvider, key: (hostId: string) => Promise<string>) {
+  const made: string[] = [];
+  const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
+  const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp })), () => 7, undefined, { key, made: (hostId) => made.push(hostId) });
+  return { hosts, made };
 }
 
 const SANDBOX: CloudHostSpec = {
@@ -27,6 +45,36 @@ describe("CloudHostService", () => {
     expect(made.name).toMatch(/^realm-[0-9a-z]{10}$/);
     expect(gcp.calls).toEqual(["connect", `create ${made.name}`]);
     expect(made.providerRef).toBe("gcp-1");
+  });
+
+  it("makes a machine Realm logs in to with the computer's own key, and sets it up once it is made", async () => {
+    const gcp = new KeyedFake("gcp");
+    gcp.target = async () => ({ host: "203.0.113.7", port: 22, user: "realm" });
+    const { hosts, made } = withBringUp(gcp, async (hostId) => `ssh-ed25519 AAAAKEY realm-${hostId}`);
+    const host = await hosts.add("gcp", null);
+    expect(gcp.given).toEqual([{ sshPublicKey: `ssh-ed25519 AAAAKEY realm-${host.id}` }]);
+    expect(made).toEqual([host.id]);
+    gcp.trouble = { createThrows: true };
+    await expect(hosts.add("gcp", null)).rejects.toThrow(/made it anyway/);
+    expect(made).toEqual([host.id]);
+  });
+
+  it("fails the add, not leaves it making, when the Keychain will not make the computer's key", async () => {
+    const gcp = new KeyedFake("gcp");
+    gcp.target = async () => ({ host: "203.0.113.7", port: 22, user: "realm" });
+    const { hosts, made } = withBringUp(gcp, async () => { throw new Error("The Keychain is locked"); });
+    await expect(hosts.add("gcp", null)).rejects.toThrow(/Keychain is locked/);
+    expect(hosts.list()).toMatchObject([{ lastState: "failed", providerRef: null }]);
+    expect(gcp.given).toEqual([]);
+    expect(made).toEqual([]);
+  });
+
+  it("makes a machine Realm does not log in to with no key, and leaves it unset up", async () => {
+    const gcp = new KeyedFake("gcp");
+    const { hosts, made } = withBringUp(gcp, async () => { throw new Error("no key wanted"); });
+    await hosts.add("gcp", null);
+    expect(gcp.given).toEqual([undefined]);
+    expect(made).toEqual([]);
   });
 
   it("keeps the row of a create that failed, so nothing that may bill goes unrecorded", async () => {
@@ -51,21 +99,142 @@ describe("CloudHostService", () => {
     expect(hosts.list()).toEqual([]);
   });
 
-  it("keeps the row when the delete fails or the machine is still there", async () => {
+  it("keeps the row when the delete fails or the machine is still there, saying it may still bill", async () => {
     const { gcp, hosts } = setup();
     const made = await hosts.add("gcp", null);
     const destroy = gcp.destroy.bind(gcp);
     gcp.destroy = async () => { throw new Error("permission denied"); };
-    await expect(hosts.remove(made.id)).rejects.toThrow(/permission denied/);
-    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "unknown" }]);
+    await expect(hosts.remove(made.id)).rejects.toThrow(`Removing may not have finished. ${made.name} may still be billing. (permission denied)`);
+    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "destroying", removeUnfinished: { consoleUrl: "https://console.fake.invalid/gcp/gcp-1" } }]);
 
     gcp.destroy = async () => { /* says yes, deletes nothing */ };
-    await expect(hosts.remove(made.id)).rejects.toThrow(/still on gcp/);
+    await expect(hosts.remove(made.id)).rejects.toThrow(/may still be billing/);
     expect(hosts.list()).toHaveLength(1);
 
     gcp.destroy = destroy;
     await hosts.remove(made.id);
     expect(hosts.list()).toEqual([]);
+  });
+
+  it("keeps the row of a Remove that runs past its wait, and Try Remove again finishes it", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts, store } = setup(gcp, undefined, 20);
+    const made = await hosts.add("gcp", null);
+    gcp.trouble = { destroy: "hangs" };
+    await expect(hosts.remove(made.id)).rejects.toThrow(`Removing may not have finished. ${made.name} may still be billing. (no answer in 0 s)`);
+    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "destroying", removeUnfinished: { consoleUrl: expect.stringContaining("gcp-1") } }]);
+    // The provider still has it running, and that does not move the row out of Removing.
+    store.observe(made.id, "running", 8);
+    expect(hosts.get(made.id)?.lastState).toBe("destroying");
+
+    gcp.trouble = {};
+    await hosts.remove(made.id);
+    expect(hosts.list()).toEqual([]);
+  });
+
+  it("keeps the row when the provider cannot say whether the machine is gone after a delete", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts } = setup(gcp);
+    const made = await hosts.add("gcp", null);
+    gcp.state = async () => { throw new Error("rate limited"); };
+    await expect(hosts.remove(made.id)).rejects.toThrow(`Removing may not have finished. ${made.name} may still be billing.`);
+    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "destroying" }]);
+  });
+
+  it("drops the row of a Remove whose delete errored once the provider says the machine is gone", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts } = setup(gcp);
+    const made = await hosts.add("gcp", null);
+    gcp.destroy = async (ref) => { gcp.machines.delete(ref); throw new Error("timed out waiting for the delete"); };
+    await hosts.remove(made.id);
+    expect(hosts.list()).toEqual([]);
+  });
+
+  it("says a row is being removed, not unfinished, while its Remove is still running", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts } = setup(gcp);
+    const made = await hosts.add("gcp", null);
+    let finish = () => {};
+    gcp.destroy = (ref) => new Promise((resolve) => { finish = () => { gcp.machines.delete(ref); resolve(); }; });
+    const removing = hosts.remove(made.id);
+    await Promise.resolve();
+    expect(hosts.list()).toMatchObject([{ lastState: "destroying", removeUnfinished: null }]);
+    finish();
+    await removing;
+  });
+
+  it("finds a machine the provider made even though its create threw, and saves its ref", async () => {
+    const gcp = new FakeCloudProvider("gcp", { trouble: { createThrows: true } });
+    const { hosts } = setup(gcp);
+    await expect(hosts.add("gcp", null)).rejects.toThrow(/^The provider made it anyway: realm-[0-9a-z]{10} is running, about \$0\.10 an hour while it runs\. \(gcp timed out making/);
+    expect(gcp.calls.filter((c) => c.startsWith("find"))).toHaveLength(1);
+    expect(hosts.list()).toMatchObject([{ providerRef: "gcp-1", lastState: "running" }]);
+  });
+
+  it("marks a create that threw and made nothing as never made", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    gcp.create = async () => { throw new Error("quota exceeded"); };
+    const { hosts } = setup(gcp);
+    await expect(hosts.add("gcp", null)).rejects.toThrow("quota exceeded");
+    expect(hosts.list()).toMatchObject([{ providerRef: null, lastState: "failed", neverMade: true }]);
+  });
+
+  it("does not say a failed create was never made when the look-up by name failed or cannot be asked", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    gcp.create = async () => { throw new Error("timed out"); };
+    gcp.findByName = async () => { throw new Error("rate limited"); };
+    const { hosts } = setup(gcp);
+    await expect(hosts.add("gcp", null)).rejects.toThrow("timed out");
+    Object.assign(gcp, { findByName: undefined });
+    await expect(hosts.add("gcp", null)).rejects.toThrow("timed out");
+    expect(hosts.list()).toMatchObject([{ providerRef: null, lastState: "failed", neverMade: false }, { providerRef: null, lastState: "failed", neverMade: false }]);
+  });
+
+  it("at start, looks up every add the app quit during: found gets its ref, not found was never made", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts, store } = setup(gcp);
+    const spec = DEFAULT_CLOUD_HOST_SPECS.gcp;
+    for (const id of ["a-never", "b-made", "c-done"]) {
+      store.insert({ id, spaceId: null, name: `realm-${id}`, spec, account: "fake-gcp" });
+      store.setState(id, "creating", 1);
+    }
+    const ref = gcp.leave("realm-b-made", spec);
+    gcp.idle(ref);
+    store.setCreated("c-done", "gcp-9", null, null);
+    const found: string[] = [];
+    await hosts.recover((id) => found.push(id));
+    expect(found).toEqual(["b-made"]);
+    expect(hosts.get("b-made")).toMatchObject({ providerRef: ref, lastState: "paused", neverMade: false });
+    expect(hosts.get("a-never")).toMatchObject({ providerRef: null, lastState: "failed", neverMade: true });
+    // A row with a ref already is not looked up.
+    expect(hosts.get("c-done")?.lastState).toBe("creating");
+    expect(gcp.calls.filter((c) => c.startsWith("find"))).toEqual(["find realm-a-never", "find realm-b-made"]);
+  });
+
+  it("at start, leaves a stuck row alone when its provider cannot be asked, and goes on to the next", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    gcp.findByName = async (name) => { if (name === "realm-a") throw new Error("offline"); return null; };
+    const { hosts, store } = setup(gcp);
+    for (const id of ["a", "b"]) {
+      store.insert({ id, spaceId: null, name: `realm-${id}`, spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account: "fake-gcp" });
+      store.setState(id, "creating", 1);
+    }
+    await hosts.recover();
+    expect(hosts.get("a")).toMatchObject({ providerRef: null, lastState: "creating" });
+    expect(hosts.get("b")).toMatchObject({ lastState: "failed", neverMade: true });
+  });
+
+  it("at start, leaves a CLI row alone when the CLI is now signed in as someone else, or the row is hidden", async () => {
+    const gcp = new FakeCloudProvider("gcp");
+    const { hosts, store } = setup(gcp);
+    for (const [id, account] of [["a-switched", "dev@example.com"], ["b-unknown", null], ["c-hidden", "fake-gcp"], ["d-mine", "fake-gcp"]] as const) {
+      store.insert({ id, spaceId: null, name: `realm-${id}`, spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account });
+      store.setState(id, "creating", 1);
+    }
+    await hosts.recover(() => {}, (h) => h.id === "c-hidden");
+    for (const id of ["a-switched", "b-unknown", "c-hidden"]) expect(hosts.get(id)).toMatchObject({ lastState: "creating", neverMade: false });
+    expect(hosts.get("d-mine")).toMatchObject({ lastState: "failed", neverMade: true });
+    expect(gcp.calls.filter((c) => c.startsWith("find"))).toEqual(["find realm-d-mine"]);
   });
 
   it("makes a sandbox of the shape chosen, handing the variable values to Blaxel and writing down only their names", async () => {

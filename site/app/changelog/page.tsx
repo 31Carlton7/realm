@@ -7,9 +7,12 @@ import { Subpage } from "@/components/landing/Subpage"
 import u from "@/components/site/site.module.css"
 import { releases, unreleased } from "@/lib/changelog"
 
+const DESCRIPTION = "Every release of Realm, newest first, with the changes that shipped in each."
+
 export const metadata: Metadata = {
   title: "Changelog",
-  description: "Every release of Realm, newest first, with the changes that shipped in each.",
+  description: DESCRIPTION,
+  twitter: { card: "summary_large_image", title: "Realm changelog", description: DESCRIPTION },
 }
 
 /** Releases shown with their covers before the rest fold under "Earlier releases". */

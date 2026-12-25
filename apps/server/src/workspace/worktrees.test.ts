@@ -1,10 +1,11 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { gitCapture } from "./git-exec";
+import { gitOnce, halfMadeWorktree } from "../test-utils";
+import { gitCapture, retryHalfMadeWorktree, type GitRun } from "./git-exec";
 import { BRANCH_PREFIX, NAME_ATTEMPTS, SLUG_MAX, UNNAMED_BRANCH, WorktreeService, slugifyBranch } from "./worktrees";
 
 /**
@@ -157,6 +158,74 @@ describe("WorktreeService.create", () => {
       },
     }).create({ spaceId: SPACE, sourcePath: repo, title: "seeded" });
     expect(seeded).toEqual([[repo, wt.path, "true"]]);
+  });
+
+  /** What a create should leave behind: the worktree on its branch, and no other branch or folder. */
+  function expectOnlyWorktree(repo: string, wt: { path: string; branch: string }): void {
+    expect(git(wt.path, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe(wt.branch);
+    expect(git(repo, "branch", "--list", "realm/*", "--format=%(refname:short)").trim()).toBe(wt.branch);
+    expect(readdirSync(join(home, "worktrees", SPACE))).toEqual([basename(wt.path)]);
+    expect(git(repo, "worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(2);
+  }
+
+  it("opens a worktree while another program's worktree in the same repository is half made", async () => {
+    const repo = makeRepo();
+    const finish = halfMadeWorktree(repo);
+    const adds: number[] = [];
+    // Real git, tried again the way gitCapture tries; the other worktree is finished after the first add.
+    // Whether that add dies on the half-made worktree is up to the git this runs, so either answer passes.
+    const run = retryHalfMadeWorktree(async (cwd, args, opts) => {
+      const r = await gitOnce(cwd, args, opts);
+      if (args[0] === "worktree" && args[1] === "add") { adds.push(r.code); finish(); }
+      return r;
+    });
+    const wt = await new WorktreeService(home, { git: run, seed: async () => {} }).create({ spaceId: SPACE, sourcePath: repo, title: "racing" });
+    expect([[0], [128, 0]]).toContainEqual(adds);
+    expect(wt.branch).toBe("realm/racing");
+    expectOnlyWorktree(repo, wt);
+  });
+
+  it("adds the worktree on a second try when the first one met a half-made worktree", async () => {
+    const repo = makeRepo();
+    const adds: number[] = [];
+    const run = retryHalfMadeWorktree(async (cwd, args, opts) => {
+      if (args[0] !== "worktree" || args[1] !== "add") return gitOnce(cwd, args, opts);
+      const r = adds.length === 0
+        ? { code: 128, stdout: "", stderr: "fatal: failed to read .git/worktrees/other/commondir: Undefined error: 0\n" }
+        : await gitOnce(cwd, args, opts);
+      adds.push(r.code);
+      return r;
+    });
+    const wt = await new WorktreeService(home, { git: run, seed: async () => {} }).create({ spaceId: SPACE, sourcePath: repo, title: "racing" });
+    expect(adds).toEqual([128, 0]);
+    expect(wt.branch).toBe("realm/racing");
+    expectOnlyWorktree(repo, wt);
+  });
+
+  it("adds one worktree at a time to a repository, each under its own name", async () => {
+    const repo = makeRepo();
+    let adding = 0;
+    let most = 0;
+    const run: GitRun = async (cwd, args, opts) => {
+      if (args[0] !== "worktree" || args[1] !== "add") return gitCapture(cwd, args, opts);
+      most = Math.max(most, ++adding);
+      // Long enough for every other create to reach its own add, if nothing makes it wait.
+      await new Promise((r) => setTimeout(r, 100));
+      try { return await gitCapture(cwd, args, opts); } finally { adding--; }
+    };
+    const service = new WorktreeService(home, { git: run, seed: async () => {} });
+    const made = await Promise.all([1, 2, 3, 4].map(() => service.create({ spaceId: SPACE, sourcePath: repo, title: "same" })));
+    expect(most).toBe(1);
+    expect(made.map((m) => m.branch).sort()).toEqual(["realm/same", "realm/same-2", "realm/same-3", "realm/same-4"]);
+  });
+
+  it("deletes the branch it made when the worktree add fails", async () => {
+    const repo = makeRepo();
+    const run: GitRun = async (cwd, args, opts) =>
+      args[0] === "worktree" && args[1] === "add" ? { code: 128, stdout: "", stderr: "fatal: no room\n" } : gitCapture(cwd, args, opts);
+    await expect(new WorktreeService(home, { git: run }).create({ spaceId: SPACE, sourcePath: repo, title: "doomed" }))
+      .rejects.toMatchObject({ code: "WORKTREE_ADD_FAILED", message: "no room" });
+    expect(git(repo, "branch", "--list", "realm/doomed")).toBe("");
   });
 
   it("still returns the worktree when seeding throws", async () => {
@@ -352,13 +421,13 @@ describe("WorktreeService — base branch, kept branch, branch list", () => {
 
   it("asks git one question before adding the worktree, when the repository and its base are fine", async () => {
     // Six worktrees opened at once pay for each spawn six times, so the happy path is one preflight
-    // (`rev-parse --git-dir --verify base`), the name check and the add. THE MUTANT: going back to
+    // (`rev-parse --git-common-dir --verify base`), the name check, the branch and the add. THE MUTANT: going back to
     // three separate rev-parses for a request that needed none of their error messages.
     const repo = makeRepo();
     const calls: string[][] = [];
     const s = new WorktreeService(home, { git: (cwd, args, opts) => { calls.push(args); return gitCapture(cwd, args, opts); } });
     await s.create({ spaceId: SPACE, sourcePath: repo, title: "quick" });
-    expect(calls.map((a) => a[0])).toEqual(["rev-parse", "show-ref", "worktree"]);
+    expect(calls.map((a) => a[0])).toEqual(["rev-parse", "show-ref", "branch", "worktree"]);
   });
 
   it("refuses a base that names no commit, or that git would read as an option, and makes nothing", async () => {

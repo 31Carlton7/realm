@@ -140,6 +140,9 @@ export function createCodexMapper() {
   /** Delta text accumulated for `plan` items still awaiting item/completed — see flushOpenRuns. */
   const openPlan = new Map<string, string>();
   let numTurns = 0;
+  /** Between `turn/started` and `turn/completed`. Codex reports the thread idle just BEFORE the turn
+   *  completes, so that idle is left to `turn/completed`, the one that knows whether it was interrupted. */
+  let turnOpen = false;
   /** The thread's service tier as Codex last reported it — `undefined` until it has said anything,
    *  which is the honest reading of "not stated" rather than "off". Codex writes the tier a
    *  `turn/start` asked for back onto the thread and announces it before the turn begins, so this is
@@ -258,25 +261,27 @@ export function createCodexMapper() {
 
         case "turn/started":
           numTurns += 1;
+          turnOpen = true;
           return [];
 
         case "turn/completed": {
           const turn = obj(p.turn);
           const status = str(turn.status);
+          turnOpen = false;
           // An item still open here never got its own item/completed (an interrupt skips it entirely) — that
           // goes for the turn's message and reasoning runs as much as for its tool calls.
           out.push(...flushOpenRuns());
           for (const id of openTools) out.push(sessionEvent("tool_result", { toolUseId: id, content: status === "interrupted" ? "interrupted" : `turn ended without a result (${status})`, isError: true }));
           openTools.clear();
           if (status === "failed") out.push(sessionEvent("error", { message: str(obj(turn.error).message) || "turn failed" }));
-          out.push(sessionEvent("status", { status: "idle" }));
+          out.push(sessionEvent("status", { status: "idle", ...(status === "interrupted" ? { interrupted: true } : {}) }));
           return out;
         }
 
         case "thread/status/changed": {
           const t = str(obj(p.status).type);
           if (t === "active") return [sessionEvent("status", { status: "running" })];
-          if (t === "idle") return [sessionEvent("status", { status: "idle" })];
+          if (t === "idle") return turnOpen ? [] : [sessionEvent("status", { status: "idle" })];
           if (t === "systemError") return [sessionEvent("status", { status: "error" })];
           return [];
         }

@@ -186,7 +186,7 @@ describe("CodexAdapter", () => {
     expect(of(evs, "usage")[0]!.payload).toMatchObject({ inputTokens: 10, outputTokens: 2, numTurns: 1 });
     // SessionService emits user_message itself; a second one from the adapter would double every message.
     expect(types(evs)).not.toContain("user_message");
-    expect(statuses(evs)).toEqual(["idle", "running", "running", "idle", "idle"]);
+    expect(statuses(evs)).toEqual(["idle", "running", "running", "idle"]);
     await handle.dispose();
     expect(adapter.processCount).toBe(0);
   });
@@ -735,6 +735,19 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
+  it("settles a stopped turn once, as interrupted", async () => {
+    // The session service keeps messages queued before Stop parked only on an interrupted idle; a
+    // plain one ahead of it would drain them.
+    const { handle, evs } = await booted();
+    await handle.send({ text: "HANG", attachments: [] });
+    await waitFor(() => expect(of(evs, "tool_call")).toHaveLength(1));
+    await handle.interrupt();
+    await waitFor(() => expect(of(evs, "tool_result")).toHaveLength(1));
+    const settle = of(evs, "status").slice(statuses(evs).lastIndexOf("running") + 1).map((e) => e.payload);
+    expect(settle).toEqual([{ status: "idle", interrupted: true }]);
+    await handle.dispose();
+  });
+
   it("denies pending permissions on interrupt", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "APPROVE", attachments: [] });
@@ -771,7 +784,7 @@ describe("CodexAdapter", () => {
   it("does not interrupt a turn that already completed", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "hi", attachments: [] });
-    const done = ["idle", "running", "running", "idle", "idle"];
+    const done = ["idle", "running", "running", "idle"];
     await waitFor(() => expect(statuses(evs)).toEqual(done));
     await handle.interrupt();
     // A positive signal rather than a sleep: run a second turn to completion. A stray turn/interrupt is
@@ -779,7 +792,7 @@ describe("CodexAdapter", () => {
     // the time the second answer lands — and the exact sequence below has no room for it.
     await handle.send({ text: "again", attachments: [] });
     await waitFor(() => expect(texts(evs)).toEqual(["hello", "hello"]));
-    await waitFor(() => expect(statuses(evs)).toEqual([...done, "running", "running", "idle", "idle"]));
+    await waitFor(() => expect(statuses(evs)).toEqual([...done, "running", "running", "idle"]));
     await handle.dispose();
   });
 
@@ -789,12 +802,12 @@ describe("CodexAdapter", () => {
     // interrupt below goes to the finished turn, which the fixture answers with an extra idle pair.
     const { handle, evs } = await booted();
     await handle.send({ text: "INSTANT", attachments: [] });
-    const done = ["idle", "running", "running", "idle", "idle"];
+    const done = ["idle", "running", "running", "idle"];
     await waitFor(() => expect(statuses(evs)).toEqual(done));
     await handle.interrupt();
     await handle.send({ text: "again", attachments: [] });
     await waitFor(() => expect(texts(evs)).toEqual(["hello", "hello"]));
-    await waitFor(() => expect(statuses(evs)).toEqual([...done, "running", "running", "idle", "idle"]));
+    await waitFor(() => expect(statuses(evs)).toEqual([...done, "running", "running", "idle"]));
     await handle.dispose();
   });
 

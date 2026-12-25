@@ -1,4 +1,4 @@
-import { DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
+import { COMPUTER_IDLE_STOP_KEY, DAEMON_PROTOCOL, realmFit, type ComputerRealm, type ComputerSetup, type SetupState, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { connect } from "../ctl/client";
 import { CtlError } from "../ctl/errors";
 import { shellQuote } from "../ctl/commands";
@@ -55,10 +55,10 @@ export interface SetupDeps {
   store: SetupStore;
   /** A Shell on the computer as Realm logs in to it, opened once a step needs one. */
   shell(hostId: string): Promise<Shell>;
-  /** Create and Wait, from the computer's driver. */
+  /** Create and Wait, from the computer's driver. Wait answers how it came by the host keys it pinned. */
   machine?: {
     create(hostId: string, signal: AbortSignal): Promise<void>;
-    wait(hostId: string, signal: AbortSignal): Promise<void>;
+    wait(hostId: string, signal: AbortSignal): Promise<string | void>;
   };
   /** The public line of the computer's own key, for Add key. */
   publicKey(hostId: string): Promise<string>;
@@ -78,6 +78,9 @@ export interface SetupDeps {
   /** Whether a turn is running or waiting on someone there, or a run is going: what an update waits out. */
   busy?(hostId: string, signal: AbortSignal): Promise<boolean>;
   idlePollMs?: number;
+  /** Gives realm serve there the computer's stop-when-idle minutes (SPEC 5.4), for a driver that stops
+   *  it from inside: the minutes written, null for never. Undefined for a driver that does not. */
+  idleStop?(hostId: string, signal: AbortSignal): Promise<number | null | undefined>;
   emit(setup: ComputerSetup): void;
   /** Text for the computer's log, which redacts it: every command the run's Shell ends goes here too. */
   log?(hostId: string, text: string): void;
@@ -120,6 +123,7 @@ async function must(shell: Shell, cmd: string, signal: AbortSignal, what: string
 
 export class SetupRunner {
   private readonly running = new Map<string, Promise<void>>();
+  private readonly closing = new AbortController();
 
   constructor(private readonly d: SetupDeps) {}
 
@@ -162,6 +166,13 @@ export class SetupRunner {
   /** Resolves when the computer's current run has ended. */
   async settled(hostId: string): Promise<void> {
     await this.running.get(hostId);
+  }
+
+  /** Stops every run still going and resolves once each has written its last row, so the caller can
+   *  close the database after it. A step cut short here fails, and Try again picks it up. */
+  async close(): Promise<void> {
+    this.closing.abort();
+    await Promise.all(this.running.values());
   }
 
   private emit(hostId: string): void {
@@ -241,16 +252,24 @@ export class SetupRunner {
     const ms = this.d.timeouts?.[step] ?? STEP_TIMEOUT_MS[step];
     const ac = new AbortController();
     let timer: NodeJS.Timeout | undefined;
+    let onClose: (() => void) | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         ac.abort();
         reject(new SetupError(`Took longer than ${Math.round(ms / 1000)} s`, "Try again."));
       }, ms);
+      onClose = () => {
+        ac.abort();
+        reject(new SetupError("Realm closed before this step finished", "Try again."));
+      };
+      if (this.closing.signal.aborted) onClose();
+      else this.closing.signal.addEventListener("abort", onClose, { once: true });
     });
     try {
       return await Promise.race([body(ac.signal), timeout]);
     } finally {
       clearTimeout(timer);
+      if (onClose) this.closing.signal.removeEventListener("abort", onClose);
     }
   }
 }
@@ -282,7 +301,8 @@ async function startService(d: SetupDeps, run: Run): Promise<number> {
   return port;
 }
 
-const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+export const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal.aborted) return reject(signal.reason);
   const timer = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
 });
@@ -295,7 +315,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
 
   async wait(d, run) {
     if (!d.machine) throw new SetupError("Realm cannot start this kind of computer yet");
-    await d.machine.wait(run.hostId, run.signal);
+    return d.machine.wait(run.hostId, run.signal);
   },
 
   async connect(d, run) {
@@ -433,6 +453,8 @@ const STEPS: Record<SetupStepId, StepBody> = {
   async check(d, run) {
     const { version } = await d.check(run.hostId, run.signal);
     if (version !== d.install.version) throw new SetupError(`Realm there is ${version}, and this Mac's is ${d.install.version}`, "Try again from Install Realm.");
+    const idle = await d.idleStop?.(run.hostId, run.signal);
+    if (idle !== undefined) d.log?.(run.hostId, `check: ${idle === null ? "never stops itself when idle" : `stops itself after ${idle} min with no turn and no client`}`);
     return `Realm ${version} answers`;
   },
 
@@ -516,10 +538,10 @@ async function placeClaude(d: SetupDeps, shell: Shell, arch: string, home: strin
 }
 
 /** One call to realm serve on the computer, through its tunnel, with its token. */
-async function callThrough<T>(tunnels: TunnelManager, hostId: string, token: string, method: string): Promise<T> {
+export async function callThrough<T>(tunnels: TunnelManager, hostId: string, token: string, method: string, params?: unknown): Promise<T> {
   const client = await tunnels.dialThrough(hostId, (port) => connect({ kind: "url", url: `ws://127.0.0.1:${port}`, token, ca: null, allowPlaintext: false }));
   try {
-    return await client.call<T>(method);
+    return await client.call<T>(method, params);
   } finally {
     client.close();
   }
@@ -529,6 +551,11 @@ async function callThrough<T>(tunnels: TunnelManager, hostId: string, token: str
 export async function systemInfoThrough(tunnels: TunnelManager, hostId: string, token: string): Promise<{ version: string; protocol: number }> {
   const { version, protocol } = await callThrough<{ version: string; protocol: number }>(tunnels, hostId, token, "system.info");
   return { version, protocol };
+}
+
+/** The `settings.set` that gives a computer its stop-when-idle minutes, where its watcher reads them. */
+export function idleStopSetting(minutes: number | null): { key: string; value: number } {
+  return { key: COMPUTER_IDLE_STOP_KEY, value: minutes ?? 0 };
 }
 
 /** Idle's call: whether a session there is working or waiting on someone, or a run is going. */

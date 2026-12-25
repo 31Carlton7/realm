@@ -1,0 +1,261 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComputerState, DriverMeta } from "@realm/contracts";
+import { StoreContext, createAppStore } from "../state/store";
+import { FAKE_EXISTING_DRIVER, fakeApi } from "../state/store.test-fakes";
+import { EDIT_POLL_MS, EditComputerSheet, lasted, parseLabels } from "./EditComputerSheet";
+
+const VM: DriverMeta = {
+  id: "gcp", kind: "machine", name: "Google Cloud", logo: "googleCloud", presets: [],
+  options: [
+    { key: "region", label: "Region", type: "string", group: "basic", mutable: "no" },
+    { key: "size", label: "Machine type", type: "string", group: "advanced", mutable: "no" },
+    { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no" },
+    { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "live", default: 30,
+      choices: [{ value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" }] },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
+  ],
+  capabilities: { stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: true, shell: "ssh", link: "tailnet" },
+};
+
+const SANDBOX: DriverMeta = {
+  id: "blaxel", kind: "machine", name: "Blaxel", logo: "blaxel", presets: [],
+  options: [
+    { key: "region", label: "Region", type: "choice", choices: [{ value: "us-pdx-1", label: "us-pdx-1" }], group: "basic", mutable: "no" },
+    { key: "size", label: "Memory", type: "choice", choices: ["4096", "8192", "16384"].map((v) => ({ value: v, label: v })), group: "basic", mutable: "restart" },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
+  ],
+  capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
+};
+
+function computer(over: Partial<ComputerState> = {}): ComputerState {
+  return {
+    id: "h1", name: "build-box", driver: VM, account: null,
+    options: { region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false },
+    status: "running", since: Date.now() - (3 * 60 + 12) * 60_000, setup: "ready", labels: {},
+    price: { perHour: 0.13, perMonthStopped: 10 },
+    removes: [
+      { what: "machine", label: "The machine build-box", detail: "e2-standard-4" },
+      { what: "disk", label: "Its disk, and every file on it", detail: "100 GB" },
+      { what: "key", label: "Realm's key for it, in your Keychain", detail: null },
+    ],
+    keeps: null,
+    ...over,
+  };
+}
+
+async function mount(state: ComputerState, tweak: (api: ReturnType<typeof fakeApi>) => void = () => {}) {
+  const api = fakeApi({ computerStates: { [state.id]: state } });
+  tweak(api);
+  const store = createAppStore(api);
+  await store.getState().boot();
+  store.getState().openSheet({ kind: "edit-computer", hostId: state.id });
+  render(<StoreContext.Provider value={store}><EditComputerSheet /></StoreContext.Provider>);
+  const dialog = await screen.findByRole("dialog", { name: state.name });
+  return { api, store, sheet: within(dialog) };
+}
+
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+describe("Edit computer sheet", () => {
+  it("says what is true now: how long it has run, its price an hour with Usage, and Realm on it", async () => {
+    const { sheet } = await mount(computer());
+    expect(sheet.getByText("Up for")).toBeInTheDocument();
+    expect(sheet.getByText("3 h 12 m")).toBeInTheDocument();
+    expect(sheet.getByText("$0.13")).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Usage" })).toBeInTheDocument();
+    expect(sheet.getByText("Ready")).toBeInTheDocument();
+    expect(sheet.getByText(/while on/)).toHaveTextContent("About $0.13 an hour while on.");
+  });
+
+  it("asks for its state again while it is open, and stops when it closes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { api, store } = await mount(computer());
+    const asked = () => api.calls.filter((c) => c === "computerState:h1").length;
+    const before = asked();
+    await act(async () => { await vi.advanceTimersByTimeAsync(EDIT_POLL_MS); });
+    expect(asked()).toBe(before + 1);
+    act(() => store.getState().closeSheet());
+    await act(async () => { await vi.advanceTimersByTimeAsync(EDIT_POLL_MS * 2); });
+    expect(asked()).toBe(before + 1);
+  });
+
+  it("draws the fields from the driver: what can change is a field, what cannot is the read-only line", async () => {
+    const { sheet } = await mount(computer());
+    expect(sheet.getByRole("textbox", { name: "Name" })).not.toHaveAttribute("readonly");
+    expect(sheet.getByRole("textbox", { name: "Labels" })).toBeInTheDocument();
+    const fixed = sheet.getByText("Set when it was made").parentElement!;
+    expect(fixed).toHaveTextContent("Region us-central1");
+    expect(fixed).toHaveTextContent("Machine type e2-standard-4");
+    expect(fixed).toHaveTextContent("Disk 100 GB");
+    expect(fixed).not.toHaveTextContent(/idle/i);
+  });
+
+  it("changes when a computer with Realm on it stops itself, and saves it as minutes", async () => {
+    const { api, sheet } = await mount(computer());
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeChecked();
+    expect(sheet.getByText("No session running, no terminal busy and no one connected.")).toBeInTheDocument();
+    const after = sheet.getByRole("combobox", { name: "Stop when idle after" });
+    expect(after).toHaveValue("30");
+    expect(within(after).getByRole("option", { name: "After 1 hour" })).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(after, { target: { value: "60" } });
+    expect(sheet.getByText("· changed")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { idleStopMinutes: 60 } })}`));
+  });
+
+  it("turns idle stop off with its switch, and back on at the driver's default", async () => {
+    const { api, sheet } = await mount(computer({ options: { region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 15, spot: false } }));
+    const toggle = sheet.getByRole("switch", { name: "Stop when idle" });
+    fireEvent.click(toggle);
+    expect(sheet.queryByRole("combobox", { name: "Stop when idle after" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(sheet.getByRole("combobox", { name: "Stop when idle after" })).toHaveValue("30");
+    fireEvent.click(toggle);
+    fireEvent.click(sheet.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { idleStopMinutes: null } })}`));
+  });
+
+  it("asks for the computer to be on before its idle stop can change", async () => {
+    const { sheet } = await mount(computer({ status: "stopped", since: Date.now() - 60_000 }));
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeDisabled();
+    expect(sheet.getByText("Start build-box to change when it stops itself.")).toBeInTheDocument();
+  });
+
+  it.each(["needs-update", "rolled-back"] as const)("shows idle stop but asks for Realm to be updated first when it is %s", async (setup) => {
+    const { sheet } = await mount(computer({ setup }));
+    expect(sheet.getByRole("switch", { name: "Stop when idle" })).toBeDisabled();
+    expect(sheet.getByText("Update Realm on build-box first to change when it stops itself.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Realm is not set up on it", { setup: "not-set-up" as const }],
+    ["its setup failed", { setup: "failed" as const }],
+    ["it sleeps by itself", { driver: SANDBOX, options: { region: "us-pdx-1", size: "8192", diskGb: 50 } }],
+    ["its driver does not stop it from inside", { driver: { ...VM, capabilities: { ...VM.capabilities, idleStop: "none" as const } } }],
+  ])("has no idle stop field when %s", async (_why, over) => {
+    const { sheet } = await mount(computer(over));
+    expect(sheet.queryByText(/Stop when idle/)).toBeNull();
+  });
+
+  it("renames it and saves its labels, and Save waits for a change", async () => {
+    const { api, sheet } = await mount(computer());
+    const save = sheet.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.change(sheet.getByRole("textbox", { name: "Name" }), { target: { value: "web-box" } });
+    fireEvent.change(sheet.getByRole("textbox", { name: "Labels" }), { target: { value: "team=web, tier=dev" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ name: "web-box", labels: { team: "web", tier: "dev" } })}`));
+  });
+
+  it("refuses labels that are not key=value before Save", async () => {
+    const { sheet } = await mount(computer());
+    fireEvent.change(sheet.getByRole("textbox", { name: "Labels" }), { target: { value: "Team Web" } });
+    expect(sheet.getByRole("alert")).toHaveTextContent(/"Team" is not key=value/);
+    expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("says a change needs a restart before Save, and Save says it too", async () => {
+    const { api, sheet } = await mount(computer({ driver: SANDBOX, options: { region: "us-pdx-1", size: "8192", diskGb: 50 }, status: "running" }));
+    expect(sheet.getByRole("textbox", { name: "Name" })).toHaveAttribute("readonly");
+    expect(sheet.queryByText(/Saving restarts/)).toBeNull();
+    fireEvent.change(sheet.getByRole("combobox", { name: "Memory" }), { target: { value: "16384" } });
+    expect(sheet.getByText("Saving restarts build-box")).toBeInTheDocument();
+    expect(sheet.getByText("· changed")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { size: "16384" } })}`));
+  });
+
+  it("stops a running machine with a filled Stop, and offers Start once it has stopped", async () => {
+    const { api, sheet } = await mount(computer());
+    const stop = sheet.getByRole("button", { name: "Stop" });
+    expect(stop.querySelector("svg")).toHaveClass("cc-filled");
+    fireEvent.click(stop);
+    await waitFor(() => expect(sheet.getByRole("button", { name: "Start" })).toBeInTheDocument());
+    expect(api.calls).toContain("computerStop:h1");
+    expect(sheet.getByText("Stopped for")).toBeInTheDocument();
+    expect(sheet.getByText(/only its disk bills/)).toHaveTextContent("Stopped, only its disk bills: about $10.00 a month.");
+    fireEvent.click(sheet.getByRole("button", { name: "Start" }));
+    await waitFor(() => expect(api.calls).toContain("computerStart:h1"));
+  });
+
+  it("has no Start or Stop where the driver cannot stop its computers", async () => {
+    const { sheet } = await mount(computer({ driver: SANDBOX, options: { region: "us-pdx-1", size: "8192", diskGb: 50 } }));
+    expect(sheet.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(sheet.queryByRole("button", { name: "Start" })).toBeNull();
+  });
+
+  it("offers Update Realm on it when Realm there is out of date", async () => {
+    const { api, sheet } = await mount(computer({ setup: "needs-update" }));
+    expect(sheet.getByText("Out of date")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Update Realm on it" }));
+    await waitFor(() => expect(api.calls).toContain("computerUpdate:h1:"));
+  });
+
+  it("says an update rolled back and why, and tries again from the step that failed", async () => {
+    const { api, sheet } = await mount(computer({ setup: "rolled-back" }), (a) => {
+      a.computerSetupGet = async (id) => ({ hostId: id, state: "rolled-back", steps: [
+        { step: "install", state: "done", startedAt: 1, endedAt: 2, error: null, fix: null },
+        { step: "check", state: "failed", startedAt: 2, endedAt: 3, error: "Realm there did not answer its check.", fix: null },
+        { step: "rollback", state: "done", startedAt: 3, endedAt: 4, error: null, fix: null },
+      ] });
+    });
+    expect(await sheet.findByText("Realm there did not answer its check. build-box is back on the version it had.")).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.calls).toContain("computerUpdate:h1:check"));
+  });
+
+  it("names exactly what Remove deletes before it does, and closes once it is gone", async () => {
+    const { api, store, sheet } = await mount(computer());
+    fireEvent.click(sheet.getByRole("button", { name: "Remove…" }));
+    const confirm = within(screen.getByRole("dialog", { name: "Remove build-box?" }));
+    const gone = confirm.getByText("This deletes:").nextElementSibling!;
+    expect([...gone.children].map((c) => c.textContent)).toEqual([
+      "The machine build-boxe2-standard-4", "Its disk, and every file on it100 GB", "Realm's key for it, in your Keychain",
+    ]);
+    expect(api.calls.some((c) => c.startsWith("computerRemove"))).toBe(false);
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    await waitFor(() => expect(store.getState().sheet).toBeNull());
+    expect(api.calls).toContain("computerRemove:h1");
+  });
+
+  it("goes back to Edit from Remove's Cancel, removing nothing", async () => {
+    const { api, sheet } = await mount(computer());
+    fireEvent.click(sheet.getByRole("button", { name: "Remove…" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Remove build-box?" })).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("dialog", { name: "build-box" })).toBeInTheDocument();
+    expect(api.calls.some((c) => c.startsWith("computerRemove"))).toBe(false);
+  });
+
+  it("says a computer the person has costs nothing from Realm, and what Remove leaves there", async () => {
+    const { sheet } = await mount(computer({
+      driver: FAKE_EXISTING_DRIVER, name: "homelab", options: {}, status: null, since: null, price: null,
+      removes: [{ what: "key", label: "Realm's key for it, in your Keychain", detail: null }],
+      keeps: "homelab and its files stay.",
+    }));
+    expect(sheet.getByText("Yours, so Realm adds no cost.")).toBeInTheDocument();
+    expect(sheet.getByText("Nothing extra")).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: "Stop" })).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Remove…" }));
+    expect(screen.getByText(/homelab and its files stay\. Sessions that ran there stay in Realm to read\./)).toBeInTheDocument();
+  });
+});
+
+describe("lasted", () => {
+  it("says the coarsest unit that says it", () => {
+    expect(lasted(30_000)).toBe("under a minute");
+    expect(lasted(5 * 60_000)).toBe("5 m");
+    expect(lasted((3 * 60 + 12) * 60_000)).toBe("3 h 12 m");
+    expect(lasted(26 * 3_600_000)).toBe("1 day");
+    expect(lasted(50 * 3_600_000)).toBe("2 days");
+  });
+});
+
+describe("parseLabels", () => {
+  it("reads key=value pairs split by commas or spaces", () => {
+    expect(parseLabels("team=web, tier=dev")).toEqual({ team: "web", tier: "dev" });
+    expect(parseLabels("")).toEqual({});
+    expect(parseLabels("team")).toMatch(/not key=value/);
+  });
+});

@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9352), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8918);
@@ -82,7 +83,7 @@ window.__live = window.__live ?? {
   },
   /** Settings → General, the page the switch and the credit live on. */
   async openAppSettings() {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette-list"); i++) await new Promise((r) => setTimeout(r, 25));
     [...document.querySelectorAll(".palette-list [role=option], .palette-list button")]
       .find((b) => /settings/i.test(b.textContent))?.click();

@@ -453,7 +453,11 @@ export class ClaudeAdapter implements AgentAdapter {
     };
     /** The turn a message past a late compaction began, until a result settles it. That result can
      *  be swallowed as the compaction's own (`unwind`), so a Stop on this turn settles it itself. */
-    let lateTurn: { settled: Promise<void>; settle: () => void } | null = null;
+    let lateTurn: { settled: Promise<void>; settle: () => void; sent: Set<string> } | null = null;
+    /** The uuids of turns a Stop settled itself (`interrupt`), whose results may yet come (`dropStale`).
+     *  `summaryOwed`: one of those Stops ended a late compaction before any result came for it. */
+    const stale = new Set<string>();
+    let summaryOwed = false;
     /** Whether a Stop's turn settles within the wait a cancel gets. */
     const answered = async (turn: { settled: Promise<void> }) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -466,11 +470,39 @@ export class ClaudeAdapter implements AgentAdapter {
     const pushPastCompaction = (m: SDKUserMessage) => {
       const late = compaction?.late;
       if (!late) { input.push(m); return; }
-      if (!lateTurn) { let settle!: () => void; lateTurn = { settled: new Promise<void>((res) => { settle = res; }), settle }; }
+      if (!lateTurn) { let settle!: () => void; lateTurn = { settled: new Promise<void>((res) => { settle = res; }), settle, sent: new Set() }; }
       const uuid = randomUUID();
       late.sent.add(uuid);
+      lateTurn.sent.add(uuid);
       input.push({ ...m, uuid });
     };
+    /**
+     * A turn a Stop settled itself can still get its result, with the next message's turn running.
+     * It echoes the stopped message's uuid, so only its usage is reported: the tokens were spent, and
+     * the rest would settle a turn that is not its own. The CLI answers in order, so a result for a
+     * later turn means none of these is coming. A summary whose result is owed (`summaryOwed`) answers
+     * before them, so while they are still owed, a result with no turns and no echo is the summary's,
+     * and it too only reports its usage. Any other result that echoes nothing passes as before.
+     */
+    async function* dropStale(source: AsyncIterable<SDKMessage>): AsyncGenerator<SDKMessage> {
+      const spent = (msg: SDKMessage) => {
+        for (const e of mapper.map(msg)) {
+          if (e.type !== "usage") continue;
+          const u = sessionEvent("usage", { ...e.payload, fastModeRequested: turnFast });
+          void reportContextUsage(u.payload);
+          events.push(u);
+        }
+      };
+      for await (const msg of source) {
+        if (msg.type === "result" && stale.size > 0) {
+          const echoed = (msg as { user_message_uuid?: string }).user_message_uuid;
+          if (echoed !== undefined && stale.delete(echoed)) { summaryOwed = false; spent(msg); continue; }
+          if (echoed !== undefined || msg.num_turns > 0) stale.clear();
+          if (stale.size > 0 && summaryOwed) { summaryOwed = false; spent(msg); continue; }
+        }
+        yield msg;
+      }
+    }
     /**
      * The CLI's messages, with the end of a compaction whose cancel outlived the wait told apart from
      * the answer to what went out after it. The compaction's result may come yet, or never: ended at
@@ -927,7 +959,7 @@ export class ClaudeAdapter implements AgentAdapter {
         if (disposed) return; // dispose stopped waiting mid-carry; a dead session must not spawn a CLI
         q = this.queryFn({ prompt: input, options });
         qSpawned();
-        for await (const msg of unwind(q)) {
+        for await (const msg of unwind(dropStale(q))) {
           // A compaction is no turn: the handshake, notes and cancellation the CLI writes round it are
           // not said, and its result settles nothing, since a message may already be waiting behind it.
           if (compaction && msg.type !== "rate_limit_event") {
@@ -1191,8 +1223,12 @@ export class ClaudeAdapter implements AgentAdapter {
           try { await q?.interrupt(); } catch { /* as above */ }
           if (await answered(turn)) return;
         }
+        // With the compaction still open, neither its result nor the stopped turn's has come. An
+        // earlier Stop's summary may also still be owed.
+        summaryOwed = compaction !== null || (summaryOwed && stale.size > 0);
         endCompaction();
         lateTurn = null;
+        for (const uuid of turn.sent) stale.add(uuid);
         turn.settle(); // and so ends any other Stop's wait on it
         interrupted = false;
         running = false;

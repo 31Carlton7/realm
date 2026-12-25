@@ -1397,36 +1397,40 @@ describe("ClaudeAdapter", () => {
 
     describe("a Stop on a message sent past a cancel that outlived the wait", () => {
       /** A CLI whose `/compact` keeps going through the cancel's interrupt: its result is lost, or it
-       *  ends with one on the next interrupt. "/cost" is a local command, whose result has no turns
-       *  and echoes nothing. "slow" is answered, then ends on an interrupt, `answerAfter` ms later or
-       *  once `answer` is in. */
-      const lateCli = (o: { summary: "lost" | "stops"; answer?: Promise<void>; answerAfter?: number }) => {
+       *  ends with one on the next interrupt, or it is held until the promise says which. "/cost" is a
+       *  local command, whose result has no turns and echoes nothing. "slow" is answered, then ends on
+       *  an interrupt, `answerAfter` ms later or once `answer` is in. `echo`: answers carry the
+       *  message's uuid back, as at the top. */
+      const lateCli = (o: { summary: "lost" | "stops" | Promise<"lost" | "ends">; answer?: Promise<void>; answerAfter?: number; echo?: boolean; fast?: boolean }) => {
         const wire: string[] = [];
         let stopped: () => void = () => {};
         const interrupted = () => new Promise<void>((res) => { stopped = res; });
-        const query = ({ prompt }: { prompt: AsyncIterable<{ message: { content: { text: string }[] } }> }) => Object.assign((async function* () {
+        const query = ({ prompt }: { prompt: AsyncIterable<{ uuid?: string; message: { content: { text: string }[] } }> }) => Object.assign((async function* () {
           yield init;
           for await (const m of prompt) {
             const text = m.message.content[0]!.text;
             wire.push(text);
+            const echoed = o.echo && m.uuid ? { user_message_uuid: m.uuid } : {};
             if (text === "/compact") {
               await interrupted();
               if (o.summary === "stops") await interrupted();
+              const how = await o.summary;
               yield says("c1", "Compaction canceled.");
-              if (o.summary === "stops") yield result();
+              if (how === "stops") yield result();
+              if (how === "ends") yield result({ usage: { input_tokens: 0, output_tokens: 3 } });
             } else if (text === "/cost") {
               yield result();
             } else {
-              yield says(`m${wire.length}`, `answer to ${text}`);
-              if (text !== "slow") { yield result({ num_turns: 1 }); continue; }
+              yield { ...says(`m${wire.length}`, `answer to ${text}`), ...echoed };
+              if (text !== "slow") { yield result({ num_turns: 1, ...echoed }); continue; }
               await interrupted();
               await new Promise((res) => setTimeout(res, o.answerAfter ?? 0));
               await o.answer;
-              yield result({ subtype: "error_during_execution", is_error: true, num_turns: 1 });
+              yield result({ subtype: "error_during_execution", is_error: true, num_turns: 1, usage: { input_tokens: 0, output_tokens: 7 }, ...echoed });
             }
           }
         })(), { interrupt: async () => { wire.push("interrupt"); const s = stopped; stopped = () => {}; s(); } });
-        const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [] });
+        const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [], fastMode: o.fast });
         const seen: SessionEvent[] = [];
         void (async () => { for await (const e of h.events) seen.push(e); })();
         return { h, seen, wire };
@@ -1496,16 +1500,100 @@ describe("ClaudeAdapter", () => {
         await h.dispose();
       });
 
-      it("leaves the next message alone when the stopped turn's result comes after the Stop gave up on it", async () => {
-        let answer!: () => void;
-        const { h, seen, compacted } = await pastTheWait({ summary: "lost", answer: new Promise<void>((res) => { answer = res; }) }, "slow");
+      for (const echo of [true, false]) {
+        describe(echo ? "when the stopped turn's result comes after the Stop gave up on it" : "on a CLI that echoes nothing, when the stopped turn's result comes after the Stop gave up on it", () => {
+          /** Stopped past the wait, the stopped answer shown only when its uuid says whose it is. */
+          const stopped = echo ? ["running", "answer to slow", "stopped"] : ["running", "stopped"];
+          const spent = (seen: SessionEvent[]) => seen.some((e) => e.type === "usage" && e.payload.outputTokens === 7);
+
+          it(echo ? "reports its usage and nothing else while the chat is quiet" : "settles the quiet chat once more, as before", async () => {
+            let answer!: () => void;
+            const { h, seen, compacted } = await pastTheWait({ summary: "lost", answer: new Promise<void>((res) => { answer = res; }), echo }, "slow");
+            await stopPastTheWait(h);
+            expect(shown(seen)).toEqual(stopped);
+            expect(await compacted).toBe(false);
+            answer();
+            await vi.waitFor(() => expect(spent(seen)).toBe(true));
+            await new Promise((res) => setTimeout(res, 20));
+            expect(shown(seen)).toEqual(echo ? stopped : [...stopped, "idle"]);
+            expect(types(seen).includes("error")).toBe(!echo);
+            await h.send({ text: "two", attachments: [] });
+            await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+            expect(shown(seen)).toEqual([...stopped, ...(echo ? [] : ["idle"]), "running", "answer to two", "idle"]);
+            await h.dispose();
+          });
+
+          it(echo ? "leaves the next message running until its own result" : "settles the next message early, as before", async () => {
+            let answer!: () => void;
+            const { h, seen } = await pastTheWait({ summary: "lost", answer: new Promise<void>((res) => { answer = res; }), echo }, "slow");
+            await stopPastTheWait(h);
+            await h.send({ text: "two", attachments: [] });
+            expect(shown(seen)).toEqual([...stopped, "running"]);
+            answer();
+            await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+            await new Promise((res) => setTimeout(res, 20));
+            expect(spent(seen)).toBe(true);
+            expect(shown(seen)).toEqual([...stopped, "running", ...(echo ? [] : ["idle"]), "answer to two", "idle"]);
+            await h.dispose();
+          });
+        });
+      }
+
+      describe("when the summary's result comes after the Stop gave up on its turn", () => {
+        /** Stopped past the wait while the summary still runs, so neither its result nor the turn's is in. */
+        const stoppedUnderSummary = async (o: { fast?: boolean; echo?: boolean } = {}, text = "one") => {
+          let release!: (how: "lost" | "ends") => void;
+          const cli = await pastTheWait({ summary: new Promise((res) => { release = res; }), echo: true, ...o }, text);
+          await stopPastTheWait(cli.h);
+          expect(shown(cli.seen)).toEqual(["running", "stopped"]);
+          expect(cli.wire).toEqual(["hi", "/compact", "interrupt", "interrupt"]);
+          return { ...cli, release };
+        };
+
+        it("leaves the next message running until its own result", async () => {
+          const { h, seen, wire, release } = await stoppedUnderSummary({ fast: true });
+          await h.send({ text: "two", attachments: [] });
+          release("ends");
+          await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+          await new Promise((res) => setTimeout(res, 20));
+          expect(shown(seen)).toEqual(["running", "stopped", "running", "Compaction canceled.", "answer to one", "answer to two", "idle"]);
+          expect(wire.slice(-2)).toEqual(["one", "two"]);
+          // The summary's usage is still reported, stamped as any result's is.
+          const usage = seen.flatMap((e) => (e.type === "usage" ? [e.payload] : []));
+          expect(usage.some((u) => u.outputTokens === 3)).toBe(true);
+          expect(usage.every((u) => u.fastModeRequested === true)).toBe(true);
+          await h.dispose();
+        });
+
+        for (const how of ["ends", "lost"] as const) {
+          it(how === "ends" ? "settles a local command sent next" : "settles a local command sent next when the summary's result never comes", async () => {
+            const { h, seen, release } = await stoppedUnderSummary();
+            await h.send({ text: "/cost", attachments: [] });
+            release(how);
+            await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+            await new Promise((res) => setTimeout(res, 20));
+            expect(shown(seen)).toEqual(["running", "stopped", "running", "Compaction canceled.", "answer to one", "idle"]);
+            await h.dispose();
+          });
+        }
+
+        it("on a CLI that echoes nothing, settles a local command sent next when the stopped one was a local command too", async () => {
+          const { h, seen, release } = await stoppedUnderSummary({ echo: false }, "/cost");
+          await h.send({ text: "/cost", attachments: [] });
+          release("ends");
+          await vi.waitFor(() => expect(shown(seen).filter((s) => s === "idle")).toHaveLength(2));
+          // The stopped command's result passes, as one that echoes nothing did before: early, but settled.
+          expect(shown(seen)).toEqual(["running", "stopped", "running", "Compaction canceled.", "idle", "idle"]);
+          await h.dispose();
+        });
+      });
+
+      it("settles a local command sent next, when the stopped turn's result was taken for the summary's end", async () => {
+        const { h, seen } = await pastTheWait({ summary: "lost" }, "/cost");
         await stopPastTheWait(h);
         expect(shown(seen)).toEqual(["running", "stopped"]);
-        expect(await compacted).toBe(false);
-        answer();
-        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "idle"]));
-        await h.send({ text: "two", attachments: [] });
-        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "idle", "running", "answer to two", "idle"]));
+        await h.send({ text: "/cost", attachments: [] });
+        await vi.waitFor(() => expect(shown(seen)).toEqual(["running", "stopped", "running", "idle"]));
         await h.dispose();
       });
     });

@@ -96,6 +96,30 @@ describe("mid-turn prompts", () => {
     expect(queued.map((q: { text: string }) => q.text)).toEqual(["queued"]);
   });
 
+  /* Stop then Enter, faster than the stopped turn settles: the turn is still unwinding, so the new
+   * message is queued. What was queued before the Stop stays parked. */
+  it("sends a message typed after Stop once the stopped turn settles", async () => {
+    class LateSettle extends FakeAdapter {
+      override start(opts: Parameters<FakeAdapter["start"]>[0]) {
+        const h = super.start(opts);
+        return { ...h, interrupt: async () => { setTimeout(() => void h.interrupt(), 50); } };
+      }
+    }
+    const { c, session } = await boot(new LateSettle({
+      script: ["go", "typed"].map((on) => ({ on, emit: [{ kind: "tool" as const, name: "Bash", input: { command: on }, needsPermission: true, result: "x" }] })),
+    }));
+    await holdTurn(c, session.id);
+    await c.call("sessions.send", { id: session.id, text: "queued before" });
+
+    await c.call("sessions.interrupt", { id: session.id });
+    await c.call("sessions.send", { id: session.id, text: "typed after" });
+
+    await waitFor(() => c.userMessages(session.id).includes("typed after"));
+    expect(c.userMessages(session.id)).toEqual(["go", "typed after"]);
+    const { queued } = (await c.call("sessions.queued", { id: session.id })).result;
+    expect(queued.map((q: { text: string }) => q.text)).toEqual(["queued before"]);
+  });
+
   it("sends straight through when the setting says steer", async () => {
     const { c, session } = await boot();
     await c.call("settings.set", { key: MID_TURN_MODE_KEY, value: "steer" });

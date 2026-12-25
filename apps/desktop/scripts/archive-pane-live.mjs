@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-archive-pane-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -61,7 +62,7 @@ async function shot(file) {
 }
 
 async function setTheme(mode) {
-  await ev(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await ev(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => ev(`!!document.querySelector(".palette input")`), 5000, "the palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await ev(`(() => { const input = document.querySelector(".palette input");
@@ -75,7 +76,7 @@ async function setTheme(mode) {
 
 /** The main panes left to right: their leaf, what they hold, and whether it shows the empty state. */
 const panes = () => ev(`(() => [...document.querySelectorAll('.view-main .panel')].filter((p) => p.checkVisibility() && p.getBoundingClientRect().width > 0)
-  .map((p) => ({ leaf: p.dataset.leafId, item: p.dataset.item ?? null, empty: !!p.querySelector('.pane-placeholder'),
+  .map((p) => ({ leaf: p.dataset.leafId, item: p.dataset.item ?? null, empty: !!p.querySelector('.empty-state'),
     kind: ${STORE}.getState().items.find((i) => i.id === p.dataset.item)?.kind ?? null })))()`);
 /** Sessions ever made, and the session rows still live (not archived). */
 const counts = () => ev(`(() => { const s = ${STORE}.getState();

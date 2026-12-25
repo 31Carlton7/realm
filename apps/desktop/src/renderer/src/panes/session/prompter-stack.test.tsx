@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { DelegationGroup, QueuedPrompt } from "@realm/contracts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
 import type { SessionActivity } from "../../state/session-activity";
@@ -107,6 +107,49 @@ describe("the folded line", () => {
     mount({ queued: [queuedOne("first message")], groups: [group(member("x"), member("y"))] });
     expect(line()!.textContent).not.toMatch(/Next|first message/);
     expect(line()!.querySelectorAll("svg").length).toBeLessThanOrEqual(3);
+  });
+});
+
+describe("the agent word on a narrow pane", () => {
+  // jsdom lays nothing out, so each test says where the word sits: on the count's row, or wrapped below it.
+  let wordTop = 0;
+  let resize: () => void = () => {};
+  beforeEach(() => {
+    wordTop = 0;
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("prompter-stack-agent-word") ? wordTop : 0;
+    });
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: () => void) {}
+      observe(target: Element) { if (target.classList.contains("prompter-stack-line")) resize = this.callback; }
+      disconnect() {}
+    });
+  });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  const agentsPart = () => line()!.querySelector(".prompter-stack-agents")!;
+
+  it("stays while it fits on the count's row", () => {
+    mount({ groups: [group(member("x"), member("y"))] });
+    expect(agentsPart()).not.toHaveAttribute("data-word-hidden");
+  });
+
+  it("is taken out once it wraps, and comes back when the pane widens", () => {
+    // THE MUTANT: `>` turned to `<`, so a wrapped word keeps its empty width between the count and the roll.
+    wordTop = 18;
+    mount({ groups: [group(member("x"), member("y"))] });
+    expect(agentsPart()).toHaveAttribute("data-word-hidden");
+    // THE MUTANT: the attribute never removed, so a widened pane still reads "2 · 1 running".
+    wordTop = 0;
+    act(() => resize());
+    expect(agentsPart()).not.toHaveAttribute("data-word-hidden");
+  });
+
+  it("is measured again when the count changes", () => {
+    const view = mount({ groups: [group(member("x"))] });
+    expect(agentsPart()).not.toHaveAttribute("data-word-hidden");
+    wordTop = 18;
+    view.rerender({ groups: [group(member("x"), member("y"))] });
+    expect(agentsPart()).toHaveAttribute("data-word-hidden");
   });
 });
 

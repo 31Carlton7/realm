@@ -16,6 +16,7 @@ import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const js = (v) => JSON.stringify(v);
 const outDir = path.resolve(process.argv[2] ?? path.join(process.env.TMPDIR ?? "/tmp", "realm-terminal-view"));
@@ -203,7 +204,7 @@ try {
     await shot(app, path.join(outDir, `${theme}-6-back-to-chat.png`));
 
     // Settings ▸ Appearance ▸ Session view.
-    await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", metaKey: true, bubbles: true }))`);
+    await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: ",", code: "Comma", ${MOD_KEY}: true, bubbles: true }))`);
     await until(() => ev(`!!document.querySelector('[role="radio"][aria-label="Appearance"], input[type="radio"][value="appearance"]') || [...document.querySelectorAll('label, button')].some((n) => n.textContent.trim() === "Appearance")`), 10_000, "Settings");
     await clickText('label, button, [role="radio"]', "Appearance");
     await until(() => ev(`!!document.querySelector('[data-setting="session-view"]')`), 10_000, "Session view row");

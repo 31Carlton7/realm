@@ -1,4 +1,4 @@
-import type { CloudHost, CloudHostState } from "@realm/contracts";
+import type { CloudHost, CloudHostState, MadeByRealm } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
@@ -48,10 +48,14 @@ export function CloudMachinesSection() {
   const reconnectCloud = useApp((s) => s.reconnectCloud);
   const addCloudAccount = useApp((s) => s.addCloudAccount);
   const removeCloudAccount = useApp((s) => s.removeCloudAccount);
+  const made = useApp((s) => s.cloudMade);
+  const loadCloudMade = useApp((s) => s.loadCloudMade);
+  const powerComputer = useApp((s) => s.powerComputer);
   const setDefaultCloudAccount = useApp((s) => s.setDefaultCloudAccount);
   const drivers = useApp((s) => s.computerDrivers);
   const loadComputerDrivers = useApp((s) => s.loadComputerDrivers);
   const run = useApp((s) => s.run);
+  const openSheet = useApp((s) => s.openSheet);
   const [adding, setAdding] = useState<CloudAddProvider | null>(null);
   /** The stored account a machine being added goes on; null for the CLI sign-in. */
   const [addingOn, setAddingOn] = useState<StoredCloudAccount | null>(null);
@@ -67,6 +71,7 @@ export function CloudMachinesSection() {
 
   useEffect(() => { void run(() => loadCloud()); }, [run, loadCloud]);
   useEffect(() => { void run(() => loadComputerDrivers()); }, [run, loadComputerDrivers]);
+  useEffect(() => { void run(() => loadCloudMade()); }, [run, loadCloudMade]);
 
   const act = (what: string, fn: () => Promise<void>) => {
     setBusy(what);
@@ -359,8 +364,14 @@ export function CloudMachinesSection() {
             )}
             {group.hosts.map((h) => {
               const restart = restarts[h.id];
+              const unfinished = busy === h.id ? null : h.removeUnfinished ?? null;
+              // Setup failed on a machine that is running: it bills while nothing uses it, so Stop comes first.
+              const stranded = h.setup === "failed" && h.lastState === "running" && busy !== h.id && (drivers.find((d) => d.id === h.provider)?.capabilities.stop ?? false);
               const state = restart === "unreachable" ? `Didn't answer within ${CLOUD_RESTART_LIMIT_MS / 60_000} minutes of restarting.`
-                : busy === h.id ? "Removing…" : busy === `update-${h.id}` ? "Saving…" : restart === "restarting" ? "Restarting"
+                : busy === h.id ? "Removing…" : busy === `stop-${h.id}` ? "Stopping…" : busy === `update-${h.id}` ? "Saving…" : restart === "restarting" ? "Restarting"
+                : unfinished ? "Removing may not have finished"
+                : h.lastState === "failed" && h.providerRef === null ? (h.neverMade ? "Never made" : "May have been made")
+                : stranded ? "Running · setup failed"
                 : h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState];
               const settings = h.provider === "blaxel" && h.providerRef !== null && restart === undefined;
               return (
@@ -369,13 +380,40 @@ export function CloudMachinesSection() {
                   <div className="settings-row-main">
                     <span className="settings-row-name" title={h.name}>{h.name}</span>
                     <AccountCap detail={restart === "unreachable" ? undefined : `${sizeWord(h.spec)} · ${h.region}`} state={state}
-                      warn={restart === "unreachable" || h.lastState === "failed"} busy={restart === "restarting" || busy === h.id || busy === `update-${h.id}`} />
+                      warn={restart === "unreachable" || h.lastState === "failed" || unfinished !== null || stranded}
+                      busy={restart === "restarting" || busy === h.id || busy === `stop-${h.id}` || busy === `update-${h.id}`} />
+                    {h.lastState === "failed" && h.providerRef === null && !h.neverMade && busy !== h.id && (
+                      <span className="settings-row-desc">
+                        Creating {h.name} failed, and Realm couldn't check whether {hostDriverName(h)} made it anyway. Check there before you remove it, because it may be billing.
+                      </span>
+                    )}
+                    {unfinished && (
+                      <span className="settings-row-desc">
+                        {h.name} may still be billing.{unfinished.consoleUrl && <> <a href={unfinished.consoleUrl} target="_blank" rel="noreferrer">See it on {hostDriverName(h)}</a></>}
+                      </span>
+                    )}
                   </div>
                   {restart === "unreachable" && (
                     <button type="button" className="sf-btn secondary sm" onClick={() => void awaitCloudRestart(h.id)}>Check again</button>
                   )}
+                  {unfinished && (
+                    <button type="button" className="sf-btn secondary sm" disabled={busy !== null} onClick={() => act(h.id, () => removeCloudHost(h.id))}>Try Remove again</button>
+                  )}
+                  {stranded && (
+                    <>
+                      <button type="button" className="sf-btn secondary sm" disabled={busy !== null}
+                        onClick={() => act(`stop-${h.id}`, () => powerComputer(h.id, "stop").then(() => {}))}>
+                        <Icon name="stop" size={14} className="cc-filled" />Stop
+                      </button>
+                      <button type="button" className="sf-btn secondary sm" disabled={busy !== null}
+                        onClick={() => openSheet({ kind: "add-computer", hostId: h.id, name: h.name })}>Try again</button>
+                      <button type="button" className="sf-btn secondary sm" disabled={busy !== null} onClick={() => setRemoving(h)}>Remove</button>
+                    </>
+                  )}
                   <MoreMenu name={h.name} items={[
-                    ...(settings ? [{ label: "Settings", icon: <Icon name="settings" size={14} />, disabled: busy !== null, onSelect: () => setEditing(h) }, { kind: "separator" } as const] : []),
+                    { label: "Edit…", icon: <Icon name="edit" size={14} />, disabled: busy !== null, onSelect: () => openSheet({ kind: "edit-computer", hostId: h.id }) },
+                    ...(settings ? [{ label: "Settings", icon: <Icon name="settings" size={14} />, disabled: busy !== null, onSelect: () => setEditing(h) }] : []),
+                    { kind: "separator" } as const,
                     { label: "Remove", icon: <Icon name="trash" size={14} />, danger: true, disabled: busy !== null, onSelect: () => setRemoving(h) },
                   ]} />
                 </li>
@@ -403,6 +441,8 @@ export function CloudMachinesSection() {
         )}
       </ul>
 
+      {made && (made.made.length > 0 || made.problems.length > 0) && <MadeByRealmList made={made.made} problems={made.problems} driverName={driverName} driverMark={driverMark} />}
+
       {adding === "blaxel" && (addingOn ?? b.workspace) !== null && <BlaxelSandboxSheet base={b.spec} workspace={addingOn?.name ?? b.workspace!} onClose={closeAdd}
         onConfirm={(spec) => { const on = addingOn; closeAdd(); act(on ? `add-${on.id}` : "add-blaxel", () => addCloudHost("blaxel", spec, on?.id ?? "cli")); }} />}
       {adding !== null && adding !== "blaxel" && <CloudAddSheet provider={adding} stored={addingOn ?? undefined} onClose={closeAdd}
@@ -416,15 +456,22 @@ export function CloudMachinesSection() {
           confirmLabel="Disconnect" onCancel={() => setDisconnectingStored(null)}
           onConfirm={() => { const acc = disconnectingStored; setDisconnectingStored(null); act(`disconnect-${acc.id}`, () => disconnectCloud(acc.provider, acc.id)); }} />
       )}
-      {removingAccount && (
-        <ConfirmSheet title={`Remove ${removingAccount.name}?`}
-          line={removingAccount.method === "key"
-            ? `Deletes its key from your Keychain and its folder in your Realm home.`
-            : `Deletes its sign-in and its folder in your Realm home.`}
-          body={`Remove its machines first. Your ${CLI[removingAccount.provider]} sign-in is not touched.`}
-          confirmLabel="Remove account" onCancel={() => setRemovingAccount(null)}
-          onConfirm={() => { const acc = removingAccount; setRemovingAccount(null); act(`remove-${acc.id}`, () => removeCloudAccount(acc.id)); }} />
-      )}
+      {removingAccount && (() => {
+        const left = made?.made.filter((m) => m.accountId === removingAccount.id) ?? [];
+        return (
+          <ConfirmSheet title={`Remove ${removingAccount.name}?`}
+            line={removingAccount.method === "key"
+              ? `Deletes its key from your Keychain and its folder in your Realm home.`
+              : `Deletes its sign-in and its folder in your Realm home.`}
+            body={left.length > 0
+              ? `${driverName(removingAccount.provider)} still has ${left.length === 1 ? "this" : "these"}, made by Realm. Removing the account does not delete ${left.length === 1 ? "it" : "them"}, and Realm will no longer see ${left.length === 1 ? "it" : "them"}.`
+              : `Remove its machines first. Your ${CLI[removingAccount.provider]} sign-in is not touched.`}
+            confirmLabel="Remove account" onCancel={() => setRemovingAccount(null)}
+            onConfirm={() => { const acc = removingAccount; setRemovingAccount(null); act(`remove-${acc.id}`, () => removeCloudAccount(acc.id)); }}>
+            {left.length > 0 && <ul className="made-list" aria-label="Still on the account">{left.map((m) => <MadeLine key={`${m.provider}:${m.ref}`} thing={m} provider={driverName(m.provider)} />)}</ul>}
+          </ConfirmSheet>
+        );
+      })()}
       {editing && (editing.accountId !== null || b.workspace !== null) && <BlaxelSandboxSheet base={editing.spec} workspace={hostAccountLabel(cloud, editing)} host={editing} onClose={() => setEditing(null)}
         onConfirm={(spec) => { const h = editing; setEditing(null); act(`update-${h.id}`, () => updateCloudHost(h.id, spec)); }} />}
       {removing && (
@@ -443,6 +490,59 @@ export function CloudMachinesSection() {
 }
 
 const HIDDEN = "Its machines are hidden until you reconnect it.";
+
+const KIND_WORD: Record<MadeByRealm["kind"], string> = { machine: "Machine", disk: "Disk", volume: "Volume", "spot-request": "Spot request" };
+
+/** What it is, whose, and what it bills: by the hour while it runs, else by the month. */
+function madeDetail(m: MadeByRealm): string {
+  const price = m.perHour !== null && m.perHour > 0 ? `$${m.perHour.toFixed(2)} an hour` : m.perMonth !== null ? `$${m.perMonth.toFixed(2)} a month` : null;
+  return [KIND_WORD[m.kind], m.account, price].filter(Boolean).join(" · ");
+}
+
+/** One thing a provider holds with Realm's label: what and where it is, its price, and its page there. */
+function MadeLine({ thing, provider }: { thing: MadeByRealm; provider: string }) {
+  return (
+    <li className="made-line">
+      <span className="made-name" title={thing.name}>{thing.name}</span>
+      <span className="made-detail">{madeDetail(thing)}</span>
+      {thing.consoleUrl && <a className="made-link" href={thing.consoleUrl} target="_blank" rel="noreferrer">See it on {provider}</a>}
+    </li>
+  );
+}
+
+/**
+ * Settings ▸ Devices ▸ Made by Realm, not in this list: what each connected account holds with Realm's
+ * `made-by=realm` label that no row above holds, each with its price and a link to it on the provider.
+ * Read-only on purpose: Realm never deletes a machine by itself, and offers no delete here either.
+ */
+function MadeByRealmList({ made, problems, driverName, driverMark }: {
+  made: MadeByRealm[]; problems: string[]; driverName: (id: string) => string; driverMark: (id: string) => string;
+}) {
+  return (
+    <>
+      <h3 className="settings-head" data-setting="cloud-made-by-realm">Made by Realm, not in this list</h3>
+      <p className="settings-hint">Realm made these and lost track of them, or they outlived their machine. They may still bill. Remove them on the provider's own page.</p>
+      <ul className="settings-list" aria-label="Made by Realm, not in this list">
+        {made.map((m) => (
+          <li key={`${m.provider}:${m.accountId ?? ""}:${m.ref}`} className="settings-row cloud-row">
+            <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark(m.provider)} size={16} colored /></span>
+            <div className="settings-row-main">
+              <span className="settings-row-name" title={m.name}>{m.name}</span>
+              <AccountCap detail={madeDetail(m)} />
+            </div>
+            {m.consoleUrl && <a className="sf-btn secondary sm" href={m.consoleUrl} target="_blank" rel="noreferrer">See it on {driverName(m.provider)}</a>}
+          </li>
+        ))}
+        {problems.map((p) => (
+          <li key={p} className="settings-row cloud-row">
+            <span className="sp-tile32" aria-hidden="true"><Icon name="alert" size={16} /></span>
+            <div className="settings-row-main"><span className="settings-row-desc">{p}</span></div>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 /** A row's caption: what it is, then its state, as the engine Accounts card writes one. */
 function AccountCap({ detail, state, warn, busy, title }: { detail?: string; state?: string | null; warn?: boolean; busy?: boolean; title?: string }) {
@@ -486,7 +586,7 @@ function CloudAddSheet({ provider, stored, onClose, onConfirm }: { provider: Clo
       </>}>
       <div className="confirm-stack">
         <p className="confirm-line">{copy.line}</p>
-        <p className="confirm-body">{copy.body} Realm can't run sessions on it yet.</p>
+        <p className="confirm-body">{copy.body}</p>
       </div>
     </Sheet>
   );
