@@ -1397,10 +1397,11 @@ describe("ClaudeAdapter", () => {
 
     describe("a Stop on a message sent past a cancel that outlived the wait", () => {
       /** A CLI whose `/compact` keeps going through the cancel's interrupt: its result is lost, or it
-       *  ends with one on the next interrupt. "/cost" is a local command, whose result has no turns
-       *  and echoes nothing. "slow" is answered, then ends on an interrupt, `answerAfter` ms later or
-       *  once `answer` is in. `echo`: answers carry the message's uuid back, as at the top. */
-      const lateCli = (o: { summary: "lost" | "stops"; answer?: Promise<void>; answerAfter?: number; echo?: boolean }) => {
+       *  ends with one on the next interrupt, or it is held until the promise says which. "/cost" is a
+       *  local command, whose result has no turns and echoes nothing. "slow" is answered, then ends on
+       *  an interrupt, `answerAfter` ms later or once `answer` is in. `echo`: answers carry the
+       *  message's uuid back, as at the top. */
+      const lateCli = (o: { summary: "lost" | "stops" | Promise<"lost" | "ends">; answer?: Promise<void>; answerAfter?: number; echo?: boolean; fast?: boolean }) => {
         const wire: string[] = [];
         let stopped: () => void = () => {};
         const interrupted = () => new Promise<void>((res) => { stopped = res; });
@@ -1413,8 +1414,10 @@ describe("ClaudeAdapter", () => {
             if (text === "/compact") {
               await interrupted();
               if (o.summary === "stops") await interrupted();
+              const how = await o.summary;
               yield says("c1", "Compaction canceled.");
-              if (o.summary === "stops") yield result();
+              if (how === "stops") yield result();
+              if (how === "ends") yield result({ usage: { input_tokens: 0, output_tokens: 3 } });
             } else if (text === "/cost") {
               yield result();
             } else {
@@ -1427,7 +1430,7 @@ describe("ClaudeAdapter", () => {
             }
           }
         })(), { interrupt: async () => { wire.push("interrupt"); const s = stopped; stopped = () => {}; s(); } });
-        const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [] });
+        const h = new ClaudeAdapter({ query: query as never }).start({ cwd: "/tmp", mcpServers: [], fastMode: o.fast });
         const seen: SessionEvent[] = [];
         void (async () => { for await (const e of h.events) seen.push(e); })();
         return { h, seen, wire };
@@ -1535,6 +1538,45 @@ describe("ClaudeAdapter", () => {
           });
         });
       }
+
+      describe("when the summary's result comes after the Stop gave up on its turn", () => {
+        /** Stopped past the wait while the summary still runs, so neither its result nor the turn's is in. */
+        const stoppedUnderSummary = async (o: { fast?: boolean } = {}) => {
+          let release!: (how: "lost" | "ends") => void;
+          const cli = await pastTheWait({ summary: new Promise((res) => { release = res; }), echo: true, ...o }, "one");
+          await stopPastTheWait(cli.h);
+          expect(shown(cli.seen)).toEqual(["running", "stopped"]);
+          expect(cli.wire).toEqual(["hi", "/compact", "interrupt", "interrupt"]);
+          return { ...cli, release };
+        };
+
+        it("leaves the next message running until its own result", async () => {
+          const { h, seen, wire, release } = await stoppedUnderSummary({ fast: true });
+          await h.send({ text: "two", attachments: [] });
+          release("ends");
+          await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+          await new Promise((res) => setTimeout(res, 20));
+          expect(shown(seen)).toEqual(["running", "stopped", "running", "Compaction canceled.", "answer to one", "answer to two", "idle"]);
+          expect(wire.slice(-2)).toEqual(["one", "two"]);
+          // The summary's usage is still reported, stamped as any result's is.
+          const usage = seen.flatMap((e) => (e.type === "usage" ? [e.payload] : []));
+          expect(usage.some((u) => u.outputTokens === 3)).toBe(true);
+          expect(usage.every((u) => u.fastModeRequested === true)).toBe(true);
+          await h.dispose();
+        });
+
+        for (const how of ["ends", "lost"] as const) {
+          it(how === "ends" ? "settles a local command sent next" : "settles a local command sent next when the summary's result never comes", async () => {
+            const { h, seen, release } = await stoppedUnderSummary();
+            await h.send({ text: "/cost", attachments: [] });
+            release(how);
+            await vi.waitFor(() => expect(shown(seen).at(-1)).toBe("idle"));
+            await new Promise((res) => setTimeout(res, 20));
+            expect(shown(seen)).toEqual(["running", "stopped", "running", "Compaction canceled.", "answer to one", "idle"]);
+            await h.dispose();
+          });
+        }
+      });
     });
 
     it("keeps messages in the order they came, one arriving as the wait ends included", async () => {
