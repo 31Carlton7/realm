@@ -527,7 +527,7 @@ export type Api = TeammatesApi & {
   layaDeleteRecordings(): Promise<LayaStatus>;
   /** `sessions.setEnvironment` — same guard: rejected once the session has any event. */
   setSessionEnvironment(id: string, environmentId: string): Promise<Session>;
-  /** `sessions.setHost` — same guard: rejected once the session has any event. */
+  /** `sessions.setHost`: the same guard, rejected once the session has any event. */
   setSessionHost(id: string, host: string, project: HostProject | null): Promise<Session>;
   /** `sessions.moveToSpace` — same guard as setAgent/setEnvironment: rejected once the session has any event. */
   moveSessionToSpace(id: string, spaceId: string): Promise<Session>;
