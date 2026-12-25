@@ -459,7 +459,8 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
 }
 
 /** A computer Realm made whose setup failed: what its provider says now, read once the failure
- *  shows, and its Stop and Remove. One the person already had has no provider and reads as null. */
+ *  shows, and its Stop and Remove. One the person already had, or one its driver cannot stop, reads
+ *  as null. */
 function useStranded(hostId: string, failed: boolean) {
   const readComputer = useApp((s) => s.readComputer);
   const powerComputer = useApp((s) => s.powerComputer);
@@ -470,7 +471,7 @@ function useStranded(hostId: string, failed: boolean) {
   useEffect(() => {
     if (!failed) return;
     let live = true;
-    readComputer(hostId).then((c) => { if (live && c.driver.kind === "machine") setComputer(c); }, () => {});
+    readComputer(hostId).then((c) => { if (live && c.driver.kind === "machine" && c.driver.capabilities.stop) setComputer(c); }, () => {});
     return () => { live = false; };
   }, [hostId, failed, readComputer]);
   const stop = () => {

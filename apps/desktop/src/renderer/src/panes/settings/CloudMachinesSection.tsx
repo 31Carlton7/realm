@@ -366,7 +366,7 @@ export function CloudMachinesSection() {
               const restart = restarts[h.id];
               const unfinished = busy === h.id ? null : h.removeUnfinished ?? null;
               // Setup failed on a machine that is running: it bills while nothing uses it, so Stop comes first.
-              const stranded = h.setup === "failed" && h.lastState === "running" && busy !== h.id;
+              const stranded = h.setup === "failed" && h.lastState === "running" && busy !== h.id && (drivers.find((d) => d.id === h.provider)?.capabilities.stop ?? false);
               const state = restart === "unreachable" ? `Didn't answer within ${CLOUD_RESTART_LIMIT_MS / 60_000} minutes of restarting.`
                 : busy === h.id ? "Removing…" : busy === `stop-${h.id}` ? "Stopping…" : busy === `update-${h.id}` ? "Saving…" : restart === "restarting" ? "Restarting"
                 : unfinished ? "Removing may not have finished"
