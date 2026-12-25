@@ -23,8 +23,8 @@ const OUT = "work/app/out";
 
 type Call = { name: string; input: Record<string, unknown>; from: number; to: number | null; kind?: string; isError?: boolean; id?: string };
 let ids = 0;
-function events(calls: Call[], named = `~/${OUT}/`): SessionEvent[] {
-  const out: SessionEvent[] = [sessionEvent("assistant_text", { messageId: "m", text: `Shots go in ${named}` }, START)];
+function events(calls: Call[], named = `~/${OUT}/`, saidAt = START): SessionEvent[] {
+  const out: SessionEvent[] = [sessionEvent("assistant_text", { messageId: "m", text: `Shots go in ${named}` }, saidAt)];
   for (const c of calls) {
     const toolUseId = c.id ?? `t${++ids}`;
     out.push(sessionEvent("tool_call", { toolUseId, name: c.name, input: c.input, parentToolUseId: null, ...(c.kind ? { kind: c.kind } : {}) }, c.from));
@@ -36,8 +36,9 @@ const bash = (command: string, from: number, to: number | null): Call => ({ name
 /** A call that writes the file: running from 2 s before MTIME to 2 s after. */
 const writer = (command = "node shoot.mjs --out ~/work/app/out") => bash(command, MTIME - 2_000, MTIME + 2_000);
 
-/** `cwd` is under the home, as `OUT` is; by default each turn has a folder of its own. */
-type Turn = { who: string; calls: Call[]; named?: string; cwd?: string };
+/** `cwd` is under the home, as `OUT` is; by default each turn has a folder of its own. The turn's reply
+ *  names `named` at `saidAt`, by default as the turn starts. */
+type Turn = { who: string; calls: Call[]; named?: string; saidAt?: number; cwd?: string };
 type Fixture = { case: string; file?: string; mtime?: number; turns: Turn[]; owners: string[] };
 
 async function owners({ file = `${OUT}/chart.png`, mtime = MTIME, turns }: Fixture): Promise<string[]> {
@@ -50,7 +51,7 @@ async function owners({ file = `${OUT}/chart.png`, mtime = MTIME, turns }: Fixtu
     const cwd = join(home, t.cwd ?? join("sessions", t.who));
     mkdirSync(cwd, { recursive: true });
     const calls: Call[] = JSON.parse(JSON.stringify(t.calls).replaceAll("$HOME", home));
-    return { who: t.who, cwd, spaceFolder: null, events: events(calls, t.named) };
+    return { who: t.who, cwd, spaceFolder: null, events: events(calls, t.named, t.saidAt) };
   });
   const keepers: string[] = [];
   for (const turn of all) {
@@ -189,6 +190,16 @@ const RULES: Fixture[] = [
       { who: "reader", named: "", calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000),
         { name: "Read", input: { file_path: `$HOME/${OUT}/renders/chart.png` }, from: MTIME + 6_000, to: MTIME + 7_000 }] }],
     owners: ["maker"] },
+  { case: "a looker elsewhere with a test run open over the write, whose later reply names a closer folder, never takes it",
+    file: `${OUT}/renders/shots/chart.png`,
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "looker", named: `~/${OUT}/renders/shots/`, saidAt: MTIME + 6_000, calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000)] }],
+    owners: ["maker"] },
+  { case: "the same looker having named the closer folder before the write can tie the maker, never take it",
+    file: `${OUT}/renders/shots/chart.png`,
+    turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
+      { who: "looker", named: `~/${OUT}/renders/shots/`, calls: [bash("pnpm vitest run", MTIME - 5_000, MTIME + 5_000)] }],
+    owners: [] },
   { case: "an ACP read naming the picture, open over the write, is no write of it, whatever it is called",
     turns: [{ who: "maker", cwd: OUT, calls: [writer("node render.mjs")] },
       { who: "reader", cwd: OUT, calls: [{ name: "Read chart.png", kind: "read", input: { path: `$HOME/${OUT}/chart.png` }, from: MTIME - 1_000, to: MTIME + 1_000 }] }],
@@ -246,9 +257,13 @@ const RULES: Fixture[] = [
     turns: [{ who: "maker", cwd: OUT, calls: [bash(`screencapture -x $HOME/${OUT}/chart.png`, MTIME - 1_000, MTIME + 1_000)] },
       { who: "looker", cwd: OUT, calls: [bash(`ls ~/${OUT}`, MTIME - 1_000, MTIME + 1_000)] }],
     owners: ["maker"] },
-  { case: "closer folder from #1263 still wins over the tie-break",
+  { case: "a closer folder only a reply named (#1263) ties the writer that reaches the file through its call: no card",
     file: `${OUT}/shots/chart.png`,
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("node shoot.mjs", MTIME - 1_000, MTIME + 1_000)], named: `~/${OUT}/shots/` }],
+    owners: [] },
+  { case: "a closer folder from #1263 named by the writing call itself still wins over the tie-break",
+    file: `${OUT}/shots/chart.png`,
+    turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash(`node shoot.mjs --out ~/${OUT}/shots`, MTIME - 1_000, MTIME + 1_000)] }],
     owners: ["peer"] },
   { case: "a closer folder named by a turn that was not writing takes nothing: the writer keeps it",
     file: `${OUT}/shots/chart.png`,
@@ -263,6 +278,9 @@ const RULES: Fixture[] = [
   { case: "a checkout by a turn that does not reach the file does not take it",
     turns: [{ who: "listed", calls: [writer()] }, { who: "peer", calls: [bash("git pull", MTIME - 1, MTIME + 1)], named: "~/work/elsewhere/" }],
     owners: ["listed"] },
+  { case: "a reply naming a closer folder than the writing call's own path does not make that turn reply-only: it still wins over a peer that reaches the file by its call",
+    file: `${OUT}/shots/chart.png`,
+    turns: [{ who: "maker", calls: [writer()], named: `~/${OUT}/shots/` }, { who: "peer", calls: [writer()] }], owners: ["maker"] },
 ];
 
 describe("a file two parallel turns tie on (#1274)", () => {
@@ -301,5 +319,41 @@ describe("writeSpans", () => {
     expect(no.filter(checkouts)).toEqual([]);
     // Only a command is read: a Write whose content mentions git is not a checkout.
     expect(writeSpans(events([{ name: "Write", input: { file_path: "/x/a.md", content: "run git pull" }, from: 1, to: 2 }]))[0]!.checkout).toBe(false);
+  });
+});
+
+/**
+ * The maker's `tool_call` is stamped when Realm receives the event, so the picture its call saves can
+ * come out with an mtime equal to that stamp or a little before it (#1307). The maker's folder is
+ * `work/app`, its out folder a level down; the looker Reads the picture by path afterwards.
+ */
+describe("a save stamped at or just before its call's tool_call (#1307)", () => {
+  const maker = (from: number): Turn => ({ who: "maker", cwd: "work/app", calls: [bash("node shoot.mjs", from, MTIME + 2_000)] });
+  const looker = (cwd?: string): Turn => ({
+    who: "looker", cwd, calls: [{ name: "Read", input: { file_path: `$HOME/${OUT}/chart.png` }, from: MTIME + 1_000, to: MTIME + 1_100 }],
+  });
+
+  for (const [space, cwd] of [["same space", "work/app"], ["other space", undefined]] as const) {
+    for (const before of [0, 1, 2]) {
+      it(`the save's mtime ${before} ms before the maker's call, looked at from the ${space}: still the maker's`, async () => {
+        expect(await owners({ case: "", turns: [maker(MTIME + before), looker(cwd)], owners: [] })).toEqual(["maker"]);
+      });
+    }
+  }
+
+  it("the maker settling first, the looker in the other space: still the maker's, not on no card", async () => {
+    expect(await owners({ case: "", turns: [looker(), maker(MTIME + 1)], owners: [] })).toEqual(["maker"]);
+  });
+
+  it("a call that began well after someone else's save does not claim the file", async () => {
+    const late = { who: "late", cwd: "work/app", calls: [bash("node other.mjs", MTIME + 1_000, MTIME + 3_000)] };
+    expect(await owners({ case: "", turns: [{ who: "maker", cwd: "work/app", calls: [writer("node shoot.mjs")] }, late], owners: [] }))
+      .toEqual(["maker"]);
+  });
+
+  it("a call that began just after someone else's save, and could have made it, ties with the maker: on no card", async () => {
+    const soon = { who: "soon", cwd: "work/app", calls: [bash("node other.mjs", MTIME + 1, MTIME + 3_000)] };
+    expect(await owners({ case: "", turns: [{ who: "maker", cwd: "work/app", calls: [writer("node shoot.mjs")] }, soon], owners: [] }))
+      .toEqual([]);
   });
 });

@@ -730,6 +730,8 @@ contextBridge.exposeInMainWorld("realm", {
     /** Step the page's zoom (or with null, read it); resolves the level it is at afterwards. */
     zoom: (id: string, step: "in" | "out" | "reset" | null): Promise<number> => ipcRenderer.invoke("browser:zoom", id, step),
     print: (id: string): Promise<void> => ipcRenderer.invoke("browser:print", id),
+    /** The page in the Mac's default browser. False when it is not an http or https page. */
+    openExternal: (id: string): Promise<boolean> => ipcRenderer.invoke("browser:open-external", id),
     setMuted: (id: string, muted: boolean): Promise<void> => ipcRenderer.invoke("browser:set-muted", id, muted),
     /** Plan 26 W7e: show the page at a device preset's width, or (null) fit the pane. */
     setDevice: (id: string, preset: "phone" | "tablet" | "desktop" | null): Promise<void> => ipcRenderer.invoke("browser:set-device", id, preset),

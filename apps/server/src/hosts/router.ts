@@ -1,7 +1,8 @@
-import { sessionEvent, type AskAnswers, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { sessionEvent, type AskAnswers, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import type { CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { HostSession, HostSessionsStore } from "../store/host-sessions";
+import type { SendMessage } from "../sessions/service";
 
 type Remote = StoredSessionEvent & { ephemeral: boolean };
 
@@ -22,6 +23,27 @@ export type HostRouterDeps = {
   log?: (line: string) => void;
   retryMs?: number;
 };
+
+/**
+ * How a message that is not the person's goes to the computer that runs its session: `relayed` on that
+ * computer's `sessions.send`, which takes it off the person (no person turn there) and keeps the marks
+ * the transcript draws who wrote it from. A message Realm wrote itself (a delegation brief, a teammate's
+ * wake-up) carries no mark here either, so it goes as `{}`: not the person's, and drawn as at home.
+ * `from.sessionId` is this Mac's id, which is where the mirrored transcript is read.
+ */
+export function relayedOf(msg: SendMessage): RelayedSender | undefined {
+  if (msg.byPerson === true) return undefined;
+  return {
+    ...(msg.from ? { from: msg.from } : {}), ...(msg.goal ? { goal: msg.goal } : {}),
+    ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.windowDrive ? { windowDrive: true as const } : {}),
+  };
+}
+
+/** The sender fields for a message `relayedOf` sent here: never the person's. */
+export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goal" | "scheduled" | "windowDrive"> {
+  return { ...(r.from ? { from: r.from } : {}), ...(r.goal ? { goal: r.goal } : {}),
+    ...(r.scheduled ? { scheduled: r.scheduled } : {}), ...(r.windowDrive && r.from ? { windowDrive: true as const } : {}) };
+}
 
 /**
  * Sends a hosted session's engine calls to the computer it runs on, and mirrors that computer's
@@ -87,9 +109,9 @@ export class HostRouter {
     return (await c.call<{ id: string }>("spaces.create", { profileId, name })).id;
   }
 
-  async send(sessionId: string, text: string, attachments: unknown[], delivery: "auto" | "queue" | "steer"): Promise<void> {
+  async send(sessionId: string, text: string, attachments: unknown[], delivery: "auto" | "queue" | "steer", relayed?: RelayedSender): Promise<void> {
     if (attachments.length > 0) throw new RpcError("HOST_ATTACHMENTS_UNSUPPORTED", "files cannot be sent to a session on another computer yet");
-    await this.call(sessionId, "sessions.send", (id) => ({ id, text, delivery }));
+    await this.call(sessionId, "sessions.send", (id) => ({ id, text, delivery, ...(relayed !== undefined ? { relayed } : {}) }));
   }
 
   async interrupt(sessionId: string): Promise<void> {

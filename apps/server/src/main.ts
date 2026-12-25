@@ -24,6 +24,7 @@ import { listenFromEnv } from "./access/listen";
 import { homeKeyFile } from "./remote/home-key";
 import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
+import { keychainSecrets } from "./computers/secrets";
 
 const envPort = Number(process.env.REALM_PORT);
 const port = Number.isFinite(envPort) && envPort >= 0 ? envPort : 0;
@@ -100,6 +101,8 @@ try {
     // The machine's own home, where `~/.agents`, `~/.claude`, `~/.codex` and `~/.cursor` live. Realm's
     // home is not it, and scanning there found nothing: this is the only caller that may name it.
     userHome: homedir(), codexHome: process.env.CODEX_HOME || undefined,
+    // A computer with no Keychain keeps its host tokens in the home's 0600 file.
+    computerSecrets: process.platform === "darwin" ? keychainSecrets() : undefined,
     // Settings ▸ Storage: the app's `diskusage` helper and Chromium's user data folder, as handed over.
     storage: { diskUsageBin: process.env.REALM_DISKUSAGE_BIN && existsSync(process.env.REALM_DISKUSAGE_BIN) ? process.env.REALM_DISKUSAGE_BIN : null, browserDataDir: process.env.REALM_BROWSER_DATA || null },
     // The accounts each CLI runs on are asked about, signed out of and carried between only here, for

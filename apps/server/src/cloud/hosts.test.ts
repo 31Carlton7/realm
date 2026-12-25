@@ -4,13 +4,14 @@ import { BlaxelSandboxOptionsSchema, DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpe
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
+import { cloudDrivers } from "../computers/drivers";
 import { FakeCloudProvider } from "./fake";
 import { CloudHostService } from "./hosts";
 import { CloudProviders } from "./provider";
 
 function setup(gcp = new FakeCloudProvider("gcp"), blaxel?: FakeCloudProvider) {
   const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
-  return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(blaxel ? [gcp, blaxel] : [gcp]), () => 7) };
+  return { gcp, store, hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, blaxel })), () => 7) };
 }
 
 const SANDBOX: CloudHostSpec = {

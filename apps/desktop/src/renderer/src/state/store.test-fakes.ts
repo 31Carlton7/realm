@@ -644,10 +644,10 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         account: "you@example.com", problem: null,
         billingAccounts: [{ id: "000000-AAAAAA-000000", name: "Credits", open: true }], billingAccount: "000000-AAAAAA-000000",
         projects: ["realm-hosts", "side-project"], project: null,
-        spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false,
+        spec: DEFAULT_CLOUD_HOST_SPECS.gcp, estimate: { runningPerHour: 0.134, pausedPerMonth: 10, source: "fake" }, realmKey: false, keyName: null,
       },
-      aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false },
-      blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" }, realmKey: false },
+      aws: { account: "000000000000", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.aws, estimate: { runningPerHour: 0.1682, pausedPerMonth: 8, source: "fake" }, realmKey: false, keyName: null },
+      blaxel: { workspace: "your-team", problem: null, spec: DEFAULT_CLOUD_HOST_SPECS.blaxel, estimate: { runningPerHour: 0.3312, pausedPerMonth: 6, source: "fake" }, realmKey: false, keyName: null },
       hosts: [],
       disconnectedAccounts: [],
       accounts: [],
@@ -1707,9 +1707,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const account = provider === "gcp" ? gcp.account : provider === "aws" ? aws?.account ?? null : blaxel.workspace;
       data.cloud = {
         ...data.cloud,
-        gcp: provider === "gcp" ? { ...gcp, realmKey: false } : gcp,
-        aws: provider === "aws" && aws ? { ...aws, realmKey: false } : aws,
-        blaxel: provider === "blaxel" ? { ...blaxel, realmKey: false } : blaxel,
+        gcp: provider === "gcp" ? { ...gcp, realmKey: false, keyName: null } : gcp,
+        aws: provider === "aws" && aws ? { ...aws, realmKey: false, keyName: null } : aws,
+        blaxel: provider === "blaxel" ? { ...blaxel, realmKey: false, keyName: null } : blaxel,
         disconnectedAccounts: account === null ? data.cloud.disconnectedAccounts : [...data.cloud.disconnectedAccounts, { provider, account, disconnectedAt: 0 }],
       };
       return data.cloud;

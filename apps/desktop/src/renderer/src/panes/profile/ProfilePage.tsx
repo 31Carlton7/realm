@@ -1,11 +1,12 @@
-import { MCP_SECRET_STORAGE_NOTE, SPACE_COLORS, type McpServer, type Profile, type Skill, type Space } from "@realm/contracts";
-import { Icon, type IconName } from "@realm/ui";
+import { MCP_SECRET_STORAGE_NOTE, type McpServer, type Profile, type Skill, type Space } from "@realm/contracts";
+import { Icon, tileGlyph, type IconName } from "@realm/ui";
 import { useEffect, useRef, useState } from "react";
 import { useApp, type ProfilePageTab, type ProfileSkillsView, type ProfileUsage } from "../../state/store";
 import { Menu } from "../../components/Menu";
 import { MoveScopeConfirm } from "../../components/scoped/ScopeGroups";
 import { McpServerForm } from "../../components/sidebar/McpSection";
 import { IconPicker } from "../../components/IconPicker";
+import { ColourChoice } from "../../components/ColourPicker";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
@@ -16,8 +17,6 @@ import { MemoryRepoRow } from "../../components/settings/MemoryRepoRow";
 import { MemoryLibraryRow } from "../../components/settings/MemoryPanel";
 import { MemoryLearningRow } from "../../components/settings/MemoryLearningRow";
 import { FileManagerMark } from "../../components/FileManagerMark";
-
-const HEX = /^#[0-9a-f]{6}$/i;
 
 const PROFILE_TABS: { id: ProfilePageTab; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
@@ -132,18 +131,11 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
   const openSheet = useApp((s) => s.openSheet);
   const run = useApp((s) => s.run);
   const [name, setName] = useState(profile.name);
-  const [hex, setHex] = useState(profile.color);
   useEffect(() => { setName(profile.name); }, [profile.name]);
-  useEffect(() => { setHex(profile.color); }, [profile.color]);
   const commitName = () => {
     const n = name.trim();
     if (n && n !== profile.name) run(() => renameProfile(profile.id, n));
     else setName(profile.name);
-  };
-  const commitHex = (v: string) => {
-    const h = v.trim().toLowerCase();
-    setHex(h);
-    if (HEX.test(h) && h !== profile.color) run(() => recolourProfile(profile.id, h));
   };
   const mine = spaces.filter((sp) => sp.profileId === profile.id);
   const sessionsIn = (spaceId: string) => Object.values(sessions).filter((x) => x.spaceId === spaceId).length;
@@ -151,7 +143,7 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
     <>
       <header className="page-head sf-head sf-hero">
         {/* off-ladder: the mockup's hero glyph is 24 in its 48 tile, a rung above the ladder's 20 */}
-        <span className="sf-tile" style={{ background: profile.color }}><SpaceIcon icon={profile.icon} size={24} solid /></span>
+        <span className="sf-tile" style={{ background: profile.color, color: tileGlyph(profile.color) }}><SpaceIcon icon={profile.icon} size={24} solid /></span>
         <div className="txt"><h1>{profile.name}</h1><div className="sf-lede">Profile · {mine.length === 1 ? "1 space" : `${mine.length} spaces`}</div></div>
       </header>
       <div className="sf-page">
@@ -167,15 +159,7 @@ function ProfileGeneralTab({ profile }: { profile: Profile }) {
         </label>
         <div className="sf-row sf-set">
           <div className="txt"><div className="lbl">Icon and colour</div></div>
-          <div className="sf-swatches" role="radiogroup" aria-label="Colour">
-            {SPACE_COLORS.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={profile.color === c} aria-label={`Colour ${c}`} className={`sf-sw${profile.color === c ? " on" : ""}`}
-                style={{ background: c }} onClick={() => commitHex(c)} />
-            ))}
-          </div>
-          <span className="sf-field sm" style={{ width: 96 }}>
-            <input aria-label="Custom colour" value={hex} onChange={(e) => commitHex(e.target.value)} placeholder="#rrggbb" spellCheck={false} />
-          </span>
+          <ColourChoice value={profile.color} onCommit={(color) => run(() => recolourProfile(profile.id, color))} />
           <IconPicker icon={profile.icon} profileId={profile.id} buttonClass="sf-btn secondary icon" iconOnly onPick={(icon) => run(() => updateProfile({ id: profile.id, icon }))} />
         </div>
       </div>

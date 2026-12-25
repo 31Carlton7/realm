@@ -1,8 +1,21 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PermissionCard, askedCommand } from "./PermissionCard";
 import { toolSummary } from "./tool-summary";
-import type { PendingPermission } from "./transcript-model";
+import { Transcript } from "./Transcript";
+import { FOLD_MS, HOLD_MS, LATE_MS } from "./leaving-requests";
+import type { SessionStatus } from "@realm/contracts";
+import type { PendingPermission, Transcript as TranscriptModel } from "./transcript-model";
+
+/** Every time a scroller's edge blur is told which ends are open, so a test can see one switch on. */
+const blurSets = vi.hoisted(() => [] as { el: HTMLElement; start: boolean; end: boolean }[]);
+vi.mock("../../components/edge-blur", async (load) => {
+  const real = await load<typeof import("../../components/edge-blur")>();
+  return { ...real, attachEdgeBlur: (el: HTMLElement) => {
+    const blur = real.attachEdgeBlur(el);
+    return { ...blur, set: (start: boolean, end: boolean) => { blurSets.push({ el, start, end }); blur.set(start, end); } };
+  } };
+});
 
 /**
  * The card's option list, and the one tool whose "always" is not the session's.
@@ -309,6 +322,27 @@ describe("a command an ACP agent asks to run", () => {
     expect(within(root).getAllByText(ACP_COMMAND)).toHaveLength(1);
   });
 
+  it("reads a title padded round the command as the command, and prints the command once", () => {
+    // THE MUTANT: the title compared to the command untrimmed, so a stray space or newline the agent
+    // left round either one prints the command twice.
+    for (const over of [{ title: `\n  ${ACP_COMMAND}  \n` }, { title: "ls -la", input: { command: " ls -la\n" } }]) {
+      cleanup();
+      render(<PermissionCard permission={acp(over)} onDecide={() => {}} />);
+      const root = document.querySelector(".permission-card") as HTMLElement;
+      expect(root.querySelector(".permission-head")).toHaveTextContent(/^Run this command\?$/);
+      expect(root.querySelector(".permission-preview .cmd-line code")).toBeInTheDocument();
+      expect(root.querySelector(".permission-head")!.textContent).not.toContain("ls -la");
+    }
+  });
+
+  it("reads a title that wraps the command in backticks as the command too", () => {
+    // THE MUTANT: the backticks kept, so the head prints `ls -la` over the preview's ls -la.
+    render(<PermissionCard permission={acp({ title: "`ls -la`", input: { command: "ls -la" } })} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent(/^Run this command\?$/);
+    expect(within(root).getAllByText("ls -la")).toHaveLength(1);
+  });
+
   it("keeps a title in prose, and the command once", () => {
     // THE MUTANT: the title replaced whenever it is the tool's name, which an ACP adapter always sends.
     render(<PermissionCard permission={acp({ toolName: "Run step 1", title: "Run step 1", input: { command: "echo 1" } })} onDecide={() => {}} />);
@@ -378,5 +412,693 @@ describe("Claude's and Codex's command cards", () => {
   it("keep the tool's name on a tool with no drawing", () => {
     render(<PermissionCard permission={{ requestId: "m", toolName: "mcp__linear__save_issue", input: { title: "Fix it" }, title: "Allow mcp__linear__save_issue?" }} onDecide={() => {}} />);
     expect(document.querySelector(".permission-tool .tool-name")).toHaveTextContent("mcp__linear__save_issue");
+  });
+});
+
+describe("a permission card in the transcript, arriving and leaving", () => {
+  const ask: PendingPermission = { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" };
+  /** The session's written account, drawn as the closing line once the turn has ended. */
+  let summary: TranscriptModel["summary"] = null;
+  const model = (pendingPermissions: PendingPermission[]): TranscriptModel =>
+    ({ blocks: [], run: null, pendingPermissions, usage: { costUsd: 0, inputTokens: 0, outputTokens: 0, numTurns: 0 }, init: null, feedback: {}, summary, promptHint: null });
+  const mount = (onDecide: (id: string, d: string) => unknown = () => {}, face: "chat" | "terminal" = "chat") => {
+    const decided: string[] = [];
+    const draw = (pending: PendingPermission[], status: SessionStatus = pending.length ? "waiting_permission" : "running") => <Transcript transcript={model(pending)} sessionStatus={status} face={face}
+      onDecide={(id, d) => { decided.push(`${id}:${d}`); return onDecide(id, d); }} />;
+    const view = render(draw([]));
+    view.rerender(draw([ask]));
+    return { decided, settle: (pending: PendingPermission[], status?: SessionStatus) => view.rerender(draw(pending, status)) };
+  };
+  const wrapper = () => document.querySelector<HTMLElement>(".transcript-col > .pending-request");
+  const option = (name: string) => within(wrapper()!).getByRole("button", { name, hidden: true });
+  const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  // A leaving card goes on its own timer, read against Date.now(). These tests drive both clocks
+  // together, to the ms, rather than waiting on a runner's real ones.
+  const fakeClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  it("arrives as a permission card, on the column's entrance", () => {
+    // THE MUTANT: the wrapper not marked as a permission's, so the arrive rule never reaches it.
+    mount();
+    expect(wrapper()).toHaveAttribute("data-kind", "permission");
+    expect(wrapper()).toHaveAttribute("data-enter");
+    expect(wrapper()).not.toHaveAttribute("data-leaving");
+  });
+
+  it("sends the answer on the press, while its card is still on its way out", () => {
+    // THE MUTANT: the answer sent when the exit ends, so the agent waits on an animation.
+    const { decided } = mount();
+    fireEvent.click(option("Allow"));
+    expect(decided).toEqual(["r1:allow"]);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    expect(wrapper()).toHaveAttribute("data-chosen");
+    expect(within(wrapper()!).getByRole("button", { name: "Allow", hidden: true })).toHaveAttribute("data-chosen");
+    expect(within(wrapper()!).getByRole("button", { name: "Allow always", hidden: true })).not.toHaveAttribute("data-chosen");
+  });
+
+  it("answers nothing more from a card on its way out: no second click, no key", async () => {
+    // THE MUTANT: the leaving card keeps its answers, and a double click or a key answers twice.
+    const { decided } = mount();
+    fireEvent.click(option("Allow always"));
+    const gone = wrapper()!;
+    expect(gone).toHaveAttribute("inert");
+    expect(gone).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(option("Allow"));
+    fireEvent.click(option("Deny"));
+    fireEvent.click(within(gone).getByRole("button", { name: "Submit", hidden: true }));
+    const card = gone.querySelector(".permission-card")!;
+    for (const key of [{ key: "Enter" }, { key: "Enter", shiftKey: true }, { key: "Backspace", metaKey: true }, { key: "Escape" }, { key: "1" }]) fireEvent.keyDown(card, key);
+    await pause(20);
+    expect(decided).toEqual(["r1:allow_always"]);
+  });
+
+  it("stays mounted, leaving, until its exit ends, and then goes", async () => {
+    // THE MUTANT: the card dropped on the press, so it cuts out instead of leaving.
+    mount();
+    fireEvent.click(option("Allow"));
+    await pause(150);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    await waitFor(() => expect(wrapper()).toBeNull());
+  });
+
+  it("stays until its room has folded shut, past its fade; under Reduce motion, goes on the press", async () => {
+    // THE MUTANTS: unmounted when the fade ends, cutting the fold, so the column jumps the rest of the
+    // way; or, under Reduce motion, kept at its full height while it fades, with the rows added under
+    // it waiting behind the prompter.
+    mount();
+    fireEvent.click(option("Allow"));
+    await pause(300);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    cleanup();
+    const reduce = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+    try {
+      const { decided } = mount();
+      fireEvent.click(option("Allow"));
+      expect(decided).toEqual(["r1:allow"]);
+      expect(wrapper()).toBeNull();
+    } finally { reduce.mockRestore(); }
+  });
+
+  it("goes when its fold ends, not on the fold's clock, which runs a frame or more ahead of it", async () => {
+    // THE MUTANT: the card dropped on the clock alone, with the last px of its room still open, so the
+    // column jumps them as it unmounts.
+    const fold = (el: Element, animationName: string) => fireEvent(el, Object.assign(new Event("animationend", { bubbles: true }), { animationName }));
+    for (const answered of ["here", "elsewhere"]) {
+      const { settle } = mount();
+      if (answered === "here") fireEvent.click(option("Allow"));
+      settle([]);
+      // Past the hold (on a card answered here) and the fold's own clock, with a frame to spare.
+      await pause((answered === "here" ? HOLD_MS : 0) + FOLD_MS + 60);
+      const row = wrapper()!;
+      expect(row).toHaveAttribute("data-leaving");
+      fold(row.querySelector(".permission-card")!, "rl-request-fold");
+      fold(row, "rl-ap-arrive");
+      expect(wrapper()).toBe(row);
+      fold(row, "rl-request-fold");
+      expect(wrapper()).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("still goes when no fold ends: a hidden window draws no frames", () => {
+    // THE MUTANT: the timer taken away with the fold's end in its place, so a card whose fold never
+    // runs stays in the column for good.
+    fakeClock();
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      tick(HOLD_MS + FOLD_MS + LATE_MS - 1);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
+      expect(wrapper()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("still goes when its timer fires before Date.now() reaches the card's time", () => {
+    // THE MUTANT: a timer that finds no card due keeps the rows it had, so no new timer is set and the
+    // card stays. Node's timers run on a clock of their own and can fire a ms ahead of Date.now().
+    fakeClock();
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      vi.setSystemTime(Date.now() - 5);
+      tick(HOLD_MS + FOLD_MS + LATE_MS);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(4);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      tick(1);
+      expect(wrapper()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("folds from the height it stands at as it starts to leave", () => {
+    // THE MUTANT: the fold given no height to start from, so the row snaps shut instead of folding.
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pending-request") ? 305 : 0;
+    });
+    try {
+      mount();
+      fireEvent.click(option("Allow"));
+      expect(wrapper()!.style.getPropertyValue("--leave-h")).toBe("305px");
+    } finally { height.mockRestore(); }
+  });
+
+  it("keeps the foot fade shut while its row folds, and opens it once the fold has ended", async () => {
+    // THE MUTANT: the foot end read from the scroll alone. In a short chat the column runs 52px past
+    // the scroller for a moment as the turn closes under the folding card, with the scroll at 0: the
+    // foot opened for that moment and the edge blur was built for it, inside the fold.
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: ResizeObserverCallback) { observers.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pending-request") ? 300 : 0;
+    });
+    try {
+      const fold = (el: Element) => fireEvent(el, Object.assign(new Event("animationend", { bubbles: true }), { animationName: "rl-request-fold" }));
+      const { settle } = mount();
+      const scroller = document.querySelector<HTMLElement>(".transcript")!;
+      let content = 500;
+      Object.defineProperties(scroller, {
+        scrollHeight: { configurable: true, get: () => content },
+        clientHeight: { configurable: true, value: 500 },
+        clientWidth: { configurable: true, value: 800 },
+        scrollTop: { configurable: true, get: () => 0, set: () => {} },
+      });
+      const grows = (to: number) => { content = to; act(() => { for (const cb of [...observers]) cb([], null as never); }); };
+      grows(500);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      blurSets.length = 0;
+      grows(552);
+      expect(scroller.dataset.dissolve).not.toContain("end");
+      expect(blurSets.filter((s) => s.el === scroller && s.end)).toEqual([]);
+      await pause(HOLD_MS + FOLD_MS + 60);
+      const row = wrapper()!;
+      expect(row).toHaveAttribute("data-leaving");
+      fold(row);
+      expect(wrapper()).toBeNull();
+      // The column still runs past the scroller once the card has gone, so the foot opens now.
+      await waitFor(() => expect(scroller.dataset.dissolve).toContain("end"));
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves the same way when it is answered elsewhere, without a held option", async () => {
+    // THE MUTANT: only a card answered here leaves; one answered in the corner or the CLI is cut.
+    const { decided, settle } = mount();
+    settle([]);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    expect(wrapper()).toHaveAttribute("inert");
+    expect(wrapper()).not.toHaveAttribute("data-chosen");
+    expect(wrapper()!.querySelector("[data-chosen]")).toBeNull();
+    await waitFor(() => expect(wrapper()).toBeNull());
+    expect(decided).toEqual([]);
+  });
+
+  it("comes back, live, when the answer could not be sent", async () => {
+    // THE MUTANT: a failed send leaves the request waiting with no card to answer it on.
+    let fail!: (e: Error) => void;
+    mount(() => new Promise((_, reject) => { fail = reject; }));
+    fireEvent.click(option("Allow"));
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    await act(async () => { fail(new Error("socket closed")); });
+    await waitFor(() => expect(wrapper()).not.toHaveAttribute("data-leaving"));
+    expect(wrapper()).not.toHaveAttribute("inert");
+  });
+
+  describe("two requests at once", () => {
+    const asks: PendingPermission[] = [
+      { requestId: "a", toolName: "Bash", input: { command: "ls" }, title: "Run ls?" },
+      { requestId: "b", toolName: "Bash", input: { command: "pwd" }, title: "Run pwd?" },
+      { requestId: "c", toolName: "Bash", input: { command: "date" }, title: "Run date?" },
+    ];
+    const mountMany = (pending: PendingPermission[], focused = false) => {
+      const decided: string[] = [];
+      const draw = (list: PendingPermission[]) => <Transcript transcript={model(list)} sessionStatus={list.length ? "waiting_permission" : "running"} focused={focused}
+        onDecide={(id, d) => { decided.push(`${id}:${d}`); }} />;
+      const view = render(draw([]));
+      view.rerender(draw(pending));
+      return { decided, settle: (list: PendingPermission[]) => view.rerender(draw(list)) };
+    };
+    const rows = () => [...document.querySelectorAll<HTMLElement>(".transcript-col > .pending-request")];
+    const titles = () => rows().map((r) => `${r.querySelector(".permission-head")!.textContent}${r.hasAttribute("data-leaving") ? " (leaving)" : ""}`);
+    const allow = (row: HTMLElement) => fireEvent.click(within(row).getByRole("button", { name: "Allow", hidden: true }));
+
+    it("keeps their places when both are answered before the first has gone", async () => {
+      // THE MUTANT: a leaving card placed by where it stood among the live ones only, so the second
+      // answer puts both at the top and the first card's element moves, restarting its fold.
+      mountMany(asks.slice(0, 2));
+      const [a, b] = rows();
+      allow(a!);
+      allow(b!);
+      expect(titles()).toEqual(["Run ls? (leaving)", "Run pwd? (leaving)"]);
+      expect(rows()).toEqual([a, b]);
+      await waitFor(() => expect(rows()).toHaveLength(0));
+    });
+
+    it("keeps a leaving card above a live one after the card ahead of it has gone", async () => {
+      // THE MUTANT: a stored index into the whole list, which goes stale when the card ahead of it unmounts.
+      const { settle } = mountMany(asks);
+      allow(rows()[0]!);
+      // Well inside the first card's stay, so both are leaving at once, and far enough apart that the
+      // second outlives the first by a clear margin.
+      await pause(250);
+      expect(titles()).toEqual(["Run ls? (leaving)", "Run pwd?", "Run date?"]);
+      allow(rows()[1]!);
+      await waitFor(() => expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]), { timeout: 800, interval: 5 });
+      settle(asks.slice(2));
+      expect(titles()).toEqual(["Run pwd? (leaving)", "Run date?"]);
+    });
+
+    it("moves focus to the next live card when the focused one is answered", async () => {
+      // THE MUTANT: every card told to take focus, so the last one takes it on arrival and none takes
+      // it when the first leaves.
+      mountMany(asks.slice(0, 2), true);
+      const [a, b] = rows();
+      await waitFor(() => expect(a!.contains(document.activeElement)).toBe(true));
+      fireEvent.keyDown(a!.querySelector(".permission-card")!, { key: "Enter" });
+      expect(a).toHaveAttribute("data-leaving");
+      await waitFor(() => expect(b!.contains(document.activeElement)).toBe(true));
+      expect(within(b!).getByRole("button", { name: "Allow", hidden: true })).toHaveFocus();
+    });
+  });
+
+  it("lets go of focus as it starts to leave, so nothing types into a card on its way out", async () => {
+    // THE MUTANT: the leaving card keeps focus, which lands on <body> only when it unmounts.
+    const decided: string[] = [];
+    const draw = (list: PendingPermission[]) => <Transcript transcript={model(list)} sessionStatus={list.length ? "waiting_permission" : "running"} focused
+      onDecide={(id, d) => { decided.push(`${id}:${d}`); }} />;
+    const view = render(draw([]));
+    view.rerender(draw([ask]));
+    await waitFor(() => expect(wrapper()!.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(wrapper()!.querySelector(".permission-card")!, { key: "Enter" });
+    expect(decided).toEqual(["r1:allow"]);
+    expect(wrapper()).toHaveAttribute("data-leaving");
+    expect(wrapper()!.contains(document.activeElement)).toBe(false);
+  });
+
+  describe("while the turn closes under it", () => {
+    /** jsdom lays nothing out: stage the scroller (clamped, as a browser clamps), the card's height and
+     *  the column's ResizeObserver, which jsdom never fires. */
+    let height = 600, top = 0;
+    const view = 600;
+    const observers: ResizeObserverCallback[] = [];
+    const grows = (to: number) => { height = to; act(() => { for (const cb of observers) cb([], null as never); }); };
+    const scroller = (el: unknown) => el instanceof HTMLElement && el.classList.contains("transcript");
+    beforeEach(() => {
+      height = 600; top = 0; observers.length = 0;
+      Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get() { return scroller(this) ? height : 0; } });
+      Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return scroller(this) ? view : 0; } });
+      Object.defineProperty(HTMLElement.prototype, "scrollTop", { configurable: true,
+        get() { return scroller(this) ? top : 0; },
+        set(v: number) { if (scroller(this)) top = Math.max(0, Math.min(v, height - view)); } });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.matches(".pending-request") ? 305 : 0;
+      });
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(cb: ResizeObserverCallback) { observers.push(cb); }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+      summary = null;
+      for (const k of ["scrollHeight", "clientHeight", "scrollTop"]) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
+    });
+
+    it("holds a short chat still while the card's fold gives back the room the closing rows take", () => {
+      // THE MUTANT: the stick-to-bottom chases the closing rows, so the chat scrolls up 60px and the
+      // fold brings it back down.
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(0);
+    });
+
+    it("still follows growth the fold cannot give back", () => {
+      // THE MUTANT: the hold taken for as long as any card leaves, so a reply longer than the card
+      // grows out of sight under the prompter.
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      height = 1000;
+      settle([]);
+      grows(1000);
+      expect(top).toBe(400);
+    });
+
+    it("holds a chat that overflows only by the card, to the px", () => {
+      // THE MUTANT: the line drawn with the card counted, so this chat, exactly the pane's height once
+      // the card has gone, scrolls up and back down as the card folds.
+      height = 844;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(905);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(244);
+    });
+
+    it("holds a long chat still when a Deny's answer lands above the folding card", () => {
+      // THE MUTANT: a long chat chases its new end with the card still counted, so its rows step up
+      // by the answer (about 85px) and then slide down the card's height as it folds.
+      height = 1200;
+      const { settle } = mount();
+      expect(top).toBe(600);
+      fireEvent.click(option("Deny"));
+      grows(1285);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      settle([]);
+      grows(1345);
+      expect(top).toBe(600);
+    });
+
+    it("holds a turn that ends while the card folds, in a long chat", () => {
+      // THE MUTANT: a long chat follows the working line and then the closing line, so its rows step
+      // up by each and slide back down as the card folds.
+      height = 1200;
+      const { settle } = mount();
+      expect(top).toBe(600);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1230);
+      expect(top).toBe(600);
+      settle([], "idle");
+      grows(1290);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+    });
+
+    it("follows a long chat's growth past where its end will be once the card has gone", () => {
+      // THE MUTANT: the hold kept for any growth while a card folds, so a reply longer than the card
+      // grows out of sight under the prompter.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1600);
+      expect(top).toBe(1000);
+    });
+
+    it("follows a long chat under Reduce motion, where the card goes on the press", () => {
+      // THE MUTANT: the card kept while it fades, holding its height with no fold to give the room back.
+      vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      expect(wrapper()).toBeNull();
+      height = 895;
+      settle([]);
+      grows(955);
+      expect(top).toBe(355);
+    });
+
+    const line = () => document.querySelector<HTMLElement>(".transcript-col > .msg-working");
+    /** Stages where the folding card's foot paints, against the scroller's foot (the prompter's top here). */
+    const cardFoot = (bottom: number) => vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return { bottom: this.matches(".pending-request") ? bottom : this.matches(".transcript") ? view : 0 } as DOMRect;
+    });
+    const col = () => document.querySelector<HTMLElement>(".transcript-col");
+
+    it("hides the working line added under the card in a short chat until it fits, and holds the scroll at 0", () => {
+      // THE MUTANTS: the line drawn as it arrives, past the pane's end, behind the prompter for the
+      // frames the fold takes to give its room back; or the card, pushed past the pane with it, left
+      // to finish its fade there.
+      cardFoot(660);
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+      expect(top).toBe(0);
+      grows(601);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(top).toBe(0);
+      grows(600);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+      expect(top).toBe(0);
+    });
+
+    it("shows a line still past the pane's end once the card has gone", async () => {
+      // THE MUTANT: the line released only when it fits, so one that never fits stays hidden for good.
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 660;
+      settle([]);
+      grows(660);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+    });
+
+    it("hides the working line added under the card in a long chat too, until it fits", () => {
+      // THE MUTANT: the line drawn as it arrives, past the pane's end, behind the prompter until the
+      // fold brings the end up to it.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      grows(1200);
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(top).toBe(600);
+    });
+
+    it("leaves the rows under the card alone in a long chat that has had to follow them", () => {
+      // THE MUTANT: the line hidden whenever a card folds, so a long chat that has scrolled to it
+      // shows a gap where it should be.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      settle([]);
+      grows(1600);
+      expect(top).toBe(1000);
+      expect(line()).not.toHaveAttribute("data-under-card");
+    });
+
+    it("draws the working line at once under Reduce motion, where the card goes on the press", () => {
+      // THE MUTANT: the card kept while it fades, so the line waits hidden (or behind the prompter).
+      vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("reduce"), media: query } as MediaQueryList));
+      const { settle } = mount();
+      fireEvent.click(option("Deny"));
+      height = 355;
+      settle([]);
+      grows(355);
+      expect(wrapper()).toBeNull();
+      expect(line()).not.toHaveAttribute("data-under-card");
+      expect(top).toBe(0);
+    });
+
+    it("leaves a reader who has scrolled up where they are", () => {
+      // THE MUTANT: a long chat followed whether or not the reader is at its end, pulling them down.
+      height = 1200;
+      const { settle } = mount();
+      const el = document.querySelector<HTMLElement>(".transcript")!;
+      top = 100;
+      fireEvent.scroll(el);
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(100);
+    });
+
+    it("follows the bottom again once the card has gone, a new card included", async () => {
+      // THE MUTANT: the hold outlives the fold (or counts a live card), and the next request arrives
+      // under the prompter.
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      await waitFor(() => expect(wrapper()).toBeNull());
+      height = 900;
+      settle([{ ...ask, requestId: "r2" }]);
+      grows(900);
+      expect(top).toBe(300);
+    });
+
+    it("holds the working line in a long Allow, and shows it once the card has gone", async () => {
+      // THE MUTANT: the line left held after the fold, a gap where it should be.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(line()).toHaveAttribute("data-under-card", "shown");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("holds a long chat up to where its end will be once the card has gone, to the px", () => {
+      // THE MUTANT: the boundary off by one either way, so the last pixel the fold gives back is
+      // chased, or the first it cannot give back is not.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1505);
+      expect(top).toBe(600);
+      grows(1506);
+      expect(top).toBe(906);
+    });
+
+    it("follows a second card that arrives while the first folds in a long chat", () => {
+      // THE MUTANT: the hold kept while a card still asks, so the new card is drawn past the pane's
+      // end, behind the prompter, until the old one has folded.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([{ ...ask, requestId: "r2" }]);
+      grows(1505);
+      const asking = document.querySelector<HTMLElement>(".transcript-col > .pending-request:not([data-leaving])");
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(asking).not.toBeNull();
+      expect(top).toBe(905);
+      expect(asking).not.toHaveAttribute("data-under-card");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("leaves nothing held once the card has gone when the turn is stopped during its fold", async () => {
+      // THE MUTANT: a row held when the turn ended mid-fold never shown again.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      settle([], "idle");
+      grows(1240);
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(document.querySelectorAll('[data-under-card="held"]').length).toBe(0);
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("lets the card fade in a long Allow, where it stays above the prompter and only the line under it runs past", () => {
+      // THE MUTANT: the fade ended whenever a row is held, so a long chat's card vanishes where a short
+      // chat's fades.
+      cardFoot(view);
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      settle([]);
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(line()).toHaveAttribute("data-under-card", "held");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("ends the card's fade in a long Deny, whose answer pushes the card itself past the pane", () => {
+      // THE MUTANT: the card left to fade past the pane's end, behind the prompter.
+      cardFoot(view + 85);
+      height = 1200;
+      mount();
+      fireEvent.click(option("Deny"));
+      grows(1285);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(col()).toHaveAttribute("data-fold-overflows");
+    });
+
+    it("ends the card's fade once its foot is in the room the pane keeps under its rows for the prompter", () => {
+      // THE MUTANT: the scroller's padding left out, so a card behind the prompter but above the
+      // pane's foot keeps fading there.
+      cardFoot(view - 20);
+      height = 1200;
+      mount();
+      document.querySelector<HTMLElement>(".transcript")!.style.paddingBottom = "60px";
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+    });
+
+    it("lets the card fade while its foot stays above the room kept for the prompter", () => {
+      // THE MUTANT: the room kept for the prompter counted twice, or the check made against the pane's foot.
+      cardFoot(view - 65);
+      height = 1200;
+      mount();
+      document.querySelector<HTMLElement>(".transcript")!.style.paddingBottom = "60px";
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("ends the fade when the answer arrives after the hold was taken and pushes the card behind the prompter", () => {
+      // THE MUTANT: the card checked only on the frame the hold starts, so a Deny's answer that lands
+      // after it never ends the fade.
+      cardFoot(view - 100);
+      height = 1200;
+      mount();
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+      cardFoot(view + 85);
+      grows(1285);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).toHaveAttribute("data-fold-overflows");
+    });
+
+    it("keeps fading a card whose foot is under the prompter's line by no more than a pixel", () => {
+      // THE MUTANT: the pixel of tolerance taken away, so a foot a half pixel past the line, which
+      // is rounding, ends the fade.
+      cardFoot(view + 0.5);
+      height = 1200;
+      mount();
+      fireEvent.click(option("Deny"));
+      grows(1260);
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(col()).not.toHaveAttribute("data-fold-overflows");
+    });
+
+    it("holds the closing line added under the card until the card has gone", async () => {
+      // THE MUTANT: only the working line held, so the session's closing line is drawn behind the
+      // prompter while the card folds.
+      height = 1200;
+      const { settle } = mount();
+      fireEvent.click(option("Allow"));
+      summary = { text: "Listed the folder.", throughSeq: 1 };
+      settle([], "idle");
+      grows(1290);
+      const closing = () => document.querySelector<HTMLElement>(".transcript-col > .msg-transcript-summary");
+      expect(wrapper()).toHaveAttribute("data-leaving");
+      expect(top).toBe(600);
+      expect(closing()).toHaveAttribute("data-under-card", "held");
+      await waitFor(() => expect(wrapper()).toBeNull());
+      expect(closing()).toHaveAttribute("data-under-card", "shown");
+    });
+  });
+
+  it("draws no exit in Terminal view, which prints a request as a terminal would", () => {
+    // THE MUTANT: the line a terminal prints kept on screen, fading, after its answer.
+    const { decided, settle } = mount(undefined, "terminal");
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+    expect(decided).toEqual(["r1:allow"]);
+    settle([]);
+    expect(document.querySelector(".t-permission")).toBeNull();
+    expect(wrapper()).toBeNull();
   });
 });

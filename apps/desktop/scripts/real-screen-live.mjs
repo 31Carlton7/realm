@@ -28,6 +28,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { awayGate, electronBinary, noCalendarHelper, quietEnv, reapPort, claimPorts, STUB_MACHINE_NAME } from "./lib/live-app.mjs";
 
@@ -122,6 +123,8 @@ function rpc(port, token) {
   };
 }
 
+/** One part of the run, from LIVE_ONLY, or from the parts input of live-check.yml. */
+const only = process.env.LIVE_ONLY ?? process.env.LIVE_PARTS;
 const FRONT = process.env.LIVE_FRONT === "1";
 const CMD_PORT = Number(process.env.LIVE_CMD_PORT ?? 9452);
 
@@ -145,6 +148,7 @@ const WRAPPER = [
   "  if (cmd === 'key?') return String(w.isFocused());",
   // The capture runs HERE, so Screen Recording is judged against this app (see the header).
   "  if (cmd === 'capture') { const [file, rect] = arg.split('|'); const r = spawnSync('screencapture', ['-x', ...(rect ? ['-R', rect] : []), file], { encoding: 'utf8' }); return JSON.stringify({ status: r.status, err: r.stderr }); }",
+  "  if (cmd === 'menu-icons') return JSON.stringify(lastMenu.menu.items.map((i) => ({ label: i.label, submenu: !!i.submenu, icon: i.icon && typeof i.icon === 'object' ? !i.icon.isEmpty() : false })));",
   "  if (cmd === 'menu-close') { lastMenu?.menu.closePopup(lastMenu.win); lastMenu = null; }",
   "  if (cmd === 'ql') w.previewFile(arg);",
   "  if (cmd === 'ql-close') w.closeFilePreview();",
@@ -165,7 +169,7 @@ async function launch() {
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, WRAPPER);
   // Quiet unless it is to take the screen: the plumbing run must not put a window in front of anyone.
-  const base = { REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1",
+  const base = { REALM_HOME: path.join(scratch, "home"), REALM_ENABLE_FAKE_AGENT: "1", REALM_LIVE_APP_TOKEN: "1",
     REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
     REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"), LIVE_CMD_PORT: String(CMD_PORT),
     LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js") };
@@ -223,6 +227,29 @@ async function openSettingsApp(c) {
   await until(() => evalIn(c, `!!document.querySelector('.app-icon-grid')`), 10000, "app icon grid");
 }
 
+/** The two menus whose rows open a submenu, in both faces: each such row must carry a drawn icon. */
+async function submenuIcons(c, b) {
+  for (const mode of ["dark", "light"]) {
+    await openSettingsApp(c);
+    await evalIn(c, `document.querySelector('input[name="settings-theme"][value=${JSON.stringify(mode)}]').click(); true`);
+    await sleep(600);
+    await evalIn(c, `[...document.querySelectorAll('.sidebar button, .sidebar [role=button], .sidebar a')].find((e) => e.textContent.trim() === "Port the importer")?.click(); true`);
+    await sleep(900);
+    for (const [name, control, submenuRow] of [["space", ".sb-space-more", "Group sessions by"], ["team", '[aria-label="Team options"]', "Edit teammate"]]) {
+      if (FRONT) { await tell("raise"); await sleep(400); }
+      await until(() => evalIn(c, `!!document.querySelector(${JSON.stringify(control)})`), 10000, control);
+      await evalIn(c, `document.querySelector(${JSON.stringify(control)}).click(); true`);
+      await sleep(900);
+      const rows = JSON.parse(await ask("menu-icons"));
+      const row = rows.find((r) => r.label.startsWith(submenuRow));
+      check(`${mode} ${name} menu: "${submenuRow}" is a submenu row with an icon`, !!row?.submenu && row.icon, rows);
+      await capture(`03-${name}-menu-${mode}`, around(b, 0));
+      await tell("menu-close");
+      await sleep(500);
+    }
+  }
+}
+
 async function main() {
   if (FRONT) awayGate("LIVE_FRONT=1 captures native material, menus, Quick Look and Share with screencapture");
   fs.rmSync(shots, { recursive: true, force: true });
@@ -234,11 +261,7 @@ async function main() {
   fs.writeFileSync(doc, "# Release notes\n\n- Arc-style app icon, and eight more in Settings\n- One type ladder\n- Icons at the weight of their text\n");
 
   const c = await launch();
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 20000, "onboarding");
-  await evalIn(c, `(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Realm');
-    input.dispatchEvent(new Event('input', { bubbles: true })); input.closest('form').requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 20000, "composer");
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Realm");
   const api = rpc(SERVER_PORT, await daemonToken(path.join(scratch, "home")));
   await api.ready;
   const [space] = await api.call("spaces.list", {});
@@ -255,6 +278,11 @@ async function main() {
   // 1. The window's material, in both faces, with whatever is on the desktop behind it. Through the
   //    REAL Theme control: it is what tells main the appearance (main/appearance.ts), and a mode
   //    stamped on the page alone would leave the material on the Mac's appearance — the grey bug.
+  if (only === "submenus") {
+    await api.call("teammates.create", { spaceId: space.id, agentKind: "fake", name: "Ground", handle: "ground", brief: "" });
+    await submenuIcons(c, b);
+    api.close(); c.close(); return;
+  }
   await openSettingsApp(c);
   for (const mode of ["dark", "light"]) {
     await evalIn(c, `document.querySelector('input[name="settings-theme"][value=${JSON.stringify(mode)}]').click(); true`);
@@ -268,7 +296,7 @@ async function main() {
   }
   await evalIn(c, `document.querySelector('input[name="settings-theme"][value="dark"]').click(); true`);
   await sleep(400);
-  if (process.env.LIVE_ONLY === "material") { api.close(); c.close(); return; }
+  if (only === "material") { api.close(); c.close(); return; }
 
   // 2. The menu bar: Realm's own menus, frontmost.
   if (FRONT) { await tell("raise"); await sleep(400); }
@@ -276,7 +304,7 @@ async function main() {
 
   // 3. A native menu, from a real control.
   if (FRONT) { await tell("raise"); await sleep(400); }
-  await evalIn(c, `document.querySelector('[aria-label="Space menu"]')?.click(); true`);
+  await evalIn(c, `document.querySelector('.sb-space-more')?.click(); true`);
   await sleep(900);
   await capture("03-native-menu", around(b, 0));
   await tell("menu-close");

@@ -212,7 +212,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
     reorder.current = null;
   }, [browse, params]);
 
-  const remove = (entry: LibraryBrowseEntry) => run(async () => {
+  const remove = useCallback((entry: LibraryBrowseEntry) => run(async () => {
     if (!profileId) return;
     const held = scroller.current?.querySelector(`[data-entry="${CSS.escape(entry.id)}"]`)?.contains(document.activeElement);
     const at = entries.indexOf(entry);
@@ -220,9 +220,9 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
     if (held && neighbor) focusNext.current = neighbor.id;
     const removed = await removeLibraryFiles(profileId, [entry.path]);
     if (!removed?.removal) focusNext.current = null;
-  });
+  }), [entries, profileId, removeLibraryFiles, run]);
 
-  const preview = (entry: LibraryBrowseEntry) => {
+  const preview = useCallback((entry: LibraryBrowseEntry) => {
     if (entry.fileKind === "folder") {
       run(async () => { await window.realm?.openAttachment?.(entry.path); });
       return;
@@ -236,7 +236,19 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
       })),
       index: files.indexOf(entry), spaceId,
     });
-  };
+  }, [entries, openViewer, run, spaceId]);
+
+  /* Drawn once per list: while the old order waits for a new one, the sort, the loading state and the
+     closing menu each re-render this page, and with 2,000 items each redraw was a long frame. */
+  const items = useMemo(() => new Map(entries.map((entry) => [entry.id, (
+    <LibraryItem key={entry.id} view={view} entry={entry} wide
+      space={spaces.find((candidate) => candidate.id === entry.spaceId)} teammate={entry.sessionId ? teammatesBySession.get(entry.sessionId) : undefined}
+      onOpen={() => preview(entry)}
+      onStar={() => run(async () => {
+        if (profileId) await starLibraryFile({ profileId, path: entry.path, starred: !entry.starred });
+      })}
+      onRemove={entry.kind === "added" ? () => remove(entry) : undefined} />
+  )])), [entries, view, spaces, teammatesBySession, preview, remove, run, profileId, starLibraryFile]);
 
   const active = libraryFilterKey(filter);
   const choose = (nextFilter: LibraryFilter) => {
@@ -402,15 +414,7 @@ export function LibraryFiles({ spaceId, visible, rail, onFilter, initialFilter, 
                 </>}
               </div>
               <div className={view === "grid" ? "lib-grid" : "lib-rows"} role="list" onKeyDown={view === "grid" ? walkGrid : undefined}>
-                {files.map((entry) => (
-                  <LibraryItem key={entry.id} view={view} entry={entry} wide
-                    space={spaces.find((candidate) => candidate.id === entry.spaceId)} teammate={entry.sessionId ? teammatesBySession.get(entry.sessionId) : undefined}
-                    onOpen={() => preview(entry)}
-                    onStar={() => run(async () => {
-                      if (profileId) await starLibraryFile({ profileId, path: entry.path, starred: !entry.starred });
-                    })}
-                    onRemove={entry.kind === "added" ? () => remove(entry) : undefined} />
-                ))}
+                {files.map((entry) => items.get(entry.id))}
               </div>
             </section>
           ))}

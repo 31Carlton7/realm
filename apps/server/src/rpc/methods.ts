@@ -104,7 +104,9 @@ import type { RemoteService } from "../remote/service";
 import type { Presence } from "../remote/presence";
 import { remoteSecretBox } from "../remote/secret";
 import { NotFoundError, RpcError } from "../store/rows";
+import { AppDriveLedger, windowSender } from "../app-ui/drive-ledger";
 import type { Hosts } from "../hosts/hosts";
+import { relayedSender } from "../hosts/router";
 
 /** Parsed (post-default) params, i.e. what the handler actually receives. */
 type Params<M extends MethodName> = z.infer<(typeof Methods)[M]["params"]>;
@@ -143,6 +145,9 @@ export type Deps = {
   /** Pull requests through the person's own `gh` (the Code Review page). */
   codeReview: CodeReviewService;
   prWatcher: PrWatcher;
+  /** Agents' acts on Realm's window, so what the window sends meanwhile is theirs (`drive-ledger.ts`).
+   *  Optional where a test builds the methods without one. */
+  appDrives?: AppDriveLedger;
   /** The turns a reader saved from a session's scroll track. */
   savedTurns: SavedTurnsStore;
   /** The files a person added to the Library themselves, copied in under the profile. */
@@ -175,6 +180,13 @@ export function registerMethods(d: Deps): void {
   const { rpc } = d;
   const reg = <M extends MethodName>(name: M, fn: (p: Params<M>, ctx: CallContext) => Result<M>) =>
     rpc.register(name, Methods[name].params, async (p, ctx) => fn(p as Params<M>, ctx));
+  /** The person, or the agent driving the window, for a window method that writes a message — the
+   *  only methods that can make a turn the person's. See `APP_DRIVE_GLOBAL` for the invariant. */
+  const appDrives = d.appDrives ?? new AppDriveLedger();
+  const senderOf = (drivenBy: string | undefined, ctx: CallContext) => windowSender({
+    ledger: appDrives,
+    titleOf: (id) => { try { return d.sessions.get(id).title; } catch { return null; } },
+  }, drivenBy, ctx.principal);
 
   reg("hosts.list", () => ({ hosts: d.hosts?.list() ?? [] }));
   reg("system.info", () => ({ realmHome: d.home, version: d.version, machineName: d.machineName, userName: d.userName, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, detachedSince: d.browserBridge.detachedSince, remoteUrl: d.access?.()?.url ?? null, owner: d.owner }));
@@ -937,8 +949,8 @@ export function registerMethods(d: Deps): void {
   reg("browsers.get", (p) => d.browsers.get(p.browserId));
   reg("browsers.profile", (p) => d.browsers.profileOf(p.browserId, d.profiles));
   reg("browsers.update", (p) => { d.browsers.update(p.browserId, p); return { ok: true as const }; });
-  reg("browsers.designAsk", async (p) => {
-    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt);
+  reg("browsers.designAsk", async (p, ctx) => {
+    await d.sessions.sendDesign(p.sessionId, d.browsers.get(p.browserId).spaceId, p.element, p.prompt, senderOf(p.drivenBy, ctx));
     return { ok: true as const };
   });
   reg("browsers.designVersions", (p) => d.checkpoints.designVersions(d.sessions.get(p.sessionId)));
@@ -1194,7 +1206,7 @@ export function registerMethods(d: Deps): void {
   reg("teammates.setLead", (p) => d.team.setLead(p.spaceId, p.id));
   reg("teammates.reorder", (p) => d.team.reorder(p));
   reg("teammates.home", (p) => d.team.home(p.id));
-  reg("teammates.message", (p) => { refuseWhileDraining("message a teammate"); return d.team.message(p.id, p.text); });
+  reg("teammates.message", (p, ctx) => { refuseWhileDraining("message a teammate"); return d.team.message(p.id, p.text, senderOf(p.drivenBy, ctx)); });
   // The Undo on a `team_set_access` line: the person's, like Team access below.
   reg("teammates.undoAccess", (p, ctx) => { fromTheOwner(ctx); return d.team.undoAccess(p.id, p.from, p.to); });
   reg("teammates.sessions", (p) => d.team.sessions(p.id));
@@ -1358,9 +1370,11 @@ export function registerMethods(d: Deps): void {
   // recorded by the server-side tools that create those children, never over RPC.
   reg("sessions.create", (p) => { refuseWhileDraining("start a session"); return d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }); });
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
-  reg("sessions.send", async (p) => {
+  reg("sessions.send", async (p, ctx) => {
     const message = { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements,
-      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, byPerson: true, tabRefs: p.tabs };
+      sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, tabRefs: p.tabs,
+      // `relayed`: the Mac forwarding a message that is not the person's to the session it hosts here.
+      ...(p.relayed ? relayedSender(p.relayed) : senderOf(p.drivenBy, ctx)) };
     if (p.afterGroupId) await d.sessions.sendAfterGroup(p.id, p.afterGroupId, message, p.deliveryId);
     else await d.sessions.send(p.id, message, p.delivery, { forwardMentions: true });
     return { ok: true as const };
@@ -1369,7 +1383,7 @@ export function registerMethods(d: Deps): void {
   reg("limits.get", async () => { await d.planLimits.readLocal(); return { limits: d.planLimits.list() }; });
   reg("sessions.releaseQueued", async (p) => { await d.sessions.releaseQueued(p.id, p.queuedId); return { ok: true as const }; });
   reg("sessions.holdQueued", (p) => ({ ok: true as const, held: d.sessions.holdQueued(p.id, p.queuedId, p.held) }));
-  reg("sessions.editQueued", (p) => ({ edited: d.sessions.editQueued(p.id, p.queuedId, p.text, p.attachments) }));
+  reg("sessions.editQueued", (p, ctx) => ({ edited: d.sessions.editQueued(p.id, p.queuedId, p.text, p.attachments, senderOf(p.drivenBy, ctx)) }));
   reg("sessions.moveQueued", (p) => { d.sessions.moveQueued(p.id, p.queuedId, p.before); return { ok: true as const }; });
   reg("sessions.queued", async (p) => ({ queued: d.sessions.queuedPrompts(p.id), move: d.sessions.pendingMove(p.id), turn: d.sessions.queueTurn(p.id) }));
   reg("sessions.interrupt", async (p) => { await d.sessions.interrupt(p.id); return { ok: true as const }; });
@@ -1421,6 +1435,7 @@ export function registerMethods(d: Deps): void {
   reg("cloud.accounts.add", (p) => d.cloud.addAccount(p));
   reg("cloud.accounts.remove", (p) => d.cloud.removeAccount(p.id));
   reg("cloud.accounts.setDefault", (p) => d.cloud.setDefaultAccount(p.provider, p.id));
+  reg("computers.drivers", () => d.cloud.drivers());
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

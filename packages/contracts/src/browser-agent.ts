@@ -606,6 +606,9 @@ export type BrowserMenuState = {
   /** An incognito tab: the menu offers no share and no Clear browsing data, which closing the last
    *  incognito tab already does. */
   incognito: boolean;
+  /** The Mac's default browser by name ("Google Chrome"), for Open in <it>; null when the OS does not
+   *  say, or names Realm itself. */
+  defaultBrowser: string | null;
 };
 
 /** What every agent tool and bridge op answers for an incognito tab. */

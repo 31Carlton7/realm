@@ -99,7 +99,7 @@ enum ReviewWords {
     /// One item's place and where it goes: "Item 2 of 3 · Instagram · to @reader".
     static func item(_ item: ReviewDetail.Item, at index: Int, of count: Int) -> String {
         let place = count > 1 ? ["Item \(index + 1) of \(count)"] : []
-        let channel = item.channel.flatMap { $0.isEmpty ? nil : channel($0) }
+        let channel = item.channel.flatMap { $0.isEmpty ? nil : Self.channel($0) }
         let to = item.to.flatMap { $0.isEmpty ? nil : "to \($0)" }
         return (place + [channel, to].compactMap { $0 }).joined(separator: " · ")
     }

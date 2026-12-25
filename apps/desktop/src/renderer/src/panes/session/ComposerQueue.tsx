@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type DragEvent, ty
 import type { SubmitKey } from "../../state/store";
 import { AttachmentTile, MoreSquare, useOneRow } from "./AttachmentTile";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { appDriver } from "../../app-drive-lease";
 
 /** What a queued row can do with its message. Edit holds it on the server while the field is open
  *  (`sessions.holdQueued`), so a turn that settles mid-edit cannot send the old text. */
@@ -13,7 +14,8 @@ export type QueueActions = {
   onDrop: (queuedId: string) => void;
   /** Answers false when the message had already gone out, and the field does not open. */
   onBeginEdit: (queuedId: string) => Promise<boolean>;
-  onSaveEdit: (queuedId: string, text: string) => void;
+  /** `drivenBy`: the agent that typed into the edit, if one did (`appDriver`); see `editing`. */
+  onSaveEdit: (queuedId: string, text: string, drivenBy?: string) => void;
   onCancelEdit: (queuedId: string) => void;
   /** Put the message in front of `before`, or last when it is null (`sessions.moveQueued`). */
   onMove: (queuedId: string, before: string | null) => void;
@@ -145,7 +147,9 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
    *  the turn's end before anything queued goes, and called off from here. */
   pendingMove?: { to: string; onCancel: () => void } | null;
 }) {
-  const [editing, setEditingState] = useState<{ id: string; text: string; was: string } | null>(null);
+  /* `drivenBy` sticks once an agent driving the window has typed in the field: the save that follows
+     (a blur, when the person clicks elsewhere) is not the person choosing these words. */
+  const [editing, setEditingState] = useState<{ id: string; text: string; was: string; drivenBy?: string } | null>(null);
   // Mirrored in a ref so the Enter that closes the field and the blur that follows it are one close,
   // not two saves.
   const open = useRef(editing);
@@ -160,7 +164,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   // thrown away — a save of a message that is gone lands in the draft.
   useEffect(() => {
     if (!editing || queued.some((q) => q.id === editing.id)) return;
-    if (editing.text !== editing.was && editing.text.trim()) actions.onSaveEdit(editing.id, editing.text);
+    if (editing.text !== editing.was && editing.text.trim()) actions.onSaveEdit(editing.id, editing.text, editing.drivenBy);
     setEditing(null);
   }, [queued, editing, actions]);
   const moveLine = pendingMove && (
@@ -196,7 +200,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     // An edit to nothing at all is not a message; keep the field open rather than send it or drop it.
     if (save && changed && !e.text.trim() && !queued.find((q) => q.id === e.id)?.attachments.length) return;
     setEditing(null);
-    if (save && changed) actions.onSaveEdit(e.id, e.text);
+    if (save && changed) actions.onSaveEdit(e.id, e.text, e.drivenBy);
     else actions.onCancelEdit(e.id);
   };
   const onFieldKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -325,7 +329,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                   <div className="queue-main">
                     {mine ? (
                       <textarea className="queue-edit" aria-label={`Edit queued message ${i + 1}`} autoFocus rows={1}
-                        value={editing.text} onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                        value={editing.text} onChange={(e) => { const by = editing.drivenBy ?? appDriver(); setEditing({ ...editing, text: e.target.value, ...(by !== undefined ? { drivenBy: by } : {}) }); }}
                         onKeyDown={onFieldKey} onBlur={() => close(true)} />
                     ) : (
                       /* Two lines at rest, the whole of it on a click: enough to recognise what is

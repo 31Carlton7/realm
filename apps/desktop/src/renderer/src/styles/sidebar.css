@@ -80,10 +80,6 @@
    a box around empty space, in a place where the thing being operated on is the column beside it.
    The line above is this control's focus state instead. */
 .sb-resize:focus-visible { outline: none; }
-/* The drag leaves the sidebar almost immediately — the pointer spends it over the panes, each of
-   which has its own cursor and its own text to select. Held on the document for the length of the
-   gesture, the way react-resizable-panels does it for the pane dividers. */
-:root[data-sidebar-resizing] * { cursor: col-resize !important; user-select: none !important; }
 /* Pane bars are in the title row, above the shared frame. Leave that row outside the rim. */
 :root { --frame-top: 40px; --frame-border: 1px; }
 .app::before {
@@ -348,6 +344,11 @@ input.sb-space-name { flex: 1; }
 .rail-space > .sb-badge { top: -3px; right: -3px; color: var(--on-media); background: var(--orange); box-shadow: none;
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); font-variant-numeric: normal; }
 .rail-space[data-drag-over] { box-shadow: var(--shadow-drop-top); }
+/* A space with a session at work: the column's working mark on a disc of the rail's ground at the
+   tile's foot, cut out of the tile as the count is, in the ink rather than a state's colour — work in
+   progress asks nothing of you. */
+.rail-working { position: absolute; right: 1px; bottom: 1px; display: grid; place-items: center; width: 16px; height: 16px;
+  border-radius: var(--r-pill); corner-shape: round; color: var(--ink); background: var(--page); box-shadow: var(--shadow-badge-cutout); }
 /* Another profile has something waiting: the one amber dot, at the avatar's shoulder, ringed in the
    rail's ground so it reads off the picture under it. */
 .rail-you-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: var(--r-pill); corner-shape: round;

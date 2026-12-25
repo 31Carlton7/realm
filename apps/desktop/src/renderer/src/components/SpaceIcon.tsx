@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { parseSpaceIcon } from "@realm/contracts";
-import { Icon } from "@realm/ui";
+import { Icon, tileGlyph } from "@realm/ui";
 import { useMemo, type CSSProperties } from "react";
 import { useApp } from "../state/store";
 import { ShellGlyph } from "./ShellGlyph";
@@ -69,7 +69,7 @@ export function SpaceTile({ icon, color, size, glyph, className, title }: {
 }) {
   const picture = useSpacePicture(icon);
   const rung = size <= 16 ? "xs" : size <= 28 ? "sm" : "md";
-  const style = { "--space-tile-size": `${size}px`, ...(picture ? {} : { backgroundColor: color }) } as CSSProperties;
+  const style = { "--space-tile-size": `${size}px`, ...(picture ? {} : { backgroundColor: color, color: tileGlyph(color) }) } as CSSProperties;
   return (
     <span className={className ? `space-tile-mark ${className}` : "space-tile-mark"} data-rung={rung}
       data-picture={picture ? "" : undefined} style={style} title={title} aria-hidden="true">

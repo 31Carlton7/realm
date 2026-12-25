@@ -21,6 +21,46 @@ import splits from "@/public/product/splits-4320.webp"
  */
 export const entries: Entry[] = [
   {
+    slug: "v3-0-10",
+    title: "Realm v3.0.10",
+    date: "2026-12-22",
+    version: "v3.0.10",
+    area: "Release",
+    summary:
+      "A very large Library no longer freezes Realm for a few seconds at a time, and the strip across the top of the window is one solid colour. Fixes for plans, approval cards and tabs come with it.",
+    short: "No more Library freezes, and the window's top strip is one colour",
+    body: [
+      { kind: "p", text: "A very large Library no longer freezes Realm for a few seconds at a time, and the strip across the top of the window is one solid colour. Fixes for plans, approval cards and tabs come with it." },
+      { kind: "h", text: "Fixed" },
+      { kind: "ul", items: [
+        "\"Made in this turn\" and the Library could list pictures that a session in another space was saving at the same moment. A session in another space that only listed a folder no longer gets the pictures being saved in it. Sessions that share a space or a git folder can still get each other's pictures, and so can a session that opens the exact picture or names it in its reply. A fix for those is coming. Pictures already listed in the wrong place are not removed.",
+        "The strip across the top of the window showed two colours, see-through over the session and solid over the side panel. It is one solid colour now. The Sidebar translucency setting no longer changes anything you can see.",
+        "A sub-agent that ended on a plan sat in Needs you, waiting for an approval nobody was there to give, and the session that started it never got an answer. Its plan now goes straight back to that session.",
+        "A long plan in the sub-agent viewer was cut off under a pale band, with no way to open it. It now fades out cleanly, and \"Show full plan\" opens all of it.",
+        "In a plan with ten or more steps, the card cut the first digit off the step numbers, and \"Implement with…\" wrapped onto two lines in a narrow chat. The numbers show whole now, and the button stays on one line.",
+        "With a very large Library and a Documents tab open, Realm could freeze for a few seconds at a time, over and over. That loop is gone, and typing, clicks and switching spaces no longer wait behind it. A short pause when a space first opens remains. Thanks to @yawbtng for reporting it.",
+        "A web search in a Codex session showed as failed, with raw JSON on its card, even when it had worked. It now shows as finished, with what was searched and the results. Thanks to @yawbtng for the fix.",
+        "The ⌘K palette was see-through, so the chat and wallpaper behind it made it hard to read. It has a solid background now. Thanks to @yawbtng for the fix.",
+        "A file card's label showed a blue cube for every space, and the prompter's space chip drew a space's picture small inside a coloured tile. Both now show the space's own icon or picture, the way the sidebar does.",
+        "Clicking a tab's padding, or the gap beside its speaker icon, did nothing. The whole tab takes the click now, in the side panel and in Documents.",
+        "When Antigravity asked to run a long command, the approval card printed it twice and it ran past the card's right edge. The command shows once and stays inside the card.",
+        "A bare realm://session address in a message came out as broken text. It is a link to that session now.",
+        "An HTML page opened in Documents from outside your space folder showed as a plain, unstyled page, because the stylesheets, scripts and pictures beside it failed to load. They load now.",
+        "The send button kept its full colour on an empty prompter in a new session and during setup, though it did nothing. It looks disabled now until there is something to send. A file with no text still counts.",
+      ] },
+      { kind: "h", text: "Faster" },
+      { kind: "ul", items: [
+        "A browser tab's page shows as soon as you switch to it, with no short blank wait first.",
+        "Typing in a teammate's long chat keeps up better, and scrolling up it loads earlier messages a step at a time.",
+      ] },
+      { kind: "h", text: "Improved" },
+      { kind: "ul", items: [
+        "The approval cards in the window's bottom corner now move. A new request rises in, the button you press stays pressed for a moment, the card sinks away and the next one comes forward. With Reduce Motion on, they only fade.",
+        "Adding a cloud machine now says, before you confirm, that Realm can't run sessions on it yet.",
+      ] },
+    ],
+  },
+  {
     slug: "v3-0-9",
     title: "Realm v3.0.9",
     date: "2026-12-22",

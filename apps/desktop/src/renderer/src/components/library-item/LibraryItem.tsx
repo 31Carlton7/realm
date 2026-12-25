@@ -213,7 +213,7 @@ export function LibraryItem({ entry, space, teammate, view, wide = false, onOpen
   return (
     <div ref={root} role="listitem" data-entry={entry.id} className={grid ? "gi" : wide ? "li wide" : "li"}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }}>
-      <button type="button" className="library-open" title={entry.path} aria-label={`${entry.name}, ${provenance}${entry.isNew ? ", new" : ""}`}
+      <button type="button" className="library-open" data-press-row="" title={entry.path} aria-label={`${entry.name}, ${provenance}${entry.isNew ? ", new" : ""}`}
         onClick={onOpen} onKeyDown={onKeyDown} {...fileDragProps(entry.path)} />
       {grid ? (
         <>

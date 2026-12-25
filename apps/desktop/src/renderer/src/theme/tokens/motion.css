@@ -15,6 +15,7 @@
   --stagger: 40ms;
   --loop-work: 960ms;
   --wait-show: 400ms;
+  --wait-page: 200ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-land: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-fade: cubic-bezier(0.4, 0, 0.2, 1);

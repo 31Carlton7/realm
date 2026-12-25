@@ -12,7 +12,7 @@ import { blaxelAccountId, blaxelSandboxes, blaxelSpend, readBlaxelKey } from "./
 import { billingExportAwaitingTable, findBillingTable, gcpBillingAccount, gcpBillingSpend, gcpInstances, invoiceMonth, type GcpBillingAccount } from "./gcp";
 import { GcpTokenSource, readGcpKey } from "./gcp-auth";
 import { CtlError } from "../ctl/errors";
-import { KEYCHAIN_SERVICE, deleteKeychainItem, hasKeychainItem, readKeychainItem, runFile, type RunFile } from "./keychain";
+import { KEYCHAIN_SERVICE, deleteKeychainItem, keychainService, hasKeychainItem, readKeychainItem, runFile, type RunFile } from "./keychain";
 
 /** Free list calls: a few minutes, so a VM started a moment ago shows soon without a poll loop. */
 export const MACHINES_TTL_MS = 3 * 60_000;
@@ -51,6 +51,8 @@ type CloudSpendDeps = {
   now?: () => number;
   env?: NodeJS.ProcessEnv;
   home?: string;
+  /** The Realm home this server runs in, which names its Keychain items. */
+  realmHome: string;
   run?: RunFile;
   /** Whether the user disconnected this CLI account in Settings ▸ Devices (`DisconnectedAccounts`). */
   disconnected?: (provider: CloudSpendProviderId, account: string | null) => boolean;
@@ -58,24 +60,26 @@ type CloudSpendDeps = {
 
 type ProviderResult = { reading: CloudProviderReading; machines: CloudMachine[] };
 
-const SETUP: Record<CloudSpendProviderId, { setup: string; command: string }> = {
+/** `command` takes the item's name in this home, so the line the card copies adds the key this
+ *  server reads. */
+const SETUP: Record<CloudSpendProviderId, { setup: string; command: (service: string) => string }> = {
   gcp: {
     setup: "Add a read-only service account key (Compute Viewer, BigQuery Data Viewer, BigQuery Job User) to your Keychain",
-    command: "security add-generic-password -s realm-cloud-gcp -a PROJECT_ID -w \"$(cat key.json)\"",
+    command: (service) => `security add-generic-password -s ${service} -a PROJECT_ID -w "$(cat key.json)"`,
   },
   aws: {
     setup: "Add an access key for an IAM user with ce:GetCostAndUsage, AWSBudgetsReadOnlyAccess and AmazonEC2ReadOnlyAccess to your Keychain",
-    command: "security add-generic-password -s realm-cloud-aws -a ACCESS_KEY_ID -w",
+    command: (service) => `security add-generic-password -s ${service} -a ACCESS_KEY_ID -w`,
   },
   blaxel: {
     setup: "Add a Blaxel API key from a viewer account to your Keychain",
-    command: "security add-generic-password -s realm-cloud-blaxel -a WORKSPACE -j ACCOUNT_ID -w",
+    command: (service) => `security add-generic-password -s ${service} -a WORKSPACE -j ACCOUNT_ID -w`,
   },
 };
 
 const blank = (provider: CloudSpendProviderId): CloudProviderReading => ({
   provider, status: "connected", account: null, billingAccount: null, spend: null, spendNote: null, credit: null, creditNote: null,
-  setup: null, setupCommand: null, error: null, realmKey: false,
+  setup: null, setupCommand: null, error: null, realmKey: false, keyName: null,
 });
 
 /** A CLI sign-in the user disconnected: named, and read no further. */
@@ -84,8 +88,8 @@ const disconnected = (provider: CloudSpendProviderId, account: string | null): P
   machines: [],
 });
 
-const notConnected = (provider: CloudSpendProviderId): ProviderResult => ({
-  reading: { ...blank(provider), status: "not-connected", setup: SETUP[provider].setup, setupCommand: SETUP[provider].command },
+const notConnected = (provider: CloudSpendProviderId, service: string): ProviderResult => ({
+  reading: { ...blank(provider), status: "not-connected", setup: SETUP[provider].setup, setupCommand: SETUP[provider].command(service) },
   machines: [],
 });
 
@@ -135,8 +139,13 @@ export class CloudSpendService {
     const snapshot = fixture
       ? CloudSpendSnapshotSchema.parse(JSON.parse(readFileSync(fixture, "utf8")))
       : await (this.inflight ??= this.read(refresh).finally(() => { this.inflight = null; }));
-    if (this.awsHostsOn()) return snapshot;
-    return { ...snapshot, providers: snapshot.providers.map((p) => (p.provider === "aws" ? { ...p, realmKey: false } : p)) };
+    return {
+      ...snapshot,
+      providers: snapshot.providers.map((p) => {
+        const realmKey = p.realmKey && (p.provider !== "aws" || this.awsHostsOn());
+        return { ...p, realmKey, keyName: realmKey ? this.service(p.provider) : null };
+      }),
+    };
   }
 
   /** AWS stays behind the same flag as its cloud machines, Disconnect included. */
@@ -148,8 +157,13 @@ export class CloudSpendService {
     return this.deps.disconnected?.(provider, account) ?? false;
   }
 
+  /** This home's name for the provider's Keychain item. */
+  service(provider: CloudSpendProviderId): string {
+    return keychainService(KEYCHAIN_SERVICE[provider], this.deps.realmHome);
+  }
+
   hasRealmKey(provider: CloudSpendProviderId): Promise<boolean> {
-    return hasKeychainItem(KEYCHAIN_SERVICE[provider], this.run);
+    return hasKeychainItem(this.service(provider), this.run);
   }
 
   /**
@@ -160,7 +174,7 @@ export class CloudSpendService {
    */
   async disconnect(provider: CloudSpendProviderId): Promise<void> {
     if (provider === "aws" && !this.awsHostsOn()) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", "Realm cannot disconnect aws yet");
-    await deleteKeychainItem(KEYCHAIN_SERVICE[provider], this.run);
+    await deleteKeychainItem(this.service(provider), this.run);
     this.machines.delete(provider);
     this.freeSpend.delete(provider);
     if (provider === "gcp") {
@@ -206,8 +220,8 @@ export class CloudSpendService {
   }
 
   private async gcp(refresh: boolean): Promise<ProviderResult> {
-    const source = readGcpKey(this.env, await readKeychainItem(KEYCHAIN_SERVICE.gcp, this.run), this.home);
-    if (!source) return notConnected("gcp");
+    const source = readGcpKey(this.env, await readKeychainItem(this.service("gcp"), this.run), this.home);
+    if (!source) return notConnected("gcp", this.service("gcp"));
     if (!source.fromKeychain && this.isDisconnected("gcp", source.account ?? null)) return disconnected("gcp", source.account ?? null);
     const override = this.deps.settings.get(GCP_PROJECT_KEY);
     const pinned = typeof override === "string" && override ? override : null;
@@ -316,8 +330,8 @@ export class CloudSpendService {
   }
 
   private async aws(refresh: boolean): Promise<ProviderResult> {
-    const source = readAwsCredentials(this.env, await readKeychainItem(KEYCHAIN_SERVICE.aws, this.run), this.home);
-    if (!source) return notConnected("aws");
+    const source = readAwsCredentials(this.env, await readKeychainItem(this.service("aws"), this.run), this.home);
+    if (!source) return notConnected("aws", this.service("aws"));
     const ctx = { credentials: source.credentials, fetch: this.fetch, now: () => new Date(this.now()) };
     const reading = { ...blank("aws"), realmKey: source.fromKeychain === true };
     let account: string;
@@ -380,8 +394,8 @@ export class CloudSpendService {
   }
 
   private async blaxel(refresh: boolean): Promise<ProviderResult> {
-    const key = readBlaxelKey(this.env, await readKeychainItem(KEYCHAIN_SERVICE.blaxel, this.run), this.home);
-    if (!key) return notConnected("blaxel");
+    const key = readBlaxelKey(this.env, await readKeychainItem(this.service("blaxel"), this.run), this.home);
+    if (!key) return notConnected("blaxel", this.service("blaxel"));
     if (!key.fromKeychain && this.isDisconnected("blaxel", key.workspace)) return disconnected("blaxel", key.workspace);
     const ctx = { key, fetch: this.fetch, now: this.now };
     const reading = { ...blank("blaxel"), account: key.workspace, realmKey: key.fromKeychain === true };

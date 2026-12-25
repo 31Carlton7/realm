@@ -100,7 +100,7 @@ function ProviderRow({ id, reading, machines, now, loading, onChanged }: {
       {connected && id === "aws" && <CreditRow credit={reading.credit} spend={reading.spend} onSaved={() => void onChanged()} />}
       {connected && reading.creditNote && <div className="cap cloud-note">{reading.creditNote}</div>}
       {connected && <Machines machines={machines} now={now} />}
-      {confirming && <DisconnectCloudSheet provider={id} onCancel={() => setConfirming(false)} onConfirm={() => void disconnect()} />}
+      {confirming && reading?.keyName && <DisconnectCloudSheet provider={id} keyName={reading.keyName} onCancel={() => setConfirming(false)} onConfirm={() => void disconnect()} />}
     </div>
   );
 }

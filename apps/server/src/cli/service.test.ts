@@ -267,6 +267,30 @@ describe("CliService on a Mac that is missing things", () => {
     expect(row(await svc.status(), "claude")).toMatchObject({ action: "update", command: "claude update", refusal: null });
     expect(row(await svc.status(), "claude").bundled).toBeUndefined();
   });
+
+  it("describes Realm's copy, and names the too-old claude on PATH it passed over with its update", async () => {
+    // THE MUTANT: the row kept the PATH copy's path and offered its updater, so Settings described a
+    // binary no session runs.
+    const env = machine([{ bin: "claude", under: "brew" }]);
+    const binPath = join(env.PATH, "claude");
+    const svc = new CliService({
+      probe: probes([{ kind: "claude", version: "2.1.340 (Claude Code)", loggedIn: true, skipped: { binPath, version: "2.1.300" } }]),
+      fetchImpl: fakeFetch({}).impl, env,
+    });
+    expect(row(await svc.status(), "claude")).toMatchObject({
+      bundled: true, binPath: null, action: "none", command: null,
+      skipped: { binPath, version: "2.1.300", command: "brew upgrade claude-code" },
+    });
+  });
+
+  it("names no update for a passed-over claude it cannot attribute, and nothing when none was passed over", async () => {
+    const env = machine([{ bin: "claude", under: "unknown" }]);
+    const binPath = join(env.PATH, "claude");
+    const skipped = new CliService({ probe: probes([{ kind: "claude", version: "2.1.340", skipped: { binPath, version: "2.1.300" } }]), fetchImpl: fakeFetch({}).impl, env });
+    expect(row(await skipped.status(), "claude").skipped).toEqual({ binPath, version: "2.1.300", command: null });
+    const none = new CliService({ probe: probes([{ kind: "claude", version: "2.1.340" }]), fetchImpl: fakeFetch({}).impl, env });
+    expect(row(await none.status(), "claude").skipped).toBeUndefined();
+  });
 });
 
 describe("CliService caching", () => {

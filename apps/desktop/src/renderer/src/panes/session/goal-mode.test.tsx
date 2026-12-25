@@ -24,13 +24,15 @@ const type = (text: string) => {
   fireEvent.select(box(), { target: { selectionStart: text.length, selectionEnd: text.length } });
 };
 const command = (id: string) => screen.getByRole("option", { name: new RegExp(`^/${id}\\b`) });
+/** A bare `/` opens the menu of skills and settings; the whole command list is a level below it. */
+const allCommands = () => { type("/"); fireEvent.click(screen.getByRole("option", { name: /^All commands/ })); };
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("the mode commands", () => {
   it("offers /build, /plan, /ask and /goal, and picking one moves the session", async () => {
     const { store } = await mount();
-    type("/");
+    allCommands();
     for (const id of ["build", "plan", "ask", "goal"]) expect(command(id)).toBeInTheDocument();
     fireEvent.click(command("plan"));
     await waitFor(() => expect(store.getState().sessions["se1"]!.permissionMode).toBe("plan"));
@@ -61,7 +63,7 @@ describe("the mode commands", () => {
        plan mode would get a `/plan` that sets a permission nothing enforces — which is the lie the
        per-kind tables exist to prevent, and the chip beside it already refuses. */
     await mount({ sessions: [session("se1", "s1", { status: "idle", agentKind: "acp:cursor" })] });
-    type("/");
+    allCommands();
     expect(command("build")).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /^\/plan\b/ })).toBeNull();
     expect(screen.queryByRole("option", { name: /^\/ask\b/ })).toBeNull();

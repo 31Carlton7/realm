@@ -33,7 +33,7 @@ const tokensCss = readTokens();
 const stylesheetOrder = {
   "styles": [
     "base", "sidebar", "menus", "session-dock", "skills", "model-picker", "simulator", "simulator-duo",
-    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "approvals",
+    "main", "quick-chat", "machine", "app-view", "browser", "caret", "tooltip-toasts", "running-tray", "approvals",
     "sheets", "session", "prompter", "connections", "controls", "onboarding",
     "space-fields", "scrollbars", "motion", "diff", "settings", "space-page", "space-profile-pages", "space-settings-work", "schedules",
     "code-review", "library", "file-cards", "documents", "notebook", "media", "themes-fonts", "you", "session-files",
@@ -49,6 +49,21 @@ it.each(["styles", "theme/tokens"] as const)("%s indexes every stylesheet once i
   const { imports, files } = indexedStyleFiles(folder);
   expect(imports).toEqual(stylesheetOrder[folder].map((name) => `${name}.css`));
   expect([...imports].sort()).toEqual(files);
+});
+
+/* A stray `}` only fails `pnpm build` (Tailwind's "Missing opening {"); the rest of this file reads
+   past it. */
+it.each(["styles", "theme/tokens"] as const)("%s closes every brace it opens, file by file", (folder) => {
+  const directory = join(dirname(repoFile("apps/desktop/src/renderer/src/styles/index.css")), "..", folder);
+  for (const file of indexedStyleFiles(folder).imports) {
+    const text = readFileSync(join(directory, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "");
+    let depth = 0;
+    for (const ch of text) {
+      if (ch === "{") depth++;
+      if (ch === "}" && --depth < 0) break;
+    }
+    expect({ file, depth }).toEqual({ file, depth: 0 });
+  }
 });
 
 /** Flat (non-nested) rules: `selector { body }`. Bodies containing braces — @media, @keyframes —
@@ -199,6 +214,22 @@ describe("controls seated in the prompter's corners", () => {
     expect(side + margin).toBe(foot + (row - size) / 2);
   });
 
+  it("seats the first-run prompter's attach button as far in from its side as from its foot", () => {
+    // THE mutant: the first-run button back on its bar's 8px side inset, 8/10 again.
+    const token = (v: string) => {
+      const name = /^var\((--[\w-]+)\)$/.exec(v.trim())?.[1];
+      return px(name ? new RegExp(`${name}:\\s*([^;]+);`).exec(tokensCss)![1]! : v);
+    };
+    const READY = ".session-pane[data-onboarding-ready]";
+    const bar = /padding:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-bar`).join(" "))![1]!.split(/\s+/).map(token);
+    const size = token(/(?:^|[\s;])width:\s*([^;]+);/.exec(bodiesFor(".icon-btn").join(" "))![1]!);
+    const row = token(/height:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-send`).join(" "))![1]!);
+    const margin = token(/margin-inline-start:\s*([^;]+);/.exec(bodiesFor(`${READY} .composer-opts .composer-attach`).join(" "))?.[1] ?? "0px");
+    const [, side, foot] = bar as [number, number, number];
+    expect(size).toBe(28);
+    expect(side + margin).toBe(foot + (row - size) / 2);
+  });
+
   it("seats the strip's chips over a picture as capsules, one gap in from its ends", () => {
     // THE mutants: the strip's 10px ends back, or a chip on the squircle inside the capsule strip.
     const STRIP = '.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip';
@@ -275,6 +306,39 @@ describe("the prompter stays centred while it docks", () => {
     expect(body).toContain("translate: -50% 0;");
     // Mutant: `transform: translateX(-50%)` back, which interpolates from the hero's translateY.
     expect(body).not.toMatch(/(?:^|;)\s*transform:/);
+  });
+
+  /* The owner, 12-21: the transcript should stay sharp right down to the prompter and blur "right
+     behind it", not from above the Working pill and the tray, which smeared the turn's file cards. */
+  it("ends the transcript a fade's depth below the card's top, so the dissolve starts at the card", () => {
+    const wrap = bodiesFor('.session-pane[data-composer="docked"]:not([data-dock-pinned], [data-dock-bottom]):has(> .composer-position > .composer-dock[data-layout="lifted"]) > .transcript-wrap').join(" ");
+    // Mutant: `calc(var(--composer-dock-height) + var(--composer-dock-inset) + 8px)` back, which stops
+    // the scroller above the floating stack and starts the dissolve there.
+    expect(wrap).toContain("margin-block-end: max(0px, calc(var(--composer-dock-height) - var(--composer-stack-height) + var(--composer-dock-inset) - var(--fade-h, 68px)));");
+    // What runs under the dock (the stack and the band behind the card) is handed back as padding, so
+    // the last line rests where it did: 8px over the dock's top, as the old margin left it.
+    expect(wrap).toContain("--transcript-tuck: calc(var(--composer-stack-height) + var(--fade-h, 68px) + 8px);");
+    // The band's depth is the one the scroller's mask and edge blur read: no rule sets another on it.
+    expect(RULES.filter((r) => partsOf(r).some((s) => /\.session-pane[^,]* \.transcript$/.test(s)) && /--fade-h:/.test(r.body))).toEqual([]);
+  });
+
+  it("hands the tuck back on every padding the session's transcript wears, and keeps New messages and the track clear of the dock", () => {
+    const paddings = RULES.filter((r) => partsOf(r).some((s) => /^\.session-pane.* \.transcript$/.test(s)) && /(?:^|;)\s*padding:/.test(r.body));
+    expect(paddings.length).toBeGreaterThanOrEqual(3);
+    // Mutant: any of them back at a bottom of 0, and in that layout the last line rests behind the card.
+    for (const r of paddings) expect(/(?:^|;)\s*padding:\s*([^;]+)/.exec(r.body)![1], partsOf(r).join(", ")).toMatch(/ var\(--transcript-tuck, 0px\)$/);
+    expect(bodiesFor(".session-pane .transcript").join(" ")).toContain("scroll-padding-block-end: var(--transcript-tuck, 0px)");
+    expect(bodiesFor(".new-msgs-pill").join(" ")).toContain("bottom: calc(10px + var(--transcript-tuck, 0px))");
+    expect(bodiesFor(".scroll-track").join(" ")).toContain("bottom: calc(var(--fade-top-h) + var(--transcript-tuck, 0px))");
+  });
+
+  it("makes the card the text column's width, and no wider than its own when a setting widens the text", () => {
+    // Mutants: `100% - 48px` alone (a few points inside the prose each side), or the column's width
+    // alone (a card that follows a widened column out to the pane's edges).
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px))");
+    // The card's own surfaces that need the full pane keep it: quick chat and the media viewer.
+    expect(bodiesFor(".quick-chat .composer-dock").join(" ")).toContain("width: 100%");
+    expect(bodiesFor(".media-viewer .composer-dock").join(" ")).toContain("width: 100%");
   });
 
   it("never transitions the dock's translate", () => {
@@ -376,9 +440,6 @@ describe("§6 motion ladder", () => {
     // The model picker's effects (10-model-picker) are loops with tempos of their own, and two fades
     // timed to how long a level takes to settle.
     for (const period of [".32s", ".6s", ".64s", ".7s", ".9s", "1.1s", "1.2s", "1.3s", "1.5s", "1.6s", "2.4s", "2.6s", "3.2s", "420ms", "520ms"]) bare.delete(period);
-    // Nor is a threshold: 600ms is how long a browser pane's first page has to keep a person waiting
-    // before its spinner comes up at all — a page that answers sooner never shows one.
-    bare.delete("600ms");
     // Zero is not a rung either: it is the absence of a duration, written where a hover or a press
     // has to land on the frame the pointer did (the Press rule).
     bare.delete("0s");
@@ -518,7 +579,7 @@ describe("§6 motion table", () => {
     const compose = bodiesFor(".composer.subagent-view-compose").join(" ");
     expect(compose).toContain("flex-direction: row");
     expect(compose).not.toMatch(/border-radius|background|box-shadow|width/);
-    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), 100% - 48px)");
+    expect(bodiesFor(".composer-dock").join(" ")).toContain("width: min(var(--prompter-w), var(--transcript-col-w, 100% - 48px))");
     // The viewer is the session's ground (12-06) and paints none of its own, but its prompter stays
     // solid. Mutants: a fill back on the viewer; the prompter thinning to the window at a low pane.
     const viewer = bodiesFor(".subagent-view").join(" ");
@@ -598,7 +659,9 @@ describe("§6 motion table", () => {
   it("a press is a fill one rung past hover, never a change of size", () => {
     for (const r of RULES.filter((r) => r.selectors.some((s) => s.includes(":active"))))
       expect(r.body, r.selectors.join(", ")).not.toMatch(/\bscale\b/);
-    for (const sel of [".btn:is([data-pressed], :active:focus-visible):not(:disabled)", ".ghost-chip:is([data-pressed], :active:focus-visible):not([data-static])"])
+    // A plain button hovers on --fill-3, so it presses on the rung past it; a bare one hovers on --fill-2.
+    expect(bodiesFor(".btn:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--line-strong)");
+    for (const sel of [".btn:is(.ghost, .files-root, .new-space-cancel):is([data-pressed], :active:focus-visible):not(:disabled)", ".ghost-chip:is([data-pressed], :active:focus-visible):not([data-static])"])
       expect(bodiesFor(sel).join(" "), sel).toContain("--fill: var(--fill-3)");
     expect(bodiesFor(".icon-btn:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("background: var(--fill-3)");
     expect(bodiesFor(".btn.primary:is([data-pressed], :active:focus-visible):not(:disabled)").join(" ")).toContain("--fill: var(--accent-fill-press)");
@@ -1732,6 +1795,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // A fanned-out approval card's place counted back from the front one (ApprovalStack.tsx's
       // `MiniCard`), set inline: the nearest comes out first, by `--stagger` times it.
       "--depth",
+      // Where a transcript permission card's fold starts (PendingRequest.tsx): its height as it
+      // begins to leave, set inline because the fold runs from a measured height to none.
+      "--leave-h",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
@@ -1854,6 +1920,16 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       "--devtools-size",
       // How many files a turn's shelf lays across (MadeInTurn), measured from the row's width.
       "--made-cols",
+      // The session's text column, measured by the docked prompter (Composer.tsx) so the card is its
+      // width; the dock reads it with its old `100% - 48px` as the fallback.
+      "--transcript-col-w",
+      // The `team` glyph a teammate's token in a reply is masked with (teammate-mentions.ts), written on
+      // the root from the glyph `Icon` draws, because a Pro build draws a different one.
+      "--msg-token-team",
+      // The Running tray's size (RunningTray.tsx): the person's width and list height, held to the
+      // range in script, the sidebar's width less its inset while docked, measured off the column, the
+      // room left above a prompter, and the docked tray's height the sidebar's list scrolls clear of.
+      "--tray-w", "--tray-h", "--tray-dock-w", "--tray-room", "--tray-dock-h",
     ]);
     const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]!));
     expect([...used].filter((n) => !defined.has(n) && !n.startsWith("--dsg-")).sort()).toEqual([]);
@@ -2117,6 +2193,17 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       .flatMap((r) => partsOf(r).filter((sel) => pieces.some((p) => lastOf(sel).startsWith(p) && !/::?(after|before)$/.test(lastOf(sel)))));
     expect(outOfFlow).toEqual([]);
     expect(RULES.some((r) => partsOf(r).some((sel) => sel.includes("[data-delegation-waiting]") && sel.includes(".msg-actions")))).toBe(true);
+  });
+
+  it("lets the newest answer's footer grow when its time wraps in a narrow column", () => {
+    /* Under 520px the timing wraps "· 2:11 AM" under the run's length, and a footer held at 32px
+       laid those lines over the top edge of the plan card under it. THE mutant: `height: 32px` back. */
+    const footer = bodiesFor(".session-pane .msg-actions[data-turn-footer]").join(" ");
+    expect(footer).not.toMatch(/(^|[;\s])(max-)?height:/);
+    expect(footer).toContain("min-height: 32px");
+    expect(bodiesFor(".session-pane .msg-footer-timing .msg-run-at").join(" ")).toContain("white-space: nowrap");
+    // The run's length is prose and wraps: kept on one line it ran out past the column.
+    expect(bodiesFor(".session-pane .msg-footer-timing").join(" ")).not.toContain("nowrap");
   });
 
   it("lightens a hovered message action with a fill and no raised edge", () => {
@@ -2527,6 +2614,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
+    for (const rim of [".workspace-frame::before", ".workspace-frame::after"]) {
+      expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
+    }
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
@@ -2932,6 +3023,14 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".composer-attach-item[data-leaving] > .attach-tile").join(" ")).toContain("var(--dur-exit) var(--ease-out)");
     const fold = css.slice(css.indexOf("@keyframes rl-attach-row-out"));
     expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("from { height: var(--fold-from); } to { height: 0; padding-top: 0; }");
+  });
+
+  /* THE mutants: the folding square on the plain exit, or shrinking from its centre, where the row's
+     foot still cuts it. */
+  it("shrinks a last square with its row, into the row's top", () => {
+    expect(bodiesFor(".composer-attach-item[data-leaving][data-fold] > .attach-tile").join(" ")).toContain("animation-name: rl-attach-fold; transform-origin: top;");
+    const fold = css.slice(css.indexOf("@keyframes rl-attach-fold"));
+    expect(fold.slice(0, fold.indexOf("} }") + 3).replace(/\s+/g, " ")).toContain("to { opacity: 0; transform: scale(0); }");
   });
 
   it("a square arrives and leaves on a plain fade under Reduce motion, the system's or the app's", () => {
@@ -3476,6 +3575,58 @@ describe("the plan card's head and numbered steps", () => {
     expect(button).toContain("white-space: nowrap");
     expect(button).toContain("--btn-h: var(--h-sm)");
     expect(bodiesFor(".icon-btn").join(" ")).toContain("--btn-h: var(--h-sm)");
+  });
+
+  /* 3.0.10 kept those words on one line, and in a chat about 276px wide the button ran 32px past
+     the card. The head measures itself, and yields the words, then "Plan", then lets the glyphs wrap. */
+  const thresholds = [...css.matchAll(/@container plan-head \(max-width: calc\((\d+)px \+ (\d+)em\)\)/g)]
+    .map(([prelude, px, em]) => ({ prelude: prelude!, px: Number(px), em: Number(em) }));
+  const token = (name: string): number => Number(new RegExp(`${name}: (\\d+)px`).exec(tokensCss)![1]);
+
+  it("measures the plan head, at a width that scales with the text", () => {
+    // THE MUTANTS: the container gone (no query can match), or a threshold in px alone, which a
+    // larger text size outgrows.
+    expect(bodiesFor(".plan-head").join(" ")).toContain("container: plan-head / inline-size");
+    expect(thresholds).toHaveLength(2);
+  });
+
+  it("drops Implement with to a square glyph in a narrow head, keeping its words as its name", () => {
+    const [words] = thresholds;
+    const narrow = blockAfter(words!.prelude);
+    // THE MUTANTS: the words display: none (the button loses its name) or left in the row, the
+    // button kept at its padded width, or its glyph left smaller than its neighbours'.
+    expect(narrow).toMatch(/\.plan-implement-label \{[^}]*position: absolute[^}]*clip-path: inset\(50%\)/);
+    expect(narrow).not.toMatch(/\.plan-implement-label \{[^}]*display: none/);
+    expect(narrow).toMatch(/\.plan-implement-with \{[^}]*width: var\(--btn-h\)[^}]*padding: 0/);
+    expect(narrow).toMatch(/\.plan-implement-with > svg \{[^}]*width: 14px[^}]*height: 14px/);
+    // The whole head fits before the words go: two 14px and 12px glyphs, the head's two gaps, three
+    // icon buttons and their gaps, the button's padding and inner gap. THE MUTANT: a smaller px part.
+    const headGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-head").join(" "))![1]);
+    const actionsGap = Number(/gap: (\d+)px/.exec(bodiesFor(".plan-actions").join(" "))![1]);
+    const padX = Number(/--btn-pad-x: (\d+)px/.exec(bodiesFor(".btn-quiet").join(" "))![1]);
+    const fixed = 14 + 12 + 2 * headGap + 3 * token("--h-sm") + 3 * actionsGap + 2 * padX + token("--sp-1-5");
+    expect(words!.px).toBeGreaterThanOrEqual(fixed);
+  });
+
+  it("makes the square Implement button the same tile as its icon-button neighbours, at rest and under the pointer", () => {
+    const narrow = blockAfter(thresholds[0]!.prelude);
+    const iconBtn = bodiesFor(".icon-btn").join(" ");
+    const decl = (body: string, property: string) => new RegExp(`(?:^|[;{\\s])${property}: ([^;}]+)`).exec(body)?.[1]?.trim();
+    const square = /\.plan-implement-with \{([^}]*)\}/.exec(narrow)![1]!;
+    // THE MUTANTS: the button left on .btn-quiet's smaller, rounder corner, or its glyph turned full
+    // ink under the pointer while its neighbours' stay put, so the fourth glyph lights up differently.
+    expect(decl(square, "border-radius")).toBe(decl(iconBtn, "border-radius"));
+    expect(decl(square, "corner-shape")).toBe(decl(iconBtn, "corner-shape"));
+    expect(narrow).toMatch(new RegExp(`\\.plan-implement-with:hover:not\\(:disabled\\) \\{[^}]*color: ${decl(iconBtn, "color")!.replace(/[()]/g, "\\$&")}`));
+    expect(decl(bodiesFor(".btn-quiet:hover:not(:disabled)").join(" "), "background")).toBe(decl(bodiesFor(".icon-btn:hover").join(" "), "background"));
+  });
+
+  it("drops the Plan title only after the words, and wraps the glyphs past that instead of spilling", () => {
+    const [words, title] = thresholds;
+    // THE MUTANTS: the title gone first (or never), or the actions held on one line past the card.
+    expect(blockAfter(title!.prelude)).toMatch(/\.plan-title \{[^}]*display: none/);
+    for (const size of [12, 14, 18]) expect(words!.px + words!.em * size).toBeGreaterThan(title!.px + title!.em * size);
+    expect(bodiesFor(".plan-actions").join(" ")).toContain("flex-wrap: wrap");
   });
 });
 
@@ -4336,10 +4487,10 @@ describe("the browser pane's mark", () => {
     expect(paused).toContain(":root[data-quiet] .reach-mark[data-busy] .reach-mark-glint");
   });
 
-  it("under reduced motion is simply drawn, and the first page's mark goes", () => {
+  it("under reduced motion is simply drawn", () => {
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
     expect(reduced).toContain(".reach-mark[data-busy] .reach-mark-shape { opacity: 1; }");
-    expect(reduced).toContain(".reach-mark-glint, .browser-connecting { display: none; }");
+    expect(reduced).toContain(".reach-mark-glint { display: none; }");
   });
 
   it("first run's focus ring stays off the prompter's own textarea", () => {
@@ -4355,6 +4506,28 @@ describe("the browser pane's mark", () => {
     }
   });
 });
+
+/* The owner's ask (12-24): a page on its way into an empty pane shows the loader beside working
+   teammates, in the middle of the pane. THE mutants: the old 12% lift back, a hold as long as the
+   loader's elsewhere, the accent instead of the quiet ink, or the loader hidden under Reduce motion. */
+describe("the web pane's loading grid", () => {
+  it("sits in the true middle of the page's rectangle, in the quiet ink, after the page's shorter wait", () => {
+    const body = bodiesFor(".browser-connecting").join(" ");
+    expect(body).toContain("inset: 0");
+    expect(body).toContain("place-items: center");
+    expect(body).not.toMatch(/padding/);
+    expect(body).toContain("color: var(--ink-3)");
+    expect(body).toContain("--wait-show: var(--wait-page)");
+    expect(tokensCss).toMatch(/--wait-page: 200ms;/);
+    expect(bodiesFor('.spinner[data-size="32"]').join(" ")).toContain("--orbit-size: 32px");
+  });
+
+  it("keeps the loader's still pattern under Reduce motion rather than going", () => {
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)");
+    expect(reduced).not.toMatch(/browser-connecting/);
+  });
+});
+
 
 describe("light mode", () => {
   const tokens = readTokens();
@@ -4385,6 +4558,8 @@ describe("light mode", () => {
     // The Library tile's caption, which comes up over the file's own picture.
     [".library-tile-caption", "on the file's own picture"],
     [".loading-mark-glow", "the white glow crossing the blue mark, white in both modes as the boot mark's is"],
+    // HSV's square is white to the hue across and the colour to black down, in either mode: it is the colour space drawn, not ink.
+    [".cp-field", "the colour picker's saturation and brightness field"],
     [":is(.library-sidebar, .library-items, .library-search-menu)", "approved paper, ink on previews, and media overlays"],
     [':root[data-mode="dark"]:is(:not([data-theme]), [data-theme="realm"]) :is(.library-sidebar, .library-items, .library-search-menu)', "Library’s approved dark control edge"],
     [".sf-skillspage", "the profile Skills search’s glass highlight (mockup 03)"],
@@ -4644,6 +4819,58 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".toast:not([data-leaving]) { animation: rl-fade-in");
     expect(reduced).toContain(".toast[data-leaving] { transition: opacity");
     expect(reduced).toContain(".panel-body .pane-slot { animation: rl-fade-in");
+  });
+
+  it("a transcript permission card arrives and leaves on the approval stack's rungs, and draws no exit under Reduce motion", () => {
+    // THE MUTANTS: the card cut out with no exit, a curve or rung of its own, a fold that leaves the
+    // row's height to jump on unmount, or a reader on Reduce motion still shown the fold and the sink.
+    const arrive = '.transcript-col > .pending-request[data-kind="permission"][data-enter]:not([data-leaving])';
+    const leave = ".transcript-col > .pending-request[data-leaving]";
+    expect(bodiesFor(arrive).join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
+    expect(bodiesFor('.ap-card[data-move="arrive"]:not(.behind, [data-leaving])').join(" ")).toContain("animation: rl-ap-arrive var(--dur-enter) var(--spring-smooth)");
+    const out = bodiesFor(leave).find((b) => b.includes("animation: rl-request-fold"));
+    expect(out).toContain("pointer-events: none");
+    // Its room closes on the stack's move rung, which the card stays mounted for (leaving-requests.ts).
+    expect(out).toContain("animation: rl-request-fold var(--dur-move) var(--spring-smooth) both");
+    const hold = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/leaving-requests.ts"), "utf8");
+    expect(Number(hold.match(/export const FOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-move"]);
+    expect(Number(hold.match(/export const HOLD_MS = (\d+);/)?.[1])).toBe(LADDER["--dur-press"]);
+    expect(out).toContain("transition: opacity var(--dur-exit) var(--ease-fade)");
+    // The sink is the inner card's: on the row it would carry the row's clip down over the next line.
+    expect(bodiesFor(leave).join(" ")).not.toMatch(/translate/);
+    const sink = bodiesFor(`${leave} > .permission-card`).join(" ");
+    expect(sink).toContain("translate: 0 calc(16px * var(--travel))");
+    expect(sink).toContain("transition: translate var(--dur-exit) var(--ease-out)");
+    expect(out).toContain("overflow: clip");
+    expect(blockAfter("@keyframes rl-request-fold").replace(/\s+/g, " ")).toContain("from { height: var(--leave-h); } to { height: 0; padding-top: 0; }");
+    // Folded, the row must stand for no row at all: its margin cancels exactly the column's gap. A
+    // margin with no gap to cancel leaves the column that much short, and it steps back on unmount.
+    const px = (body: string, prop: string) => Number(body.match(new RegExp(`(?:^|;|\\s)${prop}:\\s*(-?[\\d.]+)(?:px)?\\s*(?:;|$)`))?.[1]);
+    const row = '.transcript-col > .pending-request[data-kind="permission"]';
+    for (const [col, rowRule] of [[".transcript-col", row], [".session-pane .transcript-col", `.session-pane ${row}`]] as const) {
+      const gap = px(bodiesFor(col).filter((b) => /(?:^|;|\s)gap:/.test(b)).at(-1)!, "gap");
+      const own = bodiesFor(rowRule).at(-1)!;
+      expect({ col, margin: px(own, "margin-top"), padding: px(own, "padding-top") }).toEqual({ col, margin: 0 - gap, padding: gap });
+    }
+    for (const target of [`${leave}[data-chosen]`, `${leave}[data-chosen] > .permission-card`]) {
+      const held = bodiesFor(target).join(" ");
+      expect(held).toContain("animation-delay: var(--dur-press)");
+      expect(held).toContain("transition-delay: var(--dur-press)");
+    }
+    // The rows added under the folding card are hidden, and come in on the working line's fade.
+    expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
+    expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
+    expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
+    // The card pushed past the pane with them ends its fade there and then, keeping its fold.
+    const overflows = bodiesFor(".transcript-col[data-fold-overflows] > .pending-request[data-leaving]").join(" ");
+    expect(overflows).toContain("transition: none");
+    expect(overflows).not.toMatch(/animation/);
+    // Under Reduce motion the app's `animation: none` takes the fold and the sink, and the card goes on
+    // the press (leaving-requests.ts), so no leaving card is drawn there at all.
+    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
+    expect(reduced).toContain("*, *::before, *::after { animation: none !important; transition: none !important; }");
+    expect(reduced).toContain(`${arrive} { animation: rl-fade-in var(--dur-enter) var(--ease-fade) !important; }`);
+    expect(reduced).not.toMatch(/pending-request\[data-leaving\][^{]*\{/);
   });
 
   it("delays the Orbit reveal and holds the head and tail under Reduce Motion", () => {
@@ -5731,6 +5958,26 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack-you").join(" ")).toContain("color: var(--yellow)");
     // A held message's well is filled everywhere else, so the stack has to take that fill back off.
     expect(bodiesFor(".prompter-stack .composer-queue-item[data-held] .queue-item-body").join(" ")).toContain("background: none");
+  });
+
+  it("keeps a wait's title on one line, giving up words on a narrow pane before the count is cut", () => {
+    // 3.0.9 at a 340px pane: "Waiting on 1 sub-agent" broke onto four lines, over the weekly-limit line
+    // above and the row below.
+    const title = bodiesFor(".delegation-wait-head strong").join(" ");
+    for (const rule of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis", "min-width: 0"]) expect(title).toContain(rule);
+    const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
+    expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
+    expect(narrow).toMatch(/\.delegation-wait-elapsed\b[^{]*\{\s*display: none/);
+    expect(narrow).toMatch(/\.delegation-wait:not\(\[data-expanded\]\) \{\s*max-width: 100%/);
+    // The stack's folded line and its open head are one line too. Narrow, the head's time leaves the
+    // layout rather than going invisible in it, which kept its width and pushed Fold off the sheet with
+    // both tabs up; and "needs you" stays whole while the count's words give way.
+    expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("white-space: nowrap");
+    expect(bodiesFor(".prompter-stack-head").join(" ")).toContain("white-space: nowrap");
+    expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
+    expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {
@@ -7284,6 +7531,15 @@ describe("selectors Chrome restyles the whole window for", () => {
     });
     expect(selectors.filter((s) => s.includes(":has(") && s.includes("::placeholder"))).toEqual([]);
   });
+
+  /* THE mutant: `.cr-review-run:disabled[aria-busy="true"] > *`. Chrome cannot name what a trailing `*`
+     matches, so any element whose `aria-busy` changes has everything inside it restyled; choosing a
+     sort in a Library of 2,000 files restyled every tile, half a second and more. */
+  it("no aria-busy rule ends in a bare *", () => {
+    const selectors = RULES.flatMap((r) => r.selectors);
+    expect(selectors.some((s) => s.includes("[aria-busy"))).toBe(true);
+    expect(selectors.filter((s) => /\[aria-busy.*[\s>+~]\*$/.test(s))).toEqual([]);
+  });
 });
 
 describe("the approval card", () => {
@@ -7352,5 +7608,52 @@ describe("a turn's shelf", () => {
   it("draws one ring on an open picture that has the focus: the focus ring", () => {
     expect(bodiesFor(".fc.icon.open[data-picture] .sq").join(" ")).toContain("outline: var(--outline-focus)");
     expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
+  });
+});
+
+describe("the Running tray's resize grip", () => {
+  it("keeps its press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
+    // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
+    // corner (inset 5px), or pushed in onto a folded space's count.
+    const tokenPx = (name: string): number => {
+      const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+      const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+      return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
+    };
+    const grip = bodiesFor(".running-tray-resize").join(" ");
+    const dotsX = Number(/--tray-dots-x:\s*([\d.]+)px/.exec(grip)?.[1]);
+    const dotsY = Number(/--tray-dots-y:\s*([\d.]+)px/.exec(grip)?.[1]);
+    const field = bodiesFor(".running-tray-resize::before").join(" ");
+    expect(field).toContain("width: 8px; height: 8px");
+    const [, solid, edge, pitch] = /radial-gradient\(circle, var\(--ink-3\) ([\d.]+)px, transparent ([\d.]+)px\) 0 0 \/ ([\d.]+)px \3px/.exec(field) ?? [];
+    expect([solid, edge, pitch]).toEqual(["1", "1.25", "4"]);
+    const dot = Number(edge), step = Number(pitch);
+    const sides = { br: ["inline-start", "block-start"], bl: ["inline-end", "block-start"], tr: ["inline-start", "block-end"],
+      tl: ["inline-end", "block-end"], dock: ["inline-end", "block-start"] };
+    const box = -2;
+    for (const [place, [inline, block]] of Object.entries(sides)) {
+      const body = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize`).join(" ");
+      expect(body, place).toContain(`inset-${inline}: ${box}px; inset-${block}: ${box}px`);
+      const dots = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize::before`).join(" ");
+      expect(dots, place).toContain(`inset-${inline}: var(--tray-dots-x); inset-${block}: var(--tray-dots-y)`);
+    }
+    // Each dot's centre, in from the card's side and its end: the box's inset, the field's, half a cell.
+    const near = [box + dotsX + step / 2, box + dotsY + step / 2] as const;
+    const centres = [0, step].flatMap((dx) => [0, step].map((dy) => [near[0] + dx, near[1] + dy] as const));
+    // The open card's corner, superellipse(K) being |x|^n + |y|^n = 1 with n = 2^K, then its straight sides.
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
+    const r = tokenPx("--r-panel");
+    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    const curve = Array.from({ length: 2001 }, (_, i) => {
+      const t = (i / 2000) * (Math.PI / 2);
+      return [r - r * Math.cos(t) ** (2 / n), r - r * Math.sin(t) ** (2 / n)] as const;
+    });
+    const toCard = ([x, y]: readonly [number, number]) => Math.min(x, y, ...curve.map(([cx, cy]) => Math.hypot(cx - x, cy - y)));
+    expect(Math.min(...centres.map(toCard)) - dot).toBeGreaterThanOrEqual(1.5);
+    // A folded space's count ends where its head's padding and the card's begin.
+    const pad = /padding:\s*var\(--sp-1\) var\((--[\w-]+)\)/.exec(bodiesFor(".running-tray").join(" "))?.[1] ?? "--none";
+    const headEnd = /padding:\s*0 var\((--[\w-]+)\) 0/.exec(bodiesFor(".running-tray-space-head").join(" "))?.[1] ?? "--none";
+    const count = tokenPx(pad) + tokenPx(headEnd);
+    expect(count - (near[0] + step + dot)).toBeGreaterThanOrEqual(2);
   });
 });

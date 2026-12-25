@@ -1,5 +1,5 @@
-# Runs one of the hidden live checks (apps/desktop/scripts/*-live.mjs) on a Mac runner, against any
-# branch or sha. Each check boots the built app through scripts/lib/live-app.mjs on a scratch home with
+# Runs one of the hidden live checks (apps/desktop/scripts/*-live.mjs) on a Mac or Linux runner, against
+# any branch or sha. Each check boots the built app through scripts/lib/live-app.mjs on a scratch home with
 # the scripted agent, so it needs no sign-in and touches nobody's data. Its rows and captures come back
 # as the artifact live-<script>.
 #
@@ -8,6 +8,14 @@
 # the runner alone, because the Dock tile it photographs is only on the screen.
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
+#   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
+#
+# Where it runs (the os input): auto, the default, runs a check on Linux only when it is in LINUX_CHECKS
+# below, and on a Mac otherwise. macos and linux pick one for this run. GitHub runs five Mac jobs at once
+# for the account and twenty Linux ones, so a check that tests behaviour moves to Linux once it passes the
+# same rows there as on the Mac, and fails there when the behaviour breaks. A check of how something
+# looks, of speed or frames, or of a Mac part (native menus, VoiceOver, the Keychain, signing, windows)
+# stays on the Mac. On Linux the app runs under Xvfb.
 name: Live check
 
 on:
@@ -27,11 +35,13 @@ on:
           - aws-gate-off-live.mjs
           - back-home-live.mjs
           - browser-design-live.mjs
+          - browser-menu-live.mjs
           - blaxel-options-live.mjs
           - cloud-accounts-live.mjs
           - cloud-cli-disconnect-live.mjs
           - cloud-disconnect-live.mjs
           - close-tab-live.mjs
+          - code-review-button-live.mjs
           - cloud-machines-live.mjs
           - doc-readonly-strip-live.mjs
           - docs-home-first-grid-live.mjs
@@ -42,11 +52,15 @@ on:
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
+          - frame-edge-live.mjs
           - header-prompter-live.mjs
           - hover-audit-live.mjs
           - hover-reveal-live.mjs
           - hover-latency-live.mjs
+          - icon-row-live.mjs
           - incognito-live.mjs
+          - library-flip-live.mjs
+          - library-press-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
@@ -55,22 +69,47 @@ on:
           - notify-done-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
+          - open-turn-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
           - picker-signin-live.mjs
+          - plain-button-live.mjs
+          - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-stack-live.mjs
+          - real-screen-live.mjs
+          - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - settings-set-live.mjs
+          - show-all-refresh-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
+          - skipped-claude-live.mjs
           - subagent-tables-live.mjs
+          - transcript-fade-live.mjs
+          - tray-settle-live.mjs
           - viewer-ground-live.mjs
+          - web-loading-live.mjs
+      parts:
+        description: For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
+        required: false
+        default: ""
+        type: string
+      os:
+        description: Where to run. auto runs the checks in LINUX_CHECKS on Linux and the rest on a Mac.
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - macos
+          - linux
 
 permissions:
   contents: read
@@ -82,10 +121,12 @@ env:
 jobs:
   live:
     name: Live (${{ inputs.script }})
-    runs-on: ${{ vars.RUNNER_MACOS || 'macos-latest' }}
+    # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
+    runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
     timeout-minutes: 15
     env:
       SCRIPT: ${{ inputs.script }}
+      PARTS: ${{ inputs.parts }}
       OUT: ${{ github.workspace }}/live-out
     steps:
       - uses: actions/checkout@v4
@@ -102,20 +143,36 @@ jobs:
       # artifact, may hold a secret.
       - name: Remove the Hugeicons token
         run: |
-          sed -i '' '/_authToken/d' ~/.npmrc
+          sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
           if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
 
       - run: pnpm build
+
+      # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
+      # runs in, and Electron exits at launch without them. Xvfb is the screen the app draws on.
+      - name: Let Electron start on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
       # Some checks read LIVE_OUT and others LIVE_OUT_DIR, so both name the one folder.
       - name: Run ${{ env.SCRIPT }}
         env:
           LIVE_OUT: ${{ env.OUT }}
           LIVE_OUT_DIR: ${{ env.OUT }}
+          # real-screen-live.mjs takes the screen: fine on a runner no one is at.
+          LIVE_FRONT: ${{ inputs.script == 'real-screen-live.mjs' && '1' || '' }}
+          REALM_LIVE_SEEN_OK: ${{ inputs.script == 'real-screen-live.mjs' && 'CI runner, nobody at the screen' || '' }}
+          LIVE_SHOT_DIR: ${{ env.OUT }}/shots
         run: |
           set -o pipefail
           mkdir -p "$OUT"
-          node "apps/desktop/scripts/$SCRIPT" 2>&1 | tee "$OUT/console.txt"
+          # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
+          if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
+          run=(node "apps/desktop/scripts/$SCRIPT")
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
+          "${run[@]}" 2>&1 | tee "$OUT/console.txt"
 
       - uses: actions/upload-artifact@v4
         if: always()
