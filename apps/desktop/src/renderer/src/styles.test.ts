@@ -609,6 +609,26 @@ describe("§6 motion table", () => {
     expect(body).toContain("var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink)");
   });
 
+  it("keeps the sub-agent viewer's title on one line, and a narrow head gives the pill's time up first", () => {
+    // Mutant: no nowrap of its own, and the h2's `text-wrap: balance` stacks a long title up the head.
+    expect(bodiesFor(".subagent-view-title").join(" ")).toMatch(/overflow: hidden; text-overflow: ellipsis; white-space: nowrap/);
+    // The head measures itself, and under 440px the pill's elapsed time goes. Mutants: the query gone,
+    // so the pill keeps its whole width while the title clips; the pill shrinking with the title.
+    expect(bodiesFor(".subagent-view-head").join(" ")).toContain("container-type: inline-size");
+    expect(bodiesFor(".subagent-view-head > .subagent-status-pill").join(" ")).toContain("flex: none");
+    expect(blockAfter("@container (width < 440px)").replace(/\s+/g, " ")).toContain(".subagent-view-head > .subagent-status-pill > .subagent-status-elapsed { display: none; }");
+    expect(bodiesFor(".subagent-status-elapsed").join(" ")).toContain("display: contents");
+  });
+
+  it("raises a waited-for sub-agent log as a page opens, and under Reduce motion only fades it", () => {
+    const arriving = ".subagent-view-body[data-arriving] > .transcript-wrap";
+    expect(bodiesFor(arriving).join(" ")).toContain("animation: rl-page-in var(--dur-base) var(--ease-out-strong);");
+    // Mutant: no rule under the preference, so the global kill takes the fade with the rise and the log
+    // pops in; or the rise kept under it.
+    const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");
+    expect(reduced).toContain(`${arriving} { animation: rl-fade-in var(--dur-base) var(--ease-fade) !important; }`);
+  });
+
   it("draws a to-do's state in marks that hold on both faces, not in softened edges", () => {
     // A done step's strike is in its own ink, and a pending step's ring is a mark. Mutants: the strike
     // back at a mark's alpha (invisible on light), the ring back on the softened edge token.
@@ -2248,7 +2268,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const shell = bodiesFor(".app").join(" ");
     expect(shell).toContain("overflow: clip");
     expect(shell).not.toMatch(/overflow: (hidden|auto|scroll)/);
-    expect(bodiesFor(".page-overlay").join(" ")).toContain("animation: rl-page-in");
+    expect(bodiesFor(".page-overlay .page-wall-host > .page").join(" ")).toContain("animation: rl-page-in");
   });
 
   it("navigation lands the column at once: the cut takes the motion off everything on the column's clock", () => {
@@ -2269,7 +2289,7 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     }
     expect(bodiesFor(".window-lead > .icon-btn").join(" ")).toContain("animation: rl-lead-in");
     expect(bodiesFor(".app[data-sidebar-cut] > .window-lead > .icon-btn").join(" ")).toContain("animation: none");
-    expect(bodiesFor(".page-overlay").join(" ")).toContain("animation: rl-page-in");
+    expect(bodiesFor(".page-overlay .page-wall-host > .page").join(" ")).toContain("animation: rl-page-in");
   });
 
   it("lifts the whole workspace frame below the title bar", () => {

@@ -4,7 +4,7 @@
 // it up end to end over Realm's own SSH layer. Its own fetch of the tarball cannot reach the stand-in
 // address this process serves, so the tarball goes the Mac's way; claude comes from npm.
 import { execFile } from "node:child_process";
-import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -19,6 +19,7 @@ import { CloudHostsStore } from "../store/cloud-hosts";
 import { ComputerSetupStore } from "../store/computer-setup";
 import { installFileName, type ServerInstall } from "./install-file";
 import { KnownHosts } from "./known-hosts";
+import { ComputerLog } from "./log";
 import { memorySecrets } from "./secrets";
 import { SetupRunner, systemInfoThrough } from "./setup";
 import { SSH, sshArgv, type SshLink } from "./ssh";
@@ -42,7 +43,8 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
   const db = openDatabase(join(home, "realm.db"));
   const store = new ComputerSetupStore(db);
   const events: ComputerSetup[] = [];
-  const logs: string[] = [];
+  const computerLog = new ComputerLog(join(home, "logs", "computers"));
+  const logFile = () => readFileSync(computerLog.file("h1"), "utf8");
   let server: Server;
   let base = "";
   let link: SshLink;
@@ -56,7 +58,7 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     saveToken: (hostId, token) => tokens.set(hostId, token),
     check: async (hostId) => systemInfoThrough(tunnels, hostId, (await tokens.get(hostId))!),
     emit: (e) => events.push(e),
-    log: (_id, line) => logs.push(line),
+    log: (id, text) => computerLog.write(id, text),
   });
   const on = async (command: string) => (await run(SSH, sshArgv(link, [], command))).stdout.trim();
   const exists = async (path: string) => (await on(`test -e ${path} && echo yes || echo no`)) === "yes";
@@ -82,7 +84,7 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     const scan = await run("/usr/bin/ssh-keyscan", ["-p", port, "-t", "ed25519", host]);
     known.pin("h1", [scan.stdout.split("\n").find((l) => l.includes("ssh-ed25519"))!.split(" ").slice(1).join(" ")]);
     link = { hostId: "h1", route: { host, port: Number(port), user: "realm" }, identityFile: await agent.add("h1"), agentSocket: agent.socket, knownHosts: known.file };
-    tunnels = new TunnelManager({ resolve: async () => ({ link, remotePort: store.facts("h1").remotePort! }) });
+    tunnels = new TunnelManager({ resolve: async () => ({ link, remotePort: store.facts("h1").remotePort! }), log: (id, line) => computerLog.write(id, line) });
   });
 
   afterAll(() => {
@@ -114,7 +116,7 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     expect(await on("git --version")).toMatch(/^git version/);
     expect(await on("systemctl --user is-active realm.service")).toBe("active");
     expect(await on("loginctl show-user realm --property=Linger --value")).toBe("yes");
-    expect(logs).toContain("install: uploaded from this Mac's download");
+    expect(logFile()).toContain("install: uploaded from this Mac's download");
   });
 
   it("tries Claude again on its own, and the server there finds the claude it installed", async () => {
@@ -134,10 +136,22 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
     }
   });
 
+  it("writes each command setup ran there to the computer's log, with its exit code and output, and the tunnel's ups and downs", () => {
+    const log = logFile();
+    expect(log).toMatch(/Z \$ uname -sm;[^\n]*\n    exit 0\n    Linux x86_64/);
+    expect(log).toMatch(/\$ "\$HOME\/\.realm\/app\/current\/bin\/realm" token revoke mac-h1[^\n]*token create mac-h1 --json\n    exit 0\n    \{[^\n]*"token":"\[redacted\]"/);
+    expect(log).toMatch(/copied \S+ to \S+realm-server-[^\n]+\.tar\.gz/);
+    expect(log).toMatch(/tunnel up on 127\.0\.0\.1:\d+/);
+    expect(log).toMatch(/check: done, Realm \S+ answers/);
+  });
+
   it("keeps the token in the secret store only: not in an event, a log line, a step, or the old file", async () => {
     const token = secrets.items.get(hostTokenService("h1"))!;
     expect(token).toMatch(/\S{20,}/);
-    expect(JSON.stringify({ events, logs, steps: store.setup("h1") })).not.toContain(token);
+    expect(JSON.stringify({ events, steps: store.setup("h1") })).not.toContain(token);
+    expect(logFile()).not.toContain(token);
+    expect(logFile()).not.toContain(token.slice(4, 24));
+    expect(statSync(computerLog.file("h1")).mode & 0o777).toBe(0o600);
     expect(existsSync(join(home, "host-tokens.json"))).toBe(false);
   });
 

@@ -79,7 +79,11 @@ async function boot() {
 }
 
 const eventsOf = async (c: Any, id: string): Promise<Any[]> => (await c.call("sessions.events", { id })).result;
-const idle = (c: Any, id: string) => waitFor(async () => (await c.call("sessions.get", { id })).result.status === "idle");
+/** Idle, and done measuring the turn: its `files_made` and `turn_deliverables` are written after the settle. */
+const idle = async (c: Any, id: string) => {
+  await waitFor(async () => (await c.call("sessions.get", { id })).result.status === "idle");
+  await (app.sessions as unknown as { measuring: Map<string, Promise<void>> }).measuring.get(id);
+};
 /** Hold the turn on its permission, run `during` while it is open, then let it settle. */
 async function heldTurn(c: Any, id: string, text: string, during: () => void): Promise<void> {
   await c.call("sessions.send", { id, text });
@@ -144,6 +148,9 @@ describe("the media a turn left on disk", () => {
       mkdirSync(join(shared, "sub"), { recursive: true });
       writeFileSync(join(shared, "sub/claimed.png"), "png");
     });
+    // Clear of the writer's Write: a file dated inside it could be the writer's, and goes on no card. Linux
+    // dates a file up to a clock tick behind Date.now, so one written a millisecond later can be.
+    await new Promise((r) => setTimeout(r, 20));
     writeFileSync(join(shared, "mine.png"), "png");
     await c.call("sessions.respondPermission", { id: looker.id, requestId: request.event.payload.requestId, decision: "allow" });
     await idle(c, looker.id);

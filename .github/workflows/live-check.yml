@@ -70,6 +70,7 @@ on:
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
+          - page-entrance-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
@@ -91,6 +92,7 @@ on:
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
           - skipped-claude-live.mjs
+          - subagent-loading-live.mjs
           - subagent-tables-live.mjs
           - tab-drag-still-live.mjs
           - transcript-fade-live.mjs
