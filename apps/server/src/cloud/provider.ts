@@ -1,5 +1,5 @@
 import type {
-  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, MadeByRealm,
+  CloudAccount, CloudEstimate, CloudHostEndpoint, CloudHostSpec, CloudHostState, CloudPauseKind, MadeByRealm, SshTarget,
 } from "@realm/contracts";
 import type { MachineDriverFactory } from "../computers/driver";
 import { CtlError } from "../ctl/errors";
@@ -7,6 +7,9 @@ import { CtlError } from "../ctl/errors";
 /** What create made: the provider's id for the machine, and where its realm-server answers when the
  *  provider knows that up front (a Blaxel preview URL does; a VM's tailnet name comes once it joins). */
 export type CreatedHost = { providerRef: string; endpoint: CloudHostEndpoint | null };
+
+/** What a machine Realm sets up over SSH is made with: the public line of the computer's own key. */
+export type CreateAccess = { sshPublicKey: string };
 
 /** A machine found by the name Realm gave it, for a create that threw or never returned. */
 export type FoundHost = CreatedHost & { state: CloudHostState };
@@ -28,7 +31,9 @@ export interface CloudProvider {
   readonly pauseKind: CloudPauseKind;
   /** The account the user's sign-in reaches, or a CtlError saying how to sign in. */
   connect(): Promise<CloudAccount>;
-  create(name: string, spec: CloudHostSpec): Promise<CreatedHost>;
+  /** `access` is given to a provider Realm logs in to over SSH (one with `target`), and puts the key on
+   *  the machine as it is made. */
+  create(name: string, spec: CloudHostSpec, access?: CreateAccess): Promise<CreatedHost>;
   /** Changes a made machine to `spec`, for a provider that allows changes after create. The caller has
    *  already refused a change to anything that can only be chosen at create. */
   update?(providerRef: string, spec: CloudHostSpec): Promise<void>;
@@ -50,6 +55,12 @@ export interface CloudProvider {
   findByName?(name: string): Promise<FoundHost | null>;
   /** Everything on the account carrying Realm's `made-by=realm` label. */
   listMade?(): Promise<MadeThing[]>;
+  /** Where Realm logs in to the machine over SSH, asked again before each dial since an address can
+   *  change on a restart. Null while it has none. Absent for a provider Realm does not log in to. */
+  target?(providerRef: string): Promise<SshTarget | null>;
+  /** The machine's SSH host keys as the provider shows them, to pin before the first login. Empty
+   *  while it shows none yet. */
+  hostKeys?(providerRef: string): Promise<string[]>;
   /** The machine's page in the provider's own console. */
   consoleUrl?(providerRef: string): string;
 }

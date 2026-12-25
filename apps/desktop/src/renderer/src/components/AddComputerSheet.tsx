@@ -70,7 +70,9 @@ export function AddComputerSheet() {
   const opened = sheet?.kind === "add-computer" ? sheet : null;
   const [view, setView] = useState<View>(() =>
     opened?.hostId ? { at: "setup", hostId: opened.hostId, name: opened.name ?? "this computer" } : { at: "choose" });
-  if (view.at === "machine") return <MachineConfirm provider={view.provider} onBack={() => setView({ at: "choose" })} />;
+  if (view.at === "machine") {
+    return <MachineConfirm provider={view.provider} onBack={() => setView({ at: "choose" })} onMade={(hostId, name) => setView({ at: "setup", hostId, name })} />;
+  }
   return <ComputerSheet view={view} go={setView} />;
 }
 
@@ -550,8 +552,9 @@ function FixBlock({ step, retry, log }: { step: SetupStep; retry: ReactNode | nu
   );
 }
 
-/** A machine driver's add, as Settings ▸ Devices confirms it: the shape and what it bills first. */
-function MachineConfirm({ provider, onBack }: { provider: CloudAddProvider; onBack: () => void }) {
+/** A machine driver's add, as Settings ▸ Devices confirms it: the shape and what it bills first. A
+ *  machine Realm sets itself up on goes on to its setup in this window, once it is made. */
+function MachineConfirm({ provider, onBack, onMade }: { provider: CloudAddProvider; onBack: () => void; onMade: (hostId: string, name: string) => void }) {
   const store = useAppStore();
   const cloud = useApp((s) => s.cloud);
   const closeSheet = useApp((s) => s.closeSheet);
@@ -567,9 +570,15 @@ function MachineConfirm({ provider, onBack }: { provider: CloudAddProvider; onBa
   const minutes = idle === undefined ? base?.idleStopMinutes ?? null : idle;
   const add = (spec?: CloudHostSpec) => {
     onBack();
+    const before = new Set(store.getState().cloud?.hosts.map((h) => h.id));
     // A machine takes a while to make, and by then another sheet may be up in this one's place.
-    const closeOwn = () => { if (store.getState().sheet?.kind === "add-computer") closeSheet(); };
-    run(() => addCloudHost(provider, spec).then(closeOwn));
+    const done = () => {
+      if (store.getState().sheet?.kind !== "add-computer") return;
+      const made = store.getState().cloud?.hosts.find((h) => !before.has(h.id) && h.setup !== undefined && h.setup !== "not-set-up");
+      if (made) onMade(made.id, made.name);
+      else closeSheet();
+    };
+    run(() => addCloudHost(provider, spec).then(done));
   };
   if (copy === null || cloud === null) return null;
   const workspace = defaultStoredAccount(cloud, "blaxel")?.name ?? cloud.blaxel.workspace;
@@ -584,7 +593,7 @@ function MachineConfirm({ provider, onBack }: { provider: CloudAddProvider; onBa
       </>}>
       <div className="confirm-stack">
         <p className="confirm-line">{copy.line}</p>
-        <p className="confirm-body">{copy.body} Realm can't run sessions on it yet.</p>
+        <p className="confirm-body">{copy.body}</p>
         {idleOption && base && <IdleStopRow option={idleOption} minutes={minutes} onChange={setIdle} />}
       </div>
     </Sheet>

@@ -55,10 +55,10 @@ export interface SetupDeps {
   store: SetupStore;
   /** A Shell on the computer as Realm logs in to it, opened once a step needs one. */
   shell(hostId: string): Promise<Shell>;
-  /** Create and Wait, from the computer's driver. */
+  /** Create and Wait, from the computer's driver. Wait answers how it came by the host keys it pinned. */
   machine?: {
     create(hostId: string, signal: AbortSignal): Promise<void>;
-    wait(hostId: string, signal: AbortSignal): Promise<void>;
+    wait(hostId: string, signal: AbortSignal): Promise<string | void>;
   };
   /** The public line of the computer's own key, for Add key. */
   publicKey(hostId: string): Promise<string>;
@@ -301,7 +301,8 @@ async function startService(d: SetupDeps, run: Run): Promise<number> {
   return port;
 }
 
-const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+export const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal.aborted) return reject(signal.reason);
   const timer = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
 });
@@ -314,7 +315,7 @@ const STEPS: Record<SetupStepId, StepBody> = {
 
   async wait(d, run) {
     if (!d.machine) throw new SetupError("Realm cannot start this kind of computer yet");
-    await d.machine.wait(run.hostId, run.signal);
+    return d.machine.wait(run.hostId, run.signal);
   },
 
   async connect(d, run) {

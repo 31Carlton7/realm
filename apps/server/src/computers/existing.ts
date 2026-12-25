@@ -107,7 +107,7 @@ async function knownKeys(route: SshRoute, userHome: string): Promise<string[]> {
 }
 
 /** Its keys as it offers them now, unchecked. Only a computer ssh reaches directly can be asked. */
-async function scannedKeys(route: SshRoute): Promise<string[]> {
+export async function scannedKeys(route: SshRoute): Promise<string[]> {
   if (route.jump) return [];
   try {
     const { stdout } = await run(SSH_KEYSCAN, ["-T", "8", "-p", String(route.port), "--", route.host], { timeout: 15_000 });

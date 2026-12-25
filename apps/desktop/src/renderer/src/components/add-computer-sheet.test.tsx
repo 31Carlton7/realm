@@ -160,6 +160,23 @@ describe("Add a computer sheet", () => {
     });
   });
 
+  it("goes on to a Google Cloud machine's setup in the same window once it is made", async () => {
+    const base = fakeApi().data.cloud;
+    const { api } = await mount({ cloud: { ...base, gcp: { ...base.gcp, project: "realm-hosts" } } }, (api) => {
+      const add = api.cloudAddHost;
+      api.cloudAddHost = async (...args) => {
+        const status = await add(...args);
+        return { ...status, hosts: status.hosts.map((h) => ({ ...h, setup: "setting-up" as const })) };
+      };
+    });
+    await pressRow("Google Cloud");
+    const sheet = within(screen.getByRole("dialog", { name: "Add a Google Cloud machine?" }));
+    expect(sheet.getByText(/until you remove it\. Realm sets itself up on it once it is made\.$/)).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole("button", { name: "Add machine" }));
+    expect(await screen.findByRole("dialog", { name: "Setting up realm-host1" })).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.startsWith("cloudAddHost"))).toHaveLength(1);
+  });
+
   it("sends Google Cloud to Settings ▸ Devices until a project is chosen", async () => {
     const { store } = await mount();
     await screen.findByText("Google Cloud");

@@ -26,6 +26,11 @@ export class KnownHosts {
     this.write([...this.others(alias), ...lines]);
   }
 
+  pinned(hostId: string): boolean {
+    const alias = hostKeyAlias(hostId);
+    return this.lines().some((l) => l.split(" ")[0] === alias);
+  }
+
   forget(hostId: string): void {
     this.write(this.others(hostKeyAlias(hostId)));
   }

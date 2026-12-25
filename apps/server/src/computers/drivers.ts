@@ -26,7 +26,7 @@ function vmOptions(sizeLabel: string): DriverOption[] {
   ];
 }
 
-/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it.
+/** AWS's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it.
  *  A rename changes Realm's name for one, never the instance's. */
 const VM_CAPABILITIES: Capabilities = {
   stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: true, shell: "ssh", link: "tailnet",
@@ -40,11 +40,22 @@ function defaultPreset(spec: (typeof DEFAULT_CLOUD_HOST_SPECS)[keyof typeof DEFA
   return { id: "default", label: "Default", vcpu, memoryGb, options };
 }
 
+/** Small, Medium and Large (SPEC decision 3), Medium being the default shape. */
+const gcpPreset = (id: string, label: string, size: string, vcpu: number, memoryGb: number) => {
+  const { provider: _, ...options } = DEFAULT_CLOUD_HOST_SPECS.gcp;
+  return { id, label, vcpu, memoryGb, options: { ...options, size } };
+};
+
+/** Logged in to over SSH with the computer's own key and reached through a tunnel (SPEC 5.2). */
 export const GCP_DRIVER: DriverMeta = {
   id: "gcp", kind: "machine", name: "Google Cloud", logo: "googleCloud",
   options: vmOptions("Machine type"),
-  presets: [defaultPreset(DEFAULT_CLOUD_HOST_SPECS.gcp, 4, 16)],
-  capabilities: VM_CAPABILITIES,
+  presets: [
+    gcpPreset("small", "Small", "e2-standard-2", 2, 8),
+    gcpPreset("medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.gcp.size, 4, 16),
+    gcpPreset("large", "Large", "e2-standard-8", 8, 32),
+  ],
+  capabilities: { ...VM_CAPABILITIES, link: "ssh-tunnel" },
 };
 
 export const AWS_DRIVER: DriverMeta = {

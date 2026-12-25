@@ -90,6 +90,10 @@ const sessionHostProjectMigration = "ALTER TABLE sessions ADD COLUMN host_projec
 /** 1 once a failed create's provider, asked for the machine by name, said it has none. A failed row
  *  from before it may have been made. */
 const cloudHostNeverMadeMigration = "ALTER TABLE cloud_hosts ADD COLUMN never_made INTEGER NOT NULL DEFAULT 0;";
+/** Computers set up before setup recorded how they are reached. Every computer setup runs on is
+ *  reached through its SSH tunnel. */
+const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind":"ssh-tunnel"}'
+  WHERE endpoint_json IS NULL AND setup_state IN ('ready', 'needs-update', 'rolled-back');`;
 
 export const migrations: string[] = [
   // v1
@@ -1632,6 +1636,7 @@ export const migrations: string[] = [
   `,
   sessionHostProjectMigration,
   cloudHostNeverMadeMigration,
+  cloudHostTunnelBackfill,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1684,4 +1689,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [sessionHostProjectMigration, [["sessions", "id"]]],
   [cloudHostNeverMadeMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
+  [cloudHostTunnelBackfill, [["cloud_hosts", "setup_state"]]],
 ]);

@@ -364,7 +364,7 @@ describe("computers.drivers", () => {
   it("says each driver links the way its endpoint is dialled today", () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))
-      .toEqual({ existing: "ssh-tunnel", gcp: "tailnet", aws: "tailnet", blaxel: "preview" });
+      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "tailnet", blaxel: "preview" });
   });
 
   it("refuses a driver this build does not have, by name", async () => {

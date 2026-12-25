@@ -109,6 +109,13 @@ export class CloudHostsStore {
       endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)) };
   }
 
+  /** Where Realm logs in to a machine it made, once Wait has found that out. `hostKeyFp` is the pinned
+   *  keys' fingerprints, null to keep the ones already recorded (a new address, same machine). */
+  setSsh(id: string, target: SshTarget, hostKeyFp: string[] | null): void {
+    this.db.prepare("UPDATE cloud_hosts SET ssh_json = ?, host_key_fp = COALESCE(?, host_key_fp), updated_at = ? WHERE id = ?")
+      .run(JSON.stringify(target), hostKeyFp?.join(",") ?? null, now(), id);
+  }
+
   /** Where Realm logs in to the computer, null for one it has never been told how to reach. */
   sshTarget(id: string): SshTarget | null {
     const r = this.db.prepare("SELECT ssh_json FROM cloud_hosts WHERE id = ?").get(id) as { ssh_json: string | null } | undefined;

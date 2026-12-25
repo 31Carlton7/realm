@@ -28,6 +28,12 @@ function providerLabel(provider: string): string {
  * What Settings ▸ Devices shows about cloud machines, and the choices made there. The billing account
  * and project are the user's picks from what gcloud lists; Realm keeps only those two names.
  */
+/** Undefined for a sign-in that has no project to look in yet; any other refusal is thrown on. */
+function noProject(e: unknown): undefined {
+  if (e instanceof CtlError && e.code === "CLOUD_NO_PROJECT") return undefined;
+  throw e;
+}
+
 export class CloudService {
   /** Machines being added on each stored account right now. */
   private adding = new Map<string, number>();
@@ -106,7 +112,9 @@ export class CloudService {
       const p = this.d.hosts.providers.get(ask.provider, ask.accountId);
       if (!p.listMade) return;
       try {
-        const account = ask.label ?? (await p.connect()).label;
+        const account = ask.label ?? (await p.connect().catch(noProject))?.label;
+        // A Google Cloud sign-in with no project chosen has had nothing made on it.
+        if (account === undefined) return;
         if (ask.accountId === null && this.d.disconnected.has(ask.provider, account)) return;
         for (const thing of await p.listMade()) {
           if (held.has(`${ask.provider}:${thing.of ?? thing.ref}`)) continue;

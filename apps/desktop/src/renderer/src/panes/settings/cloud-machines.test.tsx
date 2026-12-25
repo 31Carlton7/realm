@@ -79,7 +79,7 @@ describe("Settings ▸ Devices ▸ Cloud machines", () => {
     fireEvent.click(add());
     const sheet = within(screen.getByRole("dialog", { name: "Add a Google Cloud machine?" }));
     expect(sheet.getByText("e2-standard-4, 100 GB disk, us-central1, on realm-hosts.")).toBeInTheDocument();
-    expect(sheet.getByText("It bills about $0.13 an hour until you remove it. Realm can't run sessions on it yet.")).toBeInTheDocument();
+    expect(sheet.getByText("It bills about $0.13 an hour until you remove it. Realm sets itself up on it once it is made.")).toBeInTheDocument();
     expect(sheet.queryByText(/stops? (itself|after|when)|idle/i)).toBeNull();
     expect(api.calls.some((c) => c.startsWith("cloudAddHost"))).toBe(false);
     fireEvent.click(sheet.getByRole("button", { name: "Add machine" }));
