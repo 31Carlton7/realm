@@ -276,8 +276,10 @@ export function useAnchoredPopover({ ref, anchorRef, at, beside, align = "left",
       if (onEscapeRef.current?.()) { e.preventDefault(); return; }
       close();
     };
-    // Deferred so the click that opened the surface doesn't immediately close it.
-    const id = setTimeout(() => { window.addEventListener("pointerdown", onDown); window.addEventListener("keydown", onKey, true); }, 0);
+    // The press is deferred so the click that opened the surface doesn't immediately close it. The key
+    // is not: an Escape typed straight after the press would otherwise reach no one.
+    window.addEventListener("keydown", onKey, true);
+    const id = setTimeout(() => { window.addEventListener("pointerdown", onDown); }, 0);
     return () => { clearTimeout(id); window.removeEventListener("pointerdown", onDown); window.removeEventListener("keydown", onKey, true); };
   }, [ref, close, flush, anchorRef, self]);
 

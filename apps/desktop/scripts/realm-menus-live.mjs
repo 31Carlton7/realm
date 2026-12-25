@@ -190,15 +190,19 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${js(SITE)});
     input.dispatchEvent(new Event("input", { bubbles: true })); input.closest("form").requestSubmit(); return true; })()`);
   await until(async () => { const v = await view(); return v?.shown && v.bounds.width > 0; }, 20_000, "the page on screen");
+  // The browser's tab by its item, not its title: the page's title reaches the tab after the load.
+  const browserItem = await ev(`${STORE}.getState().items.find((i) => i.kind === "browser")?.id ?? null`);
+  if (!browserItem) throw new Error("no browser item in the store");
+  const TAB = `document.querySelector('.pane-tab[data-id=${js(browserItem)}]')`;
   await openSideTool(page, TITLE, "Documents");
   await until(() => ev(`!!document.querySelector('.pane-tabs-add')`), 15_000, "the side pane's +");
-  await press(`[...document.querySelectorAll('.pane-tab')].find((t) => t.textContent.includes('Fieldnote'))?.querySelector('.pane-tab-label')`);
+  await until(() => ev(`!!${TAB}`), 10_000, "the page's tab");
+  await press(`${TAB}?.querySelector('.pane-tab-label')`);
   await until(async () => (await view())?.shown, 10_000, "the page's tab in front again");
   await sleep(500);
 
   const MORE = `document.querySelector('.browser-pane .browser-more')`;
   const PLUS = `document.querySelector('.pane-tabs-add')`;
-  const TAB = `[...document.querySelectorAll('.pane-tab')].find((t) => t.textContent.includes('Fieldnote'))`;
   const PANE_MENU = `document.querySelector('.panel-bar button[aria-label=${js(`Pane menu for ${TITLE}`)}]')`;
 
   /* ── 1. Over a web page, at full size and narrow ──────────────────────────────────────────── */

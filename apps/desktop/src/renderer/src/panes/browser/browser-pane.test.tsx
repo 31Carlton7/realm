@@ -1299,6 +1299,18 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });
 
+  it("an Escape typed while main is still reading the view takes the menu back before it is drawn", async () => {
+    // THE mutant: only the drawn menu listens for Escape. The key is lost, and the menu opens after it.
+    const { f } = await mount();
+    let answer: (m: BrowserMenuState) => void = () => {};
+    f.bridges.host.menuState = () => new Promise((res) => { answer = res; });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "More" })); });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await act(async () => { answer({ zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null }); await vi.advanceTimersByTimeAsync(40); });
+    expect(document.querySelector(".popover.menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("Find in page opens a strip ABOVE the view — never inside it, where the page would cover it", async () => {
     const { container } = await mount();
     await choose("Find in page…");

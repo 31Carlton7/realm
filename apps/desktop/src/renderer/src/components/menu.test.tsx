@@ -634,8 +634,7 @@ describe("a row that opens a submenu", () => {
     expect(row).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("menu", { name: "Test menu" }), { key: "Enter" });
     expect(submenu()).toBeInTheDocument();
-    // A surface listens for Escape from the task after it opens.
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    // A surface listens for Escape from the moment it opens.
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     await exited();
     expect(submenu()).toBeNull();

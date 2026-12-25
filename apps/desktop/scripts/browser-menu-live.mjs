@@ -309,7 +309,11 @@ async function main() {
     }
     return "ok";
   })()`);
-  const dismissMenu = () => evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
+  /** Escape as a person presses it, through the window's input pipeline. */
+  const escapeKey = async () => {
+    for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  };
+  const dismissMenu = escapeKey;
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
     await until(() => evalIn(c, `!${MORE_MENU}`), 5_000, "the last menu gone");
@@ -384,7 +388,20 @@ async function main() {
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
   await dismissMenu();
   await sleep(300);
-  check("dismissed, the button goes dark", !(await evalIn(c, `document.querySelector('.browser-more').hasAttribute('data-on')`)));
+  const dark = () => evalIn(c, `!document.querySelector('.browser-more').hasAttribute('data-on') && !${MORE_MENU}`);
+  check("dismissed with Escape, the menu goes and the button goes dark", await dark());
+  // Escape the moment the menu is asked for, as a fast typist would: pressed, then the key, no wait.
+  await evalIn(c, `(() => { document.querySelector('.browser-pane .browser-more').click(); return true; })()`);
+  await escapeKey();
+  const quick = await until(dark, 3_000, "the menu gone after a quick Escape").then(() => true, () => false);
+  check("an Escape sent with no wait after the press still closes the menu", quick,
+    await evalIn(c, `({ menu: !!${MORE_MENU}, lit: document.querySelector('.browser-more').hasAttribute('data-on') })`));
+  if (!quick) await escapeKey();
+  // And after a wait, the menu settled and focused.
+  await openMenu();
+  await sleep(800);
+  await escapeKey();
+  check("an Escape sent after a wait closes the menu", await until(dark, 3_000, "the menu gone after Escape").then(() => true, () => false));
 
   // ── 2. Find in page ───────────────────────────────────────────────────────────────────────────
   await mainEval(`(() => {

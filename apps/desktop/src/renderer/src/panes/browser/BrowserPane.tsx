@@ -912,9 +912,15 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
     if (menu) { setMenu(null); return; }
     if (menuOpening.current) return;
     menuOpening.current = true;
+    // Escape while main reads the view takes the menu back before it is drawn.
+    let cancelled = false;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") cancelled = true; };
+    window.addEventListener("keydown", onKey, true);
     try {
-      setMenu(await getBrowserBridges().host.menuState(browserId));
+      const facts = await getBrowserBridges().host.menuState(browserId);
+      if (!cancelled) setMenu(facts);
     } finally {
+      window.removeEventListener("keydown", onKey, true);
       menuOpening.current = false;
     }
   };
