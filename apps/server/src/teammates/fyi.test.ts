@@ -72,6 +72,8 @@ describe("an fyi", () => {
     expect(fake.sent[0]).toContain("the freeze is over");
     expect(said(server, chat)).toMatchObject([{ text: "what is next?" }, { joined: true, fyi: true }, { joined: true, fyi: true }]);
     expect(await queued(server, chat)).toEqual([]);
+    // THE MUTANT: a row left behind, which the next launch would hand over again.
+    expect(server.db.prepare("SELECT count(*) AS n FROM queued_messages").get()).toEqual({ n: 0 });
 
     const [usage] = await server.team.usage({ spaceId: design.spaceId, id: design.id, ...teammateUsageWindow(1, Date.now()) });
     expect(usage!.wakes).toMatchObject({ person: 1, teammate: 0 });
@@ -121,6 +123,9 @@ describe("an fyi", () => {
     await settled(next, chat, 1);
     expect(fake.sent[0]).toContain("#12 merged");
     expect(await queued(next, chat)).toEqual([]);
+    // A turn of its own now, so it is @cto's.
+    expect(said(next, chat)[0]).not.toHaveProperty("fyi");
+    expect(next.team.turnOrigin(chat)).toBe("a message from @cto");
     expect(next.db.prepare("SELECT count(*) AS n FROM queued_messages").get()).toEqual({ n: 0 });
   });
 
