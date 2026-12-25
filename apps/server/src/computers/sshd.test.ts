@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
-import { appendFileSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { tempDir } from "@realm/test-utils";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkExisting, fingerprint } from "./existing";
 import { KnownHosts } from "./known-hosts";
 import { memorySecrets } from "./secrets";
 import { SSH, sshArgv, sshRoute, type SshLink } from "./ssh";
@@ -80,6 +81,50 @@ describe.skipIf(!sshd)("the SSH layer against an sshd", () => {
     const { stdout } = await ssh(alias, 'echo "agent:${SSH_AUTH_SOCK:-none}"', { SSH_AUTH_SOCK: agent.socket });
     expect(stdout.trim()).toBe("agent:none");
     expect(readdirSync(dir).filter((f) => f.startsWith("cm-"))).toEqual([]);
+  });
+
+  describe("a computer the person has, before Realm's key is on it", () => {
+    /** The person's home: their own key, which the computer takes, in an alias of their config. */
+    const userHome = join(dir, "person");
+    const sshDir = join(userHome, ".ssh");
+    const target = { host: "unused", port: 22, user: "unused", alias: "lab" };
+    const knownHostsLine = () => `[${host}]:${port} ${hostKey}\n`;
+
+    beforeAll(async () => {
+      mkdirSync(sshDir, { recursive: true });
+      await run("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(sshDir, "mine")]);
+      appendFileSync(join(process.env.REALM_SSHD_KEYS!, "authorized_keys"), readFileSync(join(sshDir, "mine.pub"), "utf8"));
+      writeFileSync(join(sshDir, "config"), ["Host lab", `  HostName ${host}`, `  Port ${port}`, "  User realm", `  IdentityFile ${join(sshDir, "mine")}`, ""].join("\n"));
+    });
+
+    it("logs in with the person's key when their known_hosts knows the computer, and says what it runs", async () => {
+      writeFileSync(join(sshDir, "known_hosts"), knownHostsLine());
+      const seen = await checkExisting(target, userHome);
+      expect(seen).toMatchObject({ answered: true, keySource: "known_hosts", problem: null, fingerprints: [fingerprint(hostKey)] });
+      expect(seen.system).toMatch(/^Linux /);
+    });
+
+    it("reads a new computer's key without logging in, and logs in once that key is trusted", async () => {
+      writeFileSync(join(sshDir, "known_hosts"), "");
+      const first = await checkExisting(target, userHome);
+      expect(first).toMatchObject({ answered: false, keySource: "scanned", problem: null });
+      expect(first.hostKeys).toContain(hostKey);
+      expect(await checkExisting(target, userHome, first.hostKeys)).toMatchObject({ answered: true, keySource: "trusted" });
+    });
+
+    it("refuses a key that is not the computer's, and a login none of the person's keys opens", async () => {
+      expect(await checkExisting(target, userHome, [otherKey])).toMatchObject({ answered: false, problem: expect.stringMatching(/different host key/) });
+      writeFileSync(join(sshDir, "known_hosts"), knownHostsLine());
+      const stranger = { host, port: Number(port), user: "nobody" };
+      expect(await checkExisting(stranger, userHome)).toMatchObject({ answered: false, problem: expect.stringMatching(/None of your SSH keys worked/) });
+    });
+
+    it("sets up with the person's keys instead of Realm's when the link says so", async () => {
+      known.pin("h1", [hostKey]);
+      const own = { ...link, own: { identityFiles: [join(dir, "other")], agent: null } };
+      await expect(ssh(own, "true")).rejects.toMatchObject({ stderr: expect.stringMatching(/Permission denied/) });
+      expect((await ssh({ ...link, own: { identityFiles: [join(sshDir, "mine")], agent: null } }, "whoami")).stdout.trim()).toBe("realm");
+    });
   });
 
   it("opens a tunnel to a port on the computer's own loopback, and refuses one whose key changed", async () => {

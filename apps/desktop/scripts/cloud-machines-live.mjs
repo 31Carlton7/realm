@@ -14,7 +14,7 @@
  *   remove   Remove asks first; confirming deletes the instance and its disk, then the row.
  *   aws      the AWS row names the account; Add an instance opens its sheet, launches one m7g.xlarge
  *            in the realm-hosts group, and Remove terminates it and waits until it is gone.
- *   picker   the machine chip's Add a computer sheet: every provider's row has Add (the Blaxel row from
+ *   picker   the machine chip's Add a computer sheet: every provider's row can be added (the Blaxel row from
  *            a stand-in bl config); AWS's Add confirms with the same sheet Settings shows, makes the
  *            instance through the stand-in, and the chip's menu lists it.
  *   marks    rows for a GCP, an AWS and a Blaxel machine, written straight into the scratch DB, each
@@ -309,9 +309,9 @@ async function picker(space) {
     await press(`document.querySelector('.strip-machine')`);
     await until(() => evalIn(`!!document.querySelector('.machine-menu')`), 5_000, "the chip's menu");
     await press(`[...document.querySelectorAll('.machine-menu .list-row')].find((r) => r.textContent.includes('Add a computer'))`);
-    await until(() => evalIn(`[...document.querySelectorAll('.add-computer-kinds button')].filter((b) => b.textContent === "Add" && !b.disabled).length === 3`), 15_000, "Add on every provider");
+    await until(() => evalIn(`[...document.querySelectorAll('[aria-label="Make a new one"] button.cc-row')].filter((b) => !b.disabled).length === 3`), 15_000, "every provider ready to add");
   };
-  const rowAdd = (name) => `[...document.querySelectorAll('.add-computer-kinds li')].find((li) => li.querySelector('b')?.textContent === ${js(name)})?.querySelector('button')`;
+  const rowAdd = (name) => `[...document.querySelectorAll('[aria-label="Make a new one"] .cc-row')].find((r) => r.querySelector('.cc-nm')?.textContent === ${js(name)})`;
   // The Mac's name is its real ComputerName ("Name's MacBook Pro"); stills are posted, so drop the owner.
   const hideOwner = () => evalIn(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/^[^\\n]*?[\\u2019']s (.*?Mac)/, "$1"); return true; })()`);
@@ -329,16 +329,16 @@ async function picker(space) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
     await openSheet();
-    const rows = await evalIn(`[...document.querySelectorAll('.add-computer-kinds li')].map((li) => li.querySelector('b').textContent + ": " + (li.querySelector('button')?.textContent ?? "-"))`);
-    check(`${mode}: every cloud provider has Add, and the Mac row has none`, js(rows) === js(["Google Cloud: Add", "AWS: Add", "Blaxel: Add", "A Mac on this network: -"]), rows);
-    await capture("picker", mode, '.sheet[role="dialog"]');
+    const rows = await evalIn(`[...document.querySelectorAll('[aria-label="Make a new one"] .cc-row')].map((r) => r.querySelector('.cc-nm').textContent + ": " + (r.matches('button') ? "Add" : "-"))`);
+    check(`${mode}: every cloud provider can be added`, js(rows) === js(["Google Cloud: Add", "AWS: Add", "Blaxel: Add"]), rows);
+    await capture("picker", mode, '.cc-sheet[role="dialog"]');
     await press(rowAdd("AWS"));
     await until(() => evalIn(`!!${button("Add instance")}`), 5_000, "the AWS confirm");
     const confirm = await evalIn(`document.querySelector('.sheet[role="dialog"]').textContent`);
     check(`${mode}: the picker's confirm names the shape, the account and the price`, /m7g\.xlarge/.test(confirm) && /000000000000/.test(confirm) && /\$0\.17 an hour/.test(confirm), confirm);
     await capture("picker-confirm", mode, '.sheet[role="dialog"]');
     await press(button("Back"));
-    await until(() => evalIn(`!!document.querySelector('.add-computer-kinds')`), 5_000, "back on the list");
+    await until(() => evalIn(`!!document.querySelector('[aria-label="Make a new one"]')`), 5_000, "back on the list");
     await escape();
     await until(() => evalIn(`!document.querySelector('[role="dialog"]')`), 5_000, "the sheet closed");
   }

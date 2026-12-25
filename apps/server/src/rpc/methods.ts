@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerSetup, type MethodName, type MethodResult, type SetupStepId } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerSetup, type ExistingCheck, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import type { ServerOwner } from "./cli-methods";
@@ -142,6 +142,14 @@ export type Deps = {
   cloud: CloudService;
   /** Setting Realm up on a computer (`computers/setup.ts`). */
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup };
+  /** Computers the person already has (`computers/existing.ts`): their SSH list, a first login, and
+   *  adding one, which starts its setup. `log` is where its log file is. */
+  existingComputers?: {
+    sshHosts(): Promise<{ hosts: SshConfigHost[]; remotes: RemoteSuggestion[] }>;
+    check(ssh: SshTarget, hostKeys?: string[]): Promise<ExistingCheck>;
+    add(input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): ComputerSetup;
+    log(id: string): string;
+  };
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
   /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
@@ -1481,6 +1489,17 @@ export function registerMethods(d: Deps): void {
   reg("computers.drivers", () => d.cloud.drivers());
   reg("computers.setup", (p) => d.computerSetup.start(p.id, p.from));
   reg("computers.setup.get", (p) => d.computerSetup.get(p.id));
+  const existing = () => {
+    if (!d.existingComputers) throw new RpcError("UNAVAILABLE", "this server cannot add a computer");
+    return d.existingComputers;
+  };
+  reg("computers.ssh.hosts", () => existing().sshHosts());
+  reg("computers.ssh.check", (p) => existing().check(p.ssh, p.hostKeys));
+  reg("computers.add", (p) => {
+    if (p.spaceId !== null && !d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId);
+    return existing().add({ name: p.name, spaceId: p.spaceId, ssh: p.ssh, hostKeys: p.hostKeys });
+  });
+  reg("computers.log", (p) => ({ path: existing().log(p.id) }));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

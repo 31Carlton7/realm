@@ -75,4 +75,16 @@ describe.skipIf(!existsSync(SSH))("against the system ssh", () => {
     expect(got.get("dynamicforward")).toBeUndefined();
     expect(["hostname", "port", "user", "proxyjump"].map((k) => got.get(k)?.[0])).toEqual(["10.0.0.7", "2200", "me", route.jump]);
   });
+
+  it("offers the person's own keys instead of Realm's for a computer Realm's key is not on yet, still pinned and forwarding nothing", async () => {
+    const route = await sshRoute({ host: "x", port: 22, user: "x", alias: "box" }, config);
+    const got = await resolved(sshArgv({ ...link(dir, route), own: { identityFiles: ["/keys/mine", "/keys/other"], agent: null } }, [], "true"));
+    expect(got.get("identityfile")).toEqual(["/keys/mine", "/keys/other"]);
+    expect(got.get("identityagent")).toBeUndefined();
+    expect(got.get("identitiesonly")).toEqual(["yes"]);
+    expect(got.get("forwardagent")).toEqual(["no"]);
+    expect(got.get("userknownhostsfile")).toEqual([join(dir, "known_hosts")]);
+    const withAgent = await resolved(sshArgv({ ...link(dir, route), own: { identityFiles: [], agent: "/run/their.sock" } }));
+    expect(withAgent.get("identityagent")).toEqual(["/run/their.sock"]);
+  });
 });

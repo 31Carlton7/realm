@@ -41,6 +41,7 @@ on:
         required: false
         type: choice
         options:
+          - add-computer-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
@@ -150,6 +151,7 @@ env:
   CHECK_MINUTES: "12"
   # The checks auto runs on Linux.
   LINUX_CHECKS: >-
+    add-computer-live.mjs
     aws-gate-off-live.mjs
     back-home-live.mjs
     browser-design-live.mjs

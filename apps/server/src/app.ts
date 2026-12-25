@@ -80,10 +80,11 @@ import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders } from "./cloud/provider";
-import { cloudDrivers } from "./computers/drivers";
+import { cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
+import { checkExisting, fingerprint, remoteSuggestions, sshConfigHosts } from "./computers/existing";
 import { KnownHosts } from "./computers/known-hosts";
 import type { SecretStore } from "./computers/secrets";
-import { sshRoute, type SshLink } from "./computers/ssh";
+import { ownIdentity, sshRoute, type SshLink } from "./computers/ssh";
 import { SshAgent } from "./computers/ssh-keys";
 import { TunnelManager } from "./computers/tunnels";
 import { SERVER_INSTALL } from "./computers/install-file";
@@ -164,7 +165,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { agentsAtOnce, type AgentKind, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
+import { agentsAtOnce, newId, type AgentKind, type ComputerSetup, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -1027,8 +1028,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     .catch((e: Error) => console.error(`[hosts] could not move host-tokens.json into the Keychain: ${e.message}`));
   const sshAgent = new SshAgent(join(opts.home, "run"), computerSecrets);
   const knownHosts = new KnownHosts(join(opts.home, "ssh"));
+  const userSshConfig = join(opts.userHome ?? homedir(), ".ssh", "config");
   const sshLink = async (hostId: string, target: SshTarget): Promise<SshLink> => ({
-    hostId, route: await sshRoute(target, join(opts.userHome ?? homedir(), ".ssh", "config")),
+    hostId, route: await sshRoute(target, userSshConfig),
     identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
   });
   const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
@@ -1048,7 +1050,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     shell: async (hostId) => {
       const target = cloudHosts.sshTarget(hostId);
       if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
-      return sshShell(await sshLink(hostId, target));
+      const link = await sshLink(hostId, target);
+      // Realm's key is not on a computer the person has until Add key puts it there, so setup logs in
+      // as they do. The tunnel afterwards uses Realm's key alone.
+      if (computerSetup.driver(hostId) === EXISTING_DRIVER.id) link.own = await ownIdentity(target, userSshConfig);
+      return sshShell(link);
     },
     publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
     install: { version: SERVER_VERSION, files: SERVER_INSTALL },
@@ -1069,6 +1075,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     if (driver === "existing") return "attach";
     if (cloudProviders.driver(driver)?.kind === "machine") return "machine";
     throw new CtlError("NEEDS_NEWER_REALM", `This computer was added by a newer Realm (${driver})`);
+  };
+  /** Records a computer the person has, pins the host keys they saw, and starts setting it up. */
+  const addExisting = (input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): ComputerSetup => {
+    const id = newId();
+    cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp: input.hostKeys.map(fingerprint) });
+    knownHosts.pin(id, input.hostKeys);
+    computerLog.write(id, `added ${input.name}: ${input.ssh.alias ?? `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`}, host keys ${input.hostKeys.map(fingerprint).join(", ")}`);
+    return setupRunner.start(id, "attach");
   };
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
@@ -2237,7 +2251,13 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) }, resources: resourceControls, storage, agentSignIn, accounts,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) },
+    existingComputers: {
+      sshHosts: async () => ({ hosts: await sshConfigHosts(opts.userHome ?? homedir()), remotes: remoteSuggestions(process.env, opts.userHome ?? homedir()) }),
+      check: (ssh, hostKeys) => checkExisting(ssh, opts.userHome ?? homedir(), hostKeys),
+      add: addExisting,
+      log: (id) => computerLog.file(id),
+    }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
     deliveries,
