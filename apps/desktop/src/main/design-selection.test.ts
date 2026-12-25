@@ -1,12 +1,13 @@
 import { srgbLuminance } from "@realm/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { CLEAR_DESIGN_SELECTION_JS, DESIGN_ASK_BINDING, DESIGN_SELECTION_HOST, designEditScript, designPendingScript, designSelectionScript, pickerScript } from "./browser-agent";
+import { input, press, shadowOf } from "./overlay-dom.test-util";
 
 const theme = { canvas: "#fff", bar: "#fff", ink: "#111", ink2: "#555", ink3: "#888", fill2: "#eee", line: "#ddd", accent: "#0a84ff", accentTint: "#e8f3fe", accentInk: "#0060df", onAccent: "#fff", askFill: "#fff", raised: "none", radius: "19.2px" };
 const asks: unknown[] = [];
 (window as unknown as Record<string, unknown>)[DESIGN_ASK_BINDING] = (payload: string) => asks.push(JSON.parse(payload));
 const host = () => document.querySelector(DESIGN_SELECTION_HOST) as HTMLElement | null;
-const text = (selector: string) => host()?.shadowRoot?.querySelector(selector)?.textContent;
+const text = (selector: string) => shadowOf(host())?.querySelector(selector)?.textContent;
 
 function button() {
   const el = document.createElement("button");
@@ -22,7 +23,7 @@ describe("design mode's selection, as the page draws it", () => {
   it("outlines the element with four handles, its size, and the path to it", () => {
     button();
     new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body", "main", "main > div"], accent: "#0a84ff", theme }))();
-    const root = host()!.shadowRoot!;
+    const root = shadowOf(host())!;
     expect(root.querySelectorAll(".h")).toHaveLength(4);
     expect(text(".d")).toBe("168 × 44");
     expect(text(".tag")).toContain("button");
@@ -62,7 +63,7 @@ describe("design mode's selection, as the page draws it", () => {
     const script = designSelectionScript({ selector: "#cta", name: "button", parents: [], accent: "#c4a7e7", theme: lavender });
     expect(script).not.toContain("3a83f7");
     new Function(script)();
-    const css = host()!.shadowRoot!.querySelector("style")!.textContent!;
+    const css = shadowOf(host())!.querySelector("style")!.textContent!;
     expect(css).toContain(".sel{position:absolute;left:0;top:0;box-sizing:border-box;border:1.5px solid #c4a7e7}");
     expect(css).toMatch(/\.h\{[^}]*background:#fff;border:1.5px solid #c4a7e7/);
     expect(css).toMatch(/\.tag\{[^}]*color:#191724;background:#8c6bb8\}/);
@@ -81,7 +82,7 @@ describe("the selection's line against the page", () => {
   const ROSE = "#c4a7e7";
   const lum = (hex: string) => srgbLuminance([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
   const hex = (rgb: string) => "#" + rgb.match(/\d+/g)!.slice(0, 3).map((n) => Number(n).toString(16).padStart(2, "0")).join("");
-  const lines = () => [...host()!.shadowRoot!.querySelectorAll<HTMLElement>(".sel, .h")].map((n) => hex(n.style.borderColor));
+  const lines = () => [...shadowOf(host())!.querySelectorAll<HTMLElement>(".sel, .h")].map((n) => hex(n.style.borderColor));
   const draw = (page: string) => {
     document.body.style.backgroundColor = page;
     document.elementsFromPoint = () => [document.body, document.documentElement];
@@ -104,13 +105,30 @@ describe("the selection's line against the page", () => {
 });
 
 describe("the Ask box under the selection", () => {
-  const draw = () => { button(); new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body"], accent: "#0a84ff", theme, model: "Opus 5.5" }))(); return host()!.shadowRoot!; };
+  const draw = () => { button(); new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body"], accent: "#0a84ff", theme, model: "Opus 5.5" }))(); return shadowOf(host())!; };
   const type = (root: ShadowRoot, text: string) => {
     const input = root.querySelector("textarea")!;
     input.value = text;
     input.dispatchEvent(new Event("input"));
     return input;
   };
+
+  it("sends nothing the page's own script dispatched, and keeps its field out of the page's reach", () => {
+    // THE MUTANTS: an open shadow root lets the page fill the field; dropping the `isTrusted` gates
+    // lets it press Return, Send or the prompter button itself. Either sends a prompt as the person.
+    asks.length = 0;
+    const root = draw();
+    expect(host()!.shadowRoot).toBeNull();
+    const field = type(root, "Delete the footer");
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    (root.querySelector('[aria-label="Apply design edit"]') as HTMLButtonElement).click();
+    (root.querySelector('[aria-label="Send to the main prompter"]') as HTMLButtonElement).click();
+    (root.querySelector(".ask") as HTMLFormElement).requestSubmit();
+    (root.querySelector('[aria-label="Stop the design edit"]') as HTMLButtonElement).click();
+    expect(asks).toEqual([]);
+    press(root.querySelector('[aria-label="Apply design edit"]')!);
+    expect(asks).toEqual([{ action: "apply", prompt: "Delete the footer" }]);
+  });
 
   it("sits under the element, scoped to it by its chip, with the session's model", () => {
     const root = draw();
@@ -123,9 +141,9 @@ describe("the Ask box under the selection", () => {
     const root = draw();
     const send = root.querySelector('[aria-label="Apply design edit"]') as HTMLButtonElement;
     expect(send.disabled).toBe(true);
-    type(root, "Make it a pill").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    input(type(root, "Make it a pill"), new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     type(root, "Bluer");
-    (root.querySelector('[aria-label="Send to the main prompter"]') as HTMLButtonElement).click();
+    press(root.querySelector('[aria-label="Send to the main prompter"]')!);
     expect(asks).toEqual([{ action: "apply", prompt: "Make it a pill" }, { action: "prompter", prompt: "Bluer" }]);
     expect(root.querySelector("textarea")!.value).toBe("");
   });
@@ -137,7 +155,7 @@ describe("the Ask box under the selection", () => {
     expect(root.querySelector(".sel")!.hasAttribute("data-pending")).toBe(true);
     expect(root.querySelector(".working")?.textContent).toContain("Editing Hero.tsx6s");
     expect(root.querySelector(".said")?.textContent).toBe("Make it a pill");
-    (root.querySelector('[aria-label="Stop the design edit"]') as HTMLButtonElement).click();
+    press(root.querySelector('[aria-label="Stop the design edit"]')!);
     expect(asks).toEqual([{ action: "stop" }]);
     new Function(designPendingScript(null))();
     expect(root.querySelector(".ask")!.hasAttribute("data-pending")).toBe(false);

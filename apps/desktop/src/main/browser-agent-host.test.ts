@@ -16,6 +16,9 @@ const GENERATED = "mint3d-by-realm-!x7";
 const TOP_DOCUMENT = { root: { backendNodeId: 1, children: [7, 8, ...Array.from({ length: 8 }, (_, i) => 100 + i)].map((backendNodeId) => ({ backendNodeId })) } };
 const topFrame = (url: string) => ({ frameTree: { frame: { id: "main", securityOrigin: new URL(url).origin } } });
 
+/** The context the fake's `Page.createIsolatedWorld` answers with: Realm's overlay world. */
+const OVERLAY_CONTEXT = 77;
+
 /** A fake pane: one live view ("b1") whose CDP send is programmable, plus event injection. */
 function setup(opts: {
   responses?: Record<string, unknown>;
@@ -82,6 +85,7 @@ function setup(opts: {
       if (answer !== undefined) return answer;
       if (method === "DOMSnapshot.captureSnapshot") { opts.duringCapture?.(); return opts.responses?.[method] ?? { documents: [], strings: [] }; }
       if (method === "Runtime.evaluate") return { result: { value: "page text here" } };
+      if (method === "Page.createIsolatedWorld") return opts.responses?.[method] ?? { executionContextId: OVERLAY_CONTEXT };
       if (method === "Page.captureScreenshot") return { data: "c2NyZWVu" };
       if (method === "Page.getNavigationHistory") return opts.responses?.[method] ?? { currentIndex: 0, entries: [{ url: "https://example.com/x" }] };
       if (method === "DOM.getDocument") return opts.responses?.[method] ?? TOP_DOCUMENT;
@@ -1024,9 +1028,10 @@ const pickCalls = (calls: { method: string; params?: Record<string, unknown> }[]
       ? (String(c.params?.expression ?? "").includes("addEventListener") ? "picker.arm" : "picker.stop")
       : c.method));
 
-/** The page calling back through the binding: a non-empty payload is a pick, "" is Escape. */
+/** The page calling back through the binding: a non-empty payload is a pick, "" is Escape. A task
+ *  later, as in a page: the overlay can call it only once it is running in Realm's world. */
 const emitPick = (emitEvent: (m: string, p: unknown) => void, payload = "1") =>
-  emitEvent("Runtime.bindingCalled", { name: "__realmPickDone", payload });
+  setTimeout(() => emitEvent("Runtime.bindingCalled", { name: "__realmPickDone", payload, executionContextId: OVERLAY_CONTEXT }), 0);
 
 describe("BrowserAgentHost — an incognito tab", () => {
   it("refuses every agent op on it, and reaches nothing in its page", async () => {
@@ -1577,7 +1582,7 @@ describe("BrowserAgentHost — annotate", () => {
     return undefined;
   };
   const report = (emitEvent: (m: string, p: unknown) => void, msg: Record<string, unknown>) =>
-    emitEvent("Runtime.bindingCalled", { name: "__realmAnnotate", payload: JSON.stringify(msg) });
+    setTimeout(() => emitEvent("Runtime.bindingCalled", { name: "__realmAnnotate", payload: JSON.stringify(msg), executionContextId: OVERLAY_CONTEXT }), 0);
   const pin = (emitEvent: (m: string, p: unknown) => void, n: number) => report(emitEvent, { type: "pin", n, x: 0.5, y: 0.5, surface: null });
   const evals = (calls: { method: string; params?: Record<string, unknown> }[]) =>
     calls.filter((c) => c.method === "Runtime.evaluate").map((c) => String(c.params?.expression ?? ""));
@@ -2207,7 +2212,7 @@ describe("BrowserAgentHost — a design Ask submitted during an agent's act", ()
     const { host, emitEvent } = setup({
       responses: PICKED,
       respond: (method, params) => {
-        if (method === "Input.dispatchKeyEvent" && params?.type === "keyDown") emit!("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: ASK });
+        if (method === "Input.dispatchKeyEvent" && params?.type === "keyDown") emit!("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: ASK, executionContextId: OVERLAY_CONTEXT });
         return undefined;
       },
     });
@@ -2227,7 +2232,99 @@ describe("BrowserAgentHost — a design Ask submitted during an agent's act", ()
     emitPick(emitEvent, "");
     await pick;
     const asked = host.waitDesignAsk("b1");
-    emitEvent("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: JSON.stringify({ action: "apply", prompt: "make it red", drivenBy: "spoofed" }) });
+    emitEvent("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: JSON.stringify({ action: "apply", prompt: "make it red", drivenBy: "spoofed" }), executionContextId: OVERLAY_CONTEXT });
     expect(await asked).toEqual({ action: "apply", prompt: "make it red" });
+  });
+});
+
+/**
+ * The overlays' bindings speak as the person: a pick, an annotate Send, a design Ask that edits code.
+ * They live in Realm's isolated world (`OVERLAY_WORLD`) and nowhere the page's own script runs, and a
+ * call from any other context — the page's main world, a frame, a replaced document — is dropped.
+ */
+describe("BrowserAgentHost — the overlays' bindings belong to Realm's world, not the page's", () => {
+  const PAGE_CONTEXT = 3;
+  const design = { canvas: "#fff", bar: "#fff", ink: "#111", ink2: "#555", ink3: "#888", fill2: "#eee", line: "#ddd", accent: "#8c6bb8", accentTint: "#eee", accentInk: "#6b4f98", onAccent: "#191724", askFill: "#fff", raised: "none", radius: "19.2px" };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("adds every overlay binding to Realm's world only, and runs every overlay script there", async () => {
+    // THE MUTANT: `Runtime.addBinding` without `executionContextName` puts the binding on the page's
+    // own `window`, where any script on it can send a design Ask as the person.
+    const css = "x";
+    const inspection = { parents: ["body"], styles: { type: { family: css, size: css, weight: css, leading: css, tracking: css }, colour: { ink: css, fill: css }, spacing: { padding: css, margin: css }, shape: { radius: css, border: [css, css, css, css] } }, source: null };
+    const detail = (PICKED["Runtime.callFunctionOn"] as { result: { value: Record<string, unknown> } }).result.value;
+    const { host, calls, emitEvent } = setup({ responses: { ...PICKED, "Runtime.callFunctionOn": { result: { value: { ...detail, inspection } } } } });
+    const pick = host.pickElement("b1", "#c4a7e7", design);
+    await settle();
+    emitPick(emitEvent);
+    await pick;
+    const annotating = host.annotate("b1");
+    await settle();
+    host.cancelAnnotate("b1");
+    await annotating;
+    const bindings = calls.filter((c) => c.method === "Runtime.addBinding").map((c) => c.params);
+    expect(bindings).toEqual([
+      { name: "__realmPickDone", executionContextName: "realm-overlay" },
+      { name: "__realmDesignAsk", executionContextName: "realm-overlay" },
+      { name: "__realmAnnotate", executionContextName: "realm-overlay" },
+    ]);
+    const overlayScripts = calls.filter((c) => c.method === "Runtime.evaluate" && /__realmPicker|__realmAnnotator|realm-design-selection/.test(String(c.params?.expression)));
+    expect(overlayScripts.length).toBeGreaterThan(3);
+    for (const c of overlayScripts) expect(c.params?.contextId).toBe(OVERLAY_CONTEXT);
+    expect(calls.filter((c) => c.method === "Page.createIsolatedWorld").map((c) => c.params)).toEqual([{ frameId: "main", worldName: "realm-overlay" }]);
+  });
+
+  it("drops a pick, a design Ask and an annotate Send called from the page's own context", async () => {
+    const { host, emitEvent } = setup({ responses: PICKED });
+    const pick = host.pickElement("b1", "#c4a7e7", design);
+    await settle();
+    let picked: unknown = "pending";
+    void pick.then((v) => { picked = v; });
+    emitEvent("Runtime.bindingCalled", { name: "__realmPickDone", payload: "{}", executionContextId: PAGE_CONTEXT });
+    emitEvent("Runtime.bindingCalled", { name: "__realmPickDone", payload: "{}" });
+    await settle();
+    expect(picked).toBe("pending");
+    emitPick(emitEvent);
+    await pick;
+
+    const asked = host.waitDesignAsk("b1");
+    let ask: unknown = "pending";
+    void asked.then((v) => { ask = v; });
+    emitEvent("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: JSON.stringify({ action: "apply", prompt: "delete the footer" }), executionContextId: PAGE_CONTEXT });
+    await settle();
+    expect(ask).toBe("pending");
+    emitEvent("Runtime.bindingCalled", { name: "__realmDesignAsk", payload: JSON.stringify({ action: "apply", prompt: "make it red" }), executionContextId: OVERLAY_CONTEXT });
+    expect(await asked).toEqual({ action: "apply", prompt: "make it red" });
+
+    const annotating = host.annotate("b1");
+    await settle();
+    let outcome: unknown = "pending";
+    void annotating.then((v) => { outcome = v; });
+    emitEvent("Runtime.bindingCalled", { name: "__realmAnnotate", payload: JSON.stringify({ type: "close" }), executionContextId: PAGE_CONTEXT });
+    await settle();
+    expect(outcome).toBe("pending");
+    host.cancelAnnotate("b1");
+  });
+
+  it("makes the world again in the next document, and drops calls from the one a navigation replaced", async () => {
+    let world = OVERLAY_CONTEXT;
+    const { host, calls, emitEvent } = setup({ responses: PICKED, respond: (m) => (m === "Page.createIsolatedWorld" ? { executionContextId: world } : undefined) });
+    const first = host.pickElement("b1");
+    await settle();
+    world = 91; // the next document's
+    emitEvent("Page.frameNavigated", { frame: { id: "f1", url: "https://example.com/next" } });
+    expect(await first).toBeNull();
+    const second = host.pickElement("b1");
+    await settle();
+    let picked: unknown = "pending";
+    void second.then((v) => { picked = v; });
+    emitPick(emitEvent); // the old document's world
+    await settle();
+    expect(picked).toBe("pending");
+    emitEvent("Runtime.bindingCalled", { name: "__realmPickDone", payload: "1", executionContextId: 91 });
+    expect((await second)?.selector).toBe("#submit");
+    expect(calls.filter((c) => c.method === "Page.createIsolatedWorld")).toHaveLength(2);
+    const arms = calls.filter((c) => c.method === "Runtime.evaluate" && String(c.params?.expression).includes("addEventListener") && String(c.params?.expression).includes("__realmPicker"));
+    expect(arms.map((c) => c.params?.contextId)).toEqual([OVERLAY_CONTEXT, 91]);
   });
 });
