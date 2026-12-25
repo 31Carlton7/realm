@@ -309,7 +309,7 @@ describe("placeTooltip — beside its anchor, or nowhere", () => {
   });
 });
 
-describe("placeBeside — a submenu at its menu's side, clear of every view", () => {
+describe("placeBeside: a submenu at its menu's side, clear of every view", () => {
   const size = { width: 200, height: 120 };
   const menu = { left: 400, right: 600 };
   const at = (avoid: Rect[], over: Partial<Parameters<typeof placeBeside>[0]> = {}) =>

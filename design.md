@@ -1207,8 +1207,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A menu owes everything the OS menu gave. The arrows walk its rows (section heads too) as one list;
   Return and Space pick; Escape closes the newest surface and focus goes home to its control; the
   pointer moves the one highlight the keys move; a typed letter goes to the next row that starts with
-  it, and letters typed in a run spell more of one name. A click into a web page or another app
-  closes it, as the window losing focus does. A two-step confirm changes its rows in place.
+  it, and letters typed in a run spell more of one name. A press in a web
+  page closes it (main hears that press and tells the window, unless it is an agent's), and so does the
+  window losing focus to another app. A two-step confirm changes its rows in place.
 - A menu never sits under a browser pane's native view, which paints over everything the renderer
   draws. It slides along its anchor's edge to a clear spot; a submenu opens to the right of its menu,
   or to the left when the right is covered or off the window. When nowhere is clear, the views step

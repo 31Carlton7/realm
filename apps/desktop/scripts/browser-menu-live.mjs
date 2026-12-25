@@ -214,34 +214,6 @@ async function main() {
   const c = cdp(renderer.webSocketDebuggerUrl);
   await c.ready;
   await c.send("Runtime.enable");
-  /* The anchored surfaces' stack (use-anchored-popover.ts's `opened`) is module state no page script can
-     reach, so the first array an entry of its shape is pushed onto is kept, to say who holds Escape. */
-  // Each window keydown listener's answer to an Escape: whether it stopped the key or prevented it.
-  await evalIn(c, `(() => { const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener, wrapped = new WeakMap();
-    window.__escapes = [];
-    EventTarget.prototype.addEventListener = function (type, fn, opts) {
-      if (this !== window || type !== "keydown" || typeof fn !== "function") return add.call(this, type, fn, opts);
-      const w = function (e) {
-        const out = fn.call(this, e);
-        if (e.key === "Escape") window.__escapes.push({ fn: String(fn).replace(/\\s+/g, " ").slice(0, e.cancelBubble ? 700 : 90), stopped: e.cancelBubble, prevented: e.defaultPrevented, trusted: e.isTrusted, phase: e.eventPhase, target: e.target?.className ?? e.target?.nodeName ?? null });
-        return out;
-      };
-      wrapped.set(fn, w);
-      return add.call(this, type, w, opts);
-    };
-    EventTarget.prototype.removeEventListener = function (type, fn, opts) { return remove.call(this, type, (this === window && wrapped.get(fn)) || fn, opts); };
-    return true; })()`);
-  await evalIn(c, `(() => { const splice = Array.prototype.splice;
-    Array.prototype.splice = function (...a) { if (this === window.__opened) window.__splices = [...(window.__splices ?? []), { at: a[0], n: a[1], len: this.length }]; return splice.apply(this, a); };
-    return true; })()`);
-  await evalIn(c, `(() => { const push = Array.prototype.push;
-    Array.prototype.push = function (...xs) { const x = xs[0];
-      if (x && typeof x === "object" && "surface" in x && "anchor" in x) {
-        window.__opened ??= this;
-        if (this === window.__opened) window.__mounts = [...(window.__mounts ?? []), x.anchor?.current?.getAttribute?.('aria-label') ?? null];
-      }
-      return push.apply(this, xs); };
-    return true; })()`);
 
   /* Main's own inspector: the one place that knows where a native view is, and where the OS's pieces
      can be stood in for. The window is sized there rather than emulated in the renderer, because the
@@ -347,15 +319,9 @@ async function main() {
     const at = await evalIn(c, `(() => { const r = document.querySelector('.browser-pane .browser-more').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
     for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
   };
-  /** What the window looks like to a key, for a dismissal that did not happen. */
+  /** What a key would reach, for a dismissal that did not happen. */
   const keyState = () => evalIn(c, `({ focus: document.activeElement?.className || document.activeElement?.tagName, hasFocus: document.hasFocus(),
-    menus: document.querySelectorAll('.popover.menu').length, popovers: [...document.querySelectorAll('.popover')].map((p) => p.getAttribute('aria-label') || p.className),
-    keys: window.__keys ?? null,
-    opened: window.__opened?.map((e) => ({ label: e.surface.current?.getAttribute?.('aria-label') ?? null, cls: e.surface.current?.className ?? null,
-      connected: !!e.surface.current?.isConnected, anchor: e.anchor?.current?.getAttribute?.('aria-label') ?? e.anchor?.current?.className ?? null })) ?? null,
-    mounts: window.__mounts ?? null, splices: window.__splices ?? null, escapes: window.__escapes?.slice(-12) ?? null,
-    inert: [...document.querySelectorAll('.popover')].map((p) => p.inert), reduce: matchMedia('(prefers-reduced-motion: reduce)').matches })`);
-  const watchKeys = () => evalIn(c, `(() => { window.__keys = []; window.__escapes = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
+    popovers: [...document.querySelectorAll('.popover')].map((p) => ({ label: p.getAttribute('aria-label') || p.className, inert: p.inert })) })`);
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
     await until(() => evalIn(c, `!${MORE_MENU}`), 5_000, "the last menu gone");
@@ -428,23 +394,13 @@ async function main() {
   const findRow = menu.rows.find((r) => r.label === "Find in page…");
   check("Find shows its shortcut", /^(⌘F|Ctrl\+F)$/.test(findRow?.accelerator ?? ""), findRow);
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
-  await watchKeys();
   await dismissMenu();
-  note("right after the Escape", await keyState());
   const dark = () => evalIn(c, `!document.querySelector('.browser-more').hasAttribute('data-on') && !${MORE_MENU}`);
   const menuGone = () => until(dark, 3_000, "the menu gone").then(() => true, () => false);
   check("dismissed with Escape, the menu goes and the button goes dark", await menuGone(), await keyState());
-  if (!(await dark())) {
-    // Which part does not answer: the same key made in the page, on the focused row and on the window.
-    await evalIn(c, `document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
-    note("after a synthetic Escape on the focused row", await keyState());
-    await evalIn(c, `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
-    note("after a synthetic Escape on the window", await keyState());
-  }
   // A menu left up by a failed row above would make the press below close it rather than open one.
   if (!(await dark())) { await pressMore(); await until(dark, 3_000, "the menu put away").catch(() => {}); }
   // Escape the moment the menu is asked for, as a fast typist would: pressed, then the key, no wait.
-  await watchKeys();
   await pressMore();
   await escapeKey();
   check("an Escape sent with no wait after the press closes the menu, or keeps it from opening", await menuGone(), await keyState());
@@ -452,7 +408,6 @@ async function main() {
   // And after a wait, the menu settled and focused.
   await openMenu();
   await sleep(800);
-  await watchKeys();
   await escapeKey();
   check("an Escape sent after a wait closes the menu", await menuGone(), await keyState());
   if (!(await dark())) { await pressMore(); await until(dark, 3_000, "the menu put away").catch(() => {}); }
