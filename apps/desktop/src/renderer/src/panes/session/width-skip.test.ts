@@ -106,6 +106,11 @@ function settle() {
     for (const cb of run) cb(performance.now());
   }
 }
+/** A window resize: its event comes before the frame's layout, so before the observers. */
+function resizeWindow(stage: ReturnType<typeof stageChat>, width: number, layout = resize) {
+  window.dispatchEvent(new Event("resize"));
+  layout(stage, width);
+}
 const scrollTo = (stage: ReturnType<typeof stageChat>, top: number) => {
   stage.scroller.scrollTop = top;
   stage.scroller.dispatchEvent(new Event("scroll"));
@@ -127,6 +132,90 @@ describe("skipping far rows while the chat's width moves", () => {
     release();
     settle();
     expect(stage.skipped()).toBe(0);
+    stop();
+  });
+
+  it("skips the far rows while the window is resized, and none once it has settled", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    resizeWindow(stage, 700);
+    expect(stage.skipped()).toBeGreaterThan(150);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    stop();
+  });
+
+  it("skips the far rows from a press of the sidebar's edge, before its first width", () => {
+    const stage = stageChat(LONG);
+    const edge = document.createElement("div");
+    edge.className = "sb-resize";
+    document.body.append(edge);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    edge.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(stage.skipped()).toBeGreaterThan(150);
+    release();
+    settle();
+    expect(stage.skipped()).toBe(0);
+    stop();
+  });
+
+  it("skips nothing in a sidebar fold and open, and keeps a scrolled-up reader's row through both", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    // The view's top well inside a row, where the browser's anchoring keeps a line, not the row.
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    scrollTo(stage, 20000 + stage.at(reader) + 150);
+    const before = stage.at(reader);
+    stage.chat.writes = 0;
+    // A slide of a few frames, with no press and no window resize.
+    for (const w of [860, 950, 1030, 1070, 1080]) {
+      resizeAnchored(stage, w);
+      stage.scroller.dispatchEvent(new Event("scroll"));
+      expect(stage.skipped()).toBe(0);
+      expect(stage.at(reader)).toBe(before);
+    }
+    settle();
+    for (const w of [1020, 930, 850, 810, 800]) {
+      resizeAnchored(stage, w);
+      stage.scroller.dispatchEvent(new Event("scroll"));
+      expect(stage.skipped()).toBe(0);
+      expect(stage.at(reader)).toBe(before);
+    }
+    settle();
+    expect(stage.at(reader)).toBe(before);
+    expect(stage.chat.writes).toBeGreaterThan(0);
+    stop();
+  });
+
+  it("keeps the row the reader moved to when Find opened during the fold before", async () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => false);
+    scrollTo(stage, 20000);
+    resizeAnchored(stage, 860);
+    wrap.setAttribute("data-finding", "");
+    await Promise.resolve();
+    scrollTo(stage, 30000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    scrollTo(stage, 30000 + stage.at(reader) + 150);
+    const before = stage.at(reader);
+    resizeAnchored(stage, 600);
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
+  it("writes no offset for a reader at the end in a sidebar fold", () => {
+    const stage = stageChat(LONG);
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    stage.chat.writes = 0;
+    for (const w of [860, 950, 1030, 1080]) resize(stage, w);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.chat.writes).toBe(0);
     stop();
   });
 
@@ -154,13 +243,13 @@ describe("skipping far rows while the chat's width moves", () => {
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
-    for (let w = 792; w >= 520; w -= 8) resize(stage, w);
-    for (let w = 528; w <= 800; w += 8) resize(stage, w);
+    for (let w = 792; w >= 520; w -= 8) resizeWindow(stage, w);
+    for (let w = 528; w <= 800; w += 8) resizeWindow(stage, w);
     settle();
     expect(stage.skipped()).toBe(0);
     expect(stage.at(reader)).toBe(before);
     // And narrower, released there.
-    for (let w = 792; w >= 600; w -= 8) resize(stage, w);
+    for (let w = 792; w >= 600; w -= 8) resizeWindow(stage, w);
     settle();
     expect(stage.at(reader)).toBe(before);
     stop();
@@ -181,8 +270,8 @@ describe("skipping far rows while the chat's width moves", () => {
     settle();
     expect(stage.at(reader)).toBe(before);
     // A window resize whose first frame is already a long way from the width at rest.
-    for (let w = 640; w >= 520; w -= 8) resizeAnchored(stage, w);
-    for (let w = 528; w <= 800; w += 8) resizeAnchored(stage, w);
+    for (let w = 640; w >= 520; w -= 8) resizeWindow(stage, w, resizeAnchored);
+    for (let w = 528; w <= 800; w += 8) resizeWindow(stage, w, resizeAnchored);
     settle();
     expect(stage.skipped()).toBe(0);
     expect(stage.at(reader)).toBe(before);
@@ -268,7 +357,7 @@ describe("skipping far rows while the chat's width moves", () => {
     expect(stage.skipped()).toBe(0);
     expect(stage.at(reader)).toBe(there);
     // A window resize next, with no scroll in between: the place it holds is the one the catch-up ended on.
-    for (let w = 592; w >= 500; w -= 8) resize(stage, w);
+    for (let w = 592; w >= 500; w -= 8) resizeWindow(stage, w);
     settle();
     expect(stage.at(reader)).toBe(there);
     stop();
