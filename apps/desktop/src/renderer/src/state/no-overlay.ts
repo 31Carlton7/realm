@@ -135,7 +135,7 @@ export function placeAnchored(i: AnchoredInput): AnchoredPlacement {
 /**
  * A submenu's spot: right of its menu with its first row level with the row that opened it, as an
  * OS submenu stands, or left of the menu where the right side runs off the window or onto a browser
- * view. Null where neither side is clear; the caller then places it as an anchored surface.
+ * view. Null where neither side is clear; the caller then has the views step aside.
  */
 export function placeBeside(i: {
   menu: { left: number; right: number }; top: number; size: Size; win: Size; gap: number; margin: number; avoid: readonly Rect[];
