@@ -44,7 +44,9 @@
    are: anchored to the top, because a screenshot's top is what names it, and centred across. A thin
    line inside its edge, the Library thumbnail's, keeps a white page from melting into a light ground. */
 .fc .ft.thumb { background: var(--file-thumb-ground); overflow: hidden; }
-.fc .ft.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+/* Laid out over the tile as the Library's picture is, and free of the transcript's own picture rule
+   (`.md img`: its height, corner and outline), which would stretch it below the tile. */
+.fc .ft.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 0; outline: none; }
 .fc .ft.thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--shadow-file-thumbnail); }
 :root[data-mode="dark"] .fc .ft.thumb::after { box-shadow: var(--shadow-file-thumbnail-dark); }
 .fc .file-state { font-weight: var(--t-weight-medium); }
