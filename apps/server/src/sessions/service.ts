@@ -19,6 +19,7 @@ import type { Answerer } from "../browsers/permissions";
 import { NotFoundError, RpcError } from "../store/rows";
 import { buildHandoffContext, defaultAccountId, hasAccounts, shouldSurfaceWrite, switchNote, type AccountKind } from "@realm/contracts";
 import type { FailoverHooks } from "./failover";
+import { recordWithMessage } from "../hosts/deliveries";
 import { relayedOf, type HostRouter } from "../hosts/router";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import type { QueueStore } from "./queue-store";
@@ -1771,7 +1772,8 @@ export class SessionService {
     this.onEvent(id, sessionEvent("feedback", { messageId, rating }));
   }
   async setOptions(id: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<Session> {
-    // The host's session takes it first; the row below then says what the host is running.
+    // Held for the host before the row moves: the row says it at once, and the router puts the old
+    // options back if the host refuses the change or may not have had it.
     if (this.hosted(this.get(id))) await this.d.hostRouter!.setOptions(id, o);
     const modeInForce = this.get(id).permissionMode;
     const s = this.d.sessions.update({ id, ...o });
@@ -2719,6 +2721,8 @@ export class SessionService {
     try {
       const stored = this.d.events.append(id, ev);
       update?.();
+      // A Mac's send writes its delivery id with the message it made (`HostDeliveries.once`).
+      if (ev.type === "user_message") recordWithMessage(id);
       this.d.sessions.setLastEventSeq(id, stored.seq);
       if (ev.type === "user_message" || ev.type === "assistant_text") this.d.sessions.touchActivity(id, ev.ts);
       this.d.db.exec("COMMIT");

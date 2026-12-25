@@ -94,7 +94,9 @@ import { ComputerSetupStore } from "./store/computer-setup";
 import { CtlError } from "./ctl/errors";
 import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
+import { HostOutboxStore } from "./store/host-outbox";
 import { HostSessionsStore } from "./store/host-sessions";
+import { HostDeliveries } from "./hosts/deliveries";
 import { HostRouter } from "./hosts/router";
 import { HostTokens, TokenFile } from "./hosts/tokens";
 import { cloudHostTarget } from "./hosts/dial";
@@ -1652,6 +1654,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const deferred = new DeferredDelegation(db);
   const hostRouter = new HostRouter({
     store: new HostSessionsStore(db),
+    outbox: new HostOutboxStore(db),
     dial: async (hostId) => {
       const host = cloudHosts.get(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
@@ -1661,7 +1664,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
     spaceName: (id) => spaces.get(id)?.name ?? null,
+    hostName: (id) => cloudHosts.get(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
+    restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),
   });
   const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
@@ -2222,6 +2227,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     cwd: join(opts.home, "meeting-summary"),
   }) });
   let drainTimer: ReturnType<typeof setInterval> | undefined;
+  // A Mac's held calls this computer has acted on. A Mac that never came back to confirm them is
+  // let go after 30 days, checked at start and once a day.
+  const deliveries = new HostDeliveries(db);
+  deliveries.forgetStale();
+  const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
+  forgetStaleDeliveries.unref?.();
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
@@ -2229,6 +2240,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
+    deliveries,
     owner,
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
@@ -2397,6 +2409,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     liveAnswers.close();
     meetingNotes.close();
     hostRouter.close();
+    clearInterval(forgetStaleDeliveries);
     tunnels.closeAll();
     stopLogPrune();
     sshAgent.stop();
@@ -2434,7 +2447,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
 
   if (opts.access) {
     try {
-      access = await startAccess({ rpc, home: opts.home, log: (line) => console.error(line), ...opts.access });
+      access = await startAccess({ rpc, home: opts.home, log: (line) => console.error(line), tokensNow: (valid) => deliveries.forgetRevoked(valid), ...opts.access });
     } catch (e) {
       // The port was taken, most likely. Nothing may be left running for a boot that failed.
       await closeApp();
