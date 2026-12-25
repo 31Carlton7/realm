@@ -5,14 +5,16 @@
  *   pnpm build && LIVE_PARTS=session node apps/desktop/scripts/hover-motion-live.mjs
  *
  * Parts (LIVE_PARTS, comma separated; blank runs all, which takes longer than one CI check may):
- *   session   the session window: sidebar, top strip, transcript, prompter, side pane; its menus, the
- *             palette and the tooltip; plus the calibration rows
+ *   session   the session window: sidebar, top strip, transcript, prompter, side pane, and the tooltip;
+ *             plus the calibration rows
  *   settings  every Settings page this OS draws
  *   space     the space page's and the profile page's tabs
  *   pages     the rail's destinations and the Library's, Connections', Schedules', You and Code review pages
  *   sheets    every sheet that opens without a server-side precondition
  *   panes     the other pane kinds: diff, agents, terminal, documents with a file, browser chrome, simulator,
  *             machine, viewer, outputs, checkpoints
+ *   menus     the model picker, the prompter's add menu, a sidebar row's context menu, the pane's menu,
+ *             the space menu and the command palette
  *   reduce    the session window again under prefers-reduced-motion: reduce
  *
  * How one control is measured. The pointer is parked off the page, so nothing is hovered. The control's
@@ -42,7 +44,7 @@ import { inventory } from "./hover-motion-inventory.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-hover-motion-live");
 fs.mkdirSync(OUT, { recursive: true });
-const PARTS = (process.env.LIVE_PARTS || "session,settings,space,pages,sheets,panes,reduce").split(",").map((s) => s.trim()).filter(Boolean);
+const PARTS = (process.env.LIVE_PARTS || "session,menus,settings,space,pages,sheets,panes,reduce").split(",").map((s) => s.trim()).filter(Boolean);
 const SAMPLE_MS = 380;
 const BUDGET_MS = Number(process.env.HOVER_BUDGET_MS ?? 10.5 * 60_000);
 const started = Date.now();
@@ -100,6 +102,12 @@ const app = await launchLiveApp({
   args: ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
 });
 const page = app.page;
+// A page that stops answering (a JS dialog, a hung handler) must cost one step, not the whole run.
+const rawEval = page.eval.bind(page);
+page.eval = (expr, extra) => Promise.race([rawEval(expr, extra), sleep(25_000).then(() => { throw new Error(`eval timed out: ${String(expr).slice(0, 80)}`); })]);
+await page.send("Page.enable").catch(() => {});
+page.on?.("Page.javascriptDialogOpening", () => { console.log("DIALOG dismissed"); page.send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {}); });
+const log = (m) => console.log(`${Math.round((Date.now() - started) / 1000)}s ${m}`);
 const W = 1440, H = 900;
 const mouse = (type, x, y, extra = {}) => page.send("Input.dispatchMouseEvent", { type, x, y, ...extra });
 const key = async (k, code = k, vk = 27) => {
@@ -242,8 +250,9 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
   const list = await page.eval(`window.__hm.collect(${JSON.stringify([...measured])}, ${JSON.stringify(scope)})`);
   const v = { view, n: ++viewCount, candidates: list.length, measured: 0, parked, park: parkAt, at: Date.now() - started };
   views.push(v);
-  console.log(`VIEW ${view}: ${list.length} controls`);
-  for (const c of list.slice(0, limit)) {
+  log(`VIEW ${view}: ${list.length} controls`);
+  for (const [k, c] of list.slice(0, limit).entries()) {
+    if (k && k % 40 === 0) log(`  ${view}: ${k} done`);
     if (outOfTime()) { v.cut = "time"; break; }
     measured.add(c.sig);
     try {
@@ -258,7 +267,7 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
       await mouse("mouseMoved", ...parkAt);
       await pOut;
       const fin = await page.eval(`window.__hm.finish(${JSON.stringify(matched)})`);
-      results.push({ view, ...c, tracked: prep.tracked, matched, ...fin });
+      results.push({ view, ...c, t: Date.now() - started, tracked: prep.tracked, matched, ...fin });
       v.measured++;
     } catch (err) {
       results.push({ view, ...c, error: String(err?.message ?? err).slice(0, 300) });
@@ -269,6 +278,7 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
 
 /** The tooltip: shown after its wait, and what it does on the way in and out. */
 async function measureTooltip(view, n = 3) {
+  log(`TOOLTIP ${view}`);
   await page.eval(ALLOW_TIP);
   const targets = await page.eval(`(() => [...document.querySelectorAll('button[title], [data-tip]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.top > 0 && r.bottom < innerHeight && e.checkVisibility(); })
     .slice(0, ${n}).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: (e.getAttribute("title") || e.getAttribute("aria-label") || "").slice(0, 40) }; }))()`);
@@ -335,6 +345,7 @@ const clickAt = async (x, y, button = "left") => {
 };
 const rectOf = (sel) => page.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.checkVisibility() && e.getBoundingClientRect().width > 0); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 async function openMenu(view, triggerSel, { button = "left", scope = null } = {}) {
+  log(`MENU ${view}`);
   const r = await rectOf(triggerSel);
   if (!r) { views.push({ view, skipped: `no trigger ${triggerSel}` }); return; }
   await clickAt(r.x, r.y, button);
@@ -389,6 +400,7 @@ try {
   const showSession = async () => { await closeAll(); await openRow(); };
 
   for (const part of PARTS) {
+    log(`PART ${part}`);
     if (part === "session" || part === "reduce") {
       if (part === "reduce") await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
       const tag = part === "reduce" ? "reduce: " : "";
@@ -402,6 +414,8 @@ try {
       await measureView(`${tag}session window`);
       if (part === "reduce") continue;
       await measureTooltip("session window", 3);
+    }
+    if (part === "menus") {
       await openMenu("model picker", CHIP);
       await openMenu("prompter add menu", '.panehost .composer .composer-attach[aria-label="Add"]');
       await openMenu("session row context menu", ".item-list .item-row", { button: "right" });
