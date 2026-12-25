@@ -423,8 +423,9 @@ try {
         // The agent word is whole on the count's row or not drawn at all, and the roll starts within one gap of
         // the last word drawn: never "8", an empty run where the word wrapped away, then "· 1 needs you".
         for (const mix of ["many", "both"]) {
+          // A request the stack has not seen opens it, so fold it back to the line it measures.
           await seed(MIXES[mix]);
-          await sleep(200);
+          await fold();
           const gap = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0);
             const part = s?.querySelector(".prompter-stack-agents"); const count = part?.querySelector(".prompter-stack-agent-count");
             const word = part?.querySelector(".prompter-stack-agent-word"); const roll = part?.querySelector(".prompter-stack-roll");
