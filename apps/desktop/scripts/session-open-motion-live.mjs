@@ -1,6 +1,7 @@
 /**
  * What moves when a session opens, frame by frame: an existing session opened from its sidebar row,
- * and a new one from the New session button and from ⌘N (Ctrl+N off a Mac).
+ * warm (drawn before) and cold (never drawn since launch), and a new one from the New session button
+ * and from ⌘N (Ctrl+N off a Mac).
  *
  *   pnpm build && LIVE_OUT_DIR=<dir> node apps/desktop/scripts/session-open-motion-live.mjs
  *
@@ -102,6 +103,9 @@ const SAMPLER = `(() => {
     dock: (p) => p?.querySelector('.composer-dock'),
     card: (p) => p?.querySelector('.composer-dock > .composer'),
     greeting: (p) => p?.querySelector('.hero-greeting'),
+    words: (p) => p?.querySelector('.hero-greeting > span'),
+    firstRow: (p) => p?.querySelector('.transcript-col > [data-prompt], .transcript-col > .msg-assistant-row'),
+    lastRow: (p) => [...(p?.querySelectorAll('.transcript-col > .msg-user-row, .transcript-col > .msg-assistant-row') ?? [])].at(-1),
     under: (p) => p?.querySelector('.composer-dock > :last-child:not(.composer)'),
     bar: (p) => p?.closest('.panel')?.querySelector(':scope > .panel-bar'),
   };
@@ -130,7 +134,8 @@ const SAMPLER = `(() => {
         const key = (a.animationName ?? a.transitionProperty ?? a.id ?? 'script') + ' @ ' + name(target);
         if (anims.has(key)) continue;
         const t = a.effect.getTiming();
-        anims.set(key, { kind: a.constructor.name, name: a.animationName ?? a.transitionProperty ?? (a.id || 'script'), target: name(target), duration: t.duration, easing: t.easing, delay: t.delay, fill: t.fill, firstSeen: r1(now - t0) });
+        const curve = a.effect.getKeyframes?.()[0]?.easing;
+        anims.set(key, { kind: a.constructor.name, name: a.animationName ?? a.transitionProperty ?? (a.id || 'script'), target: name(target), duration: t.duration, easing: curve && curve !== 'linear' ? curve : t.easing, delay: t.delay, fill: t.fill, firstSeen: r1(now - t0) });
       }
       if (now - t0 < ms) requestAnimationFrame(tick);
       else resolve({ wall, prompterAt, frames, animations: [...anims.values()] });
@@ -246,10 +251,12 @@ try {
   await ev(SAMPLER);
   const acme = (await api.call("spaces.list", {}))[0];
   const idle = (id) => until(async () => (await api.call("sessions.get", { id })).status === "idle", 30_000, "the turn ends");
-  for (const [title, sends] of [["Flaky clock tests", ["OM short"]], ["Release notes draft", ["OM long", "OM long"]]]) {
+  const made = async (title, sends = ["OM short"]) => {
     const { session: s } = await api.call("sessions.create", { spaceId: acme.id, agentKind: "fake", permissionMode: "default", title });
     for (const text of sends) { await api.call("sessions.send", { id: s.id, text, attachments: [], mentions: [] }); await idle(s.id); }
-  }
+  };
+  await made("Flaky clock tests");
+  await made("Release notes draft", ["OM long", "OM long"]);
   row("setup", { head: HEAD, platform: process.platform, rounds: ROUNDS, sampleMs: SAMPLE_MS });
 
   for (const [mode, theme] of [["dark", "rosepine"], ["light", "one"]]) {
@@ -257,14 +264,21 @@ try {
     await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 10_000, `${mode} ${theme}`);
     await sleep(1200);
     const look = `${mode}-${theme}`;
-    for (const pathName of ["open", "new-button", "new-key"]) {
+    for (const pathName of ["open", "cold", "new-button", "new-key"]) {
       const times = [];
       for (let i = 0; i < ROUNDS; i++) {
         // Every open starts from the same place: the short session in front, the long one behind it warm.
         await show("Release notes draft");
         await show("Flaky clock tests");
-        const res = await record(look, pathName, TRIGGERS[pathName]("Release notes draft"), i === 0);
+        const known = new Set((await api.call("sessions.list", { spaceId: acme.id })).map((x) => x.id));
+        // A cold open is a session never drawn since launch: made here, through the server, so its row is new.
+        let target = "Release notes draft";
+        if (pathName === "cold") { target = `Cold open ${look} ${i + 1}`; await made(target); await until(() => ev(`!!${ROW(target)}`), 15_000, "the cold row"); await sleep(500); }
+        const res = await record(look, pathName, pathName === "cold" ? TRIGGERS.open(target) : TRIGGERS[pathName](target), i === 0);
         times.push(res.prompterAt);
+        await sleep(400);
+        // The sessions an open made, gone again, so the two rows above stay in the list's first rows.
+        for (const x of await api.call("sessions.list", { spaceId: acme.id })) if (!known.has(x.id) || pathName === "cold" && x.title === target) await api.call("sessions.delete", { id: x.id });
         await sleep(400);
       }
       row(`${look} ${pathName} timing`, { prompterAtMs: times, median: median(times) });
