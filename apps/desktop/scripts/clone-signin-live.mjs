@@ -123,6 +123,15 @@ async function press(find) {
 }
 const menuRow = (label) => `[...document.querySelectorAll('.machine-menu [role^="menuitem"]')].find((r) => r.textContent.startsWith(${js(label)}))`;
 const menuText = () => evalIn(`[...document.querySelectorAll('.machine-menu')].map((m) => m.textContent).join(" | ")`);
+/** Presses a chip until its menu shows `needle`: a press while the prompter still settles can land as it moves. */
+async function openMenu(find, needle) {
+  await until(async () => {
+    if ((await menuText()).includes(needle)) return true;
+    await press(find);
+    await sleep(700);
+    return (await menuText()).includes(needle);
+  }, 20_000, `the menu with ${needle}`);
+}
 const dialog = (name) => `document.querySelector('[role="dialog"][aria-label=${js(name)}]')`;
 const button = (scope, label) => `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)})`;
 
@@ -238,8 +247,7 @@ async function main() {
   await until(() => evalIn(`!!document.querySelector('[data-session="${session.id}"]')`), 20_000, "the session row");
   await press(`document.querySelector('[data-session="${session.id}"]')`);
   await until(() => evalIn(`!!__live.shown('.strip-host-project')`), 20_000, "the project chip");
-  await press(`__live.shown('.strip-host-project')`);
-  await until(async () => (await menuText()).includes("Clone another repo"), 15_000, "the project menu");
+  await openMenu(`__live.shown('.strip-host-project')`, "Clone another repo");
   const menu = await menuText();
   check("the project chip offers this space's repo and another", menu.includes("Clone this space's repo") && menu.includes(`octocat/Hello-World · ${source?.branch}, into ~/realm/Hello-World`) && menu.includes("Any git address lab can reach"), menu);
   await shots("1-menu", [COMPOSER, MENUS]);
@@ -256,8 +264,7 @@ async function main() {
   await shots("2-cloned", [COMPOSER]);
 
   // private
-  await press(`__live.shown('.strip-host-project')`);
-  await until(async () => (await menuText()).includes("Clone another repo"), 15_000, "the project menu again");
+  await openMenu(`__live.shown('.strip-host-project')`, "Clone another repo");
   await press(menuRow("Clone another repo"));
   const sheet = dialog("Clone a repo on lab");
   await until(() => evalIn(`!!${sheet}`), 10_000, "the clone window");
