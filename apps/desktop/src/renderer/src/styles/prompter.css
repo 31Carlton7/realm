@@ -1212,6 +1212,7 @@
 .prompter-stack-title { display: flex; align-items: center; gap: var(--sp-2); flex: none; padding-left: var(--sp-3); }
 .prompter-stack-title > svg { color: var(--ink-3); }
 .prompter-stack-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prompter-stack-head[hidden] { display: none; }
 .prompter-stack-head .seg-opt { pointer-events: auto; }
 
 /* The switch is the app's one segmented control, a step taller and a gap wider here so its track on

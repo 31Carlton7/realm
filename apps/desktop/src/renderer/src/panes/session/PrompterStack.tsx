@@ -209,15 +209,13 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
             <Icon name={shown ? "chevronDown" : "chevronUp"} size={16} />
           </span>
         </button>
-        {shown && (
-          <div className="prompter-stack-head">
-            {head}
-            <span className="prompter-stack-meta">
-              {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
-            </span>
-            {tabShown === "agents" && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
-          </div>
-        )}
+        <div className="prompter-stack-head" hidden={!shown}>
+          {head}
+          <span className="prompter-stack-meta">
+            {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
+          </span>
+          {tabShown === "agents" && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+        </div>
       </div>
       <div id={sheetId} className="prompter-stack-sheet" inert={!shown || undefined}>
         <div className="prompter-stack-sheet-in">
