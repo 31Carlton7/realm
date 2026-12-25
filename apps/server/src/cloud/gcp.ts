@@ -140,6 +140,33 @@ export class GcpProvider implements CloudProvider {
     return { providerRef: `projects/${project}/zones/${zone}/instances/${name}`, endpoint: null };
   }
 
+  /**
+   * Changes a made VM's machine type, the only thing Google lets change in place. Compute Engine takes
+   * a new type only while the VM is stopped, so a running one is stopped, changed and started again; a
+   * stopped one stays stopped. When Google refuses the type, a VM that was running is started again
+   * and Google's error is passed on as it wrote it.
+   */
+  async update(ref: string, spec: CloudHostSpec): Promise<void> {
+    if (!GCP_HOURLY[spec.size]) {
+      throw new CtlError("CLOUD_SPEC_FIXED", `Realm can change a Google Cloud machine to ${Object.keys(GCP_HOURLY).join(", ")}, not ${spec.size}`);
+    }
+    const vm = await this.run(instanceArgs("describe", ref)) as Instance;
+    if (lastPart(vm.machineType) === spec.size) return;
+    const running = vm.status === "RUNNING";
+    if (!running && vm.status !== "TERMINATED") {
+      throw new CtlError("CLOUD_HOST_BUSY", `${vm.name} is ${vm.status.toLowerCase()}. Change its machine type once it is running or stopped.`);
+    }
+    if (running) await this.pause(ref);
+    try {
+      await this.run([...instanceArgs("set-machine-type", ref), `--machine-type=${spec.size}`]);
+    } catch (e) {
+      // Google's refusal is the error worth showing; a start that fails after it shows in Edit as Stopped.
+      if (running) await this.start(ref).catch(() => {});
+      throw e;
+    }
+    if (running) await this.start(ref);
+  }
+
   async start(ref: string): Promise<void> { await this.run(instanceArgs("start", ref)); }
 
   async pause(ref: string): Promise<void> { await this.run(instanceArgs("stop", ref)); }

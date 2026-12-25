@@ -13,8 +13,8 @@ export const IDLE_STOP_CHOICES = [
   { value: "120", label: "2 hours" }, { value: "240", label: "4 hours" },
 ];
 
-/** A VM's fields as today's create takes them. Only its labels, and when it stops itself once Realm
- *  runs on it, can be changed after create yet. */
+/** A VM's fields as today's create takes them. Its labels, and when it stops itself once Realm runs
+ *  on it, can be changed after create; a driver that can change its size says so itself. */
 function vmOptions(sizeLabel: string): DriverOption[] {
   return [
     { key: "region", label: "Region", type: "string", group: "basic", mutable: "no", required: true },
@@ -46,16 +46,26 @@ const gcpPreset = (id: string, label: string, size: string, vcpu: number, memory
   return { id, label, vcpu, memoryGb, options: { ...options, size } };
 };
 
-/** Logged in to over SSH with the computer's own key and reached through a tunnel (SPEC 5.2). */
+/** The E2 types Realm has list prices for (`GCP_HOURLY`), which a VM can move between in place. */
+const GCP_MACHINE_TYPES = [
+  { value: "e2-micro", label: "e2-micro · 2 shared vCPU, 1 GB" },
+  { value: "e2-small", label: "e2-small · 2 shared vCPU, 2 GB" },
+  { value: "e2-standard-2", label: "e2-standard-2 · 2 vCPU, 8 GB" },
+  { value: "e2-standard-4", label: "e2-standard-4 · 4 vCPU, 16 GB" },
+  { value: "e2-standard-8", label: "e2-standard-8 · 8 vCPU, 32 GB" },
+];
+
+/** Logged in to over SSH with the computer's own key and reached through a tunnel (SPEC 5.2). Its
+ *  machine type changes from Edit with a stop and start (`GcpProvider.update`). */
 export const GCP_DRIVER: DriverMeta = {
   id: "gcp", kind: "machine", name: "Google Cloud", logo: "googleCloud",
-  options: vmOptions("Machine type"),
+  options: vmOptions("Machine type").map((o): DriverOption => (o.key === "size" ? { ...o, type: "choice", choices: GCP_MACHINE_TYPES, mutable: "restart" } : o)),
   presets: [
     gcpPreset("small", "Small", "e2-standard-2", 2, 8),
     gcpPreset("medium", "Medium", DEFAULT_CLOUD_HOST_SPECS.gcp.size, 4, 16),
     gcpPreset("large", "Large", "e2-standard-8", 8, 32),
   ],
-  capabilities: { ...VM_CAPABILITIES, link: "ssh-tunnel" },
+  capabilities: { ...VM_CAPABILITIES, resize: "cold", link: "ssh-tunnel" },
 };
 
 export const AWS_DRIVER: DriverMeta = {
