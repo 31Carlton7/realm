@@ -196,6 +196,14 @@ try {
   const browserItem = await ev(`${STORE}.getState().items.find((i) => i.kind === "browser")?.id ?? null`);
   if (!browserItem) throw new Error("no browser item in the store");
   const TAB = `document.querySelector('.pane-tab[data-id=${js(browserItem)}]')`;
+  /** Right-click the page's tab where it shows: its strip scrolls, and a narrow one clips the tab. */
+  const tabMenu = async () => {
+    const at = await ev(`(() => { const t = ${TAB}, s = t?.closest('.pane-tabs, .pane-tabs-pinned'); if (!t || !s) return null;
+      t.scrollIntoView({ inline: "start", block: "nearest" }); const a = t.getBoundingClientRect(), b = s.getBoundingClientRect();
+      const l = Math.max(a.left, b.left), r = Math.min(a.right, b.right); return r - l < 8 ? null : { x: (l + r) / 2, y: a.top + a.height / 2 }; })()`);
+    if (!at) throw new Error("the page's tab is not in sight");
+    for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "right", buttons: 2, clickCount: 1 });
+  };
   await openSideTool(page, TITLE, "Documents");
   await until(() => ev(`!!document.querySelector('.pane-tabs-add')`), 15_000, "the side pane's +");
   // Documents in front first, the page's view put away, so the wait below cannot pass on the frame before.
@@ -233,7 +241,7 @@ try {
     await picture(`${size}-side-plus.png`);
     await closeAll();
 
-    await press(`${TAB}?.querySelector('.pane-tab-label')`, "right");
+    await tabMenu();
     await until(async () => (await menus()).length > 0, 5_000, "the tab's menu");
     await clearOfPage(`${size}: a right-click on the page's tab`);
     await picture(`${size}-tab-menu.png`);
@@ -378,7 +386,7 @@ try {
       await picture(`${mode}-${name}.png`);
       await closeAll();
     }
-    await press(`${TAB}?.querySelector('.pane-tab-label')`, "right");
+    await tabMenu();
     await until(async () => (await menus()).length > 0, 5_000, "the tab's menu");
     await picture(`${mode}-tab-menu.png`);
     await closeAll();

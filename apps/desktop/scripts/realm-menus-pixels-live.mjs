@@ -223,14 +223,18 @@ const scenes = {
   plus: (s) => judge(s, () => press(PLUS), "New tab"),
   session: (s) => judge(s, () => press(SESSION_MORE), `Actions for ${TITLE}`),
 };
+/** Right-click the page's tab where it shows: its strip scrolls, and a narrow one clips the tab. */
+async function tabMenu() {
+  const at = await page.eval(`(() => { const t = ${TAB}, s = t?.closest('.pane-tabs, .pane-tabs-pinned'); if (!t || !s) return null;
+    t.scrollIntoView({ inline: "start", block: "nearest" }); const a = t.getBoundingClientRect(), b = s.getBoundingClientRect();
+    const l = Math.max(a.left, b.left), r = Math.min(a.right, b.right); return r - l < 8 ? null : { x: (l + r) / 2, y: a.top + a.height / 2 }; })()`);
+  if (!at) throw new Error("the page's tab is not in sight");
+  for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "right", buttons: 2, clickCount: 1 });
+}
 // A tab's menu is named for the tab.
 const tabLabel = () => page.eval(`(() => { const t = ${TAB}; return 'Tab ' + (t?.querySelector('.pane-tab-title')?.textContent ?? ''); })()`);
 async function scene(name, which) {
-  if (which === "tab") {
-    // A narrow strip shows one tab, and scrolls: the page's own may be out of its sight.
-    await page.eval(`((${TAB})?.scrollIntoView({ inline: "nearest" }), true)`);
-    return judge(name, () => press(TAB, "right"), await tabLabel());
-  }
+  if (which === "tab") return judge(name, tabMenu, await tabLabel());
   return scenes[which](name);
 }
 
