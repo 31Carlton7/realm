@@ -802,8 +802,16 @@ Every corner sits on one ladder of five rungs and a pill:
 - `--r-xl`, 28: sheets, the palette, the space switcher, the prompter, your own message
 - `--r-pill`: a switch, a status pill, send, avatars, dots. A true capsule.
 
-`--r-frame`, 16, is the one corner off the ladder: the window frame's two top corners, where the
-card's rung read as too round at window scale. A corner written as a number is the failure. Five
+`--r-frame`, 16, is the window's own corner, the Mac's, curve and all (the owner, 12-24). Inside it,
+every pane wears one corner off the ladder, `--pane-corner`: 8 on the window's curve (`--corner-frame`)
+rather than the ladder's 60 %. The rim, the sidebar, the session, the floating side panel and a page
+all read it, on all four of the panel's corners, so a sheet beside another reads as the same corner
+and none is picked per place (the owner chose the small one everywhere, 12-24, over a larger corner
+with only the window-edge ones nested). The side panel floats on the frame's colour with a gap round
+it, as the sidebar does. A picture laid under a pane or a page stops at that corner, clipped by the
+box that owns the corner. A page over the panes is the whole column, so the rim's outline is the
+page's and runs full width; the rim ending at the chat stood in the page as a stray line. A corner
+written as a number is the failure. Five
 rungs are few enough to remember and to check in review, and menus sit high on the ladder because
 the owner asked for fewer radii and higher ones, menus most of all (12-01).
 
