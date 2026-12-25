@@ -93,3 +93,15 @@ describe("a picture at the pane's corner", () => {
     }
   });
 });
+
+describe("the floating side panel's divider", () => {
+  it("lights a round-ended line down the gap's middle, clear of the corners, and takes the whole gap", () => {
+    // THE MUTANTS: the line back on the chat's edge (inset-inline -1px), squaring off its corner; the
+    // line run into the corners; the hit area left at the chat's edge; the box lit on hover.
+    const edge = '.panehost[data-panel="beside"] > .panel-edge';
+    expect(rule(`${edge}::before`)).toContain("inset: calc(var(--frame-top) + var(--pane-corner)) auto calc(var(--pane-gap) + var(--pane-corner)) calc((var(--pane-gap) - 3px) / 2); width: 3px; border-radius: var(--r-pill);");
+    expect(rule(`${edge}::after`)).toContain("inset: 0 calc(var(--frame-border) - var(--pane-gap)) 0 -3px;");
+    expect(rule(edge)).toContain("background: var(--chrome-ground);");
+    expect(rule(edge)).toContain("clip-path: inset(var(--frame-top) calc(0px - var(--pane-gap)) 0 -4px);");
+  });
+});

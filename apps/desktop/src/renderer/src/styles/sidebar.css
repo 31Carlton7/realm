@@ -163,8 +163,16 @@
   corner-shape: var(--corner-frame); overflow: clip; box-shadow: var(--shadow-frame);
   --pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));
 }
-/* The divider keeps its box, hit area and cursor, and rests on the gap's colour instead of a line. */
-.panehost[data-panel="beside"] > .panel-edge:not(:hover, [data-resize-handle-active], [data-resizing]) { background: var(--chrome-ground); }
+/* The divider is the gap (the owner, 12-24). Its 1 pt box keeps the gap's colour in every state, the
+   whole gap takes the pointer, and the lit line runs down the gap's middle with round ends, stopping
+   where the pane corners either side begin: on the chat's edge it squared off the chat's corner. The
+   web page's view starts inside the panel's line, so the line in the gap is never under it. */
+.panehost[data-panel="beside"] > .panel-edge { background: var(--chrome-ground);
+  clip-path: inset(var(--frame-top) calc(0px - var(--pane-gap)) 0 -4px); }
+.panehost[data-panel="beside"] > .panel-edge::before {
+  inset: calc(var(--frame-top) + var(--pane-corner)) auto calc(var(--pane-gap) + var(--pane-corner)) calc((var(--pane-gap) - 3px) / 2);
+  width: 3px; border-radius: var(--r-pill); }
+.panehost[data-panel="beside"] > .panel-edge::after { inset: 0 calc(var(--frame-border) - var(--pane-gap)) 0 -3px; }
 /* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
    held would show through it, their bars through the page's clear bar as well. */
 :root:has(.page-overlay) .main :is(.panel, .view-panel):not(.page-overlay *) { visibility: hidden; }

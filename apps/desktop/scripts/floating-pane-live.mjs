@@ -225,7 +225,7 @@ try {
               const want = 8;
               // The top line is the rim's (gap 0), level with the sidebar's; the gap is on the other three sides.
               row(`${tag}: the top is on the rim's line, and the gap is 8 pt right, bottom and to the chat`, !!facts && Math.abs(facts.gap.top) <= 0.5 && ["right", "bottom", "left"].every((k) => Math.abs(facts.gap[k] - 8) <= 0.5), facts?.gap);
-              row(`${tag}: the divider keeps its hit area and cursor`, facts?.divider?.cursor === "col-resize" && facts.divider.hit.join() === "-3px,-3px", facts?.divider);
+              row(`${tag}: the divider takes the whole gap and keeps its cursor`, facts?.divider?.cursor === "col-resize" && facts.divider.hit.join() === "-3px,-7px", facts?.divider);
               // superellipse(1.89) is |x|^3.7 + |y|^3.7 = 1 over the extent, so the curve crosses the
               // diagonal 1 - 2^(-1/3.7) of the extent in from the box's corner. The first pixel off the
               // gap is antialiased, so it reads up to a device pixel or two early.
@@ -263,6 +263,28 @@ try {
             const r = ${js(r)}, k = ${scale}, cv = document.createElement("canvas"); cv.width = r.width * k; cv.height = r.height * k;
             cv.getContext("2d").drawImage(i, r.x * k, r.y * k, r.width * k, r.height * k, 0, 0, cv.width, cv.height); return cv.toDataURL("image/png").split(",")[1]; })()`);
           fs.writeFileSync(path.join(OUT, `${tag}-${name}.png`), Buffer.from(b, "base64"));
+        }
+      }
+
+      // The divider under the pointer: the lit line down the gap's middle, stopping short of the corners.
+      {
+        await setTab(tabs.doc ?? tabs.web);
+        const e = await rectOf(`document.querySelector(".panehost > .panel-edge")`);
+        const top = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"))`);
+        if (e) {
+          const y = Math.round((top + e.bottom) / 2);
+          await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: e.x + 0.5, y });
+          await sleep(500);
+          const png = await shoot2x(`${tag}-divider-hover.png`);
+          await crop(png, `${tag}-divider-hover-top.png`, { x: e.x - 30, y: top - 10, width: 60, height: 60 });
+          await crop(png, `${tag}-divider-hover-bottom.png`, { x: e.x - 30, y: e.bottom - 50, width: 60, height: 50 });
+          const lit = await ev(`(() => { const edge = document.querySelector(".panehost > .panel-edge"), b = getComputedStyle(edge, "::before");
+            return { hovered: edge.matches(":hover"), opacity: b.opacity, left: b.left, width: b.width, top: b.top, bottom: b.bottom, radius: b.borderTopLeftRadius }; })()`);
+          console.log(`${tag} divider hover ${js(lit)}`);
+          if (AFTER) row(`${tag}: hovered, the line is 3 pt down the gap's middle with round ends, clear of the corners`,
+            lit.hovered && lit.opacity === "1" && lit.left === "2.5px" && lit.width === "3px" && parseFloat(lit.top) > top + 13 && parseFloat(lit.bottom) > 21 && parseFloat(lit.radius) > 1, lit);
+          await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: H - 5 });
+          await sleep(400);
         }
       }
 
