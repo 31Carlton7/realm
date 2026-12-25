@@ -14,7 +14,8 @@
  * --run downloads that Server tarball run's realm-server-linux artifact into the folder first (default
  * apps/desktop/release/server, where the app's build reads the SHA-256s it bundles). Every file is checked
  * against SHA256SUMS and the app's version before anything else. Without --upload it prints what it would
- * upload and touches nothing. It uploads nothing while the base in downloads.json is a .invalid placeholder.
+ * upload and touches nothing. It uploads nothing unless the base in downloads.json is a GitHub repository's
+ * releases/download.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -114,11 +115,8 @@ export function releaseServer({ root, argv, exec, log }) {
     exec("gh", ["run", "download", opts.run, "--name", "realm-server-linux", "--dir", dir], { cwd: root });
   }
   const plan = planUpload(dir, version, base);
-  if (new URL(base).hostname.endsWith(".invalid") && opts.upload) {
-    throw new Error(`the download address ${base} is a placeholder (apps/server/src/computers/downloads.json): nothing uploaded`);
-  }
   const repo = releaseRepo(base);
-  if (!repo && opts.upload) throw new Error(`the download address ${base} is not a GitHub repository's releases/download: nothing uploaded`);
+  if (!repo && opts.upload) throw new Error(`the download address ${base} (apps/server/src/computers/downloads.json) is not a GitHub repository's releases/download: nothing uploaded`);
 
   log(`[release-server] Realm ${version}, ${opts.upload ? `uploading to the prerelease ${tag} on ${repo}` : `DRY RUN, nothing uploaded. Release ${tag}, a prerelease`}`);
   for (const { file, url, bytes } of plan) log(`  ${url}  (${(bytes / 1e6).toFixed(1)} MB, ${file})`);

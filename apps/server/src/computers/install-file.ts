@@ -1,8 +1,9 @@
 // Gets realm-server-<version>-linux-<arch>.tar.gz onto a computer for setup's Install Realm step, and the
 // pinned `claude` package from npm for its Claude step (SPEC 2.2).
-// The computer fetches it from the public address first (GitHub redirects it to its file host, which curl -L,
-// wget and fetch follow). Any failure there (no curl or wget, no network, a 403, a 404, a 5xx, a checksum mismatch) takes the Mac's copy instead: the one in
-// ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way uploaded over SSH.
+// The computer fetches it from the public address first, following GitHub's redirect to its file host. Any
+// failure there (no curl or wget, no network, a 403, a 404, a 5xx, a checksum mismatch) takes the Mac's copy
+// instead: the one in ~/Realm/cache/server/ when it is there, else one the Mac downloads into it, either way
+// uploaded over SSH.
 // Every copy is checked against the hash this build of the app was given, never one fetched beside it.
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
