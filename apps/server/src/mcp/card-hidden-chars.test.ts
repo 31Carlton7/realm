@@ -3,13 +3,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, type FakeScript } from "@realm/adapters";
-import type { SessionEvent, StoredSessionEvent } from "@realm/contracts";
+import type { SessionEvent, StoredSessionEvent, Teammate } from "@realm/contracts";
 import { createApp, type App } from "../app";
 import { ProfilesStore } from "../store/profiles";
 import { ProjectsStore } from "../store/projects";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
-import type { Teammate } from "../teammates/store";
 import { waitFor } from "../test-utils";
 
 /**
