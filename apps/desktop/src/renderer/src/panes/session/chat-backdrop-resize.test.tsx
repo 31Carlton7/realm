@@ -111,6 +111,8 @@ describe("a picture behind a chat the pane keeps hidden", () => {
   /* A kept chat stays laid out at full size behind the one showing, so a new size reaches its picture
      while nobody can see it. */
   it("draws the chat's picture at the new size only once it is shown", async () => {
+    // Sizes the drag above did not draw at: a hushed picture is kept by its size and put back.
+    width = 1000;
     const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
     await store.getState().boot();
     vi.useFakeTimers();
@@ -120,7 +122,7 @@ describe("a picture behind a chat the pane keeps hidden", () => {
     expect(printed).toHaveBeenCalledTimes(1);
 
     rerender(at(false));
-    resizeTo(900);
+    resizeTo(700);
     await act(() => vi.advanceTimersByTimeAsync(RESIZE_QUIET_MS + 50));
     // THE MUTANT: no hold. Every hidden chat draws its picture again, ~100 ms each, for nobody.
     expect(printed).toHaveBeenCalledTimes(1);
@@ -130,7 +132,7 @@ describe("a picture behind a chat the pane keeps hidden", () => {
     // THE MUTANT: the held draw forgotten. Shown at the same size, no observer fires, and the
     // picture stays at the size it had.
     expect(printed).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(printed).mock.calls[1]?.[3]).toBe(Math.round(900 * Math.min(window.devicePixelRatio || 1, 2)));
+    expect(vi.mocked(printed).mock.calls[1]?.[3]).toBe(Math.round(700 * Math.min(window.devicePixelRatio || 1, 2)));
   });
 
   it("paints the empty session's picture at the new size only once it is shown", async () => {
