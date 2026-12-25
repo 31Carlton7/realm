@@ -20,9 +20,10 @@ export type WallLook = {
 };
 
 /** The wallpaper behind a session that has begun (13-session-wallpaper.html, THREAD), even to the pane's
- *  bottom edge with no fade (the owner, 12-17). */
+ *  bottom edge with no fade (the owner, 12-17). Dark's dots reach 0.2 of the way to the ink, down from
+ *  the mockup's 0.24: its bright patches competed with the words (the owner, 12-25: "slightly darker"). */
 export const THREAD_LOOK = {
-  dark: { lift: 0.24, contrast: 1.8, cell: 1 },
+  dark: { lift: 0.2, contrast: 1.8, cell: 1 },
   light: { lift: 0.14, contrast: 1.8, cell: 1 },
 } satisfies Record<"dark" | "light", WallLook>;
 
