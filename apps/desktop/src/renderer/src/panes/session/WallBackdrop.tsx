@@ -179,7 +179,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
         queued = 0;
         const box = pane.getBoundingClientRect();
         const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting()]);
-        if (key !== painted || drifting()) { painted = key; paint(performance.now()); }
+        if (key !== painted || drifting()) { painted = key; paint(performance.now()); } else fit();
         if (!raf && drifting()) raf = requestAnimationFrame(tick);
       });
     };
