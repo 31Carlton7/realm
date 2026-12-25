@@ -239,6 +239,22 @@ describe("the #1271 Library sweep", () => {
       }
     });
 
+        it("gives the ownership rules the mtime at the listed path too", async () => {
+      // Its own call wrote it while it ran, so the rules give it to the turn: never a candidate at all.
+      const theirs = `/tmp/${basename(work)}-theirs`;
+      const listed = `${theirs}/mine-shot.png`;
+      try {
+        const { kept, files } = await swept(
+          { theirsCwd: theirs, ownCalls: [`screencapture -x ${listed}`], extra: [{ path: listed, mtime: T + 2_050 }] },
+          async (path) => (path === listed ? T + 2_050 : null),
+        );
+        expect(kept).toEqual([]);
+        expect(files.map((f) => f.path)).not.toContain(listed);
+      } finally {
+        rmSync(theirs, { recursive: true, force: true });
+      }
+    });
+
         it("gives the ownership rules the mtimes it is given too", async () => {
       const read: string[] = [];
       await swept({}, async (path) => { read.push(path); return null; });
