@@ -214,6 +214,13 @@ async function main() {
   const c = cdp(renderer.webSocketDebuggerUrl);
   await c.ready;
   await c.send("Runtime.enable");
+  /* The anchored surfaces' stack (use-anchored-popover.ts's `opened`) is module state no page script can
+     reach, so the first array an entry of its shape is pushed onto is kept, to say who holds Escape. */
+  await evalIn(c, `(() => { const push = Array.prototype.push;
+    Array.prototype.push = function (...xs) { const x = xs[0];
+      if (!window.__opened && x && typeof x === "object" && "surface" in x && "anchor" in x) window.__opened = this;
+      return push.apply(this, xs); };
+    return true; })()`);
 
   /* Main's own inspector: the one place that knows where a native view is, and where the OS's pieces
      can be stood in for. The window is sized there rather than emulated in the renderer, because the
@@ -322,7 +329,9 @@ async function main() {
   /** What the window looks like to a key, for a dismissal that did not happen. */
   const keyState = () => evalIn(c, `({ focus: document.activeElement?.className || document.activeElement?.tagName, hasFocus: document.hasFocus(),
     menus: document.querySelectorAll('.popover.menu').length, popovers: [...document.querySelectorAll('.popover')].map((p) => p.getAttribute('aria-label') || p.className),
-    keys: window.__keys ?? null })`);
+    keys: window.__keys ?? null,
+    opened: window.__opened?.map((e) => ({ label: e.surface.current?.getAttribute?.('aria-label') ?? null, cls: e.surface.current?.className ?? null,
+      connected: !!e.surface.current?.isConnected, anchor: e.anchor?.current?.getAttribute?.('aria-label') ?? e.anchor?.current?.className ?? null })) ?? null })`);
   const watchKeys = () => evalIn(c, `(() => { window.__keys = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {

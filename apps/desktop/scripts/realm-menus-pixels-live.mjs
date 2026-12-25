@@ -213,7 +213,7 @@ const BROWSER = `[...document.querySelectorAll('.browser-pane')].find((p) => p.g
 const MORE = `${BROWSER}?.querySelector('.browser-more')`;
 const PLUS = `document.querySelector('.pane-tabs-add')`;
 const TAB = `[...document.querySelectorAll('.pane-tab')].find((t) => t.dataset.active !== undefined) ?? document.querySelector('.pane-tab')`;
-const SESSION_MORE = `document.querySelector(${JSON.stringify(`[aria-label="Pane menu for ${TITLE}"]`)})`;
+const SESSION_MORE = `document.querySelector(${JSON.stringify(`.panel-bar button[aria-label="Pane menu for ${TITLE}"]`)})`;
 
 const scenes = {
   browser: (s) => judge(s, () => press(MORE), "More"),
@@ -325,10 +325,13 @@ try {
   // ── 2–5. The menus themselves, on the browser's ⋯ and the session's ⋯ ──
   await scene("keys-browser", "browser");
   const focused = () => page.eval(`document.activeElement?.closest('.popover.menu') ? document.activeElement.querySelector('.menu-label')?.textContent ?? null : null`);
+  // A second apart: letters typed within a second of each other spell one name (Menu's TYPE_SELECT_MS).
   await key("h");
   const h = await focused();
+  await sleep(1100);
   await key("d");
   const d1 = await focused();
+  await sleep(1100);
   await key("d");
   const d2 = await focused();
   row("a letter jumps to the row it starts, and again to the next", h === "History" && d1 === "Device size" && d2 === "Downloads", { h, d1, d2 });

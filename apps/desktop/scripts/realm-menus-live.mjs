@@ -196,9 +196,11 @@ try {
   const TAB = `document.querySelector('.pane-tab[data-id=${js(browserItem)}]')`;
   await openSideTool(page, TITLE, "Documents");
   await until(() => ev(`!!document.querySelector('.pane-tabs-add')`), 15_000, "the side pane's +");
-  await until(() => ev(`!!${TAB}`), 10_000, "the page's tab");
+  // Documents in front first, the page's view put away, so the wait below cannot pass on the frame before.
+  await until(async () => (await ev(`${TAB}?.dataset.active === undefined`)) && !(await view())?.shown, 10_000, "Documents in front");
+  await ev(`(${TAB}).scrollIntoView({ inline: "nearest" }), true`);
   await press(`${TAB}?.querySelector('.pane-tab-label')`);
-  await until(async () => (await view())?.shown, 10_000, "the page's tab in front again");
+  await until(async () => (await ev(`${TAB}?.dataset.active !== undefined`)) && (await view())?.shown, 10_000, "the page's tab in front again");
   await sleep(500);
 
   const MORE = `document.querySelector('.browser-pane .browser-more')`;
