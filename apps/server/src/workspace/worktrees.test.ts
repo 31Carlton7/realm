@@ -1,8 +1,8 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { gitOnce, halfMadeWorktree } from "../test-utils";
 import { gitCapture, retryHalfMadeWorktree, type GitRun } from "./git-exec";
@@ -160,20 +160,46 @@ describe("WorktreeService.create", () => {
     expect(seeded).toEqual([[repo, wt.path, "true"]]);
   });
 
+  /** What a create should leave behind: the worktree on its branch, and no other branch or folder. */
+  function expectOnlyWorktree(repo: string, wt: { path: string; branch: string }): void {
+    expect(git(wt.path, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe(wt.branch);
+    expect(git(repo, "branch", "--list", "realm/*", "--format=%(refname:short)").trim()).toBe(wt.branch);
+    expect(readdirSync(join(home, "worktrees", SPACE))).toEqual([basename(wt.path)]);
+    expect(git(repo, "worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(2);
+  }
+
   it("opens a worktree while another program's worktree in the same repository is half made", async () => {
     const repo = makeRepo();
     const finish = halfMadeWorktree(repo);
     const adds: number[] = [];
     // Real git, tried again the way gitCapture tries; the other worktree is finished after the first add.
+    // Whether that add dies on the half-made worktree is up to the git this runs, so either answer passes.
     const run = retryHalfMadeWorktree(async (cwd, args, opts) => {
       const r = await gitOnce(cwd, args, opts);
       if (args[0] === "worktree" && args[1] === "add") { adds.push(r.code); finish(); }
       return r;
     });
     const wt = await new WorktreeService(home, { git: run, seed: async () => {} }).create({ spaceId: SPACE, sourcePath: repo, title: "racing" });
+    expect([[0], [128, 0]]).toContainEqual(adds);
+    expect(wt.branch).toBe("realm/racing");
+    expectOnlyWorktree(repo, wt);
+  });
+
+  it("adds the worktree on a second try when the first one met a half-made worktree", async () => {
+    const repo = makeRepo();
+    const adds: number[] = [];
+    const run = retryHalfMadeWorktree(async (cwd, args, opts) => {
+      if (args[0] !== "worktree" || args[1] !== "add") return gitOnce(cwd, args, opts);
+      const r = adds.length === 0
+        ? { code: 128, stdout: "", stderr: "fatal: failed to read .git/worktrees/other/commondir: Undefined error: 0\n" }
+        : await gitOnce(cwd, args, opts);
+      adds.push(r.code);
+      return r;
+    });
+    const wt = await new WorktreeService(home, { git: run, seed: async () => {} }).create({ spaceId: SPACE, sourcePath: repo, title: "racing" });
     expect(adds).toEqual([128, 0]);
     expect(wt.branch).toBe("realm/racing");
-    expect(git(wt.path, "rev-parse", "--abbrev-ref", "HEAD").trim()).toBe("realm/racing");
+    expectOnlyWorktree(repo, wt);
   });
 
   it("adds one worktree at a time to a repository, each under its own name", async () => {
