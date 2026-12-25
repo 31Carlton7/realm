@@ -79,6 +79,7 @@ on:
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-stack-live.mjs
+          - reader-place-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
@@ -93,6 +94,7 @@ on:
           - subagent-tables-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
+          - typing-rest-live.mjs
           - viewer-ground-live.mjs
           - web-loading-live.mjs
       parts:
@@ -122,7 +124,7 @@ jobs:
     name: Live (${{ inputs.script }})
     # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
     runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
-    timeout-minutes: 15
+    timeout-minutes: 85
     env:
       SCRIPT: ${{ inputs.script }}
       PARTS: ${{ inputs.parts }}
@@ -137,6 +139,31 @@ jobs:
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
 
+      # Temporary (tmp/speed-reader-typing): the reader-place and typing checks compare builds of other shas.
+      # Each gets its own worktree, starting from this checkout's node_modules, and its own install while
+      # the Hugeicons token is still there (3.0.9 needs a pack this lockfile does not). Built after the
+      # token is gone, below. The check runs in each one with this branch's harness copied in.
+      - name: Install the compared builds
+        if: inputs.script == 'reader-place-live.mjs' || inputs.script == 'typing-rest-live.mjs'
+        run: |
+          set -e
+          case "$SCRIPT" in
+            reader-place-live.mjs) B="pre=a1e9f994b915ec0b4f12c42581f522c291c5d342 main=15703152726e6818cb74398d50f22081bdd21f90" ;;
+            typing-rest-live.mjs) B="v309=3848bb98594ba9ff099f895ecfdac343a795730b r31=6da6dfe97e516ece0f4a477132ce039152ae605f" ;;
+          esac
+          echo "BUILDS=$B" >> "$GITHUB_ENV"
+          for b in $B; do
+            name=${b%%=*} sha=${b#*=} dir="$RUNNER_TEMP/builds/${b%%=*}"
+            git fetch --no-tags --depth=1 origin "$sha"
+            git worktree add --detach "$dir" "$sha"
+            for d in node_modules apps/*/node_modules packages/*/node_modules services/*/node_modules; do
+              [ -d "$d" ] && [ -d "$dir/$(dirname "$d")" ] || continue
+              if [ "$RUNNER_OS" = macOS ]; then cp -cR "$d" "$dir/$d"; else cp -a "$d" "$dir/$d"; fi
+            done
+            (cd "$dir" && pnpm install --frozen-lockfile 2>&1 | tail -5)
+            echo "$name $(git -C "$dir" rev-parse HEAD)"
+          done
+
       # The setup wrote the Hugeicons token to ~/.npmrc for the install (and checkout keeps no token in
       # .git/config). The check runs a branch's code, so nothing it can read, and nothing it can put in the
       # artifact, may hold a secret.
@@ -146,6 +173,19 @@ jobs:
           if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
 
       - run: pnpm build
+        if: inputs.script != 'reader-place-live.mjs' && inputs.script != 'typing-rest-live.mjs'
+
+      - name: Build the compared builds
+        if: inputs.script == 'reader-place-live.mjs' || inputs.script == 'typing-rest-live.mjs'
+        run: |
+          set -e
+          for b in $BUILDS; do
+            dir="$RUNNER_TEMP/builds/${b%%=*}"
+            (cd "$dir" && pnpm --filter @realm/server --filter @realm/desktop build 2>&1 | tail -4)
+            ls -la "$dir/apps/desktop/out/main/index.js" "$dir/apps/server/dist/main.js"
+            cp apps/desktop/scripts/reader-place-live.mjs apps/desktop/scripts/typing-rest-live.mjs "$dir/apps/desktop/scripts/"
+            git -C "$dir" status --short | head
+          done
 
       # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
       # runs in, and Electron exits at launch without them. Xvfb is the screen the app draws on.
@@ -165,6 +205,12 @@ jobs:
           mkdir -p "$OUT"
           # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
           if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
+          # The compared-build checks: parts is "ORDER=a,b LIVE_CONFIG=k=v;k=v LIVE_SIZES=k=v;k=v", all optional.
+          if [ "$SCRIPT" = reader-place-live.mjs ] || [ "$SCRIPT" = typing-rest-live.mjs ]; then
+            unset LIVE_PARTS
+            for kv in $PARTS; do case "${kv%%=*}" in ORDER|LIVE_CONFIG|LIVE_SIZES) export "$kv" ;; esac; done
+            exec bash apps/desktop/scripts/compare-launches.sh
+          fi
           run=(node "apps/desktop/scripts/$SCRIPT")
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
           "${run[@]}" 2>&1 | tee "$OUT/console.txt"
