@@ -216,8 +216,10 @@ export function toolMediaPath(name: string, input: Record<string, unknown>): str
 export type MediaWork = { kind: "image" | "video"; label: string; detail: string | null; aspect: string };
 
 /** Tool names that mean an image or a video is being generated — an MCP server's own, whatever it
- *  is called. Matched on the tool's own name, so an `Edit` or a `Read` can never fall in here. */
-const GENERATOR_TOOL = /(?:^|[_.\-:])(?:generate_?(?:image|video)|image_?gen\w*|video_?gen\w*|text_to_(?:image|video)|imagine|dall_?e\d*|flux|sora|veo|midjourney|stable_?diffusion)(?:$|[_.\-:])/i;
+ *  is called. Matched on the tool's own name, so an `Edit` or a `Read` can never fall in here. Flux
+ *  is the whole name or a model's (`flux_pro`, `flux-dev`) and never a word inside one: Flux CD's
+ *  tools carry it too (`get_flux_instance`). */
+const GENERATOR_TOOL = /(?:^|[_.\-:])(?:generate_?(?:image|video)|image_?gen\w*|video_?gen\w*|text_to_(?:image|video)|imagine|dall_?e\d*|sora|veo|midjourney|stable_?diffusion)(?:$|[_.\-:])|^flux(?:[_.-]?(?:1|pro|dev|schnell|kontext)\w*)?$/i;
 
 /** A `WIDTHxHEIGHT` or `W:H` pair stated in the call's input, so the placeholder is the shape of the
  *  thing coming rather than a default square. Both sides must be three digits or more — a timestamp
