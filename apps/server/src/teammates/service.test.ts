@@ -319,6 +319,8 @@ describe("team_message", () => {
     await app.team.teamMessage({ sessionId: ops.homeSessionId!, spaceId }, { to: "design", message: "whenever you can" });
     await waitFor(() => userMessages(home).length === 3, { timeout: 10_000 });
     expect(userMessages(home).slice(1).map((m) => m.from?.teammateId)).toEqual([cto.id, ops.id]);
+    // THE MUTANT: the last sender to be read takes the credit.
+    expect(app.team.childOf(home)!.askedBy).toBeNull();
     await waitFor(() => app.sessions.get(home).status === "idle" && taskOf(home, "sqlite search") !== undefined, { timeout: 10_000 });
     expect(app.sessions.queuedFor(home)).toEqual([]);
   });
