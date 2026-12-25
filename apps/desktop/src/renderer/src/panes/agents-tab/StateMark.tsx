@@ -23,7 +23,8 @@ export function SubagentStatusPill({ state, elapsed }: { state: SubagentState; e
       {state === "working" ? <Spinner size={12} />
         : state === "failed" || state === "timeout" ? <Icon name="alertCircle" size={12} />
         : <StateMark state={state} />}
-      {state === "working" ? "Running" : STATE_LABEL[state]}{elapsed !== null && ` · ${formatDuration(elapsed)}`}
+      {state === "working" ? "Running" : STATE_LABEL[state]}
+      {elapsed !== null && <span className="subagent-status-elapsed">{` · ${formatDuration(elapsed)}`}</span>}
     </span>
   );
 }

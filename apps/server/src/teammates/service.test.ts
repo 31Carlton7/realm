@@ -330,7 +330,7 @@ describe("what a teammate starts", () => {
     expect(task).toMatchObject({ teammateId: cto.id, teammateHome: false, title: "cto - sqlite search", permissionMode: "acceptEdits" });
     const view = app.team.get(cto.id);
     expect(view.taskSessions.map((t) => [t.id, t.title, t.parentId])).toEqual([[task.id, "cto - sqlite search", null]]);
-    expect(app.team.sessions(cto.id).map((t) => t.id)).toEqual([task.id]);
+    expect((await app.team.sessions(cto.id)).map((t) => t.id)).toEqual([task.id]);
     void spaceId;
   });
 

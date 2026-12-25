@@ -609,6 +609,26 @@ describe("§6 motion table", () => {
     expect(body).toContain("var(--t-body)/var(--t-body-line) var(--font-ui); line-height: 22px; color: var(--ink)");
   });
 
+  it("keeps the sub-agent viewer's title on one line, and a narrow head gives the pill's time up first", () => {
+    // Mutant: no nowrap of its own, and the h2's `text-wrap: balance` stacks a long title up the head.
+    expect(bodiesFor(".subagent-view-title").join(" ")).toMatch(/overflow: hidden; text-overflow: ellipsis; white-space: nowrap/);
+    // The head measures itself, and under 440px the pill's elapsed time goes. Mutants: the query gone,
+    // so the pill keeps its whole width while the title clips; the pill shrinking with the title.
+    expect(bodiesFor(".subagent-view-head").join(" ")).toContain("container-type: inline-size");
+    expect(bodiesFor(".subagent-view-head > .subagent-status-pill").join(" ")).toContain("flex: none");
+    expect(blockAfter("@container (width < 440px)").replace(/\s+/g, " ")).toContain(".subagent-view-head > .subagent-status-pill > .subagent-status-elapsed { display: none; }");
+    expect(bodiesFor(".subagent-status-elapsed").join(" ")).toContain("display: contents");
+  });
+
+  it("raises a waited-for sub-agent log as a page opens, and under Reduce motion only fades it", () => {
+    const arriving = ".subagent-view-body[data-arriving] > .transcript-wrap";
+    expect(bodiesFor(arriving).join(" ")).toContain("animation: rl-page-in var(--dur-base) var(--ease-out-strong);");
+    // Mutant: no rule under the preference, so the global kill takes the fade with the rise and the log
+    // pops in; or the rise kept under it.
+    const reduced = blocksAfter("@media (prefers-reduced-motion: reduce)").join(" ").replace(/\s+/g, " ");
+    expect(reduced).toContain(`${arriving} { animation: rl-fade-in var(--dur-base) var(--ease-fade) !important; }`);
+  });
+
   it("draws a to-do's state in marks that hold on both faces, not in softened edges", () => {
     // A done step's strike is in its own ink, and a pending step's ring is a mark. Mutants: the strike
     // back at a mark's alpha (invisible on light), the ring back on the softened edge token.
@@ -2614,6 +2634,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
+    for (const rim of [".workspace-frame::before", ".workspace-frame::after"]) {
+      expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
+    }
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {
@@ -5956,6 +5980,26 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(bodiesFor(".prompter-stack .composer-queue-item[data-held] .queue-item-body").join(" ")).toContain("background: none");
   });
 
+  it("keeps a wait's title on one line, giving up words on a narrow pane before the count is cut", () => {
+    // 3.0.9 at a 340px pane: "Waiting on 1 sub-agent" broke onto four lines, over the weekly-limit line
+    // above and the row below.
+    const title = bodiesFor(".delegation-wait-head strong").join(" ");
+    for (const rule of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis", "min-width: 0"]) expect(title).toContain(rule);
+    const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
+    expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
+    expect(narrow).toMatch(/\.delegation-wait-elapsed\b[^{]*\{\s*display: none/);
+    expect(narrow).toMatch(/\.delegation-wait:not\(\[data-expanded\]\) \{\s*max-width: 100%/);
+    // The stack's folded line and its open head are one line too. Narrow, the head's time leaves the
+    // layout rather than going invisible in it, which kept its width and pushed Fold off the sheet with
+    // both tabs up; and "needs you" stays whole while the count's words give way.
+    expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("white-space: nowrap");
+    expect(bodiesFor(".prompter-stack-head").join(" ")).toContain("white-space: nowrap");
+    expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
+    expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
+  });
+
   it("nests the switch and the rows concentric in the sheet's corner", () => {
     const px = (token: string) => Number(new RegExp(`${token}:\\s*(\\d+)px;`).exec(tokensCss)?.[1]);
     const sheet = bodiesFor('.composer-dock[data-layout="lifted"] .prompter-stack').join(" ");
@@ -7584,5 +7628,52 @@ describe("a turn's shelf", () => {
   it("draws one ring on an open picture that has the focus: the focus ring", () => {
     expect(bodiesFor(".fc.icon.open[data-picture] .sq").join(" ")).toContain("outline: var(--outline-focus)");
     expect(bodiesFor(".fc.icon.open[data-picture] .fc-open:focus-visible .sq").join(" ")).toContain("outline: none");
+  });
+});
+
+describe("the Running tray's resize grip", () => {
+  it("keeps its press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
+    // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
+    // corner (inset 5px), or pushed in onto a folded space's count.
+    const tokenPx = (name: string): number => {
+      const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+      const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+      return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
+    };
+    const grip = bodiesFor(".running-tray-resize").join(" ");
+    const dotsX = Number(/--tray-dots-x:\s*([\d.]+)px/.exec(grip)?.[1]);
+    const dotsY = Number(/--tray-dots-y:\s*([\d.]+)px/.exec(grip)?.[1]);
+    const field = bodiesFor(".running-tray-resize::before").join(" ");
+    expect(field).toContain("width: 8px; height: 8px");
+    const [, solid, edge, pitch] = /radial-gradient\(circle, var\(--ink-3\) ([\d.]+)px, transparent ([\d.]+)px\) 0 0 \/ ([\d.]+)px \3px/.exec(field) ?? [];
+    expect([solid, edge, pitch]).toEqual(["1", "1.25", "4"]);
+    const dot = Number(edge), step = Number(pitch);
+    const sides = { br: ["inline-start", "block-start"], bl: ["inline-end", "block-start"], tr: ["inline-start", "block-end"],
+      tl: ["inline-end", "block-end"], dock: ["inline-end", "block-start"] };
+    const box = -2;
+    for (const [place, [inline, block]] of Object.entries(sides)) {
+      const body = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize`).join(" ");
+      expect(body, place).toContain(`inset-${inline}: ${box}px; inset-${block}: ${box}px`);
+      const dots = bodiesFor(`.running-tray[data-place="${place}"] .running-tray-resize::before`).join(" ");
+      expect(dots, place).toContain(`inset-${inline}: var(--tray-dots-x); inset-${block}: var(--tray-dots-y)`);
+    }
+    // Each dot's centre, in from the card's side and its end: the box's inset, the field's, half a cell.
+    const near = [box + dotsX + step / 2, box + dotsY + step / 2] as const;
+    const centres = [0, step].flatMap((dx) => [0, step].map((dy) => [near[0] + dx, near[1] + dy] as const));
+    // The open card's corner, superellipse(K) being |x|^n + |y|^n = 1 with n = 2^K, then its straight sides.
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
+    const r = tokenPx("--r-panel");
+    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    const curve = Array.from({ length: 2001 }, (_, i) => {
+      const t = (i / 2000) * (Math.PI / 2);
+      return [r - r * Math.cos(t) ** (2 / n), r - r * Math.sin(t) ** (2 / n)] as const;
+    });
+    const toCard = ([x, y]: readonly [number, number]) => Math.min(x, y, ...curve.map(([cx, cy]) => Math.hypot(cx - x, cy - y)));
+    expect(Math.min(...centres.map(toCard)) - dot).toBeGreaterThanOrEqual(1.5);
+    // A folded space's count ends where its head's padding and the card's begin.
+    const pad = /padding:\s*var\(--sp-1\) var\((--[\w-]+)\)/.exec(bodiesFor(".running-tray").join(" "))?.[1] ?? "--none";
+    const headEnd = /padding:\s*0 var\((--[\w-]+)\) 0/.exec(bodiesFor(".running-tray-space-head").join(" "))?.[1] ?? "--none";
+    const count = tokenPx(pad) + tokenPx(headEnd);
+    expect(count - (near[0] + step + dot)).toBeGreaterThanOrEqual(2);
   });
 });

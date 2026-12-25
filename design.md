@@ -747,17 +747,24 @@ a session's closing line take `--ink-2`.
 ## Elevation
 
 Lift has one order. From low to high: a card and every control, which have none; the window's frame
-and the prompter (`--shadow-raised`, which the frame wears as `--shadow-frame`); a popover
+and the prompter (`--shadow-frame` and `--shadow-raised`); a popover
 (`--shadow-float`); a sheet (`--shadow-sheet`).
 
 - Every lift is a contact edge and a short soft fall, tuned for each face, never a halo. One heavy
   drop under the model menu in dark is the shadow the owner asked to have replaced (12-01), and
   under Glass it read worst.
 - Two things are raised, a step below floating: the frame and the prompter (the owner, 12-01). The
-  selected tab was the third, and is flat now with the other controls (12-05). The frame wears exactly the
-  prompter's lift, its contact edge and lit top as well as its fall. A stronger lift of its own was
-  asked for and then taken back (the owner, 12-04: the shadow and texture the prompter uses).
-  `frame-lift.test.ts` holds the frame to the prompter's token in both faces.
+  selected tab was the third, and is flat now with the other controls (12-05). The frame wore exactly
+  the prompter's lift for a while (12-04), and the prompter's lit top is what that cost: inside the
+  rim it drew a second light line under the rim's own, so the top edge read twice as thick as the
+  edge down the sidebar's side (the owner, 2026-12-24: "I like the lighter look but also it looks
+  thicker than the left sidebar, and it should remain thin", and "the left sidebar shadow is a bit
+  too dark and can be reduced"). So the frame has a lift of its own: no lit top, and a lighter contact
+  edge and fall than the prompter's in dark. The light face's rim never had the lit top and keeps its
+  look. The rim is one line, one point wide, along the top and down both sides with no step at the
+  corner, and it is the same line over every full view, the image viewer included, which used to
+  paint its head across it. `frame-lift.test.ts` holds the frame to its own value in both faces and
+  the prompter to its own, and `frame-edge-live.mjs` measures the line on the screen.
   What sits in a pane the way the prompter does shares its lift: its
   status pill, the image viewer's turn card, the machine view's screen and the simulator's device.
 - What floats shares one lift: popovers, menus drawn in the app, toasts and the tooltip. A sheet

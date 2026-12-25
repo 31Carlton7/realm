@@ -8,7 +8,7 @@ import { createApp, type App } from "../app";
 import { connect } from "../ctl/client";
 import { runCtl } from "../ctl/commands";
 import { waitFor } from "../test-utils";
-import { HostTokens } from "./tokens";
+import { TokenFile } from "./tokens";
 
 const apps: App[] = [];
 afterEach(async () => { for (const a of apps.splice(0)) await a.close().catch(() => {}); });
@@ -57,7 +57,7 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
   };
   let mac = await bootMac();
   recordHost(mac, "host1", host.access!.port);
-  new HostTokens(macHome).set("host1", token);
+  new TokenFile(macHome).set("host1", token);
   let c = await connect({ kind: "home", home: macHome });
   try {
     const profile = await c.call<{ id: string }>("profiles.create", { name: "W" });

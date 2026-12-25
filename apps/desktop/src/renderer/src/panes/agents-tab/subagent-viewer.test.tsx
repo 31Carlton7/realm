@@ -33,7 +33,7 @@ const result = (id: string, content: string, isError = false) => sessionEvent("t
 async function mount(over: { shown?: string; settings?: Record<string, unknown>; transcripts?: Record<string, SessionEvent[]>;
   status?: Record<string, "idle" | "running" | "waiting_permission">; children?: DelegatedChild[];
   /** Sessions whose transcript the window has not read yet, and a hook on the api before anything renders. */
-  unread?: string[]; before?: (api: ReturnType<typeof fakeApi>) => void } = {}) {
+  unread?: string[]; before?: (api: ReturnType<typeof fakeApi>, store: ReturnType<typeof createAppStore>) => void } = {}) {
   const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: { se1: over.children ?? CHILDREN },
     delegatedRuns: { se1: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true }] }, settings: over.settings });
   const store = createAppStore(api); await store.getState().boot();
@@ -44,7 +44,7 @@ async function mount(over: { shown?: string; settings?: Record<string, unknown>;
   });
   await store.getState().openItem("i9");
   if (over.shown) await store.getState().openAgentsTab("se1", { childId: over.shown });
-  over.before?.(api);
+  over.before?.(api, store);
   const r = render(<StoreContext.Provider value={store}><AgentsTab item={TAB} visible /></StoreContext.Provider>);
   return { api, store, ...r };
 }
@@ -337,6 +337,76 @@ describe("a delegated sub-agent's foot (#993)", () => {
     await waitFor(() => expect(reads()).toBe(before + 1));
     expect(await within(view).findByRole("log", { name: "Transcript" })).toBeInTheDocument();
     expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it("lets the rise play once: a tab shown again does not replay it", async () => {
+    await mount({ shown: "se2", unread: ["se2"] });
+    const view = await viewer("Write the tests");
+    const body = view.querySelector(".subagent-view-body") as HTMLElement;
+    const wrap = (await within(view).findByRole("log", { name: "Transcript" })).closest(".transcript-wrap") as HTMLElement;
+    expect(body).toHaveAttribute("data-arriving");
+    // A message's own entrance ending inside the log is not the log's.
+    fireEvent.animationEnd(wrap.querySelector(".transcript-col") as HTMLElement);
+    expect(body).toHaveAttribute("data-arriving");
+    // THE MUTANT: data-arriving kept for the viewer's life, so every return to a hidden tab, which
+    // restarts its CSS animation, raised the log again.
+    fireEvent.animationEnd(wrap);
+    expect(body).not.toHaveAttribute("data-arriving");
+  });
+
+  it("says a failed read when it joined one already on its way that fails", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    let fail = true;
+    let first: Promise<void> | null = null;
+    // A waiting sub-agent's card (ApprovalStack) reads its log before the viewer opens it.
+    await mount({ shown: "se2", unread: ["se2"], before: (a, store) => {
+      const tail = a.sessionTail.bind(a);
+      a.sessionTail = async (...args) => {
+        await new Promise((r) => setTimeout(r, 40));
+        if (fail && args[0] === "se2") throw new Error("socket closed");
+        return tail(...args);
+      };
+      first = store.getState().openSession("se2").catch(() => {});
+    } });
+    const view = await viewer("Write the tests");
+    expect(within(view).getByRole("status", { name: "Reading its log" })).toBeInTheDocument();
+    // THE MUTANT: the viewer's open, deduped onto that read, returned at once and never heard it fail.
+    expect(await within(view).findByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(within(view).queryByRole("status", { name: "Reading its log" })).toBeNull();
+    await first;
+    fail = false;
+    fireEvent.click(within(view).getByRole("button", { name: "Try again" }));
+    expect(await within(view).findByRole("log", { name: "Transcript" })).toBeInTheDocument();
+    quiet.mockRestore();
+  });
+
+  it("joins a read already on its way that succeeds, with no failure on the way", async () => {
+    await mount({ shown: "se2", unread: ["se2"], before: (a, store) => {
+      a.delays["sessionEvents:se2"] = 40;
+      void store.getState().openSession("se2");
+    } });
+    const view = await viewer("Write the tests");
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    // THE MUTANT: an open that comes back with no log yet taken as a failed one.
+    expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(within(view).getByRole("status", { name: "Reading its log" })).toBeInTheDocument();
+    expect(await within(view).findByRole("log", { name: "Transcript" })).toBeInTheDocument();
+    expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps a finished sub-agent's report under a failed read", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    await mount({ shown: "se3", unread: ["se3"], before: (a) => {
+      a.sessionTail = async () => { throw new Error("socket closed"); };
+    } });
+    const view = await viewer("Write the migration");
+    await within(view).findByRole("button", { name: "Try again" });
+    // THE MUTANT: the report, which came with its record and not its log, hidden behind the error.
+    const report = within(view).getByRole("region", { name: "What it reported" });
+    expect(report).toHaveTextContent("Added the column. All 12 pass.");
+    expect(view.querySelector(".subagent-view-failed > .empty-state + .subagent-view-result")).toBe(report);
+    expect(view.querySelector(".subagent-view-return")).toBeNull();
     quiet.mockRestore();
   });
 

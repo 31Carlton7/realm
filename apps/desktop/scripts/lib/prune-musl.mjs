@@ -10,7 +10,12 @@ import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 export function pruneMusl(pnpmDir) {
-  const dropped = readdirSync(pnpmDir).filter((pkg) => /-musl@/.test(pkg));
+  return prunePackages(pnpmDir, (pkg) => /-musl@/.test(pkg));
+}
+
+/** Drops the packages in `.pnpm` whose folder names `drop` picks, and the links left pointing at them. */
+export function prunePackages(pnpmDir, drop) {
+  const dropped = readdirSync(pnpmDir).filter(drop);
   for (const pkg of dropped) rmSync(join(pnpmDir, pkg), { recursive: true, force: true });
   for (const modules of [join(pnpmDir, "node_modules"), ...readdirSync(pnpmDir).map((pkg) => join(pnpmDir, pkg, "node_modules"))]) {
     if (!existsSync(modules)) continue;

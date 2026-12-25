@@ -1,5 +1,6 @@
 import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost } from "@realm/contracts";
 import { expect, it } from "vitest";
+import { checkServerUrl } from "../ctl/client";
 import { cloudHostTarget } from "./dial";
 
 const host = (endpoint: CloudHost["endpoint"]): CloudHost => ({
@@ -14,4 +15,11 @@ it("dials a host on its tailnet name with its token, and says why when it cannot
   expect(() => cloudHostTarget(host(null), "h1", "tok")).toThrow(/no address yet/);
   expect(() => cloudHostTarget(host({ kind: "preview", url: "https://x.preview.bl.run" }), "h1", "tok")).toThrow(/preview URL/);
   expect(() => cloudHostTarget(host({ kind: "tailnet", hostname: "h", port: 1 }), "h1", null)).toThrow(/no access token/);
+});
+
+it("dials an ssh-tunnel host on the tunnel's loopback port, which needs no plaintext allowance", () => {
+  expect(cloudHostTarget(host({ kind: "ssh-tunnel" }), "h1", "tok", 50123))
+    .toEqual({ kind: "url", url: "ws://127.0.0.1:50123", token: "tok", ca: null, allowPlaintext: false });
+  expect(() => checkServerUrl("ws://127.0.0.1:50123", false)).not.toThrow();
+  expect(() => cloudHostTarget(host({ kind: "ssh-tunnel" }), "h1", "tok")).toThrow(/no SSH tunnel open/);
 });

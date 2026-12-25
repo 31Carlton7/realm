@@ -7,6 +7,7 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
 import { keychainService, type RunFile } from "../cloud-spend/keychain";
+import { cloudDrivers } from "../computers/drivers";
 import { browserLogin, CloudAccounts, type Login } from "./accounts";
 import { AwsProvider } from "./aws";
 import { BlaxelProvider } from "./blaxel";
@@ -96,10 +97,10 @@ function setup(opts: { awsAccount?: string | null } = {}) {
   const cloud = new CloudService({
     gcloud: cliGcloud, aws: async () => ({ Account: "000000000000" }), settings, gcp, ec2, blaxel, blaxelWorkspace: () => "stub-workspace",
     disconnected: new DisconnectedAccounts(settings), accounts,
-    hosts: new CloudHostService(store, new CloudProviders([gcp, ec2, blaxel], (id) => {
+    hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, (id) => {
       const a = accounts.get(id);
       return a ? accounts.provider(a) : undefined;
-    })),
+    }))),
   });
   return { home, accounts, keys, securityCalls, calls, logins, cloud, cliCalls, blaxelCalls, store };
 }
@@ -283,6 +284,27 @@ describe("CloudService with stored accounts", () => {
     await cloud.add("blaxel", null, undefined, account.id);
     expect(blaxelCalls.length).toBeGreaterThan(0);
     expect(blaxelCalls.every((c) => c.endsWith("Bearer stub-key"))).toBe(true);
+  });
+
+  it("gives two stored accounts of one provider a driver each, each with its own key", async () => {
+    const { cloud, accounts, blaxelCalls, store } = setup();
+    const one = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace-1", secret: "stub-key-1" });
+    const two = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace-2", secret: "stub-key-2" });
+    const drivers = new CloudProviders(cloudDrivers({}, (id) => accounts.provider(accounts.get(id)!)));
+    expect(drivers.get("blaxel", one.id)).not.toBe(drivers.get("blaxel", two.id));
+    expect(drivers.get("blaxel", one.id)).toBe(drivers.get("blaxel", one.id));
+
+    await cloud.add("blaxel", null, undefined, one.id);
+    expect(blaxelCalls.length).toBeGreaterThan(0);
+    expect(blaxelCalls.every((c) => c.endsWith("Bearer stub-key-1"))).toBe(true);
+    blaxelCalls.length = 0;
+    await cloud.add("blaxel", null, undefined, two.id);
+    expect(blaxelCalls.length).toBeGreaterThan(0);
+    expect(blaxelCalls.every((c) => c.endsWith("Bearer stub-key-2"))).toBe(true);
+    expect(store.list().map((h) => h.accountId)).toEqual([one.id, two.id]);
+    expect(cloud.drivers().find((d) => d.id === "blaxel")?.accounts).toEqual([
+      { id: null, label: "CLI sign-in" }, { id: one.id, label: "stub-workspace-1" }, { id: two.id, label: "stub-workspace-2" },
+    ]);
   });
 
   it("disconnects a stored account apart from a CLI sign-in with the same name, and hides only its machines", async () => {

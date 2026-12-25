@@ -46,6 +46,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
@@ -229,7 +230,7 @@ async function main() {
   };
   const stubs = await mainEval(`(() => {
     const { Menu, dialog, shell, BrowserWindow } = require("electron");
-    const L = globalThis.__live = { menus: [], prints: 0, dialogs: [], dialogAnswer: 1, revealed: [], stops: [] };
+    const L = globalThis.__live = { menus: [], prints: 0, dialogs: [], dialogAnswer: 1, revealed: [], stops: [], opened: [] };
     Menu.prototype.popup = function (opts) { L.menus.push({ menu: this, opts: opts || {} }); };
     const fakeBox = async (...args) => {
       const o = args.length > 1 ? args[1] : args[0];
@@ -238,9 +239,10 @@ async function main() {
     };
     dialog.showMessageBox = fakeBox;
     shell.showItemInFolder = (p) => { L.revealed.push(p); };
+    shell.openExternal = async (url) => { L.opened.push(url); };
     const win = BrowserWindow.getAllWindows()[0];
     win.setContentSize(1500, 920);
-    return { menu: Menu.prototype.popup.toString().includes("L.menus"), dialog: dialog.showMessageBox === fakeBox, shell: shell.showItemInFolder.toString().includes("L.revealed") };
+    return { menu: Menu.prototype.popup.toString().includes("L.menus"), dialog: dialog.showMessageBox === fakeBox, shell: shell.showItemInFolder.toString().includes("L.revealed") && shell.openExternal.toString().includes("L.opened") };
   })()`);
   check("main's OS pieces are stood in for, so nothing waits on a person", stubs.menu && stubs.dialog && stubs.shell, stubs);
 
@@ -302,12 +304,7 @@ async function main() {
   };
 
   // ── Onboarding makes the space. Its first session runs a REAL engine, so nothing is typed there. ──
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Live");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
+  await setupLiveSpace({ eval: (expr) => evalIn(c, expr) }, "Live");
   await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
 
   api = rpc(SERVER_PORT, await daemonToken(home));
@@ -315,9 +312,12 @@ async function main() {
   const [space] = await api.call("spaces.list", {});
   // No project on purpose: most spaces have none, and a saved download must still land, in
   // `<space folder>/downloads`, as the agent's do.
-  const { session: fakeSession } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE });
-  await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${JSON.stringify(TITLE)}))`), 20_000, "session row");
-  await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${JSON.stringify(TITLE)})).click(); return true; })()`);
+  const { session: fakeSession, itemId } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE });
+  // Opened through the store rather than its sidebar row, which a fresh window may not draw in time.
+  const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+  await until(() => evalIn(c, `!!${STORE}`), 15_000, "the store");
+  await evalIn(c, `(async () => { await ${STORE}.getState().openItem(${JSON.stringify(itemId)}); return true; })()`);
   await until(() => evalIn(c, `[...document.querySelectorAll('.panel-title')].some((t) => t.textContent === ${JSON.stringify(TITLE)})`), 10_000, "session pane");
   // A browser BESIDE the session, as a new tab of its side pane — the way a person opens one to look
   // at something while the session works.
@@ -535,6 +535,19 @@ async function main() {
   await clickRow(["History", "Fixture"]);
   const wentBack = await until(async () => { const v = await view(); return v?.url === `${SITE}/` ? v : null; }, 10_000, "history step").catch(() => view());
   check("choosing a page goes there", wentBack?.url === `${SITE}/`, wentBack?.url);
+
+  // ── 8b. Open in <the Mac's browser> ───────────────────────────────────────────────────────────
+  // Moved in place first (no load, no new entry), so the address main hands on is the view's own
+  // and not the one the pane last loaded. openExternal is stubbed above: nothing opens on screen.
+  await inView(`history.replaceState(null, "", "/#moved"); true`);
+  const xMenu = await openMenu();
+  const xRow = xMenu.rows.find((r) => (r.label ?? "").startsWith("Open in ") && r.label !== "Open in incognito tab");
+  note("Open in", xRow?.label);
+  check("the menu offers the page in the Mac's own browser, by name or as the default", !!xRow?.enabled, xRow);
+  if (xRow) await clickRow([xRow.label]); else await dismissMenu();
+  const opened = await until(async () => { const o = await mainEval(`globalThis.__live.opened.slice()`); return o.length > 0 ? o : null; }, 5_000, "openExternal").catch(() => []);
+  check("…and hands it the page's address as it is now, once", opened.length === 1 && opened[0] === `${SITE}/#moved`, opened);
+  await inView(`history.replaceState(null, "", "/"); true`);
 
   // ── 11. Suggestions under the address field ─────────────────────────────────────────────────
   /** Click into the address field for real — which selects what is in it — and type over it. */

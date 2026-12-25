@@ -215,14 +215,18 @@ struct RowDrawingTests {
     }
 
     /// A row is never wider than the screen gives it, however long a tool's name: one that was pushed
-    /// every row of the transcript, and the bars under it, off the screen's left edge.
+    /// every row of the transcript, and the bars under it, off the screen's left edge. Two lines cut short
+    /// side by side each round their width up to a device pixel, so the pair can come back one pixel over
+    /// the width they share; the column clamps that pixel (`keepsToOfferedWidth`), and no more is allowed.
     @Test func aLongToolNameStaysInsideTheColumn() {
         let name = "an_extraordinarily_long_tool_name_that_some_server_registered_without_a_thought"
         for tool in [name, "mcp__realm__realm-agent__\(name)"] {
             let row = TranscriptRowView(row: Self.row(.tool(name: tool, summary: "/Users/someone/Realm/work/persona/plans/persona-adapters-design.md",
                                                             state: .running, detail: nil)), sessionId: "s1")
             let host = UIHostingController(rootView: row.environment(AppModel()))
-            #expect(host.sizeThatFits(in: CGSize(width: 358, height: 1_000)).width <= 358, "\(tool)")
+            let scale = host.traitCollection.displayScale
+            let width = host.sizeThatFits(in: CGSize(width: 358, height: 1_000)).width
+            #expect(scale >= 1 && width <= 358 + 1 / scale, "\(tool): \(width) at \(scale)x")
         }
     }
 
