@@ -25,6 +25,8 @@ import { homeKeyFile } from "./remote/home-key";
 import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
 import { keychainSecrets } from "./computers/secrets";
+import { agentChildren } from "@realm/adapters";
+import { exitOnSignals } from "./daemon/shutdown";
 
 const envPort = Number(process.env.REALM_PORT);
 const port = Number.isFinite(envPort) && envPort >= 0 ? envPort : 0;
@@ -196,20 +198,19 @@ try {
     // decides to spawn, and a lock whose pid is gone is broken and retaken — but leaving them behind
     // means the next launch's log says "stale" about a crash it could have said nothing about.
     try { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); } catch { /* nothing left to do */ }
+    // The agents this server started would otherwise run on under launchd with nobody reading them.
+    agentChildren.killNow();
     process.exit(1);
   };
   process.on("unhandledRejection", fatal("unhandledRejection"));
   process.on("uncaughtException", fatal("uncaughtException"));
 
-  const shutdown = async () => {
-    // Clear before closing: between these two a launcher must not read a file pointing at a socket
+  exitOnSignals({
+    // Cleared before closing: between these two a launcher must not read a file pointing at a socket
     // that is already refusing connections.
-    clearState(home, { pid: process.pid });
-    releaseLock(home, { pid: process.pid });
-    await app.close();
-    process.exit(0);
-  };
-  process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);
+    release: () => { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); },
+    close: () => app.close(),
+  });
   // SIGHUP's default action is termination, and a daemon started from a terminal gets one when that
   // terminal closes. `detached: true` already puts us in our own session, out of the way of the
   // controlling terminal — this is the belt to that's brace, and it costs one line.

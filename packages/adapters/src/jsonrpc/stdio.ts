@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
+import { agentChildren, type AgentChildren } from "../agent-children";
 import { keepProbeChild } from "../probe-children";
 import { killTree, spawnTarget } from "../spawn-target";
 
@@ -97,7 +98,7 @@ export class StdioJsonRpc {
   private readonly group: boolean;
   private readonly killGroup: (pgid: number, signal: NodeJS.Signals) => void;
   private release: () => void = () => {};
-  constructor(private o: StdioJsonRpcOptions, deps: { spawn?: typeof nodeSpawn; platform?: string; killGroup?: (pgid: number, signal: NodeJS.Signals) => void } = {}) {
+  constructor(private o: StdioJsonRpcOptions, deps: { spawn?: typeof nodeSpawn; platform?: string; killGroup?: (pgid: number, signal: NodeJS.Signals) => void; children?: AgentChildren } = {}) {
     const spawnFn = deps.spawn ?? nodeSpawn;
     this.platform = deps.platform ?? process.platform;
     this.group = o.ownGroup === true && this.platform !== "win32";
@@ -128,6 +129,7 @@ export class StdioJsonRpc {
       this.die(`${o.command} exited (code ${code ?? "null"}, signal ${signal ?? "null"})`, code, signal, false);
     });
     if (o.probe) this.release = keepProbeChild(() => this.kill());
+    else (deps.children ?? agentChildren).keep(this.child);
   }
 
   get alive(): boolean { return this.dead === null; }

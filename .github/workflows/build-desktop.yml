@@ -147,6 +147,24 @@ jobs:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
       - run: pnpm vitest run --shard=${{ matrix.shard }}/6 --maxWorkers=2 --testTimeout=15000
 
+  # #1477: a real server quit mid-turn ends its agent CLI and exits 0, and the next launch sends what
+  # was queued once. It starts and signals real processes, so it runs here alone: no local run picks it
+  # up (apps/server/vitest.config.ts), and the test refuses to run off a GitHub Linux runner.
+  agents-end-linux:
+    name: Agents end at shutdown (Linux)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' && (needs.changes.outputs.scope == 'everything' || needs.changes.outputs.scope == 'linux-tests')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - run: pnpm exec tsup --config tsup.shutdown-check.config.ts && pnpm exec vitest run --config vitest.real-linux.config.ts
+        working-directory: apps/server
+
   test:
     name: Test (macOS ${{ matrix.shard }}/4)
     needs: changes

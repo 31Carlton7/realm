@@ -37,9 +37,8 @@ beforeEach(() => { settings = new FakeSettings(); });
 describe("sandboxWrapFor", () => {
   it("installs NOTHING for an un-opted-in space, so its spawns are untouched by this feature", () => {
     // The promise this release makes to the users it ships `off` for, as an assertion. An identity
-    // wrapper would produce the same argv and would still be wrong: `ClaudeAdapter` keys
-    // `spawnClaudeCodeProcess` on `wrap` being present, and `CodexAdapter` keys its refusal on it —
-    // so "a wrapper that does nothing" is not the same thing as "no wrapper".
+    // wrapper would produce the same argv and would still be wrong: `CodexAdapter` keys its refusal
+    // on `wrap` being present, so "a wrapper that does nothing" is not the same thing as "no wrapper".
     //
     // MUTANT: return the wrapper unconditionally and every default-configuration Codex session
     // refuses to start.
