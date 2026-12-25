@@ -223,13 +223,16 @@ async function main() {
       if (this !== window || type !== "keydown" || typeof fn !== "function") return add.call(this, type, fn, opts);
       const w = function (e) {
         const out = fn.call(this, e);
-        if (e.key === "Escape") window.__escapes.push({ fn: String(fn).replace(/\s+/g, " ").slice(0, 90), stopped: e.cancelBubble, prevented: e.defaultPrevented, trusted: e.isTrusted, phase: e.eventPhase, target: e.target?.className ?? e.target?.nodeName ?? null });
+        if (e.key === "Escape") window.__escapes.push({ fn: String(fn).replace(/\\s+/g, " ").slice(0, e.cancelBubble ? 700 : 90), stopped: e.cancelBubble, prevented: e.defaultPrevented, trusted: e.isTrusted, phase: e.eventPhase, target: e.target?.className ?? e.target?.nodeName ?? null });
         return out;
       };
       wrapped.set(fn, w);
       return add.call(this, type, w, opts);
     };
     EventTarget.prototype.removeEventListener = function (type, fn, opts) { return remove.call(this, type, (this === window && wrapped.get(fn)) || fn, opts); };
+    return true; })()`);
+  await evalIn(c, `(() => { const splice = Array.prototype.splice;
+    Array.prototype.splice = function (...a) { if (this === window.__opened) window.__splices = [...(window.__splices ?? []), { at: a[0], n: a[1], len: this.length }]; return splice.apply(this, a); };
     return true; })()`);
   await evalIn(c, `(() => { const push = Array.prototype.push;
     Array.prototype.push = function (...xs) { const x = xs[0];
@@ -350,7 +353,8 @@ async function main() {
     keys: window.__keys ?? null,
     opened: window.__opened?.map((e) => ({ label: e.surface.current?.getAttribute?.('aria-label') ?? null, cls: e.surface.current?.className ?? null,
       connected: !!e.surface.current?.isConnected, anchor: e.anchor?.current?.getAttribute?.('aria-label') ?? e.anchor?.current?.className ?? null })) ?? null,
-    mounts: window.__mounts ?? null, escapes: window.__escapes?.slice(-12) ?? null })`);
+    mounts: window.__mounts ?? null, splices: window.__splices ?? null, escapes: window.__escapes?.slice(-12) ?? null,
+    inert: [...document.querySelectorAll('.popover')].map((p) => p.inert), reduce: matchMedia('(prefers-reduced-motion: reduce)').matches })`);
   const watchKeys = () => evalIn(c, `(() => { window.__keys = []; window.__escapes = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
@@ -426,6 +430,7 @@ async function main() {
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
   await watchKeys();
   await dismissMenu();
+  note("right after the Escape", await keyState());
   const dark = () => evalIn(c, `!document.querySelector('.browser-more').hasAttribute('data-on') && !${MORE_MENU}`);
   const menuGone = () => until(dark, 3_000, "the menu gone").then(() => true, () => false);
   check("dismissed with Escape, the menu goes and the button goes dark", await menuGone(), await keyState());
