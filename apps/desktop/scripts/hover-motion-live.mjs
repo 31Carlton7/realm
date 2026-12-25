@@ -16,6 +16,9 @@
  *   menus     the model picker, the prompter's add menu, a sidebar row's context menu, the pane's menu,
  *             the space menu and the command palette
  *   reduce    the session window again under prefers-reduced-motion: reduce
+ *   transcript  a longer stub conversation (a plan, an edit, a held permission, path tokens, a footnote)
+ *   extra     the tooltip, the space's ⋯ menu, a message's menu and the viewer pane
+ *   mac       the Settings pages only a Mac draws (Dictation, Permissions, Computer use) and the tooltip
  *
  * How one control is measured. The pointer is parked off the page, so nothing is hovered. The control's
  * subtree, its next sibling and whatever an inventory rule would light from it (hover-motion-inventory.mjs,
@@ -88,6 +91,14 @@ fs.writeFileSync(script, JSON.stringify([
     { kind: "tool", name: "Bash", input: { command: "ls notes", description: "List the notes" }, result: "migration.md\nrow-counts.csv" },
     { kind: "tool", name: "Task", input: { description: "Check the row counts", prompt: "Count the rows in each table.", subagent_type: "Explore" }, result: "Titles 1200, bodies 1180." },
     { kind: "text", text: `Three steps: copy the rows into SQLite, run both stores side by side, then switch reads over.\n\n${TABLE}\n\n\`\`\`sh\npnpm migrate --dry-run\n\`\`\`\n\nSee [the notes](https://example.com/notes) for the order.` },
+  ] },
+  { on: "Write the first step", emit: [
+    { kind: "plan", planId: "p1", text: "Migration", steps: [{ text: "Copy titles", status: "completed" }, { text: "Copy bodies", status: "in_progress" }, { text: "Switch reads", status: "pending" }] },
+    { kind: "tool", name: "Edit", input: { file_path: "notes/migration.md", old_string: "Copy titles first.", new_string: "Copy titles first, then bodies." }, result: "ok" },
+    { kind: "text", text: "Edited \`notes/migration.md\` and \`src/store/search.ts\`. Next: the bodies.[^1]\n\n[^1]: Bodies are larger.\n\n- [ ] run the dry run\n- [x] copy titles" },
+  ] },
+  { on: "Run the dry run", emit: [
+    { kind: "tool", name: "Bash", input: { command: "pnpm migrate --dry-run", description: "Run the dry run" }, needsPermission: true, asksInFullAccess: true, result: "ok", holdMs: 600000 },
   ] },
 ]));
 const files = path.join(scratch, "files");
@@ -259,9 +270,18 @@ async function measureView(view, { scope = null, limit = 260 } = {}) {
       await park();
       const prep = await page.eval(`(window.__hm.cur = ${c.i}, window.__hm.prepare(${c.i}))`);
       if (!prep) continue;
-      const pIn = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pin")`);
+      let pIn = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pin")`);
       await mouse("mouseMoved", prep.x, prep.y);
       await pIn;
+      // A hover that had not landed by the end of the window: once more, after a park.
+      if (!(await page.eval(`window.__hm.candidates[window.__hm.cur].n.matches(":hover")`))) {
+        await park();
+        pIn = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pin")`);
+        await mouse("mouseMoved", prep.x + 0.5, prep.y + 0.5);
+        await pIn;
+        c.retried = true;
+        c.hovered = await page.eval(`window.__hm.candidates[window.__hm.cur].n.matches(":hover")`);
+      }
       const matched = await page.eval(`window.__hm.matched()`);
       const pOut = page.eval(`window.__hm.sample(${SAMPLE_MS}, "pout")`);
       await mouse("mouseMoved", ...parkAt);
@@ -427,6 +447,18 @@ try {
       // A transcript row's own menu, if any is offered
       await openMenu("transcript message menu", ".panehost .transcript [aria-haspopup]");
       await showSession();
+    }
+    if (part === "transcript") {
+      measured.clear();
+      for (const text of ["Write the first step.", "Run the dry run."]) {
+        await api.call("sessions.send", { id: session.id, text, attachments: [], mentions: [] }).catch((e) => log(`send: ${e.message}`));
+        await sleep(4000);
+      }
+      await until(() => page.eval(`!!document.querySelector('.permission-option, .permission-card, [data-permission]')`), 20_000, "the permission card").catch(() => log("no permission card"));
+      await measureView("transcript, longer", { scope: ".panehost" });
+      await page.eval(`(() => { const t = document.querySelector('.panehost .transcript-wrap, .panehost .transcript'); if (t) t.scrollTop = 0; return true; })()`);
+      await sleep(600);
+      await measureView("transcript, scrolled up", { scope: ".panehost" });
     }
     if (part === "extra" || part === "mac") {
       if (part === "mac") for (const tab of ["dictation", "permissions", "computer-use"]) {
