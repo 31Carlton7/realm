@@ -63,6 +63,10 @@ try {
   scratches.push(first.scratch);
   let page = first.page;
   await setupLiveSpace(page, "Realm");
+  // The Ready screen has its own column and stays until the first message: put it away.
+  await page.eval(`(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') { v.setState({ onboardingSessionId: null }); return true; } }
+    throw new Error('no store above .app'); })()`);
   await until(() => page.eval(`!!document.querySelector('.sb-resize') && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the normal shell");
   await sleep(800);
   const rest = await page.eval(STATE);
