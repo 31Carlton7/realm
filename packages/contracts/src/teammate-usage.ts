@@ -70,7 +70,7 @@ export const TeammateUsageSchema = z.object({
   teammateId: IdSchema,
   chat: TeammateUsagePartSchema,
   tasks: TeammateUsagePartSchema,
-  /** Messages that reached its chat in range, by who sent them. */
+  /** Messages that reached its chat in range, by who sent them. Several that shared one turn are one. */
   wakes: z.record(TeammateWakerSchema, z.number().int()),
   /** Uncached input plus cache writes, in its chat. Null when its engine reports no tokens. */
   newTokens: z.number().nullable(),

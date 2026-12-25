@@ -14,11 +14,14 @@ import { isUnpriced, sliceSession, type PriceLookup } from "./aggregate";
  *  to difference a running total (`UsageService.samplesFor`). */
 export type TeammateSessionUsage = { id: string; chat: boolean; agentKind: AgentKind; model: string | null; samples: UsageSample[] };
 
-/** A message that reached a teammate's chat. */
+/** A message that reached a teammate's chat, other than one that joined another's turn. */
 export type WakeMessage = { sessionId: string; seq: number; by: TeammateWaker };
 
 /** A day needs this many turns before one of them can stand out: of two, one is nearly always over half. */
 const HEAVY_MIN_TURNS = 3;
+
+/** Whether a stored `user_message` came in on another's turn (`user_message.joined`). */
+export const joinedTurn = (payload: unknown): boolean => (payload as { joined?: unknown } | undefined)?.joined === true;
 
 /** Who sent a stored `user_message`, by the marks its payload carries. One with none was typed. */
 export function wakerOf(payload: unknown): TeammateWaker {

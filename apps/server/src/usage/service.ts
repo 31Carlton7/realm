@@ -10,7 +10,7 @@ import type { SettingsStore } from "../store/settings";
 import { parsePayload, payloadSql, type StoredPayload } from "../store/event-payload";
 import { CodexRolloutReader, summarizeOutside } from "./outside";
 import { LOCAL_HOST_ID, aggregateUsage, modelKey, sliceSession, turnDurations, type PriceLookup, type SessionFacts, type StatusSample } from "./aggregate";
-import { needsPrices, teammateUsage, wakeText, wakerOf, type HeavyTurnAt, type TeammateSessionUsage, type WakeMessage } from "./teammates";
+import { joinedTurn, needsPrices, teammateUsage, wakeText, wakerOf, type HeavyTurnAt, type TeammateSessionUsage, type WakeMessage } from "./teammates";
 
 /**
  * The Settings → Usage tab's server half: read the range, price it, answer the whole page at once.
@@ -340,7 +340,7 @@ export class UsageService {
         id: str(r.id), chat: r.chat === 1, agentKind: str(r.agent_kind) as AgentKind, model: r.model === null ? null : str(r.model), samples: samples.get(str(r.id)) ?? [],
       }));
       const wakes = toChats.flatMap((m): WakeMessage[] => {
-        // A message rewound away while the others were read has no sender any more.
+        // One that joined another's turn woke nobody, and one rewound away meanwhile has no sender any more.
         const by = byId.get(str(m.session_id))!.teammate_id === teammateId ? wakers.get(num(m.seq)) : undefined;
         return by ? [{ sessionId: str(m.session_id), seq: num(m.seq), by }] : [];
       });
@@ -351,8 +351,8 @@ export class UsageService {
     return out;
   }
 
-  /** Who sent each message, by seq. Seqs are never reused, so an answer holds for as long as the event does. */
-  private readonly wakerBySeq = new Map<number, TeammateWaker>();
+  /** Who sent each message, by seq, null for one that woke nobody. Seqs are never reused, so an answer holds for as long as the event does. */
+  private readonly wakerBySeq = new Map<number, TeammateWaker | null>();
 
   private async wakers(seqs: readonly number[]): Promise<Map<number, TeammateWaker>> {
     const out = new Map<number, TeammateWaker>();
@@ -360,10 +360,11 @@ export class UsageService {
     let started = performance.now();
     for (const seq of seqs) {
       let by = this.wakerBySeq.get(seq);
-      if (!by) {
+      if (by === undefined) {
         const row = read.get(seq) as { payload_json: StoredPayload } | undefined;
         if (!row) continue;
-        by = wakerOf(parsePayload(row.payload_json));
+        const payload = parsePayload(row.payload_json);
+        by = joinedTurn(payload) ? null : wakerOf(payload);
         if (this.wakerBySeq.size >= WAKERS_KEPT) this.wakerBySeq.clear();
         this.wakerBySeq.set(seq, by);
         if (performance.now() - started > WAKE_SLICE_MS) {
@@ -371,7 +372,7 @@ export class UsageService {
           started = performance.now();
         }
       }
-      out.set(seq, by);
+      if (by) out.set(seq, by);
     }
     return out;
   }
