@@ -59,7 +59,7 @@ describe("DeliverableCard", () => {
     expect(end.textContent).toBe("");
     expect(end.querySelector("svg")).not.toBeNull();
   });
-  it("draws a picture whole from the sharp thumbnail that keeps its shape", async () => {
+  it("crops a picture into its tile from the sharp thumbnail", async () => {
     resetThumbnailCache();
     const thumb = vi.fn(async (_path: string, size?: string) => `data:image/png;base64,${size ?? "tile"}`);
     (window as unknown as { realm: unknown }).realm = { attachmentThumbnail: thumb };

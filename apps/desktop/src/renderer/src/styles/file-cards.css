@@ -1,5 +1,5 @@
 /* File cards in replies (F14a). The files a reply names are one set: one quiet panel, a row per file,
-   each row the same height with a 44px tile (a picture drawn whole, or the kind's mark) and one meta
+   each row the same height with a 44px tile (a picture cropped to it, or the kind's mark) and one meta
    line. A row's actions stand in a slot at its end that is always there, so nothing in the row moves
    when they show. */
 .fcs, .made { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
@@ -12,6 +12,9 @@
   /* The Library list's video badge (library.css), worn by a video on the shelf. */
   --file-media-ink: #fff;
   --file-video-badge-ground: rgb(0 0 0 / 0.45);
+  /* The Library thumbnail's inner line (library.css). */
+  --shadow-file-thumbnail: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
+  --shadow-file-thumbnail-dark: inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
   /* The end slot: room for the two actions, kept whether or not they show. */
   --fc-end: calc(var(--h-sm) * 2 + var(--sp-0-5) + var(--sp-2));
   --fc-pad: var(--sp-1-5) var(--sp-2);
@@ -37,14 +40,13 @@
 .fc .ft[data-kind="pdf"] { color: var(--red); background: var(--red-tint); }
 .fc .ft[data-kind="html"], .fc .ft[data-kind="code"] { color: var(--accent-ink); background: var(--accent-tint); }
 .fc .ft[data-kind="xls"] { color: var(--green); background: var(--green-tint); }
-/* A picture is drawn whole at its own shape inside the same tile as every other file, so a screenshot
-   shows the screen rather than a strip of it and every name in the set starts at one x. Its hairline
-   sits inside its edge so a white page keeps its shape. */
-.fc .ft.thumb { background: none; }
-.fc .ft.thumb img {
-  display: block; max-width: 44px; max-height: 44px; background-color: var(--file-thumb-ground);
-  outline: 1px solid var(--line); outline-offset: -1px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
-}
+/* A picture or video fills the same squircle tile as every other file, cropped as the Library's tiles
+   are: anchored to the top, because a screenshot's top is what names it, and centred across. A thin
+   line inside its edge, the Library thumbnail's, keeps a white page from melting into a light ground. */
+.fc .ft.thumb { background: var(--file-thumb-ground); overflow: hidden; }
+.fc .ft.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.fc .ft.thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: var(--shadow-file-thumbnail); }
+:root[data-mode="dark"] .fc .ft.thumb::after { box-shadow: var(--shadow-file-thumbnail-dark); }
 .fc .file-state { font-weight: var(--t-weight-medium); }
 /* A card that opens is two buttons on one face: the open button fills it, and Reveal in Finder stands
    over its end. The open button keeps the end slot clear at rest and under the pointer alike. */

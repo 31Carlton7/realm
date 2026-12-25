@@ -10,7 +10,8 @@
  * narrow chat, it shoots each set at rest and with each card under the pointer, and writes a row per
  * card that fails when hover changes the card's box, the name it shows, or the top of whatever sits
  * below it, when its meta line runs onto a second line or names the session's space, and a row per
- * picture that fails when its thumbnail is cut rather than drawn whole. A row per set fails when two
+ * picture that fails when its thumbnail has not loaded, does not fill the file tile's box and corner
+ * with object-fit cover, or, when tall, does not keep its top. A row per set fails when two
  * names in it start at different x. A fourth reply names a picture outside the checkout, whose meta
  * line must say its folder. Then it films the pointer moving slowly over every row and both of its
  * buttons, from CDP screencast frames, into `film/`.
@@ -148,6 +149,9 @@ async function openSession(title) {
   await sleep(800);
 }
 
+/** A file row's tile at each window width, from the first set that has one; pictures are held to it. */
+const fileTiles = new Map();
+
 async function checkSet(label, title, count) {
   await openSession(title);
   await until(() => ev(`${CARDS}.length === ${count}`), 20_000, `${title} cards`).catch(async (e) => {
@@ -170,13 +174,21 @@ async function checkSet(label, title, count) {
     row(`${label}: ${rest.name.text} does not name the session's space`, !rest.metaText.includes("Atlas"), { meta: rest.metaText });
     if (rest.name.text === "hero-dusk.png") row(`${label}: hero-dusk.png, outside the checkout, says its folder`, rest.metaText.endsWith(`·${OUTSIDE_LABEL}`), { meta: rest.metaText, want: OUTSIDE_LABEL });
     xs.push(rest.nameX);
-    const thumb = await ev(`(() => { const img = ${CARDS}[${i}].querySelector(".ft.thumb img"); if (!img?.naturalWidth) return null; const r = img.getBoundingClientRect();
-      return { drawn: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], natural: [img.naturalWidth, img.naturalHeight] }; })()`);
+    const tiles = await ev(`(() => { const c = ${CARDS}[${i}]; const box = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+        return { x: r.left, w: r.width, h: r.height, corner: cs.borderTopLeftRadius + " " + cs.getPropertyValue("corner-shape") }; };
+      const file = [...c.closest(".fcs").querySelectorAll(".ft:not(.thumb)")][0]; const img = c.querySelector(".ft.thumb img");
+      return { width: innerWidth, file: file ? box(file) : null, thumb: img?.naturalWidth ? { ...box(img.parentElement), img: box(img),
+        fit: getComputedStyle(img).objectFit, position: getComputedStyle(img).objectPosition, natural: [img.naturalWidth, img.naturalHeight] } : null }; })()`);
+    if (tiles.file) fileTiles.set(tiles.width, tiles.file);
+    const { thumb } = tiles;
     if (/\.(png|mp4)$/.test(rest.name.text)) row(`${label}: ${rest.name.text} draws its thumbnail`, !!thumb, { thumb });
     if (thumb) {
-      const [w, h] = thumb.drawn, [nw, nh] = thumb.natural;
-      row(`${label}: ${rest.name.text} shows its picture whole, at its own shape, filling the 44px tile on its long side and never past it`,
-        Math.abs(w / h - nw / nh) < 0.05 && Math.max(w, h) >= 43 && Math.max(w, h) <= 44.5, thumb);
+      const file = fileTiles.get(tiles.width);
+      const near = (a, b) => Math.abs(a - b) <= 0.5;
+      row(`${label}: ${rest.name.text} fills the file tile's box and corner, cropped to cover it`,
+        !!file && [thumb, thumb.img].every((b) => near(b.x, file.x) && near(b.w, file.w) && near(b.h, file.h)) && thumb.corner === file.corner && thumb.fit === "cover",
+        { thumb, file });
+      if (thumb.natural[1] > thumb.natural[0]) row(`${label}: ${rest.name.text}, a tall picture, keeps its top`, thumb.position.endsWith(" 0%"), { position: thumb.position, natural: thumb.natural });
     }
     await mouse("mouseMoved", await onCard(i));
     await sleep(400);
