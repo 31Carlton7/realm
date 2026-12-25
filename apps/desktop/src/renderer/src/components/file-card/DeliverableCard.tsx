@@ -16,14 +16,14 @@ export type CardSpace = { name: string; color: string; icon: string };
 export type CardState = "ready" | "missing" | "writing";
 
 /**
- * One file in a reply, as the compact row (option A of 58-file-cards.html), or under a turn as an
+ * One file in a reply, as a row of the reply's set of files, or under a turn as an
  * icon on its shelf (`layout="icon"`, option B of 65-session-files.html): a 72px square, the picture
  * cropped to it or the file's own mark with no tile, and the name centred under it. The look lives in
  * `styles/file-cards.css` under `.fc`; B (wide thumbnail) and C (poster) are variants of that one
  * block, so swapping the recommendation is a class and not a second component.
  *
- * Ready and opens: a row of two buttons, the card itself, which opens the file in the right pane and
- * says so under the pointer or the focus, and Reveal in Finder beside it. Its right-click is the
+ * Ready and opens: a row of two buttons, the card itself, which opens the file in the right pane, and
+ * Reveal in Finder beside it; under the pointer or the focus both show as icons in the row's end slot. Its right-click is the
  * file's menu, as on a Library row. Missing and writing: a plain row without the pane affordance, and
  * without a size, since there is nothing yet to measure; a missing one's menu keeps Reveal and Copy
  * path, and Reveal says nothing is there, as a path in prose does.
@@ -41,7 +41,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   const unavailable = state !== "ready";
   const opens = !unavailable && !!onOpen;
   const icon = layout === "icon";
-  const picked = useThumbnail(!unavailable && !poster && (k === "vid" || k === "img") ? path : null, icon ? "shelf" : "tile");
+  const picked = useThumbnail(!unavailable && !poster && (k === "vid" || k === "img") ? path : null, "shelf");
   const stateWord = state === "missing" ? "Moved or deleted" : "Writing…";
   const meta = size === undefined || unavailable ? kindLabel(path, k) : `${kindLabel(path, k)} · ${sizeLabel(size)}`;
   const mark = state === "writing" ? <Spinner size={16} />
@@ -68,8 +68,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
         {space && <span className="meta-group"><span aria-hidden="true">·</span><SpaceLabel space={space} /></span>}
       </span>
     </span>
-    {opens && <span className="end" aria-hidden="true">
-      <span className="open-label">{open ? "Open" : OPENS_ON_THE_RIGHT}</span><Icon name="panelRight" size={16} /></span>}
+    {opens && <span className="end" aria-hidden="true" title={OPENS_ON_THE_RIGHT}><Icon name="panelRight" size={16} /></span>}
   </>;
   const classes = `fc${icon ? " icon" : ""}${opens ? " opens" : ""}${open ? " open" : ""}${state === "missing" ? " missing" : ""}${state === "writing" ? " writing" : ""}`;
   const fileManager = capabilities().fileManager;

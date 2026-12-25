@@ -1,59 +1,64 @@
-/* File cards in replies (F14a). Ported from redesigns/58-file-cards.html, option A: the compact row.
-   B (wide thumbnail) and C (poster above) are `.fc.wide` / `.fc.poster` in the mockup and would be
-   two more rules here, not a second component. */
+/* File cards in replies (F14a). The files a reply names are one set: one quiet panel, a row per file,
+   each row the same height with a 44px tile (a picture's own square, or the kind's mark) and one meta
+   line. A row's actions stand in a slot at its end that is always there, so nothing in the row moves
+   when they show. */
 .fcs, .made { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
-.fcs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-4); max-width: 400px; }
+.fcs {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: var(--sp-3) 0 var(--sp-4); max-width: 420px; padding: var(--sp-1);
+  background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+}
 .fc {
   --file-thumb-ground: #222;
   /* The Library list's video badge (library.css), worn by a video on the shelf. */
   --file-media-ink: #fff;
   --file-video-badge-ground: rgb(0 0 0 / 0.45);
-  --fc-pad: 10px var(--sp-3) 10px 10px;
-  min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 64px;
+  /* The end slot: room for the two actions, kept whether or not they show. */
+  --fc-end: calc(var(--h-sm) * 2 + var(--sp-0-5) + var(--sp-2));
+  --fc-pad: var(--sp-1-5) var(--sp-2);
+  min-width: 0; width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: 56px;
   padding: var(--fc-pad); color: var(--ink); text-decoration: none; text-align: left; position: relative;
   border: 0;
-  background: var(--fill-1); border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k));
+  background: none; border-radius: calc(var(--sq-lg) - var(--sp-1)); corner-shape: superellipse(var(--sq-k));
 }
 .fc { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
 .fc .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-0-5); }
 .fc .nm { display: flex; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); white-space: nowrap; }
 .fc .stem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.fc .meta { display: flex; align-items: center; flex-wrap: wrap; column-gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.fc .meta-group { display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
-.fc .end { display: flex; align-items: center; gap: var(--sp-1); color: var(--ink-2); flex: none; }
+.fc .meta { display: flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; column-gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.fc .meta-group { display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; min-width: 0; }
+.fc .meta-group .spc { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fc .end { position: absolute; right: calc(var(--sp-2) + var(--h-sm) + var(--sp-0-5)); top: 50%; translate: 0 -50%; width: var(--h-sm); height: var(--h-sm); display: grid; place-items: center; color: var(--ink-2); opacity: 0; }
 .spc { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 .fc .ft {
-  width: 40px; height: 40px; flex: none; display: grid; place-items: center; position: relative;
+  width: 44px; height: 44px; flex: none; display: grid; place-items: center; position: relative;
   color: var(--ink-2); background: var(--fill-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .fc .ft[data-kind="pdf"] { color: var(--red); background: var(--red-tint); }
 .fc .ft[data-kind="html"], .fc .ft[data-kind="code"] { color: var(--accent-ink); background: var(--accent-tint); }
 .fc .ft[data-kind="xls"] { color: var(--green); background: var(--green-tint); }
-.fc .ft.thumb { width: 72px; height: 44px; background-color: var(--file-thumb-ground); background-size: cover; background-position: center; }
+/* A picture fills its square, sharp at 2x, with a hairline inside its edge so a white page keeps its shape. */
+.fc .ft.thumb { background-color: var(--file-thumb-ground); background-size: cover; background-position: center; outline: 1px solid var(--line); outline-offset: -1px; }
 .fc .file-state { font-weight: var(--t-weight-medium); }
 /* A card that opens is two buttons on one face: the open button fills it, and Reveal in Finder stands
-   over its end. The face, its corner and its padding stay on .fc, so at rest it is the card it was. */
+   over its end. The open button keeps the end slot clear at rest and under the pointer alike. */
 .fc.opens { padding: 0; }
 .fc-open {
   flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: inherit;
-  padding: var(--fc-pad); border: 0; background: none; color: inherit; font: inherit; text-align: left;
+  padding: var(--fc-pad); padding-right: var(--fc-end); border: 0; background: none; color: inherit; font: inherit; text-align: left;
 }
 .fc-open:focus-visible { outline: none; }
 .fc.opens:has(> .fc-open:focus-visible) { outline: var(--outline-focus); outline-offset: 2px; }
-/* Under the pointer or the focus the card says where it opens, and Reveal shows beside it, both at
-   once (what the pointer reveals never fades in). Reveal is see-through at rest rather than
-   hidden, so Shift-Tab still reaches it. The end slot steps left to make room for Reveal. */
-.fc .open-label { display: none; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-medium); }
-.fc.open .open-label, .fc.opens:is(:hover, :focus-within, .hover) .open-label { display: inline; }
+/* Under the pointer or the focus the row lightens one rung and its two actions show in their slot at
+   once: where it opens (the side panel's mark) and Reveal in Finder. Neither is a word, and neither
+   takes room the name was using. Reveal is see-through at rest rather than hidden, so Shift-Tab still
+   reaches it. */
 .fc-reveal { position: absolute; right: var(--sp-2); top: 50%; translate: 0 -50%; opacity: 0; }
-.fc.opens:is(:hover, :focus-within, .hover) .fc-reveal { opacity: 1; }
-.fc.opens:is(:hover, :focus-within, .hover) > .fc-open:has(> .end) { padding-right: calc(var(--sp-2) + var(--h-sm) + var(--sp-1)); }
+.fc.opens:is(:hover, :focus-within, .hover) :is(.fc-reveal, .end) { opacity: 1; }
 .fc .fc-reveal:hover:not(:disabled) { --fill: var(--fill-3); }
-.fc.opens:is(:hover, .hover) { background: var(--fill-2); }
-.fc.opens:is(:hover, :focus-within, .hover) .end { color: var(--accent-ink); }
+.fc.opens:is(:hover, .hover) { background: var(--hover); }
 .fc.open, .fc.open:hover { background: var(--accent-tint); }
-.fc.open .end { color: var(--accent-ink); }
+.fc.open .end { color: var(--accent-ink); opacity: 1; }
 .fc.missing .nm { color: var(--ink-2); }
 .fc.writing .spinner { color: var(--accent-ink); }
 .fc-more:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
