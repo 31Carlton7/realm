@@ -45,7 +45,7 @@ export class RallyView extends ArcadeView {
     if (rival.palette === spec.palette) rival = heroSpec(`${this.opts.seed}:rival:2`);
     return {
       run: { spec, state: "working" }, over: { spec, state: "needs-you" },
-      rival: { spec: rival, state: "working" }, rivalIdle: { spec: rival, state: "idle" },
+      rival: { spec: rival, state: "working" },
     };
   }
 
@@ -183,7 +183,7 @@ export class RallyView extends ArcadeView {
     const hop = (t: number) => (still || t > 0.6 ? 0 : Math.abs(Math.sin((t / 0.3) * Math.PI)) * 8 * (1 - t / 0.6));
     const youX = sx(RALLY.inset), rivalX = sx(r.width - RALLY.inset);
     const youImg = this.state === "over" ? this.sprites?.over : this.sprites?.run;
-    const rivalImg = this.state === "over" ? this.sprites?.rival : this.rivalHop < 0.6 ? this.sprites?.rival : this.sprites?.rivalIdle;
+    const rivalImg = this.sprites?.rival;
     if (youImg) stamp(ctx, youImg, youX - 15, sy(r.you - RALLY.half) - hop(this.youHop), PLAYER_SIZE, { tilt: still ? 0 : Math.max(-0.15, Math.min(0.15, -r.youV * 0.0006)) });
     if (rivalImg) stamp(ctx, rivalImg, rivalX + 15, sy(r.rival - RALLY.half) - hop(this.rivalHop), PLAYER_SIZE, { flip: true });
     paddle(ctx, youX, sy(r.you), still ? 0 : this.youHit, 1, p);
@@ -230,7 +230,7 @@ function paddle(ctx: CanvasRenderingContext2D, x: number, y: number, since: numb
   ctx.translate(x, y);
   ctx.scale(1 - give * 0.35, 1 + give * 0.08);
   ctx.rotate(facing > 0 ? -Math.PI / 2 : Math.PI / 2);
-  leaf(ctx, -RALLY.half - 2, 0, RALLY.half * 2 + 4, 5, p.green, "#fff");
+  leaf(ctx, -RALLY.half - 2, 0, RALLY.half * 2 + 4, 7, p.green, "#fff");
   ctx.restore();
 }
 

@@ -15,7 +15,7 @@ export const RALLY = {
   inset: 22,
   half: 18,
   face: 4,
-  ball: 6,
+  ball: 7,
   /** The hex's speed at a serve, what each return adds, and its ceiling, px/s. */
   serveSpeed: 170,
   hitSpeedUp: 14,

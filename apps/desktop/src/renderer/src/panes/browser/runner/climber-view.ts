@@ -11,7 +11,7 @@ import { advance, CLIMB, climbScore, createClimb, wrapDelta, type Climb, type Cl
 import { formatScore } from "./games";
 import { ageEffects, cloudShape, critter, decor, drawEffects, drawEffectWords, earth, grass, hash, hillRange, leaf, shard, type Effect, type Palette } from "./scenery";
 
-const HERO_SIZE = 36;
+const HERO_SIZE = 40;
 /** A leaf that gave way, falling and turning as it goes, until it is out of sight. */
 type Fallen = { x: number; y: number; w: number; vy: number; turn: number; age: number };
 
@@ -157,7 +157,7 @@ export class ClimberView extends ArcadeView {
     }
 
     // The vines down the column's two sides, where walking off one brings the hero in at the other.
-    for (const side of [0, CLIMB.width]) vine(ctx, sx(side), H, cam, p);
+    for (const side of [0, CLIMB.width]) vine(ctx, sx(side), H, Math.min(H + 10, ground), cam, p);
 
     // Height marks every hundred points, quiet, on the left vine.
     ctx.save();
@@ -177,7 +177,7 @@ export class ClimberView extends ArcadeView {
       ctx.save();
       ctx.translate(sx(f.x), sy(f.y));
       ctx.rotate(f.turn * 0.4);
-      leaf(ctx, -f.w / 2, 0, f.w, 6, p.orange, p.ink, Math.max(0, 1 - f.age / 1.4));
+      leaf(ctx, -f.w / 2, 0, f.w, 8, p.orange, p.ink, Math.max(0, 1 - f.age / 1.4));
       ctx.restore();
     }
     for (const l of c.leaves) {
@@ -235,14 +235,14 @@ export class ClimberView extends ArcadeView {
   }
 }
 
-/** A vine down the view at `x`: a stem swaying a little, with leaves along it at fixed heights, so it
- *  scrolls with the climb. */
-function vine(ctx: CanvasRenderingContext2D, x: number, H: number, cam: number, p: Palette) {
+/** A vine down the view at `x` as far as `bottom` (the grass, while it shows): a stem swaying a
+ *  little, with leaves along it at fixed heights, so it scrolls with the climb. */
+function vine(ctx: CanvasRenderingContext2D, x: number, H: number, bottom: number, cam: number, p: Palette) {
   ctx.strokeStyle = p.green;
   ctx.globalAlpha = 0.28;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  for (let y = -10; y <= H + 10; y += 6) {
+  for (let y = -10; y <= bottom; y += 6) {
     const wy = cam + (H - y);
     const vx = x + Math.sin(wy * 0.045) * 2.4;
     if (y === -10) ctx.moveTo(vx, y); else ctx.lineTo(vx, y);
@@ -252,6 +252,7 @@ function vine(ctx: CanvasRenderingContext2D, x: number, H: number, cam: number, 
   const gap = 34;
   for (let n = Math.floor(cam / gap); n * gap < cam + H + gap; n++) {
     const y = H - CLIMB.below - (n * gap - cam);
+    if (y > bottom - 4) continue;
     const side = n % 2 === 0 ? 1 : -1;
     const vx = x + Math.sin(n * gap * 0.045) * 2.4;
     ctx.save();
@@ -283,10 +284,10 @@ function drawLeaf(ctx: CanvasRenderingContext2D, l: Leaf, x: number, y: number, 
   ctx.globalAlpha = 0.12;
   ctx.fillStyle = "#000";
   ctx.beginPath();
-  ctx.ellipse(x, y + 6, l.w * 0.42, 2.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y + 9, l.w * 0.4, 2.4, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
-  leaf(ctx, x0, y + 2, l.w, 6, dry ? p.orange : p.green, dry ? p.ink : "#fff", dry ? 0.75 : 1);
+  leaf(ctx, x0, y + 3, l.w, 8, dry ? p.orange : p.green, dry ? p.ink : "#fff", dry ? 0.75 : 1);
   if (dry) {
     // Cracks across it: this one gives way.
     ctx.strokeStyle = p.ink;
