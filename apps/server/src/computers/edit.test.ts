@@ -130,6 +130,29 @@ describe("ComputerEdits", () => {
     expect(store.get(made.id)!.spec.idleStopMinutes).toBe(30);
   });
 
+  it("keeps a VM made before 3.2 on until a person sets idle stop in Edit", async () => {
+    const { setups, edits, store, told } = setup();
+    // As Realm 3.1 wrote it: 30 stored, never enforced, and nobody chose it.
+    store.insert({ id: "old", spaceId: null, name: "realm-old", account: "fake-gcp",
+      spec: { provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false } });
+    for (const state of ["needs-update", "ready"] as const) {
+      setups.setState("old", state);
+      expect(edits.idleStop("old")).toBeNull();
+      expect((await edits.state("old")).options.idleStopMinutes).toBeNull();
+    }
+    expect((await edits.edit("old", { options: { idleStopMinutes: 60 } })).options.idleStopMinutes).toBe(60);
+    expect(told).toEqual([["old", 60]]);
+    expect(edits.idleStop("old")).toBe(60);
+  });
+
+  it("stops a VM made in 3.2 after 30 idle minutes unless a person picks otherwise", async () => {
+    const { hosts, edits } = setup();
+    const made = await hosts.add("gcp", null);
+    expect(edits.idleStop(made.id)).toBe(30);
+    expect((await edits.state(made.id)).options).toMatchObject({ idleStopMinutes: 30 });
+    expect((await edits.state(made.id)).options).not.toHaveProperty("idleStopSet");
+  });
+
   it("changes nothing when Realm on the VM cannot be told", async () => {
     const { hosts, setups, edits, store } = setup({ unreachable: true });
     const made = await hosts.add("gcp", null);

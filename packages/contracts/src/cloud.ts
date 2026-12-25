@@ -138,6 +138,9 @@ export const CloudHostSpecSchema = z.object({
   diskGb: z.number().int().positive(),
   /** Minutes with no turn running before a `stop` host stops itself. Null leaves it running. */
   idleStopMinutes: z.number().int().positive().nullable(),
+  /** Set on a computer made by Realm 3.2 or later, or once a person picks idle stop in Edit. Before 3.2
+   *  the minutes above were stored and never enforced, so a row without this counts as never. */
+  idleStopSet: z.literal(true).optional(),
   /** Spot or preemptible capacity, where the provider has it. A reclaim kills the turn in flight. */
   spot: z.boolean().default(false),
   /** A Blaxel sandbox's other options. Absent means every default. */

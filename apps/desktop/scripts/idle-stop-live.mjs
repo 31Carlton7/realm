@@ -210,7 +210,7 @@ async function main() {
   check("Realm on build-box has no idle stop of its own yet", (await told()) === undefined || (await told()) === null, await told());
   await openEdit("build-box");
   const row = await evalIn(`${ROW("build-box")}?.textContent ?? ""`);
-  check("edit: the Stop when idle row, what idle means, after 30 minutes", ["Stop when idle", "No session running and no one connected."].every((t) => row.includes(t))
+  check("edit: the Stop when idle row, what idle means, after 30 minutes", ["Stop when idle", "No session running, no terminal busy and no one connected."].every((t) => row.includes(t))
     && (await evalIn(`${ROW("build-box")}.querySelector('select').value`)) === "30", row);
   check("edit: its switch is on", await evalIn(`${ROW("build-box")}.querySelector('[role=switch]').checked`));
   check("edit: idle stop is not on the read-only line", !(await evalIn(`${dialog("build-box")}.querySelector('.cc-rorow')?.textContent ?? ""`)).includes("idle"));

@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -48,13 +48,13 @@ export class ComputerEdits {
     }
     const computer = this.d.store.computer(id) ?? was;
     const price = made && computer.spec ? this.provider(computer).estimate(computer.spec) : null;
-    const { provider: _, blaxel: __, ...options } = computer.spec ?? { provider: "", blaxel: undefined };
+    const { provider: _, blaxel: __, idleStopSet: ___, ...options } = computer.spec ?? { provider: "", blaxel: undefined };
     return {
       id,
       name: computer.name,
       driver,
       account: computer.account,
-      options,
+      options: computer.spec ? { ...options, idleStopMinutes: ownIdleStop(computer.spec) } : options,
       status,
       since: status === "running" ? this.d.store.runningSince(id) : status === "stopped" ? computer.lastStateAt : null,
       setup: this.d.setup(id),
@@ -71,7 +71,7 @@ export class ComputerEdits {
    *  inside. Undefined for the rest. */
   idleStop(id: string): number | null | undefined {
     const { computer, driver } = this.get(id);
-    return driver.capabilities.idleStop === "host" && computer.spec ? computer.spec.idleStopMinutes : undefined;
+    return driver.capabilities.idleStop === "host" && computer.spec ? ownIdleStop(computer.spec) : undefined;
   }
 
   start(id: string): Promise<ComputerState> {
@@ -108,7 +108,7 @@ export class ComputerEdits {
       } catch {
         throw new CtlError("HOST_UNREACHABLE", `Realm on ${computer.name} did not answer, so when it stops itself is unchanged. Start it, then save again.`);
       }
-      was = { ...was, idleStopMinutes: minutes };
+      was = { ...was, idleStopMinutes: minutes, idleStopSet: true };
       this.d.store.setSpec(id, was);
     }
     // Then the provider, so a change it refuses leaves the name and labels as they were. A sandbox
@@ -178,6 +178,12 @@ export class ComputerEdits {
   private now(): number {
     return (this.d.clock ?? Date.now)();
   }
+}
+
+/** Stop when idle's minutes, null for never. A computer made before 3.2 has 30 stored that nobody
+ *  chose and nothing enforced, so it stays on until a person sets it in Edit. */
+function ownIdleStop(spec: CloudHostSpec): number | null {
+  return spec.idleStopSet ? spec.idleStopMinutes : null;
 }
 
 /** Exactly what removing it deletes: the machine and its disk where Realm made one, and Realm's key
