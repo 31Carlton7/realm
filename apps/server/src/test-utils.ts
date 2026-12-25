@@ -29,10 +29,15 @@ export const gitOnce: GitRun = (cwd, args) =>
   });
 
 /** What another program's `git worktree add` leaves in `repo` for a moment: the worktree's entry in
- *  `.git/worktrees` with its gitdir written and its commondir still empty. Returns what finishes it. */
+ *  `.git/worktrees` with its gitdir written and its commondir still empty. Returns what finishes it.
+ *
+ *  git locks the entry before writing anything else in it, and so does this. Unlocked, it is prunable
+ *  at once (its gitdir names no folder), and from git 2.54 the auto maintenance a commit starts in the
+ *  background prunes it, so git sometimes never sees it. */
 export function halfMadeWorktree(repo: string): () => void {
   const entry = join(repo, ".git", "worktrees", "half-made");
   mkdirSync(entry, { recursive: true });
+  writeFileSync(join(entry, "locked"), "initializing");
   writeFileSync(join(entry, "gitdir"), `${join(repo, "..", "half-made", ".git")}\n`);
   writeFileSync(join(entry, "commondir"), "");
   return () => rmSync(entry, { recursive: true, force: true });
