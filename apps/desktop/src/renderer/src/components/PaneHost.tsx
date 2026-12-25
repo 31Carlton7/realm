@@ -365,7 +365,8 @@ export function PaneHost(p: PaneHostProps) {
     if (!floating || !mainEl) { for (const b of boxes) b.style.removeProperty("--rim-end"); return; }
     const measure = () => {
       const end = mainEl.getBoundingClientRect().right;
-      for (const b of boxes) b.style.setProperty("--rim-end", `${Math.max(0, b.getBoundingClientRect().right - end)}px`);
+      const rights = boxes.map((b) => b.getBoundingClientRect().right);
+      boxes.forEach((b, i) => b.style.setProperty("--rim-end", `${Math.max(0, rights[i]! - end)}px`));
     };
     measure();
     const ro = new ResizeObserver(measure);

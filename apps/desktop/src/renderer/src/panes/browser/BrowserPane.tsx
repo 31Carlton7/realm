@@ -558,7 +558,8 @@ export function BrowserPane({ item, visible, focused }: PaneProps) {
        transition while the pane holds its own width, so the pane moves without resizing and no
        observer hears it (PaneHost's `data-panel-move`). */
     const column = el.closest(".view-panel");
-    let radius = 0;
+    // Main keeps the last radius across mounts, so the first sync always sends one.
+    let radius = NaN;
     const sync = () => {
       if (!created || disposed) return;
       const box = el.getBoundingClientRect();
