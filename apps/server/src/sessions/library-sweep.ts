@@ -3,7 +3,7 @@ import { expandHome, type SessionEvent } from "@realm/contracts";
 import type { Db } from "../db/database";
 import { encodePayload, parsePayload, type StoredPayload } from "../store/event-payload";
 import type { SettingsStore } from "../store/settings";
-import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, turnSearchRoots, turnsReach, type Reach, type TurnReach } from "./turn-media";
+import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, paced, turnSearchRoots, turnsReach, type Reach, type TurnReach } from "./turn-media";
 
 /**
  * The one-time sweep of #1271: before #1263, a turn's `files_made` (and the deliverables card and
@@ -44,9 +44,8 @@ const LIVE: ReadonlySet<unknown> = new Set(["running", "waiting_permission"]);
 const TURN_EVENTS_MAX = 5000;
 /** How long after this turn settled another session's events still count toward its reach. */
 const AFTER_SETTLE_MS = 5000;
-/** Rows read per page of a scan, and the longest run of work between two yields to the event loop. */
+/** Rows read per page of a scan. */
 const PAGE = 500;
-const SLICE_MS = 5;
 /** Events looked through per query of a scan by type, which no index serves: a page of one rare type
  *  could otherwise read most of the table in one call. */
 const SPAN = 5000;
@@ -70,16 +69,6 @@ const storedTurn = (t: TurnReach): TurnReach => ({
 
 type Session = { id: string; cwd: string | null; spaceFolder: string | null };
 type Turn = { sessionId: string; start: number; afterSeq: number; settle: number };
-
-/** Gives the event loop a turn once `SLICE_MS` of work has gone by since the last one. */
-function breather(): () => Promise<void> {
-  let since = performance.now();
-  return async () => {
-    if (performance.now() - since < SLICE_MS) return;
-    await nextTick();
-    since = performance.now();
-  };
-}
 
 /** Every row of `sql`, a page at a time: it takes `args`, then the key to start after, then a limit. */
 async function* paged<R>(db: Db, sql: string, key: (r: R) => number, breathe: () => Promise<void>, args: unknown[] = [], start = 0): AsyncGenerator<R> {
@@ -126,7 +115,7 @@ export async function* wrongTurnFiles(
   db: Db,
   { home, stopped = () => false, onNamed }: { home: string; stopped?: () => boolean; onNamed?: (file: WrongFile) => void },
 ): AsyncGenerator<WrongTurn> {
-  const breathe = breather();
+  const breathe = paced();
   const sessions = new Map<string, Session>();
   for (const r of db.prepare(`SELECT s.id, e.path AS cwd, sp.folder_path AS space_folder FROM sessions s
     LEFT JOIN environments e ON e.id = s.environment_id LEFT JOIN spaces sp ON sp.id = s.space_id`).all() as { id: string; cwd: string | null; space_folder: string | null }[]) {

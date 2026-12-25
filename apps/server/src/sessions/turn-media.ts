@@ -83,14 +83,27 @@ function directoriesIn(text: string, cwd: string | null, home: string): string[]
   return directoriesNamedIn(text).flatMap((dir) => absolute(dir, cwd, home) ?? []);
 }
 
+/** Gives the event loop a turn once a few milliseconds of work have gone by since the last one: a
+ *  turn's events can hold long tool output, and reading thousands of them takes far longer than a frame. */
+export function paced(): () => Promise<void> {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < 5) return;
+    await setImmediate();
+    since = performance.now();
+  };
+}
+
 /** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `said` from its
  *  replies alone, each with when a reply first named it, `output` from what its tools printed (a
  *  `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
-function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Map<string, number>; output: Set<string> } {
+async function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): Promise<{ input: Set<string>; said: Map<string, number>; output: Set<string> }> {
   const input = new Set<string>();
   const said = new Map<string, number>();
   const output = new Set<string>();
+  const pause = paced();
   for (const e of events) {
+    await pause();
     if (e.type === "tool_call") for (const dir of directoriesIn(JSON.stringify(e.payload.input ?? null), cwd, home)) input.add(dir);
     else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.set(dir, Math.min(said.get(dir) ?? e.ts, e.ts)); }
     else if (e.type === "tool_result") {
@@ -122,9 +135,11 @@ async function canonicalRealPaths(paths: Iterable<string>): Promise<Map<string, 
 }
 
 /** Every file a turn's tool inputs name, absolute but not yet resolved. */
-function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: string): string[] {
+async function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: string): Promise<string[]> {
   const named: string[] = [];
+  const pause = paced();
   for (const e of events) {
+    await pause();
     if (e.type !== "tool_call") continue;
     for (const file of filesNamedIn(JSON.stringify(e.payload.input ?? null))) {
       const path = absolute(file, cwd, home);
@@ -155,7 +170,7 @@ export async function turnSearchRoots(
     wanted.set(path, { path, depth: Math.max(seen?.depth ?? 0, depth), own: own || (seen?.own ?? false) });
   };
   for (const folder of [cwd, spaceFolder]) if (folder) await add(expandHome(folder, home), OWN_ROOT_DEPTH, true);
-  for (const dir of foldersNamed(events, cwd, home).input) await add(dir, NAMED_ROOT_DEPTH, false);
+  for (const dir of (await foldersNamed(events, cwd, home)).input) await add(dir, NAMED_ROOT_DEPTH, false);
   const out: SweepRoot[] = [];
   for (const root of [...wanted.values()].sort((a, b) => a.path.length - b.path.length)) {
     if (isRefusedRoot(root.path, home)) continue;
@@ -313,7 +328,7 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
       files: span.files.flatMap((file) => absolute(file, turn.cwd, home) ?? []),
       dirs: span.dirs.flatMap((dir) => absolute(dir, turn.cwd, home) ?? []),
     }));
-    read.push({ own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) });
+    read.push({ own, writes, files: await filesNamed(turn.events, turn.cwd, home), ...await foldersNamed(turn.events, turn.cwd, home) });
   }
   const real = await canonicalRealPaths(read.flatMap((t) => [
     ...t.own, ...t.input, ...t.output, ...t.files, ...t.writes.flatMap((span) => [...span.files, ...span.dirs]),
