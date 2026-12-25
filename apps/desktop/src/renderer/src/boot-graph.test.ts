@@ -50,7 +50,7 @@ describe("the boot chunk", () => {
   it.each([
     "panes/settings/SettingsPage.tsx",
     "panes/code-review/CodeReviewPage.tsx",
-    "panes/browser/runner/RunnerGame.tsx",
+    "panes/browser/runner/OfflineGame.tsx",
     "panes/session/rich/highlight-grammars.ts",
     "panes/session/rich/katex-lib.ts",
   ])("does not reach %s", (file) => {

@@ -118,10 +118,11 @@
 /* Mono, because it is machine state; the quiet tier, because it is for whoever wants to look it up. */
 .browser-error-code { margin: 16px 0 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); color: var(--ink-3); }
 .browser-error-reload { margin-top: 24px; }
-/* The runner under Reload (RunnerGame): the full column's width, its canvas on the pane's own ground
-   (the sky is left clear), its own words drawn on it while it is not running, and one row under it — Play,
-   the score, and Sound. Reload keeps the only filled button. Wider than the text's measure when the
-   pane has room — a runner sees further on a wider pane — centred under it. */
+/* The games under Reload (OfflineGame: Runner, Climber, Rally, one at a time): the full column's width,
+   the canvas on the pane's own ground (the sky is left clear), its own words drawn on it while it is
+   not running, and one row under it — Play, the score, Next game and Sound. Reload keeps the only
+   filled button, and Next game is the quiet one, a ghost. Wider than the text's measure when the pane
+   has room — a runner sees further on a wider pane — centred under it. */
 .browser-runner { margin-top: 32px; width: min(720px, 100cqw - 48px); align-self: center; }
 .browser-runner-stage { position: relative; }
 /* A third as tall as it is wide, inside a band: the world is drawn to the height, so a wider pane
@@ -130,10 +131,13 @@
 /* The ring says where the keys go while the game waits; a run in motion says it by itself. */
 .browser-runner-stage:not([data-state="running"]) .browser-runner-canvas:focus-visible { outline: var(--outline-focus); outline-offset: 2px; }
 .browser-runner-canvas:focus-visible { outline: none; }
-.browser-runner-bar { margin-top: 12px; display: flex; align-items: center; gap: 12px; }
+.browser-runner-bar { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .browser-runner-score { flex: 1; margin: 0; display: flex; gap: 12px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .browser-runner-best { color: var(--ink-3); }
 .browser-runner-sound[aria-pressed="false"] { color: var(--ink-2); }
+.browser-runner-next { color: var(--ink-2); }
+/* Climber and Rally follow a finger dragged across them, so a drag there is the game's, not a scroll. */
+.browser-runner-stage:not([data-game="runner"]) .browser-runner-canvas { touch-action: none; }
 /* A page on its way into an empty pane (BrowserConnecting): the loader in the true middle of the page's
    rectangle, in the quiet ink. It keeps the loader's own fade, held back a shorter wait than the
    loader's elsewhere: an empty pane is a wait already showing, and the usual wait left it bare for a
