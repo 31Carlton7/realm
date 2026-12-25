@@ -4,12 +4,12 @@ import {
 } from "@realm/contracts";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { repoOf } from "../code-review/agent-tools";
-import { FINAL_ERRORS, checksFinished, type PrEvent, type PrWatcher } from "../code-review/watch";
+import { FINAL_ERRORS, checksFinished, type PrWatcher } from "../code-review/watch";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
 import { RpcError } from "../store/rows";
 import type { GitRun } from "../workspace/git-exec";
-import type { BoardPatch, BoardStore } from "./board-store";
+import type { BoardNews, BoardPatch, BoardStore } from "./board-store";
 import type { TeammatesService } from "./service";
 import type { TeammateRow, TeammatesStore } from "./store";
 
@@ -31,6 +31,18 @@ function age(ms: number): string {
   return min < 60 ? `${min}m` : min < 48 * 60 ? `${Math.floor(min / 60)}h` : `${Math.floor(min / 1440)}d`;
 }
 
+/** What the board says of a row to whoever it is news for. */
+function news(row: BoardRow, kind: BoardNews, live: PrLive): string {
+  const head = short(row.headSha!);
+  if (kind === "checks_finished") return `every check passed at ${head}. You are next on it${row.note ? `: ${row.note}` : ""}.`;
+  if (kind === "conflicts") return `conflicts with ${word(live.base)} at ${head}. It is yours.`;
+  const failed = live.checks.filter((c) => c.state === "failure").map((c) => word(c.name));
+  const names = failed.length > 5 ? `${failed.slice(0, 5).join(", ")} and ${failed.length - 5} more` : failed.join(", ");
+  const again = row.failedRounds >= ROUNDS_BEFORE_ASKING
+    ? ` That is ${row.failedRounds} failed CI rounds in a row. Before another push, say what you know: what fails, why, and what the next push will change.` : "";
+  return `checks failed at ${head}: ${names}. It is yours.${again}`;
+}
+
 /** What a reading says of its request, as the board keeps it. */
 function seenIn(live: PrLive): BoardPatch {
   return {
@@ -47,28 +59,28 @@ function seenIn(live: PrLive): BoardPatch {
  * next, a verdict on one head, a note.
  *
  * It wakes only whoever has to act: the owner when checks fail or the branch conflicts, `next` when the
- * checks pass or an agent hands the row over. A merge or a close is an FYI to the owner.
+ * checks pass or an agent hands the row over. Each is owed until it is said, once for a head, whether
+ * Realm was closed or the owner's session at work when it happened. A merge or a close is an FYI to the owner.
  */
 export class TeamBoard {
   /** The rows whose requests are held on the watcher, and what lets go of each. */
   private readonly held = new Map<number, () => void>();
   /** `gh pr create` calls still waiting for their result, by tool use id. */
-  private readonly creating = new Map<string, OutcomeEvent>();
-  /** What is about to be said to each teammate. */
-  private readonly saying = new Map<string, { lines: string[]; timer: ReturnType<typeof setTimeout> }>();
-  private readonly unhear: () => void;
+  private readonly creating = new Map<string, { sessionId: string; call: OutcomeEvent }>();
+  /** Each held row's last reading. */
+  private readonly readings = new Map<number, PrLive>();
+  /** The teammates the board is about to say something to. */
+  private readonly saying = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly d: {
     store: BoardStore;
     teammates: Pick<TeammatesStore, "get" | "list" | "byHandle" | "lead">;
     team: Pick<TeammatesService, "teamMessage" | "fromBoard">;
     sessions: { get(id: string): Session | null };
-    watcher: Pick<PrWatcher, "watch" | "unwatch" | "onReading" | "onEvent">;
+    watcher: Pick<PrWatcher, "watch" | "unwatch" | "onReading">;
     git: GitRun;
     gatherMs?: number;
-  }) {
-    this.unhear = d.watcher.onEvent((e) => this.onPrEvent(e));
-  }
+  }) {}
 
   /** At boot: every open row's request is watched again. */
   start(): void {
@@ -77,8 +89,7 @@ export class TeamBoard {
   }
 
   close(): void {
-    this.unhear();
-    for (const s of this.saying.values()) clearTimeout(s.timer);
+    for (const timer of this.saying.values()) clearTimeout(timer);
     this.saying.clear();
     for (const id of [...this.held.keys()]) this.letGo(id);
   }
@@ -89,11 +100,12 @@ export class TeamBoard {
   handleSessionEvent(session: Session, ev: SessionEvent): void {
     if (!session.teammateId) return;
     if (ev.type === "tool_call") {
-      if (SHELL_TOOL_NAMES.has(bareToolName(ev.payload.name)) && JSON.stringify(ev.payload.input).includes("gh pr create")) this.creating.set(ev.payload.toolUseId, ev as OutcomeEvent);
+      if (SHELL_TOOL_NAMES.has(bareToolName(ev.payload.name)) && JSON.stringify(ev.payload.input).includes("gh pr create")) this.creating.set(ev.payload.toolUseId, { sessionId: session.id, call: ev as OutcomeEvent });
       return;
     }
+    if (ev.type === "status" && ev.payload.status !== "running" && ev.payload.status !== "waiting_permission") { this.turnEnded(session.id); return; }
     if (ev.type !== "tool_result") return;
-    const call = this.creating.get(ev.payload.toolUseId);
+    const call = this.creating.get(ev.payload.toolUseId)?.call;
     if (!call) return;
     this.creating.delete(ev.payload.toolUseId);
     for (const url of openedPrUrls([call, ev as OutcomeEvent])) {
@@ -101,6 +113,13 @@ export class TeamBoard {
       if (!ref || this.d.store.byPr(session.spaceId, ref)) continue;
       void this.hold(this.d.store.add({ spaceId: session.spaceId, pr: ref, title: prName(ref), ownerId: session.teammateId, sessionId: session.id }));
     }
+  }
+
+  /** What was put off while the session worked is looked at again, against a new reading: it may have
+   *  pushed since. */
+  private turnEnded(sessionId: string): void {
+    for (const [id, c] of this.creating) if (c.sessionId === sessionId) this.creating.delete(id);
+    for (const row of this.d.store.openedBy(sessionId)) if (this.owed(row).length > 0) void this.freshly(row, 0);
   }
 
   /** Watch a row's request until it merges or closes. */
@@ -123,57 +142,81 @@ export class TeamBoard {
   private letGo(id: number): void {
     const undo = this.held.get(id);
     this.held.delete(id);
+    this.readings.delete(id);
     undo?.();
   }
 
-  /** Take a reading into its row. The one that ends the request closes the row and tells its owner. */
+  /** Take a reading into its row, and say what it owes anybody. The one that ends the request closes the
+   *  row and tells its owner. */
   private take(id: number, live: PrLive): void {
     const row = this.d.store.get(id);
     if (!row || row.state !== "open") return;
-    const after = this.d.store.update(row, seenIn(live));
-    if (after.state === "open") return;
-    this.letGo(id);
-    if (after.ownerId) this.d.team.fromBoard(after.ownerId, `Team board: ${named(after)} ${after.state === "merged" ? "merged" : "was closed without merging"}.`, { fyi: true });
-  }
-
-  private onPrEvent({ kind, ref, headSha, live, news }: PrEvent): void {
-    if (kind === "merged") return; // `take` hears it from the reading, as it does a close
-    for (const found of this.d.store.openFor(ref)) {
-      this.take(found.id, live);
-      if (!this.d.store.tell(found.id, kind, headSha)) continue;
-      let row = this.d.store.get(found.id)!;
-      if (kind === "checks_failed") row = this.d.store.update(row, { failedRounds: row.failedRounds + 1 });
-      if (kind === "checks_finished") row = this.d.store.update(row, { failedRounds: 0 });
-      // Realm's first look already found it so: the row says it, and nobody is woken for old news.
-      if (!news) continue;
-      if (kind === "checks_finished") this.wake(row, row.next, `every check passed at ${short(headSha)}. You are next on it${row.note ? `: ${row.note}` : ""}.`);
-      else if (kind === "conflicts") this.wake(row, row.ownerId, `conflicts with ${word(live.base)} at ${short(headSha)}. It is yours.`);
-      else {
-        const failed = live.checks.filter((c) => c.state === "failure").map((c) => word(c.name));
-        const names = failed.length > 5 ? `${failed.slice(0, 5).join(", ")} and ${failed.length - 5} more` : failed.join(", ");
-        const again = row.failedRounds >= ROUNDS_BEFORE_ASKING
-          ? ` That is ${row.failedRounds} failed CI rounds in a row. Before another push, say what you know: what fails, why, and what the next push will change.` : "";
-        this.wake(row, row.ownerId, `checks failed at ${short(headSha)}: ${names}. It is yours.${again}`);
-      }
+    const seen = seenIn(live);
+    let after = this.d.store.update(row, seen.checks === "passed" ? { ...seen, failedRounds: 0 } : seen);
+    if (after.state !== "open") {
+      this.letGo(id);
+      if (after.ownerId) this.d.team.fromBoard(after.ownerId, `Team board: ${named(after)} ${after.state === "merged" ? "merged" : "was closed without merging"}.`, { fyi: true });
+      return;
+    }
+    if (after.checks === "failed") after = this.d.store.countRound(after);
+    this.readings.set(id, live);
+    const first = row.headSha === null;
+    for (const kind of this.owed(after)) {
+      // A request that was already so when it came to the board is old news to whoever put it there.
+      if (first) this.d.store.tell(id, kind, after.headSha!);
+      else this.wake(after, kind);
     }
   }
 
-  /** Say `what` of the row to a teammate, with anything else the board has for it in the next moments.
-   *  Not when its session that opened the request is still at work: that one sees to it. */
-  private wake(row: BoardRow, teammateId: string | null, what: string): void {
-    if (!teammateId || teammateId === BOARD_PERSON) return;
+  /** What the row says at its newest head that nobody has been told. */
+  private owed(row: BoardRow): BoardNews[] {
+    const { headSha } = row;
+    if (row.state !== "open" || !headSha) return [];
+    const kinds: BoardNews[] = [];
+    if (row.checks === "failed") kinds.push("checks_failed");
+    if (row.conflicts) kinds.push("conflicts");
+    // While the branch conflicts it is the owner's, whatever its checks say.
+    else if (row.checks === "passed") kinds.push("checks_finished");
+    return kinds.filter((kind) => !this.d.store.told(row.id, kind, headSha));
+  }
+
+  /** Whose turn the news makes it. */
+  private static whose(row: BoardRow, kind: BoardNews): string | null {
+    return kind === "checks_finished" ? row.next : row.ownerId ?? row.next;
+  }
+
+  /** Whether the session that opened the request is this teammate's and still at work: it sees to the
+   *  request itself, and is asked about again when its turn ends. */
+  private busy(row: BoardRow, teammateId: string): boolean {
     const opener = row.sessionId ? this.d.sessions.get(row.sessionId) : null;
-    if (opener?.teammateId === teammateId && (opener.status === "running" || opener.status === "waiting_permission")) return;
-    const line = `${named(row)} ${what} ${row.pr ? prUrl(row.pr) : ""}`.trim();
-    const pending = this.saying.get(teammateId);
-    if (pending) { pending.lines.push(line); return; }
-    const timer = setTimeout(() => {
-      const said = this.saying.get(teammateId);
-      this.saying.delete(teammateId);
-      if (said) this.d.team.fromBoard(teammateId, `Team board: ${said.lines.join("\n")}`);
-    }, this.d.gatherMs ?? GATHER_MS);
+    return opener?.teammateId === teammateId && (opener.status === "running" || opener.status === "waiting_permission");
+  }
+
+  /** Have the news said to whoever it is for, with anything else the board has for them in the next moments. */
+  private wake(row: BoardRow, kind: BoardNews): void {
+    const to = TeamBoard.whose(row, kind);
+    if (!to || to === BOARD_PERSON) { this.d.store.tell(row.id, kind, row.headSha!); return; }
+    if (this.saying.has(to) || this.busy(row, to)) return;
+    const timer = setTimeout(() => this.say(to), this.d.gatherMs ?? GATHER_MS);
     timer.unref?.();
-    this.saying.set(teammateId, { lines: [line], timer });
+    this.saying.set(to, timer);
+  }
+
+  /** Say everything the board owes a teammate now. Told is recorded here, so what a quit or a busy
+   *  session put off is still owed. */
+  private say(teammateId: string): void {
+    this.saying.delete(teammateId);
+    const lines: string[] = [];
+    for (const row of this.d.store.openPrs()) {
+      const live = this.readings.get(row.id);
+      if (!live) continue;
+      for (const kind of this.owed(row)) {
+        if (TeamBoard.whose(row, kind) !== teammateId || this.busy(row, teammateId)) continue;
+        lines.push(`${named(row)} ${news(row, kind, live)} ${prUrl(live.ref)}`);
+        this.d.store.tell(row.id, kind, row.headSha!);
+      }
+    }
+    if (lines.length > 0) this.d.team.fromBoard(teammateId, `Team board: ${lines.join("\n")}`);
   }
 
   /* ─────────────────────────────── the tools ─────────────────────────────── */
@@ -232,6 +275,8 @@ export class TeamBoard {
     if (after.state === "open") void this.hold(after); else this.letGo(after.id);
 
     const handed = after.state === "open" && patch.next && patch.next !== me?.id ? patch.next : null;
+    // The hand-over says where the checks stand.
+    if (patch.next && this.owed(after).includes("checks_finished")) this.d.store.tell(after.id, "checks_finished", after.headSha!);
     if (!handed) return ok(`Row ${this.line(after)}`);
     if (after === row) return ok(`Row ${this.line(after)}\nIt already said so. Nobody was woken.`);
     if (handed === BOARD_PERSON) return ok(`Row ${this.line(after)}\nIt waits for the person now. Nobody was woken: if it cannot wait, say so in your chat.`);
@@ -271,10 +316,10 @@ export class TeamBoard {
   }
 
   /** The row at its request's newest head, which the board's own reads can be minutes behind: a verdict is pinned to it. */
-  private async freshly(row: BoardRow): Promise<BoardRow> {
+  private async freshly(row: BoardRow, maxAgeMs = FRESH_MS): Promise<BoardRow> {
     if (!row.pr || row.state !== "open") return row;
     const holder = `board:${row.id}~update`;
-    try { this.take(row.id, await this.d.watcher.watch(row.pr, holder, { maxAgeMs: FRESH_MS })); }
+    try { this.take(row.id, await this.d.watcher.watch(row.pr, holder, { maxAgeMs })); }
     catch { /* the row stays as it was last read */ }
     finally { this.d.watcher.unwatch(row.pr, holder); }
     return this.d.store.get(row.id)!;

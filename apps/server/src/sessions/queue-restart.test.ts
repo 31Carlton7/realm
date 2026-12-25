@@ -130,6 +130,17 @@ describe("after a restart", () => {
     expect(fake.sent[0]).not.toContain("@cto is waiting for your answer");
   });
 
+  it("keeps what was queued before the queues came back, after them and once", async () => {
+    // THE MUTANTS: a restore that replaces the queue in memory; one that adds the saved message to itself.
+    const { server, id } = await boot();
+    await mine(server, id, "saved");
+    const sessions = server.sessions as unknown as { enqueue(id: string, msg: SendMessage): void };
+    sessions.enqueue(id, { text: "Realm's own, never saved", attachments: [] });
+    expect(rows(server)).toBe(1);
+    server.sessions.restoreQueues();
+    expect((await queued(server, id)).map((q) => q.text)).toEqual(["saved", "Realm's own, never saved"]);
+  });
+
   it("does not bring back a goal's turn, which starts again by itself", async () => {
     const { home, server, id } = await boot();
     await server.sessions.send(id, { text: "Continue toward the goal.", attachments: [], goal: "continuation" }, "queue");

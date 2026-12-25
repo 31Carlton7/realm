@@ -2,8 +2,9 @@ import { BOARD_KEPT_MS, boardActor, boardState, prKey, type BoardChecks, type Bo
 import type { Db } from "../db/database";
 import { now } from "../store/rows";
 
-/** What a row's owner or `next` was last told, each for one head, so a relaunch does not tell it again. */
-export type BoardTold = "checks_failed" | "checks_finished" | "conflicts";
+/** What a row's owner or `next` is told, each once for a head, so a relaunch does not tell it again. */
+export type BoardNews = "checks_failed" | "checks_finished" | "conflicts";
+const TOLD: Record<BoardNews, string> = { checks_failed: "told_failed", checks_finished: "told_finished", conflicts: "told_conflicts" };
 
 type Raw = {
   id: number; space_id: string; pr_owner: string | null; pr_repo: string | null; pr_number: number | null; title: string;
@@ -47,11 +48,6 @@ export class BoardStore {
     return r ? toRow(r) : null;
   }
 
-  /** Every space's open row for a pull request. */
-  openFor(ref: PrRef): BoardRow[] {
-    return (this.db.prepare("SELECT * FROM team_board WHERE pr_key = ? AND state = 'open' ORDER BY id").all(prKey(ref)) as Raw[]).map(toRow);
-  }
-
   openPrs(): BoardRow[] {
     return (this.db.prepare("SELECT * FROM team_board WHERE pr_key IS NOT NULL AND state = 'open' ORDER BY id").all() as Raw[]).map(toRow);
   }
@@ -83,10 +79,24 @@ export class BoardStore {
     return this.get(row.id)!;
   }
 
-  /** Records that `kind` was seen at `head`. False when it already had been. */
-  tell(id: number, kind: BoardTold, head: string): boolean {
-    const column = { checks_failed: "told_failed", checks_finished: "told_finished", conflicts: "told_conflicts" }[kind];
-    return this.db.prepare(`UPDATE team_board SET ${column} = ? WHERE id = ? AND ${column} IS NOT ?`).run(head, id, head).changes > 0;
+  /** A session's open rows for the requests it opened. */
+  openedBy(sessionId: string): BoardRow[] {
+    return (this.db.prepare("SELECT * FROM team_board WHERE session_id = ? AND pr_key IS NOT NULL AND state = 'open' ORDER BY id").all(sessionId) as Raw[]).map(toRow);
+  }
+
+  /** Records that `kind` needs no more telling at `head`. */
+  tell(id: number, kind: BoardNews, head: string): void {
+    this.db.prepare(`UPDATE team_board SET ${TOLD[kind]} = ? WHERE id = ?`).run(head, id);
+  }
+
+  told(id: number, kind: BoardNews, head: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM team_board WHERE id = ? AND ${TOLD[kind]} = ?`).get(id, head) !== undefined;
+  }
+
+  /** Counts a failed round, once for a head. */
+  countRound(row: BoardRow): BoardRow {
+    this.db.prepare("UPDATE team_board SET failed_rounds = failed_rounds + 1, round_head = ? WHERE id = ? AND round_head IS NOT ?").run(row.headSha, row.id, row.headSha);
+    return this.get(row.id)!;
   }
 
   /** Drops the rows that closed more than seven days ago. */
