@@ -12,6 +12,7 @@
  *   changed   After 1 hour picked: "changed", and Save gives Realm on build-box 60.
  *   off       its switch turned off and saved: Realm on build-box is told 0, never.
  *   stopped   build-box stopped: the row asks for it to be started first.
+ *   needs update  build-box with an older Realm: the row asks for Realm there to be updated first.
  *   not set up  another VM Realm has not set up has no idle stop field at all.
  *   add       Add a computer ▸ Google Cloud: the confirm has the row, on after 30 minutes; picked 1 hour,
  *             the machine made has 60. gcloud on the PATH is a stand-in that only names a project.
@@ -245,6 +246,16 @@ async function main() {
   await until(async () => (await dialogText("build-box")).includes("Up for"), 15_000, "running again");
   await closeEdit("build-box");
 
+  // an older Realm there, which has no watcher to take the minutes
+  sql(`UPDATE cloud_hosts SET setup_state = 'needs-update' WHERE id = '${vm.id}';`);
+  await openEdit("build-box");
+  check("needs update: the row asks for Realm on build-box to be updated first, and its switch is off limits",
+    (await dialogText("build-box")).includes("Update Realm on build-box first to change when it stops itself.") && await evalIn(`${ROW("build-box")}.querySelector('[role=switch]').disabled`),
+    await dialogText("build-box"));
+  await shots("5-needs-update", "build-box");
+  await closeEdit("build-box");
+  sql(`UPDATE cloud_hosts SET setup_state = 'ready' WHERE id = '${vm.id}';`);
+
   // not set up
   await openEdit("web-box");
   check("not set up: a VM Realm has not set up has no idle stop field", !(await dialogText("web-box")).includes("Stop when idle"), await dialogText("web-box"));
@@ -271,7 +282,7 @@ async function main() {
     (await evalIn(`${ROW(ADD)}.querySelector('select').value`)) === "30" && await evalIn(`${ROW(ADD)}.querySelector('[role=switch]').checked`), await dialogText(ADD));
   await evalIn(`(() => { const s = ${ROW(ADD)}.querySelector('select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '60'); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await until(() => evalIn(`${ROW(ADD)}.querySelector('select').value === "60"`), 5_000, "1 hour picked");
-  await shots("5-add", ADD);
+  await shots("6-add", ADD);
   await press(button("Add machine", dialog(ADD)));
   const made = async () => (await api.call("cloud.status")).hosts.find((h) => !before.has(h.id));
   await until(async () => !!(await made()), 15_000, "the new machine");
