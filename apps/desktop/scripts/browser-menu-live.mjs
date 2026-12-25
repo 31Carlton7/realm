@@ -314,10 +314,20 @@ async function main() {
     for (const type of ["keyDown", "keyUp"]) await c.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   };
   const dismissMenu = escapeKey;
+  /** Press ⋯ as a person does, through the window's input pipeline, so the button takes the focus. */
+  const pressMore = async () => {
+    const at = await evalIn(c, `(() => { const r = document.querySelector('.browser-pane .browser-more').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+  };
+  /** What the window looks like to a key, for a dismissal that did not happen. */
+  const keyState = () => evalIn(c, `({ focus: document.activeElement?.className || document.activeElement?.tagName, hasFocus: document.hasFocus(),
+    menus: document.querySelectorAll('.popover.menu').length, popovers: [...document.querySelectorAll('.popover')].map((p) => p.getAttribute('aria-label') || p.className),
+    keys: window.__keys ?? null })`);
+  const watchKeys = () => evalIn(c, `(() => { window.__keys = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
     await until(() => evalIn(c, `!${MORE_MENU}`), 5_000, "the last menu gone");
-    await evalIn(c, `(() => { document.querySelector('.browser-pane .browser-more').click(); return true; })()`);
+    await pressMore();
     await until(() => evalIn(c, `!!${MORE_MENU}`), 10_000, "the ⋯ menu");
     await sleep(150);
     return lastMenu();
@@ -386,22 +396,26 @@ async function main() {
   const findRow = menu.rows.find((r) => r.label === "Find in page…");
   check("Find shows its shortcut", /^(⌘F|Ctrl\+F)$/.test(findRow?.accelerator ?? ""), findRow);
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
+  await watchKeys();
   await dismissMenu();
-  await sleep(300);
   const dark = () => evalIn(c, `!document.querySelector('.browser-more').hasAttribute('data-on') && !${MORE_MENU}`);
-  check("dismissed with Escape, the menu goes and the button goes dark", await dark());
+  const menuGone = () => until(dark, 3_000, "the menu gone").then(() => true, () => false);
+  check("dismissed with Escape, the menu goes and the button goes dark", await menuGone(), await keyState());
+  // A menu left up by a failed row above would make the press below close it rather than open one.
+  if (!(await dark())) { await pressMore(); await until(dark, 3_000, "the menu put away").catch(() => {}); }
   // Escape the moment the menu is asked for, as a fast typist would: pressed, then the key, no wait.
-  await evalIn(c, `(() => { document.querySelector('.browser-pane .browser-more').click(); return true; })()`);
+  await watchKeys();
+  await pressMore();
   await escapeKey();
-  const quick = await until(dark, 3_000, "the menu gone after a quick Escape").then(() => true, () => false);
-  check("an Escape sent with no wait after the press still closes the menu", quick,
-    await evalIn(c, `({ menu: !!${MORE_MENU}, lit: document.querySelector('.browser-more').hasAttribute('data-on') })`));
-  if (!quick) await escapeKey();
+  check("an Escape sent with no wait after the press closes the menu, or keeps it from opening", await menuGone(), await keyState());
+  if (!(await dark())) { await pressMore(); await until(dark, 3_000, "the menu put away").catch(() => {}); }
   // And after a wait, the menu settled and focused.
   await openMenu();
   await sleep(800);
+  await watchKeys();
   await escapeKey();
-  check("an Escape sent after a wait closes the menu", await until(dark, 3_000, "the menu gone after Escape").then(() => true, () => false));
+  check("an Escape sent after a wait closes the menu", await menuGone(), await keyState());
+  if (!(await dark())) { await pressMore(); await until(dark, 3_000, "the menu put away").catch(() => {}); }
 
   // ── 2. Find in page ───────────────────────────────────────────────────────────────────────────
   await mainEval(`(() => {

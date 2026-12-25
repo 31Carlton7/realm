@@ -206,7 +206,8 @@ try {
   const PANE_MENU = `document.querySelector('.panel-bar button[aria-label=${js(`Pane menu for ${TITLE}`)}]')`;
 
   /* ── 1. Over a web page, at full size and narrow ──────────────────────────────────────────── */
-  for (const [size, w, h] of [["full", 1440, 900], ["narrow", 820, 620]]) {
+  // Narrow is the narrowest that still holds the sidebar, a session (280) and the side pane (320) beside it.
+  for (const [size, w, h] of [["full", 1440, 900], ["narrow", 1000, 620]]) {
     await main.eval(`${WIN}.setContentSize(${w}, ${h})`);
     await sleep(700);
     row(`${size}: the window is the size asked for`, true, await windowSize());

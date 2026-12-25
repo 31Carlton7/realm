@@ -136,13 +136,14 @@ async function composite(tag) {
     })()`);
   }
   return main.eval(`(async () => {
-    const { BrowserWindow, desktopCapturer, screen } = require("electron");
+    // The console's require is in scope until the first await, and not after.
+    const { BrowserWindow, desktopCapturer, screen } = require("electron"), fs = require("fs");
     const size = screen.getPrimaryDisplay().size;
     const [src] = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: size });
     const w = ${WIN};
     const img = src.thumbnail;
     globalThis.__shot = { img, scale: img.getSize().width / size.width, content: w.getContentBounds(), zoom: w.webContents.getZoomFactor() };
-    require("fs").writeFileSync(${JSON.stringify(file)}, img.toPNG());
+    fs.writeFileSync(${JSON.stringify(file)}, img.toPNG());
     return { file: ${JSON.stringify(file)}, size: img.getSize(), scale: globalThis.__shot.scale };
   })()`);
 }
@@ -180,7 +181,8 @@ async function judge(scene, open, label) {
   await open();
   const shown = await until(async () => { const ms = await openMenus(); return ms.some((m) => m.label === label) ? ms : null; }, 3_000, `${label} menu`).catch(() => null);
   if (!shown) {
-    row(`${scene}: Realm draws the ${label} menu`, false, { open: await openMenus() });
+    row(`${scene}: Realm draws the ${label} menu`, false, { open: await openMenus(), views: await views(),
+      every: await page.eval(`[...document.querySelectorAll('.popover')].map((m) => ({ label: m.getAttribute('aria-label'), visibility: getComputedStyle(m).visibility, inert: m.inert }))`) });
     await composite(`${scene}`);
     return null;
   }
@@ -391,7 +393,7 @@ try {
   await closeAll();
 
   // ── Narrow window ──
-  await resize(760, 820);
+  await resize(1000, 620); // the narrowest that still holds the sidebar, a session and the side pane
   await sleep(800);
   for (const which of ["browser", "plus", "tab", "session"]) { await scene(`narrow-${which}`, which); await closeAll(); }
 
