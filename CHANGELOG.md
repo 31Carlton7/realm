@@ -1,5 +1,28 @@
 # Changelog
 
+## v3.1.2 - 2026-12-25
+
+<!-- tour: https://realm.computer/tour/3-1 -->
+
+Dragging the side panel or a split over a background picture is smoother, and a message sent right after Stop is no longer cut short.
+
+### Improved
+
+- A sub-agent with its own worktree starts from the latest main branch when your folder has no commits of its own, and it says which commit it started from. Before, it started from your folder's commit, even if that was far behind. If your folder has its own commits, nothing changes.
+
+### Faster
+
+- Dragging the side panel's edge or a split dropped frames whenever the chat had a background picture behind it, Wave included. It's smoother now. The side panel went from 50.2 to 64.8 moves a second and a split from 27.1 to 41.4, measured against 3.1.1 over four launches each.
+
+### Fixed
+
+- If you pressed Stop and sent a new message straight away, the stopped turn's late result could end the new message early. It's ignored now.
+- In setup, a long line from an install pushed both agent cards past the right edge of the sheet. The cards stay inside it and the line is cut short.
+- An answered permission card snapped away when you pressed Deny. It fades out now, the way it does for Allow.
+- In a narrow pane, the folded line above the prompter could cut a word in half beside "1 needs you", so it read "8 su…". The word is dropped whole now and the count stays.
+- A sub-agent working in its own worktree could list nearly every file in the repository in its report. It lists only the files it changed, up to 40, then a count of the rest.
+- With a background on, an empty split pane was grey in light mode. It matches the theme now.
+
 ## v3.1.1 - 2026-12-25
 
 The chat and the side panel float as their own sheets, a new Realm starts on a blue and pink wave, and pages settle in where they used to cut.
