@@ -253,6 +253,7 @@ flowchart TD
   task -- "team_message" --> other["Another teammate's<br/>home session"]
   other -- "agent_start" --> handoff["Hand-off task<br/>nested under the asker"]
   computer -- "teammates.sessions" --> list["Sessions, nested, ↳ counted"]
+  computer -- "teammates.usage" --> cost["Cost, who woke it, new text"]
 ```
 
 In the window, a teammate's page is its home session's pane. `usePaneHead` puts the teammate in
@@ -261,14 +262,19 @@ the bar, `useTeammateMenu` adds Edit, Lead and Archive to the menu, and the prom
 session's side panel. The sidebar lists teammates at the top of their space, and leaves their home
 and task sessions out of the loose session list.
 
+What a teammate costs (`teammates.usage`) is read on its computer, on the space's Team page and by
+`teammate_get` and `team_list`. The dollars are the Usage page's own (`sliceSession`), its chat and its
+task sessions apart. A page opening reads only the range it shows, never a session's whole history.
+
 **Key files**
 
 - `packages/contracts/src/teammates.ts:TeammateSchema`, `sessionLink`
 - `apps/server/src/teammates/service.ts:TeammatesService` (`create`, `home`, `message`, `sessions`, `teamMessage`, `homePreamble`)
 - `apps/server/src/teammates/agent-tools.ts:createTeammatesProvider`
+- `packages/contracts/src/teammate-usage.ts:TeammateUsageSchema`, `apps/server/src/usage/teammates.ts:teammateUsage`
 - `apps/desktop/src/renderer/src/state/teammates-slice.ts:teammatesSlice`
 - `apps/desktop/src/renderer/src/components/sidebar/TeamSection.tsx:TeamSection`
-- `apps/desktop/src/renderer/src/panes/teammate/ComputerPane.tsx:ComputerPane`, `TeammateHead.tsx:TeammateHead`, `TeammateSheet.tsx:TeammateSheet`
+- `apps/desktop/src/renderer/src/panes/teammate/ComputerPane.tsx:ComputerPane`, `TeammateCost.tsx:CostSection`, `TeammateHead.tsx:TeammateHead`, `TeammateSheet.tsx:TeammateSheet`
 - `packages/ui/src/teammate-icon/TeammateIcon.tsx:TeammateIcon`
 
 ## Scheduled tasks, runs and goals

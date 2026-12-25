@@ -123,6 +123,8 @@ export type UsageSample = {
   cumulativeTokens?: boolean;
   /** False when the engine counts cached input but this event predates Realm recording it. */
   cacheSplit?: boolean;
+  /** The event's own seq, where the reader needs to know which turn a delta belongs to. */
+  seq?: number;
 };
 /** What one event ADDED. Always non-negative; `ts` is the event's own, so deltas bucket by time. */
 export type UsageDelta = {
@@ -130,6 +132,8 @@ export type UsageDelta = {
   cacheReadTokens: number; cacheWriteTokens: number;
   /** Carried from the sample: whether `inputTokens` can be priced as uncached input. */
   cacheSplit: boolean;
+  /** Carried from the sample when it has one. */
+  seq?: number;
 };
 
 const EMPTY_DELTA = { costUsd: 0, inputTokens: 0, outputTokens: 0, turns: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -173,7 +177,7 @@ export function usageDeltas(samples: readonly UsageSample[], series: UsageSeries
       costUsd: Math.max(0, s.costUsd), inputTokens: Math.max(0, s.inputTokens),
       outputTokens: Math.max(0, s.outputTokens), turns: Math.max(0, s.numTurns),
       cacheReadTokens: Math.max(0, s.cacheReadTokens ?? 0), cacheWriteTokens: Math.max(0, s.cacheWriteTokens ?? 0),
-      cacheSplit: s.cacheSplit !== false,
+      cacheSplit: s.cacheSplit !== false, ...(s.seq === undefined ? {} : { seq: s.seq }),
     }));
   }
   if (series === "running-cost") {
@@ -204,7 +208,7 @@ export function usageDeltas(samples: readonly UsageSample[], series: UsageSeries
       } else {
         tokens = tokenDiff(now, ZERO_TOKENS);
       }
-      out.push({ ts: s.ts, costUsd: Math.max(0, costUsd), ...tokens, turns: Math.max(0, s.numTurns), cacheSplit: s.cacheSplit !== false });
+      out.push({ ts: s.ts, costUsd: Math.max(0, costUsd), ...tokens, turns: Math.max(0, s.numTurns), cacheSplit: s.cacheSplit !== false, ...(s.seq === undefined ? {} : { seq: s.seq }) });
     }
     return out;
   }
@@ -225,7 +229,7 @@ export function usageDeltas(samples: readonly UsageSample[], series: UsageSeries
       costUsd: Math.max(0, s.costUsd - base.costUsd),
       ...tokenDiff(tokensOf(s), tokensOf(base)),
       turns: Math.max(0, s.numTurns - base.numTurns),
-      cacheSplit: s.cacheSplit !== false,
+      cacheSplit: s.cacheSplit !== false, ...(s.seq === undefined ? {} : { seq: s.seq }),
     });
     prev = s;
   }
@@ -261,7 +265,7 @@ export function usageSampleFromPayload(agentKind: AgentKind, ts: number, p: {
 /** Add up deltas. Separate from `usageDeltas` because the page sums the same deltas three ways —
  *  per session, per time bucket, per breakdown key — and each of those is a different grouping of
  *  one list, never a second reading of the events. */
-export function sumDeltas(deltas: readonly UsageDelta[]): Omit<UsageDelta, "ts" | "cacheSplit"> {
+export function sumDeltas(deltas: readonly UsageDelta[]): Omit<UsageDelta, "ts" | "cacheSplit" | "seq"> {
   return deltas.reduce((a, d) => ({
     costUsd: a.costUsd + d.costUsd, inputTokens: a.inputTokens + d.inputTokens,
     outputTokens: a.outputTokens + d.outputTokens, turns: a.turns + d.turns,
