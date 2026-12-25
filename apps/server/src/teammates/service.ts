@@ -127,7 +127,7 @@ export class TeammatesService {
     store: TeammatesStore;
     spaces: Pick<SpacesStore, "get">;
     environments: Pick<EnvironmentsStore, "ensurePrimary" | "ensureAt">;
-    sessions: Pick<SessionService, "create" | "get" | "send" | "setOptions" | "events" | "retitleIf" | "queuedFor" | "interrupt" | "probeCached" | "listAll" | "allowOpenPermissions"
+    sessions: Pick<SessionService, "create" | "get" | "send" | "leaveFyi" | "setOptions" | "events" | "retitleIf" | "queuedFor" | "interrupt" | "probeCached" | "listAll" | "allowOpenPermissions"
       | "publishServerEvent" | "personStartedTurn">;
     engine: Pick<DelegationEngine, "begin" | "end" | "awaitAnswer" | "parentInterrupted">;
     schedules: Pick<ScheduleService, "forTeammate" | "setForTeammate">;
@@ -586,7 +586,8 @@ export class TeammatesService {
     if (!session.teammateId) return;
     if (session.teammateHome) this.followClockTurn(session, ev);
     if (ev.type === "user_message") {
-      if (session.teammateHome) {
+      // One handed over with somebody's turn does not make it any less theirs.
+      if (session.teammateHome && !ev.payload.fyi) {
         const sender = ev.payload.from?.sessionId ?? null;
         // Messages of several senders in one turn: a task it starts is no one sender's.
         this.askedBy.set(session.id, this.turnHasSender.has(session.id) && this.askedBy.get(session.id) !== sender ? null : sender);
@@ -724,6 +725,7 @@ export class TeammatesService {
     const turn = this.clockTurns.get(session.id);
     if (!turn) return;
     if (ev.type === "user_message") {
+      if (ev.payload.fyi) return;
       if (ev.payload.scheduled?.scheduleId !== turn.scheduleId) {
         // Another agent's message the turn read while it waited (`readFromAgents`) leaves it the clock's.
         if (turn.timer && !(ev.payload.from && session.status === "running")) this.endClockTurn(session.id);
@@ -866,6 +868,8 @@ export class TeammatesService {
   async teamMessage(ctx: ProviderCallContext, raw: unknown, across?: { spaceId: string; from: string; to: string }): Promise<CallToolResult> {
     const a = parseArgs(TeamMessageArgsSchema, raw); if ("error" in a) return a.error;
     const { to, message, wait } = a.value;
+    const fyi = a.value.kind === "fyi";
+    if (fyi && wait) return err("refused: nobody answers an fyi, so there is nothing to wait for. Leave out `wait`, or send it as an ask.");
     let sender: Session;
     try { sender = this.d.sessions.get(ctx.sessionId); } catch { return err("the calling session no longer exists."); }
     const me = this.sessionTeammate(sender.id);
@@ -887,12 +891,17 @@ export class TeammatesService {
       : wait
       ? `\n\n[Realm] ${by} sent this with team_message and is waiting for your answer: your final message of this turn goes back to it. Answer in a sentence or two; start a task session for real work and say where it is.`
       : `\n\n[Realm] ${by} sent this with team_message and is not waiting. If it needs an answer, send one with team_message to ${me ? `@${me.handle}` : "it"}.`;
+    const sentBy = { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) };
+    if (fyi) {
+      this.d.sessions.leaveFyi(home, { text, attachments: [], from: sentBy, note: across ? acrossNote(by, across.from, false) : `\n\n[Realm] ${by} left this for you with team_message, and nobody waits for an answer.`, ...(across ? { batchNote: acrossNote(by, across.from, false) } : {}) });
+      return ok(`Left for @${target.handle}${across ? ` in "${across.to}"` : ""}, which reads it at the top of its next turn. It wakes nobody.`);
+    }
     const batchNote = across ? acrossNote(by, across.from, false) : undefined;
     const where = across ? ` in "${across.to}"` : "";
     const busy = this.statusOf(home) !== "idle";
     if (!wait) {
       try {
-        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note, batchNote }, "queue");
+        await this.d.sessions.send(home, { text, attachments: [], from: sentBy, note, batchNote }, "queue");
       } catch (e) { return err(`could not reach @${target.handle}: ${e instanceof Error ? e.message : String(e)}`); }
       return ok(`Sent to @${target.handle}${where}${busy ? "; it reads it when its current turn ends" : ""}. You are not waiting for it — carry on.`);
     }
@@ -905,7 +914,7 @@ export class TeammatesService {
     try {
       const cursor = this.d.sessions.get(home).lastEventSeq;
       try {
-        await this.d.sessions.send(home, { text, attachments: [], from: { sessionId: sender.id, title: by, ...(me ? { teammateId: me.id } : {}) }, note, awaited: true }, "queue");
+        await this.d.sessions.send(home, { text, attachments: [], from: sentBy, note, awaited: true }, "queue");
       } catch (e) { return err(`could not reach @${target.handle}: ${e instanceof Error ? e.message : String(e)}`); }
       const at = await this.delivered(home, cursor, sender.id, text, run, deadline, t.pollMs, ctx);
       if (at === "gone") return err(`@${target.handle}'s chat was deleted before it answered.`);
@@ -997,7 +1006,7 @@ export class TeammatesService {
     let last: SessionEvent | undefined;
     try {
       const s = this.d.sessions.get(sessionId);
-      last = this.d.sessions.events(sessionId, Math.max(0, s.lastEventSeq - 500), 500).map((e) => e.event).filter((e) => e.type === "user_message").at(-1);
+      last = this.d.sessions.events(sessionId, Math.max(0, s.lastEventSeq - 500), 500).map((e) => e.event).filter((e) => e.type === "user_message" && !e.payload.fyi).at(-1);
     } catch { return "something other than the person"; }
     if (last?.type !== "user_message") return "Realm or the agent itself";
     const p = last.payload;

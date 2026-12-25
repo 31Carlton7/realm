@@ -257,6 +257,8 @@ export type ReorderTeammatesInput = z.infer<typeof ReorderTeammatesSchema>;
 export const TeamMessageArgsSchema = z.object({
   to: z.string().trim().min(1).max(60),
   message: z.string().trim().min(1).max(20_000),
+  /** `fyi` starts no turn: the target reads it at the top of its next one. */
+  kind: z.enum(["ask", "fyi"]).optional(),
   /** Wait for the reply: the target's next turn's final text. */
   wait: z.boolean().optional(),
   /** Another space of the profile, by id or name: the Lead's reach across its spaces. */

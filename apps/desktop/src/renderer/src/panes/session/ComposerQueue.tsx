@@ -52,7 +52,7 @@ const LEAVE_MS = 180;
 const DRAG_TYPE = "application/x-realm-queued";
 
 /** Whether a message goes by itself when a turn ends, and so has a place among those that do. */
-export const goesByItself = (q: QueuedPrompt): boolean => !q.afterGroupId && !q.restored;
+export const goesByItself = (q: QueuedPrompt): boolean => !q.afterGroupId && !q.restored && !q.fyi;
 
 /** When the queue goes, in the words its head uses: one message, or the order several go in. */
 export function queueWhen(own: readonly QueuedPrompt[], running: boolean): string {
@@ -388,7 +388,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
               ) : q.restored ? (
                 <span className="queue-status"><Icon name="clock" size={12} />From before the restart</span>
               ) : q.from ? (
-                <span className="queue-status queue-from"><Icon name="team" size={12} /><span>{q.from.title}</span></span>
+                <span className="queue-status queue-from"><Icon name="team" size={12} /><span>{q.fyi ? `${q.from.title} · FYI, read with the next turn` : q.from.title}</span></span>
               ) : lone ? (
                 <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
               ) : stack && !leaving ? (

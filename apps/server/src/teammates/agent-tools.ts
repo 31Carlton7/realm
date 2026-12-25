@@ -164,6 +164,7 @@ const TOOLS: Tool[] = [
       "Message a teammate: your message becomes a turn in its own chat, marked as from you, after the turn it is on. Use it to ask a teammate something or to hand it work that is its to do.",
       "`to` is its handle (\"cto\" or \"@cto\"), or \"lead\" for the space's Lead. Without `wait` you go on at once, and it answers in its own chat (or messages you back).",
       "With `wait: true` this call holds until it has answered and returns its reply — only when you cannot go on without it. Waiting on yourself, or on a teammate that is waiting on you, is refused.",
+      "`kind: \"fyi\"` is for something it should know and need not act on: it wakes nobody, and the teammate reads it at the top of its next turn.",
       "`space` reaches a teammate in another space of this profile: only the Lead, in its own chat, in a turn the person started.",
     ].join(" "),
     inputSchema: {
@@ -171,6 +172,7 @@ const TOOLS: Tool[] = [
       properties: {
         to: { type: "string", description: "a teammate's handle, e.g. \"cto\", or \"lead\"" },
         message: { type: "string", description: "what you want, in plain words, with what it needs to know" },
+        kind: { type: "string", enum: ["ask", "fyi"], description: "\"ask\" (the default) wakes it for a turn; \"fyi\" waits for its next one, and cannot be used with wait" },
         wait: { type: "boolean", description: "hold until it answers, and return the answer" },
         space: { ...SPACE_ARG, description: `${SPACE_ARG.description}; only in a turn the person started, on a card unless you are on Full access` },
       },

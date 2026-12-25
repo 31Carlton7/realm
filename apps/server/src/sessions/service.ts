@@ -22,7 +22,7 @@ import type { FailoverHooks } from "./failover";
 import { relayedOf, type HostRouter } from "../hosts/router";
 import { windowDriveNote, type WindowSender } from "../app-ui/drive-ledger";
 import type { QueueStore } from "./queue-store";
-import { agentMessages, composeTurn, nextTurn, placed, queueRank, turnLabel, type QueuedMessage } from "./inbox";
+import { agentMessages, composeTurn, fyiNote, fyisFor, nextTurn, placed, queueRank, turnLabel, type QueuedMessage } from "./inbox";
 import { handOver, modeAfterSwitch, modelNameOf } from "./handover";
 import { moveFallbackKey, moveInFlightKey, movePrefaceKey, placeOf, runMove, undoInterruptedMove, type MoveFallback, type MoveInFlight, type MovePlan } from "./move";
 import type { Rehomed } from "../accounts/service";
@@ -84,6 +84,8 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   /** Its sender is blocked until the turn it starts ends, and takes that turn's final text as the
    *  answer (`team_message` with `wait`). */
   awaited?: true;
+  /** It starts no turn and ends no wait (`leaveFyi`). */
+  fyi?: true;
   /** The queue row it came from, which goes when the message reaches the transcript (`QueueStore`). */
   queuedId?: string;
   designEdit?: true;
@@ -910,6 +912,16 @@ export class SessionService {
     this.broadcastQueue(id);
   }
 
+  /** Leave `msg` for the session to read at the top of its next turn, whatever starts that one. */
+  leaveFyi(id: string, msg: SendMessage): void {
+    this.get(id);
+    const queuedId = newId();
+    this.setQueue(id, [...(this.queued.get(id) ?? []), {
+      prompt: { id: queuedId, text: msg.text, attachments: msg.attachments, ts: Date.now(), fyi: true }, msg: { ...msg, fyi: true, queuedId },
+    }]);
+    this.broadcastQueue(id);
+  }
+
   private setQueue(id: string, queue: QueuedMessage[]): void {
     if (queue.length === 0) this.queued.delete(id); else this.queued.set(id, queue);
     this.d.queueStore?.save(id, queue);
@@ -1066,7 +1078,7 @@ export class SessionService {
 
   /** What this session still has waiting to go out. Read by goal mode, which stands down when the
    *  user has typed something: their message is the next turn, and the goal picks up behind it. */
-  queuedFor(id: string): QueuedMessage[] { return (this.queued.get(id) ?? []).filter((w) => !w.prompt.restored); }
+  queuedFor(id: string): QueuedMessage[] { return (this.queued.get(id) ?? []).filter((w) => !w.prompt.restored && !w.msg.fyi); }
 
   /**
    * Take the other agents' messages off the queue for the turn that is running, which is about to read
@@ -1249,7 +1261,8 @@ export class SessionService {
     // would send the one behind it at the same moment.
     this.letGoQueued(id, queuedId, { payDrain: false });
     this.broadcastQueue(id);
-    try { await this.send(id, held.msg, "steer"); } catch (e) { this.giveBack(id, [held]); throw e; }
+    const { fyi: _sentNow, ...msg } = held.msg;
+    try { await this.send(id, msg, "steer"); } catch (e) { this.giveBack(id, [held]); throw e; }
   }
 
   queuedPrompts(id: string): QueuedPrompt[] {
@@ -1376,6 +1389,10 @@ export class SessionService {
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
     this.noteTurnOn(id);
     const handle = this.ensureLive(id, undefined, msg.text);
+    // A message steered into a running turn starts none, so the FYIs wait for the one that does.
+    const fyis = opts.checkpoint === false ? { read: [], old: [] } : this.waitingFyis(id);
+    const left = fyiNote(fyis);
+    if (left) msg = { ...msg, note: `${msg.note ?? ""}${left}` };
     // A start that carried a restore's fork can be refused at fork time, before the model sees a word
     // of this message — so the message is held until that boot proves itself, and re-sent plainly if it
     // does not. Only on this path: `deliverInterjection` and `resendTurn` do their own bookkeeping, and
@@ -1404,6 +1421,7 @@ export class SessionService {
     if (work) this.deferredTurns.set(id, { work, failed: false });
     if (this.closing) return; // nothing is recorded from here on, so what was queued stays saved
     for (const [i, said] of (batch?.map((w) => w.msg) ?? [msg]).entries()) this.onEvent(id, this.userMessage(said, { work, joined: i > 0 }), this.unqueue(said));
+    this.sayFyis(id, fyis);
     try {
       const prompt = this.resolveMentions(id, msg);
       if (work?.kind === "reports" && handle.sendDelegationReports) await handle.sendDelegationReports(prompt.text);
@@ -1412,6 +1430,20 @@ export class SessionService {
       if (!this.statusActive(id)) this.written.delete(id);
       throw error;
     }
+  }
+
+  private waitingFyis(id: string): ReturnType<typeof fyisFor> {
+    return fyisFor(this.queued.get(id) ?? [], Date.now(), this.queueHolds.get(id)?.queuedId);
+  }
+
+  /** The turn was told these: the ones it reads go on the transcript, and all of them off the queue. The
+   *  turn stays whoever's it was, as it does when it reads another chat with a tool. */
+  private sayFyis(id: string, { read, old }: ReturnType<typeof fyisFor>): void {
+    if (read.length + old.length === 0) return;
+    for (const w of read) this.onEvent(id, this.userMessage(w.msg, { joined: true }), this.unqueue(w.msg));
+    for (const w of old) this.d.queueStore?.remove(w.prompt.id);
+    this.takeQueued(id, [...read, ...old]);
+    this.broadcastQueue(id);
   }
 
   /**
@@ -1423,7 +1455,7 @@ export class SessionService {
     const refs = this.mentionedRefs(msg);
     return sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
-      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(refs.length ? { refs } : {}),
+      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(msg.fyi ? { fyi: msg.fyi } : {}), ...(refs.length ? { refs } : {}),
       ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) });
   }
 
@@ -1604,9 +1636,11 @@ export class SessionService {
     this.refuseDuringDesign(id);
     // This turn is the peer's, so failover has nothing of the user's to replay if it fails.
     this.d.failover?.cancel(id);
+    const fyis = this.turnActive(id) ? { read: [], old: [] } : this.waitingFyis(id);
     this.notePersonTurn(id, false);
     this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from }));
-    await handle.send({ text: msg.text + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
+    this.sayFyis(id, fyis);
+    await handle.send({ text: msg.text + fyiNote(fyis) + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
     this.tellMessage(id, msg, false);
     return { interrupted };
   }
