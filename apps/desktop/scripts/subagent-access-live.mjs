@@ -179,7 +179,9 @@ try {
   row("four sub-agents, every one fake and in Ask each time, each waiting on a card",
     kids.every((c) => c.agentKind === "fake" && c.permissionMode === "default"), kids.map((c) => [c.title, c.agentKind, c.permissionMode, c.status]));
 
-  const front = await until(async () => { const f = await page.eval(FRONT); return f?.line?.buttons.length === 2 ? f : null; }, 20_000, "the front card's raise line");
+  // The window learns of the last sub-agent a moment after the server lists it, so the group count
+  // can read one short for a frame or two before it settles on all four.
+  const front = await until(async () => { const f = await page.eval(FRONT); return f?.line?.buttons.length === 2 && /^All 4 /.test(f.line.buttons[1].text) ? f : null; }, 20_000, "the front card's raise line, counting all four");
   row("the front card offers this sub-agent and all four, inside a data-no-agent region",
     front.line.guarded && front.line.buttons[0].text === "This sub-agent" && front.line.buttons[1].text === "All 4 of its lead’s"
       && front.line.buttons[1].name === "Give all 4 of Ship the release's sub-agents Full access" && front.line.text.startsWith("Give Full access to"), front.line);
