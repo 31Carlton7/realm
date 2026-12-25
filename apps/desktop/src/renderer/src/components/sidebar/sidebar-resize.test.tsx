@@ -120,8 +120,9 @@ describe("resizing the sidebar", () => {
 
   it("moves the column without re-rendering the shell behind it", async () => {
     // THE store-per-move mutant: set the width through React on every pointermove, re-rendering the
-    // sidebar and every row in it a hundred times a second, for a number in a style attribute. What proves the difference
-    // is that the column tracks the pointer while the store has not heard anything yet.
+    // sidebar and every row in it a hundred times a second, for a number in a style attribute. What
+    // proves the difference is that the column tracks the pointer while the store has not heard
+    // anything yet.
     const { store } = await mountShell();
     pointer("pointerdown", 300);
     for (let x = 304; x <= 340; x += 4) pointer("pointermove", x);
