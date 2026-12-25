@@ -97,13 +97,13 @@
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   border: var(--frame-border) solid var(--page); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
   box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
 }
 .workspace-frame::after {
   content: ""; position: absolute; inset: var(--frame-top) 0 0; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
   box-shadow: var(--shadow-frame);
 }
 .sidebar::before, .main::before {
@@ -117,19 +117,62 @@
    put `--sidebar-ground` back in both rules. */
 .sidebar::before {
   background: var(--page); border-right: var(--frame-border) solid var(--line);
-  border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
+  border-top-left-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 :root[data-mode="dark"] .sidebar::before {
   background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
 }
 .main { position: relative; }
 .main::before {
-  background: var(--pane-ground); border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
+  background: var(--pane-ground); border-top-right-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
-.app[data-sidebar-folded] .main::before { border-top-left-radius: var(--sq-frame); }
-.panel[data-top-right] > .panel-body { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
-.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
+.app[data-sidebar-folded] .main::before { border-top-left-radius: var(--pane-corner); }
+/* The picture a pane or a page lays under its content stops at the pane's corner: the top right of
+   the panes (`data-top-right`), the main panes' top right beside the floating panel (`data-rim-right`,
+   PaneHost), and a full page's wall. */
+.panel[data-top-right] > .panel-body, .panel[data-rim-right] > .panel-body,
+.page-overlay .page-wall-host { border-top-right-radius: var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
+.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body,
+.app[data-sidebar-folded] .page-overlay .page-wall-host { border-top-left-radius: var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
 .resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
+/* The side panel floats beside the panes (the owner, 12-24): a sheet of its own, set into the frame as
+   the sidebar is, with the frame's colour in the gap round it, the frame's 1 pt line and its lift on
+   its own edge, and the pane's corner on its four. The frame's rim ends where the main panes do, at
+   `--rim-end` (PaneHost measures it, on these two boxes only: not inherited, so nothing inside them is
+   restyled as the panel is dragged), and rounds its top right there. Solid: the card is the canvas, never the
+   see-through ground. Expanded, the panel is the panes' place and stays a sheet under the rim. */
+@property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.workspace-frame::before, .workspace-frame::after, .main::before { --rim-end: inherit; right: var(--rim-end); }
+/* A page over the panes is the whole column, so the rim and its outline are the page's and run full
+   width: ended at the chat, the rim's edge stood in the page as a stray line where the split was. */
+.app[data-page-open] .workspace-frame::before, .app[data-page-open] .workspace-frame::after,
+.app[data-page-open] .main::before { right: 0; }
+/* The radius the web page's native view is cut to (BrowserPane), which draws above all of this. The
+   panel's corner, inside its line. */
+@property --pane-view-radius { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* The gap's colour, from the rim down: the title row above it is the window's, as beside the sidebar. */
+.panehost[data-panel="beside"] > .view-panel { background: linear-gradient(var(--chrome-ground) 0 0) 0 var(--frame-top) / 100% 100% no-repeat; }
+.panehost[data-panel="beside"] > .view-panel > .panel > .panel-body {
+  /* Its top line is the rim's, level with the sidebar's (the owner, 12-24): no gap above, the border on
+     the rim's own 1 pt. The other sides keep the gap, less the frame's 1 pt beside them and the divider.
+     The line is the rim's colour over the rim's ground, `--page`, so it reads as the sidebar's. */
+  margin: calc(0px - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
+  border: var(--frame-border) solid var(--line-strong);
+  background: linear-gradient(var(--canvas) 0 0) padding-box, linear-gradient(var(--page) 0 0) border-box;
+  border-radius: var(--pane-corner);
+  corner-shape: var(--corner-frame); overflow: clip; box-shadow: var(--shadow-frame);
+  --pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));
+}
+/* The divider is the gap (the owner, 12-24). Its 1 pt box keeps the gap's colour in every state, the
+   whole gap takes the pointer, and the lit line runs down the gap's middle with round ends, stopping
+   where the pane corners either side begin: on the chat's edge it squared off the chat's corner. The
+   web page's view starts inside the panel's line, so the line in the gap is never under it. */
+.panehost[data-panel="beside"] > .panel-edge { background: var(--chrome-ground);
+  clip-path: inset(var(--frame-top) calc(0px - var(--pane-gap)) 0 -4px); }
+.panehost[data-panel="beside"] > .panel-edge::before {
+  inset: calc(var(--frame-top) + var(--pane-corner)) auto calc(var(--pane-gap) + var(--pane-corner)) calc((var(--pane-gap) - 3px) / 2);
+  width: 3px; border-radius: var(--r-pill); }
+.panehost[data-panel="beside"] > .panel-edge::after { inset: 0 calc(var(--frame-border) - var(--pane-gap)) 0 -3px; }
 /* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
    held would show through it, their bars through the page's clear bar as well. */
 :root:has(.page-overlay) .main :is(.panel, .view-panel):not(.page-overlay *) { visibility: hidden; }
