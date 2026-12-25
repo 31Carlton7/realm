@@ -23,6 +23,8 @@ class FakeHost {
   /** Live events a test sends while a catch-up read is in flight. */
   duringRead: (() => void) | null = null;
   refuse = false;
+  /** Each dial waits for this before it answers. */
+  dialing: Promise<void> = Promise.resolve();
   /** `system.info.protocol`: 2 keeps delivery ids, 1 is a Realm from before them. */
   protocol = 2;
   /** The next call to this method reaches the host, then the link drops before the reply. */
@@ -103,7 +105,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle") {
   const local = { session: { ...made, status } };
   const id = made.id;
   router = new HostRouter({
-    store, outbox, dial: async () => host.dial(), knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
+    store, outbox, dial: async () => { await host.dialing; return host.dial(); }, knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
     hostName: () => "Lab box", retryMs: 10, interruptWaitMs: 30, maxFileBytes: 8,
     // The mirror row takes the host's status as the real one does.
     emit: (_sid, ev) => { emitted.push(ev); if (ev.type === "status") local.session = { ...local.session, status: ev.payload.status }; },
@@ -265,6 +267,22 @@ describe("HostRouter", () => {
     expect(outbox.first(id)).toMatchObject({ params: { text: "hello" } });
     host.dropEvery = null;
     await waitFor(sent(outbox, id));
+  });
+
+  it("sends nothing to the host a drain was still dialing when its calls were taken back", async () => {
+    const host = new FakeHost();
+    const { id } = setup(host);
+    await router.ready(id);
+    let answer = () => {};
+    host.dialing = new Promise((r) => { answer = r; });
+    host.clients[0]!.close();
+    await router.send(id, "hello", [], "auto");
+    expect(router.takeBack(id)?.map((h) => h.params.text)).toEqual(["hello"]);
+    router.forget(id);
+    answer();
+    await waitFor(() => host.clients.length > 0);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engineCalls(host)).toEqual([]);
   });
 
   it("keeps a call held before Realm started, which it cannot tell went or not", () => {
