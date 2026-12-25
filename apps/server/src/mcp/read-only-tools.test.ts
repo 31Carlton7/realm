@@ -9,6 +9,7 @@ import { REALM_READ_ONLY_TOOLS } from "@realm/contracts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createApp, type App } from "../app";
+import { fakeGh, pr } from "../code-review/fake-gh.test-fakes";
 import { ProfilesStore } from "../store/profiles";
 import { SpacesStore } from "../store/spaces";
 import { GoalsStore } from "../store/goals";
@@ -23,7 +24,7 @@ afterEach(async () => { await app?.close(); });
 
 async function connect() {
   const home = tempDir("realm-ro-");
-  app = await createApp({ home, port: 0, adapters: { fake: new FakeAdapter({ script: [] }) } });
+  app = await createApp({ home, port: 0, codeReview: { gh: fakeGh({ prs: { "acme/widgets#7": pr("acme", "widgets", 7, { state: "MERGED" }) } }).command }, adapters: { fake: new FakeAdapter({ script: [] }) } });
   const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
   const space = new SpacesStore(app.db, home).create({ profileId: profile.id, name: "S", icon: "folder" });
   writeFileSync(join(space.folderPath, "notes.md"), "lecture one\nlecture two\n");
@@ -77,6 +78,8 @@ describe("Realm's read-only tools, through the real gateway", () => {
       "realm-docs__docs_read": { path: "notes.md" },
       "realm-workspace__session_read": { sessionId },
       "realm-memory__memory_read": { path: "MEMORY" },
+      "realm-workspace__pr_wait": { pr: "acme/widgets#7" },
+      "realm-workspace__pr_status": { prs: ["acme/widgets#7"] },
       "realm-team__teammate_get": { to: "writer" },
       "realm-team__teammate_sessions": { to: "writer" },
       "realm-memory__memory_search": { query: "memory" },

@@ -2307,8 +2307,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const rim = bodiesFor(".workspace-frame::after").join(" ");
     expect(rim).toContain("inset: var(--frame-top) 0 0");
     expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
-    expect(rim).toContain("border-radius: var(--sq-frame) var(--sq-frame) 0 0");
-    expect(rim).toContain("corner-shape: superellipse(var(--sq-k))");
+    expect(rim).toContain("border-radius: var(--pane-corner) var(--pane-corner) 0 0");
+    expect(rim).toContain("corner-shape: var(--corner-frame)");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
@@ -2317,8 +2317,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
-    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
+    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--pane-corner)");
+    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--pane-corner)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
@@ -5853,7 +5853,7 @@ describe("the machine pane's screen", () => {
        so its raised shadow follows the same silhouette. */
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain("corner-shape: superellipse(var(--sq-k))");
-    expect(screen).toMatch(/border-radius: var\(--sq-frame\);/);
+    expect(screen).toContain("border-radius: var(--sq-screen);");
     expect(RULES.filter((r) => r.selectors.includes(":root[data-squircle] .machine-screen"))).toEqual([]);
 
     // The picture keeps its square edge, on both paths a frame can arrive by.
@@ -5869,7 +5869,7 @@ describe("the machine pane's screen", () => {
        drifting. A drift is not a crash: it is a picture whose corner is a degree off the ground's,
        which nobody notices and everybody feels. */
     expect(tokensCss).toContain("--r-frame: 16px;");
-    expect(tokensCss).toContain("--sq-frame: calc(var(--r-frame) * 1.6);");
+    expect(tokensCss).toContain("--sq-screen: calc(var(--r-frame) * 1.6);");
     expect(SCREEN_RADIUS).toBe(16 * 1.6);
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);

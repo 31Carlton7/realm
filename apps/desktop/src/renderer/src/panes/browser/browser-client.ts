@@ -62,6 +62,8 @@ export type BrowserHostBridge = {
   setAllowlist(id: string, allowlist: string[] | null): Promise<void>;
   /** `shown`: the pane is the one showing, whatever covers it for the moment (main's idle clock). */
   setBounds(id: string, rect: { x: number; y: number; width: number; height: number }, dpr: number, visible: boolean, shown?: boolean): void;
+  /** The corner the pane rounds the view to (`--pane-view-radius`), in points. */
+  setRadius?(id: string, radius: number): void;
   onState(cb: (s: BrowserViewState) => void): () => void;
   /** Arms the picker; resolves when the user clicks an element, or null if the pick did not happen.
    *  Stays pending for as long as the user takes to aim. `accent` is the theme colour the page-side

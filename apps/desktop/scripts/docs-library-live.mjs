@@ -95,7 +95,7 @@ try {
   await api.call("library.add", { profileId: profile.id, paths: picked });
 
   const theme = async (face) => {
-    await page.eval(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+    await page.eval(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${process.platform === "darwin" ? "metaKey" : "ctrlKey"}: true, bubbles: true })); return true; })()`);
     await until(() => page.eval(`!!document.querySelector(".palette input")`), 5000, "the palette");
     const label = `Theme: ${face[0].toUpperCase()}${face.slice(1)}`;
     await page.eval(`(() => { const input = document.querySelector(".palette input");

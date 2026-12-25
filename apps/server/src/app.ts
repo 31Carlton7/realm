@@ -134,6 +134,7 @@ import { Teammates } from "./delegation/teammates";
 import { ReviewService } from "./delegation/review";
 import { CodeReviewService } from "./code-review/service";
 import { GhClient, ghRunner } from "./code-review/gh";
+import { createPrTools, type PrTools } from "./code-review/agent-tools";
 import { PrWatcher, SHIP_WATCH_MS } from "./code-review/watch";
 import { AskService } from "./delegation/ask";
 import { SessionsStore, SessionEventsStore } from "./store/sessions";
@@ -1332,6 +1333,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let asks: AskService | null = null;
   let teammates: Teammates | null = null;
   let codeReview: CodeReviewService | null = null;
+  let prTools: PrTools | null = null;
   // Declared here and built after `modelCatalog` (which it prices with), then read back through the
   // session-event hook below — the same forward-reference `runs` takes, for the same reason.
   let usage: UsageService | null = null;
@@ -1727,8 +1729,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       extraSystemContext: (id) => failover?.extraSystemContext(id),
     },
     browserAgents: {
-      parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); },
-      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
+      parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
+      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
@@ -1897,6 +1899,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      the one tool that brings a closed pane back. Read from the stores and the saved view rather than
      the DOM — the app-ui provider's own argument for why clicking is the fragile route. */
   const turnOf = (id: string) => sessionEvents.listOfTypes(id, ["user_message"], { limit: 1 })[0]?.seq ?? null;
+  // `pr_wait` and `pr_status`, on the watcher and the teammates' store made further down.
+  prTools = createPrTools({
+    watcher: () => prWatcher, gh: codeReviewGh, sessions: sessionsStore, messages: sessions, git: gitCapture,
+    openedPrs: (s) => teammatesStore.openedPrs(s.id, s.status),
+  });
   mcpGateway.registerProvider(createWorkspaceProvider({
     mcp, sessions: sessionsStore, events: sessionEvents, items, spaces, profiles, settings, documents, bridge: browserBridge, rpc,
   }, [
@@ -1918,6 +1925,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       open: (input) => openProject({ profiles, spaces, projects, environments }, input),
     }),
     createSettingsTools({ settings, themes, broker: browserBroker, rpc }),
+    prTools,
     // `machine_status`: the Mac's memory and what of Realm's is heavy, read before heavy work.
     createMachineStatusTools({
       report: async () => {
