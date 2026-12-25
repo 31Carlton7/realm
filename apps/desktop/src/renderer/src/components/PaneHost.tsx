@@ -352,6 +352,27 @@ export function PaneHost(p: PaneHostProps) {
     if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
     if (place.kind === "beside" && !move && !sessionHeld && column.current) restWidth.current = column.current.offsetWidth;
   });
+  /* Beside the panes the panel floats on the frame's colour, so the frame's rim ends where the main
+     panes do (sidebar.css, `--rim-end`). Written on the two boxes that draw the rim and the panes'
+     ground; the property is not inherited, so a drag restyles those two and nothing inside them. */
+  const floating = place.kind === "beside" && !!shownMain;
+  useLayoutEffect(() => {
+    const frame = host.current?.closest<HTMLElement>(".workspace-frame");
+    const ground = host.current?.closest<HTMLElement>(".main");
+    const mainEl = mainBox.current;
+    if (!frame || !ground) return;
+    const boxes = [frame, ground];
+    if (!floating || !mainEl) { for (const b of boxes) b.style.removeProperty("--rim-end"); return; }
+    const measure = () => {
+      const end = mainEl.getBoundingClientRect().right;
+      const rights = boxes.map((b) => b.getBoundingClientRect().right);
+      boxes.forEach((b, i) => b.style.setProperty("--rim-end", `${Math.max(0, rights[i]! - end)}px`));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(mainEl); ro.observe(frame);
+    return () => { ro.disconnect(); for (const b of boxes) b.style.removeProperty("--rim-end"); };
+  }, [floating]);
   const besideStyle: CSSProperties | undefined = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;
@@ -408,6 +429,7 @@ export function PaneHost(p: PaneHostProps) {
         <div className="panel" data-leaf-id={n.id} data-item={n.itemId ?? undefined} data-focused={n.id === p.focusedLeafId || undefined}
           data-tabbed={tabs ? true : undefined} data-window-top={top || undefined}
           data-first-leaf={n.id === firstLeafId || undefined} data-top-right={topRight.has(n.id) || undefined}
+          data-rim-right={(floating && n.id === mainTopRightId) || undefined}
           data-owner-active={!n.tabs && n.itemId !== null && n.itemId === activeOwner ? true : undefined}
           data-empty={!item || undefined}
           data-over-wall={overWall && !isPanel && item && item.kind !== "session" ? true : undefined}

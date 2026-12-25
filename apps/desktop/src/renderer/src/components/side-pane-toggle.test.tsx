@@ -59,6 +59,24 @@ describe("the side panel's toggle at the window's top right", () => {
     expect(toggle()).toBeNull();
   });
 
+  it("marks the session's corner beside the floating panel, and the shell while a page covers the split", async () => {
+    // THE MUTANTS: the session's top right left unmarked beside the panel (its picture runs square past
+    // the rim's corner), or marked once the panel is away; the shell unmarked under a page (the rim
+    // stops at the chat and stands in the page as a stray line).
+    const { store } = await mount();
+    const lead = () => document.querySelector('.panel[data-item="i-lead"]')!;
+    await waitFor(() => expect(lead()).toHaveAttribute("data-rim-right"));
+    expect(document.querySelector('.panel[data-item="i-br"]')).not.toHaveAttribute("data-rim-right");
+    const app = document.querySelector(".app")!;
+    expect(app).not.toHaveAttribute("data-page-open");
+    act(() => store.getState().openDestinationPage("library-page"));
+    await waitFor(() => expect(app).toHaveAttribute("data-page-open"));
+    act(() => store.getState().closePageOverlay());
+    await waitFor(() => expect(app).not.toHaveAttribute("data-page-open"));
+    fireEvent.click(toggle()!);
+    await waitFor(() => expect(lead()).not.toHaveAttribute("data-rim-right"));
+  });
+
   it("with no room beside the panes, shows the panel in their place, and lit there gives them back", async () => {
     // THE MUTANT: a toggle that only flips `sidePanesHidden`. With no room the panel stays aside, and
     // the click does nothing anyone can see.

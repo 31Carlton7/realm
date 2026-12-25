@@ -7,7 +7,7 @@
     0 10px 30px -12px rgb(0 0 0 / 0.3);
   --shadow-sheet: 0 0 0 0.5px rgb(0 0 0 / 0.5),
     0 24px 60px -20px rgb(0 0 0 / 0.4);
-  --shadow-frame-ground: 0 0 0 var(--sq-frame) var(--chrome-ground);
+  --shadow-frame-ground: 0 0 0 var(--pane-corner) var(--chrome-ground);
   /* The window's frame has a lift of its own (the owner, 12-24), no longer the prompter's: no lit top
      inside the rim, which drew a second light line under it and made the top twice the side's width,
      and a lighter contact edge and fall beside the sidebar. */

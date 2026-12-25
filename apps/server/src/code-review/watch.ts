@@ -94,8 +94,9 @@ export const baseHolder = (holder: string): string => holder.replace(/[~@].*$/s,
  * Pull requests kept live while something needs them: a Pull request tab (`tab:<itemId>`), a Changes
  * pane (`changes:<environmentId>`), a ship (`ship:<shipId>`, for a day), an agent's `pr_wait`
  * (`agent:<sessionId>`, while the call is open), or an open row of the team board
- * (`board:<rowId>`). Each request is read on its own clock until its last holder lets go or it merges or closes, and a reading that changed is broadcast as
- * `codeReview.prChanged` and written over Code review's held detail.
+ * (`board:<rowId>`). Each request is read on its own clock until its last holder lets go or it merges
+ * or closes, and a reading that changed is broadcast as `codeReview.prChanged` and written over Code
+ * review's held detail.
  *
  * It reads and never writes to GitHub. What it writes is Realm's own: a notification when a request it
  * saw open merges, and one when checks fail at a head it had not seen fail. A request only agents

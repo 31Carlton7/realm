@@ -82,11 +82,14 @@ export function AppShell() {
   const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null && s.pageOverlay === null &&
     s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId
     ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
+  // A page over the panes owns the rim's outline, full width (sidebar.css).
+  const pageOpen = useApp((s) => s.pageOverlay !== null);
   const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
   const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
     <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
-      data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}>
+      data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
+      data-page-open={pageOpen || undefined}>
       {!firstRun && !readySpace && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
       <div className="workspace-frame">
