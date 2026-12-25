@@ -2682,7 +2682,9 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
      textInput, or on the input event itself), and can cancel the real edit or make one of their own
      there. So the box counts a change only when it is exactly the person's edit: the text before it,
      with one range replaced by what that trusted beforeinput carried. Any other change is undone.
-     At worst the page can drop or misplace the person's own keystroke; it cannot add a word. */
+     Paste and drop are refused: the page can write the clipboard (even from a copy it starts on the
+     person's own Cmd+V), so their text may be the page's. At worst the page can drop or misplace the
+     person's own keystroke; it cannot add a word. */
   let typed = "", pending = null;
   const sync = () => { send.disabled = !typed.trim(); };
   sync();
@@ -2697,6 +2699,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   };
   /* Stopped here, so no page listener after this one sees it; and it lapses with the task, so an edit
      that never came leaves nothing open. History edits carry no text to check, so they are refused. */
+  const REFUSED = /^insertFrom(Paste|Drop|Yank)/;
   input.addEventListener("beforeinput", (e) => {
     e.stopPropagation();
     if (!e.isTrusted) return;
@@ -2705,7 +2708,7 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
       : t === "insertLineBreak" || t === "insertParagraph" ? "\\n"
       : t.startsWith("delete") ? ""
       : e.dataTransfer?.getData("text/plain") ?? null;
-    if (insert === null) { e.preventDefault(); pending = null; return; }
+    if (insert === null || REFUSED.test(t)) { e.preventDefault(); pending = null; return; }
     pending = e.defaultPrevented ? null : { before: typed, insert };
     if (pending) setTimeout(() => { pending = null; });
   });
@@ -2715,7 +2718,10 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
     pending = null;
     sync();
   });
+  /* The page can stop the input events that keep the box in step with what is recorded, so the box
+     might show one thing while another is sent. Then nothing is sent, and the box shows the record. */
   const submit = (action) => {
+    if (input.value !== typed) { input.value = typed; sync(); return; }
     const prompt = typed.trim();
     if (!prompt) return;
     call({ action, prompt });
