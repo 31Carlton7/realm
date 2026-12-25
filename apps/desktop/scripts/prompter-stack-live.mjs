@@ -375,8 +375,11 @@ async function shootHover(selector, name) {
 }
 
 /* The chevron pressed twice with the pointer still: the second lands on a row's button, which must do
-   nothing, and folds the box. Then the pointer moves away and back, and the same button works. The two
-   store actions those buttons call are swapped for a list, so nothing is sent for real. */
+   nothing, and folds the box. Then the pointer moves away and back, and the same button works. Where a
+   row's height leaves no button there (three queued at 420px), a button in view is pressed instead. The
+   two store actions those buttons call are swapped for a list, so nothing is sent for real. */
+const ROW_BUTTON = ".queue-send, .stack-agent-open";
+const underChevron = [];
 async function secondPress(tag, mix) {
   await ev(`(() => { const st = ${STORE}; const { releaseQueuedPrompt, openAgentsTab } = st.getState(); window.__pressed = []; window.__real = { releaseQueuedPrompt, openAgentsTab };
     st.setState({ releaseQueuedPrompt: async (_, id) => { window.__pressed.push("send " + id); }, openAgentsTab: async (_, o) => { window.__pressed.push("open " + o?.childId); } }); return true; })()`);
@@ -385,17 +388,21 @@ async function secondPress(tag, mix) {
   await press(chevron);
   const opened = await lineState();
   const under = await at(chevron);
-  row(`${tag}: a press on the chevron opens the box and leaves a row's button under the pointer`, opened.open && /queue-send|stack-agent-open/.test(under.cls ?? ""), { opened, under });
+  const onButton = /queue-send|stack-agent-open/.test(under.cls ?? "");
+  underChevron.push(onButton);
+  row(`${tag}: a press on the chevron opens the box (under the pointer: ${under.button ?? "no button"})`, opened.open && (onButton || !under.button), { opened, under });
   await pressStill(chevron);
   const second = await lineState();
   const held = await pressed();
   row(`${tag}: a second press with the pointer still does nothing to the row and folds the box`, !second.open && second.focused && held.length === 0, { second, held });
   await pressStill(chevron);
   const again = await lineState();
+  const target = onButton ? chevron : await ev(`(() => { const b = [...${STACK}.querySelectorAll(${js(ROW_BUTTON)})].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0)
+    .map((r) => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) })); return b.find((c) => document.elementFromPoint(c.x, c.y)?.closest(${js(ROW_BUTTON)})) ?? null; })()`);
   await moveTo({ x: chevron.x - 40, y: chevron.y });
-  await press(chevron);
+  await press(target);
   const works = await pressed();
-  row(`${tag}: once the pointer has moved, the first press on that button works`, again.open && works.length === 1 && works[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { again, works });
+  row(`${tag}: once the pointer has moved, the first press on a row's button works`, again.open && works.length === 1 && works[0].startsWith(mix.queued && !mix.agents ? "send q" : "open "), { again, works });
   await ev(`(() => { ${STORE}.setState(window.__real); document.activeElement?.blur(); return true; })()`);
   await fold();
 }
@@ -629,6 +636,7 @@ try {
       for (const mix of Object.keys(BOX_MIXES)) await shootBox(t, width, mix);
       if (width !== "wide" && !BEFORE && !FILM_HEAD && !BOX_ONLY) {
         await seed(MIXES.many);
+        await fold();
         const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
           return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
         row(`${t} ${width}: the folded line fits its width`, clip && !clip.over, clip);
@@ -655,6 +663,7 @@ try {
     }
     await narrow(0);
   }
+  if (underChevron.length > 0) row("a second press on the chevron landed on a row's button in most boxes", underChevron.filter(Boolean).length > underChevron.length / 2, underChevron);
   if (FILM && !BEFORE) {
     await theme("rosepine");
     await film();
