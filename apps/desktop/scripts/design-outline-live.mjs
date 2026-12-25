@@ -21,6 +21,7 @@ import { inflateSync } from "node:zlib";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { overlayWorld } from "./lib/overlay-world.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
@@ -198,13 +199,17 @@ try {
   /** The mark's box in the page, its computed border colour, and its border width. */
   const MARKS = {
     box: `document.querySelector("realm-picker")?.shadowRoot?.querySelector(".box")`,
-    sel: `document.querySelector("realm-design-selection")?.shadowRoot?.querySelector(".sel")`,
     hover: `[...document.documentElement.children].find((n) => n.localName === "div" && n.style.zIndex === "2147483647")?.firstElementChild`,
     pin: `[...document.documentElement.children].find((n) => n.localName === "div" && n.style.zIndex === "2147483647")?.children[1]?.firstElementChild`,
   };
-  const markOf = (which) => browser.eval(`(() => { const n = ${MARKS[which]}; if (!n) return null; const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
-    return { left: r.left, top: r.top, width: r.width, height: r.height, b: parseFloat(cs.borderTopWidth), colour: cs.borderTopColor }; })()`);
-  const handles = () => browser.eval(`(() => { const root = document.querySelector("realm-design-selection")?.shadowRoot; return root ? [...root.querySelectorAll(".h")].map((n) => getComputedStyle(n).borderTopColor) : []; })()`);
+  // The selection's shadow root is closed, and every overlay's state is in Realm's world (lib/overlay-world.mjs).
+  const overlay = bounded(overlayWorld(browser));
+  const measureMark = `(n) => { if (!n) return null; const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+    return { left: r.left, top: r.top, width: r.width, height: r.height, b: parseFloat(cs.borderTopWidth), colour: cs.borderTopColor }; }`;
+  const markOf = (which) => which === "sel"
+    ? overlay.shadow("realm-design-selection", `(${measureMark})(root.querySelector(".sel"))`)
+    : browser.eval(`(${measureMark})(${MARKS[which]})`);
+  const handles = async () => (await overlay.shadow("realm-design-selection", `[...root.querySelectorAll(".h")].map((n) => getComputedStyle(n).borderTopColor)`)) ?? [];
 
   /**
    * The line and the ground either side of it, off the page's own pixels. Along the middle 30% of each
@@ -286,7 +291,7 @@ try {
   const setDesign = async (on) => {
     await until(() => page.eval(`${designButton}?.disabled === false`), 20_000, "enabled Design button");
     if (await page.eval(`(${designButton}.getAttribute("aria-pressed") === "true") !== ${on}`)) await page.eval(`${designButton}.click()`);
-    await until(() => browser.eval(on ? "!!window.__realmPicker" : "!window.__realmPicker"), 10_000, on ? "armed design picker" : "disarmed design picker");
+    await until(() => overlay.eval(on ? "!!window.__realmPicker" : "!window.__realmPicker"), 10_000, on ? "armed design picker" : "disarmed design picker");
   };
 
   /** One state's figure against what this run must show. */
@@ -323,7 +328,7 @@ try {
       await sleep(350);
       await judge(label("design hover"), path, accentRgb, await measure("box", `${base}-design-hover`));
       await press(pt.x, pt.y);
-      await until(() => browser.eval(`!!${MARKS.sel}`), 10_000, "the selection");
+      await until(() => overlay.shadow("realm-design-selection", `!!root.querySelector(".sel")`), 10_000, "the selection");
       await move(far.x, far.y);
       await sleep(450);
       const selected = await measure("sel", `${base}-design-selected`);
@@ -333,15 +338,15 @@ try {
       await setDesign(false);
 
       await page.eval(`void window.realm.browser.pickElement(${JSON.stringify(browserId)}, ${JSON.stringify(accent)})`);
-      await until(() => browser.eval("!!window.__realmPicker"), 10_000, "armed picker");
+      await until(() => overlay.eval("!!window.__realmPicker"), 10_000, "armed picker");
       await hoverBox(pt);
       await sleep(350);
       await judge(label("picker hover"), path, accentRgb, await measure("box", `${base}-picker-hover`));
       await page.eval(`window.realm.browser.cancelPick(${JSON.stringify(browserId)})`);
-      await until(() => browser.eval("!window.__realmPicker"), 10_000, "disarmed picker");
+      await until(() => overlay.eval("!window.__realmPicker"), 10_000, "disarmed picker");
 
       await page.eval(`void window.realm.browser.annotate(${JSON.stringify(browserId)}, ${JSON.stringify(accent)}, null)`);
-      await until(() => browser.eval("!!window.__realmAnnotator"), 10_000, "armed annotator");
+      await until(() => overlay.eval("!!window.__realmAnnotator"), 10_000, "armed annotator");
       await move(pt.x, pt.y);
       await sleep(350);
       await judge(label("annotate hover"), path, accentRgb, await measure("hover", `${base}-annotate-hover`));
@@ -353,7 +358,7 @@ try {
       await sleep(350);
       await judge(label("annotate pin"), path, accentRgb, await measure("pin", `${base}-annotate-pin`));
       await page.eval(`window.realm.browser.cancelAnnotate(${JSON.stringify(browserId)})`);
-      await until(() => browser.eval("!window.__realmAnnotator"), 10_000, "disarmed annotator");
+      await until(() => overlay.eval("!window.__realmAnnotator"), 10_000, "disarmed annotator");
     }
   }
   console.log(`Measured the outlines on ${Object.keys(PAGES).length} pages. Proof: ${out}`);
