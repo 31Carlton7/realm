@@ -1,23 +1,23 @@
 /**
  * Live check and captures for the floating side panel (12-24): the panel as a sheet of its own beside
- * the panes, a gap round it on the frame's colour, on the window's corner.
+ * the panes, a gap round it on the frame's colour, every pane on the one small corner (`--pane-corner`).
  *
  *   pnpm build && node apps/desktop/scripts/floating-pane-live.mjs
  *
  * Boots the built app on a scratch home with the scripted agent and opens four tabs in the side panel:
  * an empty new tab (the Tools list), a local page, Documents and a Terminal. In Rosé Pine dark and One
- * light, for each version (`--pane-nest` 0 and 1; a build without the change has one), it captures at
- * 2x the panel wide and narrow on each tab, over a plain ground and over a wallpaper, expanded, and
- * closed, and prints what the panel is: its gap on each side, the divider's hit area and cursor, the
- * rim's end, and the corner read from the pixels (where the panel's line leaves its top edge, and how
- * far in it is along the diagonal).
+ * light it captures at 2x the panel wide and narrow on each tab, over a plain ground and over a
+ * wallpaper, the session's picture at its corner beside the panel, the Library and Settings over the
+ * split, expanded, and closed, and prints what the panel is: its gap on each side, the divider's hit
+ * area and cursor, the rim's end, the top lines' colours, and the corner read from the pixels (where
+ * the panel's line leaves its top edge, and how far in it is along the diagonal).
  *
  * The page's native view is not in a CDP capture. The 2x pictures draw the view's own capture into its
- * place, cut to the radius main gives it (`setBorderRadius` cuts a circle on all four corners). On a CI
- * runner (`GITHUB_ACTIONS=true`) the window is shown and `screencapture -l` takes it as composited,
+ * place, cut to the radius main gives it (`setBorderRadius` cuts a circle on all four corners). On a Mac
+ * CI runner (`GITHUB_ACTIONS=true`) the window is shown and `screencapture -l` takes it as composited,
  * native view and all, at the runner's scale: crops of the page's corners come from that.
  *
- * On a build without the change (no `--pane-nest`, or LIVE_TAG=before) it only prints. Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
+ * On a build without the change (`--pane-corner` not 8 pt, or LIVE_TAG=before) it only prints. Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
  */
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -160,7 +160,7 @@ try {
   await ev(`(async () => { try { await window.realm?.motion?.set?.("off"); } catch {} return true; })()`);
   // The window's material is not in a CDP capture; the theme's page stands in for it.
   await ev(`(() => { const st = document.createElement("style"); st.id = "ground"; st.textContent = "html { background: var(--page) !important; }"; document.head.append(st); return true; })()`);
-  if (!(await ev(`getComputedStyle(document.documentElement).getPropertyValue("--pane-nest").trim()`))) { TAG = "before"; AFTER = false; }
+  if (!/\b8px\b/.test(await ev(`getComputedStyle(document.documentElement).getPropertyValue("--pane-corner")`))) { TAG = "before"; AFTER = false; }
   console.log(`tag ${TAG}`);
   const sessionId = await ev(`(() => { const s = ${S}; return s.items.find((i) => i.kind === "session")?.refId ?? null; })()`);
 
@@ -195,9 +195,7 @@ try {
   console.log(`tabs ${js(tabs)}`);
 
   const looks = [{ name: "dark", mode: "dark", theme: "rosepine" }, { name: "light", mode: "light", theme: "one" }];
-  const versions = AFTER ? [{ name: "v1", nest: 0 }, { name: "v2", nest: 1 }] : [{ name: "main", nest: null }];
-  const setVersion = (nest) => ev(`(() => { document.getElementById("ver")?.remove(); if (${nest === null}) return true;
-    const st = document.createElement("style"); st.id = "ver"; st.textContent = ":root { --pane-nest: ${nest}; }"; document.head.append(st); return true; })()`);
+  const versions = [{ name: AFTER ? "after" : "main" }];
   const share = (v) => ev(`(() => { ${S}.resizePanel(${v}, { commit: false }); return true; })()`);
 
   for (const look of looks) {
@@ -205,7 +203,6 @@ try {
     await until(() => ev(`document.documentElement.dataset.mode === ${js(look.mode)}`), 10_000, look.name);
     await sleep(600);
     for (const ver of versions) {
-      await setVersion(ver.nest);
       const tag = `${ver.name}-${look.name}`;
       for (const [width, v] of [["wide", 0.5], ["narrow", 0.3]]) {
         await share(v);
@@ -224,7 +221,7 @@ try {
             const corner = await cornerOf(png, S2, body, "line");
             console.log(`${tag} top-right corner from the pixels ${js(corner)}`);
             if (AFTER) {
-              const want = ver.nest === 0 ? 16 : 8;
+              const want = 8;
               // The top line is the rim's (gap 0), level with the sidebar's; the gap is on the other three sides.
               row(`${tag}: the top is on the rim's line, and the gap is 8 pt right, bottom and to the chat`, !!facts && Math.abs(facts.gap.top) <= 0.5 && ["right", "bottom", "left"].every((k) => Math.abs(facts.gap[k] - 8) <= 0.5), facts?.gap);
               row(`${tag}: the divider keeps its hit area and cursor`, facts?.divider?.cursor === "col-resize" && facts.divider.hit.join() === "-3px,-3px", facts?.divider);
@@ -247,7 +244,7 @@ try {
       await sleep(800);
 
       // Native: the window as composited, with the page's own view in it.
-      if (onCi && look.mode === "dark") {
+      if (onCi && process.platform === "darwin" && look.mode === "dark") {
         const id = /^window:(\d+):/.exec(await main.eval(`${WIN}.getMediaSourceId()`))[1];
         const file = path.join(OUT, `${tag}-native.png`);
         await sleep(600);
@@ -268,6 +265,73 @@ try {
         }
       }
 
+      // The top lines side by side: the panel's, the session's rim and the sidebar's (light and thin, one token).
+      {
+        const png = await shoot2x(null);
+        const body = await rectOf(BODY), lead = await rectOf(`document.querySelector(".panehost > .view-main")`), side = await rectOf(`document.querySelector(".sidebar")`);
+        const top = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"))`);
+        const lines = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
+          const cv = document.createElement("canvas"); cv.width = i.width; cv.height = i.height; const c = cv.getContext("2d"); c.drawImage(i, 0, 0);
+          const at = (x, y) => [...c.getImageData(Math.round(x * ${S2}), Math.round(y * ${S2}), 1, 1).data.slice(0, 3)];
+          return { panel: at(${body.x + body.width / 2}, ${body.y}), session: at(${lead ? lead.x + lead.width / 2 : 0}, ${top}), sidebar: at(${side ? side.x + side.width / 2 : 0}, ${top}) }; })()`);
+        console.log(`${tag} top lines ${js(lines)}`);
+        await crop(png, `${tag}-top-lines.png`, { x: body.x - 60, y: top - 10, width: 120, height: 40 });
+      }
+
+      // A page over the split: the rim and its outline are the page's, full width, with no line where the split was.
+      for (const [name, open] of [["library", `${S}.openDestinationPage("library-page")`], ["settings", `${S}.openSettingsPage()`]]) {
+        const rimEnd = await ev(`parseFloat(document.querySelector(".workspace-frame").style.getPropertyValue("--rim-end")) || 0`);
+        await ev(`(() => { ${open}; return true; })()`);
+        await until(() => ev(`!!document.querySelector(".page-overlay")`), 10_000, `the ${name} page`);
+        await sleep(1200);
+        const png = await shoot2x(`${tag}-${name}-over-split.png`);
+        const facts = await ev(`(() => { const f = document.querySelector(".workspace-frame"), r = f.getBoundingClientRect();
+          return { pageOpen: document.querySelector(".app").hasAttribute("data-page-open"), rimRight: getComputedStyle(f, "::after").right, frameRight: r.right, bottom: r.bottom }; })()`);
+        // Across the page near its foot, where nothing is drawn: the old rim end's column against its neighbours.
+        const x0 = facts.frameRight - rimEnd, y = facts.bottom - 24;
+        const seam = await ev(`(async () => { const i = new Image(); i.src = "data:image/png;base64," + ${js(png)}; await i.decode();
+          const cv = document.createElement("canvas"); cv.width = i.width; cv.height = i.height; const c = cv.getContext("2d"); c.drawImage(i, 0, 0);
+          const lum = (x) => { const [r, g, b] = c.getImageData(Math.round(x * ${S2}), Math.round(${y} * ${S2}), 1, 1).data; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const near = [-1.5, -1, -0.5, 0, 0.5].map((d) => lum(${x0} + d)), away = (lum(${x0} - 12) + lum(${x0} + 12)) / 2;
+          return { away: Math.round(away), worst: Math.round(Math.max(...near.map((v) => Math.abs(v - away)))) }; })()`);
+        console.log(`${tag} ${name} over the split ${js({ ...facts, rimEnd, seam })}`);
+        await crop(png, `${tag}-${name}-over-split-seam.png`, { x: x0 - 40, y: Math.max(0, y - 120), width: 80, height: 140 });
+        if (AFTER) {
+          row(`${tag}: the ${name} page owns the rim, full width`, facts.pageOpen && facts.rimRight === "0px", facts);
+          row(`${tag}: no stray line in the ${name} page where the split was`, rimEnd > 0 && seam.worst < 4, { rimEnd, seam });
+        }
+        await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
+        await until(() => ev(`!document.querySelector(".page-overlay")`), 10_000, "the page closed");
+        await sleep(600);
+      }
+
+      // The background picture at the pane's corner: the session's beside the panel, and the Library's wall.
+      await ev(`(async () => { await ${S}.setBackground("hubble"); document.getElementById("ground").disabled = true; return true; })()`);
+      await sleep(1800);
+      {
+        const png = await shoot2x(`${tag}-picture-beside-panel.png`);
+        const lead = await rectOf(`document.querySelector(".panehost > .view-main")`);
+        const top = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--frame-top"))`);
+        if (lead) await crop(png, `${tag}-picture-corner.png`, { x: lead.right - 34, y: top - 12, width: 46, height: 46 });
+        const clip = await ev(`(() => { const b = document.querySelector(".panehost > .view-main .panel[data-rim-right] > .panel-body"); if (!b) return null;
+          const cs = getComputedStyle(b); return { radius: cs.borderTopRightRadius, shape: cs.getPropertyValue("corner-shape"), overflow: cs.overflowX }; })()`);
+        console.log(`${tag} session picture corner ${js(clip)}`);
+        if (AFTER) row(`${tag}: the session's picture stops at the pane's corner beside the panel`, clip?.radius === "13.68px" && clip.overflow === "clip", clip);
+        await ev(`(() => { ${S}.openDestinationPage("library-page"); return true; })()`);
+        await until(() => ev(`!!document.querySelector(".page-overlay .page-wall-host")`), 10_000, "the Library over its wall");
+        await sleep(1800);
+        const wallPng = await shoot2x(`${tag}-library-picture.png`);
+        const frame = await rectOf(`document.querySelector(".workspace-frame")`);
+        await crop(wallPng, `${tag}-library-picture-corner.png`, { x: frame.right - 46, y: top - 12, width: 46, height: 46 });
+        const wall = await ev(`(() => { const cs = getComputedStyle(document.querySelector(".page-overlay .page-wall-host")); return { radius: cs.borderTopRightRadius, overflow: cs.overflowX }; })()`);
+        console.log(`${tag} library wall corner ${js(wall)}`);
+        if (AFTER) row(`${tag}: the page's picture stops at the pane's corner`, wall.radius === "13.68px" && wall.overflow === "clip", wall);
+        await ev(`(() => { ${S}.closePageOverlay(); return true; })()`);
+        await sleep(600);
+      }
+      await ev(`(async () => { await ${S}.setBackground("off"); document.getElementById("ground").disabled = false; return true; })()`);
+      await sleep(800);
+
       // Expanded, then closed: the chat must not change.
       await ev(`(async () => { const s = ${S}; const find = (n) => n.type === "leaf" ? (n.tabs ? n : null) : n.children.map(find).find(Boolean) ?? null;
         const panel = find(s.layout); if (panel) await s.focusPaneFull(panel.id); return true; })()`);
@@ -278,7 +342,6 @@ try {
       await sleep(800);
     }
   }
-  await setVersion(null);
   // Closed: the panel's toggle; the chat is the whole host and the rim reaches the window's edge again.
   for (const look of looks) {
     await ev(`(async () => { const s = ${S}; await s.setThemeName(${js(look.mode)}, ${js(look.theme)}); await s.setThemePref(${js(look.mode)}); return true; })()`);
