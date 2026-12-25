@@ -307,6 +307,28 @@ describe("checkpoints over rpc", () => {
     c.close();
   });
 
+  it("lets Allow always through on a Bash card in a plain folder, and the tool runs", async () => {
+    const home = tempDir("realm-cpint-");
+    app = await createApp({ home, port: 0, adapters: { fake: new FakeAdapter({ script, delayMs: 5 }) } });
+    const c = await client(app.port);
+    const p = (await c.call("profiles.create", { name: "W" })).result;
+    const sp = (await c.call("spaces.create", { profileId: p.id, name: "S" })).result; // a plain folder
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("sessions.send", { id: session.id, text: "hold" });
+    const request = await until(async () => (await c.call("sessions.events", { id: session.id })).result
+      .find((e: Any) => e.event.type === "permission_request"));
+
+    // The git side tasks around a card answer "nothing here" for a plain folder instead of failing.
+    const diff = await c.call("workspace.diff", { cwd: session.cwd });
+    expect(diff).toMatchObject({ ok: true, result: null });
+
+    const answered = await c.call("sessions.respondPermission", { id: session.id, requestId: request.event.payload.requestId, decision: "allow_always", scope: "command" });
+    expect(answered).toMatchObject({ ok: true });
+    await waitFor(async () => (await c.call("sessions.events", { id: session.id })).result
+      .some((e: Any) => e.event.type === "tool_result" && JSON.stringify(e.event.payload).includes("made")));
+    c.close();
+  });
+
   it("takes a worktree's checkpoint refs out of the main repository when the worktree is removed", async () => {
     const { c, sp } = await boot();
     const worktree = (await c.call("environments.createWorktree", { spaceId: sp.id, title: "side quest" })).result;
