@@ -44,6 +44,7 @@ import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotS
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
 import { AccountSchema } from "./accounts";
+import { TeammateUsageSchema } from "./teammate-usage";
 import { CreateScheduleSchema, ScheduleSchema, UpdateScheduleSchema } from "./schedules";
 import { CreateTeammateSchema, ReorderTeammatesSchema, TeamAccessModeSchema, TeamAccessSchema, TeammatePermissionModeSchema, TeammateSchema, TeammateTaskSessionSchema, UpdateTeammateSchema } from "./teammates";
 import { GuestSpecSchema, MachineSchema, MachineSourceSchema, MachineStateSchema, VncEndpointSchema } from "./machine";
@@ -1923,6 +1924,9 @@ export const Methods = {
   "teammates.undoAccess": { params: z.object({ id: IdSchema, from: TeammatePermissionModeSchema, to: TeammatePermissionModeSchema }), result: TeammateSchema },
   /** Every session it started, and the ones handed on from them, newest first — its page's list. */
   "teammates.sessions": { params: z.object({ id: IdSchema }), result: z.array(TeammateTaskSessionSchema) },
+  /** What the space's teammates cost between two moments, in the Team list's order, or one of them with
+   *  `id`. The client owns the range, as `usage.summary`'s does. */
+  "teammates.usage": { params: z.object({ spaceId: IdSchema, id: IdSchema.nullable().default(null), from: z.number().int(), to: z.number().int() }), result: z.array(TeammateUsageSchema) },
   /** A space's Team access (`TeamAccessSchema`): its setting, and each teammate's mode. */
   "teams.access.get": { params: z.object({ spaceId: IdSchema }), result: TeamAccessSchema },
   /** Puts every teammate in the space on `mode`, and every one made there later; null clears the

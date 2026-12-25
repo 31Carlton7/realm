@@ -48,14 +48,14 @@ export class CrossSpaceTeamTools {
   constructor(private readonly d: CrossSpaceDeps) {}
 
   /** `team_list({space})`: another space's team, as `team_list` shows its own. */
-  teamList(ctx: ProviderCallContext, raw: unknown = {}): CallToolResult {
+  async teamList(ctx: ProviderCallContext, raw: unknown = {}): Promise<CallToolResult> {
     const a = parseArgs(TeamListArgsSchema, raw); if ("error" in a) return a.error;
     const { space, ...rest } = a.value;
     if (space === undefined) return this.d.team.teamList(ctx, rest);
     const there = this.space(ctx, space, ""); if ("error" in there) return there.error;
     if (there.id === ctx.spaceId) return this.d.team.teamList(ctx, rest);
     const reach = this.reach(ctx, `read the team of another space ("${there.name}")`, ""); if ("error" in reach) return reach.error;
-    const listed = this.d.team.teamList({ ...ctx, spaceId: there.id }, rest);
+    const listed = await this.d.team.teamList({ ...ctx, spaceId: there.id }, rest);
     return ok(`The team in "${there.name}" (spaceId ${there.id}):\n${textOf(listed)}`);
   }
 

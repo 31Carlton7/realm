@@ -30,7 +30,7 @@ const TOOLS: Tool[] = [
   {
     name: TEAM_LIST_TOOL,
     description: [
-      "The teammates in this space: each one's handle, what it does, whether it is the Lead, whether it is idle, working or needs the person, the task it is on, and its model. Read-only.",
+      "The teammates in this space: each one's handle, what it does, whether it is the Lead, whether it is idle, working or needs the person, the task it is on, its model, and what it cost today. Read-only.",
       "Under each, how it is set up: its id, engine and model id, effort, access, folder, group, clock (cron, next run or paused), and its chat's session id. `archived: true` lists the archived teammates instead.",
       "`space` (an id or name) lists another space's team instead: only the Lead, in its own chat.",
     ].join(" "),
@@ -42,7 +42,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: TEAMMATE_GET_TOOL,
-    description: "One teammate in full: how it is set up, its whole brief, what its clock says, and its newest task sessions. Finds archived teammates too. Read-only.",
+    description: "One teammate in full: how it is set up, its whole brief, what its clock says, what it costs today and over 7 and 30 days (its chat, its task sessions, who woke it, the new text its chat took in), and its newest task sessions. Finds archived teammates too. Read-only.",
     inputSchema: {
       type: "object",
       properties: { to: { type: "string", description: "its handle, e.g. \"cto\", or \"lead\"" } },
@@ -221,8 +221,8 @@ export function createTeammatesProvider(d: {
         return err(`the ${TEAMMATES_PROVIDER_NAME} tools are off for this space — mcp.setProviderEnabled turns them back on.`);
       try {
         switch (tool) {
-          case TEAM_LIST_TOOL: return d.across.teamList(ctx, args);
-          case TEAMMATE_GET_TOOL: return d.teammates.teammateGet(ctx, args);
+          case TEAM_LIST_TOOL: return await d.across.teamList(ctx, args);
+          case TEAMMATE_GET_TOOL: return await d.teammates.teammateGet(ctx, args);
           case TEAMMATE_SESSIONS_TOOL: return await d.teammates.teammateSessions(ctx, args);
           case TEAMMATE_CREATE_TOOL: return await d.manage.create(ctx, args);
           case TEAMMATE_UPDATE_TOOL: return await d.manage.update(ctx, args);

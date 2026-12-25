@@ -41,7 +41,7 @@ describe("team_list", () => {
     const { spaceId, home, make } = await boot();
     const captain = make("Captain", { lead: true, permissionMode: "bypassPermissions", effort: "high", group: "Ship" });
     const scout = make("Scout", { model: "claude-sonnet-5-5", permissionMode: "default", folder: home, schedule: { cron: "0 9 * * 1-5", prompt: "Check the inbox." } });
-    const listed = text(app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }));
+    const listed = text(await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }));
     expect(listed).toContain(`  id ${captain.id} · fake · effort high · access Full access (bypassPermissions) · folder ${captain.folder} · group "Ship" · no clock · chat ${captain.homeSessionId}`);
     const clock = app.team.get(scout.id).schedule!;
     expect(listed).toContain(`  id ${scout.id} · fake claude-sonnet-5-5 · effort default · access Ask each time (default) · folder ${home} · no group · clock "0 9 * * 1-5" (schedule ${clock.id}), next ${new Date(clock.nextRunAt!).toISOString()} · chat ${scout.homeSessionId}`);
@@ -51,11 +51,11 @@ describe("team_list", () => {
     const { spaceId, make } = await boot();
     const captain = make("Captain", { lead: true });
     const old = make("Old", { schedule: { cron: "0 9 * * *", enabled: false } });
-    expect(text(app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }))).toMatch(/@old — .*\n {2}.*clock "0 9 \* \* \*" \(schedule \w+\), paused/);
+    expect(text(await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }))).toMatch(/@old — .*\n {2}.*clock "0 9 \* \* \*" \(schedule \w+\), paused/);
     app.team.archive(old.id, true);
-    const current = text(app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }));
+    const current = text(await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }));
     expect(current).not.toContain("@old");
-    const archived = text(app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }, { archived: true }));
+    const archived = text(await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }, { archived: true }));
     expect(archived).toContain("@old — Old");
     expect(archived).toContain(" · archived");
     expect(archived).not.toContain("@captain");
@@ -67,20 +67,20 @@ describe("teammate_get", () => {
     const { spaceId, make } = await boot();
     const captain = make("Captain", { lead: true });
     const scout = make("Scout", { brief: "You scout.\nSecond line of the brief.", schedule: { cron: "0 9 * * *", prompt: "Check the inbox." } });
-    const got = text(app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "@scout" }));
+    const got = text(await app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "@scout" }));
     expect(got).toContain(`@scout — Scout\nid ${scout.id} · fake`);
     expect(got).toContain("Its clock says: Check the inbox.");
     expect(got).toContain("Brief:\nYou scout.\nSecond line of the brief.");
     app.team.archive(scout.id, true);
-    expect(text(app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "scout" }))).toContain("@scout (archived) — Scout");
-    const lead = text(app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "lead" }));
+    expect(text(await app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "scout" }))).toContain("@scout (archived) — Scout");
+    const lead = text(await app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "lead" }));
     expect(lead).toContain("@captain (Lead) (you) — Captain");
   });
 
   it("names the teammates there are when the handle is wrong", async () => {
     const { spaceId, make } = await boot();
     const captain = make("Captain", { lead: true });
-    const r = app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "nobody" });
+    const r = await app.team.teammateGet({ sessionId: captain.homeSessionId!, spaceId }, { to: "nobody" });
     expect(r.isError).toBe(true);
     expect(text(r)).toBe("there is no @nobody here. Teammates here: @captain (team_list says what each does).");
   });
