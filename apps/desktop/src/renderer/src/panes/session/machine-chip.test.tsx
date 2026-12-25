@@ -113,6 +113,7 @@ describe("machine chip", () => {
     const project = await waitFor(() => {
       const c = document.querySelector<HTMLButtonElement>(".strip-host-project");
       expect(c?.textContent).toContain("No project yet");
+      expect(c?.getAttribute("title")).toBe("No project on lab yet");
       return c!;
     });
     await waitFor(() => expect(store.getState().hostProjects.h4).toEqual([webApp]));
@@ -125,6 +126,7 @@ describe("machine chip", () => {
     fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "web-app" }));
     await waitFor(() => expect(document.querySelector(".strip-host-project")?.textContent).toContain("web-app"));
     expect(api.calls).toContain("setSessionHost:se1=h4:p1");
+    expect(document.querySelector(".strip-host-project")?.getAttribute("title")).toBe(`Project on lab: ${webApp.path}`);
   });
 
   it("asks before a session goes to a computer with an older Realm, and goes as it is when told to", async () => {

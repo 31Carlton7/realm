@@ -370,7 +370,6 @@ export type AgentKind = z.infer<typeof AgentKindSchema>;
 export const HostProjectSchema = z.object({ id: IdSchema, name: z.string().min(1), path: z.string(), environmentId: IdSchema.nullable().default(null) });
 export type HostProject = z.infer<typeof HostProjectSchema>;
 
-
 /**
  * How a session came to exist when something other than the user's own click created it (Plan 13 W1)
  * — the seam W2's Tasks lens filters on. `agent_run`/`browser_agent_run` are the two delegation
@@ -459,7 +458,6 @@ export const SessionSchema = z.object({
   ...Timestamps,
 });
 export type Session = z.infer<typeof SessionSchema>;
-
 
 /**
  * A session as `sessions.listAll` lists it: what every reader of the whole home's list draws or

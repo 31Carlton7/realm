@@ -9,6 +9,13 @@ type Row = { id: string; space_id: string; project_id: string | null; agent_kind
   terminal_item_id: string | null; dispatched_by_kind: DispatchKind | null; dispatched_by_session_id: string | null;
   teammate_id: string | null; teammate_home: number;
   provider_cursor: string | null; rewind_fork_json: string | null; rewind_refusal: string | null; activity_at: number; account_id: string | null; host: string; host_project_json: string | null; created_at: number; updated_at: number };
+/** Null for a project a newer Realm wrote in a shape this one cannot read: the session falls back to
+ *  the computer's own folder rather than failing every list it is in. */
+function hostProjectOf(json: string | null): HostProject | null {
+  if (!json) return null;
+  try { return HostProjectSchema.safeParse(JSON.parse(json)).data ?? null; } catch { return null; }
+}
+
 const toSession = (r: Row): Session => ({
   id: r.id, spaceId: r.space_id, projectId: r.project_id, agentKind: r.agent_kind, model: r.model, effort: r.effort,
   fastMode: r.fast_mode === 1,
@@ -16,7 +23,7 @@ const toSession = (r: Row): Session => ({
   lastEventSeq: r.last_event_seq, seenSeq: r.seen_seq, terminalItemId: r.terminal_item_id,
   dispatchedBy: r.dispatched_by_kind ? { kind: r.dispatched_by_kind, sessionId: r.dispatched_by_session_id } : null,
   teammateId: r.teammate_id, teammateHome: r.teammate_home === 1,
-  activityAt: r.activity_at, accountId: r.account_id, host: r.host, hostProject: r.host_project_json ? HostProjectSchema.parse(JSON.parse(r.host_project_json)) : null,
+  activityAt: r.activity_at, accountId: r.account_id, host: r.host, hostProject: hostProjectOf(r.host_project_json),
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
