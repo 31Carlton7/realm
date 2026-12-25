@@ -84,6 +84,7 @@ on:
           - session-ground-live.mjs
           - settings-set-live.mjs
           - show-all-refresh-live.mjs
+          - sidebar-fold-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
           - space-first-visit-live.mjs
@@ -122,7 +123,7 @@ jobs:
     name: Live (${{ inputs.script }})
     # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
     runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
-    timeout-minutes: 15
+    timeout-minutes: 80
     env:
       SCRIPT: ${{ inputs.script }}
       PARTS: ${{ inputs.parts }}
@@ -154,6 +155,23 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
+
+      # The fold check compares four renderers: this tree (main), the experiment on it, and both without #1373.
+      - name: Build the sidebar fold variants
+        if: inputs.script == 'sidebar-fold-live.mjs'
+        run: |
+          set -e
+          P=apps/desktop/scripts/sidebar-fold
+          mv apps/desktop/out apps/desktop/out-main
+          git apply $P/exp.patch
+          (cd apps/desktop && pnpm exec electron-vite build) && mv apps/desktop/out apps/desktop/out-exp
+          git apply -R $P/with1373.patch
+          (cd apps/desktop && pnpm exec electron-vite build) && mv apps/desktop/out apps/desktop/out-pre-exp
+          git apply -R $P/exp.patch
+          (cd apps/desktop && pnpm exec electron-vite build) && mv apps/desktop/out apps/desktop/out-pre
+          git apply $P/with1373.patch
+          git status --short
+          grep -l 'sidebar-w' apps/desktop/out-*/renderer/assets/*.js | head
 
       # Some checks read LIVE_OUT and others LIVE_OUT_DIR, so both name the one folder.
       - name: Run ${{ env.SCRIPT }}
