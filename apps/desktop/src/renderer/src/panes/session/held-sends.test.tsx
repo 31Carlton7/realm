@@ -48,6 +48,7 @@ describe("a message held for a session's computer", () => {
     });
     expect(note.textContent).toContain("lab-box is stopped.");
     expect(screen.getByRole("button", { name: "Start lab-box" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Start lab-box" }).textContent).toBe("Start");
   });
 
   it("starts the computer only when Start is pressed", async () => {
