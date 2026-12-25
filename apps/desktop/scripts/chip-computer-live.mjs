@@ -82,7 +82,7 @@ async function teardown() {
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
-const HELPERS = `globalThis.__live = { box: (n) => { const b = n.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; } }; void 0`;
+const HELPERS = `globalThis.__live = { shown: (sel) => [...document.querySelectorAll(sel)].find((n) => n.checkVisibility({ opacityProperty: true }) && n.getBoundingClientRect().height > 0) ?? null, box: (n) => { const b = n.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; } }; void 0`;
 const evalIn = (expr) => app.page.eval(`${HELPERS};\n${expr}`);
 
 async function press(find) {
@@ -117,7 +117,7 @@ const MENUS = `...document.querySelectorAll('.machine-menu')`;
 async function openSession(id) {
   await until(() => evalIn(`!!document.querySelector('[data-session="${id}"]')`), 20_000, "the session row");
   await press(`document.querySelector('[data-session="${id}"]')`);
-  await until(() => evalIn(`!!document.querySelector('.strip-machine')`), 20_000, "the machine chip");
+  await until(() => evalIn(`!!__live.shown('.strip-machine')`), 20_000, "the machine chip");
 }
 
 async function main() {
@@ -184,24 +184,24 @@ async function main() {
   // menu
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Ranking model" });
   await openSession(session.id);
-  await press(`document.querySelector('.strip-machine')`);
+  await press(`__live.shown('.strip-machine')`);
   await until(async () => (await menuText()).includes("old-box"), 10_000, "the chip's menu");
   check("the menu runs this session on this Mac, lab or old-box", /Run this session on/.test(await menuText()) && await evalIn(`!${menuRow("lab")}.disabled && !${menuRow("old-box")}.disabled`));
   await shots("1-menu", [COMPOSER, MENUS]);
 
   // project
   await press(menuRow("lab"));
-  await until(() => evalIn(`document.querySelector('.strip-machine')?.textContent.includes("lab")`), 45_000, "the chip on lab");
+  await until(() => evalIn(`__live.shown('.strip-machine')?.textContent.includes("lab")`), 45_000, "the chip on lab");
   check("lab is picked, with no project yet", (await api.call("sessions.get", { id: session.id })).host === ids.lab
-    && await evalIn(`document.querySelector('.strip-host-project')?.textContent.includes("No project yet")`));
-  await press(`document.querySelector('.strip-host-project')`);
+    && await evalIn(`__live.shown('.strip-host-project')?.textContent.includes("No project yet")`));
+  await press(`__live.shown('.strip-host-project')`);
   await until(async () => (await menuText()).includes("web-app"), 15_000, "lab's projects");
   check("the project chip lists lab's project with its folder there", (await menuText()).includes(webRoot), await menuText());
   await shots("2-project", [COMPOSER, MENUS]);
 
   // turn
   await press(menuRow("web-app"));
-  await until(() => evalIn(`document.querySelector('.strip-host-project')?.textContent.includes("web-app")`), 10_000, "the project chip on web-app");
+  await until(() => evalIn(`__live.shown('.strip-host-project')?.textContent.includes("web-app")`), 10_000, "the project chip on web-app");
   await evalIn(`(() => { const t = document.querySelector('.composer-input'); t.focus(); return true; })()`);
   await app.page.send("Input.insertText", { text: "Where does the ranking model run?" });
   await press(`document.querySelector('.composer-send')`);
@@ -212,7 +212,7 @@ async function main() {
   check("the turn ran on lab, in web-app's folder there", full?.projectId === project.id && full?.cwd === webRoot, full && { projectId: full.projectId, cwd: full.cwd });
   check("its events came back to this Mac", (await mirrored()).filter((e) => e.type === "user_message").length === 1);
   check("the chip keeps a session that has run where it is", await (async () => {
-    await press(`document.querySelector('.strip-machine')`);
+    await press(`__live.shown('.strip-machine')`);
     await until(async () => (await menuText()).includes("old-box"), 10_000, "the menu again");
     const locked = await evalIn(`${menuRow("old-box")}.disabled`);
     await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -224,7 +224,7 @@ async function main() {
   // older
   const second = (await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Nightly evals" })).session;
   await openSession(second.id);
-  await press(`document.querySelector('.strip-machine')`);
+  await press(`__live.shown('.strip-machine')`);
   await until(async () => (await menuText()).includes("old-box"), 10_000, "the chip's menu");
   await press(menuRow("old-box"));
   const ask = `document.querySelector('[role="dialog"][aria-label="Update Realm on old-box first?"]')`;
