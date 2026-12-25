@@ -121,6 +121,11 @@ export class CloudService {
     return { made, problems };
   }
 
+  /** At server start, `CloudHostService.recover`, leaving a row on a disconnected account as it is. */
+  recover(found: (id: string) => void): Promise<void> {
+    return this.d.hosts.recover(found, (h) => this.hidden(h));
+  }
+
   /** A host made on a disconnected account: left out of every list and never dialled, but kept,
    *  since Realm deletes a machine only when the user removes it. */
   hidden(host: Pick<CloudHost, "id" | "provider" | "accountId">): boolean {

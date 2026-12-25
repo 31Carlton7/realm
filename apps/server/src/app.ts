@@ -1060,7 +1060,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const computerSetup = new ComputerSetupStore(db);
   computerSetup.failInterrupted();
   // An add the app quit during: a machine found by name goes on from Wait, so Try again cannot make a second one.
-  void cloudHostService.recover((hostId) => {
+  void cloud.recover((hostId) => {
     if (!computerSetup.setup(hostId).steps.some((s) => s.step === "create")) return;
     const at = Date.now();
     computerSetup.step(hostId, "create", { state: "done", startedAt: null, endedAt: at, error: null, fix: null });

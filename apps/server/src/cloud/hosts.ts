@@ -55,9 +55,10 @@ export class CloudHostService {
       this.store.setState(id, "running", this.clock());
     } catch (e) {
       // A create can fail after the provider has made the machine, so ask for it by name before
-      // saying it was never made.
-      const found = await p.findByName?.(name).catch(() => null) ?? null;
+      // saying it was never made. A provider that cannot be asked, or does not answer, leaves that open.
+      const found = p.findByName ? await p.findByName(name).catch(() => undefined) : undefined;
       if (!found) {
+        if (found === null) this.store.setNeverMade(id);
         this.store.setState(id, "failed", this.clock());
         throw e;
       }
@@ -74,10 +75,12 @@ export class CloudHostService {
    * At server start, every add the app quit during: a row still `creating` with no ref. Its provider
    * is asked for the machine by name; one found gets its ref and real state, and `found` is told so
    * setup can go on from Wait. One not found was never made. A provider that cannot look a machine
-   * up by name, or cannot be reached, leaves the row as it is.
+   * up by name, or cannot be reached, leaves the row as it is, and so do a row on an account the user
+   * disconnected (`hidden`) and a CLI sign-in row whose CLI is now signed in as someone else: asking
+   * another account for the name would wrongly say it was never made.
    */
-  async recover(found: (id: string) => void = () => {}): Promise<void> {
-    const stuck = this.store.list().filter((h) => h.lastState === "creating" && h.providerRef === null);
+  async recover(found: (id: string) => void = () => {}, hidden: (h: CloudHost) => boolean = () => false): Promise<void> {
+    const stuck = this.store.list().filter((h) => h.lastState === "creating" && h.providerRef === null && !hidden(h));
     for (const h of stuck) {
       let p;
       try {
@@ -86,9 +89,14 @@ export class CloudHostService {
         continue;
       }
       if (!p.findByName) continue;
+      if (h.accountId === null) {
+        const signedIn = await p.connect().catch(() => null);
+        if (signedIn === null || signedIn.label !== h.account) continue;
+      }
       const machine = await p.findByName(h.name).catch(() => undefined);
       if (machine === undefined) continue;
       if (machine === null) {
+        this.store.setNeverMade(h.id);
         this.store.setState(h.id, "failed", this.clock());
         continue;
       }

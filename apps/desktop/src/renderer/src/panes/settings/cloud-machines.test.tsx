@@ -555,8 +555,15 @@ describe("Settings ▸ Devices: machines left billing", () => {
   });
 
   it("says a machine whose create made nothing was never made", async () => {
-    await devices({ cloud: cloudWith([host({ providerRef: null, lastState: "failed" })]) });
+    await devices({ cloud: cloudWith([host({ providerRef: null, lastState: "failed", neverMade: true })]) });
     expect(caption(machines(), "build-box")).toBe("e2-standard-4 · us-central1 · Never made");
+    expect(rowOf("build-box").queryByText(/may be billing/)).toBeNull();
+  });
+
+  it("says a failed create its provider could not be asked about may have been made, and may be billing", async () => {
+    await devices({ cloud: cloudWith([host({ providerRef: null, lastState: "failed" })]) });
+    expect(caption(machines(), "build-box")).toBe("e2-standard-4 · us-central1 · May have been made");
+    expect(rowOf("build-box").getByText(/could not ask Google Cloud whether it made build-box anyway\. Check there before you remove it: it may be billing\./)).toBeInTheDocument();
   });
 
   it("puts Stop first on a running machine whose setup failed, then Try again and Remove", async () => {

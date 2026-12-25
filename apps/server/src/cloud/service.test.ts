@@ -343,6 +343,24 @@ describe("computers.drivers", () => {
     expect(await other.cloud.made()).toEqual({ made: [], problems: [] });
   });
 
+  it("at start, leaves a machine being made on a disconnected account as it is", async () => {
+    const cli = new FakeCloudProvider("gcp");
+    const stored = new FakeCloudProvider("gcp");
+    const { cloud, settings, store } = setup({}, [{ ...cloudDrivers({ gcp: cli })[0]!, forAccount: (accountId) => (accountId === null ? cli : stored) }]);
+    for (const [id, account, accountId] of [["a-cli", "fake-gcp", null], ["b-work", "work", "work"], ["c-home", "home", "home"]] as const) {
+      store.insert({ id, spaceId: null, name: `realm-${id}`, spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account, accountId });
+      store.setState(id, "creating", 1);
+    }
+    const disconnected = new DisconnectedAccounts(settings);
+    disconnected.add("gcp", "fake-gcp");
+    disconnected.add("gcp", "work", "work");
+    await cloud.recover(() => {});
+    expect(store.get("a-cli")?.lastState).toBe("creating");
+    expect(store.get("b-work")?.lastState).toBe("creating");
+    expect(store.get("c-home")).toMatchObject({ lastState: "failed", neverMade: true });
+    expect([...cli.calls, ...stored.calls].filter((c) => c.startsWith("find"))).toEqual(["find realm-c-home"]);
+  });
+
   it("says each driver links the way its endpoint is dialled today", () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))

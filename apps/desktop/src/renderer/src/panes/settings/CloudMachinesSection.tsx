@@ -370,7 +370,7 @@ export function CloudMachinesSection() {
               const state = restart === "unreachable" ? `Didn't answer within ${CLOUD_RESTART_LIMIT_MS / 60_000} minutes of restarting.`
                 : busy === h.id ? "Removing…" : busy === `stop-${h.id}` ? "Stopping…" : busy === `update-${h.id}` ? "Saving…" : restart === "restarting" ? "Restarting"
                 : unfinished ? "Removing may not have finished"
-                : h.lastState === "failed" && h.providerRef === null ? "Never made"
+                : h.lastState === "failed" && h.providerRef === null ? (h.neverMade ? "Never made" : "May have been made")
                 : stranded ? "Running · setup failed"
                 : h.provider === "blaxel" && h.lastState === "paused" ? "Asleep" : STATE_WORD[h.lastState];
               const settings = h.provider === "blaxel" && h.providerRef !== null && restart === undefined;
@@ -382,6 +382,11 @@ export function CloudMachinesSection() {
                     <AccountCap detail={restart === "unreachable" ? undefined : `${sizeWord(h.spec)} · ${h.region}`} state={state}
                       warn={restart === "unreachable" || h.lastState === "failed" || unfinished !== null || stranded}
                       busy={restart === "restarting" || busy === h.id || busy === `stop-${h.id}` || busy === `update-${h.id}`} />
+                    {h.lastState === "failed" && h.providerRef === null && !h.neverMade && busy !== h.id && (
+                      <span className="settings-row-desc">
+                        Its create failed, and Realm could not ask {hostDriverName(h)} whether it made {h.name} anyway. Check there before you remove it: it may be billing.
+                      </span>
+                    )}
                     {unfinished && (
                       <span className="settings-row-desc">
                         {h.name} may still be billing.{unfinished.consoleUrl && <> <a href={unfinished.consoleUrl} target="_blank" rel="noreferrer">See it on {hostDriverName(h)}</a></>}

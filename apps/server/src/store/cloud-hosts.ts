@@ -11,7 +11,7 @@ type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
   provider_ref: string | null; endpoint_json: string | null; realm_version: string | null;
   last_state: string; last_state_at: number | null; created_at: number; updated_at: number;
-  account: string | null; account_id: string | null;
+  account: string | null; account_id: string | null; never_made: number;
 };
 
 /** A row as Edit reads it, whatever kind of computer it is. */
@@ -37,7 +37,7 @@ function toHost(r: Row): CloudHost | null {
     lastState: state.success ? state.data : "unknown",
     lastStateAt: r.last_state_at,
     createdAt: r.created_at, updatedAt: r.updated_at,
-    account: r.account, accountId: r.account_id,
+    account: r.account, accountId: r.account_id, neverMade: r.never_made === 1,
   };
 }
 
@@ -138,6 +138,11 @@ export class CloudHostsStore {
   setCreated(id: string, providerRef: string, endpoint: CloudHostEndpoint | null, realmVersion: string | null): void {
     this.db.prepare("UPDATE cloud_hosts SET provider_ref = ?, endpoint_json = ?, realm_version = ?, updated_at = ? WHERE id = ?")
       .run(providerRef, endpoint === null ? null : JSON.stringify(endpoint), realmVersion, now(), id);
+  }
+
+  /** Its provider was asked for it by name and said it has no such machine. */
+  setNeverMade(id: string): void {
+    this.db.prepare("UPDATE cloud_hosts SET never_made = 1, updated_at = ? WHERE id = ?").run(now(), id);
   }
 
   setSpec(id: string, spec: CloudHostSpec): void {

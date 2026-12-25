@@ -200,6 +200,9 @@ export const CloudHostSchema = z.object({
   /** Set when a Remove ran past its wait or the provider refused it, and the provider has not yet
    *  said the machine is gone: it may still be billing. `consoleUrl` is its page on the provider. */
   removeUnfinished: z.object({ consoleUrl: z.string().nullable() }).nullable().optional(),
+  /** Its provider, asked by name after a create failed, said it has no such machine. A failed row
+   *  without it, and with no `providerRef`, may have been made and may be billing. */
+  neverMade: z.boolean().optional(),
   /** Where setting Realm up on it is, as `computers.setup.get` says. */
   setup: SetupStateSchema.optional(),
 });
