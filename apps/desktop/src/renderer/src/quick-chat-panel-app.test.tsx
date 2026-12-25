@@ -191,6 +191,17 @@ describe("the panel page's boot mark", () => {
     expect(boot()?.hasAttribute("data-done")).toBe(true);
   });
 
+  it("goes at once on an open quicker than its fade in, rather than flashing over the bar", async () => {
+    withBootMark();
+    const main = mount({}, { opening: false });
+    await waitFor(() => expect(drawn()).toBe(false));
+    // jsdom runs no animations: the opacity the fade in holds during its delay, set by hand.
+    boot()!.style.opacity = "0";
+    await main.shown();
+    await screen.findByRole("dialog", { name: "Quick chat" });
+    expect(boot()).toBeNull();
+  });
+
   it("is never held in a panel opened before main said it was made ahead", async () => {
     withBootMark();
     let answer: (v: boolean) => void = () => {};

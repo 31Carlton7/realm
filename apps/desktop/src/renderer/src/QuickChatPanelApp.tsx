@@ -67,6 +67,10 @@ export function QuickChatPanelApp() {
       opened = true;
       holdBootSplash(false);
       return step(() => store.getState().showQuickChatPanel()).then(() => {
+        /* A mark still waiting to fade in goes at once: its fade out starts from full, and would
+           flash it over the bar. */
+        const boot = document.getElementById("boot");
+        if (boot && getComputedStyle(boot).opacity === "0") boot.remove();
         dismissBootSplash();
         panelCameIn();
         focusBar();
