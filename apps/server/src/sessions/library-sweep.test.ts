@@ -61,8 +61,8 @@ function seed(
   for (let i = 0; i < filler; i++) append("theirs", T + 550, "assistant_text", { text: "…" });
   bash("theirs", T + 600, `ls ${shared}`);
   append("theirs", T + 800, "tool_call", { toolUseId: "w1", name: "Write", input: { file_path: join(shared, "theirs-wrote.png"), content: "" }, parentToolUseId: null });
-  extra.forEach(({ path, theirsWrote }, i) => {
-    if (theirsWrote) append("theirs", T + 850, "tool_call", { toolUseId: `x${i}`, name: "Write", input: { file_path: path, content: "" }, parentToolUseId: null });
+  extra.forEach(({ path, mtime, theirsWrote }, i) => {
+    if (theirsWrote) append("theirs", Math.min(T + 850, mtime - 10), "tool_call", { toolUseId: `x${i}`, name: "Write", input: { file_path: path, content: "" }, parentToolUseId: null });
   });
   append("theirs", T + 9_000, "status", { status: "idle" });
 
@@ -193,12 +193,14 @@ describe("the #1271 Library sweep", () => {
       const loop = join(work, "theirs/loop");
       const inTurn = join(loop, "shot-2.png");
       const late = join(loop, "late.png");
+      const early = join(loop, "early.png");
       const { kept, files } = await swept({
         ownCalls: [`D=${loop}; for i in 1 2; do screencapture -x "$D/shot-$i.png"; done`],
-        extra: [{ path: inTurn, mtime: T + 5_000 }, { path: late, mtime: T + 60_000 }],
+        extra: [{ path: inTurn, mtime: T + 5_000 }, { path: late, mtime: T + 60_000 }, { path: early, mtime: T - 60_000, theirsWrote: true }],
       });
       expect(kept).toEqual([{ path: inTurn, group: "otherFolder", why: "folderWrite" }]);
       expect(files).toContainEqual(expect.objectContaining({ path: late, group: "otherFolder" }));
+      expect(files).toContainEqual(expect.objectContaining({ path: early, group: "indexedElsewhere" }));
       // A folder beside the one the loop named is not its: the other session's own screenshot still goes.
       expect(files).toContainEqual({ path: join(work, "theirs/shot.png"), group: "otherFolder" });
     });
@@ -237,7 +239,9 @@ describe("the #1271 Library sweep", () => {
 
     it("counts them apart from the files the turn named", async () => {
       const path = join(work, "mine/renders/a.png");
-      seed({ ownCalls: [`screencapture -x ${join(work, "shared/theirs-wrote.png")}`], extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
+      const theirWrite = join(work, "shared/theirs-wrote.png");
+      // Named and, on disk, in a folder the turn's render ran in too: counted once, as named.
+      seed({ ownCalls: [`screencapture -x ${theirWrite}`], extra: [{ path, mtime: T + 5_000, theirsWrote: true }, { path: theirWrite, mtime: T + 5_000 }] });
       expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ files: 2, namedByOwnCall: 1, folderWrite: 1 });
     });
   });
