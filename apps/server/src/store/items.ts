@@ -1,6 +1,7 @@
 import type { Db } from "../db/database";
 import { newId, type Item, type ItemKind } from "@realm/contracts";
 import { NotFoundError, now } from "./rows";
+import { searchIndex } from "./search-index";
 
 type Row = { id: string; space_id: string; kind: ItemKind; title: string; sort_order: number; pinned: number; archived: number; ref_id: string; favicon: string | null; created_at: number; updated_at: number };
 const toItem = (r: Row): Item => ({ id: r.id, spaceId: r.space_id, kind: r.kind, title: r.title, sortOrder: r.sort_order, pinned: r.pinned === 1, archived: r.archived === 1, refId: r.ref_id, ...(r.favicon ? { favicon: r.favicon } : {}), createdAt: r.created_at, updatedAt: r.updated_at });
@@ -23,7 +24,8 @@ const ITEMS = "SELECT items.*, browsers.favicon AS favicon FROM items LEFT JOIN 
 const NOT_SESSION_OWNED = "items.id NOT IN (SELECT terminal_item_id FROM sessions WHERE terminal_item_id IS NOT NULL)";
 
 export class ItemsStore {
-  constructor(private db: Db) {}
+  private search;
+  constructor(private db: Db) { this.search = searchIndex(db); }
   /** Archived rows are INCLUDED and carry the flag: the sidebar draws its "Archived" section from
    *  this same list, so a filter here would leave the user no way back. */
   list(spaceId: string): Item[] {
@@ -61,7 +63,7 @@ export class ItemsStore {
     // creation passes through. Session-owned terminal items land here too and are filtered out at
     // QUERY time (the same NOT_SESSION_OWNED rule the listings use), because ownership is decided
     // after this insert.
-    this.db.prepare("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'item', ?, NULL)").run(input.title, id);
+    this.search.add("item", id, input.title);
     return this.get(id)!;
   }
   update(input: { id: string; title?: string; pinned?: boolean; archived?: boolean; sortOrder?: number }): Item {
@@ -70,14 +72,14 @@ export class ItemsStore {
       .run(input.title ?? cur.title, (input.pinned ?? cur.pinned) ? 1 : 0, (input.archived ?? cur.archived) ? 1 : 0, input.sortOrder ?? cur.sortOrder, now(), input.id);
     // A rename must move the index row, or search keeps finding the old name and never the new one.
     if (input.title !== undefined && input.title !== cur.title) {
-      this.db.prepare("DELETE FROM search_index WHERE kind = 'item' AND ref = ?").run(input.id);
-      this.db.prepare("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'item', ?, NULL)").run(input.title, input.id);
+      this.search.remove("item", input.id);
+      this.search.add("item", input.id, input.title);
     }
     return this.get(input.id)!;
   }
   delete(id: string): void {
     if (!this.get(id)) throw new NotFoundError("item", id);
-    this.db.prepare("DELETE FROM search_index WHERE kind = 'item' AND ref = ?").run(id);
+    this.search.remove("item", id);
     this.db.prepare("DELETE FROM items WHERE id = ?").run(id);
   }
   /** Re-home the item in another space, appended after its existing items (same placement rule as

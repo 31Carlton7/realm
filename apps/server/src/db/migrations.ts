@@ -86,6 +86,19 @@ const cloudHostSetupStateMigration = "ALTER TABLE cloud_hosts ADD COLUMN setup_s
 const cloudHostLabelsMigration = "ALTER TABLE cloud_hosts ADD COLUMN labels_json TEXT;";
 const cloudHostRunningSinceMigration = "ALTER TABLE cloud_hosts ADD COLUMN running_since INTEGER;";
 
+// Where each search-index row lives, so that removing what is indexed for a session or an item is a
+// lookup. `kind` and `ref` are unindexed columns of the FTS table, and a delete by them read every row
+// of it (20 ms of CPU for 23,000 rows, on the server's one thread, on each rename and tab close).
+// `store/search-index.ts` keeps the two tables in step. `IF NOT EXISTS` makes it safe to meet twice.
+const searchRefsMigration = `
+  CREATE TABLE IF NOT EXISTS search_refs (
+    kind TEXT NOT NULL, ref TEXT NOT NULL, fts_rowid INTEGER NOT NULL, seq INTEGER,
+    PRIMARY KEY (kind, ref, fts_rowid)) WITHOUT ROWID;
+`;
+// One read of the index fills the table: 23,000 rows took 0.3 s of CPU and 230,000 took 1.4 s.
+// Its own step, so a database with no index to read records it as applied (`migrationReads`).
+const searchRefsBackfill = "INSERT OR IGNORE INTO search_refs (kind, ref, fts_rowid, seq) SELECT kind, ref, rowid, seq FROM search_index;";
+
 export const migrations: string[] = [
   // v1
   `
@@ -1589,6 +1602,8 @@ export const migrations: string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (client, delivery_id));
   `,
+  searchRefsMigration,
+  searchRefsBackfill,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1637,4 +1652,5 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
   [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
+  [searchRefsBackfill, [["search_index", "ref"]]],
 ]);

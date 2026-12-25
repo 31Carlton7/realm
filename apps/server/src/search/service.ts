@@ -9,6 +9,7 @@ import type { MemoryService } from "../memory/service";
 import type { MemoryRepoService } from "../memory/repo";
 import { NotFoundError } from "../store/rows";
 import { parsePayload, type StoredPayload } from "../store/event-payload";
+import { searchIndex } from "../store/search-index";
 
 /** The resumable event-backfill cursor, written by migration v15 and advanced by `runBackfill`.
  *  `done` is the last seq indexed; `target` is frozen at migration time — events past it are indexed
@@ -278,11 +279,11 @@ export class SearchService {
         const done = rows.length < BACKFILL_CHUNK ? cursor.target : Number(rows.at(-1)!.seq);
         this.d.db.exec("BEGIN");
         try {
-          const ins = this.d.db.prepare("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'session', ?, ?)");
+          const index = searchIndex(this.d.db);
           for (const r of rows) {
             const text = (parsePayload(r.payload_json) as { text?: unknown } | undefined)?.text;
             if (typeof text !== "string" || text.trim() === "") continue;
-            ins.run(text, r.session_id, r.seq);
+            index.add("session", r.session_id, text, r.seq);
           }
           this.d.settings.set(SEARCH_BACKFILL_KEY, { done, target: cursor.target });
           this.d.db.exec("COMMIT");
