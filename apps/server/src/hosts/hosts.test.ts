@@ -20,9 +20,17 @@ describe("Hosts", () => {
       VALUES ('h1', 'gcp', 'acme-gpu-1', 'us-central1', '{}', 'running', 1, 1),
         ('h2', 'blaxel', 'sandbox-7', 'us-pdx-1', '{}', 'paused', 2, 2), ('h3', 'oracle', 'later', 'x', '{}', 'running', 3, 3);`);
     expect(new Hosts(db, "Studio").list().slice(1)).toEqual([
-      { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false },
-      { id: "h2", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false },
+      { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false, setup: "not-set-up" },
+      { id: "h2", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false, setup: "not-set-up" },
     ]);
+  });
+
+  it("says how far setup got on each computer, and nothing of it for this Mac", () => {
+    const db = fresh();
+    db.exec(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, last_state, created_at, updated_at)
+      VALUES ('h1', 'gcp', 'one', 'us-central1', '{}', 'running', 1, 1), ('h2', 'gcp', 'two', 'us-central1', '{}', 'running', 2, 2);`);
+    const hosts = new Hosts(db, "Studio", undefined, undefined, undefined, (id) => (id === "h1" ? "failed" : "ready")).list();
+    expect(hosts.map((h) => h.setup)).toEqual([null, "failed", "ready"]);
   });
 
   it("names and marks an AWS host from its driver while REALM_AWS_HOSTS is off, though Add does not offer AWS", () => {

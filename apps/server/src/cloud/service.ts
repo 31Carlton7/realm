@@ -1,5 +1,5 @@
 import { CLI_CLOUD_ACCOUNT, CLOUD_PROVIDER_LABEL, DEFAULT_CLOUD_HOST_SPECS, type CloudAccountAdd, type CloudHost, type CloudHostSpec, type CloudStatus, type ComputerDriver, type MadeByRealm, type SetupState } from "@realm/contracts";
-import { ATTACH_DRIVERS, awsHostsOn } from "../computers/drivers";
+import { ATTACH_DRIVERS, awsHostsOn, offeredInAdd } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import type { SettingsStore } from "../store/settings";
 import { awsAccount, type Aws, type AwsProvider } from "./aws";
@@ -79,10 +79,11 @@ export class CloudService {
   }
 
   /** `computers.drivers`: the computers a person can attach, then each driver a new computer can be
-   *  made with and the accounts connected for it, the CLI sign-in first. */
+   *  made with and the accounts connected for it, the CLI sign-in first: the kinds Add offers. */
   drivers(): ComputerDriver[] {
     const stored = this.d.accounts?.list() ?? [];
-    return [...ATTACH_DRIVERS.map((meta) => ({ ...meta, accounts: [] })), ...this.d.hosts.providers.offered().map(({ forAccount, offered: _, ...meta }) => ({
+    const made = this.d.hosts.providers.offered().filter((d) => offeredInAdd(d.id));
+    return [...ATTACH_DRIVERS.filter((d) => offeredInAdd(d.id)).map((meta) => ({ ...meta, accounts: [] })), ...made.map(({ forAccount, offered: _, ...meta }) => ({
       ...meta,
       accounts: [
         ...(forAccount(null) ? [{ id: null, label: "CLI sign-in" }] : []),

@@ -1,5 +1,5 @@
 import { cpus } from "node:os";
-import { HostKindSchema, LOCAL_HOST, type DriverMeta, type Host } from "@realm/contracts";
+import { HostKindSchema, LOCAL_HOST, type DriverMeta, type Host, type SetupState } from "@realm/contracts";
 import { cloudDrivers } from "../computers/drivers";
 import type { Db } from "../db/database";
 
@@ -24,13 +24,14 @@ export class Hosts {
     private db: Db, private machineName: string, private hasToken: (hostId: string) => boolean = () => false,
     private disconnected: (provider: string, account: string | null, accountId: string | null) => boolean = () => false,
     private driver: (provider: string) => DriverMeta | undefined = (provider) => cloudDrivers({}).find((d) => d.id === provider),
+    private setup: (hostId: string) => SetupState = () => "not-set-up",
   ) {}
 
   list(): Host[] {
     const chip = chipName(cpus()[0]?.model);
     const here: Host = {
       id: LOCAL_HOST, kind: "mac", driver: null, name: "This Mac", machine: [this.machineName, chip].filter(Boolean).join(" · ") || null,
-      region: null, state: null, pauseKind: null, available: true,
+      region: null, state: null, pauseKind: null, available: true, setup: null,
     };
     return [here, ...this.cloud()];
   }
@@ -45,6 +46,7 @@ export class Hosts {
       return [{
         id: r.id, kind: kind.data, driver: { name: driver.name, logo: driver.logo }, name: r.name, machine: null, region: r.region, state: r.last_state,
         pauseKind: driver.capabilities.stop ? "stop" as const : "standby" as const, available: r.endpoint_json !== null && this.hasToken(r.id),
+        setup: this.setup(r.id),
       }];
     });
   }

@@ -174,7 +174,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { agentsAtOnce, newId, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
+import { agentsAtOnce, newId, realmRuns, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -1204,14 +1204,26 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
     return terminals.open({ spaceId, cols: 100, rows: 30, command });
   };
-  /** Records a computer the person has, pins the host keys they saw, and starts setting it up. */
+  /** Records a computer the person has, pins the host keys they saw, and starts setting it up. One
+   *  added before whose setup never finished is set up again under the same row and key; one Realm
+   *  already runs on is refused, so no second row or key is made for it. */
   const addExisting = async (input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup> => {
-    const id = newId();
+    const known = cloudHosts.attachedAt(EXISTING_DRIVER.id, input.ssh);
+    if (known && realmRuns(computerSetup.setup(known).state)) {
+      throw new CtlError("COMPUTER_EXISTS", `This computer is already in Realm as ${cloudHosts.computer(known)?.name ?? "another computer"}.`);
+    }
+    const id = known ?? newId();
+    const hostKeyFp = input.hostKeys.map(fingerprint);
     // Without a Keychain there is no key to make, and Add Realm's key says so.
-    if (computerSecrets) await makeSshKey(id, computerSecrets);
-    cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp: input.hostKeys.map(fingerprint) });
+    if (computerSecrets && !(known && await computerSecrets.has(sshKeyService(id)))) await makeSshKey(id, computerSecrets);
+    if (known) {
+      cloudHosts.rename(id, input.name);
+      cloudHosts.setSsh(id, input.ssh, hostKeyFp);
+    } else {
+      cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp });
+    }
     knownHosts.pin(id, input.hostKeys);
-    computerLog.write(id, `added ${input.name}: ${input.ssh.alias ?? `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`}, host keys ${input.hostKeys.map(fingerprint).join(", ")}`);
+    computerLog.write(id, `${known ? "added again" : "added"} ${input.name}: ${input.ssh.alias ?? `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`}, host keys ${hostKeyFp.join(", ")}`);
     return setupRunner.start(id, "attach");
   };
   sessionsStore.catchUpReadMarksOnce(settings);
@@ -2394,7 +2406,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
   forgetStaleDeliveries.unref?.();
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider)),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),

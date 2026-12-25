@@ -1349,6 +1349,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push(`computerRemove:${id}`);
       delete data.computerStates[id];
       data.cloud.hosts = data.cloud.hosts.filter((h) => h.id !== id);
+      data.hosts = data.hosts.filter((h) => h.id !== id);
     },
     computerUpdate: async (id, from) => { calls.push(`computerUpdate:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerVersion: async (id) => { calls.push(`computerVersion:${id}`); return data.computerRealm[id] ?? { version: "3.2.0", protocol: 2, fit: "same" }; },

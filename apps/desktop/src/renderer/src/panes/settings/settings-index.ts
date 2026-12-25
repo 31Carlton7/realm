@@ -206,11 +206,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },
-  { id: "cloud-machines", tab: "devices", label: "Cloud machines", terms: "vm virtual machine server remote host google cloud gcp blaxel sandbox add remove" },
-  { id: "cloud-gcp-billing", tab: "devices", section: "Cloud machines", label: "Billing account", terms: "google cloud gcp gcloud credits" },
-  { id: "cloud-gcp-project", tab: "devices", section: "Cloud machines", label: "Project", terms: "google cloud gcp gcloud" },
-  { id: "cloud-gcp-add-account", tab: "devices", section: "Google Cloud", label: "Another account", terms: "cloud account add sign in key service account multiple gcloud" },
-  { id: "cloud-blaxel-add-account", tab: "devices", section: "Blaxel", label: "Another account", terms: "cloud account add sign in api key workspace multiple bl" },
+  { id: "computers", tab: "devices", label: "Computers", terms: "vm virtual machine server remote host linux ssh cloud google gcp edit remove setup" },
+  { id: "add-computer", tab: "devices", section: "Computers", label: "Add a computer", terms: "vm virtual machine server remote host linux ssh cloud google gcp new" },
+  { id: "cloud-accounts", tab: "devices", label: "Cloud accounts", terms: "google cloud gcp gcloud sign in" },
+  { id: "cloud-gcp-billing", tab: "devices", section: "Cloud accounts", label: "Billing account", terms: "google cloud gcp gcloud credits" },
+  { id: "cloud-gcp-project", tab: "devices", section: "Cloud accounts", label: "Project", terms: "google cloud gcp gcloud" },
+  { id: "cloud-gcp-add-account", tab: "devices", section: "Cloud accounts", label: "Another account", terms: "google cloud account add sign in key service account multiple gcloud" },
+  { id: "cloud-blaxel-add-account", tab: "devices", section: "Cloud accounts", label: "Another account", terms: "blaxel account add sign in api key workspace multiple bl" },
 
   // Engines
   { id: "engine-checks", tab: "engines", label: "Check for new models", terms: "updates cli version catalog" },
