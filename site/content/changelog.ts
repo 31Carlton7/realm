@@ -28,6 +28,7 @@ export const entries: Entry[] = [
     area: "Release",
     summary:
       "Dragging the side panel or a split over a background picture is smoother, and a message sent right after Stop is no longer cut short.",
+    short: "Smoother drags over a background picture, and Stop no longer cuts your next message short",
     body: [
       { kind: "p", text: "Dragging the side panel or a split over a background picture is smoother, and a message sent right after Stop is no longer cut short." },
       { kind: "h", text: "Improved" },
