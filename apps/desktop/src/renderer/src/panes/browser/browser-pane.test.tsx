@@ -382,6 +382,73 @@ describe("BrowserPane", () => {
     expect(f.bounds.at(-1)!.visible).toBe(true);
   });
 
+  /* The drag hides the view for its whole length, and without a still the pane goes blank until a
+     beat after the drop. The still is taken on the press, while the view is up, so the drag never waits
+     for it. THE mutants: never set the still (the page blanks for the drag), or clear it with the drag
+     rather than after the view is back (the page blinks out on release). */
+  it("MUTANT: a still taken on the press stands in for the page through a Realm item drag, and goes once the view is back", async () => {
+    const f = fakeBridges({ url: "https://example.com" });
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    const tab = document.body.appendChild(document.createElement("div"));
+    tab.setAttribute("draggable", "true");
+    const still = () => container.querySelector<HTMLImageElement>(".browser-still");
+    act(() => { tab.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+    expect(f.calls).toContain("still:b1");
+    const e = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["application/x-realm-item"] } });
+    act(() => { tab.dispatchEvent(e); });
+    expect(f.bounds.at(-1)!.visible).toBe(false); // hidden at once, not after the still
+    await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(still()?.src).toBe("data:image/jpeg;base64,c3RpbGw=");
+    act(() => { window.dispatchEvent(new Event("drop")); });
+    expect(still()).not.toBeNull(); // the view is not back yet
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    expect(f.bounds.at(-1)!.visible).toBe(true);
+    expect(still()).toBeNull();
+    tab.remove();
+  });
+
+  it("a press over a pane with no page on it takes no still, and its drag shows none", async () => {
+    const f = fakeBridges({ url: "" });
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    const tab = document.body.appendChild(document.createElement("div"));
+    tab.setAttribute("draggable", "true");
+    act(() => { tab.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+    expect(f.calls).not.toContain("still:b1");
+    const e = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["application/x-realm-item"] } });
+    await act(async () => { tab.dispatchEvent(e); for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(f.bounds.at(-1)!.visible).toBe(false);
+    expect(container.querySelector(".browser-still")).toBeNull();
+    tab.remove();
+  });
+
+  /* The grid loader stands in for a page that has not drawn yet; the drag's still stands in for one that
+     has. They never share the host: a press before the page is ready takes no still, so the drag leaves
+     the loader alone. THE MUTANT: take the still on a press without asking `ready`, and a blank capture
+     is drawn over the grid for the length of the drag. */
+  it("a drag before the page is ready leaves the grid loader up and draws no still over it", async () => {
+    const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+    f.bridges.host.create = async () => {};
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    const tab = document.body.appendChild(document.createElement("div"));
+    tab.setAttribute("draggable", "true");
+    act(() => { tab.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+    expect(f.calls).not.toContain("still:b1");
+    const e = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["application/x-realm-item"] } });
+    await act(async () => { tab.dispatchEvent(e); for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(container.querySelector(".browser-still")).toBeNull();
+    expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    tab.remove();
+  });
+
   describe("before a page has drawn, and a page that did not load", () => {
     const REFUSED = { code: -102, name: "ERR_CONNECTION_REFUSED", url: "http://localhost:3000/" };
     const host = (container: HTMLElement) => container.querySelector(".browser-view-host") as HTMLElement;
