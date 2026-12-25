@@ -1065,7 +1065,18 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
     install: { version: SERVER_VERSION, files: SERVER_INSTALL },
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
-    check: async (hostId) => systemInfoThrough(tunnels, hostId, await hostToken(hostId)),
+    check: async (hostId) => {
+      // A computer on its tailnet name has no tunnel: it is dialled straight, as `HostRouter` does.
+      const host = cloudHosts.get(hostId);
+      if (host?.endpoint?.kind !== "tailnet") return systemInfoThrough(tunnels, hostId, await hostToken(hostId));
+      const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
+      try {
+        const { version, protocol } = await client.call<{ version: string; protocol: number }>("system.info");
+        return { version, protocol };
+      } finally {
+        client.close();
+      }
+    },
     busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
     emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
     log: (hostId, text) => computerLog.write(hostId, text),
@@ -2256,7 +2267,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id), computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
       if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
       return setupRunner.start(id, "update", from);
     } },

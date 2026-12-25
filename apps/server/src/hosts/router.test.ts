@@ -30,6 +30,8 @@ class FakeHost {
   dropEvery: string | null = null;
   /** This method's calls are refused by the host, as a card that is already closed is. */
   refuseMethod: string | null = null;
+  /** The host's projects, by the space they are in. */
+  projects: Record<string, { id: string; name: string; rootPath: string }[]> = {};
 
   record(type: "error", message: string): StoredSessionEvent {
     return this.recordEvent(sessionEvent(type, { message }));
@@ -59,6 +61,8 @@ class FakeHost {
         if (method === "files.put") return { path: `/host/attachments/${String(params.name)}` } as T;
         if (method === "profiles.list") return [{ id: "p1" }] as T;
         if (method === "spaces.create") return { id: "remote-space" } as T;
+        if (method === "spaces.list") return Object.keys(this.projects).map((id) => ({ id })) as T;
+        if (method === "projects.list") return this.projects[params.spaceId as string] as T;
         if (method === "sessions.create") return { session: { id: "remote-1" } } as T;
         if (method === "sessions.events") {
           const page = this.events.filter((e) => e.seq > (params.afterSeq as number));
@@ -120,7 +124,7 @@ describe("HostRouter", () => {
     // Each call carries a fresh id, and each id the Mac has a reply for is handed back on the next call.
     const [spaceCall, createCall] = host.calls.filter((c) => c.method === "spaces.create" || c.method === "sessions.create");
     expect(spaceCall!.params).toMatchObject({ profileId: "p1", name: "Space", deliveryId: expect.stringMatching(/^space:/) });
-    expect(createCall!.params).toEqual({ spaceId: "remote-space", agentKind: "fake", model: null, effort: null, permissionMode: "default", title: "T", deliveryId: `session:${id}` });
+    expect(createCall!.params).toEqual({ spaceId: "remote-space", agentKind: "fake", model: null, effort: null, permissionMode: "default", title: "T", projectId: null, environmentId: null, deliveryId: `session:${id}` });
     const [send, stop, answer, options] = engineCalls(host);
     expect(send!.params).toMatchObject({ id: "remote-1", text: "hello", delivery: "auto", attachments: [] });
     expect(stop!.params).toMatchObject({ id: "remote-1", confirmedDeliveries: [send!.params.deliveryId] });
@@ -129,6 +133,41 @@ describe("HostRouter", () => {
     expect(new Set([send, stop, answer, options].map((c) => c!.params.deliveryId)).size).toBe(4);
     await waitFor(() => host.calls.at(-1)?.method === "deliveries.confirm");
     expect(host.calls.at(-1)!.params).toEqual({ ids: [options!.params.deliveryId] });
+  });
+
+  it("makes the session in the project picked on its host, by that host's ids", async () => {
+    const host = new FakeHost();
+    const { id, outbox, local } = setup(host);
+    local.session = { ...local.session, hostProject: { id: "proj-1", name: "web-app", path: "/home/realm/web-app", environmentId: "env-9" } };
+    await router.send(id, "hello", [], "auto");
+    await waitFor(sent(outbox, id));
+    expect(host.calls.find((c) => c.method === "sessions.create")?.params).toMatchObject({ projectId: "proj-1", environmentId: "env-9", deliveryId: `session:${id}:proj-1:env-9` });
+  });
+
+  it("forgets the session made on a host before it ran, and makes it again with its next call", async () => {
+    const host = new FakeHost();
+    const { id, outbox, store, local } = setup(host);
+    await router.ready(id);
+    router.forget(id);
+    expect(store.get(id)).toBeNull();
+    local.session = { ...local.session, hostProject: { id: "proj-2", name: "api", path: "/srv/api", environmentId: null } };
+    await router.send(id, "hello", [], "auto");
+    await waitFor(sent(outbox, id));
+    const creates = host.calls.filter((c) => c.method === "sessions.create").map((c) => c.params);
+    expect(creates).toMatchObject([{ projectId: null, deliveryId: `session:${id}` }, { projectId: "proj-2", environmentId: null, deliveryId: `session:${id}:proj-2:` }]);
+  });
+
+  it("lists a host's projects in every space there, one per folder", async () => {
+    const host = new FakeHost();
+    host.projects = {
+      s1: [{ id: "a", name: "web-app", rootPath: "/home/realm/web-app" }],
+      s2: [{ id: "b", name: "web-app", rootPath: "/home/realm/web-app" }, { id: "c", name: "api", rootPath: "/srv/api" }],
+    };
+    setup(host);
+    expect(await router.projects("h1")).toEqual([
+      { id: "a", name: "web-app", path: "/home/realm/web-app", environmentId: null },
+      { id: "c", name: "api", path: "/srv/api", environmentId: null },
+    ]);
   });
 
   it("holds a call while its host cannot be reached, says so, and sends it once the host is back", async () => {

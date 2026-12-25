@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun } from "@realm/contracts";
+import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -1921,6 +1921,20 @@ export class SessionService {
     if (s.environmentId === environmentId) return s;
     if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another checkout");
     return this.d.sessions.setEnvironment(id, environmentId);
+  }
+
+  /**
+   * Puts an untouched session on another computer and a project there, or back on this Mac. Refused
+   * once it has run, as `setEnvironment` is: its transcript belongs to the computer it ran on. A
+   * session already made on a computer for it is let go of, and its first message makes it again
+   * where it is now.
+   */
+  setHost(id: string, host: string, project: HostProject | null): Session {
+    const s = this.get(id);
+    if (this.d.events.hasAny(id)) throw new RpcError("SESSION_STARTED", "this session has already run; it can no longer move to another computer");
+    if (host !== LOCAL_HOST && !this.d.hostRouter?.knows(host)) throw new RpcError("HOST_UNAVAILABLE", `Realm has no computer ${host} to run a session on`);
+    if (s.host !== LOCAL_HOST) this.d.hostRouter?.forget(id);
+    return this.d.sessions.setHost(id, host, host === LOCAL_HOST ? null : project);
   }
 
   /**

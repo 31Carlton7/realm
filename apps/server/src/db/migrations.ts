@@ -85,6 +85,8 @@ const cloudHostRemotePortMigration = "ALTER TABLE cloud_hosts ADD COLUMN remote_
 const cloudHostSetupStateMigration = "ALTER TABLE cloud_hosts ADD COLUMN setup_state TEXT NOT NULL DEFAULT 'not-set-up';";
 const cloudHostLabelsMigration = "ALTER TABLE cloud_hosts ADD COLUMN labels_json TEXT;";
 const cloudHostRunningSinceMigration = "ALTER TABLE cloud_hosts ADD COLUMN running_since INTEGER;";
+/** A session on another computer: the project there it runs in (`HostProject`, as JSON), or null. */
+const sessionHostProjectMigration = "ALTER TABLE sessions ADD COLUMN host_project_json TEXT;";
 
 export const migrations: string[] = [
   // v1
@@ -1625,6 +1627,7 @@ export const migrations: string[] = [
   CREATE UNIQUE INDEX IF NOT EXISTS team_board_pr ON team_board(space_id, pr_key) WHERE pr_key IS NOT NULL;
   CREATE INDEX IF NOT EXISTS team_board_open ON team_board(pr_key) WHERE state = 'open';
   `,
+  sessionHostProjectMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column
@@ -1646,6 +1649,7 @@ export const migrationAdds = new Map<string, [string, string]>([
   [cloudHostSetupStateMigration, ["cloud_hosts", "setup_state"]],
   [cloudHostLabelsMigration, ["cloud_hosts", "labels_json"]],
   [cloudHostRunningSinceMigration, ["cloud_hosts", "running_since"]],
+  [sessionHostProjectMigration, ["sessions", "host_project_json"]],
 ]);
 
 /** The `[table, column]` pairs a migration reads, for a data migration with nothing to move in a
@@ -1672,5 +1676,6 @@ export const migrationReads = new Map<string, [string, string][]>([
   [cloudHostSetupStateMigration, [["cloud_hosts", "id"]]],
   [cloudHostLabelsMigration, [["cloud_hosts", "id"]]],
   [cloudHostRunningSinceMigration, [["cloud_hosts", "id"]]],
+  [sessionHostProjectMigration, [["sessions", "id"]]],
   [cloudHostDriverBackfill, [["cloud_hosts", "driver"]]],
 ]);
