@@ -316,10 +316,16 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-version[data-on] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .media-viewer-new-dot { width: 6px; height: 6px; margin-left: 6px; border-radius: var(--r-pill); background: var(--accent); }
 /* A video or a sound keeps the transcript's own player, given the window's width. Resting, so no
-   shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face. */
-.media-viewer-player { display: flex; justify-content: center; width: min(1200px, 100%); max-height: 100%; }
-.media-viewer-player .media-video { width: auto; max-width: 100%; max-height: 100%; background: transparent; }
-.media-viewer-player .media-el { max-height: calc(100vh - 260px); max-width: 100%; width: auto; background: transparent; }
+   shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face.
+   A video is fitted to the stage by its own ratio (`--video-ratio`, VideoPlayer), never by the size
+   of what it shows: laid out by that, it was 300 × 150 before it loaded, the poster's size until it
+   played and the frame's after, so the player jumped in size as it started (12-25). Until the clip
+   says its ratio it is not shown. */
+.media-viewer-player { flex: 1 1 auto; align-self: stretch; min-height: 0; display: flex; align-items: center; justify-content: center;
+  container-type: size; }
+.media-viewer-player .media-video { width: min(1200px, 100cqw, 100cqh * var(--video-ratio)); max-width: none; max-height: none; background: transparent; }
+.media-viewer-player .media-video:not([data-ratio], .video-failed) { opacity: 0; }
+.media-viewer-player .media-el { width: 100%; max-width: none; max-height: none; aspect-ratio: var(--video-ratio); background: transparent; }
 .media-viewer-player .media-audio { width: min(560px, 100%); background: var(--fill-1); }
 
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
