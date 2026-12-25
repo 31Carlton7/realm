@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAdapter } from "@realm/adapters";
-import { teammateUsageWindow, type QueuedPrompt, type Teammate } from "@realm/contracts";
+import { teammateUsageWindow, type BoardRow, type QueuedPrompt, type Teammate } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
 import { fakeGh, pr, type FakeGh } from "../code-review/fake-gh.test-fakes";
@@ -271,5 +271,29 @@ describe("team_board_update", () => {
     const r = await call(server, cto, "team_board_update", { title: "New work", next: "nobody-here" });
     expect(r).toMatchObject({ isError: true, text: expect.stringContaining("Teammates here: @cto, @review") });
     expect(row(server, spaceId)).toBeUndefined();
+  });
+});
+
+describe("teams.board", () => {
+  const read = (server: App, spaceId: string) => server.rpc.call("teams.board", { spaceId }) as Promise<BoardRow[]>;
+
+  it("answers one space's rows, and says so in every window when one is added or changed", async () => {
+    const { server, spaceId, cto, review, home } = await boot();
+    const other = new SpacesStore(server.db, home).create({ profileId: new ProfilesStore(server.db).list()[0]!.id, name: "Other", icon: "folder" });
+    const said = vi.spyOn(server.rpc, "broadcast");
+    const changes = () => said.mock.calls.filter(([e]) => e === "teams.board.changed").map(([, p]) => p);
+
+    await call(server, cto, "team_board_update", { title: "Write the plan" });
+    expect(changes()).toEqual([{ spaceId }]);
+    expect(await read(server, spaceId)).toMatchObject([{ title: "Write the plan", ownerId: cto.id, sessionId: cto.homeSessionId, state: "open" }]);
+    expect(await read(server, other.id)).toEqual([]);
+
+    await call(server, review, "team_board_update", { row: 1, done: true });
+    expect(changes()).toHaveLength(2);
+    expect(await read(server, spaceId)).toMatchObject([{ state: "done" }]);
+    // Said again and nothing moved: no window reads it again.
+    await call(server, review, "team_board_update", { row: 1, done: true });
+    expect(changes()).toHaveLength(2);
+    await expect(read(server, "01ARZ3NDEKTSV4RRFFQ69G5FAV")).rejects.toThrow(/space/);
   });
 });

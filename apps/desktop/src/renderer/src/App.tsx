@@ -611,6 +611,14 @@ export function subscribeTeamAccess(store: StoreApi<AppState>, on: Subscribe): (
   });
 }
 
+/** A row of a space's team board was added or changed: read again where held. Exported for its test. */
+export function subscribeTeamBoard(store: StoreApi<AppState>, on: Subscribe): () => void {
+  return on("teams.board.changed", ({ spaceId }) => {
+    const st = store.getState();
+    st.run(() => st.teamBoardChanged(spaceId));
+  });
+}
+
 /**
  * The broadcasts that say one space's lists changed — its items (and with them its sessions), its
  * checkouts, its scripts — heard for EVERY space of the window's profile, not just the current one.
@@ -729,6 +737,7 @@ export function App() {
       st.run(() => st.refreshTeammates(spaceId));
     });
     const offTeamAccess = subscribeTeamAccess(store, (event, fn) => rpc().on(event, fn));
+    const offTeamBoard = subscribeTeamBoard(store, (event, fn) => rpc().on(event, fn));
     // A checkpoint was taken, restored or pruned. Only re-listed when the sheet is actually showing
     // that environment: this fires on every turn, and a store holding a list nobody is looking at is
     // work for nothing.
@@ -945,7 +954,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);

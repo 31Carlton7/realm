@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { PrRef } from "./code-review";
+import { PrRefSchema } from "./code-review";
+import { IdSchema } from "./ids";
 
 /**
  * The team board: one row per piece of a space's work, so its state is read in one place rather than
@@ -15,38 +16,38 @@ export const BOARD_PERSON = "person";
 /** How long a merged, closed or done row is kept. */
 export const BOARD_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
-export type BoardVerdict = "ready" | "needs fixes";
-export type BoardChecks = "none" | "running" | "failed" | "passed";
-
-export type BoardRow = {
-  id: number;
-  spaceId: string;
+export const BoardRowSchema = z.object({
+  id: z.number().int(),
+  spaceId: IdSchema,
   /** Null: work with no pull request. */
-  pr: PrRef | null;
-  title: string;
+  pr: PrRefSchema.nullable(),
+  title: z.string(),
   /** A teammate's id. */
-  ownerId: string | null;
+  ownerId: z.string().nullable(),
   /** The session that opened the pull request. */
-  sessionId: string | null;
+  sessionId: z.string().nullable(),
   /** A teammate's id, or `BOARD_PERSON`. */
-  next: string | null;
-  verdict: BoardVerdict | null;
+  next: z.string().nullable(),
+  verdict: z.enum(["ready", "needs fixes"]).nullable(),
   /** The head the verdict was given at, and who gave it, in words. */
-  verdictHead: string | null;
-  verdictBy: string | null;
-  note: string | null;
-  state: "open" | "merged" | "closed" | "done";
-  headSha: string | null;
-  draft: boolean;
-  checks: BoardChecks;
-  conflicts: boolean;
+  verdictHead: z.string().nullable(),
+  verdictBy: z.string().nullable(),
+  note: z.string().nullable(),
+  state: z.enum(["open", "merged", "closed", "done"]),
+  headSha: z.string().nullable(),
+  draft: z.boolean(),
+  checks: z.enum(["none", "running", "failed", "passed"]),
+  conflicts: z.boolean(),
   /** Heads whose checks failed since its checks last passed. */
-  failedRounds: number;
+  failedRounds: z.number().int(),
   /** When what the row says, or who acts next, last changed. */
-  movedAt: number;
-  createdAt: number;
-  closedAt: number | null;
-};
+  movedAt: z.number().int(),
+  createdAt: z.number().int(),
+  closedAt: z.number().int().nullable(),
+});
+export type BoardRow = z.infer<typeof BoardRowSchema>;
+export type BoardVerdict = NonNullable<BoardRow["verdict"]>;
+export type BoardChecks = BoardRow["checks"];
 
 /** Whether the row's verdict is about a commit that is no longer the newest. It may name one by its first characters. */
 export const verdictStale = (r: Pick<BoardRow, "verdict" | "verdictHead" | "headSha">): boolean =>

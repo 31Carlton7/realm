@@ -28,7 +28,8 @@ const COLUMNS: Record<keyof BoardPatch, string> = {
 
 /** The team board's rows (`team_board`), one per pull request in a space and one per piece of other work. */
 export class BoardStore {
-  constructor(private readonly db: Db, private readonly clock: () => number = now) {}
+  /** `changed` hears the space of every row added or changed. */
+  constructor(private readonly db: Db, private readonly clock: () => number = now, private readonly changed: (spaceId: string) => void = () => {}) {}
 
   get(id: number): BoardRow | null {
     const r = this.db.prepare("SELECT * FROM team_board WHERE id = ?").get(id) as Raw | undefined;
@@ -61,6 +62,7 @@ export class BoardStore {
     const { id } = this.db.prepare(`INSERT INTO team_board (space_id, pr_key, pr_owner, pr_repo, pr_number, title, owner_id, session_id, moved_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
       .get(input.spaceId, pr && prKey(pr), pr?.owner ?? null, pr?.repo ?? null, pr?.number ?? null, input.title, input.ownerId, input.sessionId, t, t) as { id: number };
+    this.changed(input.spaceId);
     return this.get(id)!;
   }
 
@@ -77,6 +79,7 @@ export class BoardStore {
     if (boardState(after) !== boardState(row) || boardActor(after) !== boardActor(row)) { sets.push("moved_at = ?"); vals.push(t); }
     if (after.state !== row.state) { sets.push("closed_at = ?"); vals.push(after.state === "open" ? null : t); }
     this.db.prepare(`UPDATE team_board SET ${sets.join(", ")} WHERE id = ?`).run(...vals, row.id);
+    this.changed(row.spaceId);
     return this.get(row.id)!;
   }
 
