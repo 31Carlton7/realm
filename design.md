@@ -1163,7 +1163,7 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   own, and `hover-motion.test.ts` reads every hover rule and fails one that cuts in or out, with the
   few that justly do not ease named there with their reason. Under Reduce motion every hover is a
   plain change.
-- A row in a menu or a list — a menu item, a palette result, a picker's row — lights under the
+- A row in a menu or a list (a menu item, a palette result, a picker's row) lights under the
   pointer on the same ease as any control (the owner, 12-25: hover animation app wide). The arrow
   keys move that highlight instantly in both directions: there it is the current choice, and a fill
   trailing behind the keys reads as the selection lagging. The pointer moving again hands the ease

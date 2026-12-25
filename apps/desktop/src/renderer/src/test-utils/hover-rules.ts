@@ -209,7 +209,7 @@ export function parsedRules(): Parsed[] {
   return (parsedCache = out);
 }
 
-const PRESS = /:active|\[data-pressed\]|\[data-press-tracking\]/;
+export const PRESSED = /:active|\[data-pressed\]|\[data-press-tracking\]/;
 /** States that are not "the element at rest": a rule under one of these is a state of its own. */
 const STATE = /^:(hover|active|focus|focus-visible|focus-within|checked|disabled)$|^\[data-(pressed|press-tracking)|^\.hover$/;
 
@@ -226,7 +226,7 @@ export function restRulesFor(target: Parsed): Parsed[] {
     if (p.rule === target.rule) return false;
     // A reduced-motion block, a keyframe and a style query on a row's held state are not the rest state.
     if (/prefers-reduced-motion|@keyframes|@container style\(/.test(p.rule.media)) return false;
-    if (hovers(p.alt) || PRESS.test(p.alt)) return false;
+    if (hovers(p.alt) || PRESSED.test(p.alt)) return false;
     const own = p.compounds.at(-1)!;
     if (own.pseudoElement !== subject.pseudoElement) return false;
     if (own.tokens.some((t) => STATE.test(t))) return false;

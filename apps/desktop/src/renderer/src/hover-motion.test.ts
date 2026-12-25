@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eased, easedDuration, hoverSelectors, parsedRules, resolveProperty, resolveTransition, restRulesFor, type Parsed } from "./test-utils/hover-rules";
+import { eased, easedDuration, hoverSelectors, parsedRules, PRESSED, resolveProperty, resolveTransition, restRulesFor, type Parsed } from "./test-utils/hover-rules";
 
 /**
  * Every hover in the stylesheet eases in and out (design.md, Controls and interaction): what the
@@ -48,8 +48,6 @@ const EXCEPTIONS: Record<string, string> = {
 };
 
 type Miss = { where: string; selector: string; property: string; why: string };
-
-const PRESSED = /:active|\[data-pressed\]|\[data-press-tracking\]/;
 
 function check(p: Parsed): Miss[] {
   const where = `${p.rule.file}:${p.rule.line}`;
