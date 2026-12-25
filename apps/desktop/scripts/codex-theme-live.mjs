@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9275), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8835);
@@ -113,7 +114,7 @@ globalThis.__live = globalThis.__live ?? {
   box(sel) { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; },
   async openSettings() {
     if (document.querySelector(".settings-page-pane")) return true;
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
     const input = document.querySelector(".palette input");
     if (input) this.setInput(input, "settings");
@@ -213,7 +214,7 @@ async function main() {
   await api.ready;
   // Through the app's own control (⌘K ▸ Theme: Light), which is what writes the preference AND the
   // store; a bare settings.set reaches the database and leaves the open window where it was.
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
   await evalIn(c, `(() => { __live.setInput(document.querySelector(".palette input"), "Theme: Light"); return true; })()`);
   await until(() => evalIn(c, `(() => { const hit = [...document.querySelectorAll(".palette-list [role=option]")].find((o) => o.querySelector(".palette-label")?.textContent.trim() === "Theme: Light");
@@ -257,7 +258,7 @@ async function main() {
   check("the chrome row carries no tint of its own, as Codex's title bar does not", chrome === "transparent", { chrome });
 
   // 4. A menu: the command palette, the app's commonest floating surface.
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
   await sleep(300);
   await shot(c, "menu");

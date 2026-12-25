@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { desktopRoot, freePort, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT_DIR = process.env.LIVE_OUT_DIR ?? path.resolve(process.cwd(), ".verify/cloud-left-billing");
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -233,7 +234,7 @@ async function main() {
   // space-delete
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   // The space page, from the palette's Open space.
-  await evalIn(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(`(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(`!!document.querySelector(".palette input")`), 5_000, "the palette");
   await evalIn(`(() => { const input = document.querySelector(".palette input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Open space");

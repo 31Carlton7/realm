@@ -46,6 +46,7 @@ import { OWNER_MAC, STUB_MACHINE_NAME, launchLiveApp, sleep, until } from "./lib
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-session-ground-live");
 fs.mkdirSync(OUT, { recursive: true });
@@ -645,7 +646,7 @@ try {
   await measure("terminal-tab", VISIBLE("#side-panel .terminal-pane"));
 
   // ── The machine viewer: a dial to a port nobody listens on leaves the well up, empty ──
-  await ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); return true; })()`);
+  await ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => ev(`(() => { const row = [...document.querySelectorAll('.cmdk-row, .cmdk-item, [role="option"]')].find((r) => /Connect a machine/i.test(r.textContent ?? '')); if (!row) return false; row.click(); return true; })()`), 10_000, "the palette's machine row");
   await until(() => ev(`!!document.querySelector('.machine-connect')`), 15_000, "the connect form");
   await ev(`(() => { [...document.querySelectorAll('.machine-routes button')].find((b) => /Host and port/.test(b.textContent))?.click(); return true; })()`);

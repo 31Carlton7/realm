@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = 9223, SERVER_PORT = 8788, PAGE_PORT = 8799;
@@ -165,7 +166,7 @@ async function main() {
 
   // 4. A browser pane on the local page. Palette → New browser (replaces the session pane's leaf).
   const openPalette = async () => {
-    await evalIn(c, `__live.key(window, "k", { metaKey: true })`);
+    await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
     await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette open");
   };
   await openPalette();
@@ -193,7 +194,7 @@ async function main() {
 
   // 6. The space overview (⌘⇧Space) over the same full-width browser: it is a centered surface like
   //     the palette, so it must squeeze into the complement rather than open under the view.
-  await evalIn(c, `__live.key(window, " ", { code: "Space", metaKey: true, shiftKey: true })`);
+  await evalIn(c, `__live.key(window, " ", { code: "Space", ${MOD_KEY}: true, shiftKey: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.spaces-overview')`), 5000, "overview open");
   await checkEventually("space overview clear of the view", async () => {
     const o = await evalIn(c, `__live.rect('.spaces-overview')`);
