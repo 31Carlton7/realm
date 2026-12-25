@@ -10,7 +10,8 @@ vi.mock("./file-card-model", async (real) => {
   const model = await real<typeof import("./file-card-model")>();
   return { ...model, shelfShown: vi.fn(model.shelfShown) };
 });
-import { fileCardFence } from "../../panes/session/rich/file-card-md";
+import { fileCardFence, useFileCardPortals } from "../../panes/session/rich/file-card-md";
+import { useRef } from "react";
 import { Icon } from "@realm/ui";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, iconAsset } from "../../state/store.test-fakes";
@@ -290,5 +291,23 @@ describe("realm-file fence", () => {
   });
   it("escapes what it parks", () => {
     expect(fileCardFence("realm-file", '```realm-file\n"><b>\n```\n', '"><b>\n')).not.toContain("<b>");
+  });
+  it("names no space on its cards, and the folder of a file outside the checkout", async () => {
+    // THE MUTANT: the session's own space on every card of the reply, which says nothing about the file.
+    const html = fileCardFence("realm-file", "```realm-file\nplan.md\n/Users/ada/Downloads/hero-dusk.png\n```\n", "plan.md\n/Users/ada/Downloads/hero-dusk.png\n")!;
+    const files = { cwd: "/w", root: "/w", known: new Set<string>(), onOpen: () => {} };
+    const inner = { __html: html };
+    onDisk.add("/w/plan.md").add("/Users/ada/Downloads/hero-dusk.png");
+    function Reply() {
+      const body = useRef<HTMLDivElement>(null);
+      const portals = useFileCardPortals(body, html, files);
+      return <><div ref={body} dangerouslySetInnerHTML={inner} />{portals}</>;
+    }
+    const { container } = render(<Reply />);
+    await waitFor(() => expect(container.querySelectorAll(".fcs > .fc")).toHaveLength(2));
+    const [inside, outside] = [...container.querySelectorAll(".fcs > .fc")];
+    await waitFor(() => expect(inside!.querySelector(".meta")?.textContent).toBe("Markdown · 7 B"));
+    expect(inside!.querySelector(".where, .spc")).toBeNull();
+    expect(outside!.querySelector(".meta .where")?.textContent).toBe("~/Downloads");
   });
 });

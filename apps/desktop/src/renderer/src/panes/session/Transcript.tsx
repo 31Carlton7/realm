@@ -1089,7 +1089,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     return null;
   }, [transcript.blocks]);
   const fileLinks = useMemo<FileLinkContext | undefined>(() => (checkout && cwd && touched
-    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy, space } : undefined), [checkout, cwd, touched, busy, space]);
+    ? { cwd, root: checkout.root, known: touched, onOpen: checkout.onOpen, working: busy } : undefined), [checkout, cwd, touched, busy]);
 
   /* The pane hands a new `onQuote` on every render; read through a ref so a finished message's memo
      holds, and changes only when quoting itself comes or goes. */

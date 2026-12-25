@@ -28,9 +28,11 @@ export type CardState = "ready" | "missing" | "writing";
  * pane affordance, and without a size, since there is nothing yet to measure; a missing one's menu
  * keeps Reveal and Copy path, and Reveal says nothing is there, as a path in prose does.
  */
-export function DeliverableCard({ path, size, state = "ready", open = false, layout = "row", space, kind, poster, onOpen }: {
+export function DeliverableCard({ path, size, state = "ready", open = false, layout = "row", folder, kind, poster, onOpen }: {
   path: string; size?: number; state?: CardState; open?: boolean; layout?: "row" | "icon";
-  space?: CardSpace | null; kind?: CardKind; poster?: string | null; onOpen?: (path: string) => void;
+  /** The folder a file outside the session's checkout is in, already shortened; the session's own
+   *  files say nothing there, since every card in a reply shares the session's space. */
+  folder?: string; kind?: CardKind; poster?: string | null; onOpen?: (path: string) => void;
 }) {
   const store = useAppStoreMaybe();
   const openRef = useRef<HTMLButtonElement>(null);
@@ -65,7 +67,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
       <span className="meta">
         <span>{meta}</span>
         {unavailable && <span className="meta-group file-state"><span aria-hidden="true">·</span>{stateWord}</span>}
-        {space && <span className="meta-group"><span aria-hidden="true">·</span><SpaceLabel space={space} /></span>}
+        {folder && <span className="meta-group"><span aria-hidden="true">·</span><span className="where">{folder}</span></span>}
       </span>
     </span>
     {opens && <span className="end" aria-hidden="true" title={OPENS_ON_THE_RIGHT}><Icon name="panelRight" size={16} /></span>}
@@ -86,7 +88,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   return (
     <div className={classes} data-picture={picturedIcon} onContextMenu={onContextMenu}>
       <button ref={openRef} type="button" className="fc-open" aria-label={`Open ${name} in the right pane`}
-        aria-description={space ? `${meta} · ${space.name}` : meta} onClick={() => onOpen(path)} onKeyDown={onKeyDown}>{contents}</button>
+        aria-description={folder ? `${meta} · ${folder}` : meta} onClick={() => onOpen(path)} onKeyDown={onKeyDown}>{contents}</button>
       {!icon && <button type="button" className="btn icon sm ghost fc-reveal" aria-label={`Reveal ${name} in ${fileManager}`}
         title={`Reveal in ${fileManager}`} onClick={() => revealFile(path, onMissing)} onKeyDown={onKeyDown}>
         <Icon name="folder" size={16} /></button>}
