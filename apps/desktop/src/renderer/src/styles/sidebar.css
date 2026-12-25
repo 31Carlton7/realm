@@ -132,8 +132,8 @@
    corners here and margins similar to the right side"): the pane's corner on all four, the frame's
    1 pt line and lift, and the gap below it and at the window's right edge, on the frame's colour. Its
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
-   floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it on `.main`
-   only: not inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
+   floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
+   inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
    paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. */
 @property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
