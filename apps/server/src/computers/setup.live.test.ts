@@ -215,9 +215,10 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
           return 1;
         },
       });
-      r.start("h1", "attach", "check");
+      // The run before this one was an update, so Check is tried again as one.
+      r.start("h1", "update", "check");
       await r.settled("h1");
-      expect(store.setup("h1").state).toBe("ready");
+      expect(states()).toMatchObject({ check: "done" });
       expect(logFile()).toContain("check: stops itself after 1 min with no turn and no client");
       expect(await exists("/var/tmp/realm-poweroff")).toBe(false);
 
