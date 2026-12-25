@@ -312,19 +312,24 @@ it("keeps failover for a person's message steered into a Codex reports turn", { 
 });
 
 /* Send now on a message waiting for an agent group's results, while the lead is mid-turn: the same
- * rule as any Send now — the turn is cut short and the message is the next turn. */
-it("sends an after-results message now during a running lead turn", async () => {
+ * rule as any Send now — the turn is cut short and the message is the next turn, ahead of another
+ * group's report that became ready behind the same turn. */
+it("sends an after-results message now during a running lead turn, ahead of a ready report", async () => {
   const { server, lead } = await boot([...children, { on: "Long lead turn", emit: [pause] }]);
-  const { groupId } = await add(server, lead);
+  const { childId: alpha } = await add(server, lead);
+  const beta = await server.rpc.call("delegation.addTeammate", { sessionId: lead, brief: "Beta brief", agentKind: "fake" }) as { childId: string; groupId: string };
+  await waitFor(() => server.sessions.get(beta.childId).status === "waiting_permission");
   await server.rpc.call("sessions.send", { id: lead, text: "Long lead turn" });
   await waitFor(() => server.sessions.get(lead).status === "waiting_permission");
-  await server.rpc.call("sessions.send", { id: lead, text: "After results", afterGroupId: groupId });
-  const [row] = await queued(server, lead);
+  await permit(server, alpha);
+  await waitFor(async () => (await groups(server, lead)).some((g) => g.status === "ready"));
+  await server.rpc.call("sessions.send", { id: lead, text: "After results", afterGroupId: beta.groupId });
+  const row = (await queued(server, lead)).find((q) => q.text === "After results");
 
   await server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: row!.id });
 
-  await waitFor(() => prompts(server, lead).at(-1)?.text === "After results");
-  expect(completions(server, lead)).toEqual([]);
+  await waitFor(() => prompts(server, lead).some((p) => p.text === "After results"));
+  expect(prompts(server, lead).map((p) => p.delegation?.kind === "reports" ? "reports" : p.text)).toEqual(["Long lead turn", "After results"]);
 });
 
 it("reports a child that was waiting at a plan when Realm restarted as finished, with the plan", async () => {
@@ -647,8 +652,9 @@ it("resumes the lead's provider conversation for a recovered report", async () =
 });
 
 /* Claude's own task wake whose interrupt settles after the server stopped waiting for it. The Send
- * now must not go back to the queue, where the wake's interrupted settle would leave it for good. */
-it("sends a Send now through a Claude task wake whose interrupt settles late", async () => {
+ * now must not go back to the queue, where the wake's interrupted settle would leave it for good —
+ * nor when the person opens its row to edit while the interrupt settles. */
+for (const held of [false, true]) it(`sends a Send now through a Claude task wake whose interrupt settles late${held ? ", once its row is let go" : ""}`, async () => {
   const { adapter, queries, interrupt } = claudeReplay();
   const { server, lead } = await boot(children, adapter);
   await server.sessions.send(lead, { text: "Launch", attachments: [] });
@@ -668,7 +674,15 @@ it("sends a Send now through a Claude task wake whose interrupt settles late", a
   await waitFor(() => interrupt.mock.calls.length === 1);
   await vi.advanceTimersByTimeAsync(10_000);
   await released;
+  const [parked] = await queued(server, lead);
+  expect(parked?.text).toBe("Look at this first");
+  if (held) await server.rpc.call("sessions.holdQueued", { id: lead, queuedId: parked!.id, held: true });
   frames.push(claudeResult);
+  if (held) {
+    await waitFor(() => server.sessions.get(lead).status === "idle");
+    expect(sent).toHaveLength(1);
+    await server.rpc.call("sessions.holdQueued", { id: lead, queuedId: parked!.id, held: false });
+  }
 
   await waitFor(() => sent.length === 2);
   expect(wireText(sent[1]!)).toMatch(/^Look at this first/);
