@@ -1,6 +1,6 @@
 import {
   addUsageParts, formatTokens, sessionLink, usageAmount, usageGap, usageIdle, wakeCount, wakesBy,
-  type TeammateHeavyTurn, type TeammateUsage, type TeammateUsagePart,
+  type TeammateHeavyTurn, type TeammateUsage,
 } from "@realm/contracts";
 
 /** A teammate's meter as the team tools say it: `team_list`'s few words, `teammate_get`'s few lines. */
@@ -12,7 +12,7 @@ export function costToday(u: TeammateUsage): string {
   return usageIdle(u) ? "cost nothing today" : `cost today ${usageAmount(addUsageParts(u.chat, u.tasks))}`;
 }
 
-/** Why it was woken for a turn that has no words of anyone's to name it by. */
+/** Whose message started a turn. */
 const HEAVY_BY: Record<TeammateHeavyTurn["by"], string> = {
   person: "a message from the person", teammate: "a teammate's message", reports: "its sub-agents' reports",
   clock: "its clock", session: "another session's message", goal: "its own goal",
@@ -28,10 +28,9 @@ function rangeLines(label: string, u: TeammateUsage): string[] {
   const whole = addUsageParts(u.chat, u.tasks);
   const wakes = wakeCount(u);
   const newText = u.newTokens === null ? "not reported" : `${formatTokens(u.newTokens)} tokens${u.newTokensPartial ? " or more" : ""}`;
-  const part = (p: TeammateUsagePart): string => (p.sessions === 0 ? "$0.00" : usageAmount(p));
   const gap = usageGap(whole);
   return [
-    `- ${label}: ${usageAmount(whole)}. Its chat ${part(u.chat)}; ${sessionCount(u.tasks.sessions)} ${part(u.tasks)}. Woken ${wakes === 1 ? "once" : `${wakes} times`}${wakes > 0 ? ` (${wakesBy(u)})` : ""}. New text its chat took in: ${newText}.${gap ? ` ${gap}` : ""}`,
+    `- ${label}: ${usageAmount(whole)}. Its chat ${usageAmount(u.chat)}; ${sessionCount(u.tasks.sessions)} ${usageAmount(u.tasks)}. Woken ${wakes === 1 ? "once" : `${wakes} times`}${wakes > 0 ? ` (${wakesBy(u)})` : ""}. New text its chat took in: ${newText}.${gap ? ` ${gap}` : ""}`,
     ...(u.heavyTurn ? [heavyLine(u.heavyTurn)] : []),
   ];
 }
