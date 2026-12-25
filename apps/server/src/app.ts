@@ -1107,6 +1107,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     setup: (hostId) => computerSetup.setup(hostId).state,
     secrets: async (hostId) => ({ key: (await computerSecrets?.has(sshKeyService(hostId))) ?? false, token: hostTokens.has(hostId) }),
     idleStop: async (hostId, minutes) => { await callComputer(hostId, "settings.set", idleStopSetting(minutes)); },
+    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
     forget: async (hostId) => {
       await computerSecrets?.delete(sshKeyService(hostId));
       await hostTokens.delete(hostId);

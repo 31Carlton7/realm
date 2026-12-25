@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, realmRuns, type CloudHostSpec, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -31,6 +31,8 @@ export class ComputerEdits {
     forget: (hostId: string) => Promise<void>;
     /** Writes stop-when-idle's minutes to realm serve on the computer, null for never. */
     idleStop: (hostId: string, minutes: number | null) => Promise<void>;
+    /** Whether realm serve on the computer is running a turn or waiting on someone. */
+    busy: (hostId: string) => Promise<boolean>;
     /** Refuses a computer on a disconnected account. */
     guard: (computer: Computer) => void;
     clock?: () => number;
@@ -59,7 +61,7 @@ export class ComputerEdits {
       since: status === "running" ? this.d.store.runningSince(id) : status === "stopped" ? computer.lastStateAt : null,
       setup: this.d.setup(id),
       labels: this.labels(computer),
-      price: price && { perHour: price.runningPerHour, perMonthStopped: price.pausedPerMonth },
+      price: price && { perHour: price.runningPerHour, perMonthStopped: price.pausedPerMonth, perHourBySize: this.sizePrices(computer, driver) },
       removes: removes(computer, driver, await this.d.secrets(id)),
       keeps: driver.kind === "attach"
         ? `${computer.name} and its files stay. So does Realm's line in its ~/.ssh/authorized_keys, the one ending in ${sshKeyComment(id)}.`
@@ -97,6 +99,11 @@ export class ComputerEdits {
         throw new CtlError("CLOUD_SPEC_FIXED", `${option?.label ?? key} can only be chosen when ${computer.name} is made`);
       }
     }
+    const restarting = options.flatMap(([key, value]) => {
+      const option = driver.options.find((o) => o.key === key)!;
+      return option.mutable === "restart" && String(value) !== String(computer.spec![key as keyof CloudHostSpec]) ? [option] : [];
+    });
+    if (restarting[0] && driver.capabilities.stop) await this.refuseMidTurn(computer, restarting[0].label);
     // The computer stops itself, so its minutes go to Realm there, never to the provider. First, so a
     // computer that cannot hear them changes nothing.
     let was = computer.spec;
@@ -129,6 +136,36 @@ export class ComputerEdits {
     if (driver.kind === "machine") await this.d.hosts.remove(id);
     else this.d.store.delete(id);
     await this.d.forget(id);
+  }
+
+  /** A change that stops a running computer waits for no turn there, so none is cut off. A computer
+   *  whose Realm cannot be asked could be running one, so it is refused too: stopped first, it can change. */
+  private async refuseMidTurn(computer: Computer, what: string): Promise<void> {
+    if (computer.providerRef === null || !realmRuns(this.d.setup(computer.id))) return;
+    if (await this.provider(computer).state(computer.providerRef) !== "running") return;
+    let busy: boolean;
+    try {
+      busy = await this.d.busy(computer.id);
+    } catch {
+      throw new CtlError("HOST_UNREACHABLE", `Realm on ${computer.name} did not answer, so it cannot tell whether a turn is running there. Stop ${computer.name}, then change its ${what.toLowerCase()}.`);
+    }
+    if (busy) throw new CtlError("HOST_BUSY", `A turn is running on ${computer.name}. Changing its ${what.toLowerCase()} stops it, so save again once the turn ends.`);
+  }
+
+  /** What it would cost an hour at each size Edit offers, for the price line under a new choice. */
+  private sizePrices(computer: Computer, driver: DriverMeta): Record<string, number> | undefined {
+    const size = driver.options.find((o) => o.key === "size" && o.mutable !== "no");
+    if (!size?.choices || !computer.spec) return undefined;
+    const p = this.provider(computer);
+    const prices: Record<string, number> = {};
+    for (const c of size.choices) {
+      try {
+        prices[c.value] = p.estimate({ ...computer.spec, size: c.value }).runningPerHour;
+      } catch {
+        // A size the provider has no list price for shows no price.
+      }
+    }
+    return prices;
   }
 
   /** Stop when idle's new minutes, null for never. Only where the computer stops itself, and only once

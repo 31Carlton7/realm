@@ -28,6 +28,15 @@ const SANDBOX: DriverMeta = {
   capabilities: { stop: false, resize: "cold", growDisk: "none", spot: false, gpu: false, idleStop: "provider", rename: false, shell: "exec", link: "preview" },
 };
 
+/** Google Cloud as the server lists it: its machine type changes with a stop and start. */
+const GCP: DriverMeta = {
+  ...VM,
+  options: VM.options.map((o) => (o.key === "size" ? { ...o, type: "choice" as const, mutable: "restart" as const,
+    choices: ["e2-micro", "e2-small", "e2-standard-4"].map((v) => ({ value: v, label: v })) } : o)),
+  capabilities: { ...VM.capabilities, resize: "cold" },
+};
+const GCP_PRICE = { perHour: 0.13, perMonthStopped: 10, perHourBySize: { "e2-micro": 0.0084, "e2-small": 0.0168, "e2-standard-4": 0.134 } };
+
 function computer(over: Partial<ComputerState> = {}): ComputerState {
   return {
     id: "h1", name: "build-box", driver: VM, account: null,
@@ -165,6 +174,25 @@ describe("Edit computer sheet", () => {
     expect(sheet.getByText("· changed")).toBeInTheDocument();
     fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
     await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { size: "16384" } })}`));
+  });
+
+  it("changes a running VM's machine type with the new price, said to restart it and not mid-turn", async () => {
+    const { api, sheet } = await mount(computer({ driver: GCP, price: GCP_PRICE }));
+    expect(sheet.getByText("Set when it was made").parentElement).not.toHaveTextContent("Machine type");
+    fireEvent.change(sheet.getByRole("combobox", { name: "Machine type" }), { target: { value: "e2-small" } });
+    expect(sheet.getByText("Saving restarts build-box")).toBeInTheDocument();
+    expect(sheet.getByText(/not while a turn runs there/)).toBeInTheDocument();
+    expect(sheet.getByText(/an hour/, { selector: "b" }).parentElement).toHaveTextContent("About $0.02 an hour while on.");
+    fireEvent.click(sheet.getByRole("button", { name: "Save and restart" }));
+    await waitFor(() => expect(api.calls).toContain(`computerEdit:h1:${JSON.stringify({ options: { size: "e2-small" } })}`));
+  });
+
+  it("changes a stopped VM's machine type with a plain Save, as it stays stopped", async () => {
+    const { sheet } = await mount(computer({ driver: GCP, price: GCP_PRICE, status: "stopped" }));
+    fireEvent.change(sheet.getByRole("combobox", { name: "Machine type" }), { target: { value: "e2-micro" } });
+    expect(sheet.queryByText(/Saving restarts/)).toBeNull();
+    expect(sheet.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(sheet.getByText(/an hour/, { selector: "b" }).parentElement).toHaveTextContent("About $0.01 an hour while on.");
   });
 
   it("stops a running machine with a filled Stop, and offers Start once it has stopped", async () => {

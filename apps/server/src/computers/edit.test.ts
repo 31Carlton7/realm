@@ -11,7 +11,7 @@ import { ComputerSetupStore } from "../store/computer-setup";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./drivers";
 import { ComputerEdits } from "./edit";
 
-function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; unreachable?: boolean } = {}) {
+function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; unreachable?: boolean; turn?: boolean } = {}) {
   const db = openDatabase(join(tempDir("realm-edit-"), "realm.db"));
   const store = new CloudHostsStore(db);
   const setups = new ComputerSetupStore(db);
@@ -21,6 +21,7 @@ function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; u
   const hosts = new CloudHostService(store, providers, () => 1_000);
   const forgotten: string[] = [];
   const told: [string, number | null][] = [];
+  const askedBusy: string[] = [];
   let clock = 5_000;
   const edits = new ComputerEdits({
     store, hosts,
@@ -32,10 +33,15 @@ function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; u
       if (o.unreachable) throw new Error("tunnel down");
       told.push([id, minutes]);
     },
+    busy: async (id) => {
+      askedBusy.push(id);
+      if (o.unreachable) throw new Error("tunnel down");
+      return o.turn ?? false;
+    },
     guard: () => { if (o.hidden) throw new Error("disconnected"); },
     clock: () => clock,
   });
-  return { store, setups, gcp, blaxel, hosts, edits, forgotten, told, tick: (ms: number) => { clock += ms; } };
+  return { store, setups, gcp, blaxel, hosts, edits, forgotten, told, askedBusy, tick: (ms: number) => { clock += ms; } };
 }
 
 describe("ComputerEdits", () => {
@@ -159,6 +165,40 @@ describe("ComputerEdits", () => {
     setups.setState(made.id, "ready");
     await expect(edits.edit(made.id, { name: "renamed", options: { idleStopMinutes: 60 } })).rejects.toThrow(/did not answer, so when it stops itself is unchanged/);
     expect(store.get(made.id)).toMatchObject({ name: made.name, spec: { idleStopMinutes: 30 } });
+  });
+
+  it("changes a running VM's machine type once Realm there says no turn is running, and prices each type", async () => {
+    const { hosts, setups, gcp, edits, askedBusy } = setup();
+    const made = await hosts.add("gcp", null);
+    setups.setState(made.id, "ready");
+    const state = await edits.edit(made.id, { options: { size: "e2-small" } });
+    expect(askedBusy).toEqual([made.id]);
+    expect(gcp.calls).toContain(`update ${made.providerRef}`);
+    expect(state.options.size).toBe("e2-small");
+    expect(Object.keys(state.price!.perHourBySize!)).toEqual(["e2-micro", "e2-small", "e2-standard-2", "e2-standard-4", "e2-standard-8"]);
+  });
+
+  it("refuses a new machine type while a turn runs there, or while Realm there cannot say, and changes nothing", async () => {
+    for (const o of [{ turn: true }, { unreachable: true }]) {
+      const { hosts, setups, gcp, edits, store } = setup(o);
+      const made = await hosts.add("gcp", null);
+      setups.setState(made.id, "ready");
+      await expect(edits.edit(made.id, { name: "renamed", options: { size: "e2-small" } }))
+        .rejects.toThrow(o.turn ? /A turn is running on realm-.*save again once the turn ends/ : /cannot tell whether a turn is running there. Stop realm-/);
+      expect(gcp.calls.some((c) => c.startsWith("update") || c.startsWith("pause"))).toBe(false);
+      expect(store.get(made.id)).toMatchObject({ name: made.name, spec: { size: "e2-standard-4" } });
+    }
+  });
+
+  it("changes a stopped VM's machine type, or one with no Realm on it, without asking Realm there", async () => {
+    const { hosts, setups, gcp, edits, askedBusy } = setup({ turn: true });
+    const stopped = await hosts.add("gcp", null);
+    setups.setState(stopped.id, "ready");
+    gcp.idle(stopped.providerRef!);
+    expect((await edits.edit(stopped.id, { options: { size: "e2-small" } })).options.size).toBe("e2-small");
+    const bare = await hosts.add("gcp", null);
+    expect((await edits.edit(bare.id, { options: { size: "e2-micro" } })).options.size).toBe("e2-micro");
+    expect(askedBusy).toEqual([]);
   });
 
   it("changes a sandbox's memory through its provider, and its labels with it", async () => {

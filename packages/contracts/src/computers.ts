@@ -227,7 +227,8 @@ export const ComputerStateSchema = z.object({
   since: z.number().nullable(),
   setup: SetupStateSchema,
   labels: ComputerLabelsSchema,
-  price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative() }).nullable(),
+  /** `perHourBySize`: what it would cost an hour at each size Edit can change it to, by choice value. */
+  price: z.object({ perHour: z.number().nonnegative(), perMonthStopped: z.number().nonnegative(), perHourBySize: z.record(z.number().nonnegative()).optional() }).nullable(),
   removes: z.array(RemovedThingSchema),
   keeps: z.string().nullable(),
 });

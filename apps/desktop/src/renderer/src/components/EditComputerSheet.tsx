@@ -127,7 +127,9 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
   });
   const labels = labelled ? parseLabels(draft.labels) : computer.labels;
   const changed = changeable.filter((o) => draft.options[o.key] !== String(computer.options[o.key]));
-  const restarts = changed.some((o) => o.mutable === "restart");
+  // A computer Realm stops and starts itself takes a new size while stopped, and stays stopped.
+  const restarts = changed.some((o) => o.mutable === "restart") && !(driver.capabilities.stop && status === "stopped");
+  const resized = changed.some((o) => o.key === "size") ? computer.price?.perHourBySize?.[draft.options.size ?? ""] ?? null : null;
   const renamed = driver.capabilities.rename && draft.name.trim() !== name && draft.name.trim() !== "";
   const relabelled = typeof labels !== "string" && labelsText(labels) !== labelsText(computer.labels);
   const dirty = renamed || relabelled || changed.length > 0 || idleChanged;
@@ -206,7 +208,8 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       {idleOption && <IdleStopRow option={idleOption} minutes={draft.idle} changed={idleChanged} onChange={(idle) => setDraft({ ...draft, idle })}
         disabled={computer.setup !== "ready" ? `Update Realm on ${name} first to change when it stops itself.`
           : status === "running" ? undefined : `Start ${name} to change when it stops itself.`} />}
-      {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`} line="A running turn stops, and files on its disk stay." />}
+      {restarts && <Status tone="you" glyph={<Icon name="reload" size={18} />} title={`Saving restarts ${name}`}
+        line={driver.capabilities.stop ? "Realm stops it, changes it and starts it again, and not while a turn runs there. Files on its disk stay." : "A running turn stops, and files on its disk stay."} />}
       {fixed.length > 0 && (
         <div className="cc-rorow">
           {fixed.map((f) => <span key={f.label}>{f.label} <b>{f.value}</b></span>)}
@@ -225,6 +228,7 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       </div>
     </>} foot={<>
       <span className="cc-price">{computer.price === null ? "Yours, so Realm adds no cost."
+        : resized !== null ? <><b>About {usd(resized)} an hour</b> while on.</>
         : status === "stopped" ? <>Stopped, only its disk bills: <b>about {usd(computer.price.perMonthStopped)} a month</b>.</>
         : restarts ? "" : <><b>About {usd(computer.price.perHour)} an hour</b> while on.</>}</span>
       <button type="button" className="btn lg ghost" onClick={onClose}>Cancel</button>

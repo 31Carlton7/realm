@@ -198,10 +198,82 @@ describe("GcpProvider", () => {
     expect(gcp.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "e2-micro" }).runningPerHour).toBe(0.0084);
   });
 
+  it("has a list price for every machine type Edit offers", () => {
+    const gcp = new GcpProvider(fakeGcloud({}).run, () => "p");
+    const types = GCP_DRIVER.options.find((o) => o.key === "size")!.choices!.map((c) => c.value);
+    expect(types.map((size) => gcp.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.gcp, size }).runningPerHour)).toEqual([0.0084, 0.0168, 0.067, 0.134, 0.268]);
+  });
+
   it("prices the default shape at list price, spot cheaper, a stopped one by its disk", () => {
     const gcp = new GcpProvider(fakeGcloud({}).run, () => "p");
     expect(gcp.estimate(DEFAULT_CLOUD_HOST_SPECS.gcp)).toMatchObject({ runningPerHour: 0.134, pausedPerMonth: 10 });
     expect(gcp.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.gcp, spot: true }).runningPerHour).toBe(0.08);
     expect(() => gcp.estimate({ ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "n2-standard-2" })).toThrow(/no list price/);
+  });
+});
+
+describe("changing a VM's machine type", () => {
+  const where = ["realm-h1", "--project=realm-hosts", "--zone=us-central1-a"];
+  const small = { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "e2-small" };
+  /** `set-machine-type` refused as gcloud writes it to stderr, ids scrubbed. */
+  const REFUSED = "ERROR: (gcloud.compute.instances.set-machine-type) Could not fetch resource:\n - Quota 'E2_CPUS' exceeded.  Limit: 8.0 in region us-central1.";
+
+  it("stops a running VM, sets the new type and starts it again", async () => {
+    const g = fakeGcloud({ "compute instances describe": RECORDED_VM, "compute instances": null });
+    await new GcpProvider(g.run, () => "p").update(REF, small);
+    expect(g.calls).toEqual([
+      ["compute", "instances", "describe", ...where],
+      ["compute", "instances", "stop", ...where],
+      ["compute", "instances", "set-machine-type", ...where, "--machine-type=e2-small"],
+      ["compute", "instances", "start", ...where],
+    ]);
+  });
+
+  it("changes a stopped VM in place and leaves it stopped", async () => {
+    const g = fakeGcloud({ "compute instances describe": { ...RECORDED_VM, status: "TERMINATED" }, "compute instances": null });
+    await new GcpProvider(g.run, () => "p").update(REF, small);
+    expect(g.calls.slice(1)).toEqual([["compute", "instances", "set-machine-type", ...where, "--machine-type=e2-small"]]);
+  });
+
+  it("passes Google's refusal on as it wrote it, with a VM that was running started again", async () => {
+    const g = fakeGcloud({
+      "compute instances describe": RECORDED_VM,
+      "compute instances set-machine-type": new CtlError("CLOUD_PROVIDER_FAILED", REFUSED),
+      "compute instances": null,
+    });
+    await expect(new GcpProvider(g.run, () => "p").update(REF, small)).rejects.toThrow(REFUSED);
+    expect(g.calls.map((c) => c[2])).toEqual(["describe", "stop", "set-machine-type", "start"]);
+  });
+
+  it("passes Google's start error on as it wrote it when the start after a new type fails", async () => {
+    const NO_ROOM = "ERROR: (gcloud.compute.instances.start) Could not fetch resource:\n - The zone 'projects/realm-hosts/zones/us-central1-a' does not have enough resources available to fulfill the request.  '(resource type:compute)'.";
+    const g = fakeGcloud({
+      "compute instances describe": RECORDED_VM,
+      "compute instances start": new CtlError("CLOUD_PROVIDER_FAILED", NO_ROOM),
+      "compute instances": null,
+    });
+    await expect(new GcpProvider(g.run, () => "p").update(REF, small)).rejects.toThrow(NO_ROOM);
+    expect(g.calls.map((c) => c[2])).toEqual(["describe", "stop", "set-machine-type", "start"]);
+  });
+
+  it("reads the type and state a VM has now from describe", async () => {
+    const g = fakeGcloud({ "compute instances describe": { ...RECORDED_VM, status: "TERMINATED" } });
+    expect(await new GcpProvider(g.run, () => "p").sizeNow(REF)).toEqual({ size: "e2-standard-4", state: "paused" });
+    expect(g.calls).toEqual([["compute", "instances", "describe", ...where]]);
+  });
+
+  it("asks Google nothing for a type Realm has no price for, and changes nothing for the type it has", async () => {
+    const g = fakeGcloud({ "compute instances describe": RECORDED_VM, "compute instances": null });
+    const gcp = new GcpProvider(g.run, () => "p");
+    await expect(gcp.update(REF, { ...small, size: "n2-standard-2" })).rejects.toThrow(/not n2-standard-2/);
+    expect(g.calls).toEqual([]);
+    await gcp.update(REF, DEFAULT_CLOUD_HOST_SPECS.gcp);
+    expect(g.calls.map((c) => c[2])).toEqual(["describe"]);
+  });
+
+  it("refuses a VM between states, before stopping anything", async () => {
+    const g = fakeGcloud({ "compute instances describe": { ...RECORDED_VM, status: "STOPPING" }, "compute instances": null });
+    await expect(new GcpProvider(g.run, () => "p").update(REF, small)).rejects.toThrow(/realm-h1 is stopping/);
+    expect(g.calls.map((c) => c[2])).toEqual(["describe"]);
   });
 });
