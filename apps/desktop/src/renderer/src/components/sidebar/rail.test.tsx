@@ -318,6 +318,31 @@ describe("the profile's spaces on the rail", () => {
     expect(tile(/^Versed/)).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("leaves a page on a click of the current space's tile, back to the session that was in front", async () => {
+    // THE MUTANT: the tile selecting the space again, which restores the page just recorded for it.
+    const { store } = await mount(work());
+    await act(async () => { await store.getState().openItem("i-a"); });
+    // Settings leaves the tile unlit, and it is still the current space's.
+    for (const kind of ["library-page", "settings-page"] as const) {
+      await act(async () => { store.getState().openDestinationPage(kind); });
+      await act(async () => { fireEvent.click(within(spaces()).getByRole("button", { name: /^Versed/ })); });
+      expect(store.getState().pageOverlay).toBeNull();
+      expect(store.getState().activeSpaceId).toBe("s1");
+      expect(itemIdOfLeaf(store.getState().layout, store.getState().focusedLeafId)).toBe("i-a");
+    }
+  });
+
+  it("still brings back the page another space was left on, when its tile is clicked from a page", async () => {
+    const { store } = await mount(work());
+    const click = (name: RegExp) => act(async () => { fireEvent.click(within(spaces()).getByRole("button", { name })); });
+    await click(/^Homework/);
+    await act(async () => { store.getState().openDestinationPage("connections-page"); });
+    await click(/^Versed/);
+    await act(async () => { store.getState().openDestinationPage("library-page"); });
+    await click(/^Homework/);
+    expect(store.getState().pageOverlay).toMatchObject({ kind: "connections-page", spaceId: "s2" });
+  });
+
   it("wears the count of what waits on you in that space, and nothing for a space with none", async () => {
     // THE MUTANTS: a count of every session; a badge for a space where nothing waits.
     const { store } = await mount(work());

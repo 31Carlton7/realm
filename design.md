@@ -1749,9 +1749,9 @@ state change.
   three dots"). A click in that column while a file is open in the viewer closes the viewer and goes
   there, because a click that changes only what the viewer covers reads as a dead control.
 - A destination page is left the way it was reached — Home or the lit rail button, a session in the
-  sidebar, the column's Back — or with Escape, which goes back to where you were. Its bar is its name
-  and nothing else (the owner, 10-05): a × at the bar's far end was one more way out, away from the
-  ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
+  sidebar, the column's Back, the current space's tile in the rail — or with Escape, which goes back
+  to where you were. Its bar is its name and nothing else (the owner, 10-05): a × at the bar's far
+  end was one more way out, away from the ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
   page — Settings, a profile's or a space's settings — because nothing on the rail is lit to put that
   page away. A page the rail opened has the rail for that (the owner, 10-05: "I think it might only be
   necessary to keep it on the settings page"), and its column is headed by the page's name instead, the
