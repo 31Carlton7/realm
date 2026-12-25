@@ -425,7 +425,11 @@ try {
   await withForced(HEAD_FOCUS, () => cornerShots("folded-head-focus", foldedClip));
   if (CORNERS) {
     await cornerShots("close-folded", closeClip((await tray()).box));
-    await cornerShots("close-prompter", closeClip(await boxOf(".composer"), "bl"));
+    // A new session for a signed-out engine can hold the pane, with a sign-in card where the prompter goes.
+    await page.eval(`window.__liveStore.getState().revealSession(${JSON.stringify(ship)}, ${JSON.stringify(realm.id)}).then(() => true)`);
+    const prompter = await until(async () => boxOf(".composer"), 10_000, "the prompter");
+    await sleep(500);
+    await cornerShots("close-prompter", closeClip(prompter, "bl"));
     await click(await page.eval(centreOf(`[...document.querySelectorAll('.composer button[aria-label="Model"]')].find((b) => b.offsetWidth)`)));
     const menu = await until(async () => boxOf(".popover"), 5_000, "the model menu");
     await cornerShots("close-menu", closeClip(menu));
