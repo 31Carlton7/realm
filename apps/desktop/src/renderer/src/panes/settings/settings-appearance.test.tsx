@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PAGE_REF_IDS, REDUCED_MOTION_KEY, type BackgroundImage } from "@realm/contracts";
 import { CODE_SIZE_RANGE, DEFAULT_PANE_ALPHA, PANE_ALPHA_RANGE, UI_SIZE_RANGE, paneAlphaFromGround } from "@realm/ui";
 import { SettingsPage } from "./SettingsPage";
@@ -119,6 +119,17 @@ describe("Sidebar and pane translucency", () => {
       fireEvent.click(screen.getByRole("switch", { name: "Pane translucency" }));
       await waitFor(() => expect(store.getState().paneAlpha).toBe(100));
       expect(screen.getByRole("slider", { name: "Pane transparency" })).toBeDisabled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("hides the pane's control while the background is Off, where the panes are solid", async () => {
+    vi.stubGlobal("realm", { platform: "darwin" });
+    try {
+      const { store } = await appearance({ settings: { "ui.background": "off" } });
+      expect(screen.queryByRole("slider", { name: "Pane transparency" })).toBeNull();
+      expect(screen.getByRole("slider", { name: "Sidebar transparency" })).toBeInTheDocument();
+      await act(async () => { await store.getState().setBackground("wave"); });
+      expect(screen.getByRole("slider", { name: "Pane transparency" })).toBeInTheDocument();
     } finally { vi.unstubAllGlobals(); }
   });
 

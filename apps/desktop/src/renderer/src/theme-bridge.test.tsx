@@ -92,3 +92,14 @@ it("follows the Mac's own switch under System, where the preference never change
   act(() => { query.matches = false; flip(); });
   expect(term.options!.theme!.background).toBe("#ffffff00"); // the light default, Codex: its white canvas
 });
+
+/* With the background Off the panes stand on a solid ground (other-02.css), keyed off this attribute.
+   THE mutant is the attribute never written, which leaves the see-through sheet under every pane. */
+it("marks the root while the background is Off, and clears it when a picture is chosen", async () => {
+  const store = await bridge("dark");
+  expect(document.documentElement.hasAttribute("data-background-off")).toBe(false);
+  act(() => store.setState({ background: "off" }));
+  expect(document.documentElement.hasAttribute("data-background-off")).toBe(true);
+  act(() => store.setState({ background: "wave" }));
+  expect(document.documentElement.hasAttribute("data-background-off")).toBe(false);
+});

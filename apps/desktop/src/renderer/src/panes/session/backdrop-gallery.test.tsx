@@ -186,6 +186,18 @@ describe("SessionBackdrop", () => {
     expect(chat.container.querySelector("canvas.hero-backdrop[data-phase=chat]")?.getAttribute("data-look")).toBe("wave");
   });
 
+  it("keeps the picture's colour in an empty session and lays theme tint once the chat begins, even where Original colours was on", async () => {
+    // THE MUTANT: the old `ui.backgroundOriginal` read back, which kept the chat in colour.
+    const old = { [BACKGROUND_SETTING]: "wave", "ui.backgroundOriginal": true };
+    const { container } = await mount(old);
+    expect(container.querySelector("canvas.hero-backdrop:not([data-phase])")?.getAttribute("data-look")).toBe("wave");
+    expect(container.querySelector("[data-wall]")).toBeNull();
+    cleanup();
+    const chat = await mount(old, false);
+    expect(chat.container.querySelector("canvas.hero-backdrop[data-wall]")?.getAttribute("data-look")).toBe("wave");
+    expect(chat.container.querySelectorAll("canvas.hero-backdrop[data-phase=chat]")).toHaveLength(1);
+  });
+
   it("draws nothing at all when Off, empty or mid-chat", async () => {
     const { container } = await mount({ [BACKGROUND_SETTING]: "off", [BACKGROUND_MOTION_SETTING]: true });
     expect(container.innerHTML).toBe("");

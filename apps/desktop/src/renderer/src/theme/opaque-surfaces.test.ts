@@ -188,6 +188,17 @@ describe("opaque surfaces, for now (12-05)", () => {
     expectSolid(".documents-surface", false);
   });
 
+  it("with the background Off the panes' sheet is the theme's canvas, solid in both faces, and the prompter with it (12-24)", () => {
+    // THE MUTANT: the Off rule dropped, so a session, a page or a side pane shows the desktop again.
+    const off = [...tokens.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1]!.includes("[data-background-off]"));
+    expect(off.flatMap((m) => m[1]!.split(",").map((sel) => sel.trim())))
+      .toEqual(expect.arrayContaining([":root[data-background-off]", ':root[data-mode="light"][data-background-off]']));
+    const body = off.map((m) => m[2]!.replace(/\s+/g, " ").trim()).join(";");
+    expect(declared(body, "--pane-ground")).toEqual(["var(--canvas)"]);
+    expect(declared(body, "--prompter-alpha")).toEqual(["100%"]);
+    expect(tokenIsOpaque("--canvas").why).toEqual([]);
+  });
+
   it("the see-through grounds are kept for when translucency returns, and the rail stays on the chrome", () => {
     expect(tokenIsOpaque("--sidebar-ground").ok).toBe(false);
     expect(tokenIsOpaque("--pane-ground").ok).toBe(false);
