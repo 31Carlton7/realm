@@ -106,12 +106,19 @@ describe("the selection's line against the page", () => {
 
 describe("the Ask box under the selection", () => {
   const draw = () => { button(); new Function(designSelectionScript({ selector: "#cta", name: "button", parents: ["body"], accent: "#0a84ff", theme, model: "Opus 5.5" }))(); return shadowOf(host())!; };
-  /** The person's typing: a trusted beforeinput, the edit, then its input event, as a browser fires them. */
+  /** A trusted beforeinput carrying the text the edit inserts, as a browser fires it. */
+  const before = (field: HTMLTextAreaElement, inputType: string, data: string | null) =>
+    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType, data }));
+  /** The edit's own trusted input event, after the browser changed the field. */
+  const edited = (field: HTMLTextAreaElement, value: string) => {
+    field.value = value;
+    input(field, new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+  };
+  /** The person's typing at the end of the field: beforeinput, the edit, then its input event. */
   const type = (root: ShadowRoot, text: string) => {
     const field = root.querySelector("textarea")!;
-    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType: "insertText" }));
-    field.value = text;
-    input(field, new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
+    before(field, "insertText", text);
+    edited(field, field.value + text);
     return field;
   };
   /** The page's document.execCommand on the focused field: the edit and a trusted input event, no beforeinput. */
@@ -131,7 +138,7 @@ describe("the Ask box under the selection", () => {
     pageEdit(field, "PAGE-FORGED");
     expect(field.value).toBe("Make it red");
     // Inside the person's own edit's dispatch, the page's edit arrives first: both are undone.
-    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType: "insertText" }));
+    before(field, "insertText", "!");
     field.value = "Make it red!";
     pageEdit(field, "PAGE-FORGED");
     input(field, new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText" }));
@@ -139,12 +146,42 @@ describe("the Ask box under the selection", () => {
     // A beforeinput the page cancelled leaves no edit pending for the page to fill.
     const cancel = (e: Event) => e.preventDefault();
     window.addEventListener("beforeinput", cancel, true);
-    input(field, new InputEvent("beforeinput", { bubbles: true, cancelable: true, composed: true, inputType: "insertText" }));
+    before(field, "insertText", "!");
     window.removeEventListener("beforeinput", cancel, true);
     pageEdit(field, "PAGE-FORGED");
     expect(field.value).toBe("Make it red");
     press(root.querySelector('[aria-label="Apply design edit"]')!);
     expect(asks).toEqual([{ action: "apply", prompt: "Make it red" }]);
+  });
+
+  it("counts a change only when it is the person's own edit, whatever the page does in between", () => {
+    // THE MUTANT: accept any input event while a trusted beforeinput is pending, and a page that
+    // cancels the real edit (on textInput) or stops its input event can put its own text in the box.
+    asks.length = 0;
+    const root = draw();
+    const field = type(root, "Make it red");
+    // The page cancels the person's "!" and edits the field itself, while that edit is pending.
+    before(field, "insertText", "!");
+    pageEdit(field, "PAGE-FORGED");
+    expect(field.value).toBe("Make it red");
+    // The page stops the person's input event and edits the field from inside it.
+    const stop = (e: Event) => { window.removeEventListener("input", stop, true); e.stopImmediatePropagation(); pageEdit(field, "PAGE-FORGED"); };
+    window.addEventListener("input", stop, true);
+    before(field, "insertText", "!");
+    edited(field, "Make it red!");
+    expect(field.value).toBe("Make it red");
+    // The person's own edits still count: a replacement in the middle, a delete, a line break.
+    field.setSelectionRange(8, 11);
+    before(field, "insertText", "blue");
+    edited(field, "Make it blue");
+    before(field, "deleteContentBackward", null);
+    edited(field, "Make it blu");
+    before(field, "insertLineBreak", null);
+    edited(field, "Make it blu\n");
+    // Undo carries no text to check, so it is refused before it edits.
+    expect(before(field, "historyUndo", null).defaultPrevented).toBe(true);
+    press(root.querySelector('[aria-label="Apply design edit"]')!);
+    expect(asks).toEqual([{ action: "apply", prompt: "Make it blu" }]);
   });
 
   it("sends nothing the page's own script dispatched, and keeps its field out of the page's reach", () => {

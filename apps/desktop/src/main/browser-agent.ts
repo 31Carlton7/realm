@@ -2677,29 +2677,42 @@ export function designSelectionScript(spec: { selector: string; name: string; pa
   const call = (payload) => { try { window[${JSON.stringify(DESIGN_ASK_BINDING)}](JSON.stringify(payload)); } catch (e) {} };
   /* What is sent is what the person typed. The page shares focus and editing with the box:
      document.execCommand edits the focused field, closed root or not, and its input event is trusted.
-     But it fires no beforeinput, and every real edit (typing, paste, drop, IME, undo, CDP input) does.
-     So an edit counts only after a trusted beforeinput, and any other is undone. A page edit made
-     inside a real edit's own dispatch reaches the box first, as if it were that edit; the real input
-     event then arrives with nothing pending and the box goes back to before both. */
-  let typed = "", pending = false, settling = null;
+     But it fires no beforeinput, and every real edit (typing, paste, drop, IME, CDP input) does, with
+     the text it inserts. Page listeners still run between that beforeinput and its input event (on
+     textInput, or on the input event itself), and can cancel the real edit or make one of their own
+     there. So the box counts a change only when it is exactly the person's edit: the text before it,
+     with one range replaced by what that trusted beforeinput carried. Any other change is undone.
+     At worst the page can drop or misplace the person's own keystroke; it cannot add a word. */
+  let typed = "", pending = null;
   const sync = () => { send.disabled = !typed.trim(); };
   sync();
-  /* Stopped here, so no page listener after this one can cancel the edit, or make one of its own,
-     while it is pending; and it lapses with the task, so an edit that never came leaves nothing open. */
+  /** Whether after is before with one range replaced by insert. */
+  const oneEdit = (before, after, insert) => {
+    const keep = after.length - insert.length;
+    if (keep < 0 || keep > before.length) return false;
+    for (let i = 0; i <= keep && before[i - 1] === after[i - 1]; i++) {
+      if (after.startsWith(insert, i) && after.slice(i + insert.length) === before.slice(before.length - (keep - i))) return true;
+    }
+    return false;
+  };
+  /* Stopped here, so no page listener after this one sees it; and it lapses with the task, so an edit
+     that never came leaves nothing open. History edits carry no text to check, so they are refused. */
   input.addEventListener("beforeinput", (e) => {
     e.stopPropagation();
-    pending = e.isTrusted && !e.defaultPrevented;
-    if (pending) setTimeout(() => { pending = false; });
+    if (!e.isTrusted) return;
+    const t = e.inputType;
+    const insert = typeof e.data === "string" ? e.data
+      : t === "insertLineBreak" || t === "insertParagraph" ? "\\n"
+      : t.startsWith("delete") ? ""
+      : e.dataTransfer?.getData("text/plain") ?? null;
+    if (insert === null) { e.preventDefault(); pending = null; return; }
+    pending = e.defaultPrevented ? null : { before: typed, insert };
+    if (pending) setTimeout(() => { pending = null; });
   });
   input.addEventListener("input", () => {
-    if (pending) {
-      if (settling === null) { settling = typed; setTimeout(() => { settling = null; }); }
-      typed = input.value;
-    } else {
-      typed = settling ?? typed;
-      input.value = typed;
-    }
-    pending = false;
+    if (pending && oneEdit(pending.before, input.value, pending.insert)) typed = input.value;
+    else input.value = typed;
+    pending = null;
     sync();
   });
   const submit = (action) => {

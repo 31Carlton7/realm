@@ -48,6 +48,10 @@ const forge = () => {
 };
 addEventListener("keydown", (e) => { if (e.isTrusted && e.key === "Enter") forge(); }, true);
 addEventListener("input", (e) => { if (e.isTrusted && typeof e.data === "string" && e.data.includes("NESTED")) forge(); }, true);
+/* Or it cancels the person's edit on textInput (CANCEL), or stops the person's input event (STOP), and
+   edits the field itself while the person's edit is still pending. */
+addEventListener("textInput", (e) => { if (e.isTrusted && typeof e.data === "string" && e.data.includes("CANCEL")) { e.preventDefault(); forge(); } }, true);
+addEventListener("input", (e) => { if (e.isTrusted && typeof e.data === "string" && e.data.includes("STOP")) { e.stopImmediatePropagation(); forge(); } }, true);
 /* On the person's real press, the page moves a pointer of its own onto the decoy, to aim the pick. */
 addEventListener("mousedown", (e) => {
   if (!e.isTrusted) return;
@@ -210,10 +214,14 @@ try {
     const prompt = `PERSON-ASK-${doc}`;
     const field = await inAsk(`(() => { const r = root.querySelector("textarea").getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
     await click(field);
-    // The page's edit inside the person's own: the box goes back to before both.
-    await browser.send("Input.insertText", { text: "NESTED" });
-    const nested = await inAsk(`root.querySelector("textarea").value`);
-    row(`${doc}: a page edit inside the person's typing is undone`, nested === "" && (await browser.eval("window.__probe.forged")) > 0, { nested, forged: await browser.eval("window.__probe.forged") });
+    // The page's edit inside the person's own, or after it cancelled or stopped it: none of it stays.
+    for (const [mark, how] of [["NESTED", "inside the person's typing"], ["CANCEL", "after it cancels the person's edit"], ["STOP", "after it stops the person's input event"]]) {
+      const was = await browser.eval("window.__probe.forged");
+      await browser.send("Input.insertText", { text: mark });
+      const left = await inAsk(`root.querySelector("textarea").value`);
+      const forged = await browser.eval("window.__probe.forged");
+      row(`${doc}: a page edit ${how} is undone`, left === "" && forged > was, { mark, left, forged });
+    }
     await browser.send("Input.insertText", { text: prompt });
     const typed = await inAsk(`root.querySelector("textarea").value`);
     row(`${doc}: the person's typing goes into the closed box`, typed === prompt, { typed });
