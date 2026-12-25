@@ -1448,7 +1448,7 @@ export function registerMethods(d: Deps): void {
   reg("sessions.queued", async (p) => ({ queued: d.sessions.queuedPrompts(p.id), move: d.sessions.pendingMove(p.id), turn: d.sessions.queueTurn(p.id) }));
   reg("sessions.interrupt", async (p, ctx) => {
     confirm(ctx, p.confirmedDeliveries);
-    return once(ctx, p.deliveryId, "sessions.interrupt", async () => { await d.sessions.interrupt(p.id); return { ok: true as const }; });
+    return once(ctx, p.deliveryId, "sessions.interrupt", async () => { await d.sessions.interrupt(p.id, { subAgents: p.subAgents }); return { ok: true as const }; });
   });
   reg("sessions.recordFeedback", (p) => { d.sessions.recordFeedback(p.id, p.messageId, p.rating); return { ok: true as const }; });
   reg("sessions.saved", (p) => ({ seqs: d.savedTurns.forSession(p.id) }));

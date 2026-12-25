@@ -2547,7 +2547,9 @@ export const Methods = {
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
   "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }) },
-  "sessions.interrupt": { params: z.object({ id: IdSchema, deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
+  /** `subAgents` also stops every sub-agent running or waiting under it, down the line; `only`, those
+   *  alone. Answered from protocol 3: an older server reads it as a plain Stop. */
+  "sessions.interrupt": { params: z.object({ id: IdSchema, subAgents: z.enum(["too", "only"]).optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and
    *  going nowhere else — there is no endpoint behind this and no aggregate anywhere. `rating: null`
    *  retracts an earlier one. */

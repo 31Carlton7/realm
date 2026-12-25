@@ -88,6 +88,7 @@ class FakeHost {
         if (method === "spaces.list") return Object.keys(this.projects).map((id) => ({ id })) as T;
         if (method === "projects.list") return this.projects[params.spaceId as string] as T;
         if (method === "sessions.create") return { session: { id: "remote-1" } } as T;
+        if (method === "sessions.children") return { sessions: [] } as T;
         if (method === "sessions.holding") return { ids: (params.ids as string[]).filter((i) => this.holding.includes(i)) } as T;
         if (method === "projects.clone") {
           if (this.cloneRefusal) throw new CtlError(this.cloneRefusal, "acme/private-app needs a sign-in to clone");
@@ -126,7 +127,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle", more: { idleL
   const id = made.id;
   router = new HostRouter({
     store, outbox, dial: async () => { await host.dialing; return host.dial(); }, knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
-    children: () => [], adopt: () => { throw new Error("this host has no sub-agents"); },
+    adopt: () => { throw new Error("this host has no sub-agents"); },
     hostName: () => "Lab box", retryMs: 10, interruptWaitMs: 30, maxFileBytes: 8,
     // The mirror row takes the host's status as the real one does.
     emit: (_sid, ev) => { emitted.push(ev); if (ev.type === "status") local.session = { ...local.session, status: ev.payload.status }; },
@@ -138,7 +139,7 @@ function setup(host: FakeHost, status: Session["status"] = "idle", more: { idleL
 
 const messages = (evs: SessionEvent[]) => evs.map((e) => (e.payload as { message?: string }).message);
 /** The engine calls the host was sent, without the reads and confirmations around them. */
-const engineCalls = (host: FakeHost) => host.calls.filter((c) => c.method.startsWith("sessions.") && !["sessions.events", "sessions.create", "sessions.holding"].includes(c.method));
+const engineCalls = (host: FakeHost) => host.calls.filter((c) => c.method.startsWith("sessions.") && !["sessions.events", "sessions.create", "sessions.holding", "sessions.children"].includes(c.method));
 const sent = (outbox: HostOutboxStore, id: string) => () => outbox.first(id) === null;
 
 describe("HostRouter", () => {
@@ -499,6 +500,45 @@ describe("HostRouter", () => {
     await router.ready(id);
     await waitFor(sent(outbox, id));
     expect(engineCalls(host).map((c) => c.method)).toEqual(["sessions.respondPermission"]);
+  });
+
+  it("still stops the sub-agents there with a Stop whose turn is over, on a host that lists them, and says so once it goes", async () => {
+    const host = new FakeHost();
+    host.protocol = 3;
+    const { id, outbox, emitted, local } = setup(host, "running");
+    await router.ready(id);
+    host.refuse = true;
+    host.clients[0]!.close();
+    await router.interrupt(id);
+    await waitFor(() => messages(emitted).at(-1) === "Could not reach Lab box to stop the turn. Realm will stop it when Lab box is back.");
+    local.session = { ...local.session, status: "idle" };
+    host.refuse = false;
+    await router.ready(id);
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).map((c) => c.params)).toEqual([expect.objectContaining({ id: "remote-1", subAgents: "only" })]);
+    expect(engineCalls(host)[0]!.params.local).toBeUndefined();
+    expect(messages(emitted).at(-1)).toBe("Lab box is back, and Realm stopped its sub-agents.");
+
+    // A Stop for a turn still running stops it and its sub-agents, and one that went at once says nothing more.
+    local.session = { ...local.session, status: "running" };
+    const said = emitted.length;
+    await router.interrupt(id);
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).at(-1)!.params).toMatchObject({ subAgents: "too" });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(emitted.length).toBe(said);
+  });
+
+  it("keeps the note a held Stop was waiting with, so a restarted Mac still says when it went", async () => {
+    const host = new FakeHost();
+    host.protocol = 3;
+    const { id, outbox, emitted } = setup(host);
+    await router.ready(id);
+    host.refuse = true;
+    host.clients[0]!.close();
+    await router.interrupt(id);
+    await waitFor(() => messages(emitted).at(-1) === "Could not reach Lab box to stop its sub-agents. Realm will stop them when Lab box is back.");
+    expect((outbox.first(id)!.params.local as { told?: boolean }).told).toBe(true);
   });
 
   it("mirrors each host event once, in the host's order, holding live events back until the catch-up is read", async () => {

@@ -10,7 +10,7 @@ import { ASKS_IN_FULL_ACCESS, RUN_LABEL_POOL_VERSION, fullAccessAllows, fullAcce
 import type { RpcServer } from "../rpc/server";
 import type { ItemsStore } from "../store/items";
 import type { ProjectsStore } from "../store/projects";
-import type { SessionsStore, SessionEventsStore, SessionUpdate } from "../store/sessions";
+import { CHILD_KINDS, type SessionsStore, type SessionEventsStore, type SessionUpdate } from "../store/sessions";
 import type { EnvironmentsStore } from "../store/environments";
 import type { SpacesStore } from "../store/spaces";
 import type { SettingsStore } from "../store/settings";
@@ -416,7 +416,7 @@ export class SessionService {
      *  `modeSet` (optional) is told a session's permission mode was just set, so its running
      *  children come down with it (`AgentRunService.cascadeMode`).
      *  Optional — a harness without delegation behaves exactly as before. */
-    browserAgents?: { parentInterrupted(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
+    browserAgents?: { parentInterrupted(sessionId: string): void; startedByPerson?(sessionId: string): boolean; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
       afterCompaction?(sessionId: string): string | undefined;
       modeSet?(sessionId: string, mode: string): Promise<void> };
     /** Plan 12 W5: the notifications feed's session hooks. `handleSessionEvent` gets the session row as
@@ -1684,9 +1684,16 @@ export class SessionService {
   }
 
   /** `keepDelegated`: the caller has settled this session's delegated runs itself, and only the turn
-   *  is stopped (a teammate's clock running past its time keeps the task sessions it started). */
-  async interrupt(id: string, opts: { keepDelegated?: boolean } = {}): Promise<void> {
+   *  is stopped (a teammate's clock running past its time keeps the task sessions it started).
+   *  `subAgents`: a Mac stopping a session it mirrors here (`HostRouter.interrupt`) also stops every
+   *  sub-agent under it, those no run here tracks included; `only` leaves the session's own turn be. */
+  async interrupt(id: string, opts: { keepDelegated?: boolean; subAgents?: "too" | "only" } = {}): Promise<void> {
     if (this.hosted(this.get(id))) return this.d.hostRouter!.interrupt(id);
+    if (opts.subAgents === "only") {
+      this.d.browserAgents?.parentInterrupted(id);
+      return this.stopSubAgents(id);
+    }
+    if (opts.subAgents === "too") await this.stopSubAgents(id);
     // Interrupting a session also cancels its delegated browser-agent run (W5): the child is
     // interrupted and the blocked `browser_agent_run` call resolves as cancelled. BEFORE the handle
     // interrupt, and unconditional — the run wait lives in the gateway, not the adapter, so it must
@@ -1698,6 +1705,16 @@ export class SessionService {
     if (this.statusActive(id)) this.parkedByStop.set(id, new Set(this.queuedFor(id).map((w) => w.prompt.id)));
     await this.live.get(id)?.handle.interrupt();
   }
+
+  /** Stops each sub-agent running or waiting down `id`'s line, but one a person started. */
+  private async stopSubAgents(id: string): Promise<void> {
+    for (const child of this.d.sessions.listDispatchedBy(id)) {
+      if (!CHILD_KINDS.has(child.dispatchedBy!.kind) || this.d.browserAgents?.startedByPerson?.(child.id)) continue;
+      await this.stopSubAgents(child.id);
+      if (this.statusActive(child.id)) await this.interrupt(child.id);
+    }
+  }
+
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
     if (this.hosted(this.get(id))) {
       // The host would take it for the lead's own card, find none, and drop it.
