@@ -172,6 +172,11 @@ const SURFACES = [
     on: 'disabled={busy || checked.size === 0} onClick={add}',
   },
   {
+    what: "a server or skill moved to every space of the profile",
+    file: "apps/desktop/src/renderer/src/components/scoped/ScopeGroups.tsx",
+    on: '"Move to profile"',
+  },
+  {
     what: "Create and Save of a scheduled task",
     file: "apps/desktop/src/renderer/src/panes/schedules/ScheduleModal.tsx",
     on: '{editing ? "Save" : "Create"}',
