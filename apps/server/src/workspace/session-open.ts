@@ -3,6 +3,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { AGENT_META, findLeafOfItem, parseStoredView, viewSettingKey, type AgentKind, type Session, type Space } from "@realm/contracts";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
+import { refuseThroughLink } from "../mcp/agent-gate";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { ModelResolution } from "../delegation/models";
 import type { RpcServer } from "../rpc/server";
@@ -33,6 +34,7 @@ export type SessionOpenDeps = {
     get(id: string): Session;
     create(input: { spaceId: string; agentKind: AgentKind; projectId: string | null; environmentId: string; model: string | null; effort: string | null; permissionMode: string; title: string; dispatchedBy: { sessionId: string; kind: "session_open" } }): { session: Session; itemId: string };
     send(id: string, msg: SendMessage): Promise<void>;
+    madeThroughLink(id: string): boolean;
   };
   items: Pick<ItemsStore, "findByRefId">;
   spaces: { get(id: string): Space | null };
@@ -92,6 +94,7 @@ async function open(d: SessionOpenDeps, ctx: ProviderCallContext, raw: unknown, 
   const { prompt, beside, model } = args.value;
   if (d.delegated.isChild(ctx.sessionId))
     return err("refused: a delegated agent may not open sessions — report back to the session that delegated to you, and it can open one.");
+  const linked = refuseThroughLink(d.sessions, ctx.sessionId, { what: "a session opened from here", nothing: "Nothing was opened." }); if (linked) return linked;
   const turn = d.turnOf(ctx.sessionId);
   const tally = opened.get(ctx.sessionId);
   const used = tally && tally.turn === turn ? tally.count : 0;

@@ -5,7 +5,7 @@ import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import type { BrowserPermissionBroker } from "../browsers/permissions";
 import { MODE_RANK, modeLabel, rank } from "../delegation/dispatch";
 import { err, ok, parseArgs } from "../mcp/tool-result";
-import { askCard, askCardIfFyis, refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import { askCard, askCardIfFyis, refuseThroughLink, refuseUnlessPersonTurn } from "../mcp/agent-gate";
 import type { ScheduleService } from "./service";
 
 export const SCHEDULE_PROVIDER_NAME = "realm-schedule";
@@ -46,6 +46,7 @@ export type ScheduleAgentToolsDeps = {
     get(id: string): Pick<Session, "agentKind" | "model" | "effort" | "fastMode" | "permissionMode">;
     personStartedTurn(id: string): boolean;
     turnHasFyis(id: string): boolean;
+    madeThroughLink(id: string): boolean;
   };
   /** Who started a turn the person did not, in words, for the refusal. */
   turnOrigin?: (sessionId: string) => string;
@@ -183,6 +184,7 @@ function createSchedule(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, arg
   const parsed = parseArgs(CreateArgs, args ?? {});
   if ("error" in parsed) return parsed.error;
   const { title, goal, at, cron } = parsed.value;
+  const linked = throughLink(d, ctx, "Nothing was scheduled."); if (linked) return linked;
   // Refused rather than resolved by precedence. A call carrying both has two different intentions in
   // it and no way to tell which one the user said; picking either silently schedules the other away.
   if ((at === undefined) === (cron === undefined))
@@ -288,6 +290,11 @@ function personTurn(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext): CallTo
     { rule: "Schedules change", where: "this chat", nothing: "Nothing changed." });
 }
 
+/** Work this session's schedules start here on their own, refused where a Mac made the session (`refuseThroughLink`). */
+function throughLink(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, nothing: string): CallToolResult | null {
+  return d.sessions ? refuseThroughLink(d.sessions, ctx.sessionId, { what: "scheduled work", nothing }) : null;
+}
+
 /** The user's card, skipped on Full access unless `always`, and for this session's `own` schedule unless
  *  FYIs came with the turn. Null when it was approved. */
 async function card(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, toolKey: string, title: string,
@@ -331,6 +338,9 @@ async function setEnabled(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, a
 async function change(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, patch: UpdateScheduleInput, tool: string): Promise<CallToolResult> {
   const found = taskIn(d, ctx, patch.id); if ("error" in found) return found.error;
   const before = found.schedule;
+  // Pausing, renaming and lowering its mode still work there, so what is already on the clock can be
+  // cleaned up; turning one on or giving it a new time is scheduling it again.
+  if (patch.enabled === true || patch.cron !== undefined) { const linked = throughLink(d, ctx, "Nothing changed."); if (linked) return linked; }
   const refused = personTurn(d, ctx); if (refused) return refused;
   const held = callerMode(d, ctx.sessionId);
   if (patch.permissionMode !== undefined && rank(patch.permissionMode) > rank(held))
@@ -352,6 +362,7 @@ async function runNow(d: ScheduleAgentToolsDeps, ctx: ProviderCallContext, args:
   if ("error" in parsed) return parsed.error;
   const found = taskIn(d, ctx, parsed.value.id); if ("error" in found) return found.error;
   const s = found.schedule;
+  const linked = throughLink(d, ctx, "Nothing ran."); if (linked) return linked;
   const refused = personTurn(d, ctx); if (refused) return refused;
   const denied = await card(d, ctx, "schedule_run_now", `Run the scheduled task "${s.title}" now, in ${modeLabel(s.permissionMode ?? "default")}`,
     { id: s.id, title: s.title, goal: s.goal });
