@@ -2840,6 +2840,10 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     }
   });
 
+  it("hides the drawn caret while the quick chat panel folds in or out", () => {
+    expect(bodiesFor(':root[data-surface="quick-chat"][data-panel-tween] .caret-layer').join(" ")).toContain("visibility: hidden");
+  });
+
   it("the quick chat's window edge is the one line that answers the pointer, and the drag glow is the whole of the drop", () => {
     /* The border is the window's own, stated ahead of the overlay shadow's hairline so it paints
        over it, and it has its own token pair because it is the only edge in the app with a hover
