@@ -144,12 +144,14 @@ export async function runChecks(checks, { commandFor, outFor, envFor = () => ({}
     console.log(`::group::${check}`);
     const { result, seconds } = await runCheck(commandFor(check), { out: outFor(check), env: envFor(check), limitMs, graceMs });
     console.log("::endgroup::");
-    if (result !== "passed") console.log(`::error title=${check}::${check} ${result} after ${time(seconds)}`);
-    rows.push({ result, row: `| ${check} | ${result === "passed" ? result : `**${result}**`} | ${time(seconds)} |` });
+    rows.push({ check, result, time: time(seconds) });
   }
   write("| Check | Result | Time |\n| --- | --- | --- |");
-  for (const { row } of rows) write(row);
-  return rows.every((r) => r.result === "passed");
+  for (const r of rows) write(`| ${r.check} | ${r.result === "passed" ? r.result : `**${r.result}**`} | ${r.time} |`);
+  // One note for all of them: GitHub keeps ten a step.
+  const bad = rows.filter((r) => r.result !== "passed");
+  if (bad.length) console.log(`::error::${bad.length} of ${rows.length} did not pass: ${bad.map((r) => `${r.check} ${r.result}`).join(", ")}`);
+  return bad.length === 0;
 }
 
 function plan() {
