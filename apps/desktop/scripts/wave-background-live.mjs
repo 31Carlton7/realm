@@ -47,6 +47,8 @@ const LOOK = {
   "ui.groundAlpha": 55, "ui.paneAlpha": 0, "ui.lowPower": false,
   "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280,
 };
+// The look captured beside Off. LIVE_PARTS names another, for a build whose default is not the wave.
+const PICTURE = process.env.LIVE_PARTS || "wave";
 const DESKTOP = "linear-gradient(135deg, #ffb37a 0%, #ff8fb1 45%, #8fd3ff 100%)";
 
 const W = 1440, H = 900;
@@ -136,9 +138,8 @@ try {
   await api.call("sessions.send", { id: session.id, text: "Plan the week.", attachments: [], mentions: [] });
   await sleep(4000);
 
-  const defaultLook = await ev(`${STORE}.getState().background`);
-  for (const look of [defaultLook, "off"]) {
-    await api.call("settings.set", { key: "ui.background", value: look });
+  for (const look of [PICTURE, "off"]) {
+    await act(`setBackground(${js(look)})`);
     for (const mode of ["light", "dark"]) {
       await api.call("settings.set", { key: "ui.theme", value: mode });
       await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && ${STORE}.getState().background === ${js(look)}`), 8000, `${look} ${mode}`);
