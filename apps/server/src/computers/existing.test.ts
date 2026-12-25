@@ -71,6 +71,7 @@ describe.skipIf(!existsSync(SSH))("with the system ssh", () => {
     const own = await ownIdentity({ host: "x", port: 22, user: "x", alias: "nas-garage" }, join(userHome, ".ssh", "config"));
     expect(own.identityFiles).toEqual(["/keys/nas"]);
     expect(own.agent).toBeNull();
+    expect(own.identitiesOnly).toBe(false);
   });
 
   it("matches ssh-keygen's fingerprint for a key", async () => {
