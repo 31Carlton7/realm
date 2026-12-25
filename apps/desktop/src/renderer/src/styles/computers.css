@@ -84,3 +84,9 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
 .cc-cmd { letter-spacing: normal; }
 .cc-cmd > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .cc-acts { display: flex; gap: var(--sp-2); margin-top: 10px; }
+
+/* Step 4's agents: a state in words, signed in with a green dot before it. */
+.cc-st { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
+.cc-dot { width: 7px; height: 7px; flex: none; border-radius: var(--r-circle); background: currentColor; }
+.cc-dot[data-tone="ok"] { color: var(--green); }
+.cc-after { margin-top: var(--sp-2); }
