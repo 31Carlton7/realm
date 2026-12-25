@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, waitFor } from "@testing-library/react";
 import { sessionEvent, type StoredSessionEvent } from "@realm/contracts";
@@ -6,6 +9,7 @@ import { Toasts } from "./Toasts";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, item, session } from "../state/store.test-fakes";
 import { cascaded } from "../test-utils/cascade";
+import { readStyles, rendererDir } from "../test-utils/read-styles";
 import { nextWarmPanes, WARM_SESSIONS } from "./warm-panes";
 
 const all = () => true;
@@ -160,6 +164,18 @@ describe("switching back to a session the pane showed", () => {
       rect.mockRestore();
       height.mockRestore();
     }
+  });
+
+  it("lays the hidden session out over Tailwind's reset, which hides every [hidden]", () => {
+    // `cascaded` reads neither layers nor !important, so the two rules are read here as they are written.
+    const require = createRequire(join(rendererDir(), "main.tsx"));
+    const preflight = readFileSync(require.resolve("tailwindcss/preflight.css"), "utf8");
+    expect(preflight).toMatch(/\[hidden\][^{]*\{\s*display: none !important;/);
+    const order = /@layer ([\w, ]+);/.exec(readFileSync(require.resolve("tailwindcss/index.css"), "utf8"))![1]!.split(", ");
+    // THE MUTANT: the rule out of its layer, or without !important. The chat is `display: none` again.
+    const layer = /@layer (\w+) \{ \.panel-body > \.pane-slot\[hidden\]:has\(> \.session-pane\) \{ display: flex !important; \} \}/.exec(readStyles())?.[1];
+    expect(order).toContain(layer);
+    expect(order.indexOf(layer!)).toBeLessThan(order.indexOf("base"));
   });
 
   it("still takes a hidden browser tab out of the layout", () => {
