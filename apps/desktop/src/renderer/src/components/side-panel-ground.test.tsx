@@ -21,10 +21,13 @@ const GROUNDS = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((m) => {
   return values.length ? [{ selectors: m[1]!.split(",").map((s) => s.trim()).filter(Boolean), values }] : [];
 });
 
-/** The grounds the stylesheet paints on `el` itself (a selector jsdom cannot parse is not about it). */
+/** The grounds the stylesheet paints on `el` itself (a selector jsdom cannot parse is not about it).
+ *  A two-layer ground (the floating panel's: the canvas inside its line, the rim's ground under the
+ *  line) counts as its padding-box layer, which is what the tab sits on. */
 function groundsOn(el: Element): string[] {
   const matches = (s: string) => { try { return el.matches(s); } catch { return false; } };
-  return GROUNDS.filter((r) => r.selectors.some(matches)).flatMap((r) => r.values).filter((v) => !/^(none|transparent)$/.test(v));
+  return GROUNDS.filter((r) => r.selectors.some(matches)).flatMap((r) => r.values).filter((v) => !/^(none|transparent)$/.test(v))
+    .map((v) => /^linear-gradient\((var\(--[\w-]+\)) 0 0\) padding-box,/.exec(v)?.[1] ?? v);
 }
 
 /** Every ground painted from the tab's slot up to the floating panel's sheet, nearest first. */
