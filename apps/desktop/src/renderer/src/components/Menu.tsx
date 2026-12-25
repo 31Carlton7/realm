@@ -42,6 +42,12 @@ if (typeof document !== "undefined") {
 const isRow = (it: MenuItem | undefined): it is MenuRow => it !== undefined && it.kind !== "separator" && it.kind !== "header" && it.kind !== "submenu";
 const isSubmenu = (it: MenuItem | undefined): it is SubmenuRow => it?.kind === "submenu";
 
+/** What an agent's refusal calls this row, or nothing for a row an agent may press. A row drawn red
+ *  (`danger`: a delete, a remove) is the person's whether or not it names itself. */
+export function noAgentOf(it: MenuRow): string | undefined {
+  return it.noAgent ?? (it.danger ? "destructive menu row" : undefined);
+}
+
 /** How long a pause ends a typed name, so the next letter starts a new one, as in a Mac menu. */
 const TYPE_SELECT_MS = 1000;
 
@@ -204,7 +210,7 @@ function HtmlMenu({ items, onClose, at, anchorRef, returnFocusRef, align = "left
       <ListRow as="button" key={i} role={it.checked !== undefined ? "menuitemcheckbox" : "menuitem"}
         disabled={it.disabled} title={it.title} aria-checked={it.checked !== undefined ? it.checked : undefined}
         aria-describedby={it.detail ? `${id}-d${i}` : undefined}
-        className={(it.checked ? "checked" : "") + (it.danger ? " danger" : "")} data-no-agent={it.noAgent}
+        className={(it.checked ? "checked" : "") + (it.danger ? " danger" : "")} data-no-agent={noAgentOf(it)}
         onPointerMove={(e) => {
           if (document.activeElement !== e.currentTarget) e.currentTarget.focus({ preventScroll: true });
           closeSubmenu(e.currentTarget);

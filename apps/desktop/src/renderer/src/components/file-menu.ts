@@ -33,7 +33,7 @@ export function fileMenuItems({ path, onOpen, shareFrom, onRemove, onMissing, mi
   return [
     { label: "Open", onSelect: onOpen },
     ...(canQuickLook() ? [{ label: "Quick Look", kbd: "Space", onSelect: () => quickLook(path) } as MenuItem] : []),
-    ...(canShare() ? [{ label: "Share…", onSelect: () => shareFile(path, shareFrom()) } as MenuItem] : []),
+    ...(canShare() ? [{ label: "Share…", noAgent: "share", onSelect: () => shareFile(path, shareFrom()) } as MenuItem] : []),
     reveal,
     ...downloadPdfItems(path),
     copy,

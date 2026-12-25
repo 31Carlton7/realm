@@ -643,3 +643,75 @@ describe("a row that opens a submenu", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+describe("typing a letter in a menu", () => {
+  const type = (key: string) => fireEvent.keyDown(screen.getByRole("menu"), { key });
+  afterEach(() => vi.useRealTimers());
+
+  it("jumps to the next row starting with it, cycling and skipping disabled rows", () => {
+    // THE MUTANTS: no type-ahead at all; a search that lands on a disabled row; one that never cycles.
+    mount([plain("Archive"), { label: "Branch", onSelect: () => {}, disabled: true }, plain("Back"), plain("Copy"), plain("Banner")]);
+    expect(screen.getByRole("menuitem", { name: "Archive" })).toHaveFocus();
+    type("b");
+    expect(screen.getByRole("menuitem", { name: "Back" })).toHaveFocus();
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(1100);
+    type("B");
+    expect(screen.getByRole("menuitem", { name: "Banner" })).toHaveFocus();
+    vi.advanceTimersByTime(1100);
+    type("b");
+    expect(screen.getByRole("menuitem", { name: "Back" })).toHaveFocus();
+  });
+
+  it("reads letters typed quickly as one prefix, and Space as part of it while typing", () => {
+    vi.useFakeTimers();
+    const picked: string[] = [];
+    mount([plain("Copy path"), plain("Copy link", () => picked.push("link")), plain("Close")]);
+    for (const key of ["c", "o", "p", "y", " ", "l"]) type(key);
+    expect(screen.getByRole("menuitem", { name: "Copy link" })).toHaveFocus();
+    expect(picked).toEqual([]);
+    vi.advanceTimersByTime(1100);
+    type(" ");
+    expect(picked).toEqual(["link"]);
+  });
+});
+
+describe("rows only the person may press", () => {
+  it("carries data-no-agent on noAgent rows and danger rows, and nowhere else", () => {
+    // THE MUTANT: the danger default dropped, so an agent could press Delete through app_act.
+    mount([
+      plain("Rename"),
+      { label: "Grant access", onSelect: () => {}, noAgent: "grant" },
+      { label: "Delete", onSelect: () => {}, danger: true },
+    ]);
+    expect(screen.getByRole("menuitem", { name: "Rename" })).not.toHaveAttribute("data-no-agent");
+    expect(screen.getByRole("menuitem", { name: "Grant access" })).toHaveAttribute("data-no-agent", "grant");
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute("data-no-agent");
+  });
+
+  it("marks rows inside a submenu, which is portalled away from the row that opened it", () => {
+    mount([{ kind: "submenu", label: "Share with", items: [
+      { label: "School", onSelect: () => {}, noAgent: "share" },
+      plain("Nobody"),
+    ] }]);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Share with/ }));
+    const sub = screen.getByRole("menu", { name: "Share with" });
+    expect(within(sub).getByRole("menuitem", { name: "School" })).toHaveAttribute("data-no-agent", "share");
+    expect(within(sub).getByRole("menuitem", { name: "Nobody" })).not.toHaveAttribute("data-no-agent");
+  });
+
+  it("leaves focus on the mark when a typed letter lands there, so a key press is refused too", () => {
+    mount([plain("Rename"), { label: "Delete", onSelect: () => {}, danger: true }]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "d" });
+    expect(document.activeElement?.closest("[data-no-agent]")).not.toBeNull();
+  });
+});
+
+describe("a menu when the window loses focus", () => {
+  it("closes, as a click into a web page or another app takes focus from the window", async () => {
+    const { onClose } = mount([plain("A")]);
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    await exited();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});

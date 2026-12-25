@@ -1271,7 +1271,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     : !canSwitchAgent || !choosable ? [] : [
       ...checkoutItems((id) => onSelectEnvironment?.(id), () => onNewWorktree?.()),
       ...(otherSpaces.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
-      ...otherSpaces.map((sp): MenuItem => ({ label: `Move to ${sp.name}`, onSelect: () => onMoveToSpace?.(sp.id) })),
+      ...otherSpaces.map((sp): MenuItem => ({ label: `Move to ${sp.name}`, noAgent: "move to space", onSelect: () => onMoveToSpace?.(sp.id) })),
     ];
 
   // Attachment-only messages (Plan 14 W5): a send needs text OR at least one attachment this agent
@@ -1452,7 +1452,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const modeRows: MenuItem[] = acpModesPending
     ? [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
         detail: "Waiting for the agent's modes", title: "Waiting for the agent's modes" }]
-    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
+    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id], noAgent: "session mode",
         title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }));
 
   const handsOver = !canSwitchAgent && !!onSwitchAgent;

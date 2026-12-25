@@ -184,7 +184,7 @@ export function useMachineMenuItems(item: Item, keep: number): MenuItem[] {
     { label: "Actual size", checked: scale === "actual", onSelect: () => setScale(item.refId, "actual") },
     { kind: "separator" as const },
     {
-      label: "Paste into this machine",
+      label: "Paste into this machine", noAgent: "clipboard",
       icon: <Icon name="clipboard" size={14} />,
       disabled: !connected,
       title: "Sends your clipboard, then press ⌘V in the guest. RFB's clipboard is not transparent, so this is deliberate rather than automatic.",

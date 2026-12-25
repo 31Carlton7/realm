@@ -51,7 +51,7 @@ export function useDocumentsMenuItems(item: Item): MenuItem[] {
   return [
     ...(canOpenInPreview() ? [{ label: "Open in Preview", title: "Print, fill in or sign it there", onSelect: () => openInPreview(file.path) }] : []),
     // Under the document's name, the control nearest to what is being shared.
-    ...(canShare() ? [{ label: "Share…", onSelect: () => shareFile(file.path, document.querySelector<HTMLElement>(`[data-item="${CSS.escape(item.id)}"] .documents-name`)
+    ...(canShare() ? [{ label: "Share…", noAgent: "share", onSelect: () => shareFile(file.path, document.querySelector<HTMLElement>(`[data-item="${CSS.escape(item.id)}"] .documents-name`)
       ?? document.querySelector<HTMLElement>(".documents-name")) }] : []),
     ...reveal,
   ];
