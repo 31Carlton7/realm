@@ -300,6 +300,10 @@ button.panel-title:hover { background: var(--fill-2); }
 /* The same for a pane of the split that is not a session: a machine, a terminal or any other kind
    beside the session stands on the canvas its wall is laid on (the owner, 12-22, for 3.0.11). */
 .view-main .panel[data-over-wall] > .panel-body { background: var(--canvas); }
+/* An empty pane is not a session either. Painting nothing, it showed the bare window at the default
+   pane alpha: a black ground under light ink on Linux, the desktop on a Mac. With the background Off
+   the panes' sheet is the canvas already, so the rule is for any background that is on. */
+:root:not([data-background-off]) .view-main .panel[data-empty] > .panel-body { background: var(--canvas); }
 /* A full page over the space's wallpaper (PageWall.tsx): the wall is a canvas at z-index -1 in this
    stacking context, under the page, which is where it is a sibling and no ancestor of the page takes a
    filter, mask or opacity. isolation is not a backdrop root, so glass in the page still sees the wall. */
