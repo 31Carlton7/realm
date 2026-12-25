@@ -124,9 +124,10 @@ function RailWhatsNew() {
  * The profile's spaces, one tile each, under a divider, then New space (direction A, the owner
  * 11-03). A tile is the space's icon in its colour, lit while the column shows that space, with the
  * count of its Needs you rows at its shoulder — the only colour a tile ever adds. A click shows
- * the space in the column (`selectSpace`); a right-click offers what the column's title does about
- * it. Tiles drag onto each other to reorder, unless Settings sorts spaces by activity, where a drop
- * would be undone by the next status change.
+ * the space in the column (`selectSpace`), or, on the current space with a page up, puts the page
+ * away (`goHome`): selecting it again would restore that page. A right-click offers what the
+ * column's title does about it. Tiles drag onto each other to reorder, unless Settings sorts spaces
+ * by activity, where a drop would be undone by the next status change.
  */
 function RailSpaces() {
   const spaces = useOrderedSpaces();
@@ -182,6 +183,9 @@ function RailSpace({ space, waiting, working, draggable, over, onDragStart, onDr
 }) {
   const current = useApp((s) => s.activeSpaceId === space.id && !isProfilePage(s.pageOverlay?.kind));
   const selectSpace = useApp((s) => s.selectSpace);
+  // Any page, the profile's included: those leave the tile unlit, over a space that is still current.
+  const covered = useApp((s) => s.activeSpaceId === space.id && s.pageOverlay !== null);
+  const goHome = useApp((s) => s.goHome);
   const readSpace = useApp((s) => s.readSpace);
   const run = useApp((s) => s.run);
   const menu = useSpaceMenu(space);
@@ -194,7 +198,7 @@ function RailSpace({ space, waiting, working, draggable, over, onDragStart, onDr
         data-drag-over={over || undefined} draggable={draggable}
         onDragStart={(e) => { e.dataTransfer.setData(SPACE_DRAG_TYPE, space.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
         onDragEnd={onDragEnd} onDragOver={onDragOver} onDrop={onDrop}
-        onContextMenu={onContextMenu} onClick={() => run(() => selectSpace(space.id))}
+        onContextMenu={onContextMenu} onClick={() => run(() => (covered ? goHome() : selectSpace(space.id)))}
         // Started on the way to a click, so a space the background pass has not reached is read sooner.
         onPointerEnter={() => void readSpace(space.id).catch(() => {})}>
         <SpaceTile icon={space.icon} color={space.color} size={28} glyph={16} />

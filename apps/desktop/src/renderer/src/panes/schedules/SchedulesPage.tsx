@@ -10,6 +10,7 @@ import { mcpServerMark } from "../../components/mcp-mark";
 import { EmptyState } from "../../components/EmptyState";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { PageRail } from "../../components/page-nav";
+import { usePageSection } from "../../components/page-entrance";
 import { useDissolve } from "../../components/ScrollFades";
 import { SpaceIcon } from "../../components/SpaceIcon";
 import { SessionPane } from "../session/SessionPane";
@@ -66,6 +67,8 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<ModalOpen | null>(null);
+  // A task is a section and settles in; a run picked under it is a transcript to read, and cuts.
+  usePageSection(sel?.scheduleId ?? "");
   const columnBody = useRef<HTMLDivElement>(null);
   useDissolve(columnBody);
 

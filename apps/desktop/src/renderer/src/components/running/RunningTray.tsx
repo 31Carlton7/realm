@@ -35,7 +35,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
  * Running: what is at work right now in the profile's other spaces, as a tray floating over the
- * window. The space on screen is left out: the sidebar already shows its sessions working. A pill in
+ * window. The space on screen is left out: the sidebar already shows its sessions working. One line in
  * the bottom-right corner by default ("Running 3 sessions · 2 spaces · longest 4m"); open, a list
  * grouped by space, at most two sessions a space. It snaps to the window's four corners and to the
  * foot of the sidebar, is resized from its inner corner, and its spaces fold and reorder.
@@ -122,7 +122,7 @@ const sidebarBox = (): Box | null => {
 };
 
 /** Which prompters the tray keeps clear of: every one, only those in the page that is up (the page covers
- *  the rest), or none (the drop targets, which are drawn the size of a pill). */
+ *  the rest), or none (the drop targets, which are drawn the size of the folded tray). */
 type Lift = "all" | "page" | "none";
 const docksFor = (lift: Lift): Box[] => lift === "none" ? [] : [...document.querySelectorAll(LIFTS)]
   .filter((d) => lift === "all" || d.closest(".page-overlay"))

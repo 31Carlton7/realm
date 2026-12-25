@@ -162,7 +162,7 @@ describe("SessionPane", () => {
     expect(hero).not.toHaveAttribute("data-phase");
     act(() => store.setState({ transcripts: { se1: { lastSeq: 1, t: reduceAll([sessionEvent("user_message", { text: "go", attachments: [] })]) } } }));
     const chat = document.querySelector(".session-pane > canvas.hero-backdrop[data-phase=chat]");
-    expect(chat).toHaveAttribute("data-look", "sky-and-cliffs");
+    expect(chat).toHaveAttribute("data-look", "wave");
     // It fades in over the empty session's picture, which holds still under it until then.
     expect(chat).toHaveAttribute("data-settle");
     expect(document.querySelector(".session-pane > canvas.hero-backdrop:not([data-phase])")).toBe(hero);
@@ -171,7 +171,7 @@ describe("SessionPane", () => {
   it("a chat opened with messages already in it shows its background at once, with no settle", async () => {
     await mount("idle");
     const chat = document.querySelector(".session-pane > canvas.hero-backdrop[data-phase=chat]");
-    expect(chat).toHaveAttribute("data-look", "sky-and-cliffs");
+    expect(chat).toHaveAttribute("data-look", "wave");
     expect(chat).not.toHaveAttribute("data-settle");
     expect(document.querySelectorAll(".session-pane > canvas.hero-backdrop")).toHaveLength(1);
   });

@@ -351,9 +351,12 @@ async function main() {
   check("⋯ pops the OS's menu at its own bottom-left, on this window", Math.abs(menu.x - button.left) <= 1 && Math.abs(menu.y - button.bottom) <= 1 && menu.window, { menu: { x: menu.x, y: menu.y }, button });
   check("…and nothing opens in the window's DOM, which the page would paint over", !button.domMenu);
   check("the button is lit while its menu is up", button.lit);
-  check("the rows are the browser's: find, print, zoom, screenshot, downloads, history, clear, settings",
-    JSON.stringify(labels) === JSON.stringify(["Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—", "Take a screenshot", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings"]), labels);
-  check("Find shows its shortcut", menu.rows[0].accelerator === "CmdOrCtrl+F", menu.rows[0]);
+  // The second row names the Mac's default browser, which differs from one Mac to the next.
+  const rows = labels.map((l, i) => (i === 1 && l.startsWith("Open in ") ? "Open in <browser>" : l));
+  check("the rows are the browser's: open elsewhere, find, print, zoom, screenshot, pins, downloads, history, clear, settings",
+    JSON.stringify(rows) === JSON.stringify(["Open in incognito tab", "Open in <browser>", "—", "Find in page…", "Print…", "—", "Zoom out", "Actual size (100%)", "Zoom in", "Device size", "—", "Take a screenshot", "Pin elements to send together", "—", "Downloads", "History", "—", "Clear browsing data…", "Browser settings"]), labels);
+  const findRow = menu.rows.find((r) => r.label === "Find in page…");
+  check("Find shows its shortcut", findRow?.accelerator === "CmdOrCtrl+F", findRow);
   check("no cookie or password import is offered (Plan 26 D3)", !JSON.stringify(menu.rows).match(/import|password/i));
   await dismissMenu();
   await sleep(300);
@@ -416,7 +419,10 @@ async function main() {
   await inView(`window.__keys.length = 0; true`);
   const fromPage = await mainEval(`(async () => {
     const { BrowserWindow, WebContentsView, webContents } = require("electron");
-    const win = BrowserWindow.getAllWindows()[0];
+    // The window holding the pane's view, which need not be the first: the quick chat panel is a window too.
+    const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.some((v) =>
+      v instanceof WebContentsView && v.webContents.getURL().startsWith(${JSON.stringify(SITE)})));
+    if (!win) return null;
     // Every hand-off of the keyboard to the window's own page, in order with the relay to the pane.
     const L = globalThis.__live; L.windowFocus = 0;
     const focus = win.webContents.focus.bind(win.webContents);
@@ -562,7 +568,7 @@ async function main() {
     await sleep(400); // the list waits for typing to pause, then asks the server
   };
   const suggestions = () => evalIn(c, `(() => { const l = document.querySelector('.browser-suggest'); if (!l) return null;
-    return { rows: [...l.querySelectorAll('[role=option]')].map((o) => ({ title: o.querySelector('.browser-suggest-title')?.textContent ?? "", url: o.querySelector('.browser-suggest-url')?.textContent ?? null, selected: o.getAttribute('aria-selected') === 'true' })),
+    return { rows: [...l.querySelectorAll('[role=option]')].map((o) => ({ title: (o.querySelector('.browser-suggest-title') ?? o.querySelector('.browser-suggest-search'))?.textContent ?? "", url: o.querySelector('.browser-suggest-url')?.textContent ?? null, selected: o.getAttribute('aria-selected') === 'true' })),
       bottom: l.getBoundingClientRect().bottom, inHost: !!document.querySelector('.browser-view-host .browser-suggest'),
       hostTop: document.querySelector('.browser-view-host').getBoundingClientRect().top }; })()`);
   await typeAddress("");
@@ -666,12 +672,13 @@ async function main() {
     }
     return false; })()`);
   const centreOf = (js) => inView(`(() => { const r = (${js}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-  const annotateLit = () => evalIn(c, `document.querySelector('.browser-pane button[aria-label=Annotate]')?.getAttribute('aria-pressed')`);
+  // Annotate lives in the ⋯ menu, which has no lit state; while the pins are armed the pane holds Design mode off.
+  const annotateLit = () => evalIn(c, `String(document.querySelector('.browser-pane .browser-design-toggle')?.disabled)`);
   const barText = () => inView(`document.querySelector('[role=toolbar][aria-label=Annotate]')?.textContent ?? null`);
-  const pressAnnotate = () => evalIn(c, `(() => { document.querySelector('.browser-pane button[aria-label=Annotate]').click(); return true; })()`);
+  const pressAnnotate = () => choose(["Pin elements to send together"]);
   await pressAnnotate();
   const armedBar = await until(barText, 5_000, "the page's annotate toolbar").catch(() => null);
-  check("Annotate arms the page: its own toolbar is up in the page, and the pane's button is lit", !!armedBar?.includes("click to pin") && (await annotateLit()) === "true", { armedBar });
+  check("Annotate arms the page: its own toolbar is up in the page, and the pane holds Design mode off", !!armedBar?.includes("click to pin") && (await annotateLit()) === "true", { armedBar });
   for (const n of [1, 2, 3]) await clickInView(await centreOf(`document.getElementById("i${n}")`));
   const pinned = await until(async () => { const t = await barText(); return t?.includes("Annotating · 3") ? t : null; }, 5_000, "three pins").catch(() => barText());
   check("every click pins one and numbers it, and the toolbar counts them", !!pinned?.includes("Annotating · 3"), pinned);
@@ -708,11 +715,12 @@ async function main() {
   check("…the capture shows the numbered pins in the accent", blue(pixels?.badge) && blue(pixels?.border), pixels);
   check("…and not the toolbar, which is Realm's, not the page's", !!pixels && pixels.toolbar.r > 200 && pixels.toolbar.g > 200 && pixels.toolbar.b > 200, pixels?.toolbar);
   const after = await until(async () => ((await barText()) === null && (await annotateLit()) === "false" ? true : null), 5_000, "annotate taken down").catch(() => false);
-  check("Send takes the pins and the toolbar off the page and puts the button out", after);
+  check("Send takes the pins and the toolbar off the page and frees Design mode", after);
   const landed = await until(() => evalIn(c, `(() => {
     const pane = [...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector('.panel-title')?.textContent === ${JSON.stringify(TITLE)});
     const draft = pane?.querySelector('textarea')?.value ?? "";
-    const files = [...(pane?.querySelectorAll('.composer-attachments li') ?? [])].map((li) => li.textContent);
+    // Attachments are picture squares that print no name, so each is read by the path it carries.
+    const files = [...(pane?.querySelectorAll('.composer-attach-item:not([data-overflow]) > .attach-tile') ?? [])].map((t) => t.dataset.path ?? "");
     return draft.includes("@[3 annotations]") ? { draft, files, toast: document.querySelector('.toast[data-front] .toast-text')?.textContent ?? null } : null; })()`), 5_000, "the chip in the prompter").catch(() => null);
   check("…and ONE chip, \"3 annotations\", is waiting in the session's prompter", !!landed && (landed.draft.match(/@\[/g) ?? []).length === 1, landed?.draft);
   check("…with the capture of the pins attached beside it", !!landed?.files.some((f) => f.includes(capture ?? "nothing")), landed?.files);

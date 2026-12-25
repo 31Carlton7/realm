@@ -97,16 +97,16 @@ export function AgentsTab({ item, visible }: PaneProps) {
 
   /* The one being looked at: a harness agent of the lead's, or a delegated child at any depth. Until
      both the list and the lead's transcript have answered, an id that names neither may yet — a tab
-     restored at launch is read before either — so the body waits rather than flashing the overview.
-     A child older than the pages held is read alone. Once all have answered, an id naming nothing (a
-     child since deleted) is the overview. */
+     restored at launch is read before either — so the viewer shows its loader rather than flashing the
+     overview. A child older than the pages held is read alone. Once all have answered, an id naming
+     nothing (a child since deleted) says it is gone, with the way back. */
   const isHarness = shownId !== null && agents.some((a) => a.id === shownId && a.source === "harness");
   const child = useSubagent(leadId, isHarness ? null : shownId);
-  const shown = useMemo((): ShownSubagent | "pending" | null => {
+  const shown = useMemo((): ShownSubagent | "pending" | "gone" | null => {
     if (shownId === null) return null;
     if (isHarness) return { kind: "harness", id: shownId };
     if (child.found) return { kind: "child", ...child.found };
-    return child.known && leadRead ? null : "pending";
+    return child.known && leadRead ? "gone" : "pending";
   }, [shownId, isHarness, child.found, child.known, leadRead]);
 
   // The lead's pane lays its background opaque over the panes' sheet, so beside one the tab keeps the canvas (session.css).
@@ -119,7 +119,7 @@ export function AgentsTab({ item, visible }: PaneProps) {
   if (!lead) return <div className="pane-placeholder muted">This session no longer exists.</div>;
   return (
     <div className="subagents" data-visible={visible || undefined} data-over-wall={overWall || undefined}>
-      {shown === "pending" ? null : shown ? <SubagentViewer key={shownId!} leadId={leadId} shown={shown} /> : (
+      {shown ? <SubagentViewer key={shownId!} leadId={leadId} shown={shown} /> : (
         <>
           <div className="subagents-scroll" ref={scroller}>
             <ScrollFades scroller={scroller} />

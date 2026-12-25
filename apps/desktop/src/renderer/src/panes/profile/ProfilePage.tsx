@@ -10,6 +10,7 @@ import { ColourChoice } from "../../components/ColourPicker";
 import { SpaceIcon, SpaceTile } from "../../components/SpaceIcon";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
+import { usePageSection } from "../../components/page-entrance";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { MemoriesList } from "../../components/settings/MemoriesList";
 import { MemoryDoc } from "../../components/settings/MemoryDoc";
@@ -54,6 +55,7 @@ export function ProfilePage({ item }: PaneProps) {
   const selectSpace = useApp((s) => s.selectSpace);
   const tab = useApp((s) => (profile ? s.profilePageTab[profile.id] : undefined) ?? "general");
   const setProfilePageTab = useApp((s) => s.setProfilePageTab);
+  usePageSection(tab);
   const navigateInPane = useApp((s) => s.navigateInPane); // tabs are stops on the pane's trail
   const railStrip = useRef<HTMLDivElement>(null);
   useDissolve(railStrip, "x");

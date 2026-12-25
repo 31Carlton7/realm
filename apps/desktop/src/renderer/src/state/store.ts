@@ -1009,8 +1009,6 @@ export const SETTING_LAST_AGENT = LAST_AGENT_SETTING;
 export const SETTING_LAST_MODELS = "ui.lastModels";
 /** Whether the app keeps its decorative motion off for good. See `lowPower`. */
 const SETTING_LOW_POWER = "ui.lowPower";
-/** Whether a background keeps its own colours in a session rather than the 3.0 wallpaper treatment. See `backgroundOriginal`. */
-const SETTING_BACKGROUND_ORIGINAL = "ui.backgroundOriginal";
 /** Whether your own messages keep the theme's solid bubble. See `themeBubble`. */
 const SETTING_THEME_BUBBLE = "ui.themeBubble";
 /** Whether the playful bits are allowed to run at all. Off unless the stored value is exactly
@@ -1232,9 +1230,6 @@ export type AppState = TeammatesSlice & {
   background: string;
   /** Whether a background that can move does (`ui.backgroundMotion`). On by default. */
   backgroundMotion: boolean;
-  /** Whether a background keeps its own colours once a chat has begun (`ui.backgroundOriginal`),
-   *  rather than turning black and white in the theme's hue. Off by default: Theme tint. */
-  backgroundOriginal: boolean;
   /** Whether your own messages keep the theme's solid bubble (`ui.themeBubble`) rather than the
    *  see-through one on the prompter's ground. Off by default: see-through. */
   themeBubble: boolean;
@@ -2153,7 +2148,6 @@ export type AppState = TeammatesSlice & {
   setLowPower(v: boolean): Promise<void>;
   setBackground(v: string): Promise<void>;
   setBackgroundMotion(v: boolean): Promise<void>;
-  setBackgroundOriginal(v: boolean): Promise<void>;
   setThemeBubble(v: boolean): Promise<void>;
   setSidebarActivityOrder(v: boolean): Promise<void>;
   setConfirmDelete(v: boolean): Promise<void>;
@@ -2468,8 +2462,9 @@ export type AppState = TeammatesSlice & {
   /** Load (or catch up) a session's transcript. A first open reads from the end (`transcript-paging.ts`):
    *  the last screenful first, drawn as soon as it lands, then the rest of the tail in front of it,
    *  which is when the promise settles. After that, events after the last known seq are fetched and
-   *  reduced. */
-  openSession(id: string): Promise<void>;
+   *  reduced. A second open while a read is on its way returns at once and reads nothing; with `join`
+   *  it settles with that read instead, and fails if it fails. */
+  openSession(id: string, opts?: { join?: boolean }): Promise<void>;
   /** Say these sessions' transcripts are on screen, so the window keeps them; the function returned
    *  lets go. One nothing holds is dropped after a grace (`transcript-retention.ts`). */
   holdTranscripts(ids: readonly string[]): () => void;
@@ -4283,6 +4278,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** Persisted events that arrive while openSession is fetching; replayed after the fetch so order is kept. */
     const loading = new Map<string, StoredSessionEvent[]>();
+    /** Each of those reads, for an open that asks to `join` it. */
+    const reading = new Map<string, Promise<void>>();
     /** The earlier-stretch read in flight per session, so a second ask joins it rather than reading twice. */
     const loadingEarlier = new Map<string, Promise<void>>();
     /** The same for `loadEarlierAgents`, by session and the `earlier.from` it reads before. */
@@ -5452,7 +5449,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
 
     return {
       booted: false, onboardingPending: false, onboardingSessionId: null,
-      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, backgroundOriginal: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
+      sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
       connectionState: "connected",
@@ -5480,7 +5477,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       activeIndex() { const id = get().activeSpaceId; return id ? get().spaces.findIndex((s) => s.id === id) : -1; },
 
       async boot() {
-        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending, backgroundOriginal] = await Promise.all([
+        const [profiles, spaces, saved, savedProfile, theme, light, dark, legacyName, overrides, contrast, fonts, groundAlpha, paneAlpha, motion, lowPower, submitKey, sidebarCollapsed, sidebarWidth, activityOrder, askDelete, lastAgent, eggs, konami, quick, filesView, libraryView, documentsView, system, avatarPath, sidePanesHidden, lastModels, background, backgroundMotion, themeBubble, onboardingPending] = await Promise.all([
           api.listProfiles(), api.listSpaces(), api.getSetting(SETTING_ACTIVE_SPACE), api.getSetting(SETTING_ACTIVE_PROFILE), api.getSetting(SETTING_THEME),
           api.getSetting(SETTING_THEME_NAME.light), api.getSetting(SETTING_THEME_NAME.dark), api.getSetting(SETTING_THEME_NAME_LEGACY), api.getSetting(SETTING_THEME_OVERRIDES), api.getSetting(SETTING_CONTRAST), api.getSetting(SETTING_FONTS), api.getSetting(SETTING_GROUND_ALPHA), api.getSetting(SETTING_PANE_ALPHA), api.getSetting(REDUCED_MOTION_KEY), api.getSetting(SETTING_LOW_POWER), api.getSetting(SETTING_SUBMIT_KEY), api.getSetting(SETTING_SIDEBAR_COLLAPSED), api.getSetting(SETTING_SIDEBAR_WIDTH), api.getSetting(SETTING_SIDEBAR_ACTIVITY_ORDER), api.getSetting(SETTING_CONFIRM_DELETE), api.getSetting(SETTING_LAST_AGENT),
           api.getSetting(SETTING_EASTER_EGGS), api.getSetting(SETTING_KONAMI_UNLOCKED),
@@ -5499,7 +5496,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           api.getSetting(BACKGROUND_MOTION_SETTING),
           api.getSetting(SETTING_THEME_BUBBLE),
           api.getSetting(SETTING_ONBOARDING_PENDING),
-          api.getSetting(SETTING_BACKGROUND_ORIGINAL),
         ]);
         /* Phase 1 kept the background in this window's localStorage. Carried into the setting once, if the
            setting is unset, and then forgotten; a window that never chose one writes nothing. */
@@ -5528,7 +5524,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           themeOverrides: parseThemeOverrides(overrides), contrast: typeof contrast === "number" ? clampContrast(contrast) : CONTRAST_RANGE.default, fonts: parseFontPref(fonts),
           groundAlpha: typeof groundAlpha === "number" ? clampGroundAlpha(groundAlpha) : DEFAULT_GROUND_ALPHA, lowPower: lowPower === true,
           background: backgroundPref(carriedBackground ?? background), backgroundMotion: backgroundMotion !== false,
-          backgroundOriginal: backgroundOriginal === true, themeBubble: themeBubble === true,
+          themeBubble: themeBubble === true,
           paneAlpha: carriedPane, reduceMotion: isReducedMotionPref(motion) ? motion : REDUCED_MOTION_DEFAULT,
           submitKey: isSubmitKey(submitKey) ? submitKey : "enter", sidebarCollapsed: sidebarCollapsed === true,
           sidePanesHidden: sidePanesHidden === true,
@@ -6132,10 +6128,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ backgroundMotion: v });
         await api.setSetting(BACKGROUND_MOTION_SETTING, v);
       },
-      async setBackgroundOriginal(v) {
-        set({ backgroundOriginal: v });
-        await api.setSetting(SETTING_BACKGROUND_ORIGINAL, v);
-      },
       async setThemeBubble(v) {
         set({ themeBubble: v });
         await api.setSetting(SETTING_THEME_BUBBLE, v);
@@ -6238,7 +6230,6 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
         await get().setDefaultAgent(agentKind);
         await get().keepOnboardingPending();
-        if (await api.getSetting(BACKGROUND_SETTING) == null) await get().setBackground("off");
         const firstDraft = folder ? "Read the README and tell me how to run the tests." : "Help me plan the first task for this project.";
         await openNewSpace({ name, icon, color, profileId, folder, agentKind, firstDraft }, onboardingSpace);
         if (get().sidebarCollapsed) await get().toggleSidebar();
@@ -7131,12 +7122,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // first pending permission of a focused pane (U-H4). There is nothing further to open.
         return get().revealSession(sid, spaceOf(sid));
       },
-      async openSession(id) {
+      async openSession(id, opts) {
         // A read of this log's end already on its way is waited for rather than made twice.
         const ahead = prefetching.get(id);
         if (ahead) await ahead;
-        if (loading.has(id)) return;
+        if (loading.has(id)) return opts?.join ? reading.get(id) : undefined;
         loading.set(id, []);
+        let done!: () => void, fail!: (e: unknown) => void;
+        const opening = new Promise<void>((resolve, reject) => { done = resolve; fail = reject; });
+        opening.catch(() => {}); // nobody may have joined it
+        reading.set(id, opening);
         // Buffered deltas are discarded rather than replayed onto the transcript this rebuilds: the
         // fetch re-derives it from persisted events and the reply streaming now, which is the same
         // text those deltas were spelling out.
@@ -7186,7 +7181,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (opened) get().run(() => get().refreshScripts(opened.spaceId));
           foldRead(id, read, withStreamed(id, loading.get(id) ?? [], streaming), early ? early.earlier : read.earlier);
           if (early || !held) fill = TAIL_EVENTS - (early ?? read).events.length;
-        } finally { loading.delete(id); }
+        } catch (e) {
+          fail(e);
+          throw e;
+        } finally {
+          loading.delete(id);
+          if (reading.get(id) === opening) reading.delete(id);
+          done();
+        }
         // Read with nothing holding it (a store action reading a log to act on it), it starts its grace.
         if (!retention.isHeld(id)) sweepTranscripts();
         // The rest of the tail, read in front of the end already on screen.
