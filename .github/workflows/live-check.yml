@@ -83,6 +83,7 @@ on:
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
+          - session-open-motion-live.mjs
           - settings-set-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-subagents-cap-live.mjs
