@@ -7,7 +7,7 @@ import { ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, Computer
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
-import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
+import { ProfileSchema, SpaceSchema, ProjectSchema, ItemSchema, ItemKindSchema, IdSchema, HexColorSchema, SessionSchema, SessionListRowSchema, HostProjectSchema, LOCAL_HOST, AgentKindSchema, SessionStatusSchema, EnvironmentSchema, CheckpointSchema, BrowserSchema, BrowserHistoryPageSchema, IconAssetSchema, DocumentWorkspaceSchema, DocumentEntrySchema, DocumentKindSchema, QueuedPromptSchema, QueueTurnSchema } from "./entities";
 
 import { ElementChipSchema, MAX_ELEMENT_CHIPS } from "./chips";
 import { LayoutSchema } from "./layout";
@@ -2309,6 +2309,8 @@ export const Methods = {
   /** Asks Realm on a computer its version and protocol and says how it fits this Mac's. A set-up
    *  computer that is older reads `needs-update` from then on, until it is updated. */
   "computers.version": { params: z.object({ id: IdSchema }), result: ComputerRealmSchema },
+  /** The projects Realm on a computer has, in every space there, one per folder. */
+  "computers.projects": { params: z.object({ id: IdSchema }), result: z.object({ projects: z.array(HostProjectSchema) }) },
   /** Updates Realm on a computer to this Mac's version once no turn is running there, and goes back to
    *  the version it had if the new one fails its check. Answers at once, like `computers.setup`; `from`
    *  tries an update that stopped again from that step. */
@@ -2591,6 +2593,11 @@ export const Methods = {
    *  that produced them. Cross-space environments are refused (ENVIRONMENT_WRONG_SPACE). `cwd` follows,
    *  since it is derived from the environment row on every read. */
   "sessions.setEnvironment": { params: z.object({ id: IdSchema, environmentId: IdSchema }), result: SessionSchema },
+  /** Puts an untouched session on another computer (the machine chip), and on a project there (the
+   *  project chip beside it), or back on this Mac with `LOCAL_HOST`. Guarded like `setEnvironment`:
+   *  rejected (SESSION_STARTED) once the session has any event. The session is made on that computer
+   *  with its first message. */
+  "sessions.setHost": { params: z.object({ id: IdSchema, host: z.string().min(1), project: HostProjectSchema.nullable().default(null) }), result: SessionSchema },
   /** Move an untouched session to another space (the sidebar's "Move to space…"). Server-guarded
    *  exactly like setAgent/setEnvironment: rejected (SESSION_STARTED) once the session has any event.
    *  Re-points environment_id at the destination space's primary checkout and clears project_id — a

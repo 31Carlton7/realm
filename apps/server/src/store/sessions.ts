@@ -1,6 +1,6 @@
 import { planProgressOf } from "@realm/view";
 import { statements, type Db } from "../db/database";
-import { HARNESS_AGENT_TOOLS, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
+import { HARNESS_AGENT_TOOLS, HostProjectSchema, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type HostProject, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
 
@@ -8,7 +8,14 @@ type Row = { id: string; space_id: string; project_id: string | null; agent_kind
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
   terminal_item_id: string | null; dispatched_by_kind: DispatchKind | null; dispatched_by_session_id: string | null;
   teammate_id: string | null; teammate_home: number;
-  provider_cursor: string | null; rewind_fork_json: string | null; rewind_refusal: string | null; activity_at: number; account_id: string | null; host: string; created_at: number; updated_at: number };
+  provider_cursor: string | null; rewind_fork_json: string | null; rewind_refusal: string | null; activity_at: number; account_id: string | null; host: string; host_project_json: string | null; created_at: number; updated_at: number };
+/** Null for a project a newer Realm wrote in a shape this one cannot read: the session falls back to
+ *  the computer's own folder rather than failing every list it is in. */
+function hostProjectOf(json: string | null): HostProject | null {
+  if (!json) return null;
+  try { return HostProjectSchema.safeParse(JSON.parse(json)).data ?? null; } catch { return null; }
+}
+
 const toSession = (r: Row): Session => ({
   id: r.id, spaceId: r.space_id, projectId: r.project_id, agentKind: r.agent_kind, model: r.model, effort: r.effort,
   fastMode: r.fast_mode === 1,
@@ -16,7 +23,8 @@ const toSession = (r: Row): Session => ({
   lastEventSeq: r.last_event_seq, seenSeq: r.seen_seq, terminalItemId: r.terminal_item_id,
   dispatchedBy: r.dispatched_by_kind ? { kind: r.dispatched_by_kind, sessionId: r.dispatched_by_session_id } : null,
   teammateId: r.teammate_id, teammateHome: r.teammate_home === 1,
-  activityAt: r.activity_at, accountId: r.account_id, host: r.host, createdAt: r.created_at, updatedAt: r.updated_at,
+  activityAt: r.activity_at, accountId: r.account_id, host: r.host, hostProject: hostProjectOf(r.host_project_json),
+  createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 /**
@@ -193,6 +201,11 @@ export class SessionsStore {
     if (env.space_id !== cur.spaceId) throw new RpcError("ENVIRONMENT_WRONG_SPACE", "that environment belongs to another space");
     this.db.prepare("UPDATE sessions SET environment_id = ?, updated_at = ? WHERE id = ?").run(environmentId, now(), id);
     return this.get(id)!;
+  }
+  setHost(id: string, host: string, project: HostProject | null): Session {
+    this.db.prepare("UPDATE sessions SET host = ?, host_project_json = ?, updated_at = ? WHERE id = ?").run(host, project ? JSON.stringify(project) : null, now(), id);
+    const s = this.get(id); if (!s) throw new NotFoundError("session", id);
+    return s;
   }
   /** Re-point space_id, environment_id, and project_id together (SessionService.moveToSpace's write
    *  path). Distinct from `setEnvironment`: that method holds space_id fixed and only lets the

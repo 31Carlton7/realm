@@ -72,7 +72,7 @@ describe("cloud computers migration", () => {
     const { path, db } = upgraded();
     db.exec(`
       UPDATE cloud_hosts SET driver = 'existing', setup_state = 'ready', os = 'linux', arch = 'arm64', remote_port = 4318 WHERE id = 'g';
-      INSERT INTO sessions VALUES ('s1');
+      INSERT INTO sessions (id) VALUES ('s1');
       INSERT INTO computer_setup_steps (host_id, step, state) VALUES ('g', 'connect', 'done');
       INSERT INTO host_outbox VALUES ('m1', 's1', 'sessions.send', '{}', 'd1', 5);
       INSERT INTO host_deliveries VALUES ('mac-1', 'd1', 'sessions.send', '{}', 5);
@@ -99,7 +99,7 @@ describe("cloud computers migration", () => {
       db.exec("INSERT INTO host_deliveries VALUES ('mac-1', 'd1', 'sessions.send', '{}', 1), ('mac-2', 'd1', 'sessions.send', '{}', 1)");
       expect(() => db.exec("INSERT INTO host_deliveries VALUES ('mac-1', 'd1', 'sessions.send', '{}', 2)")).toThrow(/UNIQUE/);
 
-      db.exec(`INSERT INTO sessions VALUES ('s1'), ('s2');
+      db.exec(`INSERT INTO sessions (id) VALUES ('s1'), ('s2');
         INSERT INTO host_outbox VALUES ('m1', 's1', 'sessions.send', '{}', 'd1', 1), ('m2', 's2', 'sessions.answer', '{}', 'd2', 2);
         DELETE FROM sessions WHERE id = 's1';`);
       expect(db.prepare("SELECT id FROM host_outbox").all()).toEqual([{ id: "m2" }]);

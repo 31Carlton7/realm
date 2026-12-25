@@ -1,7 +1,7 @@
 import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec, type CloudHostState } from "@realm/contracts";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
-import type { CloudHostsStore } from "../store/cloud-hosts";
+import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
 import type { CloudProviders } from "./provider";
 
 /**
@@ -24,6 +24,8 @@ export class CloudHostService {
   }
 
   get(id: string): CloudHost | null { return this.store.get(id); }
+
+  reach(id: string): HostReach | null { return this.store.reach(id); }
 
   account(id: string): string | null { return this.store.account(id); }
 

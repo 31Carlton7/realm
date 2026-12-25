@@ -98,13 +98,13 @@ void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
 export const FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D u_img;
-uniform vec2 u_res, u_grid, u_imgSize;
+uniform vec2 u_res, u_origin, u_grid, u_imgSize;
 uniform float u_time, u_lo, u_hi, u_contrast, u_invert, u_density, u_period;
 uniform vec3 u_bg, u_far;
 out vec4 o;
 const float BAYER4[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
 void main() {
-  vec2 frag = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y);
+  vec2 frag = vec2(gl_FragCoord.x - u_origin.x, u_res.y - (gl_FragCoord.y - u_origin.y));
   vec2 cell = floor(frag * u_grid / u_res);
   vec2 at = cell + 0.5;
   // effect.js sampleLuma: cover-fit into the grid, a 2 % breathing zoom and a few cells of pan.
@@ -190,14 +190,17 @@ export class WallRenderer {
     return this.loc.get(name) ?? null;
   }
 
-  /** One frame at the canvas's size. `dpr` maps the look's CSS cell onto it; `time` is seconds of drift, 0 for still. */
-  draw(look: WallLook, tones: ReturnType<typeof wallTones>, levels: [number, number], dpr: number, time: number) {
+  /** One frame in the canvas's bottom-right `size` (the whole canvas by default). `dpr` maps the look's CSS cell
+   *  onto it; `time` is seconds of drift, 0 for still. */
+  draw(look: WallLook, tones: ReturnType<typeof wallTones>, levels: [number, number], dpr: number, time: number,
+    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }) {
     if (!this.ready) return;
     const gl = this.gl;
-    const { width: W, height: H } = this.canvas;
+    const { w: W, h: H } = size;
     const step = Math.max(1, look.cell * dpr);
-    gl.viewport(0, 0, W, H);
+    gl.viewport(this.canvas.width - W, 0, W, H);
     gl.uniform2f(this.u("u_res"), W, H);
+    gl.uniform2f(this.u("u_origin"), this.canvas.width - W, 0);
     gl.uniform2f(this.u("u_grid"), Math.max(1, Math.round(W / step)), Math.max(1, Math.round(H / step)));
     gl.uniform2f(this.u("u_imgSize"), this.imgSize[0], this.imgSize[1]);
     gl.uniform1f(this.u("u_time"), time);

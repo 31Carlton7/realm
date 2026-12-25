@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { sessionEvent, type AskAnswers, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { sessionEvent, type AskAnswers, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
@@ -134,10 +134,13 @@ export class HostRouter {
       const c = await this.link(s.host);
       const remoteSpaceId = this.d.store.remoteSpaceFor(s.host, s.spaceId) ?? await this.makeSpace(c, s.host, s.spaceId);
       // Each id is made from what the call is for, so a retry after a lost reply sends the same one
-      // and the host hands back what it made the first time.
+      // and the host hands back what it made the first time. A session moved to another project there
+      // before its first message is another call.
+      const project = s.hostProject ?? null;
       const { session: remote } = await c.call<{ session: Session }>("sessions.create", {
         spaceId: remoteSpaceId, agentKind: s.agentKind, model: s.model, effort: s.effort, permissionMode: s.permissionMode, title: s.title,
-        deliveryId: `session:${sessionId}`,
+        projectId: project?.id ?? null, environmentId: project?.environmentId ?? null,
+        deliveryId: project ? `session:${sessionId}:${project.id}:${project.environmentId ?? ""}` : `session:${sessionId}`,
       });
       const row = this.d.store.insert({ sessionId, hostId: s.host, remoteSpaceId, remoteSessionId: remote.id });
       // Anything the host recorded before the row existed had no local session to land on.
@@ -148,6 +151,32 @@ export class HostRouter {
       this.d.emit(sessionId, sessionEvent("error", { message: `Could not start this session on its computer: ${e instanceof Error ? e.message : String(e)}` }));
       throw e;
     }
+  }
+
+  /** Whether something for the session is on its way to its computer: the session being made there,
+   *  or a call held to send. Its computer can no longer change then (`sessions.setHost`). */
+  inFlight(sessionId: string): boolean {
+    return this.attaching.has(sessionId) || this.d.outbox.first(sessionId) !== null;
+  }
+
+  /** Lets go of the host session made for `sessionId`, which has not run yet, so its next call makes
+   *  one where it is now (`sessions.setHost`). */
+  forget(sessionId: string): void {
+    this.d.store.delete(sessionId);
+    this.held.delete(sessionId);
+  }
+
+  /** The projects Realm on a computer has, in every space there, one per folder. */
+  async projects(hostId: string): Promise<HostProject[]> {
+    const c = await this.link(hostId);
+    const spaces = await c.call<{ id: string }[]>("spaces.list");
+    const byPath = new Map<string, HostProject>();
+    for (const space of spaces) {
+      for (const p of await c.call<Project[]>("projects.list", { spaceId: space.id })) {
+        if (!byPath.has(p.rootPath)) byPath.set(p.rootPath, { id: p.id, name: p.name, path: p.rootPath, environmentId: null });
+      }
+    }
+    return [...byPath.values()];
   }
 
   private async makeSpace(c: CtlClient, hostId: string, localSpaceId: string): Promise<string> {
@@ -402,6 +431,8 @@ export class HostRouter {
   private async connect(hostId: string): Promise<CtlClient> {
     if (this.closed) throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down");
     const c = await this.d.dial(hostId);
+    // A dial that answers after close() would mirror into a database that is closing.
+    if (this.closed) { c.close(); throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down"); }
     const rows = this.d.store.onHost(hostId);
     for (const r of rows) this.held.set(r.sessionId, []);
     c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, payload as Remote); });
@@ -430,6 +461,8 @@ export class HostRouter {
   }
 
   private onRemote(hostId: string, e: Remote): void {
+    // close() lets go of its links without waiting, so an event can still arrive on one.
+    if (this.closed) return;
     const row = this.d.store.byRemote(hostId, e.sessionId);
     if (!row) return;
     const held = this.held.get(row.sessionId);

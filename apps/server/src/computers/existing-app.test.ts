@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
 import { waitFor } from "../test-utils";
+import { hostTokenService } from "../hosts/tokens";
 import { memorySecrets } from "./secrets";
 import { sshKeyService } from "./ssh-keys";
 
@@ -43,7 +44,11 @@ async function addUnreachable(secrets: ReturnType<typeof memorySecrets> | undefi
     let setup: Any = null;
     await waitFor(async () => (setup = await c.call("computers.setup.get", { id: added.hostId })).state === "failed", { timeout: 20_000 });
     const log = readFileSync(join(home, "realm", "logs", "computers", `${added.hostId}.log`), "utf8");
-    return { hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log };
+    const { hosts } = await c.call("hosts.list", {});
+    const space = await c.call("spaces.create", { profileId: (await c.call("profiles.create", { name: "W" })).id, name: "S" });
+    const { session } = await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" });
+    const moved = await c.call("sessions.setHost", { id: session.id, host: added.hostId, project: null });
+    return { home, hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts, moved };
   } finally {
     c.close();
   }
@@ -57,9 +62,31 @@ describe("computers.add for a computer the person has", () => {
     expect(log).toContain("added lab: dev@127.0.0.1:1");
   });
 
+  it("lists it among the computers a session can run on, under its driver's name and mark", async () => {
+    const { hostId, hosts, moved } = await addUnreachable(memorySecrets());
+    expect(hosts.find((h: Any) => h.id === hostId)).toMatchObject({ kind: "existing", name: "lab", driver: { name: "A computer you have", logo: "linux" }, available: false });
+    // A session can be put on it: it is a computer this Mac knows, though Realm did not make it.
+    expect(moved.host).toBe(hostId);
+  });
+
   it("logs in for Connect with the person's keys, never asking Realm's agent, even with no Keychain", async () => {
     const { connect } = await addUnreachable(undefined);
     expect(connect.state).toBe("failed");
     expect(connect.error).not.toMatch(/SSH key|Keychain|agent/);
+  });
+
+  it("stays available after a restart when its token is in the Keychain", async () => {
+    const secrets = memorySecrets();
+    const { home, hostId } = await addUnreachable(secrets);
+    await secrets.set(hostTokenService(hostId), "token-from-setup");
+    app!.db.prepare("UPDATE cloud_hosts SET endpoint_json = ? WHERE id = ?").run(JSON.stringify({ kind: "ssh-tunnel" }), hostId);
+    await app!.close();
+    app = await createApp({ home: join(home, "realm"), port: 0, userHome: join(home, "user"), computerSecrets: secrets });
+    const c = await client(app.port);
+    try {
+      await waitFor(async () => (await c.call("hosts.list", {})).hosts.find((h: Any) => h.id === hostId)?.available === true);
+    } finally {
+      c.close();
+    }
   });
 });

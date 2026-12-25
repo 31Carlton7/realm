@@ -127,9 +127,10 @@ export class CloudService {
     return this.d.disconnected.has(host.provider, this.d.hosts.account(host.id), host.accountId);
   }
 
-  /** Whether a session can be started on the host: Realm made it, on an account not disconnected. */
+  /** Whether a session can be started on the host: one Realm made, on an account not disconnected, or
+   *  one the person has. */
   runsOn(id: string): boolean {
-    const host = this.d.hosts.get(id);
+    const host = this.d.hosts.reach(id);
     return host !== null && !this.hidden(host);
   }
 

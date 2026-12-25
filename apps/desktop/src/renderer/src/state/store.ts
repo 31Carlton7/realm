@@ -29,7 +29,7 @@ import {
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
-  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type ComputerDriver, type ComputerEdit, type ComputerSetup, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
+  type Account, type AgentKind, type AgentSignIn, type Attachment, type Keybinding, type LibraryBrowse, type LibraryBrowseResult, type LibraryEntry, type LibraryQuery, type LibraryStarInput, type FailoverPolicy, type LayaMode, type LayaStatus, type CloudAccountAdd, type CloudHostSpec, type CloudStatus, type CloudAccountProvider, type MadeByRealm, type ComputerDriver, type ComputerEdit, type ComputerRealm, type ComputerSetup, type ComputerState, type DriverId, type ExistingCheck, type SetupStepId, type SshTarget, type CliJobEnd, type CliJobOutput, type CliJobStart, type CliStatus, type BrowserCredential, type BrowserPickedElement, type Passkey, type DelegatedRun, type DelegationGroup, type ElementChip, type BrowserCredentialInput, type Checkpoint, type TurnChanges, type DiffSummary, type Environment, type FileDiff, type GitInfo, type IconAsset, type ImportApplyParams, type ImportRefileCandidate, type ImportRefileParams, type ImportRefileResult, type ImportResult, type ImportScan, type Item, type GuideProgress, type Lecture, type MeetingNotesList, type PlynnImportResult, type PlynnMeeting, type StartLectureResult, type Layout, type LayoutLeaf, type MachineImageProgress, type MachineState, type SimulatorState, type Goal, type GoalStatus, type Host, type HostProject, type UnlockedEggPack, type McpCall, type McpImportCandidate, type McpOauthStatus, type McpServer, type McpSignInOptions, type McpServerStatus, type McpTransport, type MemoryClaudeBackfill, type MemoryClaudeImport, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type MemoryLibraryType, type MemoryRemoteCheck, type MemoryRepoCommit, type MemoryRepoScope, type MemoryRepoState, type MemorySources, type MemoryState, type MethodResult, type Notification, type PlanLimits, type Profile, type Project, type QueuedPrompt, type QueueTurn, type RestorePreview, type RestoreResult, type ReviewResult, type SearchResults, type Session, type SessionListRow, type SessionMode, type SessionStatus, type Ship, type ShipResult, type Skill, type SkillDetail, type UserCommand, type Script, type ScriptInput, type SandboxState, type ExecutionSandboxPrefs, type ProjectGrepResult, type ProjectFilesResult, type Space, type SpaceGroups, type StoredSessionEvent, type WorktreeAck, type WorktreeStatus, type SkillSource, type Run, type RunAttempt, type RunState, type Schedule, type CreateScheduleInput, type UpdateScheduleInput, type UsageBudget, type UsageBucketKind, type UsageDay, type UsageRecords, type UsageSummary, type ResourceReport, type ResourcePolicies, type ResourcePolicyKey, type FreeAction, type StorageReport, type StorageKind, type StorageEntry, type StorageCleanResult,
 } from "@realm/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { boundsOf, type Rect } from "./no-overlay";
@@ -327,6 +327,10 @@ export type Api = TeammatesApi & {
   computerMade(): Promise<{ made: MadeByRealm[]; problems: string[] }>;
   /** `computers.update`: Update Realm on it, or Try again from `from`. */
   computerUpdate(id: string, from?: SetupStepId): Promise<ComputerSetup>;
+  /** `computers.version`: Realm's version there, and how it fits this Mac's. */
+  computerVersion(id: string): Promise<ComputerRealm>;
+  /** `computers.projects`: the projects Realm has on that computer. */
+  computerProjects(id: string): Promise<{ projects: HostProject[] }>;
   /** Native folder picker; resolves null when cancelled. */
   pickFolder(): Promise<string | null>;
   /** Native multi-select file picker; resolves [] when cancelled. */
@@ -532,6 +536,8 @@ export type Api = TeammatesApi & {
   layaDeleteRecordings(): Promise<LayaStatus>;
   /** `sessions.setEnvironment` — same guard: rejected once the session has any event. */
   setSessionEnvironment(id: string, environmentId: string): Promise<Session>;
+  /** `sessions.setHost`: the same guard, rejected once the session has any event. */
+  setSessionHost(id: string, host: string, project: HostProject | null): Promise<Session>;
   /** `sessions.moveToSpace` — same guard as setAgent/setEnvironment: rejected once the session has any event. */
   moveSessionToSpace(id: string, spaceId: string): Promise<Session>;
   /** `sessions.keep`: list an unlisted session (the quick chat) in a space, moving it there first. */
@@ -1168,6 +1174,9 @@ export type Sheet =
   | { kind: "add-computer"; hostId?: string; name?: string }
   /** Edit computer: what is true of it now, and what its driver lets change. */
   | { kind: "edit-computer"; hostId: string }
+  /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
+   *  what `computers.version` said of it. */
+  | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }
   | { kind: "wrap-up-lecture" }
   | { kind: "plynn-import" }
   /** One plan out of a session's summary, named by the session that proposed it and the plan's own
@@ -1977,6 +1986,8 @@ export type AppState = TeammatesSlice & {
   computerDrivers: ComputerDriver[] | null;
   /** Each computer's setup as `computers.setup.changed` last said it, by host id. */
   computerSetups: Record<string, ComputerSetup>;
+  /** The projects Realm has on each computer, by host id, as `computers.projects` last said. */
+  hostProjects: Record<string, HostProject[]>;
   /** `system.info.userName` — the account's first name, for the hero prompter's greeting. "" when the
    *  host reports no real name (or before boot's fetch answers), which the greeting reads as "greet
    *  the space, not the person" rather than as a blank to print. */
@@ -2464,6 +2475,13 @@ export type AppState = TeammatesSlice & {
   removeComputer(id: string): Promise<void>;
   /** Update Realm on a computer, or Try again from `from` after it rolled back. */
   updateComputer(id: string, from?: SetupStepId): Promise<void>;
+  loadHostProjects(hostId: string): Promise<void>;
+  /** Puts an untouched session on another computer, asking first (`computer-older`) when Realm there
+   *  does not match this Mac's. */
+  pickSessionHost(sessionId: string, hostId: string): Promise<void>;
+  setSessionHost(sessionId: string, hostId: string, project: HostProject | null): Promise<void>;
+  /** Updates Realm on the computer, puts the session there, and shows the update's steps. */
+  updateComputerFor(sessionId: string, hostId: string, name: string): Promise<void>;
   closeSheet(): void;
   /** Each browser pane reports the rect its native view paints; null when it stops (unmount, no
    *  page). The registration point for W2's no-overlay invariant. */
@@ -5525,7 +5543,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
       sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
-      hosts: [], computerDrivers: null, computerSetups: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
+      hosts: [], computerDrivers: null, computerSetups: {}, hostProjects: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
@@ -7031,6 +7049,29 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         }
       },
       async updateComputer(id, from) { get().applyComputerSetup(await api.computerUpdate(id, from)); },
+      async loadHostProjects(hostId) {
+        const { projects } = await api.computerProjects(hostId);
+        set({ hostProjects: { ...get().hostProjects, [hostId]: projects } });
+      },
+      async pickSessionHost(sessionId, hostId) {
+        const host = get().hosts.find((h) => h.id === hostId);
+        if (host && host.kind !== "mac") {
+          const realm = await api.computerVersion(hostId);
+          if (realm.fit === "older" || realm.fit === "update-mac") {
+            get().openSheet({ kind: "computer-older", sessionId, hostId, name: host.name, realm });
+            return;
+          }
+        }
+        await get().setSessionHost(sessionId, hostId, null);
+      },
+      async setSessionHost(sessionId, hostId, project) {
+        mergeSession(await api.setSessionHost(sessionId, hostId, project));
+      },
+      async updateComputerFor(sessionId, hostId, name) {
+        get().applyComputerSetup(await api.computerUpdate(hostId));
+        await get().setSessionHost(sessionId, hostId, null);
+        get().openSheet({ kind: "add-computer", hostId, name });
+      },
       closeSheet() { set({ sheet: null }); },
       // Reference-stable: an unchanged rect never produces a new array, so the popover/palette/
       // sheet subscribers only re-place on real movement, not on every rAF echo.

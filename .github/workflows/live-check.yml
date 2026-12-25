@@ -49,6 +49,7 @@ on:
           - browser-design-live.mjs
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
+          - chip-computer-live.mjs
           - cloud-accounts-live.mjs
           - cloud-cli-disconnect-live.mjs
           - cloud-disconnect-live.mjs
@@ -157,6 +158,7 @@ env:
     aws-gate-off-live.mjs
     back-home-live.mjs
     browser-design-live.mjs
+    chip-computer-live.mjs
     cloud-accounts-live.mjs
     cloud-machines-live.mjs
     docs-library-live.mjs

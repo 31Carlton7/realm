@@ -1056,11 +1056,14 @@
 .delegation-wait-head .spinner { color: var(--accent); }
 .delegation-wait-head strong {
   min-width: 0;
+  font-weight: var(--t-weight-medium);
+  color: var(--ink);
+}
+.delegation-wait-name {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: var(--t-weight-medium);
-  color: var(--ink);
 }
 .delegation-wait-meta { flex: none; color: var(--ink-3); }
 .delegation-wait-meta { white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -1365,7 +1368,13 @@
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
   /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
   .prompter-stack-line .prompter-stack-roll { flex: none; }
-  .prompter-stack-line .prompter-stack-agents b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* A count and its word are two items on a line one row tall: where the word does not fit it wraps
+     below and is clipped whole, so the line never reads "8…". */
+  .prompter-stack-line .prompter-stack-agents b { display: flex; flex-wrap: wrap; flex: 0 1 auto; min-width: 0; height: var(--t-small-line); overflow: hidden; }
+  .prompter-stack-line .prompter-stack-agent-word { white-space: pre; }
+  /* Wrapped out of sight, the word still held its width in the count's box, a gap before the roll;
+     PrompterStack takes it out once it wraps. */
+  .prompter-stack-line .prompter-stack-agents[data-word-hidden] .prompter-stack-agent-word { display: none; }
   .prompter-stack-line { gap: var(--sp-1-5); }
   .prompter-stack-line .prompter-stack-rule { margin: 0; }
   /* The time and the two marks go before "needs you" would: the head drops its time at this width

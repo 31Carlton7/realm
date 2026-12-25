@@ -1,6 +1,6 @@
 import { Icon, type IconName } from "@realm/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AGENT_META, type AgentKind, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, scanMentions, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
+import { AGENT_META, LOCAL_HOST, type AgentKind, AGENT_SKILL_SUPPORT, MAC_SKILL_ID, PLAN_PERMISSION_MODE, basenameOf, defaultAccountId, defaultModelKey, expandLinkChips, hasAccounts, holdsGoalMode, keepLiveRefs, offeredModes, sessionModeOf, type Item, type LinkChip, type MentionRef, type UnlabelledRef, type SessionMode, type TabEntry, type Skill, runnableCommands, scanMentions, sessionEvent, type UserCommand, type TurnChanges, SESSION_VIEWS, SESSION_VIEW_COPY, type SessionView } from "@realm/contracts";
 
 /** A stable empty list for the commands selector. A fresh `[]` in the selector is a new reference on
  *  every render, which is how a zustand subscription turns into a render loop. */
@@ -408,6 +408,13 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const userName = useApp((s) => s.userName);
   const environments = useApp((s) => s.environments);
   const setSessionEnvironment = useApp((s) => s.setSessionEnvironment);
+  const pickSessionHost = useApp((s) => s.pickSessionHost);
+  const setSessionHost = useApp((s) => s.setSessionHost);
+  const loadHostProjects = useApp((s) => s.loadHostProjects);
+  const sessionHost = session?.host ?? LOCAL_HOST;
+  const hostProjects = useApp((s) => s.hostProjects[sessionHost] ?? null);
+  // The project chip on another computer lists what Realm has there, read again each time it goes there.
+  useEffect(() => { if (sessionHost !== LOCAL_HOST) loadHostProjects(sessionHost).catch(() => {}); }, [sessionHost, loadHostProjects]);
   const moveSessionToNewWorktree = useApp((s) => s.moveSessionToNewWorktree);
   // A plain folder has no worktrees, so its prompter offers none (store.ts, `spaceIsPlainFolder`).
   // Until git has answered for the space's checkout the prompter offers none either, and holds the
@@ -930,6 +937,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onToggleSkill={(skillId, enabled) => run(() => setSkillEnabled(session.spaceId, skillId, enabled))}
             onManageSkills={() => openSpacePage(session.spaceId, "skills")}
             hosts={hosts} onAddComputer={() => openSheet({ kind: "add-computer" })} userName={userName} environments={spaceEnvironments}
+            onPickHost={(hostId) => run(() => pickSessionHost(id, hostId))} hostProjects={hostProjects}
+            onPickHostProject={(project) => run(() => setSessionHost(id, session.host, project))}
             onSelectEnvironment={(envId) => run(() => setSessionEnvironment(id, envId))}
             onNewWorktree={checkoutGit === "repo" ? () => run(() => moveSessionToNewWorktree(id)) : undefined}
             workspacePending={checkoutGit === "unknown"}

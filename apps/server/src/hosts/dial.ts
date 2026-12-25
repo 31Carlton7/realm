@@ -8,7 +8,7 @@ import { CtlError } from "../ctl/errors";
  * host is dialled on `tunnelPort`, the loopback end of the tunnel manager's `ssh -L`, which the client
  * allows in plaintext as it does any port on this machine.
  */
-export function cloudHostTarget(host: CloudHost | null, hostId: string, token: string | null, tunnelPort: number | null = null): Target {
+export function cloudHostTarget(host: Pick<CloudHost, "name" | "provider" | "endpoint"> | null, hostId: string, token: string | null, tunnelPort: number | null = null): Target {
   if (!host) throw new CtlError("HOST_NOT_FOUND", `no computer ${hostId} is recorded on this Mac`);
   if (!host.endpoint) throw new CtlError("HOST_UNREACHABLE", `${host.name} has no address yet`);
   if (host.endpoint.kind === "preview") throw new CtlError("HOST_UNREACHABLE", `Realm cannot reach a ${host.provider} host through its preview URL yet`);

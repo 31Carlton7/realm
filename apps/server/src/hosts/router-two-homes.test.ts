@@ -62,6 +62,28 @@ function link(to: number) {
   return { up, down };
 }
 
+/** A link to the other home that drops its connections as it shuts, and holds every one made while it
+ *  is shut until it opens. */
+async function gate(to: number) {
+  let shut = true;
+  const waiting: Socket[] = [];
+  const sockets = new Set<Socket>();
+  const pass = (a: Socket) => {
+    const b = connectTcp(to, "127.0.0.1");
+    for (const s of [a, b]) { sockets.add(s); s.on("error", () => {}); s.on("close", () => { a.destroy(); b.destroy(); sockets.delete(s); }); }
+    a.pipe(b); b.pipe(a);
+  };
+  const server = createServer((a) => { if (shut) { a.pause(); a.on("error", () => {}); waiting.push(a); } else pass(a); });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  return {
+    port: (server.address() as AddressInfo).port,
+    held: () => waiting.length,
+    open: () => { shut = false; for (const a of waiting.splice(0)) { pass(a); a.resume(); } },
+    shut: () => { shut = true; for (const s of sockets) s.destroy(); },
+    close: () => new Promise<void>((resolve) => { for (const s of [...sockets, ...waiting]) s.destroy(); server.close(() => resolve()); }),
+  };
+}
+
 const texts = (events: StoredSessionEvent[]) => events.filter((e) => e.event.type === "user_message").map((e) => (e.event.payload as { text: string }).text);
 
 it("runs a hosted session on the other home and mirrors its events back, resuming after the host restarts", async () => {
@@ -273,5 +295,112 @@ it("acts once on a call a Mac sends again, keeps its id until the Mac confirms, 
     await waitFor(() => ids().length === 0, { timeout: 5_000 });
   } finally {
     c.close();
+  }
+}, 30_000);
+
+it("runs an untouched session on the computer and project picked for it, and keeps it there once it has run", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const hostId = newId();
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) } });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  recordHost(mac, hostId, host.access!.port);
+  new TokenFile(macHome).set(hostId, token);
+
+  // A project the computer already has, made there as its own app would.
+  const there = await connect({ kind: "url", url: `ws://127.0.0.1:${host.access!.port}`, token, ca: null, allowPlaintext: true });
+  const root = tempDir("realm-host-project-");
+  const hostSpace = await there.call<{ id: string }>("spaces.create", { profileId: (await there.call<{ id: string }>("profiles.create", { name: "Lab" })).id, name: "Lab" });
+  const made = await there.call<{ id: string }>("projects.create", { spaceId: hostSpace.id, name: "web-app", rootPath: root });
+  there.close();
+
+  const c = await connect({ kind: "home", home: macHome });
+  try {
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: (await c.call<{ id: string }>("profiles.create", { name: "W" })).id, name: "Cloud space" });
+    const { session } = await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake" });
+    expect(await c.call("computers.version", { id: hostId })).toMatchObject({ fit: "same" });
+    const { projects } = await c.call<{ projects: { id: string; path: string }[] }>("computers.projects", { id: hostId });
+    expect(projects).toEqual([{ id: made.id, name: "web-app", path: root, environmentId: null }]);
+    await expect(c.call("sessions.setHost", { id: session.id, host: newId(), project: null })).rejects.toMatchObject({ code: "HOST_UNAVAILABLE" });
+
+    const moved = await c.call<Session>("sessions.setHost", { id: session.id, host: hostId, project: projects[0] });
+    expect(moved).toMatchObject({ host: hostId, hostProject: projects[0] });
+    await c.call("sessions.send", { id: session.id, text: "go" });
+    await waitFor(() => JSON.stringify(mac.sessions.events(session.id, 0, 1000)).includes("ran on the host"), { timeout: 10_000 });
+    const remoteId = (mac.db.prepare("SELECT remote_session_id FROM host_sessions WHERE session_id = ?").get(session.id) as { remote_session_id: string }).remote_session_id;
+    expect(host.sessions.get(remoteId)).toMatchObject({ projectId: made.id, cwd: root });
+
+    await expect(c.call("sessions.setHost", { id: session.id, host: "local", project: null })).rejects.toMatchObject({ code: "SESSION_STARTED" });
+    // One made on the computer as it was created is made again there once a project is picked for it.
+    const other = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: hostId })).session;
+    await mac.sessions.warm(other.id);
+    await c.call("sessions.setHost", { id: other.id, host: hostId, project: projects[0] });
+    expect(mac.db.prepare("SELECT 1 FROM host_sessions WHERE session_id = ?").get(other.id)).toBeUndefined();
+    // Back on this Mac, an untouched session keeps no project from the computer it left.
+    const third = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake" })).session;
+    await c.call("sessions.setHost", { id: third.id, host: hostId, project: projects[0] });
+    expect(await c.call("sessions.setHost", { id: third.id, host: "local", project: projects[0] })).toMatchObject({ host: "local", hostProject: null });
+  } finally {
+    c.close();
+  }
+});
+
+it("keeps a session on its computer while it is being made there or its first message waits to go", async () => {
+  const hostHome = tempDir("realm-host-");
+  const host = await bootHost(hostHome);
+  const token = await tokenOn(hostHome, host);
+  const macHome = tempDir("realm-mac-");
+  const mac = await createApp({ home: macHome, port: 0, token: "mac-token", adapters: { fake: new FakeAdapter({ script: [] }) } });
+  apps.push(mac);
+  writeFileSync(join(macHome, "daemon.json"), JSON.stringify({ port: mac.port, token: "mac-token" }));
+  const held = await gate(host.access!.port);
+  const [lab, other] = [newId(), newId()];
+  recordHost(mac, lab, held.port);
+  recordHost(mac, other, host.access!.port);
+  new TokenFile(macHome).set(lab, token);
+  new TokenFile(macHome).set(other, token);
+  const remoteOf = (id: string) => mac.db.prepare("SELECT host_id, remote_session_id FROM host_sessions WHERE session_id = ?").get(id) as { host_id: string; remote_session_id: string } | undefined;
+  const outboxOf = (id: string) => mac.db.prepare("SELECT COUNT(*) AS n FROM host_outbox WHERE session_id = ?").get(id) as { n: number };
+
+  const c = await connect({ kind: "home", home: macHome });
+  try {
+    const space = await c.call<{ id: string }>("spaces.create", { profileId: (await c.call<{ id: string }>("profiles.create", { name: "W" })).id, name: "Cloud space" });
+
+    // Made on the lab computer as it is created: the chip holds while the link to it is held.
+    const made = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake", host: lab })).session;
+    await waitFor(() => held.held() > 0);
+    for (const to of [other, "local"]) {
+      await expect(c.call("sessions.setHost", { id: made.id, host: to, project: null })).rejects.toMatchObject({ code: "SESSION_STARTED" });
+    }
+    held.open();
+    await mac.sessions.warm(made.id);
+    expect(remoteOf(made.id)?.host_id).toBe(lab);
+    expect(mac.sessions.get(made.id).host).toBe(lab);
+    // Once made there with nothing sent, it can move, and lets go of what it had on the lab computer.
+    expect(await c.call("sessions.setHost", { id: made.id, host: other, project: null })).toMatchObject({ host: other });
+    expect(remoteOf(made.id)).toBeUndefined();
+
+    // Made on the lab computer, then the link drops: its first message waits for the lab computer, so
+    // it stays there rather than going back to this Mac.
+    const sent = (await c.call<{ session: Session }>("sessions.create", { spaceId: space.id, agentKind: "fake" })).session;
+    await c.call("sessions.setHost", { id: sent.id, host: lab, project: null });
+    await mac.sessions.warm(sent.id);
+    held.shut();
+    await c.call("sessions.send", { id: sent.id, text: "go" });
+    await waitFor(() => held.held() > 0);
+    expect(outboxOf(sent.id).n).toBe(1);
+    await expect(c.call("sessions.setHost", { id: sent.id, host: "local", project: null })).rejects.toMatchObject({ code: "SESSION_STARTED" });
+    held.open();
+    await waitFor(() => JSON.stringify(mac.sessions.events(sent.id, 0, 1000)).includes("ran on the host"), { timeout: 10_000 });
+    expect(outboxOf(sent.id).n).toBe(0);
+    expect(mac.sessions.get(sent.id).host).toBe(lab);
+    expect(remoteOf(sent.id)?.host_id).toBe(lab);
+    expect(texts(host.sessions.events(remoteOf(sent.id)!.remote_session_id, 0, 1000))).toEqual(["go"]);
+  } finally {
+    c.close();
+    await held.close();
   }
 }, 30_000);
