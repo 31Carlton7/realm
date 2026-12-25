@@ -676,9 +676,14 @@ Rules:
   carries the decision on an opaque `--canvas`, with no blur, so it keeps the same readable face as
   the artwork changes (the owner, 12-05: no transparent elements for now).
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
-  bunch of different options… custom images would be really cool"), and it is on by default. Its
-  default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
-  picture at night, because a new session is a place passed through on the way to work. The picture
+  bunch of different options… custom images would be really cool"), and it is on by default, setup
+  included: first run never turns it off. Its default is the blue and pink wave from setup's agent
+  step, printed through the colour-kept dither, lighter by day and deeper at night (the owner, 12-24:
+  "this beautiful blue and pink wave"), because a new session is a place passed through on the way
+  to work. Once a chat begins every gallery look is theme tint; there is no choice to keep a look's
+  own colours there. With the background Off the panes are never see-through: every session, page
+  and side pane stands on the theme's canvas, solid, and the prompter with it, because a pane showing
+  the desktop with nothing on it reads as unfinished (12-24). The picture
   stays for the whole chat (the owner, 11-15: "persistent through the chats, but keep the blur a bit
   minimal so we have a clean effect") and its colour does not: the first message settles the same
   picture behind the transcript on the dock's move, in one colour, the theme canvas's own hue, so
@@ -1744,9 +1749,9 @@ state change.
   three dots"). A click in that column while a file is open in the viewer closes the viewer and goes
   there, because a click that changes only what the viewer covers reads as a dead control.
 - A destination page is left the way it was reached — Home or the lit rail button, a session in the
-  sidebar, the column's Back — or with Escape, which goes back to where you were. Its bar is its name
-  and nothing else (the owner, 10-05): a × at the bar's far end was one more way out, away from the
-  ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
+  sidebar, the column's Back, the current space's tile in the rail — or with Escape, which goes back
+  to where you were. Its bar is its name and nothing else (the owner, 10-05): a × at the bar's far
+  end was one more way out, away from the ones used to arrive. The same goes for the Back: it heads the column only where a MENU opened the
   page — Settings, a profile's or a space's settings — because nothing on the rail is lit to put that
   page away. A page the rail opened has the rail for that (the owner, 10-05: "I think it might only be
   necessary to keep it on the settings page"), and its column is headed by the page's name instead, the
