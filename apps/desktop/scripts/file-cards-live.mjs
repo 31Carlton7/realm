@@ -9,7 +9,8 @@
  * a web page and a sheet), one file, and two pictures. In light, dark and Rosé Pine, wide and in a
  * narrow chat, it shoots each set at rest and with each card under the pointer, and writes a row per
  * card that fails when hover changes the card's box, the name it shows, or the top of whatever sits
- * below it, or when its meta line runs onto a second line. Then it films the pointer crossing the six
+ * below it, or when its meta line runs onto a second line, and a row per picture that fails when its
+ * thumbnail is cut rather than drawn whole. Then it films the pointer crossing the six
  * cards, from CDP screencast frames, into `film/`.
  */
 import fs from "node:fs";
@@ -153,6 +154,13 @@ async function checkSet(label, title, count) {
   for (let i = 0; i < count; i++) {
     const rest = await measure(i);
     row(`${label}: ${rest.name.text} keeps its meta on one line at rest`, rest.metaLines === 1, { metaLines: rest.metaLines, meta: rest.metaText });
+    const thumb = await ev(`(() => { const img = ${CARDS}[${i}].querySelector(".ft.thumb img"); if (!img?.naturalWidth) return null; const r = img.getBoundingClientRect();
+      return { drawn: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], natural: [img.naturalWidth, img.naturalHeight] }; })()`);
+    if (thumb) {
+      const [w, h] = thumb.drawn, [nw, nh] = thumb.natural;
+      row(`${label}: ${rest.name.text} shows its picture whole, at its own shape and at least 30px on its short side`,
+        Math.abs(w / h - nw / nh) < 0.05 && Math.min(w, h) >= 30, thumb);
+    }
     await mouse("mouseMoved", await onCard(i));
     await sleep(400);
     const hover = await measure(i);

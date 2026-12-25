@@ -58,12 +58,12 @@ describe("DeliverableCard", () => {
     expect(end.textContent).toBe("");
     expect(end.querySelector("svg")).not.toBeNull();
   });
-  it("asks for the sharp square thumbnail for a picture's tile", async () => {
+  it("draws a picture whole from the sharp thumbnail that keeps its shape", async () => {
     resetThumbnailCache();
     const thumb = vi.fn(async (_path: string, size?: string) => `data:image/png;base64,${size ?? "tile"}`);
     (window as unknown as { realm: unknown }).realm = { attachmentThumbnail: thumb };
     const { container } = render(<DeliverableCard path="/w/shot.png" size={9} onOpen={() => {}} />);
-    await waitFor(() => expect(container.querySelector<HTMLElement>(".fc .ft.thumb")?.style.backgroundImage).toContain("shelf"));
+    await waitFor(() => expect(container.querySelector<HTMLImageElement>(".fc .ft.thumb img")?.src).toContain("shelf"));
     expect(thumb).toHaveBeenCalledWith("/w/shot.png", "shelf");
   });
   it("is two buttons side by side, never one inside the other", () => {

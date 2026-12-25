@@ -1,5 +1,5 @@
 /* File cards in replies (F14a). The files a reply names are one set: one quiet panel, a row per file,
-   each row the same height with a 44px tile (a picture's own square, or the kind's mark) and one meta
+   each row the same height with a 44px tile (a picture drawn whole, or the kind's mark) and one meta
    line. A row's actions stand in a slot at its end that is always there, so nothing in the row moves
    when they show. */
 .fcs, .made { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
@@ -37,8 +37,14 @@
 .fc .ft[data-kind="pdf"] { color: var(--red); background: var(--red-tint); }
 .fc .ft[data-kind="html"], .fc .ft[data-kind="code"] { color: var(--accent-ink); background: var(--accent-tint); }
 .fc .ft[data-kind="xls"] { color: var(--green); background: var(--green-tint); }
-/* A picture fills its square, sharp at 2x, with a hairline inside its edge so a white page keeps its shape. */
-.fc .ft.thumb { background-color: var(--file-thumb-ground); background-size: cover; background-position: center; outline: 1px solid var(--line); outline-offset: -1px; }
+/* A picture is drawn whole at its own shape, as tall as the tile and up to half again as wide, so a
+   screenshot shows the screen rather than a strip of it. Its hairline sits inside its edge so a white
+   page keeps its shape. */
+.fc .ft.thumb { width: auto; min-width: 44px; background: none; }
+.fc .ft.thumb img {
+  display: block; max-width: 66px; max-height: 44px; background-color: var(--file-thumb-ground);
+  outline: 1px solid var(--line); outline-offset: -1px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
+}
 .fc .file-state { font-weight: var(--t-weight-medium); }
 /* A card that opens is two buttons on one face: the open button fills it, and Reveal in Finder stands
    over its end. The open button keeps the end slot clear at rest and under the pointer alike. */

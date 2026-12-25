@@ -49,7 +49,7 @@ export function DeliverableCard({ path, size, state = "ready", open = false, lay
   const shown = poster ?? picked;
   const pictured = !!shown && !unavailable;
   const picture = pictured
-    ? <span className="ft thumb" style={{ backgroundImage: `url(${shown})` }} aria-hidden="true" />
+    ? <span className="ft thumb" aria-hidden="true"><img src={shown} alt="" /></span>
     : <span className="ft" data-kind={k} aria-hidden="true">{mark}</span>;
   const contents = icon ? <>
     {pictured
