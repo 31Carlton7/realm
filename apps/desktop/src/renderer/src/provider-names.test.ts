@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { DEFAULT_CLOUD_HOST_SPECS } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
 
@@ -38,7 +38,7 @@ describe("provider names in the renderer", () => {
   it("appear only in the logos, cloud spend and the cloud accounts", () => {
     const found = ["apps/desktop/src/renderer/src", "packages/ui/src"]
       .flatMap((dir) => sources(join(repo, dir)))
-      .map((path) => relative(repo, path))
+      .map((path) => relative(repo, path).split(sep).join("/"))
       .filter((file) => !KEEPS_ITS_OWN_LIST.includes(file))
       .flatMap((file) => [...code(readFileSync(join(repo, file), "utf8")).matchAll(NAMED)].map((m) => `${file}: ${m[0]}`));
     expect(found).toEqual([]);
