@@ -35,8 +35,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: server-tarball-${{ github.ref }}
-  cancel-in-progress: true
+  # Keyed by sha off pull requests: a release waits on its own commit's run, and no later push to main may cancel or replace it.
+  group: server-tarball-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tarball:
