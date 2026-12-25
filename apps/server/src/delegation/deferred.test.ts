@@ -328,9 +328,10 @@ it("sends an after-results message now during a running lead turn, ahead of a re
 
   await server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: row!.id });
 
-  await waitFor(() => prompts(server, lead).some((p) => p.text === "After results"));
-  // The report follows once the message's own turn ends; it must not come between.
-  expect(prompts(server, lead).map((p) => p.delegation?.kind === "reports" ? "reports" : p.text).slice(0, 2)).toEqual(["Long lead turn", "After results"]);
+  // The ready report drains once the message's own turn ends, so wait for it and the lead to settle:
+  // the whole sequence then shows the message came first and nothing else was delivered.
+  await waitFor(() => prompts(server, lead).some((p) => p.delegation?.kind === "reports") && server.sessions.get(lead).status === "idle");
+  expect(prompts(server, lead).map((p) => p.delegation?.kind === "reports" ? "reports" : p.text)).toEqual(["Long lead turn", "After results", "reports"]);
 });
 
 it("reports a child that was waiting at a plan when Realm restarted as finished, with the plan", async () => {
