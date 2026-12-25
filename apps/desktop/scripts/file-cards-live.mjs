@@ -9,9 +9,11 @@
  * a web page and a sheet), one file, and two pictures. In light, dark and Rosé Pine, wide and in a
  * narrow chat, it shoots each set at rest and with each card under the pointer, and writes a row per
  * card that fails when hover changes the card's box, the name it shows, or the top of whatever sits
- * below it, or when its meta line runs onto a second line, and a row per picture that fails when its
- * thumbnail is cut rather than drawn whole. Then it films the pointer crossing the six
- * cards, from CDP screencast frames, into `film/`.
+ * below it, when its meta line runs onto a second line or names the session's space, and a row per
+ * picture that fails when its thumbnail is cut rather than drawn whole. A row per set fails when two
+ * names in it start at different x. A fourth reply names a picture outside the checkout, whose meta
+ * line must say its folder. Then it films the pointer moving slowly over every row and both of its
+ * buttons, from CDP screencast frames, into `film/`.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -29,13 +31,19 @@ const REPO = path.resolve(import.meta.dirname, "../../..");
 const SIX = ["sheet-3-1-2-light-mode-before-and-after.png", "launch-report.pdf", "release-notes.md", "launch.mp4", "index.html", "pricing.csv"];
 const ONE = ["quarterly-plan.md"];
 const TWO = ["sheet-light.png", "sheet-dark.png"];
-const SETS = { "Six files": SIX, "One file": ONE, "Two pictures": TWO };
+/* A file outside the checkout, where a person keeps one: the runner's own Downloads. Off a runner it
+   goes in a folder of its own under /Users/Shared, never in the real home. */
+const OUTSIDE_DIR = process.env.CI ? path.join(os.homedir(), "Downloads") : fs.mkdtempSync("/Users/Shared/realm-filecards-");
+const OUTSIDE = [path.join(OUTSIDE_DIR, "hero-dusk.png"), "launch-report.pdf"];
+const OUTSIDE_LABEL = OUTSIDE_DIR.replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
+const SETS = { "Six files": SIX, "One file": ONE, "Two pictures": TWO, "Outside the checkout": OUTSIDE };
 const fence = (names) => `\`\`\`realm-file\n${names.join("\n")}\n\`\`\`\n`;
 const write = (name) => ({ kind: "tool", name: "Write", input: { file_path: name, content: "" }, result: "ok" });
 const SCRIPT = [
   { on: "FC six", emit: [...SIX.map(write), { kind: "text", text: `The launch kit is ready.\n\n${fence(SIX)}` }] },
   { on: "FC one", emit: [...ONE.map(write), { kind: "text", text: `The plan is written.\n\n${fence(ONE)}` }] },
   { on: "FC two", emit: [...TWO.map(write), { kind: "text", text: `Both sheets are saved.\n\n${fence(TWO)}` }] },
+  { on: "FC outside", emit: [...OUTSIDE.map(write), { kind: "text", text: `The hero is in Downloads.\n\n${fence(OUTSIDE)}` }] },
 ];
 
 const rows = [];
@@ -115,6 +123,7 @@ const measure = (i) => ev(`(() => { const c = ${CARDS}[${i}]; if (!c) return nul
   const line = parseFloat(getComputedStyle(meta).lineHeight) || 16;
   const fcs = c.closest(".fcs"); const next = c.nextElementSibling ?? fcs.nextElementSibling ?? fcs.parentElement.nextElementSibling;
   return { box: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10),
+    nameX: Math.round(c.querySelector(".nm").getBoundingClientRect().left * 10) / 10,
     name: { shown: Math.round(stem.clientWidth), cut: stem.scrollWidth > stem.clientWidth + 1, text: c.querySelector(".nm").textContent },
     metaLines: Math.round(meta.getBoundingClientRect().height / line), metaText: meta.textContent,
     below: next ? Math.round(next.getBoundingClientRect().top * 10) / 10 : null,
@@ -151,15 +160,19 @@ async function checkSet(label, title, count) {
   await sleep(300);
   const clip = await setClip();
   await shot(`${label}-rest`, clip);
+  const xs = [];
   for (let i = 0; i < count; i++) {
     const rest = await measure(i);
     row(`${label}: ${rest.name.text} keeps its meta on one line at rest`, rest.metaLines === 1, { metaLines: rest.metaLines, meta: rest.metaText });
+    row(`${label}: ${rest.name.text} does not name the session's space`, !rest.metaText.includes("Atlas"), { meta: rest.metaText });
+    if (rest.name.text === "hero-dusk.png") row(`${label}: hero-dusk.png, outside the checkout, says its folder`, rest.metaText.endsWith(`· ${OUTSIDE_LABEL}`), { meta: rest.metaText, want: OUTSIDE_LABEL });
+    xs.push(rest.nameX);
     const thumb = await ev(`(() => { const img = ${CARDS}[${i}].querySelector(".ft.thumb img"); if (!img?.naturalWidth) return null; const r = img.getBoundingClientRect();
       return { drawn: [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10], natural: [img.naturalWidth, img.naturalHeight] }; })()`);
     if (thumb) {
       const [w, h] = thumb.drawn, [nw, nh] = thumb.natural;
-      row(`${label}: ${rest.name.text} shows its picture whole, at its own shape and at least 30px on its short side`,
-        Math.abs(w / h - nw / nh) < 0.05 && Math.min(w, h) >= 30, thumb);
+      row(`${label}: ${rest.name.text} shows its picture whole, at its own shape, filling the tile on its long side`,
+        Math.abs(w / h - nw / nh) < 0.05 && Math.max(w, h) >= 43, thumb);
     }
     await mouse("mouseMoved", await onCard(i));
     await sleep(400);
@@ -170,6 +183,7 @@ async function checkSet(label, title, count) {
       { rest: { box: rest.box, name: rest.name, below: rest.below, fill: rest.fill }, hover: { box: hover.box, name: hover.name, below: hover.below, metaLines: hover.metaLines, fill: hover.fill } });
     if (i === 0 || count === 6 && i === 2) await shot(`${label}-hover-${i}`, clip);
   }
+  row(`${label}: every name in the set starts at one x`, xs.every((x) => Math.abs(x - xs[0]) < 0.5), { xs });
   await away();
   await sleep(300);
 }
@@ -194,13 +208,14 @@ try {
     "sheet-light.png": sheet, "sheet-dark.png": sheetDark,
   };
   for (const [title, names] of Object.entries(SETS)) {
-    const prompt = { "Six files": "FC six", "One file": "FC one", "Two pictures": "FC two" }[title];
+    const prompt = { "Six files": "FC six", "One file": "FC one", "Two pictures": "FC two", "Outside the checkout": "FC outside" }[title];
     const { session } = await api.call("sessions.create", { spaceId: atlas.id, agentKind: "claude", model: "claude-opus-5-5", permissionMode: "default", title });
     const cwd = (await api.call("sessions.get", { id: session.id })).cwd;
     for (const name of names) {
       const from = files[name] ?? (name.endsWith(".png") ? art : null);
-      if (from) fs.copyFileSync(from, path.join(cwd, name));
-      else fs.writeFileSync(path.join(cwd, name), name.endsWith(".pdf") ? Buffer.alloc(580_000) : `# ${name}\n\nWritten for the check.\n`);
+      const to = path.isAbsolute(name) ? name : path.join(cwd, name);
+      if (from) fs.copyFileSync(from, to);
+      else fs.writeFileSync(to, name.endsWith(".pdf") ? Buffer.alloc(580_000) : `# ${name}\n\nWritten for the check.\n`);
     }
     await api.call("sessions.send", { id: session.id, text: prompt, attachments: [], mentions: [] });
     await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} reply`);
@@ -221,6 +236,7 @@ try {
     await checkSet(`${L}-six`, "Six files", SIX.length);
     await checkSet(`${L}-one`, "One file", ONE.length);
     await checkSet(`${L}-pictures`, "Two pictures", TWO.length);
+    await checkSet(`${L}-outside`, "Outside the checkout", OUTSIDE.length);
     await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${NARROW}, ${H})`);
     await emulate(NARROW);
     await sleep(600);
@@ -230,7 +246,8 @@ try {
     await sleep(600);
   }
 
-  /* The film: the pointer crosses the six cards top to bottom and back, in dark, with motion on. */
+  /* The film: in dark, with motion on, the pointer moves slowly along each of the six rows, the
+     long-named picture first, over its name, then its open icon and Reveal, and on to the next. */
   fs.mkdirSync(FILM, { recursive: true });
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   await openSession("Six files");
@@ -243,12 +260,25 @@ try {
   page.on("Page.screencastFrame", (f) => { frames.push({ t: f.metadata?.timestamp ?? Date.now() / 1000, data: f.data }); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
   await page.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
   await sleep(300);
-  const start = await onCard(0), end = await onCard(SIX.length - 1);
-  const x0 = start.x - 60;
-  for (const [a, b] of [[start.y - 30, end.y + 30], [end.y + 30, start.y - 30]]) {
-    for (let s = 0; s <= 40; s++) { await mouse("mouseMoved", { x: x0 + s * 2, y: a + (b - a) * s / 40 }); await sleep(35); }
-    await sleep(250);
+  const stops = (i) => ev(`(() => { const c = ${CARDS}[${i}]; const at = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const r = c.getBoundingClientRect(); return [{ x: r.left + 70, y: r.top + r.height / 2 }, at(c.querySelector(".end")), at(c.querySelector(".fc-reveal"))]; })()`);
+  let at = { x: (await onCard(0)).x - 200, y: (await onCard(0)).y - 40 };
+  const glide = async (to, steps) => {
+    for (let s = 1; s <= steps; s++) {
+      await mouse("mouseMoved", { x: at.x + (to.x - at.x) * s / steps, y: at.y + (to.y - at.y) * s / steps });
+      await sleep(30);
+    }
+    at = to;
+  };
+  for (let i = 0; i < SIX.length; i++) {
+    const [name, open, reveal] = await stops(i);
+    await glide(name, 6);
+    await glide(open, 10);
+    await sleep(200);
+    await glide(reveal, 5);
+    await sleep(200);
   }
+  await glide({ x: at.x, y: at.y + 60 }, 8);
   await away();
   await sleep(400);
   await page.send("Page.stopScreencast");
@@ -265,4 +295,6 @@ try {
   await app.stop();
   fs.rmSync(fakeHome, { recursive: true, force: true });
   fs.rmSync(scratchDir, { recursive: true, force: true });
+  if (process.env.CI) fs.rmSync(OUTSIDE[0], { force: true });
+  else fs.rmSync(OUTSIDE_DIR, { recursive: true, force: true });
 }
