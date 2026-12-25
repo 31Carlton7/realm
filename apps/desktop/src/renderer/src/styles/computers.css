@@ -34,7 +34,7 @@ button.cc-row:hover:not(:disabled) { background: var(--fill-2); }
 button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); }
 .cc-row[data-on] { background: var(--accent-tint); }
 :is(button.cc-row:hover:not(:disabled), .cc-row[data-on])::before,
-:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { display: none; }
+:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { opacity: 0; }
 .cc-row:disabled { opacity: .55; }
 .cc-mk { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink); }
 .cc-glyph { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink-2); }

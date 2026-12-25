@@ -727,9 +727,9 @@ describe("§6 motion table", () => {
     expect(RULES.some((r) => partsOf(r).includes(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])"))).toBe(false);
   });
 
-  it("a control revealed by hovering its parent appears on the frame the pointer arrives", () => {
-    const instant = (selector: string) =>
-      RULES.some((r) => r.selectors.includes(selector) && /(^|;)\s*transition-duration: var\(--dur-instant\)/.test(r.body));
+  /* 12-25: a revealed control fades in as well as out. It used to arrive on the frame the pointer did
+     and leave on the fade, which read as a pop. THE mutant: the instant duration back on a shown state. */
+  it("a control revealed by hovering its parent fades in on the hover rung, as it fades out", () => {
     const reveals = [
       ".pane-tab:hover .pane-tab-close",
       ".skill-row:hover .skill-more",
@@ -742,7 +742,11 @@ describe("§6 motion table", () => {
       ".library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption",
       ".cr-check:is(:hover, :focus-within) .cr-check-log",
     ];
-    for (const selector of reveals) expect(instant(selector), selector).toBe(true);
+    for (const selector of reveals) {
+      const on = RULES.filter((r) => r.selectors.includes(selector));
+      expect(on.length, selector).toBeGreaterThan(0);
+      for (const r of on) expect(r.body, selector).not.toMatch(/transition/);
+    }
     // A tab is a div, not a button, so the pressed-control list has to name it for its own press.
     const list = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.includes(":is(:active, [data-press-tracking])")));
     expect(list!.selectors.join(", ")).toContain(".pane-tab");
@@ -848,22 +852,17 @@ describe("§6 motion table", () => {
     expect(fills.some((r) => r.selectors.some((sel) => sel.includes(":not([data-resting])") && sel.includes(":focus")))).toBe(true);
   });
 
-  /* A choice is never half-made: the rows a person picks from change instantly in BOTH directions,
-     so the zero sits on their base rule, not only on their hovered state. */
-  it("rows chosen from a list highlight and unhighlight instantly", () => {
-    const rows = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.includes(".palette-opt"));
-    expect(rows, "no instant rule for list rows").toBeTruthy();
-    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row"])
-      expect(rows!.selectors, sel).toContain(sel);
-    // …and it comes after the shared hover rule it overrides, or the cascade would hand the fade back.
-    const shared = RULES.findIndex((r) => r.selectors.includes(".palette-opt") && r.body.includes("transition: background-color"));
-    expect(RULES.indexOf(rows!)).toBeGreaterThan(shared);
-    // …and no LATER rule for one of them states a transition again: `.seg-opt`'s own rule did, after
-    // this one, and every segmented control in the app faded its choice in and out.
-    const after = RULES.slice(RULES.indexOf(rows!) + 1);
-    for (const sel of rows!.selectors) {
-      const later = after.filter((r) => r.selectors.includes(sel) && /(^|;)\s*transition(-duration)?:/.test(r.body));
-      expect(later.map((r) => r.body), sel).toEqual([]);
+  /* 12-25: a row in a menu or a list eases under the pointer as any control does, and the arrow keys
+     move the highlight instantly both ways, since there it is the current choice. THE mutants: the
+     zero back on the rows themselves, which cuts the pointer's ease; and the keys' zero dropped. */
+  it("rows chosen from a list ease under the pointer and move instantly under the arrow keys", () => {
+    const keys = RULES.find((r) => r.body === "transition-duration: var(--dur-instant);" && r.selectors.some((s) => s.startsWith(":root[data-nav-keys]")));
+    expect(keys, "no instant rule for the keys").toBeTruthy();
+    for (const sel of [".list-row", ".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row"])
+      expect(keys!.selectors.join(", "), sel).toContain(sel);
+    for (const sel of [".palette-opt", '.menu [role^="menuitem"]', ".mp-row", ".seg-opt", ".mention-row", ".list-row"]) {
+      const zero = RULES.filter((r) => r.selectors.includes(sel) && /transition-duration: var\(--dur-instant\)/.test(r.body));
+      expect(zero.map((r) => r.body), sel).toEqual([]);
     }
   });
 
@@ -1091,10 +1090,10 @@ describe("the scroll track (ScrollTrack.tsx)", () => {
     expect(start + lit + px(dot, /left: calc\(100% \+ (\d+)px\)/) + px(dot, /width: (\d+)px/)).toBeLessThanOrEqual(pad - 8);
   });
 
-  it("rests as a mark a rung heavier on the light face, and comes up at once under the pointer", () => {
+  it("rests as a mark a rung heavier on the light face, and comes up on the hover ease under the pointer", () => {
     expect(bodiesFor(".track-line").join(" ")).toContain("background: var(--tick)");
     expect(bodiesFor(':root[data-mode="light"] .scroll-track').join(" ")).toContain("--tick: var(--line-strong)");
-    expect(bodiesFor(".scroll-track:is(:hover, :focus-within) .track-line").join(" ")).toContain("transition-duration: 0s");
+    expect(bodiesFor(".scroll-track:is(:hover, :focus-within) .track-line").join(" ")).not.toContain("transition");
   });
 
   it("puts up its card the way the tooltip comes and goes, and the card takes the pointer only while it is up", () => {
@@ -5060,23 +5059,27 @@ describe("row and control layout", () => {
     expect(actions).toContain("position: absolute");
     expect(actions).toContain("opacity: 0");
     expect(actions).toContain("pointer-events: none");
-    expect(bodiesFor(".item:hover .item-actions").join(" ")).toContain("opacity: 1");
-    expect(bodiesFor(".item:hover .item-trail").join(" ")).toContain("display: none");
-    expect(bodiesFor(".item:hover .item-row").join(" ")).toContain("padding-right:");
+    // 12-25: the state and the actions cross-fade in the one slot, and nothing moves: the title keeps
+    // its width and its end fades out under the actions on the same timing.
+    const shown = '.item:not([data-actions="0"]):hover';
+    expect(bodiesFor(`${shown} .item-actions`).join(" ")).toContain("opacity: 1");
+    expect(bodiesFor(`${shown} .item-trail`).join(" ")).toContain("opacity: 0");
+    expect(bodiesFor(`${shown} > .item-row`).join(" ")).toContain("--item-veil: 1");
+    expect(actions).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
+    expect(bodiesFor(".item-trail").join(" ")).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
+    expect(RULES.filter((r) => r.selectors.some((sel) => /\.item\b[^,]*:hover/.test(sel)) && /padding-right|display:/.test(r.body)).map((r) => r.selectors.join(", "))).toEqual([]);
     // Keyboard focus, an armed delete and an open menu are flagged on the row, and its parts answer.
     expect(bodiesFor(".item:has(:focus-visible)").join(" ")).toContain("--item-focus: 1");
     expect(bodiesFor(".item:has([data-confirming])").join(" ")).toContain("--item-confirm: 1");
     expect(bodiesFor('.item:has(.item-act[aria-expanded="true"])').join(" ")).toContain("--item-menu: 1");
     expect(bodiesFor(".item").join(" ")).toContain("--item-focus: 0; --item-confirm: 0; --item-menu: 0");
     const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
-    expect(held).toMatch(/\.item \.item-actions \{[^}]*opacity: 1/);
-    expect(held).toMatch(/\.item \.item-trail \{[^}]*display: none/);
-    expect(held).toMatch(/\.item \.item-row \{[^}]*padding-right: 34px/);
+    expect(held).toMatch(/\.item:not\(\[data-actions="0"\]\) \.item-actions \{[^}]*opacity: 1/);
+    expect(held).toMatch(/\.item:not\(\[data-actions="0"\]\) \.item-trail \{[^}]*opacity: 0/);
     expect(css).not.toMatch(/\.item:focus-within \.item-actions/);
-    // The title gives way by the actions' width, so a row with two takes more than a row with one.
-    const one = parseFloat(/padding-right: ([\d.]+)px/.exec(bodiesFor(".item:hover .item-row").join(" "))![1]!);
-    const two = parseFloat(/padding-right: ([\d.]+)px/.exec(bodiesFor('.item[data-actions="2"]:hover .item-row').join(" "))![1]!);
-    expect(two - one).toBe(24);
+    // The title's clearing is as wide as the actions, so a row with two clears more than a row with one.
+    expect(bodiesFor(".item").join(" ")).toContain("--acts-w: 26px");
+    expect(bodiesFor('.item[data-actions="2"]').join(" ")).toContain("--acts-w: 50px");
     // No button reserves its own width any more: the slot is the overlay's.
     expect(bodiesFor(".item-close, .item-shelf, .item-delete".split(", ")[0]!).join(" ")).not.toContain("opacity: 0");
   });
@@ -5097,11 +5100,9 @@ describe("row and control layout", () => {
     /* The cross-room rows — a session drawn outside its room, a room with nothing to unfold — have no
        action to show, and W1's rule would still hide their state and pad their title for one. THE
        MUTANT is dropping this pair: the dot vanishes under the pointer for a slot with nothing in it. */
-    expect(bodiesFor('.item[data-actions="0"]:hover .item-trail:not(:empty)').join(" ")).toContain("display: flex");
-    expect(bodiesFor('.item[data-actions="0"]:hover .item-row').join(" ")).toContain("padding-right: var(--item-end-padding, 8px)");
-    const focused = blockAfter("@container style(--item-focus: 1) {");
-    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-trail:not\(:empty\) \{[^}]*display: flex/);
-    expect(focused).toMatch(/\.item\[data-actions="0"\] \.item-row \{[^}]*padding-right: var\(--item-end-padding, 8px\)/);
+    // Every reveal on a row is scoped past `data-actions="0"`, so such a row's state never fades.
+    for (const r of RULES.filter((r) => r.selectors.some((sel) => /^\.item\S*:hover \.item-(trail|actions)$/.test(sel))))
+      for (const sel of r.selectors) expect(sel).toContain(':not([data-actions="0"])');
     // Keep the resting inset under the pointer and keyboard, including the space column’s wider inset.
     expect(bodiesFor(".item-row").join(" ")).toContain("padding: 5px var(--item-end-padding, 8px) 5px 8px");
     // The disclosure is one of the row's own controls: the same box, the same hit area, the same hover.
@@ -5122,24 +5123,12 @@ describe("row and control layout", () => {
     expect(bodiesFor(".sb-card .item-title").join(" ")).toContain("line-height: var(--t-body-line)");
     expect(row).toContain("gap: 2px");
     expect(bodiesFor(".sb-card-when").join(" ")).toContain("font-variant-numeric: tabular-nums");
-    expect(bodiesFor(".sb-card.item:hover .item-trail").join(" ")).toContain("display: flex");
-    expect(bodiesFor(".sb-card.item:hover > .item-row").join(" ")).toContain("padding-right: 8px");
-    expect(bodiesFor('.sb-card[data-actions="1"]:hover .sb-card-head').join(" ")).toContain("padding-right: 24px");
-    const held = blockAfter("@container style(--item-focus: 1) or style(--item-menu: 1)");
-    expect(held).toMatch(/\.sb-card\.item \.item-trail \{[^}]*display: flex/);
-    expect(held).toMatch(/\.sb-card\.item > \.item-row \{[^}]*padding-right: 8px/);
-    expect(blockAfter("@container style(--item-focus: 1) {")).toMatch(/\.sb-card\[data-actions="1"\] \.sb-card-head \{[^}]*padding-right: 24px/);
+    // The state on the second line stays; the time and the marks cross-fade with the action in place.
+    expect(bodiesFor(".sb-card.item:hover .item-trail").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor('.sb-card.item:not([data-actions="0"]):hover .sb-card-marks').join(" ")).toContain("opacity: 0");
+    expect(bodiesFor(".sb-card .sb-card-marks").join(" ")).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
     // The action sits on the first line, not centred across both.
     expect(bodiesFor(".sb-card > .item-actions").join(" ")).toContain("translate: none");
-  });
-
-  it("a teammate that needs you keeps its amber dot under the pointer, while its ··· shows beside it", () => {
-    /* The Team's rows have a ··· now (data-actions="1"), so W1's rule would hide the dot on hover as it
-       does for a plain session; the Sessions and Needs you lists keep a waiting row's dot, and the Team
-       is one of them. THE MUTANT is dropping `.sb-team` from either pair: the dot vanishes on hover. */
-    expect(css).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item:hover \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
-    const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
-    expect(held).toMatch(/:is\([^)]*\.sb-team[^)]*\) \.item \.item-trail:has\(\.item-status\[data-status="waiting_permission"\]\) \{[^}]*display: flex/);
   });
 
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {
@@ -6660,7 +6649,7 @@ describe("the Mac idiom, continued", () => {
     expect(RULES.some((r) => partsOf(r).some((sel) => sel.startsWith(".item[data-active]") && sel.includes("::before")))).toBe(false);
     for (const r of RULES.filter((r) => partsOf(r).some((sel) => /^\.item\[data-active\]/.test(sel))))
       expect(r.body, partsOf(r).join(", ")).not.toMatch(/transition/);
-    expect(bodiesFor(".item:hover .item-actions").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor('.item:not([data-actions="0"]):hover .item-actions').join(" ")).toContain("opacity: 1");
     expect(bodiesFor(".item[data-active]").join(" ")).toContain("background: var(--fill-3)");
     // A sub-agent row is a row of the same column: the same layer, and its current row the selected fill.
     expect(parts('.sb-subagent-row:not([aria-current="true"])::before')).toContain("background: var(--fill-2)");

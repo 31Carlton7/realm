@@ -203,7 +203,7 @@ span.documents-name:hover { background: none; }
 .docs-lib .lib-crumb .seg {
   flex: 0 1 auto; min-width: 0; height: var(--h-sm); padding: calc((var(--h-sm) - var(--t-body-line)) / 2) 6px; box-sizing: border-box; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--library-ink-2); background: transparent; border: 0;
-  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); transition: background-color var(--dur-hover) var(--ease-out);
+  border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 .docs-lib .lib-crumb button.seg:hover { background-color: var(--library-fill-2); color: var(--library-ink); }
 .docs-lib .lib-crumb button.seg:focus-visible { outline: var(--library-outline-focus); outline-offset: 2px; }
@@ -550,7 +550,7 @@ span.documents-name:hover { background: none; }
 .pdf-tools-fit { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   font-size: var(--t-meta); color: var(--ink-2); white-space: nowrap;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.pdf-tools-fit:hover { background: var(--fill-2); color: var(--ink); transition: none; }
+.pdf-tools-fit:hover { background: var(--fill-2); color: var(--ink); }
 /* ── Quick Look renders (QuickLookView.tsx) ──────────────────────────────
    A picture of a document, on the same slate ground Chromium's PDF viewer uses — a rendered page is
    white, and floating a white sheet on the pane's own dark ground reads as a broken layout rather

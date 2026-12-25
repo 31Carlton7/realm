@@ -644,16 +644,11 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 
 .folder-field .remove-folder {
   flex: none;
-  width: 0;
-  min-width: 0;
-  margin-inline-start: calc(-1 * var(--sp-2));
-  overflow: clip;
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
 }
 .folder-field .ob-field:is(:hover, :focus-within) .remove-folder {
-  width: var(--h-md);
-  margin-inline-start: 0;
   opacity: 1;
   pointer-events: auto;
 }

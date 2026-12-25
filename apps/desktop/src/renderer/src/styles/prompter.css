@@ -133,7 +133,9 @@
 .hero-greeting-place { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit;
   color: var(--accent); text-align: inherit; border-radius: var(--r-chip); corner-shape: var(--corner-sm); }
 .composer-dock[data-layout="lifted"] .hero-greeting-place { color: inherit; }
-.hero-greeting-place:hover { text-decoration: underline; text-decoration-thickness: 0.06em; text-underline-offset: 0.14em; }
+.hero-greeting-place { text-decoration: underline transparent; text-decoration-thickness: 0.06em; text-underline-offset: 0.14em;
+  transition: text-decoration-color var(--dur-hover) var(--ease-out); }
+.hero-greeting-place:hover { text-decoration-color: currentColor; }
 /* The greeting nods when its emphasised word is clicked (Composer.tsx sets the mark). Pivoting on
    the baseline, so the line dips on the ruler it sits on rather than swinging around its middle;
    the whole line moves rather than the word alone, because a transform needs a block box and giving
@@ -267,7 +269,7 @@
    or not the handle is showing. */
 .composer-queue-item .queue-grip { position: absolute; left: calc(-1 * var(--sp-1-5)); top: var(--sp-2); display: flex; align-items: center; justify-content: center; width: var(--sp-3); height: 20px;
   color: var(--ink-3); cursor: grab; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; transition-duration: var(--dur-instant); }
+.composer-queue-item:is(:hover, :focus-within) .queue-grip { opacity: 1; }
 
 .composer-queue-item .queue-main { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
 /* The message itself: the user's own words in the card's ink, two lines, and the rest on a click —
@@ -315,7 +317,7 @@
 .composer-queue-item .queue-held-keys { color: var(--ink-3); }
 .composer-queue-item .queue-actions { flex: none; display: flex; align-items: center; gap: var(--sp-0-5); margin-left: auto; }
 .composer-queue-item .queue-steps { display: flex; gap: var(--sp-0-5); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
-.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; transition-duration: var(--dur-instant); }
+.composer-queue-item:is(:hover, :focus-within) .queue-steps { opacity: 1; }
 @media (hover: none) {
   .composer-queue-item .queue-steps { opacity: 1; }
   .composer-queue-item .queue-grip { display: none; }
@@ -463,15 +465,14 @@
 /* `width: max-content` is load-bearing: an absolutely positioned box shrink-to-fits against its
    CONTAINING BLOCK, which here is a 44px card's height — so without it the tip wrapped an address
    into a narrow column that ran off the top of the window. */
-.attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%) translateY(2px);
+.attach-tip { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
   z-index: var(--z-attachment-tooltip); display: flex; flex-direction: column; gap: 1px; width: max-content; max-width: 260px; padding: 5px 8px;
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: var(--tooltip-bg); color: var(--tooltip-fg);
   box-shadow: var(--shadow-float); pointer-events: none; opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out-strong), transform var(--dur-fast) var(--ease-out-strong); }
+  transition: opacity var(--dur-hover) var(--ease-out); }
 .attach-tip-name { font-size: var(--t-meta); line-height: var(--t-meta-line); font-weight: var(--t-weight-medium); overflow-wrap: anywhere; }
 .attach-tip-detail { font-size: var(--t-micro); line-height: var(--t-micro-line); color: var(--tooltip-muted); }
-.attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip {
-  opacity: 1; transform: translateX(-50%) translateY(0); transition-duration: var(--dur-instant); }
+.attach-tile:hover .attach-tip, .attach-tile:focus-within .attach-tip { opacity: 1; }
 /* Remove rides the corner and only exists while the pointer or the keyboard is on the tile — at rest
    the tile is the file, not a control. It is the ink on a ring of the ground it stands on, so it reads
    over a white screenshot and a black one in either face, and it presses past its disc. */
@@ -479,7 +480,7 @@
   width: 20px; height: 20px; border-radius: var(--r-pill); corner-shape: round; color: var(--canvas); background: var(--ink);
   box-shadow: var(--shadow-attachment-remove); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out); }
 .attach-remove::before { content: ""; position: absolute; inset: calc(-1 * var(--sp-1-5)); }
-.attach-tile:is(:hover, :focus-within) .attach-remove { opacity: 1; transition-duration: var(--dur-instant); }
+.attach-tile:is(:hover, :focus-within) .attach-remove { opacity: 1; }
 .attach-remove:hover { background: color-mix(in srgb, var(--ink) 82%, var(--canvas)); }
 /* A square arrives on the spring and leaves the way it came, faster; its neighbours slide
    (AttachmentRow). Under Reduce motion `--travel` is 0, and both are a fade. */
@@ -508,7 +509,8 @@
   position: relative; inset: auto; display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; min-width: 0;
   padding: 0 14px 0 12px; text-align: left; font: inherit;
   border-radius: var(--r-panel); corner-shape: var(--corner-lg); background-color: var(--fill-2); box-shadow: var(--rl-object-shadow); }
-.attach-tile[data-layout="card"] button.attach-open:hover { background-image: linear-gradient(var(--fill-2), var(--fill-2)); }
+.attach-tile[data-layout="card"] .attach-open { transition: background-color var(--dur-hover) var(--ease-out); }
+.attach-tile[data-layout="card"] button.attach-open:hover { background-color: var(--fill-3); }
 /* The mark alone, no well: the card is already the object, and a tile inside a tile is the
    coloured-square icon design.md refuses. */
 .attach-card-mark { flex: none; display: grid; place-items: center; }

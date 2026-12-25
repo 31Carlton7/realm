@@ -206,8 +206,13 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab :is(.pane-tab-sound, .pane-tab-close, .pane-tab-confirm) { z-index: var(--z-local-control); }
 .panel-bar[data-subagents] .pane-tab-label { white-space: nowrap; }
 .pane-tab[data-active] .pane-tab-label > svg { color: var(--ink-2); }
-.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-title {
-  mask-image: linear-gradient(to left, transparent 12px, #000 24px); }
+/* The title clears its end for the × on the ×'s own fade: a registered number in a mask that is on at
+   rest, since a gradient swapped in on hover would cut in. */
+@property --tab-veil { syntax: "<number>"; inherits: false; initial-value: 0; }
+.pane-tab:not([data-active]) .pane-tab-title {
+  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 12px, #000 24px);
+  transition: --tab-veil var(--dur-hover) var(--ease-out); }
+.pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-title { --tab-veil: 1; }
 .pane-tab[data-active] .pane-tab-label { color: var(--ink); }
 /* The glyph is a column of its own, never a share of the shortfall. Left to the flex default it shrank
    with the title — an SVG's automatic minimum width is zero, since the UA clips its overflow — so every
@@ -218,10 +223,10 @@ button.panel-title:hover { background: var(--fill-2); }
 /* A peek (W11b): the one tab that goes when the space does. */
 .pane-tab[data-peek] .pane-tab-title { font-style: italic; }
 .pane-tab .pane-tab-close { display: grid; place-items: center; position: relative; width: 12px; height: 12px;
-  flex: none; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out-strong); }
+  flex: none; color: var(--ink-3); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 .pane-tab:not([data-active]) .pane-tab-close { position: absolute; right: 6px; pointer-events: none; }
 .pane-tab:not([data-active]):hover .pane-tab-close { pointer-events: auto; }
-.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
+.pane-tab:hover .pane-tab-close, .pane-tab[data-active] .pane-tab-close, .pane-tab-close:focus-visible { opacity: 1; }
 .pane-tab-close:hover { color: var(--ink); }
 /* The × lightens like every other button: a plain fill round the glyph, drawn behind it on a layer of
    its own so the 12px box, and the title's room beside it, stay as they are. */
@@ -229,7 +234,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .documents-tab-close { position: relative; }
 :is(.pane-tab-close, .documents-tab-close)::before { content: ""; position: absolute; inset: -3px; z-index: var(--z-local-background); border-radius: var(--r-pill);
   background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-:is(.pane-tab-close, .documents-tab-close):hover::before { opacity: 1; transition-duration: 0s; }
+:is(.pane-tab-close, .documents-tab-close):hover::before { opacity: 1; }
 .pane-tab-close::after { content: ""; position: absolute; inset: -8px -6px; }
 /* A page making sound: its speaker left of the close, a button that mutes the tab. A background tab
    keeps the close's slot in the row, hidden until hover, so the close never lands on the speaker and

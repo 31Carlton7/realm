@@ -209,7 +209,7 @@
 .browser-devtools-split::before { content: ""; position: absolute; inset: calc(50% - var(--hairline-w) / 2) 0 auto; height: var(--hairline-w); background: transparent;
   transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .browser-stage[data-devtools="right"] .browser-devtools-split::before { inset: 0 auto 0 calc(50% - var(--hairline-w) / 2); width: var(--hairline-w); height: auto; }
-.browser-devtools-split:hover::before { background: var(--line-strong); transition: none; }
+.browser-devtools-split:hover::before { background: var(--line-strong); }
 .dm-insp { width: 264px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
 .dm-head { padding: 14px 16px 12px; }
 .dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }

@@ -115,7 +115,8 @@
 .running-tray-time { min-width: 3ch; text-align: end; }
 /* Docked in the narrow column, the titles take the room the extras had. */
 .running-tray[data-place="dock"] :is(.running-tray-why, .running-tray-meta-words) { display: none; }
-/* Stop is what the pointer or the keyboard reveals on a row: at once, over the clock's end of it. */
+/* Stop is what the pointer or the keyboard reveals on a row, over the clock's end of it: the two
+   cross-fade there on the hover timing. */
 .running-tray-stop {
   flex: none; display: grid; place-items: center; width: var(--h-sm); height: var(--h-sm); margin-inline-end: var(--sp-1-5); padding: 0; border: 0;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); background: none; color: var(--ink-2);
@@ -123,7 +124,7 @@
 }
 .running-tray-stop::after { content: ""; position: absolute; inset: calc((var(--h-sm) - var(--hit-min)) / 2); }
 .running-tray-row:is(:hover, :focus-within) .running-tray-stop { opacity: 1; }
-.running-tray-row:is(:hover, :focus-within):has(.running-tray-stop) .running-tray-time { visibility: hidden; }
+.running-tray-row:is(:hover, :focus-within):has(.running-tray-stop) .running-tray-time { opacity: 0; }
 .running-tray-stop:hover { background: var(--fill-3); color: var(--ink); }
 .running-tray-stop:focus-visible { outline: var(--outline-focus); }
 .running-tray-more {
@@ -133,9 +134,10 @@
 }
 .running-tray-more > span { min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .running-tray-more:hover { background: var(--fill-2); color: var(--ink); }
-.running-tray-row, .running-tray-open, .running-tray-more, .running-tray-fold, .running-tray-stop {
+.running-tray-row, .running-tray-open, .running-tray-more, .running-tray-fold {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
+.running-tray-stop { transition: opacity var(--dur-hover) var(--ease-out), background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
 
 /* The resize grip, on the corner that faces the window's middle; docked, it sets the height alone.
    Its dots sit inside the card's curve: a superellipse(1.78) corner of 32px reaches about 5.9px in at

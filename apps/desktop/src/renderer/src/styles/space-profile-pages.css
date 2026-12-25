@@ -31,7 +31,8 @@
 .sf-set .time { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .sf-set .go { color: var(--ink-3); }
 button.sf-set { border: 0; background: none; color: inherit; font: inherit; }
-button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+button.sf-set, .sf-set.hover { border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+button.sf-set:hover, .sf-set.hover { background: var(--hover); }
 .sf-card.group > button.sf-set:hover::before, .sf-card.group > button.sf-set:hover + .sf-set::before { opacity: 0; }
 
 .sf-btn { display: inline-flex; align-items: center; justify-content: center; flex-direction: row; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);

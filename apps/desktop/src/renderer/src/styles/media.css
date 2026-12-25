@@ -275,7 +275,7 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-zoom { min-width: 48px; height: 28px; padding: 0; border: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none;
   font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--ink);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); transition: none; }
+.media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); }
 .media-viewer-tools-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 /* The zoom bar and, while marking, the markup bar beside it; on a narrow stage the second wraps under,
    and at the window's floor its own tools wrap too, clear of the window's edges. */
@@ -298,8 +298,8 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-swatch { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; background: none;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-swatch > span { width: 14px; height: 14px; border-radius: var(--r-pill); box-shadow: var(--shadow-edge-inset-strong); }
-.media-viewer-swatch > span { transition: transform var(--dur-hover) var(--ease-out); }
-.media-viewer-swatch:hover > span { transform: scale(1.1); }
+.media-viewer-swatch { transition: background-color var(--dur-hover) var(--ease-out); }
+.media-viewer-swatch:hover { background: var(--fill-2); }
 .media-viewer-swatch[aria-pressed="true"] > span { outline: 1.5px solid var(--ink-2); outline-offset: 2px; }
 .media-viewer-markup-act { height: 28px; padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
 /* Where a text mark is typed: on the picture, at the size and in the ink it will be drawn, its

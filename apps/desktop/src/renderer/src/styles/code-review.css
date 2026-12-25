@@ -196,7 +196,7 @@
 .cr-check-required { flex: none; font-size: var(--t-meta); }
 .cr-check-time { flex: none; font-size: var(--t-meta); font-variant-numeric: tabular-nums; color: var(--ink-3); }
 .cr-check-log { flex: none; opacity: 0; }
-.cr-check:is(:hover, :focus-within) .cr-check-log { opacity: 1; transition-duration: var(--dur-instant); }
+.cr-check:is(:hover, :focus-within) .cr-check-log { opacity: 1; }
 /* Narrow, the facts come first and the description runs under them, one column. */
 @container cr-main (max-width: 900px) {
   .cr-summary { flex-direction: column-reverse; justify-content: flex-end; gap: 16px; }

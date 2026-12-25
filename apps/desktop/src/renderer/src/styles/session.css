@@ -864,7 +864,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-inner { list-style: none; margin: -4px 0 0; padding: 0 12px 8px 28px; display: flex; flex-direction: column; gap: 2px; }
 .subagent-inner-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; height: 26px; padding: 0 6px; border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);
   background: transparent; color: var(--ink-2); font: inherit; font-size: var(--t-meta); text-align: left; transition: background-color var(--dur-hover) var(--ease-out); }
-.subagent-inner-row:hover { background: var(--fill-2); transition: none; }
+.subagent-inner-row:hover { background: var(--fill-2); }
 .subagent-inner-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-inner-where { flex: none; color: var(--ink-3); }
 .subagent-nested { padding: 0 8px 8px 20px; }
@@ -881,7 +881,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   border-radius: var(--r-chip); corner-shape: var(--corner-sm); background: transparent; box-shadow: var(--shadow-hairline-inset-strong);
   font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.subagents-pick:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); transition: none; }
+.subagents-pick:hover:not(:disabled) { background: var(--fill-2); color: var(--ink); }
 .subagents-pick[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); box-shadow: var(--shadow-decision-edge); }
 .subagents-pick > svg { flex: none; }
 .subagents-pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -963,9 +963,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-view-result[data-error] .subagent-view-result-toggle > svg:first-child { color: var(--red); }
 .subagent-view-result-name { flex: none; }
 .subagent-view-result-gist { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--t-weight-regular); color: var(--ink-2); }
-.subagent-view-result-chevron { margin-left: auto; transition: transform var(--dur-pop) var(--ease-out-strong); }
+.subagent-view-result-chevron { margin-left: auto; transition: transform var(--dur-pop) var(--ease-out-strong), color var(--dur-hover) var(--ease-out); }
 .subagent-view-result[data-open] .subagent-view-result-chevron { transform: rotate(90deg); }
-.subagent-view-result-toggle:hover > .subagent-view-result-chevron { color: var(--ink); transition: none; }
+.subagent-view-result-toggle:hover > .subagent-view-result-chevron { color: var(--ink); }
 .subagent-view-result-wrap { flex: 0 1 auto; min-height: 0; }
 .subagent-view-result-clip { display: flex; flex-direction: column; }
 .subagent-view-prose { font-size: var(--t-small); color: var(--ink-2); }
@@ -1025,8 +1025,9 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-brief-chip { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 32px; padding: 0 10px 0 8px;
   border: none; border-radius: var(--r-chip); corner-shape: var(--corner-sm); background-color: var(--fill-1); box-shadow: var(--rl-object-shadow); color: var(--ink);
   font: inherit; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
-/* The hover is the ladder's own step laid over the object's fill, which holds on both faces. */
-button.subagent-brief-chip:hover { background-image: linear-gradient(var(--fill-2), var(--fill-2)); }
+/* The hover is one rung up the ladder from the object's fill, which holds on both faces. */
+.subagent-brief-chip { transition: background-color var(--dur-hover) var(--ease-out); }
+button.subagent-brief-chip:hover { background-color: var(--fill-2); }
 button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-object-shadow), var(--ring-focus); }
 .subagent-brief-chip > .file-mark { flex: none; }
 .subagent-brief-chip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--t-weight-medium); }
@@ -1100,7 +1101,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .tool-command-input > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
 .tool-command-runner { margin-left: auto; }
 /* Show raw takes the foot's end while the body is pointed at, so the runner gives it the room. */
-.tool-body:is(:hover, :focus-within) .tool-command-runner { visibility: hidden; }
+.tool-body:is(:hover, :focus-within) .tool-command-runner { opacity: 0; }
 .tool-read { box-shadow: var(--tx-top-rule); padding: 4px 0; }
 .tool-body .tool-read .code-block { border-radius: 0; background: none; }
 .tool-body .tool-read .code-gutter { background: none; }
@@ -1159,8 +1160,8 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
 .subagent-view-return > .subagent-ghost { margin-left: -8px; color: var(--ink-2); }
 .subagent-view-return > .msg-working + .subagent-ghost { margin-left: 0; }
-:is(.subagent-view-return, .subagent-view-head-actions) > .composer-send[data-state="stop"],
-:is(.subagent-view-return, .subagent-view-head-actions) > .composer-send[data-state="stop"]:hover { width: var(--h-sm); height: var(--h-sm); background: var(--ink); color: var(--canvas); }
+:is(.subagent-view-return, .subagent-view-head-actions) > .composer-send[data-state="stop"] { width: var(--h-sm); height: var(--h-sm); background: var(--ink); color: var(--canvas); }
+:is(.subagent-view-return, .subagent-view-head-actions) > .composer-send[data-state="stop"]:hover { background: var(--ink); color: var(--canvas); }
 .subagent-view-return > .composer-send[data-state="stop"] { margin-left: auto; }
 /* Its log on its way: the web pane's loader (BrowserConnecting) in the middle of the body, on the same
    short hold, so a log that answers at once never shows it. When the log comes, it opens as a page
@@ -1287,7 +1288,7 @@ button.edit-file:hover { background: var(--fill-2); }
 
    Quiet at rest, as a mark rather than an edge: the ticks are `--mark-strong`, and only the one being
    read is longer and in ink. Under the pointer the whole track comes up a step, the tick under it and
-   its neighbours lengthen into a lens, and that arrives at once and leaves on the hover fade. A turn
+   its neighbours lengthen into a lens, and both ease in and out on the hover rung. A turn
    that changed files carries a dot after its tick, in the tick's own ink: a mark, not a colour. A
    turn the reader SAVED is the one colour the track holds: the accent, the reader's own mark, as a
    selection is — a step under it at rest, so it reads beside the lit tick rather than over it. */
@@ -1304,7 +1305,7 @@ button.edit-file:hover { background: var(--fill-2); }
 .scroll-track[data-dense] .track-line { height: 1px; margin-top: -0.5px; }
 .track-tick[data-edited] .track-line::after { content: ""; position: absolute; left: calc(100% + 1px); top: 0;
   width: 2px; height: 100%; border-radius: var(--r-xs); background: inherit; }
-.scroll-track:is(:hover, :focus-within) .track-line { background: var(--ink-3); transition-duration: 0s; }
+.scroll-track:is(:hover, :focus-within) .track-line { background: var(--ink-3); }
 /* The lens. Ordered so a length only ever grows: the current tick keeps its own over the lens's
    outermost rung, and gives way to the three inside it. */
 .track-tick[data-near="3"] .track-line { width: 8px; }
@@ -1810,7 +1811,7 @@ button.edit-file:hover { background: var(--fill-2); }
   display: flex; justify-content: flex-end; gap: 2px; height: var(--h-sm); margin-bottom: 4px;
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
-.md-table-frame:is(:hover, :focus-within) > .md-table-tools { opacity: 1; transition-duration: var(--dur-instant); }
+.md-table-frame:is(:hover, :focus-within) > .md-table-tools { opacity: 1; }
 /* Classic scroll bars (a mouse plugged in) are thin and inset: a 4px thumb in an 8px channel, its
    track held off the card's curve at both ends, and the vertical one starting under the pinned head
    so it never runs beside the column names. Overlay bars take none of this (scrollbars.css). */
@@ -2410,6 +2411,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-viewing { margin-left: 4px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--accent-ink); }
 .delegation-wait-inline .spinner { color: var(--accent); }
 .session-pane .transcript-col > .delegation-starts { min-width: 0; }
+.session-pane .scroll-track { transition: opacity var(--dur-hover) var(--ease-out); }
 .session-pane .scroll-track:not(:hover, :focus-within) { opacity: 0; }
 
 .session-pane .transcript-col .msg-assistant p code:not(.md-file, .md-path) {
