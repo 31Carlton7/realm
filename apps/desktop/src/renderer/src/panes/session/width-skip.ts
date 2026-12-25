@@ -138,6 +138,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     clearTimeout(settle);
     cancelAnimationFrame(frame);
     frame = 0;
+    placing = false;
     if (!skipped.length) return;
     retake();
     for (const { row } of skipped) unskip(row);

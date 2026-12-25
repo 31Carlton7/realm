@@ -190,6 +190,23 @@ describe("skipping far rows while the chat's width moves", () => {
     stop();
   });
 
+  it("keeps the row the reader moved to when Find opened during the fold before", async () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => false);
+    scrollTo(stage, 20000);
+    resizeAnchored(stage, 860);
+    wrap.setAttribute("data-finding", "");
+    await Promise.resolve();
+    scrollTo(stage, 30000);
+    const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+    scrollTo(stage, 30000 + stage.at(reader) + 150);
+    const before = stage.at(reader);
+    resizeAnchored(stage, 600);
+    expect(stage.at(reader)).toBe(before);
+    stop();
+  });
+
   it("writes no offset for a reader at the end in a sidebar fold", () => {
     const stage = stageChat(LONG);
     const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
