@@ -562,7 +562,7 @@ async function main() {
     await sleep(400); // the list waits for typing to pause, then asks the server
   };
   const suggestions = () => evalIn(c, `(() => { const l = document.querySelector('.browser-suggest'); if (!l) return null;
-    return { rows: [...l.querySelectorAll('[role=option]')].map((o) => ({ title: o.querySelector('.browser-suggest-title')?.textContent ?? "", url: o.querySelector('.browser-suggest-url')?.textContent ?? null, selected: o.getAttribute('aria-selected') === 'true' })),
+    return { rows: [...l.querySelectorAll('[role=option]')].map((o) => ({ title: (o.querySelector('.browser-suggest-title') ?? o.querySelector('.browser-suggest-search'))?.textContent ?? "", url: o.querySelector('.browser-suggest-url')?.textContent ?? null, selected: o.getAttribute('aria-selected') === 'true' })),
       bottom: l.getBoundingClientRect().bottom, inHost: !!document.querySelector('.browser-view-host .browser-suggest'),
       hostTop: document.querySelector('.browser-view-host').getBoundingClientRect().top }; })()`);
   await typeAddress("");
@@ -666,12 +666,13 @@ async function main() {
     }
     return false; })()`);
   const centreOf = (js) => inView(`(() => { const r = (${js}).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-  const annotateLit = () => evalIn(c, `document.querySelector('.browser-pane button[aria-label=Annotate]')?.getAttribute('aria-pressed')`);
+  // Annotate lives in the ⋯ menu, which has no lit state; while the pins are armed the pane holds Design mode off.
+  const annotateLit = () => evalIn(c, `String(document.querySelector('.browser-pane .browser-design-toggle')?.disabled)`);
   const barText = () => inView(`document.querySelector('[role=toolbar][aria-label=Annotate]')?.textContent ?? null`);
-  const pressAnnotate = () => evalIn(c, `(() => { document.querySelector('.browser-pane button[aria-label=Annotate]').click(); return true; })()`);
+  const pressAnnotate = () => choose(["Pin elements to send together"]);
   await pressAnnotate();
   const armedBar = await until(barText, 5_000, "the page's annotate toolbar").catch(() => null);
-  check("Annotate arms the page: its own toolbar is up in the page, and the pane's button is lit", !!armedBar?.includes("click to pin") && (await annotateLit()) === "true", { armedBar });
+  check("Annotate arms the page: its own toolbar is up in the page, and the pane holds Design mode off", !!armedBar?.includes("click to pin") && (await annotateLit()) === "true", { armedBar });
   for (const n of [1, 2, 3]) await clickInView(await centreOf(`document.getElementById("i${n}")`));
   const pinned = await until(async () => { const t = await barText(); return t?.includes("Annotating · 3") ? t : null; }, 5_000, "three pins").catch(() => barText());
   check("every click pins one and numbers it, and the toolbar counts them", !!pinned?.includes("Annotating · 3"), pinned);
@@ -708,7 +709,7 @@ async function main() {
   check("…the capture shows the numbered pins in the accent", blue(pixels?.badge) && blue(pixels?.border), pixels);
   check("…and not the toolbar, which is Realm's, not the page's", !!pixels && pixels.toolbar.r > 200 && pixels.toolbar.g > 200 && pixels.toolbar.b > 200, pixels?.toolbar);
   const after = await until(async () => ((await barText()) === null && (await annotateLit()) === "false" ? true : null), 5_000, "annotate taken down").catch(() => false);
-  check("Send takes the pins and the toolbar off the page and puts the button out", after);
+  check("Send takes the pins and the toolbar off the page and frees Design mode", after);
   const landed = await until(() => evalIn(c, `(() => {
     const pane = [...document.querySelectorAll('.panehost .panel')].find((p) => p.querySelector('.panel-title')?.textContent === ${JSON.stringify(TITLE)});
     const draft = pane?.querySelector('textarea')?.value ?? "";
