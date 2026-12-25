@@ -104,7 +104,8 @@
   padding: 0 var(--sp-2) 0 var(--sp-3); border: 0; border-radius: inherit; corner-shape: inherit; background: none; text-align: start;
   font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink);
 }
-.running-tray-open:focus-visible { outline: var(--outline-focus); }
+/* Drawn inside: a row spans the list, which scrolls and so clips a ring outside its sides. */
+:is(.running-tray-open, .running-tray-more):focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .running-tray-open .spinner { flex: none; color: var(--accent); }
 .running-tray-title { flex: 1; min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .running-tray-why, .running-tray-time {
@@ -132,7 +133,6 @@
 }
 .running-tray-more > span { min-width: 0; overflow: clip; text-overflow: ellipsis; white-space: nowrap; }
 .running-tray-more:hover { background: var(--fill-2); color: var(--ink); }
-.running-tray-more:focus-visible { outline: var(--outline-focus); }
 .running-tray-row, .running-tray-open, .running-tray-more, .running-tray-fold, .running-tray-stop {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }

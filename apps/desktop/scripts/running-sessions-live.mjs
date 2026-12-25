@@ -34,9 +34,10 @@
  * space's count or tile and, at the top, a working row's Stop beside it where those can be, the tray
  * beside a browser (the page's capture with the view's own drawn at its bounds, since a page capture
  * has no native view in it), and a report (results.json, run.log) to LIVE_OUT (default: a temp folder).
- * The corners-* shots crop the tray alone, at the device's 2x, in each state its corners are seen in:
- * folded, open and docked (folded and open), held over the snap targets with one lit, a row under the
- * pointer, a space lifted by its grip, and the keyboard on the head and on a row, dark and light.
+ * LIVE_PARTS=corners adds the corners-* shots, left out by default for time. They crop the tray alone,
+ * at the device's 2x, in each state its corners are seen in: folded, open and docked (folded and open),
+ * held over the snap targets with one lit, a row under the pointer, a space lifted by its grip, and the
+ * keyboard on the head and on a row, dark and light.
  */
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -49,6 +50,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "realm-running-live-"));
 fs.mkdirSync(OUT, { recursive: true });
+const CORNERS = (process.env.LIVE_PARTS ?? "").split(",").includes("corners");
 const log = [];
 const say = (line) => { log.push(`${new Date().toISOString()} ${line}`); console.log(line); fs.writeFileSync(path.join(OUT, "run.log"), log.join("\n") + "\n"); };
 const rows = [];
@@ -240,6 +242,7 @@ const union = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 /** One corners-* shot in each theme; `before` puts the pointer back after the theme repaints. */
 const cornerShots = async (name, clip, before) => {
+  if (!CORNERS) return;
   for (const pref of ["dark", "light"]) { await theme(pref); if (before) await before(); await shot(`corners-${name}-${pref}`, clip); }
   await theme("dark");
 };
@@ -247,6 +250,7 @@ const AWAY = { x: W / 2, y: 120 };
 /** Keyboard focus as the stylesheet draws it, forced on each [selector, pseudo-classes] for the length of
  *  `run`, and cleared through the same node ids (a fresh id leaves the state stuck). */
 const withForced = async (pairs, run) => {
+  if (!CORNERS) return;
   await page.send("DOM.enable"); await page.send("CSS.enable");
   const { root } = await page.send("DOM.getDocument", { depth: 1 });
   const ids = [];
@@ -441,13 +445,15 @@ try {
   const rowAt = await page.eval(centreOf(`document.querySelector('.running-tray-row .running-tray-title')`));
   await cornerShots("row-hover", openClip, () => mouse("mouseMoved", rowAt));
   // Site lifted by its grip a little way down, then let go where it was picked up: the order stays.
-  const liftAt = await page.eval(centreOf(byName("Reorder Site")));
-  await mouse("mouseMoved", liftAt); await mouse("mousePressed", liftAt, 1);
-  for (const dy of [4, 8, 12]) await mouse("mouseMoved", { x: liftAt.x, y: liftAt.y + dy }, 1);
-  row("held by its grip, a space lifts", await page.eval(`!!document.querySelector('.running-tray-space[data-lifting]')`), null);
-  await cornerShots("space-lift", openClip);
-  await mouse("mouseMoved", liftAt, 1); await mouse("mouseReleased", liftAt);
-  await atRest();
+  if (CORNERS) {
+    const liftAt = await page.eval(centreOf(byName("Reorder Site")));
+    await mouse("mouseMoved", liftAt); await mouse("mousePressed", liftAt, 1);
+    for (const dy of [4, 8, 12]) await mouse("mouseMoved", { x: liftAt.x, y: liftAt.y + dy }, 1);
+    row("held by its grip, a space lifts", await page.eval(`!!document.querySelector('.running-tray-space[data-lifting]')`), null);
+    await cornerShots("space-lift", openClip);
+    await mouse("mouseMoved", liftAt, 1); await mouse("mouseReleased", liftAt);
+    await atRest();
+  }
   await mouse("mouseMoved", AWAY);
   await gripShots("br");
 
@@ -511,16 +517,18 @@ try {
   await cornerShots("dock-open", dockOpenClip);
   await withForced(HEAD_FOCUS, () => cornerShots("dock-open-head-focus", dockOpenClip));
   // Folded in the dock by a click on its head, and opened again the same way.
-  await click(await page.eval(centreOf(HEAD)));
-  const dockFolded = await until(async () => { const t = await tray(); return t && !t.open ? t : null; }, 5_000, "the docked tray folded");
-  await page.eval(`document.activeElement?.blur()`);
-  await mouse("mouseMoved", AWAY);
-  const dockFoldedClip = around(dockFolded.box);
-  await cornerShots("dock-folded", dockFoldedClip);
-  await withForced(HEAD_FOCUS, () => cornerShots("dock-folded-head-focus", dockFoldedClip));
-  await click(await page.eval(centreOf(HEAD)));
-  await until(async () => (await tray())?.open, 5_000, "the docked tray open again");
-  await page.eval(`document.activeElement?.blur()`);
+  if (CORNERS) {
+    await click(await page.eval(centreOf(HEAD)));
+    const dockFolded = await until(async () => { const t = await tray(); return t && !t.open ? t : null; }, 5_000, "the docked tray folded");
+    await page.eval(`document.activeElement?.blur()`);
+    await mouse("mouseMoved", AWAY);
+    const dockFoldedClip = around(dockFolded.box);
+    await cornerShots("dock-folded", dockFoldedClip);
+    await withForced(HEAD_FOCUS, () => cornerShots("dock-folded-head-focus", dockFoldedClip));
+    await click(await page.eval(centreOf(HEAD)));
+    await until(async () => (await tray())?.open, 5_000, "the docked tray open again");
+    await page.eval(`document.activeElement?.blur()`);
+  }
   await gripShots("dock");
 
   // Resize from the grip's keys: docked, Up grows the list's height.

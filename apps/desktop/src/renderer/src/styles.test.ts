@@ -7640,6 +7640,10 @@ describe("the Running tray", () => {
     expect(tokenPx("--r-panel") - tokenPx("--sp-1-5")).toBe(tokenPx("--r-md"));
   });
 
+  it("draws a row's focus ring inside it, where the scrolling list can't clip it", () => {
+    expect(css).toContain(":is(.running-tray-open, .running-tray-more):focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }");
+  });
+
   it("keeps its resize grip's press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
     // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
     // corner (inset 5px), or pushed in onto a folded space's count.
