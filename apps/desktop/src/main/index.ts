@@ -48,7 +48,7 @@ import { sameOriginSimulatorInput } from "./simulator-origin";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { viewNavigationAllowed } from "./app-views";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
-import { AGENT_GRACE_MS, HiddenViews, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
+import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
 import { BrowserAgentHost } from "./browser-agent-host";
 import { AppDriveHost } from "./app-drive";
@@ -1405,7 +1405,23 @@ ipcMain.handle("browser:menu-state", (e, id: string): BrowserMenuState => {
     // Every profile but the pane's own; none while main does not know whose pane this is.
     shareTargets: own ? profileDirectory.known().filter((p) => p.id !== own).map((p) => ({ id: p.id, name: p.name })) : [],
     incognito,
+    defaultBrowser: defaultBrowserName(),
   };
+});
+/** The app the OS opens web links in, by name; null when it says nothing or says Realm. */
+function defaultBrowserName(): string | null {
+  const name = app.getApplicationNameForProtocol("https://").replace(/\.app$/, "").trim();
+  return name && name.toLowerCase() !== app.getName().toLowerCase() ? name : null;
+}
+/** Open in <browser>: the page's own address, read here from the view, and only when it is http or
+ *  https. Opening it is not a visit, so nothing is written to history, incognito or not. */
+ipcMain.handle("browser:open-external", async (e, id: string): Promise<boolean> => {
+  const browserId = String(id);
+  const page = paneFor(browserId, e.sender)?.host.pageUrl(browserId);
+  const url = page ? externalBrowserUrl(page) : null;
+  if (!url) return false;
+  await shell.openExternal(url);
+  return true;
 });
 ipcMain.handle("browser:go-to-index", (e, id: string, index: unknown) => {
   if (Number.isInteger(index)) paneFor(String(id), e.sender)?.host.goToIndex(String(id), index as number);

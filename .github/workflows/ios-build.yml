@@ -23,6 +23,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Inline maths (a WKWebView snapshot drawn by BlockDrawer) comes out as dark smudges
+  # on CI's iOS simulator. That is the runner's simulator, not the app: on 2026-12-24,
+  # main (5f0b4a389) on a local iOS 27.1 simulator drew every formula sharply in light
+  # and dark. Don't treat smudged formula glyphs in CI screenshots as a regression.
   build:
     name: Build for testing
     runs-on: xcode-27

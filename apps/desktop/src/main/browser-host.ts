@@ -1394,6 +1394,12 @@ export class BrowserPaneHost {
     if (this.live(id)) this.views.get(id)!.handle.print();
   }
 
+  /** The address the page is at now, in-page navigation included, or the one a discarded view comes
+   *  back on. Read from the view rather than taken from the renderer, for Open in <browser>. */
+  pageUrl(id: string): string | null {
+    return this.views.get(id)?.handle.getURL() ?? this.discarded.get(id)?.url ?? null;
+  }
+
   navAction(id: string, action: "back" | "forward" | "reload" | "stop"): void {
     if (!this.live(id)) return;
     const v = this.views.get(id)!;
@@ -1602,6 +1608,17 @@ export class BrowserPaneHost {
       favicon: v.handle.getFavicon(), error: v.handle.getLoadError(), ready: v.handle.isReady(),
       audible: v.handle.isAudible(), muted: v.handle.isAudioMuted(),
     });
+  }
+}
+
+/** `url` if the Mac's own browser may be handed it: http and https only. Not file:, javascript:,
+ *  data:, about: or Realm's own schemes, which mean nothing there or would run something. */
+export function externalBrowserUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
+  } catch {
+    return null;
   }
 }
 

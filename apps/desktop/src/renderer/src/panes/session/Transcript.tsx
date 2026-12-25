@@ -53,6 +53,7 @@ import { landPrompt, landingInset, reserveLandingRoom } from "./transcript-landi
 import { prefersReducedMotion } from "../../reduced-motion";
 import { TerminalHead, TerminalLines } from "./TerminalTranscript";
 import { useLeavingRequests } from "./leaving-requests";
+import { skipRowsWhileWidthMoves } from "./width-skip";
 import { isPermissionCard } from "./PendingRequest";
 
 /** Permission cards share the blocks' key space; the prefix keeps a requestId from colliding with one. */
@@ -1056,6 +1057,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
     ro.observe(scroller);
     return () => ro.disconnect();
   }, []);
+  useLayoutEffect(() => skipRowsWhileWidthMoves(ref.current!, colRef.current!, wrap.current, () => atBottom.current), []);
 
   /* The transcript dissolves at BOTH edges instead of being clipped at either: the column's alpha
      runs out over the last band and the edge blur softens it on the way, under the pane bar and

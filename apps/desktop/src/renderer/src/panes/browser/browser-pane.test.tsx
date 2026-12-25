@@ -38,7 +38,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   let devtoolsOpen = false;
   const devtoolsBounds: { id: string; rect: { x: number; y: number; width: number; height: number }; visible: boolean }[] = [];
   /** What the next ⋯ menu is built from, and which row the "user" picks when it pops. */
-  let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false };
+  let menuState: BrowserMenuState = { zoom: 1, canZoomIn: true, canZoomOut: true, back: [], forward: [], blocked: [], saved: [], shareTargets: [], incognito: false, defaultBrowser: null };
   let menuChoice: string | null = null;
   const menus: { items: NativeMenuItem[]; at: { x: number; y: number } }[] = [];
   let screenshotDir: string | null = "/tmp/space/screenshots";
@@ -106,6 +106,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     onDevTools: (cb) => { devtoolsCbs.add(cb); return () => devtoolsCbs.delete(cb); },
     zoom: async (id, step) => { calls.push(`zoom:${id}:${step}`); return 1; },
     print: async (id) => { calls.push(`print:${id}`); },
+    openExternal: async (id) => { calls.push(`open-external:${id}`); return true; },
     setMuted: async (id, muted) => { calls.push(`set-muted:${id}:${muted}`); },
     setDevice: async (id, preset) => { calls.push(`set-device:${id}:${preset}`); },
     screenshot: async (id, dir) => { calls.push(`screenshot:${id}:${dir}`); return screenshotResult; },
@@ -401,17 +402,79 @@ describe("BrowserPane", () => {
       expect(host(container)).toHaveAttribute("data-page");
     });
 
-    it("shows the mark while the first page is on its way, and nothing once it is up", async () => {
+    it("shows the grid in the empty pane while the page is on its way, and nothing once it has painted", async () => {
+      /* The owner's ask (12-24): the teammates' loader in the middle of the pane, not a pane left bare.
+         THE mutant: the grid's condition reverted to the mark's, or dropped. */
       const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
       setBrowserBridgesForTests(f.bridges);
       const { container } = render(<BrowserPane item={browserItem()} visible />);
       await settle();
-      expect(container.querySelector(".browser-connecting .reach-mark[data-busy]")).not.toBeNull();
-      act(() => f.emit(state({ url: "http://localhost:3000/", ready: true })));
+      expect(container.querySelectorAll(".browser-view-host > .browser-connecting .spinner .spinner-cell")).toHaveLength(9);
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: true, loading: true })));
       expect(container.querySelector(".browser-connecting")).toBeNull();
     });
 
-    it("a first load that was stopped shows neither the mark nor an error page", async () => {
+    it("shows the grid before main has said anything about a restored tab's page", async () => {
+      /* A tab brought back with an address and no state yet is a page on its way, not an empty pane:
+         the toolbar shows Reload until main speaks, and the grid must not wait for a Stop. */
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      f.bridges.host.create = async () => {};
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+      expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    });
+
+    it("shows the grid while a relaunched tab's address is still being read", async () => {
+      // Measured on a relaunch: over two seconds with Reload over an empty pane before the row came.
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      f.bridges.server.get = () => new Promise(() => {});
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    });
+
+    it("draws no grid over a new tab, whose row has no address", async () => {
+      const f = fakeBridges({ url: "" });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".new-tab")).not.toBeNull();
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+    });
+
+    it("never draws the grid over a page already showing: a reload keeps the page", async () => {
+      const f = fakeBridges({ url: "http://localhost:3000/" });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: true, loading: true })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+      expect(host(container)).toHaveAttribute("data-page");
+    });
+
+    it("leaves no grid behind a load that will not paint: an error page, about:blank, a stop", async () => {
+      const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+      setBrowserBridgesForTests(f.bridges);
+      const { container } = render(<BrowserPane item={browserItem()} visible />);
+      await settle();
+      expect(container.querySelector(".browser-connecting")).not.toBeNull();
+      // The error page wins, even while its Reload is on its way.
+      act(() => f.emit(state({ url: REFUSED.url, ready: false, loading: true, error: REFUSED })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+      expect(container.querySelector(".browser-error")).not.toBeNull();
+      // about:blank is never ready, and its load ends.
+      act(() => f.emit(state({ url: "about:blank", ready: false, loading: false, error: null })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: false, loading: true, error: null })));
+      expect(container.querySelector(".browser-connecting")).not.toBeNull();
+      act(() => f.emit(state({ url: "http://localhost:3000/", ready: false, loading: false })));
+      expect(container.querySelector(".browser-connecting")).toBeNull();
+    });
+
+    it("a first load that was stopped shows neither the grid nor an error page", async () => {
       // Stopping is not failing: Chromium reports no error, and the pane must not invent one.
       const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
       setBrowserBridgesForTests(f.bridges);
@@ -1098,7 +1161,7 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     // Anchored at the button's bottom-left (the mocked rect: x 10, bottom 440), like the trail menu.
     expect(f.calls).toContain("menu:10,440");
     expect(document.querySelector('[role="menu"]')).toBeNull();
-    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 3)).toEqual(["Open in incognito tab", "—", "Find in page…"]);
+    expect(rowsOf(f.menus[0]!.items).map((r) => r.label ?? "—").slice(0, 4)).toEqual(["Open in incognito tab", "Open in default browser", "—", "Find in page…"]);
     // Dismissed: nothing ran.
     expect(f.calls.filter((c) => /^(find|print|zoom|screenshot|clear-data)/.test(c))).toEqual([]);
   });
@@ -1185,6 +1248,19 @@ describe("BrowserPane — the ⋯ menu (Plan 26 W7)", () => {
     fireEvent(screen.getByLabelText("Address"), ev);
     expect(ev.defaultPrevented).toBe(true);
     expect(screen.getByRole("textbox", { name: "Find in page" })).toBeInTheDocument();
+  });
+
+  it("Open in <browser> asks main for the view's own page, and writes nothing to the pane's row", async () => {
+    const { f } = await mount();
+    const before = f.updates.length;
+    await choose(f, "open-external");
+    expect(f.calls).toContain("open-external:b1");
+    expect(f.updates).toHaveLength(before);
+    expect(document.querySelector(".toast")).toBeNull();
+    // Main refuses anything but http and https; the pane says so rather than doing nothing.
+    f.bridges.host.openExternal = async () => false;
+    await choose(f, "open-external");
+    expect(document.querySelector(".toast")).toHaveTextContent("Only web pages can open in another browser.");
   });
 
   it("Print, Zoom and History reach the view they were chosen for", async () => {
