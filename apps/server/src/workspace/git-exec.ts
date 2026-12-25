@@ -48,9 +48,10 @@ export const GIT_MAX_BYTES = 8 * 1024 * 1024;
  */
 export const gitCapture: GitRun = (cwd, args, opts = {}) =>
   new Promise((resolve, reject) => {
-    execFile("git", [...GIT_HARDENING, ...args],
+    let timedOut = false;
+    const child = execFile("git", [...GIT_HARDENING, ...args],
       {
-        cwd, timeout: opts.timeoutMs ?? GIT_EXEC_TIMEOUT_MS, encoding: "utf8", maxBuffer: opts.maxBytes ?? GIT_MAX_BYTES,
+        cwd, encoding: "utf8", maxBuffer: opts.maxBytes ?? GIT_MAX_BYTES,
         // Windows opens a console window for each console program a windowless process starts.
         windowsHide: true,
         // A push to a remote that wants credentials would otherwise block on a terminal prompt no
@@ -58,6 +59,7 @@ export const gitCapture: GitRun = (cwd, args, opts = {}) =>
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...opts.env },
       },
       (err, stdout, stderr) => {
+        clearTimeout(timer);
         const e = err as (Error & { code?: number | string; killed?: boolean }) | null;
         // Output past maxBuffer: node kills the child, but the prefix it did capture is exactly what
         // the diff reader wants. Checked BEFORE `killed`, which is also set here.
@@ -67,9 +69,19 @@ export const gitCapture: GitRun = (cwd, args, opts = {}) =>
           reject(new Error(existsSync(cwd) ? "git isn't installed or isn't on PATH" : `This space's folder is missing: ${tildify(cwd, homedir())}`));
           return;
         }
-        if (e?.killed) { reject(e); return; }
+        if (timedOut) { reject(e ?? new Error(`git ${args.join(" ")} timed out`)); return; }
         resolve({ code: typeof e?.code === "number" ? e.code : e ? 1 : 0, stdout, stderr });
       });
+    // Our own timer, not execFile's `timeout`. Timers run before I/O in each turn of the event loop, so
+    // after a stall (a Mac deep in swap) an overdue timer fires AFTER git has exited but BEFORE node has
+    // read the exit — and execFile's kill() then destroys the pipes and reports `killed`, turning git's
+    // ordinary answer ("not a git repository", or a real repo's toplevel) into a crash or empty output.
+    // One setImmediate lets that turn's I/O land first; only a git still running then is timed out.
+    const timer = setTimeout(() => setImmediate(() => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      timedOut = true;
+      child.kill("SIGTERM");
+    }), opts.timeoutMs ?? GIT_EXEC_TIMEOUT_MS);
   });
 
 /** How a service reads a blob — injectable for the same reason `GitRun` is. */
