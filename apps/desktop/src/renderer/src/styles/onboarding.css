@@ -44,7 +44,8 @@
 .app[data-first-run]::before,
 :is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame::before,
 :is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame::after,
-:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::before { display: none; }
+:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::before,
+:is(.app[data-first-run], .onboarding-ready-shell) > .workspace-frame > .main::after { display: none; }
 .ob-main { isolation: isolate; min-width: 0; }
 .sidebar-folder span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .onboarding-art > img {
@@ -506,6 +507,9 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   overflow: hidden;
 }
 .onboarding-ready-shell .panel[data-first-leaf] > .panel-bar { display: none; }
+/* Setup draws its own frame, so the panes' floating sheet and its gaps (sidebar.css) stay out of it. */
+:is(.app[data-first-run], .onboarding-ready-shell) .panehost { margin: 0; }
+:is(.app[data-first-run], .onboarding-ready-shell) .panehost > .view-main { margin-bottom: 0; border-radius: 0; }
 .session-pane[data-onboarding-ready] {
   isolation: isolate;
 }

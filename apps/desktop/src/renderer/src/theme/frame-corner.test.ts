@@ -37,7 +37,7 @@ describe("the panes' corner", () => {
     expect(rule(".workspace-frame::before")).toContain(`border-radius: ${corner} ${corner} 0 0; corner-shape: var(--corner-frame);`);
     expect(rule(".workspace-frame::after")).toContain(`border-radius: ${corner} ${corner} 0 0; corner-shape: var(--corner-frame);`);
     expect(rule(".sidebar::before")).toContain(`border-top-left-radius: ${corner}; corner-shape: var(--corner-frame);`);
-    expect(rule(".main::before")).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    expect(rule(".main::before")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame);`);
     expect(rule(".panel[data-top-right] > .panel-body")).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame);`);
     const body = rule(panel);
     expect(body).toContain(`border-radius: ${corner};`);
@@ -70,27 +70,78 @@ describe("the floating side panel's edge", () => {
   });
 });
 
+describe("the panes' sheet", () => {
+  it("wears the pane's corner on all four, with the frame's line and lift", () => {
+    // THE MUTANT: the sheet's bottom corners back to square (`border-radius: var(--pane-corner) var(--pane-corner) 0 0`).
+    for (const box of [".main::before", ".main::after"]) {
+      expect(rule(box), box).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    }
+    const line = rule(".main::after");
+    expect(line).toContain("border: var(--frame-border) solid var(--line-strong); box-shadow: var(--shadow-frame);");
+    expect(line).toContain("z-index: var(--z-page);");
+  });
+
+  it("stands the gap off the window's foot, and off its right edge unless the floating panel is there", () => {
+    // THE MUTANT: the sheet's bottom inset back to 0, or its end left at `--rim-end` alone, so with the
+    // panel away the sheet runs to the window's edge with no gap.
+    expect(rule(".main::before")).toContain("--sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));");
+    expect(rule(".main::before")).toContain("inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));");
+    // The frame's colour is laid into the gaps and the corner cutouts, inside `.main`'s own box.
+    expect(rule(".main::before")).toContain("box-shadow: 0 0 0 calc(var(--pane-gap) + var(--pane-corner)) var(--chrome-ground);");
+    // What the sheet holds stops at the same gaps.
+    expect(rule('.panehost:not([data-panel="beside"])')).toContain("margin: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0;");
+    expect(rule('.panehost[data-panel="beside"] > .view-main')).toContain("margin-bottom: var(--pane-gap);");
+    expect(rule(".main > .page-overlay")).toContain("inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0;");
+  });
+
+  it("leaves the sidebar its own rim, ended at the column's edge", () => {
+    // THE MUTANT: the frame's rim back to the window's full width: its line runs on across the sheet's top
+    // and squares off the sheet's top-left corner.
+    expect(rule(".sidebar")).toContain("anchor-name: --sidebar-column;");
+    for (const box of [".workspace-frame::before", ".workspace-frame::after"]) {
+      expect(rule(box), box).toContain("right: anchor(--sidebar-column right, 0px); border-right: 0; border-top-right-radius: 0;");
+      expect(rule(`.app[data-sidebar-folded] ${box}`), box).toContain("display: none;");
+    }
+  });
+});
+
 describe("a page over a split", () => {
-  it("takes the rim's outline full width, so no stray line stands where the split was", () => {
-    // THE MUTANT: the rim kept at `--rim-end` under a page: its edge runs down the page at the chat's end.
-    for (const box of [".workspace-frame::before", ".workspace-frame::after", ".main::before"]) {
-      expect(rule(box)).toContain("right: var(--rim-end);");
-      expect(rule(`.app[data-page-open] ${box}`), box).toContain("right: 0;");
+  it("takes the sheet's outline to the window's gap, so no stray line stands where the split was", () => {
+    // THE MUTANT: the sheet kept at `--rim-end` under a page: its edge runs down the page at the chat's end.
+    for (const box of [".main::before", ".main::after"]) {
+      expect(rule(`.app[data-page-open] ${box}`), box).toContain("--sheet-end: calc(var(--pane-gap) - var(--frame-border));");
     }
   });
 });
 
 describe("a picture at the pane's corner", () => {
-  it("is clipped to the corner, beside the floating panel and under a page", () => {
-    // THE MUTANT: the session beside the floating panel, or a page's wall, left unclipped: the picture
-    // runs square past the rim's round corner.
-    for (const box of [".panel[data-top-right] > .panel-body", ".panel[data-rim-right] > .panel-body", ".page-overlay .page-wall-host"]) {
-      const body = rule(box);
-      expect(body, box).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
+  it("is clipped to the sheet's corners, beside the floating panel, at its foot and under a page", () => {
+    // THE MUTANT: any of these left unclipped: the picture, or text scrolled to the foot, runs square past
+    // the sheet's round corner.
+    for (const box of [".panel[data-top-right] > .panel-body", ".panel[data-rim-right] > .panel-body"]) {
+      expect(rule(box), box).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
     }
-    for (const box of [".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body", ".app[data-sidebar-folded] .page-overlay .page-wall-host"]) {
+    for (const box of [".panel[data-first-leaf] > .panel-body", ".view-panel[data-full] > .panel > .panel-body"]) {
       expect(rule(box), box).toContain(`border-top-left-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
     }
+    for (const box of [".panehost > .view-main", ".panehost > .view-panel[data-full]"]) {
+      expect(rule(box), box).toContain(`border-radius: 0 0 ${corner} ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
+      expect(rule(box), box).toContain("--pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));");
+    }
+    expect(rule(".page-overlay .page-wall-host")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
+  });
+});
+
+describe("the bar under the window's top-right buttons", () => {
+  it("keeps room for as many as the trail shows, on the Mac and with the system's controls", () => {
+    // THE MUTANT: one rule for any trail (`.app[data-trail]`) at one button's room: with the panel put
+    // away the chat's ⋯ sits exactly under "Hide session" and cannot be clicked.
+    const bar = ".panel[data-top-right]:not([data-tabbed]) > .panel-bar";
+    expect(rule(`.app[data-trail="1"] ${bar}`)).toContain("padding-right: calc(14px + 28px + 2px - var(--pane-gap));");
+    expect(rule(`.app[data-trail="2"] ${bar}`)).toContain("padding-right: calc(14px + 2 * 28px + 2px + 2px - var(--pane-gap));");
+    const overlay = ':root[data-window-controls="overlay"]';
+    expect(rule(`${overlay} .app[data-trail="2"] ${bar}`)).toContain("padding-right: calc(14px + 2 * 28px + 2px + 2px + var(--controls-w) - var(--pane-gap));");
+    expect(css).not.toContain(":has(> .window-trail)");
   });
 });
 

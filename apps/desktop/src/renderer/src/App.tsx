@@ -5,7 +5,7 @@ import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { Rail } from "./components/sidebar/Rail";
 import { WindowLead } from "./components/sidebar/WindowLead";
-import { SidePaneToggle } from "./components/SidePaneToggle";
+import { SidePaneToggle, useTrailButtons } from "./components/SidePaneToggle";
 import { SessionPill } from "./components/SessionPill";
 import { closeTab } from "./components/pane-close";
 import { NewSpaceSheet } from "./components/sidebar/NewSpaceSheet";
@@ -84,12 +84,14 @@ export function AppShell() {
     ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
   // A page over the panes owns the rim's outline, full width (sidebar.css).
   const pageOpen = useApp((s) => s.pageOverlay !== null);
+  // The buttons at the window's top right, which the bar under them keeps room for (sidebar.css).
+  const trail = useTrailButtons();
   const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
   const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
     <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
-      data-page-open={pageOpen || undefined}>
+      data-page-open={pageOpen || undefined} data-trail={!firstRun && !readySpace && trail > 0 ? trail : undefined}>
       {!firstRun && !readySpace && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
       <div className="workspace-frame">

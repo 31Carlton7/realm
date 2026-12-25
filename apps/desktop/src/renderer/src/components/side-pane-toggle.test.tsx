@@ -77,6 +77,27 @@ describe("the side panel's toggle at the window's top right", () => {
     await waitFor(() => expect(lead()).not.toHaveAttribute("data-rim-right"));
   });
 
+  it("tells the shell how many buttons it shows, so the bar under it keeps room for both once the panel is away", async () => {
+    // THE MUTANT: the shell's count read as "a trail is there" rather than how many buttons it holds, or
+    // the session's toggle dropped from the count while the panel is away: the bar under it keeps room
+    // for one and the chat's ⋯ sits under "Hide session" (theme/frame-corner.test.ts holds the room).
+    const { store } = await mount();
+    const app = document.querySelector(".app")!;
+    const shown = () => document.querySelectorAll(".window-trail > button").length;
+    expect(app).toHaveAttribute("data-trail", "2");
+    fireEvent.click(toggle()!);
+    await waitFor(() => expect(store.getState().sidePanesHidden).toBe(true));
+    expect(screen.getByRole("button", { name: "Hide session" })).toBeInTheDocument();
+    expect(app).toHaveAttribute("data-trail", String(shown()));
+    expect(shown()).toBe(2);
+    act(() => store.getState().openDestinationPage("library-page"));
+    await waitFor(() => expect(app).not.toHaveAttribute("data-trail"));
+    cleanup();
+    await mount({}, { sidePane: false });
+    expect(document.querySelector(".app")).toHaveAttribute("data-trail", "1");
+    expect(shown()).toBe(1);
+  });
+
   it("with no room beside the panes, shows the panel in their place, and lit there gives them back", async () => {
     // THE MUTANT: a toggle that only flips `sidePanesHidden`. With no room the panel stays aside, and
     // the click does nothing anyone can see.
