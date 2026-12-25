@@ -221,7 +221,7 @@ try {
     await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: mode }] });
     await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, `${mode} mode`);
-    if (await ev(`!!document.querySelector('.onboarding[data-step="welcome"]')`)) await advanceSetup(page, "welcome");
+    if (!(await ev(`!!document.querySelector('.onboarding[data-step="agent"]')`))) await advanceSetup(page, "welcome");
     await waitForSetup(page, "agent");
     // The dark pass's install is still running in the light one: one job per agent, and the stand-in never ends.
     const offer = await until(() => ev(`(() => { const c = ${CODEX}; if (!c) return null;
