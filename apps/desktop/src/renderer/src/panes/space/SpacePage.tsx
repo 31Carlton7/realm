@@ -203,7 +203,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
               <div className="txt">
                 <div className="lbl">Delete “{space.name}” and its items?</div>
                 {computers.length > 0 && (
-                  <div className="cap">Its computers keep running and billing: {computers.join(", ")}. Remove them from Settings ▸ Devices.</div>
+                  <div className="cap wrap">Its computers keep running and billing: {computers.join(", ")}. Remove them from Settings ▸ Devices.</div>
                 )}
               </div>
               <button type="button" className="sf-btn secondary" onClick={() => setConfirmDelete(false)}>Cancel</button>
