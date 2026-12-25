@@ -5997,7 +5997,7 @@ describe("what stacks over the prompter, and its drop state", () => {
   it("keeps a wait's title on one line, giving up words on a narrow pane before the count is cut", () => {
     // 3.0.9 at a 340px pane: "Waiting on 1 sub-agent" broke onto four lines, over the weekly-limit line
     // above and the row below.
-    const title = bodiesFor(".delegation-wait-name").join(" ");
+    const title = [...bodiesFor(".delegation-wait-head strong"), ...bodiesFor(".delegation-wait-name")].join(" ");
     for (const rule of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis", "min-width: 0"]) expect(title).toContain(rule);
     const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
     expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
