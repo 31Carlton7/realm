@@ -191,7 +191,7 @@ describe("SetupRunner", () => {
 
   it("stops a run still going when Realm closes, and has written its last row by the time close resolves", async () => {
     let release!: () => void;
-    const hang: Rule = [/apt-get/, () => new Promise<ShellResult>((res) => { release = () => res({}); })];
+    const hang: Rule = [/apt-get/, () => new Promise<ShellResult>((res) => { release = () => res({ code: 0, stdout: "", stderr: "" }); })];
     const { runner, store } = setup([computerFetch, hang]);
     runner.start("h1", "attach");
     await vi.waitFor(() => expect(store.rows.get("packages")?.state).toBe("running"));
