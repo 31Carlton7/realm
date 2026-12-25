@@ -10,7 +10,7 @@
  *  - fade: the pointer enters and leaves the card's row and an earlier turn's line, and the opacity of
  *    what is revealed (the card's actions, its time, the line's clearing; the turn's Copy, Quote and
  *    run line; your message's time and actions) is read off getComputedStyle on every animation frame.
- *    A fade has frames between 0 and 1 both ways, moves on the first frame, and runs the hover rung.
+ *    A fade has frames between 0 and 1 both ways, starts without a delay, and runs the hover rung.
  *  - first frame: a revealed button takes a click sent with the pointer's arrival, mid-fade.
  *  - keyboard: Tab into the card reveals its actions.
  *  - no shift: every box of the row before, during and after, and no layout-shift entry.
@@ -141,7 +141,7 @@ function probe() {
     const settle = (n) => (n > 0 && els.some((el) => el.getAnimations().length) ? requestAnimationFrame(() => settle(n - 1)) : start());
     const read = () => Object.fromEntries(Object.entries(watch).map(([name, [el, prop]]) => [name, +getComputedStyle(el).getPropertyValue(prop)]));
     const boxes = () => fixed.map(box);
-    const running = () => Object.fromEntries(Object.entries(watch).map(([name, [el]]) => [name, el.getAnimations().map((a) => ({ property: a.transitionProperty, ms: a.effect.getTiming().duration, easing: a.effect.getTiming().easing }))]));
+    const running = () => Object.fromEntries(Object.entries(watch).map(([name, [el]]) => [name, el.getAnimations().map((a) => ({ property: a.transitionProperty, ms: a.effect.getTiming().duration, delay: a.effect.getTiming().delay, easing: a.effect.getTiming().easing }))]));
     const start = () => {
       st.over = null; st.shifts.length = 0; st.ready = true;
       const before = boxes(), rest = read(), frames = [], mid = [], seen = [], top = scroller?.scrollTop ?? null;
@@ -227,11 +227,11 @@ const steady = (s) => JSON.stringify(s.before) === JSON.stringify(s.after) && (s
 // ended by the first painted frame. There the curve is kept as an observation and the transitions read
 // off the elements decide; the frames decide on a Mac.
 const FRAMES_SHOW_A_FADE = process.platform !== "linux";
-// The first reading can already be a frame into the fade, so it may have moved by then; an instant swap
-// has no frame between, and no transition to read.
-const faded = (c) => c.movedOnFrame >= 0 && c.movedOnFrame <= 2 && (!FRAMES_SHOW_A_FADE || c.between >= 1);
+// How soon the first change is painted is the runner's doing (0 to 3 frames on the same build), so that
+// a fade does not wait is read off its transition's delay.
+const faded = (c) => c.movedOnFrame >= 0 && (!FRAMES_SHOW_A_FADE || c.between >= 1);
 const onRung = (running) => Object.values(running).flat().length > 0
-  && Object.values(running).flat().every((a) => a.ms === 160 && a.easing === "cubic-bezier(0.23, 1, 0.32, 1)");
+  && Object.values(running).flat().every((a) => a.ms === 160 && a.delay === 0 && a.easing === "cubic-bezier(0.23, 1, 0.32, 1)");
 
 async function cardFade(tag) {
   await scrollTo(CARD("one"));
