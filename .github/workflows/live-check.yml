@@ -84,6 +84,7 @@ on:
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
+          - session-open-motion-live.mjs
           - settings-set-live.mjs
           - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
@@ -96,6 +97,7 @@ on:
           - skipped-claude-live.mjs
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
+          - teammate-cost-live.mjs
           - tab-drag-still-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs

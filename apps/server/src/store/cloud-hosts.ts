@@ -1,6 +1,6 @@
 import type { Db } from "../db/database";
 import {
-  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, CloudProviderIdSchema, SshTargetSchema,
+  CloudHostEndpointSchema, CloudHostSpecSchema, CloudHostStateSchema, DriverIdSchema, SshTargetSchema,
   type CloudHost, type CloudHostEndpoint, type CloudHostSpec, type CloudHostState, type SshTarget,
 } from "@realm/contracts";
 import { now } from "./rows";
@@ -16,7 +16,7 @@ type Row = {
  *  drive that host, and a list that throws on it would hide every host it can. Whether a driver for
  *  the id is registered is the caller's to check (`CloudProviders.driver`). */
 function toHost(r: Row): CloudHost | null {
-  const provider = CloudProviderIdSchema.safeParse(r.provider);
+  const provider = DriverIdSchema.safeParse(r.provider);
   const spec = CloudHostSpecSchema.safeParse(JSON.parse(r.spec_json));
   if (!provider.success || !spec.success) return null;
   const state = CloudHostStateSchema.safeParse(r.last_state);
