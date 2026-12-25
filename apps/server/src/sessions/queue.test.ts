@@ -770,8 +770,10 @@ describe("the person's messages and other agents'", () => {
     expect(app.sessions.queuedFor(session.id)).toEqual([]);
     // The transcript keeps each as it was sent, under its own sender.
     const said = app.sessions.events(session.id, 0, 500).map((e) => e.event).flatMap((e) => (e.type === "user_message" ? [e.payload] : []));
-    expect(said.map((m) => [m.text, m.from?.title])).toEqual([
-      ["go", undefined], ["mine", undefined], ["From @cto: the build is green", "@cto"], ["From @design: the icon is ready", "@design"],
+    // Only the first of a batch started the turn. THE MUTANT: leave `joined` off, and the meter counts every one as a wake.
+    expect(said.map((m) => [m.text, m.from?.title, m.joined])).toEqual([
+      ["go", undefined, undefined], ["mine", undefined, undefined],
+      ["From @cto: the build is green", "@cto", undefined], ["From @design: the icon is ready", "@design", true],
     ]);
     expect(app.sessions.personStartedTurn(session.id)).toBe(false);
   });

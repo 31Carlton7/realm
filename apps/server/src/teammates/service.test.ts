@@ -678,6 +678,7 @@ describe("a teammate's clock", () => {
     await waitFor(() => clockTurns(home).length === 1 && app.sessions.get(home).status === "running");
     await app.team.teamMessage({ sessionId: cto.homeSessionId!, spaceId }, { to: "ops", message: "no hurry" });
     expect(app.sessions.readFromAgents(home)).toHaveLength(1);
+    expect(events(home).flatMap((e) => (e.type === "user_message" ? [e.payload.joined] : []))).toEqual([undefined, true]);
     await waitFor(() => events(home).some((e) => e.type === "status" && e.payload.interrupted === true), { timeout: 2_500 });
   });
 });

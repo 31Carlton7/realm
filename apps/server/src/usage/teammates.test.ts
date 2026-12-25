@@ -114,6 +114,19 @@ describe("UsageService.teammates", () => {
     expect(wakesBy(u, "you")).toBe("2 by you, 2 by teammates, 1 by sub-agent reports, 1 by its clock, 1 by other sessions, 1 by its goal");
   });
 
+  it("counts several messages that shared one turn as one wake, and opens the heavy turn at the first", async () => {
+    const from = (handle: string) => ({ from: { sessionId: handle, title: `@${handle}`, teammateId: handle } });
+    said("chat", at(15, 8)); usage("chat", at(15, 8, 1), { cost: 1, input: 10 });
+    said("chat", at(15, 9)); usage("chat", at(15, 9, 1), { cost: 2, input: 20 });
+    const first = said("chat", at(15, 10), from("cto"), "the build is green");
+    said("chat", at(15, 10), { ...from("design"), joined: true }, "the icon is ready");
+    said("chat", at(15, 10), { ...from("ops"), joined: true }, "the backup finished");
+    usage("chat", at(15, 10, 1), { cost: 3, input: 900 });
+    const u = await one();
+    expect(wakesBy(u, "you")).toBe("2 by you, 1 by teammates");
+    expect([u.heavyTurn?.seq, u.heavyTurn?.text]).toEqual([first, "the build is green"]);
+  });
+
   it("reads who sent a message the store has compressed", async () => {
     said("chat", at(15), { scheduled: { scheduleId: "s" } }, "check the inbox ".repeat(400));
     deflateEveryPayload(db);
