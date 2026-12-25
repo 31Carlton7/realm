@@ -217,6 +217,28 @@ it("a card a child raised while the link was down shows after the next dial", as
   expect(cardOf(mac, childOn(mac, lead)!.id)?.payload.requestId).toBe(cardOf(host, child.id)!.payload.requestId);
 }, 40_000);
 
+it("a child that ends while the link is down shows how it ended on the Mac once the computer is back", async () => {
+  const { host, mac, c, lead, remoteLead, wire } = await rig({ wire: true });
+  await c.call("sessions.send", { id: lead, text: "start-perm" });
+  await waitFor(() => askingOn(mac, lead), { timeout: 15_000 });
+  const child = childOn(mac, lead)!;
+  const remoteChild = childOn(host, remoteLead)!;
+  const listed = async () => (await c.call<{ children: DelegatedChild[] }>("delegation.children", { sessionId: lead })).children;
+  expect((await listed())[0]?.outcome).toBeNull();
+
+  await wire.down();
+  host.sessions.respondPermission(remoteChild.id, cardOf(host, remoteChild.id)!.payload.requestId, "allow");
+  await waitFor(() => host.sessions.get(remoteChild.id).status === "idle", { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  expect((await listed())[0]?.outcome).toBeNull();
+
+  await wire.up();
+  await c.call("sessions.send", { id: lead, text: "hello" });
+  await waitFor(async () => (await listed())[0]?.outcome === "done", { timeout: 10_000 });
+  expect((await listed())[0]).toMatchObject({ session: { id: child.id }, report: "FINAL: listed" });
+  expect((await c.call<{ running: unknown[] }>("delegation.running", { sessionId: lead })).running).toEqual([]);
+}, 40_000);
+
 it("Stop on a lead whose turn is over stops its children on the computer too", async () => {
   const { host, mac, c, lead, remoteLead } = await rig();
   await c.call("sessions.send", { id: lead, text: "start-perm" });
