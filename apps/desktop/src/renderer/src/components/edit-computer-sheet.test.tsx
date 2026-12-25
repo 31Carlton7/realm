@@ -127,6 +127,7 @@ describe("Edit computer sheet", () => {
     ["Realm is not set up on it", { setup: "not-set-up" as const }],
     ["its setup failed", { setup: "failed" as const }],
     ["it sleeps by itself", { driver: SANDBOX, options: { region: "us-pdx-1", size: "8192", diskGb: 50 } }],
+    ["its driver does not stop it from inside", { driver: { ...VM, capabilities: { ...VM.capabilities, idleStop: "none" as const } } }],
   ])("has no idle stop field when %s", async (_why, over) => {
     const { sheet } = await mount(computer(over));
     expect(sheet.queryByText(/Stop when idle/)).toBeNull();
