@@ -1,0 +1,260 @@
+/**
+ * Live check and captures for the file cards under a reply: a card keeps its box, its name and the
+ * line under it while the pointer is on it, and its meta line never wraps.
+ *
+ *   pnpm build && LIVE_TAG=after LIVE_OUT_DIR=<dir> node apps/desktop/scripts/file-cards-live.mjs
+ *
+ * Boots the built app quietly on a scratch home with the scripted agent standing in for Claude. Three
+ * replies name files in a realm-file fence: six files (a long-named picture, a PDF, Markdown, a video,
+ * a web page and a sheet), one file, and two pictures. In light, dark and Rosé Pine, wide and in a
+ * narrow chat, it shoots each set at rest and with each card under the pointer, and writes a row per
+ * card that fails when hover changes the card's box, the name it shows, or the top of whatever sits
+ * below it, or when its meta line runs onto a second line. Then it films the pointer crossing the six
+ * cards, from CDP screencast frames, into `film/`.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
+
+const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-file-cards-live");
+const TAG = process.env.LIVE_TAG ?? "run";
+const FILM = process.env.LIVE_FILM_DIR ?? path.join(OUT, "film");
+fs.mkdirSync(OUT, { recursive: true });
+const REPO = path.resolve(import.meta.dirname, "../../..");
+
+const SIX = ["sheet-3-1-2-light-mode-before-and-after.png", "launch-report.pdf", "release-notes.md", "launch.mp4", "index.html", "pricing.csv"];
+const ONE = ["quarterly-plan.md"];
+const TWO = ["sheet-light.png", "sheet-dark.png"];
+const SETS = { "Six files": SIX, "One file": ONE, "Two pictures": TWO };
+const fence = (names) => `\`\`\`realm-file\n${names.join("\n")}\n\`\`\`\n`;
+const write = (name) => ({ kind: "tool", name: "Write", input: { file_path: name, content: "" }, result: "ok" });
+const SCRIPT = [
+  { on: "FC six", emit: [...SIX.map(write), { kind: "text", text: `The launch kit is ready.\n\n${fence(SIX)}` }] },
+  { on: "FC one", emit: [...ONE.map(write), { kind: "text", text: `The plan is written.\n\n${fence(ONE)}` }] },
+  { on: "FC two", emit: [...TWO.map(write), { kind: "text", text: `Both sheets are saved.\n\n${fence(TWO)}` }] },
+];
+
+const rows = [];
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (!pass) process.exitCode = 1;
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} ${JSON.stringify(observed)}`);
+  fs.writeFileSync(path.join(OUT, `${TAG}-results.json`), JSON.stringify(rows, null, 2));
+};
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id !== undefined) pending.get(String(msg.id))?.(msg);
+  });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), "realm-filecards-script-"));
+const scriptFile = path.join(scratchDir, "fake-script.json");
+fs.writeFileSync(scriptFile, JSON.stringify(SCRIPT));
+const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-filecards-home-"));
+
+const W = 1440, H = 900, NARROW = 820;
+const app = await launchLiveApp({
+  name: "filecards", inspect: true, timeoutMs: 60_000,
+  args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
+  env: { HOME: fakeHome, REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1" },
+});
+console.log("PORTS", JSON.stringify(app.ports));
+const { page, main } = app;
+const ev = (expr) => page.eval(expr);
+
+const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+
+const stub = () => ev(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com")
+    .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada");
+  for (const e of document.querySelectorAll("[title]")) e.title = e.title.replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada");
+  return true; })()`);
+const ground = () => ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+const unground = () => ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+
+/** The transcript on screen: a session switched away from keeps its pane mounted, hidden. */
+const LOG = `[...document.querySelectorAll(".transcript")].find((t) => t.checkVisibility())`;
+const CARDS = `[...((${LOG})?.querySelectorAll(".fcs > .fc") ?? [])]`;
+
+async function shot(name, clip) {
+  await ground();
+  await stub();
+  const file = path.join(OUT, `${TAG}-${name}.png`);
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+  fs.writeFileSync(file, Buffer.from(data, "base64"));
+  await unground();
+  console.log(`SHOT ${file}`);
+}
+
+const setClip = () => ev(`(() => { const a = (${LOG})?.querySelector(".fcs"); if (!a) return null; const r = a.getBoundingClientRect(); const pad = 32;
+  const x = Math.max(0, r.left - pad), y = Math.max(0, r.top - pad); return { x, y, width: Math.min(r.width + pad * 2 + 120, innerWidth - x), height: r.height + pad * 2 }; })()`);
+
+/** What hover must not change: the card's box, the name it shows, the top of what follows, and the
+ *  meta line's line count. Names are read as drawn: the stem's visible width and whether it is cut. */
+const measure = (i) => ev(`(() => { const c = ${CARDS}[${i}]; if (!c) return null; const r = c.getBoundingClientRect();
+  const stem = c.querySelector(".stem") ?? c.querySelector(".nm"); const meta = c.querySelector(".meta");
+  const line = parseFloat(getComputedStyle(meta).lineHeight) || 16;
+  const fcs = c.closest(".fcs"); const next = c.nextElementSibling ?? fcs.nextElementSibling ?? fcs.parentElement.nextElementSibling;
+  return { box: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10),
+    name: { shown: Math.round(stem.clientWidth), cut: stem.scrollWidth > stem.clientWidth + 1, text: c.querySelector(".nm").textContent },
+    metaLines: Math.round(meta.getBoundingClientRect().height / line), metaText: meta.textContent,
+    below: next ? Math.round(next.getBoundingClientRect().top * 10) / 10 : null,
+    fill: getComputedStyle(c).backgroundColor }; })()`);
+const mouse = (type, p, extra = {}) => page.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, ...extra });
+const away = () => mouse("mouseMoved", { x: 5, y: H - 5 });
+/** A point on the card's open area, left of its end, the way a pointer crosses a card. */
+const onCard = (i) => ev(`(() => { const c = ${CARDS}[${i}]; if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.left + r.width * 0.55, y: r.top + r.height / 2 }; })()`);
+
+async function emulate(width) {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await page.send("Emulation.setDeviceMetricsOverride", { width, height: H, deviceScaleFactor: 1, mobile: false });
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
+  await ev(`(() => { const root = document.documentElement; root.removeAttribute("data-window-inactive");
+    new MutationObserver(() => root.hasAttribute("data-window-inactive") && root.removeAttribute("data-window-inactive")).observe(root, { attributes: true }); return true; })()`);
+}
+
+async function openSession(title) {
+  await ev(`(() => { ${STORE}.setState({ pageOverlay: null }); return true; })()`);
+  await until(() => ev(`(() => { const r = [...document.querySelectorAll(".item-list .item-row")].find((x) => x.textContent.includes(${JSON.stringify(title)}));
+    r?.click(); return !!r; })()`), 10_000, `${title} row`);
+  await sleep(800);
+}
+
+async function checkSet(label, title, count) {
+  await openSession(title);
+  await until(() => ev(`${CARDS}.length === ${count}`), 20_000, `${title} cards`).catch(async (e) => {
+    console.log("TRANSCRIPT", await ev(`(${LOG})?.innerText.slice(0, 600) ?? "none"`));
+    throw e;
+  });
+  await ev(`(() => { (${LOG})?.querySelector(".fcs")?.scrollIntoView({ block: "center" }); return true; })()`);
+  await sleep(1200);
+  await away();
+  await sleep(300);
+  const clip = await setClip();
+  await shot(`${label}-rest`, clip);
+  for (let i = 0; i < count; i++) {
+    const rest = await measure(i);
+    row(`${label}: ${rest.name.text} keeps its meta on one line at rest`, rest.metaLines === 1, { metaLines: rest.metaLines, meta: rest.metaText });
+    await mouse("mouseMoved", await onCard(i));
+    await sleep(400);
+    const hover = await measure(i);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    row(`${label}: ${rest.name.text} under the pointer keeps its box, its name, the line below and one meta line`,
+      same(rest.box, hover.box) && same(rest.name, hover.name) && rest.below === hover.below && hover.metaLines === 1 && rest.fill !== hover.fill,
+      { rest: { box: rest.box, name: rest.name, below: rest.below, fill: rest.fill }, hover: { box: hover.box, name: hover.name, below: hover.below, metaLines: hover.metaLines, fill: hover.fill } });
+    if (i === 0 || count === 6 && i === 2) await shot(`${label}-hover-${i}`, clip);
+  }
+  await away();
+  await sleep(300);
+}
+
+try {
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+  await setupLiveSpace(page, "Atlas");
+  const api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+
+  const LOOK = { "ui.background": "rain-boulevard", "ui.groundAlpha": 55, "ui.paneAlpha": 0,
+    "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.fonts": { ui: "system", uiWeight: "medium", code: "bundled" }, "ui.sidebarWidth": 280 };
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+
+  const atlas = (await api.call("spaces.list", {}))[0];
+  const art = path.join(REPO, "apps/desktop/src/renderer/src/assets/onboarding/welcome.jpg");
+  const sheet = path.join(REPO, "apps/desktop/src/renderer/src/assets/whats-new/attachment-light.png");
+  const sheetDark = path.join(REPO, "apps/desktop/src/renderer/src/assets/whats-new/attachment-dark.png");
+  const files = {
+    [SIX[0]]: sheet, "launch.mp4": path.join(REPO, "site/public/og/doorway/home.mp4"),
+    "sheet-light.png": sheet, "sheet-dark.png": sheetDark,
+  };
+  for (const [title, names] of Object.entries(SETS)) {
+    const prompt = { "Six files": "FC six", "One file": "FC one", "Two pictures": "FC two" }[title];
+    const { session } = await api.call("sessions.create", { spaceId: atlas.id, agentKind: "claude", model: "claude-opus-5-5", permissionMode: "default", title });
+    const cwd = (await api.call("sessions.get", { id: session.id })).cwd;
+    for (const name of names) {
+      const from = files[name] ?? (name.endsWith(".png") ? art : null);
+      if (from) fs.copyFileSync(from, path.join(cwd, name));
+      else fs.writeFileSync(path.join(cwd, name), name.endsWith(".pdf") ? Buffer.alloc(580_000) : `# ${name}\n\nWritten for the check.\n`);
+    }
+    await api.call("sessions.send", { id: session.id, text: prompt, attachments: [], mentions: [] });
+    await until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle", 30_000, `${title} reply`);
+  }
+
+  await page.send("Page.reload", {});
+  await until(() => ev(`!!document.querySelector('.app')`), 30_000, "app after reload");
+  await emulate(W);
+
+  const passes = [["light", null], ["dark", "default"], ["dark", "rosepine"]];
+  for (const [mode, theme] of passes) {
+    if (theme === "rosepine") await api.call("settings.set", { key: "ui.themeName.dark", value: theme });
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => ev(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    if (theme === "rosepine") await until(() => ev(`document.documentElement.dataset.theme === "rosepine"`), 10_000, "rosepine");
+    const L = theme === "rosepine" ? "rosepine" : mode;
+    await emulate(W);
+    await checkSet(`${L}-six`, "Six files", SIX.length);
+    await checkSet(`${L}-one`, "One file", ONE.length);
+    await checkSet(`${L}-pictures`, "Two pictures", TWO.length);
+    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${NARROW}, ${H})`);
+    await emulate(NARROW);
+    await sleep(600);
+    await checkSet(`${L}-narrow-six`, "Six files", SIX.length);
+    await main.eval(`require("electron").BrowserWindow.getAllWindows()[0].setSize(${W}, ${H})`);
+    await emulate(W);
+    await sleep(600);
+  }
+
+  /* The film: the pointer crosses the six cards top to bottom and back, in dark, with motion on. */
+  fs.mkdirSync(FILM, { recursive: true });
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+  await openSession("Six files");
+  await ev(`(() => { (${LOG})?.querySelector(".fcs")?.scrollIntoView({ block: "center" }); return true; })()`);
+  await sleep(1000);
+  await ground(); await stub();
+  const clip = await setClip();
+  fs.writeFileSync(path.join(FILM, "clip.json"), JSON.stringify(clip));
+  const frames = [];
+  page.on("Page.screencastFrame", (f) => { frames.push({ t: f.metadata?.timestamp ?? Date.now() / 1000, data: f.data }); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); });
+  await page.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await sleep(300);
+  const start = await onCard(0), end = await onCard(SIX.length - 1);
+  const x0 = start.x - 60;
+  for (const [a, b] of [[start.y - 30, end.y + 30], [end.y + 30, start.y - 30]]) {
+    for (let s = 0; s <= 40; s++) { await mouse("mouseMoved", { x: x0 + s * 2, y: a + (b - a) * s / 40 }); await sleep(35); }
+    await sleep(250);
+  }
+  await away();
+  await sleep(400);
+  await page.send("Page.stopScreencast");
+  frames.forEach((f, i) => fs.writeFileSync(path.join(FILM, `f${String(i).padStart(3, "0")}.png`), Buffer.from(f.data, "base64")));
+  fs.writeFileSync(path.join(FILM, "times.json"), JSON.stringify(frames.map((f) => f.t)));
+  console.log(`FILM ${frames.length} frames`);
+  await unground();
+  api.close();
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+  await app.screenshot(path.join(OUT, `${TAG}-failure.png`)).catch(() => {});
+  process.exitCode = 1;
+} finally {
+  await app.stop();
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  fs.rmSync(scratchDir, { recursive: true, force: true });
+}
