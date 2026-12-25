@@ -7,6 +7,7 @@ on:
       ref: { description: The newer build, required: true, type: string }
       base: { description: The older build, required: false, default: e90fad9dbef2e91264e8e72d677e26210699db61, type: string }
       jobs: { description: Which measures, required: false, default: '["drag","switch","fold"]', type: string }
+      order: { description: "Launches, such as a:off,b:off", required: false, default: "", type: string }
       quick: { description: "1 for a two-launch try of the script", required: false, default: "", type: string }
 permissions:
   contents: read
@@ -27,6 +28,7 @@ jobs:
       BASE: ${{ inputs.base }}
       WHAT: ${{ matrix.what }}
       QUICK: ${{ inputs.quick }}
+      ORDER: ${{ inputs.order }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -68,7 +70,7 @@ jobs:
           set -euo pipefail
           git fetch --depth=1 origin "$GITHUB_SHA"
           for f in floating-speed-live.mjs fold-fix-live.mjs; do git show "$GITHUB_SHA:apps/desktop/scripts/$f" > "apps/desktop/scripts/$f"; done
-          export LIVE_ORDER=a,b,a,a,b,b,a,a,b,b,a,a,b LIVE_RUNS=4 LIVE_BUILDS=a,b
+          export LIVE_ORDER="${ORDER:-a,b,a,a,b,b,a,a,b,b,a,a,b}" LIVE_RUNS=4 LIVE_BUILDS=a,b
           [ -z "$QUICK" ] || export LIVE_ORDER=a,b LIVE_RUNS=1
           case "$WHAT" in
             drag) export LIVE_DO=drag,trace; f=floating-speed-live.mjs ;;

@@ -230,7 +230,7 @@ async function withBuild(build, fn) {
 }
 
 async function launch(build, n) {
-  const tag = `${n}-${build}`;
+  const tag = `${n}-${build.replace(":", "-")}`;
   const L = { build, n, tag, chats: {}, drags: { long: [], short: [] }, traced: [], resizes: [], switches: [], toggles: [], shots: [], notes: [] };
   results.launches.push(L);
   const app = await launchLiveApp({
@@ -256,6 +256,10 @@ async function launch(build, n) {
     for (const s of await api.call("sessions.list", { spaceId: space.id })) if (s.agentKind !== "fake") await api.call("sessions.delete", { id: s.id });
     await until(() => page.eval(`!!${STORE} && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the normal shell");
     await page.eval(PROBE);
+    const background = build.split(":")[1];
+    if (background) { await page.eval(`(async () => { await ${STORE}.getState().setBackground(${js(background)}); return true; })()`); await sleep(1500); }
+    L.background = await page.eval(`${STORE}.getState().background`);
+    console.log(`${n} ${build}: background ${L.background}`);
     for (const [flag, on] of Object.entries(SWITCHES)) if (on === build || on === "all") await page.eval(`(window[${js(flag)}] = true)`);
     L.window = await page.eval(`({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio })`);
     L.floating = await page.eval(`!!getComputedStyle(document.documentElement).getPropertyValue("--pane-gap").trim()`);
@@ -613,7 +617,8 @@ async function launch(build, n) {
 
 try {
   for (const [n, build] of ORDER.entries()) {
-    await withBuild(build, () => launch(build, n));
+    // "a:off" is build a with no background; "a:<picture>" is build a with that one.
+    await withBuild(build.split(":")[0], () => launch(build, n));
     await sleep(2000);
   }
 } finally {
