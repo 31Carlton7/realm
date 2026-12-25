@@ -15,7 +15,7 @@ describe("the background setting", () => {
 
   it("is the default painting with motion on for a home that never chose, and writes nothing to say so", async () => {
     const { api, store } = await boot();
-    expect(store.getState().background).toBe("sky-and-cliffs");
+    expect(store.getState().background).toBe("wave");
     expect(store.getState().backgroundMotion).toBe(true);
     expect(api.calls.filter((c) => c.startsWith(`setSetting:${BACKGROUND_SETTING}`))).toEqual([]);
   });

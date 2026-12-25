@@ -676,9 +676,14 @@ Rules:
   carries the decision on an opaque `--canvas`, with no blur, so it keeps the same readable face as
   the artwork changes (the owner, 12-05: no transparent elements for now).
 - An empty session is the one working surface that wears a picture in colour (the owner, 11-10: "a
-  bunch of different options… custom images would be really cool"), and it is on by default. Its
-  default is a picture printed through the colour-kept dither, a soft sky by day and a deep-space
-  picture at night, because a new session is a place passed through on the way to work. The picture
+  bunch of different options… custom images would be really cool"), and it is on by default, setup
+  included: first run never turns it off. Its default is the blue and pink wave from setup's agent
+  step, printed through the colour-kept dither, lighter by day and deeper at night (the owner, 12-24:
+  "this beautiful blue and pink wave"), because a new session is a place passed through on the way
+  to work. Once a chat begins every gallery look is theme tint; there is no choice to keep a look's
+  own colours there. With the background Off the panes are never see-through: every session, page
+  and side pane stands on the theme's canvas, solid, and the prompter with it, because a pane showing
+  the desktop with nothing on it reads as unfinished (12-24). The picture
   stays for the whole chat (the owner, 11-15: "persistent through the chats, but keep the blur a bit
   minimal so we have a clean effect") and its colour does not: the first message settles the same
   picture behind the transcript on the dock's move, in one colour, the theme canvas's own hue, so
@@ -1529,6 +1534,10 @@ state change.
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
   another kind still settles in.
+- A page settles in when it opens and again for each of its sections, because a section is another
+  place (Settings' Appearance, the Library's Skills, a space's Team, a request picked for review). A
+  filter or a sort of the list already shown is the same place, and cuts, and so is a run or a session
+  picked to read: its transcript is seen a hundred times a day.
 - Do not animate content merely because it scrolled into view.
 - Do not add parallax, auto-scrolling marquees, simulated typing, or decorative pulsing.
 - Respect reduced-motion and reduced-transparency preferences. Realm's own Reduce motion setting is

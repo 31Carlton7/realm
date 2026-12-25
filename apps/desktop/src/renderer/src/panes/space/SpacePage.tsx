@@ -13,6 +13,7 @@ import { ColourChoice } from "../../components/ColourPicker";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
 import { PageRail } from "../../components/page-nav";
+import { usePageSection } from "../../components/page-entrance";
 import { PageScroll, useDissolve } from "../../components/ScrollFades";
 import { FoldedList } from "../../components/settings/FoldedList";
 import { SpaceIcon, SpacePicture, SpaceTile, useSpacePicture } from "../../components/SpaceIcon";
@@ -691,6 +692,7 @@ export function SpacePage({ item }: PaneProps) {
   useDissolve(railStrip, "x");
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const tab = useApp((s) => s.spacePageTab[spaceId] ?? "general");
+  usePageSection(tab);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
 

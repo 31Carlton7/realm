@@ -72,6 +72,7 @@ on:
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
+          - page-entrance-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
@@ -88,16 +89,19 @@ on:
           - settings-set-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-subagents-cap-live.mjs
+          - sidebar-width-live.mjs
           - smooth-pills-live.mjs
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
           - skipped-claude-live.mjs
+          - subagent-loading-live.mjs
           - subagent-tables-live.mjs
           - tab-drag-still-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
+          - wave-background-live.mjs
           - web-loading-live.mjs
       parts:
         description: For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.

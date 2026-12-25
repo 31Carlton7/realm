@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { dismissBootSplash } from "./boot-splash";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
@@ -76,10 +76,6 @@ export function AppShell() {
   const collapsed = useApp((s) => s.sidebarCollapsed);
   const cut = useSidebarCut(collapsed);
   const folded = useSidebarFolded(collapsed);
-  // The column's width is painted here rather than on the sidebar itself because the column's box,
-  // its slide and the head row's clip are all this number: one variable on the shell, read by
-  // everything that has to agree with it.
-  const width = useApp((s) => s.sidebarWidth);
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
   // A page over the panes gets the real shell: its sections take the sidebar's column (page-nav.tsx),
   // and the setup column has no slot for them (#1111). Putting the page away brings Ready back.
@@ -93,7 +89,7 @@ export function AppShell() {
   return (
     <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
-      data-page-open={pageOpen || undefined} style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
+      data-page-open={pageOpen || undefined}>
       {!firstRun && !readySpace && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
       <div className="workspace-frame">
@@ -379,6 +375,7 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
   const themeBubble = useApp((s) => s.themeBubble);
+  const background = useApp((s) => s.background);
   const booted = useApp((s) => s.booted);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
@@ -389,6 +386,8 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
     const root = document.documentElement;
     root.toggleAttribute("data-theme-bubble", themeBubble);
   }, [themeBubble]);
+  // With no picture behind them the panes stand on a solid ground (other-02.css).
+  useEffect(() => { document.documentElement.toggleAttribute("data-background-off", background === "off"); }, [background]);
   // xterm reads its font once, at construction, so a terminal already on screen would keep the old
   // face. A plain effect, not a layout one: it has to run AFTER useApplyTheme has written
   // --font-mono, because the hub reads the computed value off :root.

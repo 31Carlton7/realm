@@ -1,10 +1,17 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { tempDir } from "@realm/test-utils";
 import type { AgentKind, AgentSignIn } from "@realm/contracts";
 import { AgentSignInService, loginCommand, type LoginCommand } from "./signin-service";
 import { waitFor } from "../test-utils";
+
+type PtyEvents = { once(event: string, listener: (...args: unknown[]) => void): void };
+/** node-pty's base class, whose `once` its exit handling calls; it ships no types for it. */
+const { Terminal } = createRequire(import.meta.url)("node-pty/lib/terminal") as { Terminal: { prototype: PtyEvents } };
 
 /* What the real CLIs print, measured off the binaries rather than their docs. `claude auth login`
    (2.1.281) writes three lines in one breath — "Opening browser to sign in…", "If the browser didn't
@@ -174,6 +181,67 @@ exit 1`);
     expect(detail).toContain("[code]");
     expect(JSON.stringify(h.said)).not.toContain("s3cret-c0de");
   });
+
+  // Linux only: there a CLI's background writer keeps the pty open after the CLI exits, as long as it
+  // ignores the hangup (set before the fork, so it cannot lose that race). macOS revokes the pty when
+  // the session leader exits, so the same script has no lines left to lose there.
+  it.runIf(process.platform === "linux")("keeps the CLI's last lines when Realm stalls just as the CLI exits", async () => {
+    /* #1370. Once node-pty hears the CLI exit, it gives the pty 200 ms to close and then destroys it.
+       A stall longer than that (a busy server, a paused runner) let the destroy run before the last
+       lines were read, and they were lost. The background writer makes "exit heard before the last
+       lines are readable" certain rather than lucky, and the stall goes where node-pty starts
+       waiting for the close. */
+    const p = program(String.raw`
+printf 'Paste code here if prompted > '
+read line
+trap '' HUP
+(sleep 0.1; echo 'Invalid code. Please make sure the full code was copied.'; echo 'Login failed: invalid_grant') &
+exit 1`);
+    const once = Terminal.prototype.once;
+    const stall = vi.spyOn(Terminal.prototype, "once").mockImplementation(function (this: PtyEvents, event, listener) {
+      if (event === "close") { const end = Date.now() + 400; while (Date.now() < end); }
+      return once.call(this, event, listener);
+    });
+    try {
+      const h = harness({ login: () => p.command });
+      const { id } = await h.svc.start("claude");
+      await h.reaches(id, "code");
+      h.svc.code(id, "s3cret-c0de#st4te");
+      await h.reaches(id, "failed");
+      // Proof the stall happened where it matters, or the assertion below proves nothing.
+      expect(stall.mock.calls.some(([event]) => event === "close")).toBe(true);
+      expect(h.latest(id)?.detail).toContain("Login failed: invalid_grant");
+    } finally {
+      stall.mockRestore();
+    }
+  });
+
+  it.runIf(process.platform === "linux")("still closes the pty when a writer that ignores the hangup outlives the CLI", async () => {
+    /* A job left writing for good (`yes`, a `nohup tail -f`) refills the pty as fast as the exit
+       read drains it, so an unbounded read would hold the thread for as long as the job lives. The
+       pty runs in its own node so that a read that never stops fails on the timeout instead of
+       hanging the runner. */
+    const p = program(String.raw`
+trap '' HUP
+yes &
+echo $! > "$(dirname "$0")/writer"
+exit 0`);
+    const script = `
+      const pty = require(${JSON.stringify(createRequire(import.meta.url).resolve("node-pty"))});
+      const t = pty.spawn(${JSON.stringify(p.command.file)}, [], {});
+      // Stands in for Realm's own data handler, which runs on every chunk the read passes on.
+      t.onData(() => { const end = performance.now() + 1; while (performance.now() < end); });
+      t.onExit(() => process.exit(0));`;
+    try {
+      await promisify(execFile)(process.execPath, ["-e", script], { timeout: 10_000 });
+    } finally {
+      const writer = join(p.dir, "writer");
+      if (existsSync(writer)) {
+        const pid = Number(readFileSync(writer, "utf8"));
+        if (alive(pid)) process.kill(pid, "SIGKILL");
+      }
+    }
+  }, 20_000);
 
   it("fails rather than claiming success when the CLI exits cleanly but the probe still says signed out", async () => {
     const p = program("echo 'Login successful.'");

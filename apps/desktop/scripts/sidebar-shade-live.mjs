@@ -523,7 +523,7 @@ async function measureFace(c, mode) {
     opening.filter((f) => f.width < 8).every((f) => f.rail < homeSeams.rail.outside * 0.5) && opening.filter((f) => f.width >= 20).every((f) => Math.abs(f.rail - homeSeams.rail.outside) <= 0.6), opening);
   await evalIn(c, `(() => { __shade.foldAnim()?.finish(); return true; })()`);
   await evalIn(c, `__shade.dropStyle('slow-fold')`);
-  await until(() => evalIn(c, `!document.getElementById('app-sidebar').hasAttribute('data-collapsed') && Math.abs(document.getElementById('app-sidebar').getBoundingClientRect().width - parseFloat(getComputedStyle(document.querySelector('.app')).getPropertyValue('--sidebar-w'))) < 0.5`), 25_000, "open again");
+  await until(() => evalIn(c, `!document.getElementById('app-sidebar').hasAttribute('data-collapsed') && Math.abs(document.getElementById('app-sidebar').getBoundingClientRect().width - parseFloat(getComputedStyle(document.getElementById('app-sidebar')).getPropertyValue('--sidebar-w'))) < 0.5`), 25_000, "open again");
   await park(c);
   await sleep(400);
   return homeSeams;
