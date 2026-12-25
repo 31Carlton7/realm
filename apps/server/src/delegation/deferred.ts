@@ -209,6 +209,19 @@ export class DeferredDelegation {
   }
 
   next(leadId: string, heldId?: string): DeferredDelivery | null {
+    let followUp: DeferredDelivery | null = null;
+    let sendNow = false;
+    const blocked = new Set<string>();
+    for (const row of this.followUps(leadId, true)) {
+      if (blocked.has(row.group_id)) continue;
+      if (row.id === heldId || row.status === "retry") { blocked.add(row.group_id); continue; }
+      followUp = { kind: "follow-up", groupId: row.group_id, deliveryId: row.id, message: JSON.parse(row.message_json) as SendMessage };
+      sendNow = row.send_now === 1;
+      break;
+    }
+    // A follow-up someone pressed Send now on goes ahead of a ready report: it was asked for, and
+    // Send now interrupts the running turn for it (`SessionService.releaseQueued`).
+    if (followUp && sendNow) return followUp;
     const report = this.db.prepare("SELECT id FROM delegation_groups WHERE lead_id = ? AND status = 'ready' ORDER BY completed_at, rowid LIMIT 1")
       .get(leadId) as { id: string } | undefined;
     if (report) {
@@ -216,13 +229,7 @@ export class DeferredDelegation {
       return { kind: "reports", groupId: report.id, deliveryId: report.id,
         text: `[Realm] Your delegated agents have finished. Review their reports and account for the results.\n\n${sections.join("\n\n")}` };
     }
-    const blocked = new Set<string>();
-    for (const row of this.followUps(leadId, true)) {
-      if (blocked.has(row.group_id)) continue;
-      if (row.id === heldId || row.status === "retry") { blocked.add(row.group_id); continue; }
-      return { kind: "follow-up", groupId: row.group_id, deliveryId: row.id, message: JSON.parse(row.message_json) as SendMessage };
-    }
-    return null;
+    return followUp;
   }
 
   start(delivery: DeferredDelivery): boolean {

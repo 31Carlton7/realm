@@ -24,27 +24,36 @@ afterEach(async () => {
   vi.restoreAllMocks();
   if (app) await app.close();
   app = undefined;
+  // After the close: a timer the app set under `fakeSettleTimer` would never fire once it is undone.
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
-async function restart(home: string, script: FakeScript = children, claude?: ClaudeAdapter) {
+/** `lead` is the scripted adapter class the lead runs on, and `codex` runs it as a Codex session —
+ *  an agent that steers into a running turn instead of interrupting it. Children always run on `fake`. */
+type LeadOptions = { lead?: typeof FakeAdapter; codex?: boolean };
+
+async function restart(home: string, script: FakeScript = children, claude?: ClaudeAdapter, opts: LeadOptions = {}) {
   if (app) {
     const previous = app;
     app = undefined;
     await previous.close();
   }
-  const fake = new FakeAdapter({ script });
+  const Lead = opts.lead ?? FakeAdapter;
+  const fake = opts.codex ? new FakeAdapter({ script }) : new Lead({ script });
+  const codex = opts.codex ? { codex: new Lead({ script }) } : {};
   if (claude) vi.stubEnv("CLAUDE_CONFIG_DIR", join(home, ".claude"));
-  app = await createApp({ home, port: 0, adapters: { fake, ...(claude ? { claude } : {}) }, agentRun: { fallbackKind: "fake", timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 15 } } });
+  app = await createApp({ home, port: 0, adapters: { fake, ...codex, ...(claude ? { claude } : {}) }, agentRun: { fallbackKind: "fake", timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 15 } } });
   return app;
 }
 
-async function boot(script: FakeScript = children, claude?: ClaudeAdapter) {
+async function boot(script: FakeScript = children, claude?: ClaudeAdapter, opts: LeadOptions = {}) {
   const home = tempDir("realm-deferred-");
-  const server = await restart(home, script, claude);
+  const server = await restart(home, script, claude, opts);
   const profile = await server.rpc.call("profiles.create", { name: "Work" }) as { id: string };
   const space = await server.rpc.call("spaces.create", { profileId: profile.id, name: "Work" }) as { id: string };
-  const { session } = await server.rpc.call("sessions.create", { spaceId: space.id, agentKind: claude ? "claude" : "fake" }) as { session: { id: string } };
+  const agentKind = claude ? "claude" : opts.codex ? "codex" : "fake";
+  const { session } = await server.rpc.call("sessions.create", { spaceId: space.id, agentKind }) as { session: { id: string } };
   return { server, home, ctx: { sessionId: session.id, spaceId: space.id }, lead: session.id };
 }
 
@@ -176,9 +185,11 @@ it("keeps a completion from taking a turn an ordinary send reserved before readi
   expect(report).toBeGreaterThan(settled);
 });
 
-it("keeps a user steer out of a report turn reserved before its checkpoint", async () => {
+/* A steer that arrives while a report turn is being prepared waits for the report to reach the
+ * agent, then takes the turn — it is never merged into the report's turn, and never parked behind it. */
+it("sends a user steer after a report turn reserved before its checkpoint", async () => {
   const { server, lead } = await boot([...children, { on: reports, emit: [pause] }]);
-  const { childId } = await add(server, lead);
+  const { childId, groupId } = await add(server, lead);
   let finishCheckpoint!: (value: null) => void;
   const checkpoint = vi.spyOn(CheckpointService.prototype, "captureTurn").mockImplementationOnce(() =>
     new Promise((resolve) => { finishCheckpoint = resolve; }));
@@ -187,11 +198,140 @@ it("keeps a user steer out of a report turn reserved before its checkpoint", asy
   const send = server.rpc.call("sessions.send", { id: lead, text: "User steer", delivery: "steer" });
   finishCheckpoint(null);
   await send;
-  await waitFor(() => server.sessions.get(lead).status === "waiting_permission");
-  expect(prompts(server, lead).map((p) => p.delegation?.kind)).toEqual(["reports"]);
-  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["User steer"]);
-  await permit(server, lead);
   await waitFor(() => prompts(server, lead).at(-1)?.text === "User steer");
+  expect(prompts(server, lead).map((p) => p.delegation?.kind ?? p.text)).toEqual(["reports", "User steer"]);
+  expect(await queued(server, lead)).toEqual([]);
+  // Stopped before the agent showed it had read them, the reports are offered again, as after a Stop.
+  expect(new DeferredDelegation(server.db).get(lead, groupId)?.status).toBe("retry");
+});
+
+/* The reported bug: a lead reading its agents' reports for most of an hour, and Send now on a
+ * queued message put it straight back in the queue. */
+it("sends a queued message now during a report turn, and keeps the report delivered", async () => {
+  const long = { kind: "tool", name: "Bash", input: { command: "sleep 3600" }, holdMs: 60_000, result: "ok" } as const;
+  const { server, lead } = await boot([...children, { on: reports, emit: [long] }, { on: "Look at this first", emit: [{ kind: "text", text: "Looking" }] }]);
+  const { childId, groupId } = await add(server, lead);
+  await permit(server, childId);
+  await waitFor(() => events(server, lead).some((e) => e.type === "tool_call" && e.payload.input && (e.payload.input as { command?: string }).command === "sleep 3600"));
+  await server.rpc.call("sessions.send", { id: lead, text: "Look at this first" });
+  const [waiting] = await queued(server, lead);
+  expect(waiting?.text).toBe("Look at this first");
+
+  await server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: waiting!.id });
+
+  await waitFor(() => prompts(server, lead).at(-1)?.text === "Look at this first");
+  expect(await queued(server, lead)).toEqual([]);
+  expect(new DeferredDelegation(server.db).get(lead, groupId)?.status).toBe("delivered");
+  expect(prompts(server, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
+});
+
+const longReports = { kind: "tool", name: "Bash", input: { command: "sleep 3600" }, holdMs: 60_000, result: "ok" } as const;
+const lookFirst = { on: "Look at this first", emit: [{ kind: "text", text: "Looking" }] } as FakeScript[number];
+const readingReports = (server: App, lead: string) => waitFor(() => events(server, lead).some((e) =>
+  e.type === "tool_call" && (e.payload.input as { command?: string }).command === "sleep 3600"));
+async function sendNow(server: App, lead: string, text = "Look at this first") {
+  await server.rpc.call("sessions.send", { id: lead, text });
+  const [waiting] = await queued(server, lead);
+  expect(waiting?.text).toBe(text);
+  return server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: waiting!.id });
+}
+/** Lets the server's interrupt-settle wait (`INTERRUPT_SETTLE_TIMEOUT_MS`, 10 s) run out at once. Left on
+ *  for the rest of the test (time still passes): a timer set under it never fires once it is undone. */
+const fakeSettleTimer = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+
+/* An ACP agent settles a cancelled turn on a bare `idle`, with no `interrupted` on it. A Send now
+ * before the lead said or did anything about its reports must still offer them again. */
+it("offers the reports again when Send now cuts off a reports turn the agent had not answered, on a bare idle", async () => {
+  class BareIdle extends FakeAdapter {
+    override start(opts: Parameters<FakeAdapter["start"]>[0]) {
+      const h = super.start(opts);
+      const events = (async function* () {
+        for await (const e of h.events) yield e.type === "status" ? { ...e, payload: { status: e.payload.status } } : e;
+      })();
+      return { ...h, events };
+    }
+  }
+  const slow = { kind: "text", text: "Reading ".repeat(200), paceMs: 50 } as const;
+  const { server, lead } = await boot([...children, { on: reports, emit: [slow] }, lookFirst], undefined, { lead: BareIdle });
+  const { childId, groupId } = await add(server, lead);
+  await permit(server, childId);
+  await waitFor(() => prompts(server, lead).some((p) => p.delegation?.kind === "reports") && server.sessions.get(lead).status === "running");
+
+  await sendNow(server, lead);
+
+  await waitFor(() => prompts(server, lead).at(-1)?.text === "Look at this first");
+  await waitFor(() => new DeferredDelegation(server.db).get(lead, groupId)?.status === "retry");
+});
+
+/* The interrupt settles after the server stopped waiting for it, so the steered message's own turn
+ * has begun by the time the reports turn's late `idle` lands. A lead that had already acted on its
+ * reports must not be handed them a second time. */
+it("keeps an answered report delivered when the interrupt settles after the steered message went out", async () => {
+  let stop: (() => void) | undefined;
+  class SlowStop extends FakeAdapter {
+    override start(opts: Parameters<FakeAdapter["start"]>[0]) {
+      const h = super.start(opts);
+      return { ...h, interrupt: async () => { stop = () => void h.interrupt(); } };
+    }
+  }
+  const { server, lead } = await boot([...children, { on: reports, emit: [longReports] }, lookFirst], undefined, { lead: SlowStop });
+  const { childId, groupId } = await add(server, lead);
+  await permit(server, childId);
+  await readingReports(server, lead);
+
+  fakeSettleTimer();
+  const released = sendNow(server, lead);
+  await waitFor(() => stop !== undefined);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await released;
+  await waitFor(() => prompts(server, lead).at(-1)?.text === "Look at this first");
+  stop!();
+
+  await waitFor(() => events(server, lead).some((e) => e.type === "assistant_text" && e.payload.text === "Looking"));
+  expect(new DeferredDelegation(server.db).get(lead, groupId)?.status).toBe("delivered");
+  expect(prompts(server, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
+});
+
+/* Codex steers into the running turn without ending it, so the person's message rides in the reports
+ * turn. A transient failure there must still be retried for them. */
+it("keeps failover for a person's message steered into a Codex reports turn", { timeout: 20_000 }, async () => {
+  const failing = [{ ...longReports, holdMs: 2000 }, { kind: "throw", message: "socket hang up" }] as const;
+  const { server, lead, ctx } = await boot([...children, { on: reports, emit: [...failing] }, lookFirst], undefined, { codex: true });
+  await server.rpc.call("failover.set", { spaceId: ctx.spaceId, policy: { retry: true, chain: [] } });
+  const { childId, groupId } = await add(server, lead);
+  await permit(server, childId);
+  await readingReports(server, lead);
+
+  await sendNow(server, lead);
+
+  // The scripted agent answers the steered message in a turn of its own as well; a real Codex lost it
+  // with the failed turn. What matters is that failover sent it again: a second answer.
+  await waitFor(() => events(server, lead).filter((e) => e.type === "assistant_text" && e.payload.text === "Looking").length === 2, { timeout: 8000 });
+  expect(await queued(server, lead)).toEqual([]);
+  expect(new DeferredDelegation(server.db).get(lead, groupId)?.status).toBe("retry");
+});
+
+/* Send now on a message waiting for an agent group's results, while the lead is mid-turn: the same
+ * rule as any Send now — the turn is cut short and the message is the next turn, ahead of another
+ * group's report that became ready behind the same turn. */
+it("sends an after-results message now during a running lead turn, ahead of a ready report", async () => {
+  const { server, lead } = await boot([...children, { on: "Long lead turn", emit: [pause] }]);
+  const { childId: alpha } = await add(server, lead);
+  const beta = await server.rpc.call("delegation.addTeammate", { sessionId: lead, brief: "Beta brief", agentKind: "fake" }) as { childId: string; groupId: string };
+  await waitFor(() => server.sessions.get(beta.childId).status === "waiting_permission");
+  await server.rpc.call("sessions.send", { id: lead, text: "Long lead turn" });
+  await waitFor(() => server.sessions.get(lead).status === "waiting_permission");
+  await permit(server, alpha);
+  await waitFor(async () => (await groups(server, lead)).some((g) => g.status === "ready"));
+  await server.rpc.call("sessions.send", { id: lead, text: "After results", afterGroupId: beta.groupId });
+  const row = (await queued(server, lead)).find((q) => q.text === "After results");
+
+  await server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: row!.id });
+
+  // The ready report drains once the message's own turn ends, so wait for it and the lead to settle:
+  // the whole sequence then shows the message came first and nothing else was delivered.
+  await waitFor(() => prompts(server, lead).some((p) => p.delegation?.kind === "reports") && server.sessions.get(lead).status === "idle");
+  expect(prompts(server, lead).map((p) => p.delegation?.kind === "reports" ? "reports" : p.text)).toEqual(["Long lead turn", "After results", "reports"]);
 });
 
 it("reports a child that was waiting at a plan when Realm restarted as finished, with the plan", async () => {
@@ -421,30 +561,33 @@ it("lets a recorded Claude task wake settle before the reserved report and its f
   } finally {
     finishCheckpoint?.(null);
   }
-  await server.sessions.send(lead, { text: "User message during native wake", attachments: [] }, "steer");
-  expect(interrupt).not.toHaveBeenCalled();
+  // The person's steer stops Claude's own wake, as it stops any turn, rather than waiting it out.
+  const steering = server.sessions.send(lead, { text: "User message during native wake", attachments: [], byPerson: true }, "steer");
+  await waitFor(() => interrupt.mock.calls.length === 1);
   expect(sent.map(wireText)).toEqual(["Launch", expect.stringMatching(/^Ordinary chat/)]);
-  expect((await groups(server, lead))[0]?.status).toBe("ready");
   expect(events(server, lead)).toContainEqual(expect.objectContaining({ type: "background_task", payload: expect.objectContaining({
     taskId: "afdbbdc3dc8394a04", outcome: "completed", outputFile: expect.stringMatching(/afdbbdc3dc8394a04\.output$/),
   }) }));
-
   frames.push(claudeResult);
+  await steering;
   await waitFor(() => sent.length === 3);
-  expect(sent[2]).toMatchObject({
-    isSynthetic: true, origin: { kind: "task-notification" }, priority: "later", client_composed: true,
-  });
-  expect(wireText(sent[2]!)).toContain("Alpha result");
-  expect((await groups(server, lead))[0]?.status).toBe("delivering");
-  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["User message during native wake", "After the report"]);
+  expect(wireText(sent[2]!)).toMatch(/^User message during native wake/);
+  expect(sent[2]?.origin).toBeUndefined();
+  expect((await groups(server, lead))[0]?.status).toBe("ready");
+  expect((await queued(server, lead)).map((q) => q.text)).toEqual(["After the report"]);
 
   frames.push(claudeResult);
   await waitFor(() => sent.length === 4);
-  expect(wireText(sent[3]!)).toBe("After the report");
-  expect(sent[3]?.origin).toBeUndefined();
+  expect(sent[3]).toMatchObject({
+    isSynthetic: true, origin: { kind: "task-notification" }, priority: "later", client_composed: true,
+  });
+  expect(wireText(sent[3]!)).toContain("Alpha result");
+  expect((await groups(server, lead))[0]?.status).toBe("delivering");
+
   frames.push(claudeResult);
   await waitFor(() => sent.length === 5);
-  expect(wireText(sent[4]!)).toBe("User message during native wake");
+  expect(wireText(sent[4]!)).toBe("After the report");
+  expect(sent[4]?.origin).toBeUndefined();
   expect(prompts(server, lead).filter((p) => p.delegation?.kind === "reports")).toHaveLength(1);
 });
 
@@ -508,4 +651,42 @@ it("resumes the lead's provider conversation for a recovered report", async () =
   await waitFor(() => resumed.sent.length === 2);
   expect(wireText(resumed.sent[1]!)).toBe("After restart");
   expect(new DeferredDelegation(rebooted.db).get(lead, groupId)?.status).toBe("delivered");
+});
+
+/* Claude's own task wake whose interrupt settles after the server stopped waiting for it. The Send
+ * now must not go back to the queue, where the wake's interrupted settle would leave it for good —
+ * nor when the person opens its row to edit while the interrupt settles. */
+for (const held of [false, true]) it(`sends a Send now through a Claude task wake whose interrupt settles late${held ? ", once its row is let go" : ""}`, async () => {
+  const { adapter, queries, interrupt } = claudeReplay();
+  const { server, lead } = await boot(children, adapter);
+  await server.sessions.send(lead, { text: "Launch", attachments: [] });
+  await waitFor(() => queries[0]?.sent.length === 1 && server.sessions.get(lead).status === "running");
+  const { frames, sent } = queries[0]!;
+  frames.push(claudeInit!);
+  frames.push(taskStart);
+  frames.push(claudeResult);
+  await waitFor(() => server.sessions.get(lead).status === "idle");
+  frames.push(taskStop!);
+  await waitFor(() => server.sessions.get(lead).status === "running");
+  await server.sessions.send(lead, { text: "Look at this first", attachments: [] }, "queue");
+  const [waiting] = await queued(server, lead);
+
+  fakeSettleTimer();
+  const released = server.rpc.call("sessions.releaseQueued", { id: lead, queuedId: waiting!.id });
+  await waitFor(() => interrupt.mock.calls.length === 1);
+  await vi.advanceTimersByTimeAsync(10_000);
+  await released;
+  const [parked] = await queued(server, lead);
+  expect(parked?.text).toBe("Look at this first");
+  if (held) await server.rpc.call("sessions.holdQueued", { id: lead, queuedId: parked!.id, held: true });
+  frames.push(claudeResult);
+  if (held) {
+    await waitFor(() => server.sessions.get(lead).status === "idle");
+    expect(sent).toHaveLength(1);
+    await server.rpc.call("sessions.holdQueued", { id: lead, queuedId: parked!.id, held: false });
+  }
+
+  await waitFor(() => sent.length === 2);
+  expect(wireText(sent[1]!)).toMatch(/^Look at this first/);
+  expect(await queued(server, lead)).toEqual([]);
 });
