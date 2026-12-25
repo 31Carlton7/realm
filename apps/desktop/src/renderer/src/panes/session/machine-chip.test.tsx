@@ -1,19 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { render, fireEvent, waitFor, act, within } from "@testing-library/react";
-import type { Host } from "@realm/contracts";
-import { StoreContext, createAppStore } from "../../state/store";
+import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
+import type { ComputerRealm, Host, HostProject } from "@realm/contracts";
+import { StoreContext, createAppStore, useApp } from "../../state/store";
+import { ComputerOlderSheet } from "../../components/AddComputerSheet";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
 
 const here: Host = { id: "local", kind: "mac", driver: null, name: "This Mac", machine: "Studio · M4 Max", region: null, state: null, pauseKind: null, available: true };
 const gpu: Host = { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false };
 
+/** The app's sheet slot, for the one sheet the chip opens itself. */
+function Ask() {
+  const sheet = useApp((s) => s.sheet);
+  return sheet?.kind === "computer-older" ? <ComputerOlderSheet sessionId={sheet.sessionId} hostId={sheet.hostId} name={sheet.name} realm={sheet.realm} /> : null;
+}
+
 /** The machine chip under the prompter, opened: every computer on two lines, this Mac checked, the
  *  cloud hosts greyed under their own head, and "Add a computer…" at the foot. */
-async function mount(hosts: Host[]) {
+async function mount(hosts: Host[], o: { lastEventSeq?: number; computerRealm?: Record<string, ComputerRealm>; hostProjects?: Record<string, HostProject[]> } = {}) {
   const api = fakeApi({
-    sessions: [session("se1", "s1", { status: "idle", title: "Train the model" })],
+    sessions: [session("se1", "s1", { status: "idle", title: "Train the model", lastEventSeq: o.lastEventSeq ?? 0 })],
     items: { s1: [item("i1", "s1", { kind: "session", refId: "se1", title: "Train the model" })] },
+    computerRealm: o.computerRealm, hostProjects: o.hostProjects,
   });
   api.listHosts = async () => hosts;
   const store = createAppStore(api);
@@ -21,6 +29,7 @@ async function mount(hosts: Host[]) {
   render(
     <StoreContext.Provider value={store}>
       <SessionPane item={item("i1", "s1", { kind: "session", refId: "se1", title: "Train the model" })} visible />
+      <Ask />
     </StoreContext.Provider>,
   );
   await act(async () => { await new Promise((res) => setTimeout(res, 1)); });
@@ -29,7 +38,16 @@ async function mount(hosts: Host[]) {
     expect(c).not.toBeNull();
     return c!;
   });
-  return { store, chip };
+  return { store, chip, api };
+}
+
+const lab: Host = { ...gpu, id: "h4", kind: "existing", driver: { name: "A computer you have", logo: "server" }, name: "lab", region: null, available: true };
+const webApp: HostProject = { id: "p1", name: "web-app", path: "/home/realm/web-app", environmentId: null };
+
+async function pick(chip: HTMLElement, name: string) {
+  fireEvent.click(chip);
+  const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
+  fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name }));
 }
 
 describe("machine chip", () => {
@@ -83,5 +101,72 @@ describe("machine chip", () => {
     const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Add a computer…" }));
     expect(store.getState().sheet).toEqual({ kind: "add-computer" });
+  });
+
+  it("puts an untouched session on the computer picked, then on a project there from the chip beside it", async () => {
+    const { store, chip, api } = await mount([here, lab], { hostProjects: { h4: [webApp] } });
+    await pick(chip, "lab");
+    await waitFor(() => expect(store.getState().sessions.se1?.host).toBe("h4"));
+    expect(api.calls).toContain("computerVersion:h4");
+    expect(api.calls).toContain("setSessionHost:se1=h4:");
+    expect(document.querySelector(".strip-machine")?.textContent).toContain("lab");
+    const project = await waitFor(() => {
+      const c = document.querySelector<HTMLButtonElement>(".strip-host-project");
+      expect(c?.textContent).toContain("No project yet");
+      expect(c?.getAttribute("title")).toBe("No project on lab yet");
+      return c!;
+    });
+    await waitFor(() => expect(store.getState().hostProjects.h4).toEqual([webApp]));
+    fireEvent.click(project);
+    const menu = await waitFor(() => {
+      const m = [...document.querySelectorAll<HTMLElement>(".machine-menu")].find((n) => within(n).queryByRole("group", { name: "Project on lab" }));
+      expect(m).toBeDefined();
+      return m!;
+    });
+    fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "web-app" }));
+    await waitFor(() => expect(document.querySelector(".strip-host-project")?.textContent).toContain("web-app"));
+    expect(api.calls).toContain("setSessionHost:se1=h4:p1");
+    expect(document.querySelector(".strip-host-project")?.getAttribute("title")).toBe(`Project on lab: ${webApp.path}`);
+  });
+
+  it("asks before a session goes to a computer with an older Realm, and goes as it is when told to", async () => {
+    const { store, chip, api } = await mount([here, lab], { computerRealm: { h4: { version: "3.1.0", protocol: 2, fit: "older" } } });
+    await pick(chip, "lab");
+    const ask = await waitFor(() => screen.getByRole("dialog", { name: "Update Realm on lab first?" }));
+    expect(ask.textContent).toContain("lab has Realm 3.1.0, older than this Mac's.");
+    expect(store.getState().sessions.se1?.host).toBe("local");
+    fireEvent.click(within(ask).getByRole("button", { name: "Use it anyway" }));
+    await waitFor(() => expect(store.getState().sessions.se1?.host).toBe("h4"));
+    expect(api.calls).not.toContain("computerUpdate:h4:");
+  });
+
+  it("updates Realm on an older computer when asked to, and shows the update going", async () => {
+    const { store, chip, api } = await mount([here, lab], { computerRealm: { h4: { version: "3.1.0", protocol: 2, fit: "older" } } });
+    await pick(chip, "lab");
+    const ask = await waitFor(() => screen.getByRole("dialog", { name: "Update Realm on lab first?" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Update Realm on it" }));
+    await waitFor(() => expect(store.getState().sheet).toEqual({ kind: "add-computer", hostId: "h4", name: "lab" }));
+    expect(api.calls).toContain("computerUpdate:h4:");
+    expect(store.getState().sessions.se1?.host).toBe("h4");
+  });
+
+  it("says this Mac needs the update when the computer's Realm is newer than it can talk to", async () => {
+    const { store, chip } = await mount([here, lab], { computerRealm: { h4: { version: "4.0.0", protocol: 3, fit: "update-mac" } } });
+    await pick(chip, "lab");
+    const ask = await waitFor(() => screen.getByRole("dialog", { name: "Update this Mac first" }));
+    expect(within(ask).queryByRole("button", { name: "Use it anyway" })).toBeNull();
+    fireEvent.click(within(ask).getByRole("button", { name: "OK" }));
+    expect(store.getState().sessions.se1?.host).toBe("local");
+  });
+
+  it("keeps a session that has run on its computer", async () => {
+    const { chip, api } = await mount([here, lab], { lastEventSeq: 3 });
+    fireEvent.click(chip);
+    const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
+    const row = within(menu).getByRole("menuitemcheckbox", { name: "lab" });
+    expect(row).toHaveProperty("disabled", true);
+    expect(row.getAttribute("title")).toBe("A session stays on the computer it started on");
+    fireEvent.click(row);
+    expect(api.calls.some((c) => c.startsWith("setSessionHost") || c.startsWith("computerVersion"))).toBe(false);
   });
 });

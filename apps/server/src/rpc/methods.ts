@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerRealm, type ComputerSetup, type ExistingCheck, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerRealm, type ComputerSetup, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import type { ServerOwner } from "./cli-methods";
@@ -145,6 +145,8 @@ export type Deps = {
   computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
   /** The Edit window's reads and changes (`computers/edit.ts`). */
   computerEdits?: ComputerEdits;
+  /** The projects Realm on a computer has (`HostRouter.projects`). */
+  hostProjects?: (hostId: string) => Promise<HostProject[]>;
   /** Computers the person already has (`computers/existing.ts`): their SSH list, a first login, and
    *  adding one, which starts its setup. `log` is where its log file is. */
   existingComputers?: {
@@ -1493,6 +1495,10 @@ export function registerMethods(d: Deps): void {
   reg("computers.setup", (p) => d.computerSetup.start(p.id, p.from));
   reg("computers.setup.get", (p) => d.computerSetup.get(p.id));
   reg("computers.version", (p) => d.computerSetup.version(p.id));
+  reg("computers.projects", async (p) => {
+    if (!d.hostProjects) throw new RpcError("UNAVAILABLE", "this server cannot reach another computer");
+    return { projects: await d.hostProjects(p.id) };
+  });
   reg("computers.update", (p) => d.computerSetup.update(p.id, p.from));
   const existing = () => {
     if (!d.existingComputers) throw new RpcError("UNAVAILABLE", "this server cannot add a computer");
@@ -1542,6 +1548,7 @@ export function registerMethods(d: Deps): void {
     return d.failover.setPolicy(p.spaceId, p.policy);
   });
   reg("sessions.setEnvironment", (p) => d.sessions.setEnvironment(p.id, p.environmentId));
+  reg("sessions.setHost", (p) => d.sessions.setHost(p.id, p.host, p.project));
   reg("sessions.moveToSpace", (p) => d.sessions.moveToSpace(p.id, p.spaceId));
   reg("sessions.keep", (p) => { const kept = d.sessions.keep(p.id, p.spaceId); d.quickChats.kept(p.id); return kept; });
   reg("sessions.moveOptions", (p) => d.sessions.moveOptions(p.id));
