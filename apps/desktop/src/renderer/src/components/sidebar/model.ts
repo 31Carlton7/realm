@@ -53,9 +53,9 @@ export const SUBAGENT_RECENT_MS = 10 * 60_000;
 
 /**
  * The sub-agents a session's row lists: every one running or waiting on you, then the ones in line for
- * the Mac, then the ones that finished within `SUBAGENT_RECENT_MS`, latest first, cut at `SUBAGENT_ROWS`. The one open in the Agents tab
- * (`keep`) is always listed, in the last place when it would not have made the cut. `hidden` counts
- * the rest, for "Show all".
+ * the Mac, then the ones that finished within `SUBAGENT_RECENT_MS`, latest first, cut at
+ * `SUBAGENT_ROWS`. The one open in the Agents tab (`keep`) is always listed, in the last place when it
+ * would not have made the cut. `hidden` counts the rest, for "Show all".
  */
 export function sidebarSubagents<A extends Pick<SessionSubagent, "id" | "state" | "startedAt" | "endedAt">>(
   agents: readonly A[], now: number, keep?: string,

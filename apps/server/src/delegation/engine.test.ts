@@ -431,6 +431,17 @@ describe("the line", () => {
     expect(l.started).toEqual(["a1", "a2", "a3", "a4", "a5"]);
   });
 
+  it("gives a new run no slot while others wait, even when the machine can suddenly run more", () => {
+    const l = lineOf(1);
+    l.enter("A", "a1");
+    l.enter("A", "a2");
+    l.limit.now = 2;
+    expect(l.engine.reserve()).toBeNull();
+    l.enter("B", "b1");
+    expect(l.started).toHaveLength(2);
+    expect(l.engine.waiting()).toHaveLength(1);
+  });
+
   it("holds a slot for a run being set up, and gives it to the next if that run is refused", () => {
     const l = lineOf(1);
     const release = l.engine.reserve();
@@ -488,6 +499,14 @@ describe("the line", () => {
     l.enter("A", "a2");
     l.engine.parentInterrupted("A", { sparePeople: true, spareDetached: true });
     expect(l.line()).toEqual(["a2"]);
+  });
+
+  it("a run's time starts when its goal goes out, not when its worktree began to be made", () => {
+    const l = lineOf(1);
+    const run = l.engine.queue("A", "a1", () => new Promise(() => {}));
+    run.startedAt = 0;
+    l.engine.launch(run);
+    expect(run.startedAt).toBeGreaterThan(0);
   });
 
   it("a child stopped while it is being set up is never sent its goal", async () => {
