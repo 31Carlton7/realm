@@ -236,8 +236,19 @@ export class SessionService {
   private written = new Set<string>();
   private preparing = new Map<string, Promise<unknown>>();
   private wakeAfterPrepare = new Map<string, boolean>();
-  /** `steered`: the person sent into this turn, so an interrupt that ends it is theirs, not a Stop. */
-  private deferredTurns = new Map<string, { work: DeferredDelivery; failed: boolean; steered?: boolean }>();
+  /**
+   * `steered`: someone asked to cut this turn short (Send now), and whether the agent had answered it
+   * by then. `joined`: a message the person sent went into this turn without ending it (Codex), so the
+   * turn is theirs too and a failure in it must keep failover.
+   */
+  private deferredTurns = new Map<string, { work: DeferredDelivery; failed: boolean; steered?: { answered: boolean }; joined?: boolean }>();
+  /**
+   * The queued message a steer someone asked for was parked as, at the head of the queue, because a
+   * Claude task wake was still running when it reached the adapter (an interrupt slower than
+   * `INTERRUPT_SETTLE_TIMEOUT_MS`, or a second wake starting while it was on its way). The wake has
+   * been interrupted for it, so the interrupted settle sends it rather than parking it as a Stop would.
+   */
+  private steerOwed = new Map<string, string>();
   private preparingFollowUps = new Map<string, Promise<void>>();
   private reapTimer: ReturnType<typeof setInterval> | null = null;
   /**
@@ -908,12 +919,15 @@ export class SessionService {
    * `mentions` and `elements` are part of what the user composed, and a queue that dropped them
    * would turn an `@skill` typed during a turn into plain text for no reason the user could see.
    */
-  private enqueue(id: string, msg: SendMessage): void {
+  private enqueue(id: string, msg: SendMessage, front = false): QueuedMessage {
     const queued = this.withQueuedOptions(id, msg);
     const { model, effort, fastMode } = queued.runsWith;
     const prompt = { id: newId(), text: msg.text, attachments: msg.attachments, ts: Date.now(), model, effort, fastMode };
-    this.queued.set(id, [...(this.queued.get(id) ?? []), { prompt, msg: queued }]);
+    const entry = { prompt, msg: queued };
+    const rest = this.queued.get(id) ?? [];
+    this.queued.set(id, front ? [entry, ...rest] : [...rest, entry]);
     this.broadcastQueue(id);
+    return entry;
   }
 
   private withQueuedOptions(id: string, msg: SendMessage): SendMessage & { runsWith: QueuedRun } {
@@ -936,12 +950,26 @@ export class SessionService {
    */
   private async steer(id: string, msg: SendMessage): Promise<void> {
     const handle = this.live.get(id)?.handle;
-    if (handle && steerInterrupts(this.get(id).agentKind)) {
-      const delivery = this.deferredTurns.get(id);
-      if (delivery) delivery.steered = true;
-      await this.interruptAndSettle(id, handle);
+    if (handle && steerInterrupts(this.get(id).agentKind)) await this.interruptForSteer(id, handle);
+    await this.deliver(id, msg, { checkpoint: false, steered: true });
+  }
+
+  /**
+   * Interrupt the running turn for a steer someone asked for, and wait for it to settle.
+   *
+   * A reports turn cut short this way counts as delivered only if the agent had already answered it
+   * (a reply or a tool call), read HERE, before the interrupt, and not at the settle: a settle slower
+   * than `INTERRUPT_SETTLE_TIMEOUT_MS` arrives after the steered message's own `user_message` has
+   * restarted `turnSeen`, and an ACP agent settles a cancelled turn on a bare `idle` that does not say
+   * it was interrupted at all.
+   */
+  private async interruptForSteer(id: string, handle: AgentHandle): Promise<void> {
+    const delivery = this.deferredTurns.get(id);
+    if (delivery) {
+      const seen = this.turnSeen.get(id);
+      delivery.steered = { answered: (seen?.finalText ?? null) !== null || (seen?.toolCalls ?? 0) > 0 };
     }
-    await this.deliver(id, msg, { checkpoint: false });
+    await this.interruptAndSettle(id, handle);
   }
 
   /**
@@ -986,8 +1014,13 @@ export class SessionService {
   private wakeScheduler(id: string, drainOrdinary = true): boolean {
     if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
     const heldId = this.queueHolds.get(id)?.queuedId;
-    const deferred = this.draining ? undefined : this.d.deferred?.next(id, heldId);
-    const [next, ...rest] = drainOrdinary ? this.queued.get(id) ?? [] : [];
+    const waiting = this.queued.get(id) ?? [];
+    // A steer parked behind a wake (`steerOwed`) goes first, even after an interrupt and ahead of a
+    // ready report: it was asked for before either.
+    const owed = waiting[0] !== undefined && waiting[0].prompt.id === this.steerOwed.get(id) && waiting[0].prompt.id !== heldId;
+    const deferred = this.draining || owed ? undefined : this.d.deferred?.next(id, heldId);
+    if (owed) drainOrdinary = true;
+    const [next, ...rest] = drainOrdinary ? waiting : [];
     if (!deferred && !next) return false;
     if (this.turnActive(id)) return true;
     const session = this.d.sessions.get(id);
@@ -1191,7 +1224,13 @@ export class SessionService {
     if (this.d.deferred?.sendNow(id, queuedId)) {
       this.letGoQueued(id, queuedId, { payDrain: false });
       this.broadcastQueue(id);
-      this.wakeScheduler(id);
+      // The same rule as an ordinary Send now: the running turn is interrupted, and its settle sends
+      // this message as a turn of its own. An agent that steers without interrupting (Codex) cannot
+      // take a deferred message into its running turn, so there it still goes when the turn ends.
+      const handle = this.live.get(id)?.handle;
+      if (this.wakeScheduler(id) && this.statusActive(id) && handle && steerInterrupts(this.get(id).agentKind)) {
+        await this.interruptForSteer(id, handle);
+      }
       return;
     }
     const waiting = this.queued.get(id) ?? [];
@@ -1286,7 +1325,7 @@ export class SessionService {
 
   /** Everything a typed message earns on its way to the adapter. Reached only from `send` and from
    *  the two paths that have already chosen — a caller that came here has passed the queue gate. */
-  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage } = {}): Promise<void> {
+  private async deliver(id: string, msg: SendMessage, opts: { checkpoint?: boolean; deferred?: DeferredDelivery; queued?: QueuedMessage; steered?: boolean } = {}): Promise<void> {
     await this.measuring.get(id);
     // A message on its way is activity: the sweep must not stop this engine while the awaits below run.
     if (this.live.has(id)) this.lastActive.set(id, Date.now());
@@ -1313,16 +1352,28 @@ export class SessionService {
       this.broadcastQueue(id);
       return;
     }
+    const owed = opts.queued !== undefined && this.steerOwed.get(id) === opts.queued.prompt.id;
     if (this.nativeTaskTurnActive(id)) {
       if (msg.designEdit) throw new RpcError("CHECKPOINT_ENVIRONMENT_BUSY", "Wait for the current turn to finish in this checkout.");
+      let parked: QueuedMessage;
       if (opts.queued) {
+        parked = opts.queued;
         this.queued.set(id, [opts.queued, ...(this.queued.get(id) ?? [])]);
         this.broadcastQueue(id);
       } else {
-        this.enqueue(id, msg);
+        parked = this.enqueue(id, msg, opts.steered === true);
+      }
+      // A steer someone asked for still found a wake running: its interrupt has not settled yet, or a
+      // new wake began while this message was on its way. It is never left behind that wake. It
+      // waits at the head of the queue, the wake is interrupted for it, and the interrupted settle
+      // sends it (`steerOwed`). An interrupt the adapter is already handling just repeats the request.
+      if (opts.steered || owed) {
+        this.steerOwed.set(id, parked.prompt.id);
+        void this.live.get(id)?.handle.interrupt().catch(() => {});
       }
       return;
     }
+    if (owed) this.steerOwed.delete(id);
     if (this.closing) throw new RpcError("DAEMON_CLOSING", "Realm is shutting down");
     this.noteTurnOn(id);
     const handle = this.ensureLive(id, undefined, msg.text);
@@ -1356,6 +1407,12 @@ export class SessionService {
     this.notePersonTurn(id, msg.byPerson === true);
     const work = opts.deferred;
     if (work) this.deferredTurns.set(id, { work, failed: false });
+    else {
+      // Into a deferred turn still running (Codex steers without ending it): the turn now carries this
+      // message too, and failover recorded it above.
+      const running = this.deferredTurns.get(id);
+      if (running) running.joined = true;
+    }
     this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
       ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(refs.length ? { refs } : {}),
@@ -1560,6 +1617,8 @@ export class SessionService {
     // A scheduled retry dies with the turn it belonged to. Resuming work somebody just cancelled is
     // the rudest thing failover could do, and the one that would make people turn it off.
     this.d.failover?.cancel(id);
+    // Stop means stop: a steer parked behind a wake waits in the queue like any other message.
+    this.steerOwed.delete(id);
     await this.live.get(id)?.handle.interrupt();
   }
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, by: Answerer = "process", scope?: AlwaysScope): void | Promise<void> {
@@ -3346,10 +3405,10 @@ export class SessionService {
     const work = turnClosed ? delivery?.work : undefined;
     let storedSettle: StoredSessionEvent | undefined;
     if (work && ev.type === "status") {
-      // A turn the person steered out of was delivered if the agent answered it — a reply or a tool
-      // call proves the agent read it. Interrupted before either, it is offered for retry like a Stop.
-      const answered = (seenReply?.finalText ?? null) !== null || (seenReply?.toolCalls ?? 0) > 0;
-      const read = ev.payload.interrupted !== true || (delivery?.steered === true && answered);
+      // A turn someone steered out of was delivered if the agent had answered it when the steer came
+      // (`interruptForSteer`), whatever the settle says: interrupted before any reply, it is offered
+      // again like a Stop. Otherwise only an interrupted settle (a Stop) leaves it to retry.
+      const read = delivery?.steered ? delivery.steered.answered : ev.payload.interrupted !== true;
       storedSettle = this.persist(id, ev, () => this.d.deferred!.settle(work,
         ev.payload.status === "idle" && read && !delivery?.failed));
       this.deferredTurns.delete(id);
@@ -3377,7 +3436,9 @@ export class SessionService {
     // genuinely happened, and a transcript that hid it would leave the following `retrying` or
     // `handoff` line with nothing to explain. `before` is the row as it was when the turn failed —
     // the handoff rewrites `agentKind`, so reading it afterwards would name the wrong agent.
-    if (ev.type === "error" && !rewindRefused && !this.deferredTurns.has(id)) this.d.failover?.onError(before, ev.payload.message);
+    // A deferred turn is not failover's to replay, unless the person's own message went into it (`joined`),
+    // which failover holds: the reports are offered again through `delivery.failed`, and the message retried.
+    if (ev.type === "error" && !rewindRefused && (!delivery || delivery.joined)) this.d.failover?.onError(before, ev.payload.message);
     if (ev.type === "error") this.bootWaiters.get(id)?.reject(new Error(ev.payload.message));
     // …and goal mode hears about it too: three errored turns in a row is what stops a goal from
     // continuing into a wall it cannot see (a missing CLI errors and settles in milliseconds).
