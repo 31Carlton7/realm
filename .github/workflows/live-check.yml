@@ -86,6 +86,7 @@ on:
           - settings-set-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-subagents-cap-live.mjs
+          - sidebar-width-live.mjs
           - smooth-pills-live.mjs
           - space-first-visit-live.mjs
           - space-pages-flat-live.mjs
