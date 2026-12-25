@@ -1,4 +1,4 @@
-import { AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, type AgentKind, type Environment } from "@realm/contracts";
+import { AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, PERMISSION_RANK, permissionRank, type AgentKind, type Environment } from "@realm/contracts";
 import type { SkillsService } from "../skills/service";
 import { titleFromMessage } from "../sessions/service";
 import type { WorktreeStart } from "../workspace/worktrees";
@@ -166,8 +166,8 @@ export const errorMessage = (e: unknown): string => (e instanceof Error ? e.mess
  *  two rungs of one ladder: neither lets the child change anything, so capping a child of one to the
  *  other is safe in both directions, and giving either a lower number would claim an ordering between
  *  them that does not exist. */
-export const MODE_RANK: Record<string, number> = { plan: 0, ask: 0, default: 1, acceptEdits: 2, bypassPermissions: 3 };
-export const rank = (mode: string): number => MODE_RANK[mode] ?? 1;
+export const MODE_RANK = PERMISSION_RANK;
+export const rank = permissionRank;
 
 /** A mode as the prompter's chip names it: "Full access", not `bypassPermissions`. */
 export function modeLabel(mode: string): string {
