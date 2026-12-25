@@ -1,11 +1,7 @@
-# Runs hidden live checks (apps/desktop/scripts/*-live.mjs) on a Mac or Linux runner, against any branch
-# or sha. Each check boots the built app through scripts/lib/live-app.mjs on a scratch home with
+# Runs one of the hidden live checks (apps/desktop/scripts/*-live.mjs) on a Mac or Linux runner, against
+# any branch or sha. Each check boots the built app through scripts/lib/live-app.mjs on a scratch home with
 # the scripted agent, so it needs no sign-in and touches nobody's data. Its rows and captures come back
 # as the artifact live-<script>.
-#
-# Need more than one check on a Mac? Name them all in scripts, in one run: the app is installed and built
-# once and the checks run in turn, where a run each would build it, and wait for a Mac, every time. Linux
-# runners are plentiful, so there a run each answers sooner, and a batch takes about half the machine time.
 #
 # Only checks that run quietly and need no macOS grant are listed: realm-keys-live.mjs needs an event
 # tap, and quick-chat-panel-live.mjs is seen on screen. The exceptions are seen on the runner alone:
@@ -14,12 +10,6 @@
 #
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=<check>
 #   gh workflow run live-check.yml -f ref=<branch or sha> -f script=library-flip-live.mjs -f parts=mid,timed
-#   gh workflow run live-check.yml -f ref=<branch or sha> -f scripts=web-loading-live.mjs,icon-row-live.mjs,tab-drag-still-live.mjs
-#
-# A run of several (scripts/live-checks.mjs) is at most one job per OS. A check that fails, or is still
-# going after CHECK_MINUTES, does not stop the ones after it, and whatever it started is killed before the
-# next. The job fails if any did, and its summary is a table of them. The artifacts are live-batch-linux and
-# live-batch-macos, with a folder for each check.
 #
 # Where it runs (the os input): auto, the default, runs a check on Linux only when it is in LINUX_CHECKS
 # below, and on a Mac otherwise. macos and linux pick one for this run. GitHub runs five Mac jobs at once
@@ -38,7 +28,7 @@ on:
         type: string
       script:
         description: The live check to run
-        required: false
+        required: true
         type: choice
         options:
           - app-icon-live.mjs
@@ -63,7 +53,7 @@ on:
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs
-          - floating-chat-live.mjs
+          - floating-speed-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
@@ -97,9 +87,7 @@ on:
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
-          - session-open-motion-live.mjs
           - settings-set-live.mjs
-          - setup-node-notice-live.mjs
           - show-all-refresh-live.mjs
           - sidebar-subagents-cap-live.mjs
           - sidebar-width-live.mjs
@@ -110,20 +98,14 @@ on:
           - skipped-claude-live.mjs
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
-          - teammate-cost-live.mjs
           - tab-drag-still-live.mjs
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
-      scripts:
-        description: Several live checks to run from one build, comma separated. Used instead of script when it is filled in.
-        required: false
-        default: ""
-        type: string
       parts:
-        description: For one check, not several. For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
+        description: For checks that read LIVE_PARTS, the parts to run, comma separated. Blank runs the check's own default.
         required: false
         default: ""
         type: string
@@ -143,69 +125,21 @@ permissions:
 env:
   # Unsigned: never go looking for a signing identity in the runner's keychain.
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
-  # How long one check may take.
-  CHECK_MINUTES: "12"
-  # The checks auto runs on Linux.
-  LINUX_CHECKS: >-
-    aws-gate-off-live.mjs
-    back-home-live.mjs
-    browser-design-live.mjs
-    cloud-accounts-live.mjs
-    cloud-machines-live.mjs
-    docs-library-live.mjs
-    documents-open-live.mjs
-    incognito-live.mjs
-    modal-over-web-live.mjs
-    picker-about-hover-live.mjs
-    pr-tab-live.mjs
-    settings-set-live.mjs
-    sidebar-subagents-cap-live.mjs
-    space-first-visit-live.mjs
-    subagent-loading-live.mjs
 
 jobs:
-  plan:
-    name: Plan
-    runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
-    timeout-minutes: 5
-    outputs:
-      jobs: ${{ steps.plan.outputs.jobs }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            .github/workflows
-            scripts
-          persist-credentials: false
-
-      - id: plan
-        env:
-          SCRIPT: ${{ inputs.script }}
-          SCRIPTS: ${{ inputs.scripts }}
-          PARTS: ${{ inputs.parts }}
-          WHERE: ${{ inputs.os }}
-        run: node scripts/live-checks.mjs plan
-
   live:
-    name: Live (${{ matrix.label }})
-    needs: plan
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
-    runs-on: ${{ matrix.os == 'Linux' && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
-    timeout-minutes: ${{ matrix.minutes }}
+    name: Live (${{ inputs.script }})
+    # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
+    runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
+    timeout-minutes: 85
+    env:
+      SCRIPT: ${{ inputs.script }}
+      PARTS: ${{ inputs.parts }}
+      OUT: ${{ github.workspace }}/live-out
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      # The script that runs the checks comes with this workflow: the ref above may be from before it.
-      - uses: actions/checkout@v4
-        with:
-          path: .live-check
-          sparse-checkout: scripts
           persist-credentials: false
 
       - uses: ./.github/actions/setup
@@ -222,24 +156,54 @@ jobs:
 
       - run: pnpm build
 
+      # The floating panel speed check compares builds: this ref's app as out-b, and the same tree with
+      # the desktop sources of #1372 alone (9ef02df37) as out-a.
+      - name: Build main's app beside this one
+        if: inputs.script == 'floating-speed-live.mjs'
+        run: |
+          set -e
+          A=9ef02df3774696ba60c24401c2443ac1a000ac30
+          mv apps/desktop/out apps/desktop/out-b
+          git fetch --depth=1 origin "$A"
+          git diff --name-status "$A" HEAD -- apps/desktop/src
+          git diff --name-only --diff-filter=M "$A" HEAD -- apps/desktop/src | xargs git checkout "$A" --
+          git diff --name-only --diff-filter=A "$A" HEAD -- apps/desktop/src | xargs rm -f
+          git status --short
+          (cd apps/desktop && pnpm exec electron-vite build)
+          mv apps/desktop/out apps/desktop/out-a
+          git checkout HEAD -- apps/desktop/src
+          grep -l 'pane-view-radius' apps/desktop/out-a/renderer/assets/*.css apps/desktop/out-b/renderer/assets/*.css || true
+          grep -c 'setBorderRadius' apps/desktop/out-a/main/*.js apps/desktop/out-b/main/*.js || true
+
       # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
-      # runs in, and Electron exits at launch without them.
+      # runs in, and Electron exits at launch without them. Xvfb is the screen the app draws on.
       - name: Let Electron start on Linux
         if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
-      - name: Run ${{ matrix.label }}
+      # Some checks read LIVE_OUT and others LIVE_OUT_DIR, so both name the one folder.
+      - name: Run ${{ env.SCRIPT }}
         env:
-          CHECKS: ${{ matrix.checks }}
-          FOLDERS: ${{ matrix.folders }}
-          PARTS: ${{ inputs.parts }}
-          OUT: ${{ github.workspace }}/live-out
-        run: node .live-check/scripts/live-checks.mjs run
+          LIVE_OUT: ${{ env.OUT }}
+          LIVE_OUT_DIR: ${{ env.OUT }}
+          # real-screen-live.mjs takes the screen: fine on a runner no one is at.
+          LIVE_FRONT: ${{ inputs.script == 'real-screen-live.mjs' && '1' || '' }}
+          REALM_LIVE_SEEN_OK: ${{ inputs.script == 'real-screen-live.mjs' && 'CI runner, nobody at the screen' || '' }}
+          LIVE_SHOT_DIR: ${{ env.OUT }}/shots
+        run: |
+          set -o pipefail
+          mkdir -p "$OUT"
+          # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
+          if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
+          if [ "$SCRIPT" = floating-speed-live.mjs ]; then export LIVE_ORDER=a,b,a,a,b,b,a,a,b,b,a,a,b LIVE_RUNS=4 LIVE_DO=drag,trace; [ -n "$PARTS" ] && export LIVE_SWITCH="$PARTS"; fi
+          run=(node "apps/desktop/scripts/$SCRIPT")
+          if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
+          "${run[@]}" 2>&1 | tee "$OUT/console.txt"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.artifact }}
+          name: live-${{ env.SCRIPT }}
           path: live-out
