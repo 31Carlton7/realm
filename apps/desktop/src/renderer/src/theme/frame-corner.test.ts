@@ -82,10 +82,11 @@ describe("the panes' sheet", () => {
   });
 
   it("stands the gap off the window's foot, and off its right edge unless the floating panel is there", () => {
-    // THE MUTANT: the sheet's bottom inset back to 0, or its end left at `--rim-end` alone, so with the
+    // THE MUTANT: the sheet's bottom inset back to 0, or its end left at the anchor alone, so with the
     // panel away the sheet runs to the window's edge with no gap.
-    expect(rule(".main::before")).toContain("--sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));");
+    expect(rule(".main::before")).toContain("--sheet-end: calc(var(--pane-gap) - var(--frame-border));");
     expect(rule(".main::before")).toContain("inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));");
+    expect(rule(".main::before")).toContain("right: max(anchor(--main-panes right, 0px), var(--sheet-end));");
     // The frame's colour is laid into the gaps and the corner cutouts, inside `.main`'s own box.
     expect(rule(".main::before")).toContain("box-shadow: var(--shadow-pane-ground);");
     expect(token("--shadow-pane-ground")).toBe("0 0 0 calc(var(--pane-gap) + var(--pane-corner)) var(--chrome-ground)");
@@ -93,6 +94,15 @@ describe("the panes' sheet", () => {
     expect(rule('.panehost:not([data-panel="beside"])')).toContain("margin: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0;");
     expect(rule('.panehost[data-panel="beside"] > .view-main')).toContain("margin-bottom: var(--pane-gap);");
     expect(rule(".main > .page-overlay")).toContain("inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0;");
+  });
+
+  it("ends beside the floating panel where the main panes do, placed by layout with no script writing it", () => {
+    // THE MUTANT: the anchor dropped from the main panes, or not scoped to its own `.main`: the sheet runs
+    // under the floating panel, or follows another window's panes. A ResizeObserver writing a variable
+    // here instead costs a second style pass on every move of the divider.
+    expect(rule('.panehost[data-panel="beside"] > .view-main')).toContain("anchor-name: --main-panes;");
+    expect(rule(".main")).toContain("anchor-scope: --main-panes;");
+    expect(css).not.toContain("--rim-end");
   });
 
   it("leaves the sidebar its own rim, ended at the column's edge", () => {
@@ -108,9 +118,9 @@ describe("the panes' sheet", () => {
 
 describe("a page over a split", () => {
   it("takes the sheet's outline to the window's gap, so no stray line stands where the split was", () => {
-    // THE MUTANT: the sheet kept at `--rim-end` under a page: its edge runs down the page at the chat's end.
+    // THE MUTANT: the sheet kept at the chat's anchor under a page: its edge runs down the page at the chat's end.
     for (const box of [".main::before", ".main::after"]) {
-      expect(rule(`.app[data-page-open] ${box}`), box).toContain("--sheet-end: calc(var(--pane-gap) - var(--frame-border));");
+      expect(rule(`.app[data-page-open] ${box}`), box).toContain("right: var(--sheet-end);");
     }
   });
 });

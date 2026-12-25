@@ -132,14 +132,15 @@
    corners here and margins similar to the right side"): the pane's corner on all four, the frame's
    1 pt line and lift, and the gap below it and at the window's right edge, on the frame's colour. Its
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
-   floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
-   inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
-   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. */
-@property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.main { position: relative; }
+   floating panel it ends where the main panes do (`--main-panes`): an anchor, so layout places
+   the edge as the panel is dragged, with no style pass of its own. The ground's spread paints the
+   frame's colour into its corner cutouts and the gaps, inside `.main`'s own box; beside the panel
+   the panel's own gap colour covers what the spread leaves. */
+.main { position: relative; anchor-scope: --main-panes; }
 .main::before, .main::after {
-  --rim-end: inherit; --sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));
+  --sheet-end: calc(var(--pane-gap) - var(--frame-border));
   inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));
+  right: max(anchor(--main-panes right, 0px), var(--sheet-end));
   border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 .main::before {
@@ -156,11 +157,11 @@
 /* A page over the panes is the whole column, so the sheet and its outline are the page's and run to
    the window's gap: ended at the chat, the rim's edge stood in the page as a stray line where the
    split was. */
-.app[data-page-open] .main::before, .app[data-page-open] .main::after { --sheet-end: calc(var(--pane-gap) - var(--frame-border)); }
+.app[data-page-open] .main::before, .app[data-page-open] .main::after { right: var(--sheet-end); }
 /* What the sheet holds stops at its gaps: the panes above the gap below, and at the window's right
    edge where no floating panel brings its own; a page the same. */
 .panehost:not([data-panel="beside"]) { margin: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0; }
-.panehost[data-panel="beside"] > .view-main { margin-bottom: var(--pane-gap); }
+.panehost[data-panel="beside"] > .view-main { margin-bottom: var(--pane-gap); anchor-name: --main-panes; }
 .main > .page-overlay { inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0; }
 /* The picture a pane or a page lays under its content, and the text scrolled under it, stop at the
    sheet's corners: its bottom two on the panes' place (or the panel's full view standing in it), its
