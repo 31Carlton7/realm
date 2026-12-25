@@ -26,6 +26,10 @@
  *   <tag>-<scenario>.probe.json   per-frame samples from 300 ms before the press to 1200 ms after the
  *                                 card is gone, the press and gone times, and the session's status polls
  *   frames/<tag>-<scenario>/      the screencast's frames and events.json (frames[].t)
+ * LIVE_CONTROL=1 adds a control to every filmed scenario: a small spinner turning steadily in the window's
+ * corner, filmed alone for a second before the card asks and on through the fade, so the frame rate the
+ * capture reaches on a steady animation can be set beside the fade's. Its intervals are in events.json
+ * (`control`, `fade`) and logged (`CONTROL`).
  * Every time is epoch ms (performance.timeOrigin + performance.now() in the page, Date.now() in node),
  * the clock the screencast's frame timestamps are on, so the probe lines up with the clip.
  * <tag>-results.json holds one row per scenario: whether the turn stayed open through the fold (for the
@@ -57,6 +61,7 @@ import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const js = (v) => JSON.stringify(v);
 const TAG = process.env.LIVE_TAG ?? "after";
+const CONTROL = process.env.LIVE_CONTROL === "1";
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-open-turn-live");
 fs.mkdirSync(OUT, { recursive: true });
 const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -164,20 +169,36 @@ function film(name, quiet = false) {
     page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
   });
   return {
-    async start() { await ground(); await stub(); if (quiet) return; on = true; await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }); await sleep(200); },
+    async start() {
+      await ground(); await stub(); if (quiet) return;
+      if (CONTROL) await ev(SPINNER);
+      on = true; await page.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 }); await sleep(200);
+      if (CONTROL) { events.push({ what: "control from", t: Date.now() }); await sleep(1000); events.push({ what: "control to", t: Date.now() }); }
+    },
     mark(what, t = Date.now()) { events.push({ what, t }); },
-    async stop() {
+    async stop(press = null, gone = null) {
       await sleep(300);
       if (!quiet) await page.send("Page.stopScreencast");
       on = false;
-      await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
-      fs.writeFileSync(path.join(dir, "events.json"), js({ frames, events }, null, 2));
-      console.log(`FILM ${name} ${frames.length} frames`);
+      await ev(`(() => { document.documentElement.style.background = ""; document.getElementById("ot-control")?.remove(); return true; })()`);
+      const at = (what) => events.find((e) => e.what === what)?.t ?? null;
+      const gaps = (from, to) => frames.filter((f) => from !== null && to !== null && f.t >= from && f.t <= to).map((f, i, a) => (i ? Math.round(f.t - a[i - 1].t) : null)).slice(1);
+      const control = CONTROL ? gaps(at("control from"), at("control to")) : null;
+      const fade = press !== null && gone !== null ? gaps(press, gone) : null;
+      fs.writeFileSync(path.join(dir, "events.json"), js({ frames, events, control, fade }, null, 2));
+      if (control) console.log(`CONTROL ${name} ${js({ frames: control.length + 1, fps: control.length ? Math.round(1000 / (control.reduce((a, b) => a + b, 0) / control.length)) : null, gaps: control })}`);
+      console.log(`FILM ${name} ${frames.length} frames, fade gaps ${js(fade)}`);
       return frames.length;
     },
   };
 }
 
+/** The control: a steady compositor animation in the window's corner, apart from the card. */
+const SPINNER = `(() => { if (document.getElementById("ot-control")) return true;
+  const st = document.createElement("style"); st.textContent = "@keyframes ot-spin { to { transform: rotate(360deg); } }";
+  const el = document.createElement("div"); el.id = "ot-control";
+  el.style.cssText = "position:fixed;left:12px;bottom:12px;width:18px;height:18px;border-radius:50%;border:3px solid #8888;border-top-color:#e5484d;animation:ot-spin 1s linear infinite;z-index:2147483647;pointer-events:none";
+  el.append(st); document.body.append(el); return true; })()`;
 const CARD = `document.querySelector('.transcript-col > .pending-request:not([data-leaving])')`;
 const optionAt = (label) => ev(`(() => { const c = ${CARD}; const b = c && [...c.querySelectorAll('.permission-option')].find((b) => b.getAttribute('aria-label') === ${js(label)});
   if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
@@ -401,9 +422,10 @@ try {
       await sleep(600);
       const probe = await probeStop();
       const status = await statuses();
-      await f.stop();
-
       const press = probe.press ?? probe.pointerdown;
+      const goneAt = probe.frames.find((s) => press !== null && s.t >= press && s.card === null)?.t ?? null;
+      await f.stop(press, goneAt);
+
       const afterPress = probe.frames.filter((s) => press !== null && s.t >= press);
       // With a second card, the first is gone at the first frame after it left whose top card asks.
       const left = afterPress.findIndex((s) => s.card?.leaving);
