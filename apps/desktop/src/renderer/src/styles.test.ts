@@ -623,6 +623,17 @@ describe("§6 motion table", () => {
     expect(blockAfter("@keyframes rl-msg-in")).toContain("translateY(6px)");
   });
 
+  /* A new session opens on the rise an existing one opens on (the owner, 12-24): the rows' animation,
+     name, rung and curve, carried by the greeting's words. The words and not the greeting's box,
+     which the picture reads to calm the place under it. */
+  it("a new session's greeting opens on the same rise as an existing session's rows", () => {
+    const declared = (sel: string) => bodiesFor(sel).join(" ").match(/animation:\s*([^;]+)/)?.[1]?.trim();
+    const rows = declared(".transcript-col > [data-enter]");
+    expect(rows).toBe("rl-msg-in var(--dur-enter) var(--ease-out-strong)");
+    expect(declared('.session-pane[data-composer="hero"] .hero-greeting > span')).toBe(rows);
+    expect(RULES.filter((r) => r.selectors.includes(".hero-greeting") && /animation:/.test(r.body))).toEqual([]);
+  });
+
   /* The lines Realm writes about the session — the run receipt, the seams, an error, the closing
      summary, the live label — arrived on the block rung above, and a strong ease-out under a quiet
      grey line reads as a stamp rather than an arrival. THE mutants: putting any of them back on

@@ -634,6 +634,29 @@ describe("opened from a list, the session takes the keyboard", () => {
   });
 });
 
+describe("a new session opens ready to type", () => {
+  /* A new session's greeting rises in as it opens (motion.css), and the prompter has the keyboard
+     from the first frame, not when the rise ends: no timer runs and no animationend arrives before
+     the keys go in. THE MUTANT: SessionPane.tsx's
+     `if (!paneEl.contains(document.activeElement)) paneEl.querySelector<HTMLElement>(".composer-input")?.focus();`
+     moved into an `animationend` handler or behind a timer; and the pane or the prompter made inert
+     or disabled while it opens. */
+  it("takes keys in the frame it opens on", async () => {
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle" })] });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, keyboardFor: { sessionId: "se1", n: 1 } });
+    render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "New session" })} visible focused /></StoreContext.Provider>);
+    await act(async () => {});
+    expect(document.querySelector(".session-pane")).toHaveAttribute("data-composer", "hero");
+    const typed = document.activeElement as HTMLTextAreaElement;
+    expect(typed).toHaveClass("composer-input");
+    expect(typed.closest("[inert]")).toBeNull();
+    expect(typed).not.toBeDisabled();
+    fireEvent.change(typed, { target: { value: "typed as it opens" } });
+    await waitFor(() => expect(store.getState().drafts.se1).toBe("typed as it opens"));
+  });
+});
+
 describe("permission keyboard (U-H4)", () => {
   async function mountFocused(focused: boolean) {
     const api = fakeApi({ sessions: [session("se1", "s1", { status: "waiting_permission" })] });
