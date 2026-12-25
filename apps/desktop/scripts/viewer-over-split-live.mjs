@@ -11,13 +11,15 @@
  * panel, each with the sidebar open and collapsed, and fails on:
  *
  *   - the sheet's rim not ending where the viewer does (the chat's own rim, ended at the panel, inside it)
- *   - any pixel off the canvas along the head and along the stage's top (a rim, a strip or the window)
+ *   - any pixel off the canvas along the head and along the stage's top (a rim, a strip or the window);
+ *     where the stage's top crosses the video, the clip's first quarter second is one flat colour, so
+ *     there the line must read as that colour and stay flat (a rim or a strip across the picture)
  *   - a stage that is not opaque: the window's material is not in a CDP capture, so the root is painted
  *     with stripes in its place, and a patch of the stage must read the same at two stripe positions
  *   - the video's box changing size between its first frame shown and playing
+ *   - the clip's picture not drawn in the player (paused at 1 s, a test pattern far from flat)
  *   - a frame where the viewer is up without the frame's one sheet, or gone with the sheet still one
  *
- * Whether the video's picture is drawn is printed as a NOTE (a playback question, not the frame's).
  * It also captures the quick chat, Settings and the Library over the panel, and prints their sheets.
  * The material stand-in in the captures is the grey the owner's screen showed through (77,75,73).
  * Rows go to results.json beside the PNGs, in LIVE_OUT_DIR / LIVE_OUT.
@@ -43,6 +45,8 @@ const row = (name, pass, observed) => {
 };
 
 let W = 1280, H = 800;
+/** The clip's first frames (fixtures/viewer-split/clip.mp4), as a video's colour conversion may draw them. */
+const CLIP_RGB = [60, 140, 100], CLIP_TOL = 12;
 const DESKTOP = "rgb(77, 75, 73)";
 const app = await launchLiveApp({
   name: "viewer-over-split", inspect: true, timeoutMs: 60_000,
@@ -77,21 +81,24 @@ async function shoot(file, clip = { x: 0, y: 0, width: W, height: H }) {
   return data;
 }
 
-/** Each scan line of a capture against one colour: the largest channel difference and where it is off. */
+/** Each scan line of a capture against one colour (a line's own `rgb`, or `rgb`): the largest channel
+ *  difference, the line's own spread (largest channel range) and where it is off. */
 const scan = (png, lines, rgb) => ev(`(async () => {
   const img = new Image(); img.src = "data:image/png;base64," + ${js(png)}; await img.decode();
   const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height; const x = cv.getContext("2d"); x.drawImage(img, 0, 0);
-  const want = ${js(rgb)};
   return ${js(lines)}.map((l) => {
+    const want = l.rgb ?? ${js(rgb)}, tol = l.tol ?? 3;
     const y = Math.round(l.y), x0 = Math.round(l.x0), x1 = Math.round(l.x1);
     const d = x.getImageData(x0, y, Math.max(1, x1 - x0), 1).data;
-    let max = 0; const off = [];
+    let max = 0; const off = [], lo = [255, 255, 255], hi = [0, 0, 0];
     for (let i = 0; i < d.length; i += 4) {
       const v = Math.max(Math.abs(d[i] - want[0]), Math.abs(d[i + 1] - want[1]), Math.abs(d[i + 2] - want[2]));
       if (v > max) max = v;
-      if (v > 3 && off.length < 12) off.push([x0 + i / 4, d[i], d[i + 1], d[i + 2]]);
+      for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], d[i + c]); hi[c] = Math.max(hi[c], d[i + c]); }
+      if (v > tol && off.length < 12) off.push([x0 + i / 4, d[i], d[i + 1], d[i + 2]]);
     }
-    return { name: l.name, y, x0, x1, max, off };
+    const spread = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    return { name: l.name, y, x0, x1, want, max, spread, pass: max <= tol && spread <= 3, off };
   });
 })()`);
 
@@ -210,6 +217,7 @@ async function opened(kind) {
   const sel = { image: "img.media-viewer-img", video: ".media-viewer video", audio: ".media-viewer audio", pdf: "img.media-viewer-img", guide: ".media-viewer .documents-frame, .media-viewer img.media-viewer-img" }[kind];
   await until(() => ev(`(() => { const e = document.querySelector(${js(sel)}); if (!e) return false;
     if (e instanceof HTMLImageElement) return e.naturalWidth > 0 && !!document.querySelector(".media-viewer-frame")?.style.transform;
+    if (e instanceof HTMLVideoElement) return e.readyState >= 2;
     if (e instanceof HTMLMediaElement) return e.readyState >= 1; return true; })()`), 25_000, `the ${kind} in the viewer`);
   await sleep(kind === "guide" ? 1500 : 600);
 }
@@ -260,12 +268,21 @@ try {
           const v = await rectOf(`document.querySelector(".media-viewer")`);
           const head = await rectOf(`document.querySelector(".media-viewer-head")`);
           const lines = [{ name: "head", y: head.y + 4, x0: v.x + 12, x1: v.right - 12 }];
-          if (kind !== "guide") lines.push({ name: "stage", y: head.bottom + 3, x0: v.x + 12, x1: v.right - 12 });
+          const stageY = head.bottom + 3;
+          const clip = kind === "video" ? await ev(`(() => { const p = document.querySelector(".media-viewer .video-player"); if (!p) return null; const r = p.getBoundingClientRect();
+            return { x: r.x, right: r.right, y: r.y, bottom: r.bottom, corner: parseFloat(getComputedStyle(p).borderTopLeftRadius) || 0 }; })()`) : null;
+          if (clip && clip.y <= stageY && stageY < clip.bottom) {
+            // The clip's corners blend it with the canvas: the columns they round are left out.
+            const inset = Math.ceil(clip.corner) + 1;
+            lines.push({ name: "stage", y: stageY, x0: v.x + 12, x1: clip.x - 1 },
+              { name: "stage, across the clip", y: stageY, x0: clip.x + inset, x1: clip.right - inset, rgb: CLIP_RGB, tol: CLIP_TOL },
+              { name: "stage, after the clip", y: stageY, x0: clip.right + 1, x1: v.right - 12 });
+          } else if (kind !== "guide") lines.push({ name: "stage", y: stageY, x0: v.x + 12, x1: v.right - 12 });
           const scanned = await scan(png, lines, canvas);
           const sh = await sheet();
           row(`${tag}: the sheet's rim and ground end where the viewer does, on the canvas`,
             !!sh.viewer && Math.abs(sh.rimRight - sh.viewer.right) <= 1.5 && Math.abs(sh.groundRight - sh.viewer.right) <= 1.5 && Math.abs(sh.rimBottom - sh.viewer.bottom) <= 1.5, sh);
-          row(`${tag}: no rim, strip or window inside the viewer along the head${kind === "guide" ? "" : " and the stage's top"}`, scanned.every((s) => s.max <= 3), { canvas, scanned });
+          row(`${tag}: no rim, strip or window inside the viewer along the head${kind === "guide" ? "" : " and the stage's top"}`, scanned.every((s) => s.pass), { canvas, scanned });
           await ev(`document.getElementById("no-dots")?.remove() ?? true`);
           await sleep(100);
           fs.writeFileSync(path.join(OUT, `${tag}.png`), Buffer.from(await shoot(), "base64"));
@@ -293,7 +310,7 @@ try {
             const steps = log.filter((f, i) => f.player && (i === 0 || !log[i - 1].player || log[i - 1].player.join() !== f.player.join())).map((f) => ({ t: f.t - log[0].t, size: f.player.join("x"), playing: f.playing }));
             row(`${tag}: the player keeps one size from its first frame through playing`, steps.length === 1, { steps, play });
             const shown = await ev(`(() => { const v = document.querySelector(".media-viewer video"); return { visibility: getComputedStyle(v).visibility, opacity: getComputedStyle(v).opacity }; })()`);
-            row(`${tag}: the clip's picture is drawn in the player (paused at 1 s)`, null, { drawn, shown, video: vr, play });
+            row(`${tag}: the clip's picture is drawn in the player (paused at 1 s)`, !!drawn && drawn.sd >= 40 && shown.visibility === "visible", { drawn, shown, video: vr, play });
           }
           // Closing: the first frame without the viewer is the split again.
           await watchFrames();
