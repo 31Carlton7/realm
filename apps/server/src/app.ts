@@ -1154,8 +1154,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         const up = await waitForMachine({
           provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
           scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }), answers: opts.ssh?.answers,
+          pinned: knownHosts.pinned(hostId),
         });
-        cloudHosts.setSsh(hostId, up.target, up.hostKeys.map(fingerprint));
+        cloudHosts.setSsh(hostId, up.target, up.hostKeys?.map(fingerprint) ?? null);
+        if (!up.hostKeys) return "the provider showed no host keys in time, so the ones pinned before are kept";
         knownHosts.pin(hostId, up.hostKeys);
         return up.scanned
           ? `the provider showed no host keys in time, so the ones ${up.target.host} offered were trusted: ${up.hostKeys.map(fingerprint).join(", ")}`

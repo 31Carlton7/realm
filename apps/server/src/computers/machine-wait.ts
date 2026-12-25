@@ -16,6 +16,9 @@ export interface MachineWaitDeps {
   signal: AbortSignal;
   /** The keys SSH there offers, unchecked, empty when it does not answer. */
   scan(target: SshTarget): Promise<string[]>;
+  /** Whether keys are pinned for it already, by an earlier Wait. Keys SSH merely offers never replace
+   *  them, or Try again would undo the refusal of a computer whose identity changed. */
+  pinned?: boolean;
   /** Whether anything answers on the target's port. */
   answers?(target: SshTarget): Promise<boolean>;
   pollMs?: number;
@@ -24,14 +27,16 @@ export interface MachineWaitDeps {
   now?(): number;
 }
 
-/** Where Realm logs in to a made machine and the host keys to pin before it does. `scanned` is true
- *  when the provider showed none in time and the keys are the ones SSH offered (trust on first connect). */
-export type MachineUp = { target: SshTarget; hostKeys: string[]; scanned: boolean };
+/** Where Realm logs in to a made machine and the host keys to pin before it does, null to keep the ones
+ *  pinned already when the provider showed none in time. `scanned` is true when the provider showed
+ *  none in time and the keys are the ones SSH offered (trust on first connect). */
+export type MachineUp = { target: SshTarget; hostKeys: string[] | null; scanned: boolean };
 
 /**
  * Wait (SPEC 2): polls the machine until it runs and has an address, then reads its host keys from the
  * provider, which on Google Cloud the guest agent writes to guest attributes once it boots. If none show
- * within `keysWithinMs`, the keys SSH offers are taken instead (SPEC 5.2's fallback). Either way it ends
+ * within `keysWithinMs`, the keys SSH offers are taken instead (SPEC 5.2's fallback), unless keys are
+ * pinned already, which are kept. Either way it ends
  * once port 22 answers.
  */
 export async function waitForMachine(d: MachineWaitDeps): Promise<MachineUp> {
@@ -58,10 +63,11 @@ export async function waitForMachine(d: MachineWaitDeps): Promise<MachineUp> {
   while ((hostKeys = (await provider.hostKeys?.(ref)) ?? []).length === 0 && now() - started < (d.keysWithinMs ?? HOST_KEYS_WITHIN_MS)) {
     await sleep(pollMs, signal);
   }
-  const scanned = hostKeys.length === 0;
+  const kept = hostKeys.length === 0 && d.pinned === true;
+  const scanned = hostKeys.length === 0 && !kept;
   for (;;) {
     if (scanned) hostKeys = await d.scan(target);
-    if (scanned ? hostKeys.length > 0 : await answers(target)) return { target, hostKeys, scanned };
+    if (scanned ? hostKeys.length > 0 : await answers(target)) return { target, hostKeys: kept ? null : hostKeys, scanned };
     if (late()) throw new SetupError(NO_SSH);
     await sleep(pollMs, signal);
   }

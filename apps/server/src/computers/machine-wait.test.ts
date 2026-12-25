@@ -47,6 +47,18 @@ describe("waiting for a made machine", () => {
     expect(asked.indexOf("scan")).toBeGreaterThan(asked.lastIndexOf("keys"));
   });
 
+  it("keeps the keys pinned by an earlier Wait when the provider shows none in time, never the ones SSH offers", async () => {
+    const { deps, asked } = machine({ keys: [[]] });
+    expect(await waitForMachine({ ...deps, pinned: true })).toEqual({ target: TARGET, hostKeys: null, scanned: false });
+    expect(asked).not.toContain("scan");
+    expect(asked).toContain("answers");
+  });
+
+  it("takes the provider's keys over the ones pinned before", async () => {
+    const { deps } = machine({});
+    expect(await waitForMachine({ ...deps, pinned: true })).toEqual({ target: TARGET, hostKeys: GUEST_KEYS, scanned: false });
+  });
+
   it("says the firewall may be shutting out SSH when port 22 never answers", async () => {
     await expect(waitForMachine(machine({ answers: [false] }).deps)).rejects.toThrow(NO_SSH);
     await expect(waitForMachine(machine({ keys: [[]], scans: [[]] }).deps)).rejects.toThrow(NO_SSH);
