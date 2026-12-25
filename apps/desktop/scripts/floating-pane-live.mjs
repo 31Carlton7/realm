@@ -511,6 +511,12 @@ try {
           return v ? { src: v.src.split("/").pop(), currentTime: +v.currentTime.toFixed(2) } : null; })()`), 20_000, "the loop playing").catch((err) => ({ error: String(err?.message ?? err) }));
         const video = await playing();
         await sleep(800);
+        // What stopped it, when it did not play: the gates loop-player reads, the loop canvases, the videos.
+        if (!video.currentTime) video.why = await ev(`(() => { const r = document.documentElement, gl = document.createElement("canvas").getContext("webgl2");
+          return { attrs: ["data-quiet", "data-low-power-mode", "data-window-covered", "data-display-asleep", "data-screen-locked"].filter((a) => r.hasAttribute(a)),
+            reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, hidden: document.hidden, webgl2: !!gl, motion: ${S}.backgroundMotion, background: ${S}.background,
+            canvases: [...document.querySelectorAll("canvas[data-loop]")].map((c) => ({ phase: c.dataset.phase ?? "hero", drawn: c.hasAttribute("data-drawn") })),
+            videos: [...window.__liveVideos].map((v) => ({ src: v.src.split("/").pop(), paused: v.paused, t: v.currentTime, ready: v.readyState, error: v.error?.code ?? null })) }; })()`);
         console.log(`${tag} loop ${js(video)}`);
         if (AFTER) row(`${tag}: the ${LOOP} loop plays`, !!video.currentTime, video);
         const reads = [];
