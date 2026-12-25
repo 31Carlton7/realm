@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema, MadeByRealmSchema } from "./cloud";
-import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, SessionHeldSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2652,6 +2652,9 @@ export const Methods = {
    *  computer's Realm asks before it lets its link here go, since a turn one of these starts by itself
    *  reaches only a connected client. */
   "sessions.holding": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ ids: z.array(IdSchema) }) },
+  /** What a session on another computer holds for it, and whether that computer is stopped
+   *  (`sessions.held.changed` says when it changes). Nothing held for a session on this Mac. */
+  "sessions.held": { params: z.object({ id: IdSchema }), result: SessionHeldSchema.nullable() },
   /** The sessions any of `ids` started here (sub-agents, reviews, browser agents), for another
    *  computer's Realm that mirrors `ids` and shows them under each as its own. Answered from protocol 3. */
   "sessions.children": { params: z.object({ ids: z.array(IdSchema) }), result: z.object({ sessions: z.array(SessionSchema) }) },
@@ -2724,6 +2727,9 @@ export const Events = {
   /** A computer's setup moved: a step started, finished or failed, or the run ended. Carries the whole
    *  setup, which is small. Broadcast: setup carries on with the Add modal closed. */
   "computers.setup.changed": ComputerSetupSchema,
+  /** What a session on another computer holds changed: a send held or gone, the link up or down, or
+   *  its computer stopped or started. */
+  "sessions.held.changed": z.object({ sessionId: IdSchema, held: SessionHeldSchema }),
   "profiles.changed": z.object({}),
   "spaces.changed":   z.object({}),
   "items.changed":    z.object({ spaceId: IdSchema }),

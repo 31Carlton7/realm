@@ -406,17 +406,17 @@
 .msg-teammate-head { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-small); line-height: var(--t-small-line);
   font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .msg-teammate-row .msg-user-at { padding-right: 0; }
-.msg-teammate-row:hover .msg-user-at { opacity: 1; transition-duration: var(--dur-instant); }
+.msg-teammate-row:hover .msg-user-at { opacity: 1; }
 /* A scheduled run's name sits as close to its bubble as an attribution does, without the ring: the
    words in it are the person's own, written into the task, and only the clock sent them. */
 .msg-user-row[data-scheduled] { gap: 3px; }
 /* When the message was sent (Transcript.tsx), under the bubble at its edge — shown to the pointer and
    to the keyboard, never at rest, where a clock time under every message would be the loudest column
-   in a quiet log. It keeps its line while hidden, so nothing moves as it appears; the hover lands at
-   once and only the release fades. */
+   in a quiet log. It keeps its line while hidden, so nothing moves as it appears, and it fades in and
+   out on the hover timing with the actions beside it. */
 .msg-user-at { padding-right: 2px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); font-size: var(--t-meta); line-height: var(--t-meta-line);
   color: var(--ink-3); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; transition-duration: var(--dur-instant); }
+.msg-user-row:hover .msg-user-at, .msg-user-at:focus-visible { opacity: 1; }
 /* The goal's own turns: the attribution IS the control that opens them. Right-aligned with the rest
    of the user column, and quiet — it is a label first and a disclosure second. */
 .msg-goal-turn { display: inline-flex; align-items: center; gap: 2px; }
@@ -451,14 +451,14 @@
 .msg-action { position: relative; }
 .msg-action::after { content: ""; position: absolute; inset: -6px 0; }
 /* Copy and Quote under every other finished message: there while the message is pointed at or holds
-   the keyboard, and keeping their room when not, so showing them moves no text. They arrive on the
-   menu's rung and leave on the exit rung. */
-.msg-actions[data-hover] { opacity: 0; transition: opacity var(--dur-exit) var(--ease-fade); }
+   the keyboard, and keeping their room when not, so showing them moves no text. They fade in and out
+   on the hover timing. */
+.msg-actions[data-hover] { opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .msg-assistant-row:is(:hover, :focus-within) > .msg-actions[data-hover],
 .msg-user-row:is(:hover, :focus-within) > .msg-user-meta > .msg-actions[data-hover],
 .msg-run:is(:hover, :focus-within) > .msg-actions[data-hover],
 :is(.msg-assistant-row, .edit-summary):hover + .msg-run > .msg-actions[data-hover] {
-  opacity: 1; transition-duration: var(--dur-menu); }
+  opacity: 1; }
 /* Your message's sent time and its actions share one row under the bubble, at its right edge. */
 .msg-user-meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 .msg-user-meta > .msg-actions { margin: 0 -6px 0 0; }
@@ -2233,7 +2233,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .delegation-group-out-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .delegation-group-out-meta { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .delegation-group-out-pr { color: var(--green); }
-/* What the pointer or the keyboard reveals stands over the time, so nothing moves; hidden, it stays in the tab order. */
+/* What the pointer or the keyboard reveals stands over the time, so nothing moves; hidden, it stays in
+ * the tab order. The two cross-fade on the hover timing, and the actions take clicks from the first frame. */
 .delegation-group-acts {
   position: absolute;
   top: 6px;
@@ -2244,15 +2245,22 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
   padding-left: 8px;
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 .delegation-group-member:is(:hover, :focus-within) > .delegation-group-acts { opacity: 1; pointer-events: auto; }
-.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line > [data-elapsed] { visibility: hidden; }
+.delegation-group-line > [data-elapsed] { transition: opacity var(--dur-hover) var(--ease-out); }
+.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line > [data-elapsed] { opacity: 0; }
 /* The actions have no ground of their own, since the row's is see-through, so the line fades out under
  * them instead: clear under the buttons (--acts-w, set on the row as the pointer or focus arrives; the
- * line ends 4px short of the actions' edge) and back to full over the 16px before them. Nothing moves. */
-.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line {
-  mask-image: linear-gradient(to left, transparent calc(var(--acts-w) - var(--sp-3)), #000 calc(var(--acts-w) + var(--sp-1)));
+ * line ends 4px short of the actions' edge) and back to full over the 16px before them. Nothing moves.
+ * The mask stays on at rest, fully opaque, so the clearing can fade with the actions: a gradient does
+ * not interpolate, but a registered number inside it does. */
+@property --acts-veil { syntax: "<number>"; inherits: false; initial-value: 0; }
+.delegation-group-line {
+  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--acts-veil))) calc(var(--acts-w) - var(--sp-3)), #000 calc(var(--acts-w) + var(--sp-1)));
+  transition: --acts-veil var(--dur-hover) var(--ease-out);
 }
+.delegation-group-member:is(:hover, :focus-within) > .delegation-group-line { --acts-veil: 1; }
 .delegation-group-icon,
 .delegation-group-act {
   display: inline-flex;
@@ -2344,15 +2352,15 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
    a fixed step above and below its words, so showing it moves nothing and it never lies over a word.
    Laid out absolutely it went to the top of the flex column instead, every turn's line stacked there
    on an opaque box over the first prompt's right end (the owner, 12-04: "it cuts off our text on the
-   right"). Nothing is under it now, so it has no ground of its own. It arrives on the system lines'
-   fade and leaves on the exit rung. */
+   right"). Nothing is under it now, so it has no ground of its own. It fades in and out on the hover
+   timing. */
 .session-pane .transcript-col .msg-run[data-quiet] {
   justify-content: flex-end; padding: var(--sp-1) 0; opacity: 0; pointer-events: none;
-  transition: opacity var(--dur-exit) var(--ease-fade);
+  transition: opacity var(--dur-hover) var(--ease-out);
 }
 .session-pane .transcript-col .msg-run[data-quiet]:is(:hover, :focus-within),
 .session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet] {
-  opacity: 1; pointer-events: auto; transition-duration: var(--dur-slow);
+  opacity: 1; pointer-events: auto;
 }
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
@@ -2393,7 +2401,7 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 /* While a wait is open the actions and the time stay quiet until the answer is pointed at. They keep
    their row in the column, because laid out over whatever came next they covered the wait line and the
    message's last words (the owner, 12-04 and 12-05). */
-.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions { opacity: 0; pointer-events: none; }
+.session-pane .transcript-wrap[data-delegation-waiting] .msg-actions { opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease-out); }
 .session-pane .transcript-wrap[data-delegation-waiting] :is(.msg-assistant-row:is(:hover, :focus-within) .msg-actions,
   .transcript-col > :is(.msg-assistant-row, .edit-summary):hover ~ .msg-actions, .msg-actions:is(:hover, :focus-within)) {
   opacity: 1; pointer-events: auto;
@@ -2478,3 +2486,5 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-col .md-table .md-file,
 .session-pane .edit-file,
 .session-pane .edit-counts { letter-spacing: normal; }
+/* A message held for a computer it has not reached: the person's bubble, saying it waits. */
+.msg-held-note { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }

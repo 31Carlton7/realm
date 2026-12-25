@@ -53,6 +53,8 @@
  * (`{ sessionNew, thinkingByModel }`): a model write moves `thought_level` to that model's levels.
  * FAKE_ACP_CHILD_PID=<path> starts a child of the agent's own at boot, as Hermes starts its configured MCP
  * servers, which lives until killed and writes its pid to that file.
+ * FAKE_ACP_PID_FILE=<path> appends this agent's own pid to that file at boot, one line per process, and
+ * FAKE_ACP_IGNORE_TERM=1 ignores SIGTERM, as a CLI busy mid-turn may: only SIGKILL ends it.
  */
 
 import { spawn } from "node:child_process";
@@ -62,6 +64,9 @@ if (process.env.FAKE_ACP_CHILD_PID) {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
   writeFileSync(process.env.FAKE_ACP_CHILD_PID, String(child.pid));
 }
+
+if (process.env.FAKE_ACP_PID_FILE) appendFileSync(process.env.FAKE_ACP_PID_FILE, `${process.pid}\n`);
+if (process.env.FAKE_ACP_IGNORE_TERM) process.on("SIGTERM", () => {});
 
 let nextSessionN = 0;
 let nextCallN = 0;

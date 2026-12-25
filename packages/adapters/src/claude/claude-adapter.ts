@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { spawn as nodeSpawn } from "node:child_process";
-import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKMessage, type SDKUserMessage, type Settings, type SpawnOptions, type SpawnedProcess, type Query } from "@anthropic-ai/claude-agent-sdk";
+import { query as sdkQuery, type EffortLevel, type Options, type PermissionResult, type PermissionUpdate, type SDKMessage, type SDKUserMessage, type Settings, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { type AgentModel, CLAUDE_EFFORT_LEVELS, claudeModelName, ASK_PERMISSION_MODE, REALM_READ_ONLY_TOOLS, MAX_ATTACHMENT_BYTES, askCardFromAskUserQuestion, claudeAnswers, fullAccessAllows, fullAccessLogLine, loggableAnswers, mergeWindows, newId, normalizeAnswers, planWindowLabel, sessionEvent, type AskAnswers, type AlwaysScope, bashRuleContent, type AskCard, type PlanAlert, type PlanWindow, type SessionEvent, type SessionEventPayload } from "@realm/contracts";
 import { AsyncQueue } from "../event-queue";
 import { createSdkMapper, type ChainCursor } from "./map-sdk-message";
 import { probeClaudeBinary } from "./probe";
 import { carrySettingsAuth } from "./settings-auth";
+import { spawnClaude } from "./spawn-claude";
 import type { AgentAdapter, AgentHandle, McpServerConfig, PermissionDecision, ProbeResult, StartOptions, UserMessage } from "../types";
 import { GATEWAY_TOOL_TIMEOUT_MS, RestartRequiredError } from "../types";
 
@@ -303,39 +303,10 @@ const CANCEL_COMPACTION_TIMEOUT_MS = 5_000;
  */
 export const CLAUDE_LISTING_ENV = { SLASH_COMMAND_TOOL_CHAR_BUDGET: "100000" } as const;
 
-/**
- * The CLI subprocess, started through Realm's execution sandbox instead of plainly.
- *
- * Installed as `Options.spawnClaudeCodeProcess` and ONLY when a wrap was supplied — see the option
- * for why standing aside matters for everyone else.
- *
- * `wrap` is called outside any `try`: it throws when Seatbelt cannot be applied, and that throw has
- * to travel — the SDK reports it as a process that would not start, which is exactly the outcome a
- * session in a sandboxed space must have. There is no branch here that spawns `o.command` unchanged.
- *
- * Two details the SDK's own `spawnLocalProcess` does that a bare `spawn` would not:
- *
- *  - **stderr is drained.** `SpawnedProcess` has no stderr field, so once a custom spawner is in
- *    play the SDK never reads the child's stderr. A piped-and-unread stderr fills at the OS buffer
- *    (~64KB) and then BLOCKS the CLI mid-write. Draining it into `onStderr` both prevents that and
- *    keeps the diagnostic tail this adapter already builds from `Options.stderr`.
- *  - **`signal` is passed through.** It is the SDK's forwarded abort, which fires only after its
- *    stdin-EOF + grace window (`sdk.d.ts`), so hanging Node's kill on it does not race the CLI's own
- *    graceful shutdown.
- */
-function spawnWrapped(o: SpawnOptions, wrap: NonNullable<StartOptions["wrap"]>, onStderr: (data: string) => void): SpawnedProcess {
-  const { command, args } = wrap(o.command, o.args);
-  const child = nodeSpawn(command, args, { cwd: o.cwd, env: o.env, signal: o.signal, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-  child.stderr?.setEncoding("utf8");
-  child.stderr?.on("data", (data: string) => onStderr(data));
-  // Unhandled, a stream 'error' takes the whole server down with an uncaughtException. The child
-  // dying is reported by 'exit'; a stderr read that failed is only a lost diagnostic.
-  child.stderr?.on("error", () => {});
-  // `sdk.d.ts`: "ChildProcess already satisfies this interface." The only difference TypeScript can
-  // see is that `stdin`/`stdout` are nullable on ChildProcess and not on SpawnedProcess — and
-  // `stdio: ["pipe","pipe","pipe"]` three lines up is what makes them non-null here.
-  return child as unknown as SpawnedProcess;
-}
+/** What a Claude Code older than 2.1.326 prints when the SDK hands it MCP servers over stdin. */
+const OLD_CLI_LINE = "unknown option '--await-initialize'";
+/** The SDK says this itself when it spawns the CLI; with Realm's spawn, only Realm can. */
+export const OLD_CLI_HINT = "This Claude Code is too old for Realm: it needs Claude Code 2.1.326 or newer. Update Claude Code and start the session again.";
 
 /** Claude adapter on the Agent SDK in streaming-input mode. `canUseTool` is bridged to permission_request/response events. */
 export class ClaudeAdapter implements AgentAdapter {
@@ -555,11 +526,17 @@ export class ClaudeAdapter implements AgentAdapter {
       for (const line of data.split("\n")) {
         if (!line.trim()) continue;
         opts.onLog?.(line);
+        // The CLI's machine-readable exit reason, for the SDK. It reaches the log, not the error a person reads.
+        if (line.startsWith("cli_exit_cause=")) continue;
         stderrTail.push(line);
         if (stderrTail.length > STDERR_TAIL_LINES) stderrTail.shift();
       }
     };
-    const withStderr = (message: string) => (stderrTail.length ? `${message}\n--- stderr (last ${stderrTail.length} lines) ---\n${stderrTail.join("\n")}` : message);
+    const withStderr = (message: string) => {
+      if (!stderrTail.length) return message;
+      const hint = stderrTail.some((l) => l.includes(OLD_CLI_LINE)) ? `\n${OLD_CLI_HINT}` : "";
+      return `${message}${hint}\n--- stderr (last ${stderrTail.length} lines) ---\n${stderrTail.join("\n")}`;
+    };
 
     // `answers` (AskUserQuestion) rides back as `updatedInput`: the SDK reads the user's choices off the
     // tool's own arguments, so answering a question IS allowing the call with the answers filled in.
@@ -690,12 +667,10 @@ export class ClaudeAdapter implements AgentAdapter {
       // Code in VMs, containers, or remote environments"), and it is handed the exact command and
       // args it was about to spawn.
       //
-      // Present ONLY when the server passed a wrap — i.e. only for a space that is actually
-      // sandboxed. Installing it unconditionally would put Realm's spawn in front of the SDK's for
-      // everybody, including the users this release ships `off` for, and the SDK's own
-      // `spawnLocalProcess` does more than `spawn` (windowsHide, a stderr tail, an exit it delays
-      // until stderr closes). Standing aside is the only way to promise them an unchanged process.
-      ...(opts.wrap ? { spawnClaudeCodeProcess: (so) => spawnWrapped(so, opts.wrap!, onStderr) } : {}),
+      //
+      // Installed for every session, sandboxed or not, so shutdown holds the CLI's handle and can
+      // end it (`spawnClaude`).
+      spawnClaudeCodeProcess: (so) => spawnClaude(so, onStderr, opts.wrap),
       // Asked for at start AND re-assertable mid-session (see setOptions). Passing it here rather
       // than only through `applyFlagSettings` is what makes the FIRST turn of a session that was
       // switched on before it started run fast — the flag layer can only be written once a query

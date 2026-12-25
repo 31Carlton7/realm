@@ -686,8 +686,8 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         </div>
       )}
       </>}
-      {filterOpen && <Menu inApp className="library-search-menu lib-filter" align="right" anchorRef={filterButton} label="Filter" onClose={() => setFilterOpen(false)} items={filterItems} />}
-      {sortOpen && <Menu inApp className="library-search-menu lib-sort" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)} items={sortItems} />}
+      {filterOpen && <Menu className="library-search-menu lib-filter" align="right" anchorRef={filterButton} label="Filter" onClose={() => setFilterOpen(false)} items={filterItems} />}
+      {sortOpen && <Menu className="library-search-menu lib-sort" align="right" anchorRef={sortButton} label="Sort by" onClose={() => setSortOpen(false)} items={sortItems} />}
 
       {nothing && naming === null ? (
         <div className="lib-empty">

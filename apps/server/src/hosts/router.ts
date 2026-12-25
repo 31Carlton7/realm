@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { sessionEvent, type AskAnswers, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { LOCAL_HOST, sessionEvent, type AskAnswers, type SessionHeld, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
@@ -42,6 +42,13 @@ export type HostRouterDeps = {
   dial: (hostId: string) => Promise<CtlClient>;
   /** Whether this Mac has a record of the host at all. */
   knows: (hostId: string) => boolean;
+  /** Whether the host's row is still on this Mac. False once it is removed; a computer on a
+   *  disconnected account still exists. Taken as yes when not given. */
+  exists?: (hostId: string) => boolean;
+  /** Whether the host's provider says it is stopped, asked when it cannot be reached. Never starts it. */
+  stopped?: (hostId: string) => Promise<boolean>;
+  /** What a session holds for its computer changed (`heldOf`). */
+  heldChanged?: (sessionId: string) => void;
   session: (id: string) => Session | null;
   /** The sessions `id` started, here. */
   children: (id: string) => Session[];
@@ -116,6 +123,11 @@ export function relayedSender(r: RelayedSender): Pick<SendMessage, "from" | "goa
  * was down. Only a host at `ADOPTS_FROM` keeps the link while one runs; an older one gets a line on
  * the session that started it instead.
  *
+ * A computer that cannot be reached is asked about at its provider. One that is stopped is not dialled
+ * again, since a call never starts it: what is held waits, the prompter says so and offers Start, and
+ * `started` dials it once Start is done. The provider is asked again on the retry timer, so one started
+ * elsewhere is found too. Calls held for a computer that was removed are dropped with a note, never sent.
+ *
  * A link is let go once nothing needs it for `IDLE_LINK_MS`: no session there mid-turn or waiting on
  * the person, nothing held for it or going out, no call such as `projects` in flight, and nothing
  * there that can start a turn by itself (`holding`). A computer that stops when no client is connected
@@ -151,6 +163,10 @@ export class HostRouter {
   private strangers = new Set<string>();
   /** Per hosted lead here, its sub-agents' runs on the computer, under this Mac's ids. */
   private runs = new Map<string, DelegatedRun[]>();
+  /** Hosts their provider last said are stopped. */
+  private stopped = new Set<string>();
+  /** Each host's name as last read, for the note on a call that was held for it when it is removed. */
+  private names = new Map<string, string>();
   private readonly startedAt = Date.now();
   private closed = false;
 
@@ -315,8 +331,12 @@ export class HostRouter {
   }
 
   private hold(sessionId: string, method: OutboxMethod, params: Record<string, unknown>): Held {
-    if (!this.d.session(sessionId)) throw new RpcError("NOT_FOUND", `session ${sessionId} not found`);
+    const session = this.d.session(sessionId);
+    if (!session) throw new RpcError("NOT_FOUND", `session ${sessionId} not found`);
     const held = this.d.outbox.add(sessionId, method, params);
+    const name = this.d.hostName?.(session.host);
+    if (name) this.names.set(session.host, name);
+    this.d.heldChanged?.(sessionId);
     void this.drain(sessionId);
     return held;
   }
@@ -327,13 +347,18 @@ export class HostRouter {
       this.d.log?.(`[host] could not send what session ${sessionId} holds: ${e instanceof Error ? e.message : String(e)}`);
     });
     this.draining.set(sessionId, next);
-    void next.finally(() => { if (this.draining.get(sessionId) === next) this.draining.delete(sessionId); });
+    void next.finally(() => {
+      if (this.draining.get(sessionId) === next) this.draining.delete(sessionId);
+      if (!this.closed) this.d.heldChanged?.(sessionId);
+    });
     return next;
   }
 
   private async drainNow(sessionId: string): Promise<void> {
     let row: HostSession | null = null;
     let startedTurn = false;
+    const hostId = this.d.session(sessionId)?.host;
+    if (hostId && this.d.exists && !this.d.exists(hostId)) { this.dropRemoved(sessionId, hostId); return; }
     for (let held = this.d.outbox.first(sessionId); held && !this.closed; held = this.d.outbox.first(sessionId)) {
       // A link that is down redials while anything waits (`retryIfNeeded`), and drains on connecting.
       try { row = await this.ready(sessionId); } catch { return; }
@@ -509,12 +534,68 @@ export class HostRouter {
 
   private nameOf(sessionId: string): string {
     const host = this.d.session(sessionId)?.host;
-    return (host && this.d.hostName?.(host)) || "its computer";
+    return (host && (this.d.hostName?.(host) ?? this.names.get(host))) || "its computer";
+  }
+
+  /** What the session holds for its computer, for the prompter. Null for a session on this Mac. */
+  heldOf(sessionId: string): SessionHeld | null {
+    const hostId = this.d.session(sessionId)?.host;
+    if (!hostId || hostId === LOCAL_HOST) return null;
+    const held = this.d.outbox.all(sessionId);
+    const down = !this.open.has(hostId);
+    return {
+      hostId,
+      stopped: held.length > 0 && this.stopped.has(hostId),
+      sends: down ? held.filter((h) => h.method === "sessions.send").map((h) => ({ id: h.id, text: String(h.params.text ?? ""), createdAt: h.createdAt })) : [],
+    };
+  }
+
+  /** Start on the host is done: it is dialled now rather than at the next retry, and what is held for
+   *  it goes once the link is up. */
+  started(hostId: string): void {
+    if (this.closed) return;
+    const retry = this.retries.get(hostId);
+    if (retry?.timer) clearTimeout(retry.timer);
+    this.retries.delete(hostId);
+    if (this.stopped.delete(hostId)) this.changed(hostId);
+    for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) void this.drain(w.sessionId);
+  }
+
+  /** The host was removed: what is held for it is dropped. */
+  removed(hostId: string): void {
+    this.stopped.delete(hostId);
+    for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) void this.drain(w.sessionId);
+  }
+
+  /** Drops every call held for a session whose computer was removed. A message says it was not sent;
+   *  it is never sent anywhere else. */
+  private dropRemoved(sessionId: string, hostId: string): void {
+    const name = this.d.hostName?.(hostId) ?? this.names.get(hostId) ?? "Its computer";
+    for (const h of this.d.outbox.all(sessionId)) {
+      this.settle(h);
+      if (h.method === "sessions.send") this.note(sessionId, `Not sent: ${name} was removed. "${String(h.params.text ?? "").slice(0, 80)}"`);
+    }
+  }
+
+  /** Tells each session with something held for the host that it changed. */
+  private changed(hostId: string): void {
+    for (const w of this.d.outbox.waiting()) if (w.hostId === hostId) this.d.heldChanged?.(w.sessionId);
+  }
+
+  /** Asks the host's provider whether it is stopped, and says so when that changed. */
+  private async lookStopped(hostId: string): Promise<void> {
+    if (!this.d.stopped) return;
+    const stopped = await this.d.stopped(hostId).catch(() => false);
+    if (this.closed || stopped === this.stopped.has(hostId)) return;
+    if (stopped) this.stopped.add(hostId);
+    else this.stopped.delete(hostId);
+    this.changed(hostId);
   }
 
   /** Redials every host with a session the mirror last saw mid-turn, or with a call still held for it:
    *  boot, after a quit or a crash. */
   resume(): void {
+    for (const w of this.d.outbox.waiting()) if (this.d.exists && !this.d.exists(w.hostId)) void this.drain(w.sessionId);
     for (const h of this.needed()) this.link(h).catch(() => {});
   }
 
@@ -535,6 +616,10 @@ export class HostRouter {
     this.letGoLater(hostId);
     const open = this.links.get(hostId);
     if (open) return open;
+    if (this.stopped.has(hostId)) {
+      this.retryIfNeeded(hostId);
+      return Promise.reject(new RpcError("HOST_STOPPED", `${this.d.hostName?.(hostId) ?? "The computer"} is stopped`));
+    }
     const l = this.connect(hostId);
     this.links.set(hostId, l);
     l.then((c) => {
@@ -545,7 +630,7 @@ export class HostRouter {
     }, (e) => {
       if (this.links.get(hostId) === l) this.links.delete(hostId);
       this.d.log?.(`[host ${hostId}] could not connect: ${e instanceof Error ? e.message : String(e)}`);
-      this.retryIfNeeded(hostId);
+      if (!this.closed && this.needed().has(hostId)) void this.lookStopped(hostId).finally(() => this.retryIfNeeded(hostId));
     });
     return l;
   }
@@ -764,6 +849,7 @@ export class HostRouter {
   private dropped(hostId: string, c: CtlClient): void {
     if (this.open.get(hostId) === c) { this.open.delete(hostId); this.links.delete(hostId); }
     this.d.log?.(`[host ${hostId}] connection dropped`);
+    this.changed(hostId);
     this.retryIfNeeded(hostId);
   }
 
@@ -776,7 +862,9 @@ export class HostRouter {
     r.timer = setTimeout(() => {
       r.timer = null;
       r.ms = Math.min(r.ms * 2, 60_000);
-      this.link(hostId).catch(() => {});
+      if (!this.stopped.has(hostId)) { this.link(hostId).catch(() => {}); return; }
+      // A stopped host is not dialled: its provider is asked again, in case it was started elsewhere.
+      void this.lookStopped(hostId).then(() => this.stopped.has(hostId) ? this.retryIfNeeded(hostId) : this.started(hostId));
     }, r.ms);
     this.retries.set(hostId, r);
   }

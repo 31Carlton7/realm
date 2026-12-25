@@ -125,7 +125,8 @@ describe("surfaces no agent may act in", () => {
     // A row is a MenuItem rather than an element, so its attribute is asked for by name and drawn by
     // the menu. THE MUTANT is either half going: the row stops asking, or the menu stops drawing it.
     const menu = readFileSync(repoFile("apps/desktop/src/renderer/src/components/Menu.tsx"), "utf8");
-    expect(menu).toContain(`${NO_AGENT_ATTR}={it.noAgent}`);
+    expect(menu).toContain(`${NO_AGENT_ATTR}={noAgentOf(it)}`);
+    expect(menu).toContain("it.noAgent ?? (it.danger ?");
     const row = readFileSync(repoFile("apps/desktop/src/renderer/src/panes/session/Composer.tsx"), "utf8")
       .split("\n").find((line) => line.includes('label: "Select in Realm"'));
     expect(row).toContain('noAgent: "element picker"');

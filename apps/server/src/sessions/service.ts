@@ -554,8 +554,12 @@ export class SessionService {
     return probes;
   }
 
-  /** Closing: no probe starts from here on. Called with `endProbes`, which ends those already out. */
-  stopProbing(): void { this.probingStopped = true; }
+  /**
+   * The first step of shutdown, before any agent is signalled. No probe, engine or turn starts from
+   * here on, and an agent that exits now is not recorded: its row keeps its last real status, which
+   * `markStaleOnBoot` resets next launch, the same as for the agents `closeAll` stops.
+   */
+  beginClosing(): void { this.probingStopped = true; this.closing = true; }
 
   /**
    * One adapter's row. A CLI that crashed or hung on its last probe is not spawned again until

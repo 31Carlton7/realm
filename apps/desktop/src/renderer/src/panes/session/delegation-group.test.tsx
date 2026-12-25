@@ -66,7 +66,7 @@ it("loads the live group into the stack over the prompter, updates member state,
   expect(stack).toHaveAttribute("data-open");
   expect(within(stack).getAllByRole("listitem")).toHaveLength(2);
   expect(within(stack).getByText("Examples are up to date.")).toBeVisible();
-  fireEvent.click(within(stack).getByRole("button", { name: "Fold" }));
+  fireEvent.click(within(stack).getByRole("button", { name: /2 sub-agents/ }));
   expect(stack).not.toHaveAttribute("data-open");
 
   // A sub-agent asking for him opens the stack on its own, its row on top.

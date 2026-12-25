@@ -15,7 +15,7 @@ export function HostMark({ logo, size }: { logo: string; size: number }) {
  *  the session has run (`onPick` absent) it stays where it is, and the others are greyed. */
 export function machineMenuItems(hosts: readonly Host[], current: string, onAddComputer: () => void, onPick?: (hostId: string) => void): MenuItem[] {
   const row = (h: Host): MenuItem => ({
-    label: h.name, detail: hostLine(h), icon: <HostMark logo={markOf(h)} size={20} />,
+    label: h.name, detail: hostLine(h), icon: <HostMark logo={markOf(h)} size={20} />, noAgent: "computer choice",
     checked: h.id === current, disabled: !h.available || (!onPick && h.id !== current),
     title: !h.available ? `Realm cannot run sessions on ${h.name} yet` : !onPick && h.id !== current ? "A session stays on the computer it started on" : undefined,
     onSelect: () => { if (h.id !== current) onPick?.(h.id); },
@@ -27,7 +27,7 @@ export function machineMenuItems(hosts: readonly Host[], current: string, onAddC
     ...macs.map(row),
     ...(cloud.length > 0 ? [{ kind: "header", label: "Cloud" } as const, ...cloud.map(row)] : []),
     { kind: "separator" },
-    { label: "Add a computer…", icon: <Icon name="add" size={16} />, onSelect: onAddComputer },
+    { label: "Add a computer…", icon: <Icon name="add" size={16} />, noAgent: "computer choice", onSelect: onAddComputer },
   ];
 }
 
@@ -37,7 +37,7 @@ export function MachineChip({ hosts, current, onAddComputer, onPick }: { hosts: 
   const here = hosts.find((h) => h.id === current);
   const name = here?.name ?? (current === LOCAL_HOST ? "This Mac" : "Another computer");
   return (
-    <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" inApp menuClassName="machine-menu"
+    <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" menuClassName="machine-menu"
       icon={<HostMark logo={here ? markOf(here) : "apple"} size={12} />} label={name}
       items={machineMenuItems(hosts, current, onAddComputer, onPick)} />
   );

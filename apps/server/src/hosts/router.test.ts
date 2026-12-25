@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { sessionEvent, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, sessionEvent, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { openDatabase, type Db } from "../db/database";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { HostOutboxStore } from "../store/host-outbox";
@@ -12,7 +12,8 @@ import { SpacesStore } from "../store/spaces";
 import { EnvironmentsStore } from "../store/environments";
 import { SessionsStore } from "../store/sessions";
 import { waitFor } from "../test-utils";
-import { HostRouter } from "./router";
+import { FakeCloudProvider } from "../cloud/fake";
+import { HostRouter, type HostRouterDeps } from "./router";
 import { RpcError } from "../store/rows";
 
 /** One host's realm-server, as much of it as the router talks to. */
@@ -113,7 +114,7 @@ let db: Db;
 let router: HostRouter;
 afterEach(() => { router?.close(); db?.close(); });
 
-function setup(host: FakeHost, status: Session["status"] = "idle", more: { idleLinkMs?: number; log?: (line: string) => void } = {}) {
+function setup(host: FakeHost, status: Session["status"] = "idle", more: Partial<HostRouterDeps> = {}) {
   const home = tempDir("realm-router-");
   db = openDatabase(join(home, "realm.db"));
   const profile = new ProfilesStore(db).create({ name: "W", icon: "user", color: "#000" });
@@ -264,6 +265,91 @@ describe("HostRouter", () => {
     host.refuse = false;
     await waitFor(sent(outbox, id));
     expect(engineCalls(host).map((c) => c.params.text)).toEqual(["hello"]);
+  });
+
+  describe("a computer its provider says is stopped", () => {
+    /** h1 as a Google Cloud VM that stopped itself when idle: its address answers nothing. */
+    function stoppedHost() {
+      const host = new FakeHost();
+      host.refuse = true;
+      const provider = new FakeCloudProvider("gcp");
+      const ref = provider.leave("lab-box", DEFAULT_CLOUD_HOST_SPECS.gcp);
+      provider.idle(ref);
+      const changed: string[] = [];
+      let removed = false;
+      const tries = { dials: 0 };
+      const ctx = setup(host, "idle", {
+        dial: async () => { tries.dials++; return host.dial(); },
+        stopped: async () => (await provider.state(ref)) === "paused",
+        exists: () => !removed,
+        heldChanged: (sid) => changed.push(sid),
+      });
+      const start = async () => { await provider.start(ref); host.refuse = false; router.started("h1"); };
+      return { ...ctx, host, provider, changed, tries, start, remove: () => { removed = true; router.removed("h1"); } };
+    }
+
+    it("holds a message sent to it, says it is stopped, and never starts it", async () => {
+      const { id, outbox, host, provider, tries } = stoppedHost();
+      await router.send(id, "train the model", [], "auto");
+      await waitFor(() => router.heldOf(id)?.stopped === true);
+      expect(router.heldOf(id)).toMatchObject({ hostId: "h1", stopped: true, sends: [{ text: "train the model" }] });
+      expect(outbox.first(id)).toMatchObject({ method: "sessions.send", params: { text: "train the model" } });
+      // Asked again on the retry timer, never dialled while it stays stopped, even for another
+      // message, and never started.
+      const dials = tries.dials;
+      await router.send(id, "and evaluate it", [], "auto");
+      await new Promise((r) => setTimeout(r, 100));
+      expect(router.heldOf(id)?.sends.map((h) => h.text)).toEqual(["train the model", "and evaluate it"]);
+      expect(provider.calls.filter((c) => c.startsWith("state")).length).toBeGreaterThan(1);
+      expect(provider.calls.some((c) => c.startsWith("start"))).toBe(false);
+      expect(tries.dials).toBe(dials);
+      expect(engineCalls(host)).toEqual([]);
+    });
+
+    it("says nothing is stopped about a running computer it cannot reach", async () => {
+      const host = new FakeHost();
+      host.refuse = true;
+      const { id } = setup(host, "idle", { stopped: async () => false });
+      await router.send(id, "hello", [], "auto");
+      await new Promise((r) => setTimeout(r, 50));
+      expect(router.heldOf(id)).toMatchObject({ stopped: false, sends: [{ text: "hello" }] });
+    });
+
+    it("sends what it holds exactly once after Start, in the order it was sent", async () => {
+      const { id, outbox, host, start, changed } = stoppedHost();
+      await router.send(id, "first", [], "auto");
+      await router.send(id, "second", [], "auto");
+      await waitFor(() => router.heldOf(id)?.stopped === true);
+      await start();
+      await waitFor(sent(outbox, id));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(engineCalls(host).map((c) => c.params.text)).toEqual(["first", "second"]);
+      expect(router.heldOf(id)).toMatchObject({ stopped: false, sends: [] });
+      expect(changed).toContain(id);
+    });
+
+    it("drops what it holds once it is removed, with a note, and sends it nowhere", async () => {
+      const { id, outbox, host, emitted, remove } = stoppedHost();
+      await router.send(id, "train the model", [], "auto");
+      await waitFor(() => router.heldOf(id)?.stopped === true);
+      remove();
+      await waitFor(sent(outbox, id));
+      expect(messages(emitted)).toContain('Not sent: Lab box was removed. "train the model"');
+      host.refuse = false;
+      await new Promise((r) => setTimeout(r, 100));
+      expect(engineCalls(host)).toEqual([]);
+    });
+
+    it("drops on boot what was held for a computer removed before this fix", async () => {
+      const host = new FakeHost();
+      host.refuse = true;
+      const { id, outbox, emitted } = setup(host, "idle", { exists: () => false });
+      outbox.add(id, "sessions.send", { text: "left behind", delivery: "auto" });
+      router.resume();
+      await waitFor(sent(outbox, id));
+      expect(messages(emitted)).toContain('Not sent: Lab box was removed. "left behind"');
+      expect(host.dials).toBe(0);
+    });
   });
 
   it("gives back the calls held for a host they never reached, and sends them nowhere after", async () => {

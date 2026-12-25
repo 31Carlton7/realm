@@ -1117,13 +1117,14 @@
    sub-agents the session waits on, as one surface tucked under the card's top edge in the card's own
    ground, blur and lift (the owner, 12-21). Folded, it is one line that counts both; opened, it grows
    up from that line into a sheet with a tab for each kind. Its corner is the card rung's less the
-   card's padding, and everything in it sits on the next rung in at the same gap. */
+   card's padding, and everything in it sits on the next rung in at the same gap, below the line as
+   well: the dock's own gap lies between it and the card, so it tucks under by that much more. */
 .composer-dock[data-layout="lifted"] .prompter-stack {
   --ink-2: var(--ink-2-base);
   --ink-3: var(--ink-3-base);
   position: relative;
   min-width: 0;
-  margin: 0 16px -22px;
+  margin: 0 16px calc(-22px - var(--composer-gap));
   padding: var(--sp-1-5) var(--sp-1-5) 28px;
   background: var(--composer-surface);
   backdrop-filter: var(--composer-picture-blur, var(--composer-blur));
@@ -1140,7 +1141,9 @@
 @keyframes rl-stack-in { from { translate: 0 calc(10px * var(--travel)); opacity: 0; } }
 @keyframes rl-stack-out { to { translate: 0 calc(8px * var(--travel)); opacity: 0; } }
 
-/* The folded line: the whole of it is the control that opens the sheet. */
+/* The line is the one control that opens the sheet and folds it: folded, the whole of it; open, the
+   whole head, at the same size and on the same corner. */
+.prompter-stack-top { position: relative; }
 .prompter-stack-line {
   display: flex;
   align-items: center;
@@ -1175,8 +1178,9 @@
 .prompter-stack-time { flex: none; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* The sheet grows up out of the line: a row of the grid that opens from nothing on the drawer's curve
-   and closes on the exit's, the line going as it opens. Its head comes in, then its list, a stagger
-   apart. It is capped at the lesser of 40% of the pane and 300px, and past that its list scrolls. */
+   and closes on the exit's, the line staying as its head. The head's words come in, then its list, a
+   stagger apart. Head and list are capped at the lesser of 40% of the pane and 300px, and past that the
+   list scrolls. */
 .prompter-stack-sheet {
   display: grid;
   grid-template-rows: 0fr;
@@ -1186,17 +1190,21 @@
   grid-template-rows: 1fr;
   transition: grid-template-rows var(--dur-move) var(--ease-drawer);
 }
-.prompter-stack-sheet-in { display: flex; flex-direction: column; min-height: 0; max-height: min(300px, 40cqh); overflow: hidden; }
+.prompter-stack-sheet-in { display: flex; flex-direction: column; min-height: 0; max-height: calc(min(300px, 40cqh) - 36px); overflow: hidden; }
 .prompter-stack[data-open] .prompter-stack-head { animation: rl-fade-in var(--dur-pop) var(--ease-fade) backwards; }
 .prompter-stack[data-open] .prompter-stack-body { animation: rl-fade-in var(--dur-pop) var(--ease-fade) var(--stagger) backwards; }
 
+/* The open head's words, laid over the line and clear of its chevron. The pointer goes through them
+   to the line, all but the tabs, so a tab lights alone and the rest of the head folds the sheet. */
 .prompter-stack-head {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  flex: none;
   min-width: 0;
-  min-height: var(--h-md);
+  padding-right: calc(var(--sp-2) * 2 + 16px);
+  pointer-events: none;
   font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui);
   color: var(--ink-3);
   white-space: nowrap;
@@ -1204,22 +1212,8 @@
 .prompter-stack-title { display: flex; align-items: center; gap: var(--sp-2); flex: none; padding-left: var(--sp-3); }
 .prompter-stack-title > svg { color: var(--ink-3); }
 .prompter-stack-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.prompter-stack-fold {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  margin-right: var(--sp-1);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  corner-shape: var(--corner-sm);
-  background: transparent;
-  color: var(--ink-2);
-  transition: background var(--dur-hover) var(--ease-out-strong);
-}
-.prompter-stack-fold:hover { background: var(--fill-2); }
+.prompter-stack-head[hidden] { display: none; }
+.prompter-stack-head .seg-opt { pointer-events: auto; }
 
 /* The switch is the app's one segmented control, a step taller and a gap wider here so its track on
    the menu-row rung sits concentric in the sheet's corner and its segment concentric in the track.
@@ -1363,7 +1357,6 @@
      past the sheet's edge. */
   .prompter-stack-head :is(.prompter-stack-meta, .prompter-stack-time) { display: none; }
   .prompter-stack-head { gap: var(--sp-1); }
-  .prompter-stack-head .prompter-stack-fold { margin-left: auto; }
   .prompter-stack-seg .seg-opt { gap: var(--sp-1); padding: 0 var(--sp-1-5); }
   .prompter-stack-line .prompter-stack-roll > :not(.prompter-stack-you) { display: none; }
   /* "needs you" is what the line is for, so it stays whole and the words beside it give way first. */
@@ -1428,3 +1421,7 @@
    the drawn text takes the pointer: the button and the words' box are not targets, so blank space is not. */
 .composer-understrip .understrip-pr-words { min-width: 5.2em; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
 .composer-understrip .understrip-pr-words > span { pointer-events: auto; }
+/* Under the card, on the under-strip's inset: the session's computer, when it needs the person to act. */
+.composer-host-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 0 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.composer-host-note > svg { flex: none; color: var(--ink-3); }
+.composer-host-note > .btn-quiet { flex: none; white-space: nowrap; }

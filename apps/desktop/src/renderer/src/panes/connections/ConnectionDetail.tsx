@@ -84,12 +84,12 @@ export function ConnectionDetail({ entry, spaceId, spaceName, refusal, onReconne
     waiting ? { label: "Cancel test", onSelect: () => run(() => cancelMcpTest(server.id)) } : { label: "Test connection", onSelect: runTest },
     { label: "Edit server…", onSelect: onEdit },
     { label: "Activity", onSelect: () => run(() => openActivity()) },
-    ...(signs && server.oauthStatus === "connected" ? [{ label: "Sign out", onSelect: () => run(() => disconnectMcpOauth(server.id)) }] : []),
+    ...(signs && server.oauthStatus === "connected" ? [{ label: "Sign out", noAgent: "connection sign-out", onSelect: () => run(() => disconnectMcpOauth(server.id)) }] : []),
     ...(connector ? [{ label: `About ${connector.name}`, onSelect: () => window.open(connector.docs, "_blank", "noopener") }] : []),
   ];
   const reachItems: MenuItem[] = [
-    { label: "Every space", checked: every, onSelect: () => { if (!every) run(() => promoteMcpServer(spaceId, server.id)); } },
-    { label: spaceName, checked: !every, onSelect: () => { if (every) run(() => demoteMcpServer(spaceId, server.id)); } },
+    { label: "Every space", checked: every, noAgent: "connection reach", onSelect: () => { if (!every) run(() => promoteMcpServer(spaceId, server.id)); } },
+    { label: spaceName, checked: !every, noAgent: "connection reach", onSelect: () => { if (every) run(() => demoteMcpServer(spaceId, server.id)); } },
   ];
   const statusWords = status.needsYou ? (status.dot === "o" ? status.line : "Needs attention")
     : signs && server.oauthStatus === "connected" ? CONNECTED_VIA[server.oauthVia ?? "browser"] : "Connected";

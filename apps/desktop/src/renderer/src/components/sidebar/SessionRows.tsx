@@ -193,7 +193,7 @@ export function SubagentRows({ sessionId, spaceId, activeChild }: { sessionId: s
         </span>
       </button>
     ))}
-    {hidden > 0 && <button type="button" className="sb-more" onClick={() => open(null)}>Show all {listed.length}</button>}
+    {hidden > 0 && <button type="button" className="sb-more" onClick={() => open(null)}>Show all {listed.length} sub-agent{listed.length === 1 ? "" : "s"}</button>}
   </>;
 }
 

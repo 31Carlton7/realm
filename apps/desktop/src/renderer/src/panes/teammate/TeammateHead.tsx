@@ -36,9 +36,9 @@ export function useTeammateMenu(t: Teammate | null): MenuItem[] {
     { label: "Edit…", icon: <Icon name="edit" size={14} />, onSelect: () => openSheet({ kind: "teammate", spaceId: t.spaceId, id: t.id }) },
     { label: "Computer", icon: <Icon name="computer" size={14} />, detail: "What it is doing on this Mac, and what it finished", onSelect: () => run(() => showTeammateComputer(t.id)) },
     t.lead
-      ? { label: "Not the Lead", icon: <Icon name="star" size={14} />, onSelect: () => run(() => setTeamLead(t.spaceId, null)) }
-      : { label: "Make Lead", icon: <Icon name="star" size={14} />, onSelect: () => run(() => setTeamLead(t.spaceId, t.id)) },
+      ? { label: "Not the Lead", icon: <Icon name="star" size={14} />, noAgent: "team lead", onSelect: () => run(() => setTeamLead(t.spaceId, null)) }
+      : { label: "Make Lead", icon: <Icon name="star" size={14} />, noAgent: "team lead", onSelect: () => run(() => setTeamLead(t.spaceId, t.id)) },
     { kind: "separator" },
-    { label: "Archive", icon: <Icon name="archive" size={14} />, title: "Leaves the Team list; its sessions stay", onSelect: () => run(() => archiveTeammate(t)) },
+    { label: "Archive", icon: <Icon name="archive" size={14} />, title: "Leaves the Team list; its sessions stay", noAgent: "teammate archive", onSelect: () => run(() => archiveTeammate(t)) },
   ];
 }

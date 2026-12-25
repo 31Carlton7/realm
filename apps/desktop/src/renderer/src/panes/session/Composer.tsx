@@ -70,7 +70,7 @@ const listNames = (names: readonly string[]): string =>
 /** Borderless ghost chip that opens a Menu, upward unless placed down (§4 control row). With nothing to pick it is not a
  *  control at all but a label — an agent whose CLI owns model choice still deserves its model named,
  *  and a disabled button would leave the tab order and be announced as unavailable. */
-export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, inApp, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
+export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, items, warning, caret = true, placement = "up", pending = false, className, menuClassName }: { ariaLabel: string; title?: string; label: ReactNode;
   /** A glyph's name, or a mark drawn by the caller — the space chip wears the space's own icon. */
   icon?: string | ReactNode;
   /** The glyph's rung: 12 beside the under-strip's 11px labels, 14 on the control row, where it sits
@@ -86,8 +86,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
   pending?: boolean;
   /** A class beside the chip's own, for a chip the stylesheet places. */
   className?: string;
-  /** Draw the menu in the app rather than as an OS menu, for rows with a second line (`Menu`'s `inApp`). */
-  inApp?: boolean; menuClassName?: string }) {
+  menuClassName?: string }) {
   const btn = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // A sibling of chip-label, never inside it: chip-label truncates with an ellipsis, which needs a
@@ -109,7 +108,7 @@ export function ChipMenu({ ariaLabel, title, label, icon, iconSize = 12, tint, i
         <span className="chip-label">{label}</span>
         {caret === true ? <OnboardingIcon name="ArrowDown01" size={12} className="chip-caret" /> : caret}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} inApp={inApp} className={menuClassName} />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement={placement} label={ariaLabel} className={menuClassName} />}
     </>
   );
 }
@@ -396,11 +395,8 @@ export function connectorState(s: McpServer): { tone: "ok" | "warning" | "muted"
  * drawn as Codex draws its own — sections under a quiet head, and each row a glyph, a name and a line
  * saying what it does.
  *
- * In-app rather than the OS's (`Menu`'s `inApp`): an OS menu row has no second voice, and the rows
- * here are the ones that need one — Plan and Ask are only worth choosing between when the row says
- * what each withholds. What the
- * OS menu gave is kept by the drawn one: arrows, Home/End, Return, Escape, focus going back to the
- * "+", and placement clear of a browser pane's native view, which composites over anything drawn.
+ * Plan and Ask are only worth choosing between when the row says what each withholds, so every row
+ * here carries its line.
  *
  * Three sections. **Add** is what goes with the message or into the space: files (⌘U, bound in
  * the keymap in keys/ — the hint here is visual), a folder, a part of Realm itself (Select in Realm, the
@@ -489,7 +485,7 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
         onClick={() => { if (!open) onOpened(); setOpen(!open); }}>
         {addIcon ?? <Icon name="add" size={16} />}
       </button>
-      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" inApp className="plus-menu" />}
+      {open && <Menu items={items} onClose={() => setOpen(false)} anchorRef={btn} placement="up" label="Add" className="plus-menu" />}
     </>
   );
 }
@@ -538,7 +534,7 @@ function WorkingPill({ since }: { since: number | null }) {
   );
 }
 
-export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent }: {
+export function Composer({ session, status, workingSince = null, gitInfo, changes = null, onOpenDiff, draft, onDraftChange, attachments, onAttachPick, onAttachFiles, onRemoveAttachment, sessionRefs = NO_SESSION_REFS, onRemoveSessionRef, onDropItem, onSend, onStop, onOptions, queued = [], queueTurn = null, queueActions, midTurnMode = "queue", planLimits = null, onParkPermission, onPickModel, onSwitchAgent, account, onMode, planReturn, canSwitchAgent, agentProbe, modelFavorites, modelInfo, onToggleModelFavorite, hero, spaceName, spaceIcon, spaceColor, place, userName = "", mentionSkills = [], allSkills = [], recentSkills = NO_RECENT, onCompact, onToggleSkill, onManageSkills, staleMentions = [], hosts = NO_HOSTS, onAddComputer, onPickHost, hostProjects = null, onPickHostProject, cloneSource = null, onCloneRepo, environments = [], onSelectEnvironment, onNewWorktree, workspacePending = false, onMoveSession, pendingMove = null, otherSpaces = NO_SPACES, onMoveToSpace, connectors = null, onConnectorsOpened, onAddFolder, onManageConnections, acpModes = null, submitKey = "enter", eggs = false, promptHint = null, todos = [], usage = EMPTY_USAGE, slashCommands = NO_COMMANDS, goal = null, goalMode = null, onStartGoal, packGreetings = NO_GREETINGS, sessionInit = null, defaultModel = null, fastSupport = NO_FAST_SUPPORT, effortSupport = NO_EFFORT_SUPPORT, links, onLinkPaste, mentions, refs = NO_REFS, tabs = NO_TABS, onRemoveTab, selectInRealm, quote = null, compact = false, unsaved = false, bare = false, placeholder = "Ask anything", dictation = null, accessory = null, onboardingReady = false, onboardingInstall = null, delegationGroups, waitSubagents, agentsBeside = false, onOpenSubagent, hostNote = null }: {
   session: Session; status: SessionStatus; gitInfo: GitInfo | null;
   workingSince?: number | null;
   /** The checkout's changed files (`workspace.diff`), for the pill over the card. */
@@ -695,6 +691,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   onMoveSession?: (to: MoveTarget) => void;
   /** A move waiting for this turn to end, which the queue says and can call off. */
   pendingMove?: { to: string; onCancel: () => void } | null;
+  /** A line under the card about the session's computer, such as that it is stopped. */
+  hostNote?: ReactNode;
   /** The profile's other spaces, for the chip's "Move to …" rows (Plan 27). A new session goes to the
    *  space of the session in focus; this is where that guess is corrected, on the same before-the-
    *  first-message terms as the checkout — and the server's guard is the enforcement, as there. */
@@ -1275,7 +1273,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     : !canSwitchAgent || !choosable ? [] : [
       ...checkoutItems((id) => onSelectEnvironment?.(id), () => onNewWorktree?.()),
       ...(otherSpaces.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
-      ...otherSpaces.map((sp): MenuItem => ({ label: `Move to ${sp.name}`, onSelect: () => onMoveToSpace?.(sp.id) })),
+      ...otherSpaces.map((sp): MenuItem => ({ label: `Move to ${sp.name}`, noAgent: "move to space", onSelect: () => onMoveToSpace?.(sp.id) })),
     ];
 
   // Attachment-only messages (Plan 14 W5): a send needs text OR at least one attachment this agent
@@ -1456,7 +1454,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const modeRows: MenuItem[] = acpModesPending
     ? [{ label: MODE_LABEL[mode], icon: <ModeMark mode={mode} />, checked: true, disabled: true, onSelect: () => {},
         detail: "Waiting for the agent's modes", title: "Waiting for the agent's modes" }]
-    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id],
+    : offeredModes.map((m) => ({ label: m.label, icon: <ModeMark mode={m.id} />, detail: MODE_DETAIL[m.id], noAgent: "session mode",
         title: modeTitleFor(m.id), checked: m.id === mode, onSelect: () => onMode(m.id) }));
 
   const handsOver = !canSwitchAgent && !!onSwitchAgent;
@@ -1945,6 +1943,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         </div>
       </div>
 
+      {!compact && hostNote}
       {onboardingReady ? (
         <div className="composer-understrip">
           <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
@@ -1954,7 +1953,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} onPick={canSwitchAgent ? onPickHost : undefined} />}
         {session.host !== LOCAL_HOST ? (
           <ChipMenu ariaLabel="Project" icon="folder" iconSize={14} label={session.hostProject?.name ?? "No project yet"} items={hostProjectItems} className="strip-host-project"
-            menuClassName="machine-menu" inApp title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
+            menuClassName="machine-menu" title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
         ) : (<>
         <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
           title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />

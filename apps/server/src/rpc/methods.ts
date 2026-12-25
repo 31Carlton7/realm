@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type SessionHeld, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
@@ -150,6 +150,9 @@ export type Deps = {
   computerEdits?: ComputerEdits;
   /** The projects Realm on a computer has (`HostRouter.projects`). */
   hostProjects?: (hostId: string) => Promise<HostProject[]>;
+  /** What a session holds for its computer, and the router told when a computer starts or is removed
+   *  (`HostRouter.heldOf`, `started`, `removed`). */
+  held?: { of(sessionId: string): SessionHeld | null; started(hostId: string): void; removed(hostId: string): void };
   /** Cloning onto a computer and signing in there (`HostRouter.clone`, `HostRouter.agents`, and a
    *  terminal over SSH). */
   computerWork?: {
@@ -1509,7 +1512,11 @@ export function registerMethods(d: Deps): void {
   reg("cloud.hosts.add", (p) => d.cloud.add(p.provider, p.spaceId, p.spec, p.accountId));
   reg("cloud.hosts.update", (p) => d.cloud.update(p.id, p.spec));
   reg("cloud.hosts.answers", (p) => d.cloud.answers(p.id));
-  reg("cloud.hosts.remove", (p) => d.cloud.remove(p.id));
+  reg("cloud.hosts.remove", async (p) => {
+    const status = await d.cloud.remove(p.id);
+    d.held?.removed(p.id);
+    return status;
+  });
   reg("cloud.accounts.disconnect", (p) => d.cloud.disconnect(p.provider, p.accountId ?? null));
   reg("cloud.accounts.reconnect", (p) => d.cloud.reconnect(p.provider, p.account, p.accountId ?? null));
   reg("cloud.accounts.add", (p) => d.cloud.addAccount(p));
@@ -1549,11 +1556,16 @@ export function registerMethods(d: Deps): void {
     return d.computerEdits;
   };
   reg("computers.state", (p) => edits().state(p.id));
-  reg("computers.start", (p) => edits().start(p.id));
+  reg("computers.start", async (p) => {
+    const state = await edits().start(p.id);
+    d.held?.started(p.id);
+    return state;
+  });
   reg("computers.stop", (p) => edits().stop(p.id));
   reg("computers.edit", (p) => edits().edit(p.id, p.edit));
   reg("computers.remove", async (p) => {
     await edits().remove(p.id);
+    d.held?.removed(p.id);
     return {};
   });
   reg("laya.status", () => d.laya.status());
@@ -1589,6 +1601,7 @@ export function registerMethods(d: Deps): void {
   reg("sessions.cancelMove", (p) => ({ cancelled: d.sessions.cancelMove(p.id) }));
   reg("sessions.streaming", (p) => d.sessions.streaming(p.id));
   reg("sessions.holding", async (p) => ({ ids: await d.sessions.holding(p.ids) }));
+  reg("sessions.held", (p) => d.held?.of(d.sessions.get(p.id).id) ?? null);
   reg("sessions.children", (p) => ({ sessions: d.sessions.childrenFor(p.ids) }));
   reg("sessions.events", (p, ctx) => {
     // A Mac reads each session it mirrors here (`HostRouter.catchUp`). Only one made over a link is a

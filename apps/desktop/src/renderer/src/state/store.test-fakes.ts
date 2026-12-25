@@ -6,7 +6,7 @@ import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, 
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
-import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
+import type { SessionHeld, TabCard, TabEntry, TabRef } from "@realm/contracts";
 import { DEFAULT_CLOUD_HOST_SPECS, type CloneSource, type CloudHost, type CloudStatus, type ComputerAgent, type ComputerDriver, type ComputerRealm, type ComputerState, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
@@ -341,6 +341,8 @@ export type FakeData = {
   /** What `computers.state` answers, by host id. Start, Stop, Save and Remove change it as the
    *  server would. */
   computerStates?: Record<string, ComputerState>;
+  /** What `sessions.held` answers, by session id. */
+  sessionHeld?: Record<string, SessionHeld>;
   /** The computers after this Mac that `hosts.list` answers. None by default. */
   hosts?: Host[];
   /** What `computers.version` answers for each computer: the same as this Mac by default. */
@@ -716,6 +718,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
     made: overrides.made ?? { made: [], problems: [] },
     computerStates: overrides.computerStates ?? {},
+    sessionHeld: overrides.sessionHeld ?? {},
     hosts: overrides.hosts ?? [],
     computerRealm: overrides.computerRealm ?? {},
     hostProjects: overrides.hostProjects ?? {},
@@ -1331,6 +1334,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push(`computerStart:${id}`);
       return (data.computerStates[id] = { ...data.computerStates[id]!, status: "running", since: Date.now() });
     },
+    sessionHeld: async (id) => { calls.push(`sessionHeld:${id}`); return data.sessionHeld[id] ?? null; },
     computerStop: async (id) => {
       calls.push(`computerStop:${id}`);
       return (data.computerStates[id] = { ...data.computerStates[id]!, status: "stopped", since: Date.now() });

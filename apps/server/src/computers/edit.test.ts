@@ -81,6 +81,20 @@ describe("ComputerEdits", () => {
     expect(gcp.calls.filter((c) => /^(start|pause) /.test(c))).toEqual([`pause ${made.providerRef}`, `start ${made.providerRef}`]);
   });
 
+  it("says a VM is stopped only when its provider says so, and never starts it to find out", async () => {
+    const { hosts, gcp, blaxel, edits, store } = setup();
+    const vm = await hosts.add("gcp", null);
+    expect(await edits.stopped(vm.id)).toBe(false);
+    gcp.idle(vm.providerRef!);
+    expect(await edits.stopped(vm.id)).toBe(true);
+    expect(store.get(vm.id)!.lastState).toBe("paused");
+    expect(gcp.calls.some((c) => c.startsWith("start"))).toBe(false);
+    // A sandbox on standby wakes when it is called, so it is never stopped in this sense.
+    const sandbox = await hosts.add("blaxel", null);
+    blaxel.idle(sandbox.providerRef!);
+    expect(await edits.stopped(sandbox.id)).toBe(false);
+  });
+
   it("refuses Stop where the driver cannot stop its computers", async () => {
     const { hosts, blaxel, edits } = setup();
     const made = await hosts.add("blaxel", null);
