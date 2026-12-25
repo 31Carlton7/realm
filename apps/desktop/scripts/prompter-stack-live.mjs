@@ -580,7 +580,7 @@ try {
       if (width.startsWith("peek")) { await shootPeek(t, Number(width.slice(4))); continue; }
       await narrow(width === "wide" ? 0 : Number(width));
       if (!FILM_HEAD && !BOX_ONLY) for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
-      if (!FILM_HEAD) for (const mix of Object.keys(BOX_MIXES)) await shootBox(t, width, mix);
+      for (const mix of Object.keys(BOX_MIXES)) await shootBox(t, width, mix);
       if (width !== "wide" && !BEFORE && !FILM_HEAD && !BOX_ONLY) {
         await seed(MIXES.many);
         const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
