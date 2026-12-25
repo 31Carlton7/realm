@@ -350,7 +350,7 @@ export async function runCtl(argv: string[], io: CtlIo): Promise<number | null> 
         const listen = serveListen(p, flag, io.cwd);
         const argv = [io.self.execPath, io.self.script, ...serveArgs(home, p, flag, listen)];
         const r = await installService(deps, { argv, path: io.env.PATH ?? "/usr/bin:/bin", runAsNode: io.self.runAsNode, home });
-        print({ file: r.file, argv }, `installed ${r.file}\nruns: ${argv.map(shellQuoteForShow).join(" ")}${r.advice ? `\n${r.advice}` : ""}`);
+        print({ file: r.file, argv, linger: r.linger }, `installed ${r.file}\nruns: ${argv.map(shellQuoteForShow).join(" ")}${r.linger ? `\nlinger: ${r.linger}` : ""}${r.advice ? `\n${r.advice}` : ""}`);
         return 0;
       }
       if (sub === "uninstall") {
