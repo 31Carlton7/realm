@@ -51,8 +51,8 @@ export function SidebarResizer() {
    * The column follows the pointer through the CSS variable directly, and the store hears about it
    * once, at the end.
    *
-   * Through React it would be a `set` per pointer move, and the variable lives on `.app` — so every
-   * move would re-render the shell, which is the sidebar, the pane host and every pane inside it.
+   * Through React it would be a `set` per pointer move, and the variable lives on the column, whose
+   * store subscription would re-render the sidebar and every row in it.
    * The one thing that has to change during a drag is a number in a style attribute; nothing in the
    * tree below is a function of it. (`aria-valuenow` therefore lands on release rather than
    * continuously, which is the right trade: a reader who needs the value uses the arrow keys, and
@@ -62,7 +62,7 @@ export function SidebarResizer() {
     if (!dragging) return;
     const next = clampSidebarWidth(from.current.width + (e.clientX - from.current.x));
     from.current.at = next;
-    e.currentTarget.closest<HTMLElement>(".app")?.style.setProperty("--sidebar-w", `${next}px`);
+    e.currentTarget.closest<HTMLElement>(".sidebar")?.style.setProperty("--sidebar-w", `${next}px`);
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {

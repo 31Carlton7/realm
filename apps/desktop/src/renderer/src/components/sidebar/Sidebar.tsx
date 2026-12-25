@@ -1,5 +1,5 @@
 import { Icon } from "@realm/ui";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { Item, Teammate } from "@realm/contracts";
 import { useApp, useProfileSpaces } from "../../state/store";
 import { teammateOfHome } from "../../state/teammates-slice";
@@ -45,6 +45,10 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   const run = useApp((s) => s.run);
   useEffect(() => { run(() => hydrateSidebarPrefs()); }, [hydrateSidebarPrefs, run]);
   const state = useSidebarState();
+  // The column's box, its slide and the head row's clip are all this number, so it is one variable
+  // on the column. Not on `.app`: a custom property is inherited, and a new value there restyles every
+  // element in the window, which in a long chat is a hundred thousand of them on every pixel of a drag.
+  const width = useApp((s) => s.sidebarWidth);
   const rows = useProfileRows(state);
   const refresh = useAllItemsFresh();
   const scroller = useRef<HTMLDivElement>(null);
@@ -52,7 +56,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   usePrefetchNeighbours(scroller);
   return (
     <aside id="app-sidebar" className="sidebar" data-collapsed={collapsed || undefined} inert={collapsed || undefined}
-      data-page-nav={page !== null || undefined}>
+      data-page-nav={page !== null || undefined} style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
       <div className="sidebar-slide">
         <SidebarHeader />
         {page !== null && pageNav && <PageNavColumn label={page.label} back={page.back} title={page.title} setSlot={pageNav.setSlot} />}
