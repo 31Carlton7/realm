@@ -36,7 +36,10 @@ const DO = new Set((process.env.LIVE_DO ?? "drag,trace,resize,short,switch,toggl
 const SWITCHES = Object.fromEntries((process.env.LIVE_SWITCH ?? "").split(",").filter(Boolean).map((s) => s.split(":")));
 const onCi = process.env.GITHUB_ACTIONS === "true";
 // Pictures of the composited window: screencapture, the Mac only.
-const canShoot = onCi && process.platform === "darwin";
+// A shown window on a GitHub Mac is held to its 1024x677 screen, which pins the panel at its limit;
+// the measures run hidden at 1600x1000 unless LIVE_VISIBLE=1 (the pictures' run).
+const visibleWin = onCi && process.env.LIVE_VISIBLE === "1";
+const canShoot = visibleWin && process.platform === "darwin";
 const js = JSON.stringify;
 const results = { order: ORDER, runs: RUNS, launches: [] };
 const write = (name, data) => { for (const dir of outs) fs.writeFileSync(path.join(dir, name), typeof data === "string" ? data : JSON.stringify(data, null, 2)); };
@@ -229,15 +232,15 @@ async function launch(build, n) {
   results.launches.push(L);
   const app = await launchLiveApp({
     name: "floating-speed", inspect: true, timeoutMs: 60_000,
-    ...(onCi ? { visible: "the page's native view is only in a capture of the screen" } : {}),
-    env: { REALM_HTML_MENUS: "1", REALM_LIVE_SCRATCH: "1", REALM_FAKE_SCRIPT: scriptFile, ...(onCi ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}) },
+    ...(visibleWin ? { visible: "the page's native view is only in a capture of the screen" } : {}),
+    env: { REALM_HTML_MENUS: "1", REALM_LIVE_SCRATCH: "1", REALM_FAKE_SCRIPT: scriptFile, ...(visibleWin ? { REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" } : {}) },
     args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
   });
   const { page, main } = app;
   let api = null;
   try {
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await main.eval(`(() => { const w = ${WIN}; w.setSize(1600, 1000); ${onCi ? "w.center(); w.show(); w.moveTop();" : ""} return true; })()`);
+    await main.eval(`(() => { const w = ${WIN}; w.setSize(1600, 1000); ${visibleWin ? "w.center(); w.show(); w.moveTop();" : ""} return true; })()`);
     await setupLiveSpace(page, "Realm");
     api = rpc(app.ports.server, await daemonToken(app.home));
     await api.ready;
