@@ -507,18 +507,25 @@ try {
         await ev(`(() => { if (!window.__liveVideos) { window.__liveVideos = new Set(); const play = HTMLMediaElement.prototype.play;
           HTMLMediaElement.prototype.play = function () { window.__liveVideos.add(this); return play.call(this); }; } return true; })()`);
         await ev(`(async () => { await ${S}.setBackground(${js(LOOP)}); await ${S}.setBackgroundMotion(true); document.getElementById("ground").disabled = true; return true; })()`);
-        const playing = () => until(() => ev(`(() => { const v = [...window.__liveVideos].find((v) => v.src.includes(${js(`${LOOP}-${look.mode}`)}) && !v.paused && v.currentTime > 0);
-          return v ? { src: v.src.split("/").pop(), currentTime: +v.currentTime.toFixed(2) } : null; })()`), 20_000, "the loop playing").catch((err) => ({ error: String(err?.message ?? err) }));
-        const video = await playing();
+        // The window goes quiet after half a minute untouched (use-idle.ts) and a quiet window stops its loop: a nudge each poll.
+        let nudge = 0;
+        const playing = () => until(() => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5 + (nudge++ % 2), y: H - 5 }).then(() => ev(`(() => { const v = [...window.__liveVideos].find((v) => v.src.includes(${js(`${LOOP}-${look.mode}`)}) && !v.paused && v.currentTime > 0);
+          return v ? { src: v.src.split("/").pop(), currentTime: +v.currentTime.toFixed(2) } : null; })()`)), 20_000, "the loop playing").catch((err) => ({ error: String(err?.message ?? err) }));
+        // A Linux runner has no WebGL2 (Xvfb, no GPU), and the loop draws only through it: there the corners
+        // are read over the loop's still, and the row for the loop says why it did not run.
+        const webgl2 = await ev(`!!document.createElement("canvas").getContext("webgl2")`);
+        const video = webgl2 ? await playing() : { skipped: "no WebGL2 on this runner, so no loop can play; the corners are read over its still" };
         await sleep(800);
         // What stopped it, when it did not play: the gates loop-player reads, the loop canvases, the videos.
-        if (!video.currentTime) video.why = await ev(`(() => { const r = document.documentElement, gl = document.createElement("canvas").getContext("webgl2");
-          return { attrs: ["data-quiet", "data-low-power-mode", "data-window-covered", "data-display-asleep", "data-screen-locked"].filter((a) => r.hasAttribute(a)),
-            reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, hidden: document.hidden, webgl2: !!gl, motion: ${S}.backgroundMotion, background: ${S}.background,
+        if (webgl2 && !video.currentTime) video.why = await ev(`(() => { const r = document.documentElement;
+          return { attrs: ["data-quiet", "data-low-power-mode", "data-window-covered", "data-display-asleep", "data-screen-locked"].filter((a) => r.hasAttribute(a)).map((a) => a + "=" + r.getAttribute(a)),
+            reduce: matchMedia("(prefers-reduced-motion: reduce)").matches, hidden: document.hidden, motion: ${S}.backgroundMotion, background: ${S}.background,
             canvases: [...document.querySelectorAll("canvas[data-loop]")].map((c) => ({ phase: c.dataset.phase ?? "hero", drawn: c.hasAttribute("data-drawn") })),
             videos: [...window.__liveVideos].map((v) => ({ src: v.src.split("/").pop(), paused: v.paused, t: v.currentTime, ready: v.readyState, error: v.error?.code ?? null })) }; })()`);
         console.log(`${tag} loop ${js(video)}`);
-        if (AFTER) row(`${tag}: the ${LOOP} loop plays`, !!video.currentTime, video);
+        if (AFTER && video.skipped) console.log(`SKIP ${tag}: the ${LOOP} loop plays ${js(video)}`);
+        else if (AFTER) row(`${tag}: the ${LOOP} loop plays`, !!video.currentTime, video);
+        const under = video.skipped ? "the loop's still" : "a loop";
         const reads = [];
         const lead = await rectOf(`document.querySelector(".panehost > .view-main .panel[data-rim-right] > .panel-body")`);
         const leadClip = await ev(`(() => { const b = document.querySelector(".panehost > .view-main .panel[data-rim-right] > .panel-body"); if (!b) return null;
@@ -532,7 +539,7 @@ try {
         const opened = await openPage("library over the loop", `openDestinationPage("library-page")`).then(() => null, (err) => String(err?.message ?? err));
         if (!opened) {
           await until(() => ev(`!!document.querySelector(".page-overlay .page-wall-host")`), 10_000, "the Library over its wall").catch(() => {});
-          const wallVideo = await playing();
+          const wallVideo = webgl2 ? await playing() : video;
           await sleep(800);
           const wall = await rectOf(`document.querySelector(".page-overlay .page-wall-host")`);
           const wallClip = await ev(`(() => { const cs = getComputedStyle(document.querySelector(".page-overlay .page-wall-host")); return { radius: cs.borderTopRightRadius, overflow: cs.overflowX }; })()`);
@@ -543,7 +550,7 @@ try {
         await shoot2x(`${tag}-loop-beside-panel.png`);
         for (const [where, clip, tip] of reads) {
           console.log(`${tag} loop ${where} ${js({ clip, tip })}`);
-          if (AFTER) row(`${tag}: under a loop, the ${where} corner clips at ${CORNER} with no picture outside its curve`,
+          if (AFTER) row(`${tag}: under ${under}, the ${where} corner clips at ${CORNER} with no picture outside its curve`,
             clip?.radius === CORNER && clip.overflow === "clip" && !!tip && tip.worst <= 10, { ...clip, ...tip });
         }
         await ev(`(async () => { await ${S}.setBackgroundMotion(false); return true; })()`);
