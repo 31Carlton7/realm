@@ -4780,8 +4780,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     };
     /** A side effect of something else — a session opening, focusing, going idle or moving — so a
      *  failure is logged and not toasted: a red toast over an approval card for a branch chip the
-     *  person never asked about reads as their Allow failing. The chips keep their last answer, and
-     *  the Changes pane, which the person does ask, still reports its own (DiffPane's `refreshDiff`). */
+     *  person never asked about reads as their Allow failing. The Changes pane, which the person
+     *  does ask, still reports its own (DiffPane's `refreshDiff`). */
     const refreshGitFor = (sessionId: string) => {
       const cwd = get().sessions[sessionId]?.cwd;
       if (cwd) Promise.all([get().refreshGitInfo(cwd), readDiff(cwd)]).catch((e: unknown) => console.warn(`[git] refresh for ${cwd} failed:`, e));
