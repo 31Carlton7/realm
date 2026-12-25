@@ -198,7 +198,9 @@
   background: var(--fill-1);
   padding: 0 var(--sp-3);
 }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card { padding-left: 0; }
+/* A card is a grid item of the step's one column, so without min-width: 0 its min-content sizes the
+   column: npm's last line, which never wraps, pushed both cards past the sheet's right edge. */
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card { padding-left: 0; min-width: 0; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card:has(input:checked), :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice:has(input:checked) { background: var(--accent-tint); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card .ob-choice:has(input:checked) { background: transparent; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-choice { position: relative; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
