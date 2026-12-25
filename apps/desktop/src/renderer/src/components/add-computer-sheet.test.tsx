@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { CloudStatus, ComputerSetup, ComputerState, ExistingCheck, SetupStep } from "@realm/contracts";
+import type { CloudStatus, ComputerDriver, ComputerSetup, DriverOption, ComputerState, ExistingCheck, SetupStep } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../state/store";
 import { fakeApi, fakeDrivers, type FakeData } from "../state/store.test-fakes";
 import { AddComputerSheet } from "./AddComputerSheet";
@@ -114,11 +114,11 @@ describe("Add a computer sheet", () => {
   });
 
   describe("when the computer stops itself", () => {
-    const option = {
+    const option: DriverOption = {
       key: "idleStopMinutes", label: "Stop when idle", type: "duration", default: 30, group: "advanced", mutable: "live",
       choices: [{ value: 15, label: "15 minutes" }, { value: 30, label: "30 minutes" }, { value: 60, label: "1 hour" }],
-    } as const;
-    const drivers = (idleStop: "host" | "none") => fakeDrivers(true).map((d) =>
+    };
+    const drivers = (idleStop: "host" | "none"): ComputerDriver[] => fakeDrivers(true).map((d) =>
       (d.id === "aws" ? { ...d, options: [option], capabilities: { ...d.capabilities, idleStop } } : d));
     const confirm = async (idleStop: "host" | "none" = "host") => {
       const { api, store } = await mount({ computerDrivers: drivers(idleStop) });

@@ -225,7 +225,7 @@ async function main() {
   await openSettings("devices");
   await until(async () => (await evalIn(`${rowOf("lost-box")}?.textContent ?? ""`)).includes("May have been made"), 15_000, "lost-box's row");
   const maybe = await evalIn(`${rowOf("lost-box")}.textContent`);
-  check("maybe-made: says it may have been made and may be billing", maybe.includes("Realm could not ask Google Cloud whether it made lost-box anyway") && maybe.includes("it may be billing."), maybe);
+  check("maybe-made: says it may have been made and may be billing", maybe.includes("Creating lost-box failed, and Realm couldn't check whether Google Cloud made it anyway") && maybe.includes("because it may be billing."), maybe);
   const none = await evalIn(`${rowOf("none-box")}.textContent`);
   check("maybe-made: the one the provider has none of reads Never made, with no billing line", none.includes("Never made") && !none.includes("billing"), none);
   await shots("maybe-made", `${machinesList}`);
