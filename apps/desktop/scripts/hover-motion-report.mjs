@@ -127,6 +127,11 @@ const BLOCKIFY = new Set(["inline|block", "inline-block|block", "inline-flex|fle
 for (const r of records) {
   if (!r.changes) continue;
   r.changes = r.changes.filter((c) => {
+    // Ambient motion, not hover: a value that did not come back to rest once the pointer left (a pulse,
+    // a blinking caret), and the terminal's own cursor.
+    // (A value that stays where the hover put it, a menu's lit row, is kept: that is the menu's choice.)
+    if (!c.backToRest && c.end !== c.hov) return false;
+    if (/xterm-cursor/.test(r.nodes?.[c.node]?.label ?? "")) return false;
     if (c.prop === "display" && (BLOCKIFY.has(`${c.rest}|${c.hov}`) || BLOCKIFY.has(`${c.hov}|${c.rest}`))) return false;
     if (!DERIVED.has(c.prop)) return true;
     const col = r.changes.find((d) => d.node === c.node && d.pseudo === c.pseudo && d.prop === "color");
@@ -177,7 +182,9 @@ for (const r of records) {
 }
 
 const rows = [];
-const pick = (hits) => hits.find((h) => h.ch.length) ?? hits[0];
+const PART_ORDER = ["session", "transcript", "settings", "mac", "space", "pages", "panes", "sheets", "extra", "menus"];
+const rank = (h) => { const i = PART_ORDER.indexOf(h.part); return i < 0 ? 99 : i; };
+const pick = (hits) => { const s = hits.slice().sort((a, b) => rank(a) - rank(b)); return s.find((h) => h.ch.length) ?? s[0]; };
 for (const { e, hits } of byEntry.values()) {
   const st = staticTransition(e);
   const onRelease = relSel.has(e.selector.replace(/\s+/g, " ")) ? "yes" : "no";
@@ -187,7 +194,7 @@ for (const { e, hits } of byEntry.values()) {
   const base = { id: e.id, component: comp, selector: e.selector, file: where, release: onRelease, static_base: st.base ?? "", static_value: st.value, transition_all: st.all ? "yes" : "", in_progress: inProgress ? "in progress" : "" };
   const h = hits.length ? pick(hits) : null;
   if (h) {
-    const views = [...new Set(hits.map((x) => x.view))];
+    const views = [...new Set(hits.slice().sort((a, b) => rank(a) - rank(b)).map((x) => x.view))];
     const ch = h.ch;
     const what = ch.map((c) => `${c.prop}${c.pseudo ?? ""} ${c.rest} → ${c.hov}`).slice(0, 4).join("; ") + (h.size.length ? `; SIZE ${h.size.map((s) => `${s.rest[0]}x${s.rest[1]}→${s.hov[0]}x${s.hov[1]}`).join(", ")}` : "");
     let kind = kindOf(e, ch, `${h.label} ${h.nodes.join(" ")}`);
@@ -196,7 +203,7 @@ for (const { e, hits } of byEntry.values()) {
     const dout = ch.map((c) => c.tout?.d).filter((x) => x != null);
     const state = ch.length ? "measured" : "no change";
     const ein = ch.length ? eased(ch, "in") : "", eout = ch.length ? eased(ch, "out") : "";
-    rows.push({ ...base, screen: views.slice(0, 3).join(" | "), control: h.label, state, changes: what || e.decls.map((d) => `${d.prop}: ${d.value}`).join("; ").slice(0, 160),
+    rows.push({ ...base, screen: views.slice(0, 3).join(" | "), control: h.label, target: h.nodes[0] ?? "", state, changes: what || e.decls.map((d) => `${d.prop}: ${d.value}`).join("; ").slice(0, 160),
       eases_in: ein, eases_out: eout, duration_in: [...new Set(din)].join("/"), duration_out: [...new Set(dout)].join("/"),
       kind, size_change: h.size.length ? "yes" : "", display_swap: ch.some((c) => c.prop === "display") ? "yes" : "",
       reduce_motion: reduceBy.get(e.id) ?? "not measured under reduce",
@@ -256,8 +263,8 @@ const tips = records.filter((r) => r.tooltip).map((r, i) => {
 const cal = records.filter((r) => r.calibration).map((r) => ({ id: r.sig, eases_in: eased(r.changes, "in"), eases_out: eased(r.changes, "out"), changes: r.changes.map((c) => `${c.prop} ${c.rest}→${c.hov} midIn ${c.midIn} midOut ${c.midOut} tin ${c.tin?.d ?? "-"} tout ${c.tout?.d ?? "-"}`).join("; ") }));
 
 const all = [...rows, ...unexplained, ...tips];
-const COLS = ["id", "component", "screen", "control", "selector", "file", "changes", "eases_in", "eases_out", "duration_in", "duration_out", "kind", "state", "size_change", "display_swap", "transition_all", "reduce_motion", "release", "in_progress", "static_base", "would_take", "fix"];
-const csv = (v) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const COLS = ["id", "component", "screen", "control", "target", "selector", "file", "changes", "eases_in", "eases_out", "duration_in", "duration_out", "kind", "state", "size_change", "display_swap", "transition_all", "reduce_motion", "release", "in_progress", "static_base", "would_take", "fix"];
+const csv = (v) => { const s = String(v ?? "").replace(/\u2014/g, "-"); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 fs.writeFileSync(path.join(OUT, "audit.csv"), [`# file:line on ${SHA}; release column: selector present on release/v3.1.2`, COLS.join(","), ...all.map((r) => COLS.map((c) => csv(r[c])).join(","))].join("\n") + "\n");
 fs.writeFileSync(path.join(OUT, "audit.json"), JSON.stringify({ sha: SHA, rows: all, calibration: cal, views }, null, 1));
 
@@ -281,6 +288,13 @@ const summary = {
   easeIn: Object.fromEntries(["yes", "partly", "no", "n/a"].map((s) => [s, count((r) => /^measured/.test(r.state) && r.eases_in === s)])),
   easeOut: Object.fromEntries(["yes", "partly", "no", "n/a"].map((s) => [s, count((r) => /^measured/.test(r.state) && r.eases_out === s)])),
   calibration: cal,
+  // How a source-only test (same-class base rule with a transition) agrees with the live answer.
+  staticVsLive: (() => { const m = rows.filter((r) => r.state === "measured" && r.eases_in !== "n/a"); const ok = (r) => r.eases_in === "yes" && r.eases_out === "yes";
+    return { measured: m.length,
+      staticYes_liveOk: m.filter((r) => r.static_base && ok(r)).length, staticYes_liveMiss: m.filter((r) => r.static_base && !ok(r)).length,
+      staticNo_liveOk: m.filter((r) => !r.static_base && ok(r)).length, staticNo_liveMiss: m.filter((r) => !r.static_base && !ok(r)).length,
+      staticNo_liveOk_examples: m.filter((r) => !r.static_base && ok(r)).slice(0, 12).map((r) => r.selector),
+      staticYes_liveMiss_examples: m.filter((r) => r.static_base && !ok(r)).slice(0, 12).map((r) => `${r.selector} (${r.eases_in}/${r.eases_out})`) }; })(),
   reduce: { records: reduceRecs.length, selectors: reduceBy.size, plain: [...reduceBy.values()].filter((v) => v === "plain").length, notPlain: [...reduceBy.entries()].filter(([, v]) => v !== "plain").map(([id, v]) => `${id} ${byEntry.get(id)?.e.selector} : ${v}`) },
 };
 fs.writeFileSync(path.join(OUT, "counts.json"), JSON.stringify(summary, null, 1));
