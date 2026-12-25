@@ -19,9 +19,8 @@ function recordingGl() {
 
 /** Where a device pixel of the canvas lands on the dither's grid, as FRAG works it out (y up, from the canvas's bottom). */
 function cellAt(px: number, py: number, u: Map<string, number[]>) {
-  const [ox, oy] = u.get("u_origin")!, [rx, ry] = u.get("u_res")!, [gx, gy] = u.get("u_grid")!;
-  const frag = [px - ox, ry - (py - oy)];
-  return [Math.floor((frag[0]! * gx!) / rx!), Math.floor((frag[1]! * gy!) / ry!)];
+  const [ox, oy] = u.get("u_origin") as [number, number], [rx, ry] = u.get("u_res") as [number, number], [gx, gy] = u.get("u_grid") as [number, number];
+  return [Math.floor(((px - ox) * gx) / rx), Math.floor(((ry - (py - oy)) * gy) / ry)];
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -33,7 +32,7 @@ describe("WallRenderer's draw into the pane's part of a window-sized canvas", ()
     const canvas = document.createElement("canvas");
     canvas.width = 3200;
     canvas.height = 2000;
-    vi.spyOn(canvas, "getContext").mockReturnValue(gl as unknown as RenderingContext);
+    canvas.getContext = (() => gl) as unknown as HTMLCanvasElement["getContext"];
     const r = new WallRenderer(canvas);
     r.ready = true;
     const look = THREAD_LOOK.dark;
@@ -57,7 +56,7 @@ describe("WallRenderer's draw into the pane's part of a window-sized canvas", ()
     const canvas = document.createElement("canvas");
     canvas.width = 1000;
     canvas.height = 600;
-    vi.spyOn(canvas, "getContext").mockReturnValue(gl as unknown as RenderingContext);
+    canvas.getContext = (() => gl) as unknown as HTMLCanvasElement["getContext"];
     const r = new WallRenderer(canvas);
     r.ready = true;
     const look = THREAD_LOOK.light;
