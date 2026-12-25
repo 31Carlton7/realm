@@ -15,7 +15,7 @@ import { isUnpriced, sliceSession, type PriceLookup } from "./aggregate";
 export type TeammateSessionUsage = { id: string; chat: boolean; agentKind: AgentKind; model: string | null; samples: UsageSample[] };
 
 /** A message that reached a teammate's chat. */
-export type WakeMessage = { sessionId: string; seq: number; ts: number; by: TeammateWaker };
+export type WakeMessage = { sessionId: string; seq: number; by: TeammateWaker };
 
 /** A day needs this many turns before one of them can stand out: of two, one is nearly always over half. */
 const HEAVY_MIN_TURNS = 3;

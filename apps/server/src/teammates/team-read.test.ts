@@ -86,6 +86,56 @@ describe("teammate_get", () => {
   });
 });
 
+describe("what a teammate cost, as the tools say it", () => {
+  const usage = (sessionId: string, ts: number, costUsd: number, inputTokens: number) =>
+    app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, 'usage', ?)")
+      .run(sessionId, ts, JSON.stringify({ costUsd, inputTokens, outputTokens: 0, numTurns: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }));
+  const said = (sessionId: string, ts: number, text: string): number => Number(
+    app.db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, 'user_message', ?)")
+      .run(sessionId, ts, JSON.stringify({ text, attachments: [] })).lastInsertRowid);
+
+  it("puts today's cost on each line of team_list, and says a teammate that did nothing cost nothing", async () => {
+    const { spaceId, make } = await boot();
+    const captain = make("Captain", { lead: true });
+    make("Scout");
+    usage(captain.homeSessionId!, Date.now(), 1.25, 10);
+    usage(captain.homeSessionId!, Date.now() - 3 * 86_400_000, 50, 10);
+    const listed = text(await app.team.teamList({ sessionId: captain.homeSessionId!, spaceId }));
+    expect(listed).toMatch(/@captain .* · cost today \$1\.25\n/);
+    expect(listed).toMatch(/@scout .* · cost nothing today\n/);
+  });
+
+  it("gives teammate_get the page's figures for each range, and names a turn that dwarfs its day", async () => {
+    const { spaceId, make } = await boot();
+    const captain = make("Captain", { lead: true });
+    const home = captain.homeSessionId!;
+    // Yesterday at noon, so no midnight falls inside the day.
+    const noon = new Date(); noon.setDate(noon.getDate() - 1); noon.setHours(12, 0, 0, 0);
+    const at = (min: number) => noon.getTime() + min * 60_000;
+    said(home, at(0), "one"); usage(home, at(1), 1, 100);
+    const heavy = said(home, at(2), "read it all"); usage(home, at(3), 2, 900_000);
+    said(home, at(4), "three"); usage(home, at(5), 0.5, 100);
+    const got = text(await app.team.teammateGet({ sessionId: home, spaceId }, { to: "captain" }));
+    expect(got).toContain("- Today: did nothing, so it cost nothing.");
+    expect(got).toContain("- 7 days: $3.50. Its chat $3.50; 0 task sessions $0.00. Woken 3 times (3 by the person). New text its chat took in: 900K tokens.");
+    expect(got).toContain(`One turn took in 900K of that day's 900K: a message from the person, "read it all" (${new Date(at(2)).toISOString()}, event ${heavy} of `);
+  });
+});
+
+describe("teammates.usage", () => {
+  it("answers for the space's own teammates only, archived ones left out", async () => {
+    const { spaceId, home, make } = await boot();
+    const captain = make("Captain", { lead: true });
+    const old = make("Old");
+    app.team.archive(old.id, true);
+    const range = { from: 0, to: Date.now() };
+    expect((await app.team.usage({ spaceId, id: null, ...range })).map((u) => u.teammateId)).toEqual([captain.id]);
+    const spaces = new SpacesStore(app.db, home);
+    const other = spaces.create({ profileId: spaces.get(spaceId)!.profileId, name: "Other", icon: "folder" });
+    await expect(app.team.usage({ spaceId: other.id, id: captain.id, ...range })).rejects.toThrow();
+  });
+});
+
 describe("teammate_sessions", () => {
   it("lists the task sessions a teammate started, newest first, with the PR each one opened", async () => {
     const { spaceId, make } = await boot();

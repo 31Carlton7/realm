@@ -4,7 +4,7 @@ import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
 import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
-import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput } from "@realm/contracts";
+import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
 import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus } from "@realm/contracts";
@@ -462,6 +462,8 @@ export type FakeData = {
   delegableModels?: DelegableModels;
   /** Every space's teammates, archived ones included; `teammates.list` answers the rest by space. */
   teammates?: Teammate[];
+  /** What `teammates.usage` answers for each teammate; one with no entry did nothing. */
+  teammateUsage?: Record<string, Partial<TeammateUsage>>;
   /** What `search.query` answers (Plan 16 W2), regardless of query — palette tests script the groups.
    *  Delay it with `delays["search"]` to hold results in flight. */
   searchResults?: SearchResults;
@@ -743,6 +745,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     dismissedSubagents: overrides.dismissedSubagents ?? {},
     delegableModels: overrides.delegableModels ?? { models: [], own: { kind: "claude", label: "Fable 5.1" } },
     teammates: overrides.teammates ?? [],
+    teammateUsage: overrides.teammateUsage ?? {},
     searchResults: overrides.searchResults ?? { sessions: [], items: [], skills: [], memory: [] },
     artifacts: overrides.artifacts ?? [],
     addedProfiles: overrides.addedProfiles ?? {},
@@ -2625,6 +2628,14 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return { sessionId: t.homeSessionId };
     },
     teammateSessions: async (id) => { calls.push(`teammateSessions:${id}`); return data.teammates.find((x) => x.id === id)?.taskSessions ?? []; },
+    teammateUsage: async ({ spaceId, id }) => {
+      calls.push(`teammateUsage:${id ?? spaceId}`);
+      const none = { costUsd: 0, estimatedUsd: 0, sessions: 0, unmeasuredSessions: 0, unpricedModels: [], unsplitTokens: 0 };
+      return data.teammates.filter((t) => (id ? t.id === id : t.spaceId === spaceId && !t.archived)).map((t) => ({
+        teammateId: t.id, chat: none, tasks: none, wakes: { person: 0, teammate: 0, reports: 0, clock: 0, session: 0, goal: 0 },
+        newTokens: 0, newTokensPartial: false, heavyTurn: null, ...data.teammateUsage[t.id],
+      }));
+    },
     teamAccess: async (spaceId) => {
       calls.push(`teamAccess:${spaceId}`);
       const list = data.teammates.filter((t) => t.spaceId === spaceId && !t.archived).map((t) => ({ handle: t.handle, mode: t.permissionMode }));

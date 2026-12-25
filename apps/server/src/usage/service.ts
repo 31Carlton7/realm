@@ -48,6 +48,7 @@ const FIRST_SAMPLE = `WITH first(id, seq) AS MATERIALIZED (
 
 /** How long a run of message reads may hold the server before it lets something else in. */
 const WAKE_SLICE_MS = 10;
+const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 /** How many messages' senders are remembered, about a megabyte of them. */
 const WAKERS_KEPT = 20_000;
 
@@ -323,32 +324,31 @@ export class UsageService {
       SELECT DISTINCT session_id AS id FROM session_events
        WHERE type = 'usage' AND ts BETWEEN ? AND ? AND +session_id IN (SELECT value FROM json_each(?))
     `).all(p.from, p.to, ids) as Row[]).map((r) => str(r.id)));
-    const samples = this.samplesFor([...ran], p.from);
     for (const m of messages) ran.add(str(m.session_id));
-
-    const sessions = new Map<string, TeammateSessionUsage[]>();
-    for (const id of ran) {
-      const r = byId.get(id)!;
-      const list = sessions.get(str(r.teammate_id)) ?? [];
-      list.push({ id, chat: r.chat === 1, agentKind: str(r.agent_kind) as AgentKind, model: r.model === null ? null : str(r.model), samples: samples.get(id) ?? [] });
-      sessions.set(str(r.teammate_id), list);
-    }
-    const wakes = new Map<string, WakeMessage[]>();
     const toChats = messages.filter((m) => byId.get(str(m.session_id))!.chat === 1);
     const wakers = await this.wakers(toChats.map((m) => num(m.seq)));
-    for (const m of toChats) {
-      const by = wakers.get(num(m.seq));
-      if (!by) continue; // rewound away while the others were read
-      const teammate = str(byId.get(str(m.session_id))!.teammate_id);
-      wakes.set(teammate, [...(wakes.get(teammate) ?? []), { sessionId: str(m.session_id), seq: num(m.seq), ts: num(m.ts), by }]);
-    }
 
     const rateCard: PriceLookup = (model, agentKind) => (model && agentKind === "codex" ? codexRateCardPrice(model) : null);
-    const priceFor = needsPrices([...sessions.values()].flat(), p.from, p.to, rateCard) ? await this.priceLookup() : rateCard;
-    return p.ids.map((teammateId) => {
-      const { usage, heavy } = teammateUsage({ teammateId, sessions: sessions.get(teammateId) ?? [], wakes: wakes.get(teammateId) ?? [], from: p.from, to: p.to, priceFor });
-      return { ...usage, heavyTurn: heavy && this.heavyTurn(heavy) };
-    });
+    let priceFor = rateCard;
+    const out: TeammateUsage[] = [];
+    for (const teammateId of p.ids) {
+      // One teammate's month is a few milliseconds and a large team's is not, so the server breathes between them.
+      if (out.length > 0) await breathe();
+      const own = [...ran].map((id) => byId.get(id)!).filter((r) => r.teammate_id === teammateId);
+      const samples = this.samplesFor(own.map((r) => str(r.id)), p.from);
+      const sessions = own.map((r): TeammateSessionUsage => ({
+        id: str(r.id), chat: r.chat === 1, agentKind: str(r.agent_kind) as AgentKind, model: r.model === null ? null : str(r.model), samples: samples.get(str(r.id)) ?? [],
+      }));
+      const wakes = toChats.flatMap((m): WakeMessage[] => {
+        // A message rewound away while the others were read has no sender any more.
+        const by = byId.get(str(m.session_id))!.teammate_id === teammateId ? wakers.get(num(m.seq)) : undefined;
+        return by ? [{ sessionId: str(m.session_id), seq: num(m.seq), by }] : [];
+      });
+      if (priceFor === rateCard && needsPrices(sessions, p.from, p.to, rateCard)) priceFor = await this.priceLookup();
+      const { usage, heavy } = teammateUsage({ teammateId, sessions, wakes, from: p.from, to: p.to, priceFor });
+      out.push({ ...usage, heavyTurn: heavy && this.heavyTurn(heavy) });
+    }
+    return out;
   }
 
   /** Who sent each message, by seq. Seqs are never reused, so an answer holds for as long as the event does. */
@@ -367,7 +367,7 @@ export class UsageService {
         if (this.wakerBySeq.size >= WAKERS_KEPT) this.wakerBySeq.clear();
         this.wakerBySeq.set(seq, by);
         if (performance.now() - started > WAKE_SLICE_MS) {
-          await new Promise<void>((resolve) => setImmediate(resolve));
+          await breathe();
           started = performance.now();
         }
       }
