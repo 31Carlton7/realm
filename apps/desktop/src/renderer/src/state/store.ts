@@ -6948,8 +6948,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       setSpacesOpen(open) { set(open ? { spacesOpen: true, paletteOpen: false, sheet: null } : { spacesOpen: false }); },
       openSheet(sheet) { set({ sheet, paletteOpen: false, spacesOpen: false }); },
       async loadHosts() {
-        const [hosts] = await Promise.all([api.listHosts(), get().loadComputerDrivers().catch(() => {})]);
-        set({ hosts });
+        void get().loadComputerDrivers().catch(() => {});
+        set({ hosts: await api.listHosts() });
       },
       // The list changes only with the server's build and its environment, so one read is enough.
       async loadComputerDrivers() {
