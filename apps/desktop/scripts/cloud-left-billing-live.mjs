@@ -13,6 +13,8 @@
  *                 the machine, and offers Try Remove again.
  *   stranded      setup failed on a running VM: Stop, Try again and Remove on its row, and on step 3
  *                 "Running, $0.10 an hour" with Stop first; Stop stops it.
+ *   maybe-made    a failed add whose provider could not be asked by name reads "May have been made" and
+ *                 says it may be billing; one the provider said it has none of reads "Never made".
  *   space-delete  the space's delete confirm names its computers and says they keep running and billing.
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
@@ -213,6 +215,20 @@ async function main() {
   check("step 4: the agents' sign-in list, and no Running line", step4.includes("Sign in to your agents on web-box") && !step4.includes("Running, $"), step4);
   await shots("stranded-step4", ready);
   await press(button("Done", ready));
+
+  // maybe-made: two failed adds with no ref, written straight into the scratch DB.
+  const gcpSpec = js({ provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false });
+  sql(`INSERT INTO cloud_hosts (id, provider, driver, name, region, spec_json, last_state, last_state_at, account, never_made, created_at, updated_at) VALUES
+    ('maybe-made', 'gcp', 'gcp', 'lost-box', 'us-central1', '${gcpSpec}', 'failed', ${t}, 'fake-gcp', 0, ${t}, ${t}),
+    ('never-made', 'gcp', 'gcp', 'none-box', 'us-central1', '${gcpSpec}', 'failed', ${t}, 'fake-gcp', 1, ${t + 1}, ${t + 1});`);
+  await openSettings("general");
+  await openSettings("devices");
+  await until(async () => (await evalIn(`${rowOf("lost-box")}?.textContent ?? ""`)).includes("May have been made"), 15_000, "lost-box's row");
+  const maybe = await evalIn(`${rowOf("lost-box")}.textContent`);
+  check("maybe-made: says it may have been made and may be billing", maybe.includes("Realm could not ask Google Cloud whether it made lost-box anyway") && maybe.includes("it may be billing."), maybe);
+  const none = await evalIn(`${rowOf("none-box")}.textContent`);
+  check("maybe-made: the one the provider has none of reads Never made, with no billing line", none.includes("Never made") && !none.includes("billing"), none);
+  await shots("maybe-made", `${machinesList}`);
 
   // space-delete
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
