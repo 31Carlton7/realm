@@ -233,7 +233,8 @@ export function aspectIn(text: string): string | null {
 
 export function mediaWorkFor(name: string, input: Record<string, unknown>): MediaWork | null {
   // An MCP call is judged by its tool alone: a server called `flux` (Flux CD) or `video-tools` says nothing about the call.
-  const tool = mcpParts(name)?.tool ?? name;
+  // Claude names one `mcp__server__tool`, Codex `server.tool` (map-codex.ts).
+  const tool = mcpParts(name)?.tool ?? name.slice(name.lastIndexOf(".") + 1);
   if (!GENERATOR_TOOL.test(tool)) return null;
   const prompt = str(input, "prompt") ?? str(input, "text") ?? str(input, "description");
   const kind = /video|sora|veo/i.test(tool) ? "video" : "image";

@@ -218,13 +218,17 @@ describe("mediaWorkFor", () => {
     expect(mediaWorkFor("sora", { prompt: "x", size: "1920x1080" })).toMatchObject({ kind: "video", aspect: "1920 / 1080" });
   });
 
-  /* THE MUTANT: test the whole name again, and the Flux CD server's `get_status` draws a picture box. */
+  /* THE MUTANT: test the whole name again, and the Flux CD server's `get_status` draws a picture box,
+     under Claude's `mcp__server__tool` and Codex's `server.tool` alike. */
   it("reads only the tool's own name, never the server's", () => {
     expect(mediaWorkFor("mcp__flux__get_status", {})).toBeNull();
     expect(mediaWorkFor("mcp__replicate__flux", { prompt: "x" })).toMatchObject({ kind: "image" });
     expect(mediaWorkFor("mcp__video_tools__generate_image", { prompt: "x" })).toMatchObject({ kind: "image" });
     expect(mediaWorkFor("mcp__realm__realm-media__generate_video", { prompt: "x" })).toMatchObject({ kind: "video" });
     expect(mediaWorkFor("realm.realm-media__generate_video", { prompt: "x" })).toMatchObject({ kind: "video" });
+    expect(mediaWorkFor("flux.get_status", {})).toBeNull();
+    expect(mediaWorkFor("replicate.flux", { prompt: "x" })).toMatchObject({ kind: "image" });
+    expect(mediaWorkFor("video-tools.generate_image", { prompt: "x" })).toMatchObject({ kind: "image" });
   });
 
   it("never mistakes an ordinary tool for a generator", () => {
