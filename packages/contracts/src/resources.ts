@@ -185,7 +185,6 @@ export const WINDOWS_OPENED_AT_LAUNCH = 3;
  *  is given longer than the shared ten when memory is short. */
 export const WINDOW_PRESSURE_IDLE_MINUTES = { warn: 30, critical: 10 } as const;
 
-/** Every policy setting the Memory page writes, and the shape it is written in. */
 /**
  * How many sub-agents work at once, across every session and teammate; the rest wait their turn
  * ("Waiting for the Mac") and start by themselves. 0 is Automatic: `agentsAtOnce`, fewer while memory is
@@ -212,6 +211,7 @@ export function agentsAtOnce(machine: { totalBytes: number; cpus: number } | nul
   return Math.max(AGENTS_AT_ONCE_MIN, pressure === "warn" ? Math.floor(room / 2) : room);
 }
 
+/** Every policy setting the Memory page writes, and the shape it is written in. */
 export const RESOURCE_POLICY_KEYS = [
   "sessions.engineIdleMinutes", "mcp.idleStopMinutes", "laya.idleStopMinutes", "simulators.idleShutdownMinutes",
   "browser.discardHiddenMinutes", "browser.keepHidden", "resources.adaptive",
