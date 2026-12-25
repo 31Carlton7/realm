@@ -1829,6 +1829,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // Where a transcript permission card's fold starts (PendingRequest.tsx): its height as it
       // begins to leave, set inline because the fold runs from a measured height to none.
       "--leave-h",
+      // How far that card's foot runs past the prompter's top as it folds (Transcript.tsx's `holdUnder`),
+      // set inline because it is measured on the frames the fold runs.
+      "--fold-past",
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
@@ -4892,10 +4895,10 @@ describe("§6 do-NOT-animate list", () => {
     expect(bodiesFor('.transcript-col > [data-under-card="held"]').join(" ")).toContain("opacity: 0");
     expect(bodiesFor('.transcript-col > [data-under-card="shown"]').join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
     expect(bodiesFor(".msg-working").join(" ")).toContain("animation: rl-fade-in var(--dur-slow) var(--ease-fade)");
-    // The card pushed past the pane with them ends its fade there and then, keeping its fold.
+    // The card pushed behind the prompter with them keeps its fade and its fold, cut at the prompter's top.
     const overflows = bodiesFor(".transcript-col[data-fold-overflows] > .pending-request[data-leaving]").join(" ");
-    expect(overflows).toContain("transition: none");
-    expect(overflows).not.toMatch(/animation/);
+    expect(overflows).toContain("clip-path: inset(0 0 var(--fold-past, 0px) 0)");
+    expect(overflows).not.toMatch(/transition|animation|opacity/);
     // Under Reduce motion the app's `animation: none` takes the fold and the sink, and the card goes on
     // the press (leaving-requests.ts), so no leaving card is drawn there at all.
     const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
