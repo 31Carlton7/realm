@@ -371,6 +371,8 @@ async function shootHover(selector, name) {
 async function shootBox(t, width, mix) {
   const tag = `box-${THEMES[t][0]}-${THEMES[t][1]}-${width}-${mix}`;
   await seed(BOX_MIXES[mix]);
+  // A running turn, so the strip above the stack ("Working") is drawn and its place measured too.
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionStatus: { ...s.sessionStatus, [${js(lead)}]: "running" } }); return true; })()`);
   await fold();
   await moveTo({ x: 5, y: 5 });
   const closed = await edges();
@@ -386,14 +388,17 @@ async function shootBox(t, width, mix) {
   const secondChevron = await at({ x: Math.round(lineRight), y: spot.y });
   console.log(`MOVE ${tag} the head rose ${Math.round((open.headTop - closed.headTop) * 10) / 10}px; a second press at the line's middle lands on ${JSON.stringify(second)}, at its chevron on ${JSON.stringify(secondChevron)}`);
   await shootHover(BEFORE ? ".prompter-stack-fold" : ".prompter-stack-line", `${tag}-open-hover`);
-  if (BEFORE) { await fold(); return; }
+  const idle = () => ev(`(() => { const st = ${STORE}; const s = st.getState(); st.setState({ sessionStatus: { ...s.sessionStatus, [${js(lead)}]: "idle" } }); return true; })()`);
+  if (BEFORE) { await fold(); await idle(); return; }
   const six = (v) => Math.abs(v - 6) <= 0.5;
   row(`${tag} folded: the highlight is 6px from the stack's top and sides and from the card`, closed && six(closed.top) && six(closed.left) && six(closed.right) && six(closed.bottom), closed);
   row(`${tag} open: the head's highlight is 6px from the top and sides`, open && six(open.top) && six(open.left) && six(open.right) && /prompter-stack-line/.test(open.by), open);
   row(`${tag} open: the head is the folded line's size and corner`, open && open.height === closed.height && open.width === closed.width && open.radius === closed.radius, { open, closed });
   row(`${tag}: the strip above stands off the stack as it did (${closed?.stripGap}px)`, closed && (closed.stripGap === null || Math.abs(closed.stripGap - 6) <= 0.5), closed);
   // The pointer: the head's free run lights the line and folds it, a tab lights alone and only switches.
-  const pts = await headPoints();
+  // A tab's list is its own height and the stack grows up from the card, so the head moves with each
+  // switch: every press is aimed afresh.
+  let pts = await headPoints();
   await moveTo(pts.free);
   const lit = await lineState();
   row(`${tag} open: the pointer on the head lights the whole line`, lit.hover && lit.fill !== "rgba(0, 0, 0, 0)" && !lit.title && !lit.nested, lit);
@@ -405,6 +410,7 @@ async function shootBox(t, width, mix) {
     await press(pts.tab);
     const switched = await lineState();
     row(`${tag} open: pressing a tab switches and keeps the sheet open`, switched.open && switched.tab !== was, { was, switched });
+    pts = await headPoints();
     await press(pts.title);
     const stillOpen = await lineState();
     row(`${tag} open: pressing the first tab's box switches back, still open`, stillOpen.open && stillOpen.tab === "agents", stillOpen);
@@ -414,11 +420,13 @@ async function shootBox(t, width, mix) {
     row(`${tag} open: pressing the head's title folds the sheet`, !shutByTitle.open, shutByTitle);
     await unfold();
   }
+  pts = await headPoints();
   await press(pts.free);
   const shut = await lineState();
   row(`${tag}: pressing the head's free run folds the sheet`, !shut.open && shut.expanded === "false", shut);
   await moveTo({ x: 5, y: 5 });
   // The keyboard: the line takes focus, Return opens and Space folds, and focus never leaves it.
+  await fold();
   await ev(`(() => { ${STACK}.querySelector(".prompter-stack-line").focus(); return true; })()`);
   await key("Enter", "Enter", 13, "\r");
   const kOpen = await lineState();
@@ -426,6 +434,8 @@ async function shootBox(t, width, mix) {
   const kShut = await lineState();
   row(`${tag}: Return opens and Space folds, focus on the one button throughout`, kOpen.open && kOpen.focused && kOpen.expanded === "true" && !kShut.open && kShut.focused && kShut.expanded === "false", { kOpen, kShut });
   await ev(`(() => { document.activeElement?.blur(); return true; })()`);
+  await fold();
+  await idle();
 }
 
 /* The head clicked open and shut with a drawn pointer, since a screencast has none of its own. */
