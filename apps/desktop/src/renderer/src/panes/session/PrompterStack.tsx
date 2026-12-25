@@ -1,6 +1,6 @@
 import type { DelegationGroup, QueuedPrompt } from "@realm/contracts";
 import { Icon } from "@realm/ui";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useDissolve } from "../../components/ScrollFades";
 import { Spinner } from "../../components/Spinner";
 import { rollup } from "../agents-tab/subagent-state";
@@ -39,6 +39,10 @@ const lastTab = new Map<string, StackTab>();
 
 /** `--dur-exit`: how long the stack stays to sink behind the card once it has nothing left. */
 const EXIT_MS = 140;
+
+/** How far, in px, the pointer goes from the click that opened the stack before a press on a row counts.
+ *  The stack grows up from the card, so that click's spot ends up on a row's Send now. */
+const ROW_PRESS_SLOP = 4;
 
 /** "1 needs you · 1 running · 1 done", the request in its state's tone. Each part carries the dot
  *  before it (`lead` gives the first one too), so a narrow line can drop parts with their dots. */
@@ -126,8 +130,39 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
   }, [leaving]);
   useEffect(() => { if (empty) setOpen(false); }, [empty]);
 
+  // Where the pointer opened the stack, until it leaves that spot. Null when a key or a request opened it.
+  const openedAt = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!open) {
+      openedAt.current = null;
+      return;
+    }
+    const leave = (e: PointerEvent) => {
+      const from = openedAt.current;
+      if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > ROW_PRESS_SLOP) openedAt.current = null;
+    };
+    // A finger lands somewhere else with no move before it, so where a press starts counts too.
+    window.addEventListener("pointermove", leave, true);
+    window.addEventListener("pointerdown", leave, true);
+    return () => {
+      window.removeEventListener("pointermove", leave, true);
+      window.removeEventListener("pointerdown", leave, true);
+    };
+  }, [open]);
+  // Settled where the press starts: a hand that drifts before letting go has still pressed the old spot.
+  const heldPress = useRef(false);
+  // A key's click has `detail` 0 and is never held. A held one folds the stack, as a second press on the
+  // line would have.
+  const holdClick = (e: MouseEvent) => {
+    if (e.detail === 0 || !heldPress.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
+  };
+
   const agentsId = useId();
   const queuedId = useId();
+  const sheetId = useId();
   const ids = { agents: agentsId, queued: queuedId };
   const seg = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
@@ -181,23 +216,51 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
     </span>
   );
   const tabShown = both ? shownTab : one;
+  const shown = open && !empty;
 
   return (
     <section className="prompter-stack" aria-label={both ? "Sub-agents and queued messages" : one === "agents" ? "Sub-agents" : "Queued"}
-      data-open={(open && !empty) || undefined} data-leaving={empty || undefined} data-tab={tabShown}>
-      <div className="prompter-stack-sheet" inert={!open || empty || undefined}>
-        <div className="prompter-stack-sheet-in">
-          <div className="prompter-stack-head">
-            {head}
-            <span className="prompter-stack-meta">
-              {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
+      data-open={shown || undefined} data-leaving={empty || undefined} data-tab={tabShown}>
+      {/* One button opens and folds the stack, the whole line folded and the whole head open, so focus
+          stays on it through both. Open, the head's words are drawn over it and let the pointer through;
+          only the tabs take it. */}
+      <div className="prompter-stack-top">
+        <button ref={folded} type="button" className="prompter-stack-line" aria-expanded={shown} aria-controls={sheetId}
+          onClick={(e) => {
+            if (shown) return setOpen(false);
+            if (e.detail > 0) openedAt.current = { x: e.clientX, y: e.clientY };
+            unfold();
+          }}
+          aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
+          {!shown && line.hasQueued && (
+            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
+          )}
+          {!shown && line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
+          {!shown && both && <span className="prompter-stack-rule" aria-hidden="true" />}
+          {!shown && line.agents && (
+            <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
+              <Spinner size={14} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
             </span>
-            {tabShown === "agents" && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
-            <button type="button" className="prompter-stack-fold" aria-expanded={open} aria-label="Fold" title="Fold"
-              onClick={() => setOpen(false)}>
-              <Icon name="chevronDown" size={16} />
-            </button>
-          </div>
+          )}
+          <span className="prompter-stack-end">
+            {!shown && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+            <Icon name={shown ? "chevronDown" : "chevronUp"} size={16} />
+          </span>
+        </button>
+        <div className="prompter-stack-head" hidden={!shown}>
+          {head}
+          <span className="prompter-stack-meta">
+            {tabShown === "agents" ? <Rollup text={line.roll} /> : when}
+          </span>
+          {tabShown === "agents" && line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
+        </div>
+      </div>
+      <div id={sheetId} className="prompter-stack-sheet" inert={!shown || undefined}
+        onPointerDownCapture={() => { heldPress.current = openedAt.current !== null; }}
+        // Keeps focus on the line, which the held press is about to fold.
+        onMouseDownCapture={(e) => { if (heldPress.current) e.preventDefault(); }}
+        onClickCapture={holdClick}>
+        <div className="prompter-stack-sheet-in">
           <div ref={body} className="prompter-stack-body">
             {agents && (
               <div id={ids.agents} role={both ? "tabpanel" : undefined} className="prompter-stack-panel" hidden={tabShown !== "agents"}>
@@ -210,25 +273,6 @@ export function PrompterStack({ sessionId, queued, running, queue, groups, subag
           </div>
         </div>
       </div>
-      {(!open || empty) && (
-        <button ref={folded} type="button" className="prompter-stack-line" aria-expanded={false} onClick={unfold}
-          aria-label={[line.hasQueued && line.queuedWords, line.othersWords, line.agents && `${line.agentWords} · ${line.roll}`, line.time].filter(Boolean).join(", ")}>
-          {line.hasQueued && (
-            <span className="prompter-stack-part"><Icon name="clock" size={14} /><b>{line.queuedWords}</b></span>
-          )}
-          {line.othersWords && <span className="prompter-stack-part prompter-stack-others">{line.othersWords}</span>}
-          {both && <span className="prompter-stack-rule" aria-hidden="true" />}
-          {line.agents && (
-            <span ref={agentsPart} className="prompter-stack-part prompter-stack-agents">
-              <Spinner size={14} /><b><span className="prompter-stack-agent-count">{line.agentWords.split(" ")[0]}</span><span className="prompter-stack-agent-word">{line.agentWords.slice(line.agentWords.indexOf(" "))}</span></b><Rollup text={line.roll} lead />
-            </span>
-          )}
-          <span className="prompter-stack-end">
-            {line.time && <span className="prompter-stack-time" aria-live="off">{line.time}</span>}
-            <Icon name="chevronUp" size={16} />
-          </span>
-        </button>
-      )}
     </section>
   );
 }

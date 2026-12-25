@@ -6062,9 +6062,24 @@ describe("what stacks over the prompter, and its drop state", () => {
     // Wrapped out of sight, the word kept its width in the count's box: "8", a gap, then "· 1 needs you".
     // THE MUTANT: `visibility: hidden` for `display: none`, and the gap is back.
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents\[data-word-hidden\] \.prompter-stack-agent-word \{\s*display: none/);
-    // THE MUTANT: Fold's `margin-left: auto` gone, so with the time out of the layout it sits right after
-    // the tabs instead of at the head's right edge.
-    expect(narrow).toMatch(/\.prompter-stack-head \.prompter-stack-fold \{\s*margin-left: auto/);
+  });
+
+  it("folds the open sheet from the whole head, the tabs apart, and leaves the line the same gap all round", () => {
+    // The owner, 12-25: open, only the small chevron folded it, and the folded line's highlight sat 12px
+    // over the card against 6px at its top and sides. THE MUTANTS: the head's words catching the pointer
+    // (a press on them does nothing), the tabs not catching it (a tab press folds the sheet), and the
+    // dock's gap left out of the tuck (12px under the line again).
+    expect(bodiesFor(".prompter-stack-head").join(" ")).toMatch(/position: absolute;[^}]*inset: 0;[^}]*pointer-events: none/);
+    expect(bodiesFor(".prompter-stack-head .seg-opt").join(" ")).toContain("pointer-events: auto");
+    const stack = bodiesFor('.composer-dock[data-layout="lifted"] .prompter-stack').join(" ");
+    const side = /padding: var\((--sp-[\d-]+)\) var\(\1\) (\d+)px/.exec(stack)!;
+    const tuck = /margin: 0 16px calc\(-(\d+)px - var\(--composer-gap\)\)/.exec(stack)!;
+    expect(side).not.toBeNull();
+    expect(tuck).not.toBeNull();
+    expect(bodiesFor('.composer-dock[data-layout="lifted"]').join(" ")).toContain("gap: var(--composer-gap)");
+    const px = (token: string) => Number(new RegExp(`${token}:\\s*(\\d+)px;`).exec(tokensCss)?.[1]);
+    expect(Number(side[2]) - Number(tuck[1])).toBe(px(side[1]!));
+    expect(css).not.toContain("prompter-stack-fold");
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {
@@ -6091,7 +6106,9 @@ describe("what stacks over the prompter, and its drop state", () => {
 
   it("caps the open sheet at the lesser of 40% of the pane and 300px, the list scrolling inside it", () => {
     // THE MUTANT: the cap on the list alone: the head scrolls away with it, or the sheet grows past the pane.
-    expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: min(300px, 40cqh)");
+    // The head is the line, outside the list's box, so the list takes the line's height off the cap.
+    expect(bodiesFor(".prompter-stack-sheet-in").join(" ")).toContain("max-height: calc(min(300px, 40cqh) - 36px)");
+    expect(bodiesFor(".prompter-stack-line").join(" ")).toContain("height: 36px");
     expect(bodiesFor(".prompter-stack-body").join(" ")).toMatch(/overflow(-y)?: auto/);
   });
 
