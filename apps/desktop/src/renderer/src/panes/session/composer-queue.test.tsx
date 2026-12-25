@@ -4,7 +4,7 @@ import type { AgentKind, MidTurnMode, PlanLimits, QueuedPrompt, Session } from "
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { resetThumbnailCache } from "../../components/use-thumbnail";
-import { fromOthers } from "./ComposerQueue";
+import { fromOthers, queueWhen } from "./ComposerQueue";
 import { SessionPane } from "./SessionPane";
 import { reduceAll } from "./transcript-model";
 
@@ -677,5 +677,22 @@ describe("messages from other agents", () => {
     expect(rows()[2]!.querySelector(".queue-up")).toBeDisabled();
     fireEvent.click(rows()[3]!.querySelector(".queue-down")!);
     await waitFor(() => expect(api.calls).toContain("moveQueued:se1:a2>end"));
+  });
+});
+
+describe("a message from before a restart", () => {
+  it("says so, has no place in the order, and is sent or removed by hand", async () => {
+    // THE MUTANT: count it with the rest, "Next", when it goes only by hand.
+    const { api } = await mount([prompt("r1", "from yesterday", { restored: true }), prompt("q1", "first"), prompt("q2", "second")]);
+    expect(rows().map((r) => r.querySelector(".queue-status")?.textContent)).toEqual(["From before the restart", "Next", "2nd"]);
+    expect(rows()[0]!.querySelector(".queue-grip")).toBeNull();
+    expect(rows()[1]!.querySelector(".queue-up")).toBeDisabled();
+    fireEvent.click(rows()[0]!.querySelector(".queue-send")!);
+    await waitFor(() => expect(api.calls).toContain("releaseQueued:se1:r1"));
+  });
+
+  it("alone, the head does not promise a turn's end", () => {
+    expect(queueWhen([prompt("r1", "x", { restored: true })], false)).toBe("from before the restart");
+    expect(queueWhen([prompt("r1", "x", { restored: true }), prompt("q1", "y")], true)).toBe("sends when this turn ends");
   });
 });

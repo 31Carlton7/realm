@@ -1374,7 +1374,8 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   This replaces the 12-04 call that the wait tray keep its own fill, a step apart from the card.
   What the person queued stands apart from what other agents did: theirs fold into one row under the
   person's ("6 from teammates"), quieter than the person's words and opening to who sent each, however
-  many there are.
+  many there are. A message that outlived a restart says "From before the restart" and waits to be sent
+  or removed: words the person has stopped expecting never go by themselves.
 - A prompter that is listening says so with its whole card, the way a drop does: the mic pill's red
   as one hairline on the card's curve, drawn by the same means as the drop's accent edge, and a soft
   glow inside that edge, never outside it (the owner, 12-04). The words heard stream in at the caret,

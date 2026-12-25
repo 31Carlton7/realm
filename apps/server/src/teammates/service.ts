@@ -118,7 +118,7 @@ export class TeammatesService {
   private readonly turnHasSender = new Set<string>();
   private readonly waits = new Map<object, Wait>();
   private readonly pending = new Map<string, ReturnType<typeof setTimeout>>();
-  /** By home session. In memory, like the session's queue it waits in: a restart clears both. */
+  /** By home session. In memory, as a scheduled message's place in the queue is: a restart clears both. */
   private readonly clockTurns = new Map<string, ClockTurn>();
   /** By teammate: the last carry of its mode to its sessions, so two changes land in the order made. */
   private readonly modeCarries = new Map<string, Promise<void>>();

@@ -51,8 +51,13 @@ const LEAVE_MS = 180;
 /** The drag's own type, so the prompter's file and item drops (which read theirs) let it pass. */
 const DRAG_TYPE = "application/x-realm-queued";
 
+/** Whether a message goes by itself when a turn ends, and so has a place among those that do. */
+export const goesByItself = (q: QueuedPrompt): boolean => !q.afterGroupId && !q.restored;
+
 /** When the queue goes, in the words its head uses: one message, or the order several go in. */
-export function queueWhen(ordinaryCount: number, running: boolean): string {
+export function queueWhen(own: readonly QueuedPrompt[], running: boolean): string {
+  const ordinaryCount = own.filter(goesByItself).length;
+  if (ordinaryCount === 0 && own.some((q) => q.restored)) return "from before the restart";
   return ordinaryCount <= 1
     ? (running ? "sends when this turn ends" : "sends when the next turn ends")
     : (running ? "in order, as each turn ends" : "in order, from the next turn's end");
@@ -148,6 +153,9 @@ function QueuedFiles({ files }: { files: QueuedPrompt["attachments"] }) {
  * A message queued on another model, level or fast mode than the session is on now says which under
  * its text, since that is what its turn runs on (`runsOnLabel`).
  *
+ * One the person queued before Realm restarted says so and waits: it has no place in the order, and goes
+ * only when they send it.
+ *
  * Other agents' messages fold into one row under the person's own ("6 from teammates"), which opens to
  * a row for each with who sent it. They go after the person's and together, so they have no place to
  * say, and they are reordered among themselves.
@@ -202,7 +210,6 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   const own = queued.filter((q) => !q.from);
   const others = queued.filter((q) => q.from);
   const n = own.length;
-  const ordinaryCount = own.filter((q) => !q.afterGroupId).length;
   const note = steerNote(kind);
   // A row being edited here is never folded out of sight.
   const stack = variant === "stack";
@@ -211,7 +218,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
   const othersFold = n > 0;
   const othersShown = !othersFold || othersOpen || others.some((q) => q.id === editing?.id);
   const heldCount = own.filter((q) => q.held).length + (editing && own.some((q) => q.id === editing.id && !q.held) ? 1 : 0);
-  const when = queueWhen(ordinaryCount, running);
+  const when = queueWhen(own, running);
   const lone = n === 1 && others.length === 0 && !pendingMove;
   const loneWhen = running ? "Sends when this turn ends" : "Sends when the next turn ends";
 
@@ -235,7 +242,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     if (e.metaKey || e.ctrlKey || submitKey === "enter") { e.preventDefault(); close(true); }
   };
   /** The rows a message is reordered among: the person's own, or the other agents'. */
-  const siblings = (q: QueuedPrompt) => (q.from ? others : own).filter((x) => !x.afterGroupId);
+  const siblings = (q: QueuedPrompt) => (q.from ? others : own).filter(goesByItself);
   /** What a message landing behind `q` lands in front of, as the server takes it: the next in the whole
    *  queue, or null for last. */
   const behind = (q: QueuedPrompt) => queued.slice(queued.indexOf(q) + 1).find((x) => !x.afterGroupId)?.id ?? null;
@@ -297,7 +304,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
         <span className="queue-head-next" title={own[0]?.text}>
           <span className="queue-head-sep" aria-hidden="true">·</span>Next: {own[0]?.text || "(attachments only)"}
         </span>
-      ) : ordinaryCount > 0 && (
+      ) : own.some((q) => !q.afterGroupId) && (
         <span className="queue-head-when"><span className="queue-head-sep" aria-hidden="true">·</span>{when}</span>
       )}
       {heldCount > 0 && folded && <span className="queue-head-held">· {heldCount} being edited</span>}
@@ -322,7 +329,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
     // Held and not by this field: another window is editing it, so this one only shows that.
     const elsewhere = q.held && !mine;
     const long = expanded.has(q.id);
-    const reorderable = among.length >= 2 && !q.afterGroupId;
+    const reorderable = among.length >= 2 && goesByItself(q);
     const movable = reorderable && !leaving && !mine;
     const deferredLabel = q.deferredStatus === "retry" ? "Delivery needs a retry"
       : q.deferredStatus === "ready" ? "Ready to send" : "Runs when results land";
@@ -378,12 +385,14 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                 </span>
               ) : q.afterGroupId ? (
                 <span className="queue-status"><Icon name="clock" size={12} />{deferredLabel}</span>
+              ) : q.restored ? (
+                <span className="queue-status"><Icon name="clock" size={12} />From before the restart</span>
               ) : q.from ? (
                 <span className="queue-status queue-from"><Icon name="team" size={12} /><span>{q.from.title}</span></span>
               ) : lone ? (
                 <span className="queue-status queue-when"><Icon name="clock" size={12} />{loneWhen}</span>
-              ) : stack ? (
-                <span className="queue-status queue-place"><Icon name="clock" size={12} />{queuePlace(i)}</span>
+              ) : stack && !leaving ? (
+                <span className="queue-status queue-place"><Icon name="clock" size={12} />{queuePlace(at)}</span>
               ) : null}
               <div className="queue-actions">
                 {reorderable && (
@@ -411,7 +420,7 @@ export function ComposerQueue({ kind, queued, running, submitKey, actions, run =
                 </button>
                 {/* Words where there is room, the send arrow where there is not: in a narrow pane
                     the two words took the width the message needed. */}
-                <button type="button" className="btn sm queue-send" aria-label="Send now" title={q.afterGroupId ? "Send without waiting for results" : note} disabled={mine || elsewhere}
+                <button type="button" className="btn sm queue-send" aria-label="Send now" title={q.afterGroupId ? "Send without waiting for results" : q.restored && !running ? "Send now" : note} disabled={mine || elsewhere}
                   // Clicked from an open field, the field's blur has already saved; this would only race it.
                   onMouseDown={(e) => { if (mine) e.preventDefault(); }}
                   onClick={() => actions.onRelease(q.id)}>
