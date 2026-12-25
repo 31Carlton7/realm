@@ -8,12 +8,13 @@ import { encodePayload, parsePayload, type StoredPayload } from "../store/event-
 import { ProfilesStore } from "../store/profiles";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
-import { LIBRARY_SWEEP_KEY, removeWrongFiles, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles } from "./library-sweep";
+import { LIBRARY_SWEEP_KEY, removeWrongFiles, type WrongGroup, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles } from "./library-sweep";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
 const T = Date.UTC(2026, 10, 20, 12);
+const ALL: WrongGroup[] = ["indexedElsewhere", "otherFolder", "dataVolume"];
 let db: Db;
 let settings: SettingsStore;
 let artifacts: ArtifactsStore;
@@ -108,7 +109,7 @@ const dump = () => ({
   events: db.prepare("SELECT seq, typeof(payload_json) AS t, hex(payload_json) AS h FROM session_events ORDER BY seq").all(),
   artifacts: db.prepare("SELECT * FROM artifacts ORDER BY id").all(),
 });
-const found = async () => { const out = []; for await (const t of wrongTurnFiles(db, { home })) out.push(t); return out; };
+const found = async () => { const out = []; for await (const t of wrongTurnFiles(db, { home, groups: ALL })) out.push(t); return out; };
 
 beforeEach(() => {
   const dir = tempDir("realm-library-sweep-");
@@ -155,7 +156,7 @@ describe("the #1271 Library sweep", () => {
     const theirWrite = join(work, "shared/theirs-wrote.png");
     // The second name of a file stays a second name, named or not.
     seed({ ownCalls: [`screencapture -x ${theirWrite}`, `open ${join(work, "shared/second-name.png")}`] });
-    const result = await runLibrarySweep({ db, settings, home });
+    const result = await runLibrarySweep({ db, settings, home, groups: ALL });
     expect(result).toMatchObject({ files: 2, namedByOwnCall: 1, groups: { indexedElsewhere: 0, otherFolder: 1, dataVolume: 1 } });
   });
 
@@ -164,7 +165,7 @@ describe("the #1271 Library sweep", () => {
     // longer sees it indexed elsewhere, so the second name has to be gone after the first.
     const secondName = join(work, "shared/second-name.png");
     const { listed, madeSeq } = seed({ ownCalls: [`open ${secondName}`], theirsMade: [secondName] });
-    const first = await runLibrarySweep({ db, settings, home });
+    const first = await runLibrarySweep({ db, settings, home, groups: ALL });
     expect(payload(madeSeq).files.map((f: Any) => f.path)).not.toContain(listed.dataVolume);
     expect(first).toMatchObject({ groups: { dataVolume: 1 } });
     db.prepare("DELETE FROM settings WHERE key = ?").run(LIBRARY_SWEEP_KEY);
@@ -185,7 +186,7 @@ describe("the #1271 Library sweep", () => {
       seed(opts);
       const kept: Any[] = [];
       const files = [];
-      for await (const t of wrongTurnFiles(db, { home, mtimeOf, onKept: (f, why) => kept.push({ ...f, why }) })) files.push(...t.files);
+      for await (const t of wrongTurnFiles(db, { home, groups: ALL, mtimeOf, onKept: (f, why) => kept.push({ ...f, why }) })) files.push(...t.files);
       return { kept, files };
     };
 
@@ -286,7 +287,7 @@ describe("the #1271 Library sweep", () => {
       const theirWrite = join(work, "shared/theirs-wrote.png");
       // Named and, on disk, in a folder the turn's render ran in too: counted once, as named.
       seed({ ownCalls: [`screencapture -x ${theirWrite}`], extra: [{ path, mtime: T + 5_000, theirsWrote: true }, { path: theirWrite, mtime: T + 5_000 }] });
-      expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ files: 2, namedByOwnCall: 1, folderWrite: 1 });
+      expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toMatchObject({ files: 2, namedByOwnCall: 1, folderWrite: 1 });
     });
   });
 
@@ -301,6 +302,13 @@ describe("the #1271 Library sweep", () => {
     expect(after.events.filter((e: Any, i) => e.h !== (before.events[i] as Any).h).map((e: Any) => e.seq)).toEqual([madeSeq]);
     expect((before.artifacts as Any[]).filter((r) => !(after.artifacts as Any[]).some((a) => a.id === r.id)).map((r) => r.path)).toEqual([listed.dataVolume]);
     expect(settings.get(LIBRARY_SWEEP_KEY)).toMatchObject({ removed: ["dataVolume"] });
+  });
+
+  it("leaves the files another session indexed alone unless told to take them", async () => {
+    const { listed, madeSeq } = seed();
+    expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ files: 2, groups: { indexedElsewhere: 0, otherFolder: 1, dataVolume: 1 } });
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toContain(listed.theirWrite);
+    expect(settings.get(LIBRARY_SWEEP_KEY)).toMatchObject({ removed: ["otherFolder", "dataVolume"] });
   });
 
   it("counts only the tool calls since the session's last turn settled", async () => {
@@ -325,7 +333,7 @@ describe("the #1271 Library sweep", () => {
   it("keeps a wrong row that is its file's last in the Library, and counts it", async () => {
     const { listed, madeSeq, cardSeq } = seed({ lastRows: true });
     const before = dump();
-    const result = await runLibrarySweep({ db, settings, home });
+    const result = await runLibrarySweep({ db, settings, home, groups: ALL });
     expect(result).toMatchObject({ files: 3, madeRows: 1, deliverableRows: 1, keptLastRow: 2 });
     // Out of the turn's lists all the same.
     expect(payload(madeSeq).files.map((f: Any) => f.path)).toEqual([listed.own, listed.ownAlsoTheirs, listed.tie]);
@@ -340,7 +348,7 @@ describe("the #1271 Library sweep", () => {
 
   it("takes them out of the turn's files, its deliverables card and the Library, and never off the disk", async () => {
     const { listed, madeSeq, cardSeq } = seed();
-    const result = await runLibrarySweep({ db, settings, home });
+    const result = await runLibrarySweep({ db, settings, home, groups: ALL });
     expect(result).toMatchObject({ turns: 1, files: 3, events: 2, madeRows: 3, deliverableRows: 1, groups: { indexedElsewhere: 1, otherFolder: 1, dataVolume: 1 } });
     expect(payload(madeSeq)).toEqual({ settledAt: T + 10_000, files: [listed.own, listed.ownAlsoTheirs, listed.tie].map((path) => ({ path, size: 3 })), totalFiles: 5 });
     expect(payload(cardSeq)).toMatchObject({ totalFiles: 2, files: [{ path: listed.own }, { path: listed.tie }] });
@@ -355,23 +363,23 @@ describe("the #1271 Library sweep", () => {
   it("undoes exactly, and runs once per home", async () => {
     seed();
     const before = dump();
-    await runLibrarySweep({ db, settings, home });
+    await runLibrarySweep({ db, settings, home, groups: ALL });
     expect(dump()).not.toEqual(before);
     // THE mutant: no key guard, so every boot replays the whole history again.
-    expect(await runLibrarySweep({ db, settings, home })).toBeNull();
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toBeNull();
     expect(undoLibrarySweep(db, settings)).toEqual({ events: 2, rows: 4 });
     expect(dump()).toEqual(before);
     expect(db.prepare("SELECT COUNT(*) AS n FROM library_sweep_events").get()).toEqual({ n: 0 });
-    expect(await runLibrarySweep({ db, settings, home })).toBeNull();
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toBeNull();
   });
 
   it("finds nothing more on a second run, and keeps the first backup when a cut-short run is resumed", async () => {
     const { madeSeq } = seed();
     const original = db.prepare("SELECT hex(payload_json) AS h FROM session_events WHERE seq = ?").get(madeSeq);
-    await runLibrarySweep({ db, settings, home });
+    await runLibrarySweep({ db, settings, home, groups: ALL });
     db.prepare("DELETE FROM settings WHERE key = ?").run(LIBRARY_SWEEP_KEY);
     const after = dump();
-    expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ turns: 0, files: 0, events: 0 });
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toMatchObject({ turns: 0, files: 0, events: 0 });
     expect(dump()).toEqual(after);
     expect(db.prepare("SELECT hex(payload_json) AS h FROM library_sweep_events WHERE seq = ?").get(madeSeq)).toEqual(original);
   });
@@ -385,7 +393,7 @@ describe("the #1271 Library sweep", () => {
     await expect(removeWrongFiles(db, turn!, async () => { if (++breaths === 2) throw new Error("quit"); })).rejects.toThrow("quit");
     expect(payload(madeSeq).files).toHaveLength(6);
     expect(rowsOf(madeSeq)).toHaveLength(3);
-    expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ turns: 1, files: 3, events: 2 });
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL })).toMatchObject({ turns: 1, files: 3, events: 2 });
     expect(payload(madeSeq).files).toHaveLength(3);
     undoLibrarySweep(db, settings);
     expect(dump()).toEqual(before);
@@ -407,7 +415,7 @@ describe("the #1271 Library sweep", () => {
 
   it("stops when the app closes, without setting the key", async () => {
     seed();
-    expect(await runLibrarySweep({ db, settings, home, stopped: () => true })).toBeNull();
+    expect(await runLibrarySweep({ db, settings, home, groups: ALL, stopped: () => true })).toBeNull();
     expect(settings.has(LIBRARY_SWEEP_KEY)).toBe(false);
     expect(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'library_sweep_events'").get()).toEqual({ n: 0 });
   });

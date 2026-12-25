@@ -35,8 +35,10 @@ import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, mtimeOnDisk, paced, tu
 export const LIBRARY_SWEEP_KEY = "artifacts.turnFilesSweep";
 
 export type WrongGroup = "indexedElsewhere" | "otherFolder" | "dataVolume";
-/** The groups a run takes out unless told otherwise. */
-export const LIBRARY_SWEEP_GROUPS: readonly WrongGroup[] = ["indexedElsewhere", "otherFolder", "dataVolume"];
+/** The groups a run takes out unless told otherwise. Not `indexedElsewhere`: read by hand, about a
+ *  quarter of a real home's sample were the turn's own, copied or rendered into a folder it wrote in
+ *  and changed again since, which the mtime cannot show. */
+export const LIBRARY_SWEEP_GROUPS: readonly WrongGroup[] = ["otherFolder", "dataVolume"];
 /** Why a file of a group the rules would take out stays: its turn named it, or wrote into its folder. */
 export type KeptWhy = "namedByOwnCall" | "folderWrite";
 /** A file the sweep takes out of a turn, by path as stored; `keptRow` is the id of the turn's Library

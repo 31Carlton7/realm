@@ -93,7 +93,7 @@ it("updates a home from v3.0.10, through 3.0.11's sweep, to 3.1's migrations, an
 
   // 3.0.11: no migration; the sweep runs on the home as it is.
   const on3011 = new DatabaseSync(path);
-  const swept = await runLibrarySweep({ db: on3011, settings: new SettingsStore(on3011), home: "/nowhere" });
+  const swept = await runLibrarySweep({ db: on3011, settings: new SettingsStore(on3011), home: "/nowhere", groups: ["indexedElsewhere"] });
   expect(swept).toMatchObject({ files: 1, madeRows: 1, groups: { indexedElsewhere: 1 } });
   expect(on3011.prepare("SELECT MAX(version) AS v FROM schema_version").get()).toEqual({ v: V3010 });
   const marker = new SettingsStore(on3011).get(LIBRARY_SWEEP_KEY);
