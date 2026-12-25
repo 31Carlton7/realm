@@ -89,22 +89,23 @@ function ComputerSheet({ view, go }: { view: Exclude<View, { at: "machine" }>; g
   return <Choose drivers={drivers} attach={attach} ssh={ssh} go={go} />;
 }
 
-/** The window's own head, as the mockup draws it: Back, a mark, the title, which step, and Close. */
-function Frame({ title, step, mark, onBack, body, foot }: {
-  title: string; step?: string; mark?: ReactNode; onBack?: () => void; body: ReactNode; foot?: ReactNode;
+/** The window's own head, as the mockup draws it: Back, a mark, the title, which step, and Close. A
+ *  confirm in the window's place passes `onCancel`, which Esc runs instead, and has no Close. */
+export function Frame({ title, step, mark, onBack, onCancel, body, foot, width = 560 }: {
+  title: string; step?: string; mark?: ReactNode; onBack?: () => void; onCancel?: () => void; body: ReactNode; foot?: ReactNode; width?: number;
 }) {
   const closeSheet = useApp((s) => s.closeSheet);
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(scroller);
   return (
-    <Sheet title={title} onClose={closeSheet} width={560} panelClass="cc-sheet">
+    <Sheet title={title} onClose={onCancel ?? closeSheet} width={width} panelClass="cc-sheet">
       <div className="cc-head" data-back={onBack ? "" : undefined}>
         {onBack && <button type="button" className="icon-btn" aria-label="Back" title="Back" onClick={onBack}><Icon name="chevronLeft" size={18} /></button>}
         {mark && <span className="cc-mark">{mark}</span>}
         <h3>{title}</h3>
         {step && <span className="cc-stepn">{step}</span>}
         <span className="cc-sp" />
-        <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={closeSheet}><Icon name="close" size={18} /></button>
+        {!onCancel && <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={closeSheet}><Icon name="close" size={18} /></button>}
       </div>
       <div className="cc-body" ref={scroller}>{body}</div>
       {foot && <div className="cc-foot">{foot}</div>}
@@ -199,7 +200,7 @@ function CheckStatus({ name, check, checking, onTrust, onAgain }: {
     line="Realm adds its own key for it, kept in your Keychain." />;
 }
 
-function Status({ tone, glyph, title, line, act }: { tone: "ok" | "bad" | "you" | "neu"; glyph: ReactNode; title: string; line?: string; act?: ReactNode }) {
+export function Status({ tone, glyph, title, line, act }: { tone: "ok" | "bad" | "you" | "neu"; glyph: ReactNode; title: string; line?: string; act?: ReactNode }) {
   return (
     <div className="cc-status" role="status">
       <span className="cc-g" data-tone={tone}>{glyph}</span>

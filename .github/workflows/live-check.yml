@@ -63,6 +63,7 @@ on:
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
           - edge-band-live.mjs
+          - edit-computer-live.mjs
           - effort-sparks-live.mjs
           - fast-bolt-live.mjs
           - flat-controls-live.mjs

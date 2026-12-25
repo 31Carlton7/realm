@@ -7,7 +7,8 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
-/** A VM's fields as today's create takes them. None can be changed after create yet. */
+/** A VM's fields as today's create takes them. Only the labels Realm keeps on it can be changed after
+ *  create yet. */
 function vmOptions(sizeLabel: string): DriverOption[] {
   return [
     { key: "region", label: "Region", type: "string", group: "basic", mutable: "no", required: true },
@@ -15,12 +16,14 @@ function vmOptions(sizeLabel: string): DriverOption[] {
     { key: "diskGb", label: "Disk", type: "size", group: "advanced", mutable: "no", min: 1 },
     { key: "idleStopMinutes", label: "Stop when idle", type: "duration", group: "advanced", mutable: "no" },
     { key: "spot", label: "Spot", type: "boolean", group: "advanced", mutable: "no", default: false },
+    { key: "labels", label: "Labels", type: "labels", group: "advanced", mutable: "live" },
   ];
 }
 
-/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it. */
+/** Today's VMs are dialled at the tailnet name the host reports, until the SSH tunnel replaces it.
+ *  A rename changes Realm's name for one, never the instance's. */
 const VM_CAPABILITIES: Capabilities = {
-  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "tailnet",
+  stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: true, shell: "ssh", link: "tailnet",
 };
 
 const choices = (values: readonly (string | number)[]) => values.map((v) => ({ value: String(v), label: String(v) }));

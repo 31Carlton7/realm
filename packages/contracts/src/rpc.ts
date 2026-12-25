@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
-import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -2344,6 +2344,19 @@ export const Methods = {
   },
   /** Where a computer's own log file is (`~/Realm/logs/computers/<id>.log`). */
   "computers.log": { params: z.object({ id: IdSchema }), result: z.object({ path: z.string() }) },
+  /** What Edit shows about a computer now: its provider asked afresh, its setup, labels and price, and
+   *  exactly what Remove would delete. Edit asks again every few seconds while it is open. */
+  "computers.state": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+  /** Start and Stop, for a driver that can stop its computers. Each is only ever the person's click,
+   *  and answers once the provider has done it. */
+  "computers.start": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+  "computers.stop": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+  /** Saves Edit: a new name, labels, and the options its driver lets change. A change to anything its
+   *  driver keeps fixed is refused before the provider is asked. */
+  "computers.edit": { params: z.object({ id: IdSchema, edit: ComputerEditSchema }), result: ComputerStateSchema },
+  /** Removes a computer and deletes what `computers.state` says Remove deletes: a machine Realm made and
+   *  its disk, and Realm's key and token for it. A computer the person has is left as it is. */
+  "computers.remove": { params: z.object({ id: IdSchema }), result: z.object({}) },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },

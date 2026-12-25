@@ -85,8 +85,46 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
 .cc-cmd > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .cc-acts { display: flex; gap: var(--sp-2); margin-top: 10px; }
 
+/* Edit computer (components/EditComputerSheet.tsx), the mockup's frame 6: a strip of what is true now,
+   the fields the driver lets change, a read-only line of what was set when it was made, the row of
+   actions with Remove at its far end, and Remove's own confirm listing exactly what goes. */
+.cc-facts { display: grid; grid-template-columns: repeat(3, 1fr); padding: var(--sp-3) var(--sp-1); background: var(--fill-1);
+  border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k)); }
+.cc-facts > div { display: flex; flex-direction: column; gap: var(--sp-0-5); min-width: 0; padding: 0 14px; }
+.cc-facts > div + div { border-left: var(--hairline-w) solid var(--line); }
+.cc-k { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.cc-v { display: flex; align-items: center; gap: var(--sp-1-5); overflow: hidden; white-space: nowrap;
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); font-variant-numeric: tabular-nums; }
+.cc-dot { flex: none; width: 7px; height: 7px; border-radius: var(--r-circle); background: currentColor; color: var(--ink-3); }
+.cc-dot[data-tone="ok"] { color: var(--green); }
+.cc-dot[data-tone="you"] { color: var(--orange); }
+.cc-dot[data-tone="bad"] { color: var(--red); }
+.cc-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent-ink);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); }
+.cc-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cc-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.cc-lb .cc-hint { margin-left: var(--sp-1-5); font-weight: var(--t-weight-regular); color: var(--ink-3); }
+.cc-inp[data-ro] { background: none; box-shadow: var(--shadow-hairline-inset); color: var(--ink-2); }
+.cc-selwrap { position: relative; display: flex; color: var(--ink-3); }
+.cc-selwrap > select { flex: 1; appearance: none; padding-right: 36px; }
+.cc-selwrap > svg { position: absolute; right: var(--sp-3); top: 50%; translate: 0 -50%; pointer-events: none; }
+.cc-rorow { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); padding: 0 var(--sp-0-5);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.cc-rorow b { font-weight: var(--t-weight-medium); color: var(--ink); }
+.cc-acts-row { display: flex; align-items: center; gap: var(--sp-2); }
+.cc-acts-row .btn { gap: var(--sp-1-5); }
+.cc-filled path { fill: currentColor; }
+.cc-danger { display: inline-flex; align-items: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-2); border: 0; background: none; color: var(--red);
+  font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.cc-danger:hover:not(:disabled) { background: var(--fill-2); }
+.cc-body-line { margin: 0; font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
+.cc-gone { display: flex; flex-direction: column; padding: var(--sp-1) 14px; background: var(--fill-1);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.cc-gone > div { display: flex; align-items: center; gap: 10px; min-height: 36px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
+.cc-gone > div + div { border-top: var(--hairline-w) solid var(--line); }
+.cc-gone .cc-k { margin-left: auto; font-size: var(--t-small); }
+/* Tabular figures space out the hyphens in names like build-box and e2-standard-4. */
+.cc-status .cc-tx .cc-ln { font-variant-numeric: normal; }
 /* Step 4's agents: a state in words, signed in with a green dot before it. */
 .cc-st { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
-.cc-dot { width: 7px; height: 7px; flex: none; border-radius: var(--r-circle); background: currentColor; }
-.cc-dot[data-tone="ok"] { color: var(--green); }
 .cc-after { margin-top: var(--sp-2); }

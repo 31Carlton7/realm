@@ -65,3 +65,18 @@ it("skips the column on a home that already has it, so the migration can be met 
     db.close();
   }
 });
+
+it("reads a project it cannot parse as none, rather than failing the session", () => {
+  const path = join(tempDir("realm-host-project-migration-"), "realm.db");
+  previousHome(path);
+  openDatabase(path).close();
+  const db = openDatabase(path);
+  try {
+    for (const json of [JSON.stringify({ id: "p", folder: "/srv" }), "{"]) {
+      db.prepare("UPDATE sessions SET host_project_json = ?").run(json);
+      expect(new SessionsStore(db).get("old")).toMatchObject({ host: "cloud-1", hostProject: null });
+    }
+  } finally {
+    db.close();
+  }
+});

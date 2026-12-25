@@ -121,9 +121,9 @@ describe.skipIf(!sshd)("the SSH layer against an sshd", () => {
 
     it("sets up with the person's keys instead of Realm's when the link says so", async () => {
       known.pin("h1", [hostKey]);
-      const own = { ...link, own: { identityFiles: [join(dir, "other")], agent: null } };
+      const own = { ...link, own: { identityFiles: [join(dir, "other")], agent: null, identitiesOnly: true } };
       await expect(ssh(own, "true")).rejects.toMatchObject({ stderr: expect.stringMatching(/Permission denied/) });
-      expect((await ssh({ ...link, own: { identityFiles: [join(sshDir, "mine")], agent: null } }, "whoami")).stdout.trim()).toBe("realm");
+      expect((await ssh({ ...link, own: { identityFiles: [join(sshDir, "mine")], agent: null, identitiesOnly: true } }, "whoami")).stdout.trim()).toBe("realm");
     });
   });
 

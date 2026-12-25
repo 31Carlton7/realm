@@ -16,4 +16,9 @@ describe("an agent card's foot", () => {
     expect(declarations(".agent-card-signin")).toMatch(/(?:^|;)\s*width:\s*100%/);
     expect(declarations(".agent-card:has(> .agent-card-signin)")).toMatch(/(?:^|;)\s*flex-wrap:\s*wrap/);
   });
+
+  it("cannot widen the step past the sheet with a line that never wraps", () => {
+    expect(declarations(":is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card")).toMatch(/(?:^|;)\s*min-width:\s*0\s*(?:;|$)/);
+    expect(declarations(".agent-card-tail")).toMatch(/(?:^|;)\s*white-space:\s*nowrap/);
+  });
 });

@@ -420,6 +420,24 @@ try {
           return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
         row(`${t} ${width}: the folded line fits its width`, clip && !clip.over, clip);
         row(`${t} ${width}: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
+        // The agent word is whole on the count's row or not drawn at all, and the roll starts within one gap of
+        // the last word drawn: never "8", an empty run where the word wrapped away, then "· 1 needs you".
+        for (const mix of ["many", "both"]) {
+          // A request the stack has not seen opens it, so fold it back to the line it measures.
+          await seed(MIXES[mix]);
+          await fold();
+          const gap = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0);
+            const part = s?.querySelector(".prompter-stack-agents"); const count = part?.querySelector(".prompter-stack-agent-count");
+            const word = part?.querySelector(".prompter-stack-agent-word"); const roll = part?.querySelector(".prompter-stack-roll");
+            if (!count || !word || !roll) return null;
+            const c = count.getBoundingClientRect(), w = word.getBoundingClientRect(), b = word.parentElement.getBoundingClientRect();
+            const shown = getComputedStyle(word).display !== "none";
+            const whole = shown && Math.abs(w.top - c.top) < 1 && w.right <= b.right + 1;
+            const end = shown ? w.right : c.right;
+            return { text: s.textContent, shown, whole, room: Math.round(roll.getBoundingClientRect().left - end), gap: parseFloat(getComputedStyle(part).columnGap) }; })()`);
+          row(`${t} ${width} ${mix}: "${gap?.text}" has the agent word whole or gone, and no gap before the roll (${gap?.room}px, gap ${gap?.gap}px)`,
+            gap && (gap.whole || !gap.shown) && gap.room <= gap.gap + 1, gap);
+        }
       }
     }
     await narrow(0);

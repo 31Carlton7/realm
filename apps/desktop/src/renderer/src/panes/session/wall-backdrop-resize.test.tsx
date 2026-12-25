@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { WallBackdrop } from "./WallBackdrop";
+import { wallSample } from "./wall-gl";
+import type { Backdrop } from "./backdrop-gallery";
+import { StoreContext, createAppStore } from "../../state/store";
+import { fakeApi } from "../../state/store.test-fakes";
+
+/* jsdom has no WebGL, no layout, no 2D context and no frames: the renderer records its draws, the
+   theme is a fixed one, the pane's width is the test's, and frames and the ResizeObserver are run by hand. */
+const draws: { w: number; h: number }[] = [];
+vi.mock("./wall-gl", async (actual) => ({
+  ...(await actual<typeof import("./wall-gl")>()),
+  WallRenderer: class {
+    use() {}
+    draw(_l: unknown, _t: unknown, _v: unknown, _d: number, _time: number, size: { w: number; h: number }) { draws.push(size); }
+    destroy() {}
+  },
+  wallSample: vi.fn(() => new Uint8ClampedArray(4)),
+}));
+vi.mock("./hero-backdrop", async (actual) => ({
+  ...(await actual<typeof import("./hero-backdrop")>()),
+  readPalette: () => ({ ground: [0.1, 0.1, 0.1], ink: [0.9, 0.9, 0.9], accent: [0.3, 0.5, 0.9], dark: true }),
+}));
+vi.mock("./backdrop-picture", () => ({ pictureFor: async () => ({ key: "wave.jpg", url: "wave.jpg" }) }));
+
+let width = 1000;
+let observers: ResizeObserverCallback[] = [];
+let frames: FrameRequestCallback[] = [];
+const flush = () => { const due = frames; frames = []; for (const f of due) f(performance.now()); };
+const resizeTo = (w: number) => {
+  width = w;
+  for (const cb of observers) cb([], {} as ResizeObserver);
+  flush();
+};
+
+beforeEach(() => {
+  width = 1000;
+  observers = [];
+  frames = [];
+  draws.length = 0;
+  vi.mocked(wallSample).mockClear();
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    constructor(private cb: ResizeObserverCallback) {}
+    observe() { observers.push(this.cb); }
+    disconnect() {}
+  };
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((f) => frames.push(f));
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  vi.spyOn(window, "innerWidth", "get").mockReturnValue(1600);
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(1000);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, width, height: 800, right: width, bottom: 800, toJSON() {} }) as DOMRect);
+  (HTMLImageElement.prototype as { decode?: () => Promise<void> }).decode = async () => {};
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+});
+
+describe("the wallpaper while its pane changes size", () => {
+  it("keeps its canvas at the window's size, draws the pane's part and clips to it, working each sample's levels out once", async () => {
+    const store = createAppStore(fakeApi({}));
+    const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
+    const { container } = render(<StoreContext.Provider value={store}><WallBackdrop backdrop={backdrop} /></StoreContext.Provider>);
+    await act(async () => {});
+    flush();
+    const canvas = container.querySelector("canvas[data-wall]") as HTMLCanvasElement;
+    expect([canvas.width, canvas.height]).toEqual([1600, 1000]);
+    expect(draws.at(-1)).toEqual({ w: 1000, h: 800 });
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 600px)");
+
+    let resized = 0;
+    const set = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width")!.set!;
+    vi.spyOn(canvas, "width", "set").mockImplementation(function (this: HTMLCanvasElement, v: number) { resized++; set.call(this, v); });
+    for (const w of [900, 800, 900, 1000, 900, 800]) resizeTo(w);
+    expect(resized).toBe(0);
+    expect(draws.slice(-6)).toEqual([900, 800, 900, 1000, 900, 800].map((w) => ({ w, h: 800 })));
+    expect(canvas.style.clipPath).toBe("inset(200px 0px 0px 800px)");
+    // 1000, 900 and 800 wide: three sample sizes, each sampled once.
+    expect(wallSample).toHaveBeenCalledTimes(3);
+  });
+});
