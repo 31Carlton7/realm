@@ -7620,7 +7620,9 @@ describe("the Running tray", () => {
 
   it("puts every corner on a rung its box can take, concentric with the card", () => {
     // THE MUTANTS: a row, a space, "+N more" or Stop back on its --sq-* radius, which clamps on a box
-    // shorter than twice it; the folded tray, its head or a snap target back on a capsule.
+    // shorter than twice it; the folded tray, its head or a snap target back on a capsule; the open card
+    // off the menus' corner.
+    const squircle = (rung: string) => `border-radius: var(--sq-${rung}); corner-shape: superellipse(var(--sq-k))`;
     const parts = [[".running-tray-row", "md", 40], [".running-tray-space", "md", tokenPx("--h-md")],
       [".running-tray-more", "md", tokenPx("--h-md")], [".running-tray-stop", "sm", tokenPx("--h-sm")]] as const;
     for (const [sel, rung, height] of parts) {
@@ -7631,11 +7633,11 @@ describe("the Running tray", () => {
     const folded = 36 + 2 * tokenPx("--sp-1");
     expect(folded).toBe(tokenPx("--h-lg"));
     for (const sel of [".running-tray", ".running-tray-target"])
-      expect(bodiesFor(sel).join(" "), sel).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
+      expect(bodiesFor(sel).join(" "), sel).toContain(squircle("md"));
     // The head's corner is the tray's less the padding round it, folded and open.
-    expect(bodiesFor(".running-tray-head").join(" ")).toContain("border-radius: var(--r-sm); corner-shape: var(--corner-sm)");
+    expect(bodiesFor(".running-tray-head").join(" ")).toContain(squircle("sm"));
     expect(tokenPx("--r-md") - tokenPx("--sp-1")).toBe(tokenPx("--r-sm"));
-    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
+    for (const sel of [".running-tray[data-open]", ".popover"]) expect(bodiesFor(sel).join(" "), sel).toContain(squircle("lg"));
     expect(bodiesFor(".running-tray[data-open] .running-tray-head").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
     expect(tokenPx("--r-panel") - tokenPx("--sp-1-5")).toBe(tokenPx("--r-md"));
   });
@@ -7668,9 +7670,10 @@ describe("the Running tray", () => {
     const near = [box + dotsX + step / 2, box + dotsY + step / 2] as const;
     const centres = [0, step].flatMap((dx) => [0, step].map((dy) => [near[0] + dx, near[1] + dy] as const));
     // The open card's corner, superellipse(K) being |x|^n + |y|^n = 1 with n = 2^K, then its straight sides.
-    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
-    const r = tokenPx("--r-panel");
-    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k))");
+    const [, rung, factor] = /--sq-lg:\s*calc\(var\((--[\w-]+)\) \* ([\d.]+)\)/.exec(tokensCss) ?? [];
+    const r = tokenPx(rung ?? "--none") * Number(factor);
+    const n = 2 ** Number(/--sq-k:\s*([\d.]+);/.exec(tokensCss)?.[1]);
     const curve = Array.from({ length: 2001 }, (_, i) => {
       const t = (i / 2000) * (Math.PI / 2);
       return [r - r * Math.cos(t) ** (2 / n), r - r * Math.sin(t) ** (2 / n)] as const;
