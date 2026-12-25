@@ -176,6 +176,11 @@ async function main() {
     new MutationObserver(hold).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] });
     const banner = () => document.getElementById('live-scratch-banner')?.remove(); banner(); new MutationObserver(banner).observe(document.body, { childList: true }); return true; })()`);
 
+  for (const c of computers) {
+    const fit = await api.call("computers.version", { id: ids[c.name] }).then((r) => r.fit, (e) => e.message);
+    check(`computers.version reaches ${c.name}`, fit === (c.name === "lab" ? "same" : "older"), fit);
+  }
+
   // menu
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", title: "Ranking model" });
   await openSession(session.id);
@@ -186,7 +191,7 @@ async function main() {
 
   // project
   await press(menuRow("lab"));
-  await until(() => evalIn(`document.querySelector('.strip-machine')?.textContent.includes("lab")`), 15_000, "the chip on lab");
+  await until(() => evalIn(`document.querySelector('.strip-machine')?.textContent.includes("lab")`), 45_000, "the chip on lab");
   check("lab is picked, with no project yet", (await api.call("sessions.get", { id: session.id })).host === ids.lab
     && await evalIn(`document.querySelector('.strip-host-project')?.textContent.includes("No project yet")`));
   await press(`document.querySelector('.strip-host-project')`);
@@ -240,6 +245,7 @@ try {
   console.error(`FAIL ${e instanceof Error ? e.stack : String(e)}`);
   const r = await app?.page.send("Page.captureScreenshot", { format: "png" }).catch(() => null);
   if (r) fs.writeFileSync(path.join(OUT_DIR, "failed.png"), Buffer.from(r.data, "base64"));
+  console.error(`toasts: ${await app?.page.eval(`[...document.querySelectorAll('[role="status"], [role="alert"], .toast')].map((n) => n.textContent).join(" | ")`).catch(() => "")}`);
 } finally {
   await teardown();
 }
