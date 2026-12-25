@@ -47,7 +47,7 @@ export type TeammateUsagePart = z.infer<typeof TeammateUsagePartSchema>;
  * teammate's, `reports` is Realm delivering what its sub-agents came back with, and `goal` is the
  * chat's own goal going on.
  */
-export const TEAMMATE_WAKERS = ["person", "teammate", "reports", "clock", "session", "goal"] as const;
+export const TEAMMATE_WAKERS = ["person", "teammate", "reports", "clock", "session", "goal", "board"] as const;
 export const TeammateWakerSchema = z.enum(TEAMMATE_WAKERS);
 export type TeammateWaker = z.infer<typeof TeammateWakerSchema>;
 
@@ -117,7 +117,7 @@ export function usageGap(p: TeammateUsagePart): string | null {
 }
 
 const WAKER_WORDS: Record<Exclude<TeammateWaker, "person">, string> = {
-  teammate: "teammates", reports: "sub-agent reports", clock: "its clock", session: "other sessions", goal: "its goal",
+  teammate: "teammates", reports: "sub-agent reports", clock: "its clock", session: "other sessions", goal: "its goal", board: "the team board",
 };
 
 /** "12 by teammates, 3 by the person", most first. `person` names the reader where it is them. */

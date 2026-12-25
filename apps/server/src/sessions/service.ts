@@ -86,6 +86,8 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   awaited?: true;
   /** It starts no turn and ends no wait (`leaveFyi`). */
   fyi?: true;
+  /** Realm's team board wrote it (`TeammatesService.fromBoard`). */
+  board?: true;
   /** The queue row it came from, which goes when the message reaches the transcript (`QueueStore`). */
   queuedId?: string;
   designEdit?: true;
@@ -1455,7 +1457,7 @@ export class SessionService {
     const refs = this.mentionedRefs(msg);
     return sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
-      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(msg.fyi ? { fyi: msg.fyi } : {}), ...(refs.length ? { refs } : {}),
+      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(msg.fyi ? { fyi: msg.fyi } : {}), ...(msg.board ? { board: msg.board } : {}), ...(refs.length ? { refs } : {}),
       ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) });
   }
 

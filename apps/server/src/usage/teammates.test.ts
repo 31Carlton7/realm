@@ -106,12 +106,13 @@ describe("UsageService.teammates", () => {
     said("chat", at(15, 12), { delegation: { kind: "reports" } });
     said("chat", at(15, 13), { delegation: { kind: "follow-up" } });
     said("chat", at(15, 14), { goal: { id: "g" } });
+    said("chat", at(15, 15), { from: { sessionId: "chat", title: "Realm" }, board: true });
     said("chat", at(14), {});
     session("task", "scout", { by: "chat" });
     said("task", at(15), { from: { sessionId: "chat", title: "@scout", teammateId: "scout" } });
     const u = await one();
-    expect(u.wakes).toEqual({ person: 2, teammate: 2, reports: 1, clock: 1, session: 1, goal: 1 });
-    expect(wakesBy(u, "you")).toBe("2 by you, 2 by teammates, 1 by sub-agent reports, 1 by its clock, 1 by other sessions, 1 by its goal");
+    expect(u.wakes).toEqual({ person: 2, teammate: 2, reports: 1, clock: 1, session: 1, goal: 1, board: 1 });
+    expect(wakesBy(u, "you")).toBe("2 by you, 2 by teammates, 1 by sub-agent reports, 1 by its clock, 1 by other sessions, 1 by its goal, 1 by the team board");
   });
 
   it("counts several messages that shared one turn as one wake, and opens the heavy turn at the first", async () => {

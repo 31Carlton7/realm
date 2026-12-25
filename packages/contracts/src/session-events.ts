@@ -38,6 +38,8 @@ const P = {
     joined: z.literal(true).optional(),
     /** Left for the chat to read (`team_message` with `kind: "fyi"`), and handed over with this turn. */
     fyi: z.literal(true).optional(),
+    /** The team board wrote it, about something Realm saw: `from` names Realm, and no session. */
+    board: z.literal(true).optional(),
     /** This turn was written by the session's own goal rather than typed by anyone — a continuation,
      *  or the handover a spent budget asks for. Absent on everything a person sent, including the
      *  objective itself, which the user really did write. The transcript attributes it for `from`'s

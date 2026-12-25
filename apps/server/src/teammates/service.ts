@@ -388,6 +388,21 @@ export class TeammatesService {
     return { sessionId };
   }
 
+  /** What the team board has to say to a teammate, in its chat: a turn, or with `fyi` a note for its next
+   *  one. An archived teammate is told nothing. */
+  fromBoard(id: string, text: string, opts: { fyi?: boolean } = {}): void {
+    const row = this.d.store.get(id);
+    if (!row || row.archived) return;
+    const failed = (e: unknown) => console.error(`[board] @${row.handle} was not told: ${e instanceof Error ? e.message : String(e)}`);
+    try {
+      const home = this.ensureHome(row.id);
+      const msg: SendMessage = { text, attachments: [], from: { sessionId: home, title: "Realm" }, board: true,
+        note: "\n\n[Realm] The team board sent this, not the person. team_board shows where the work stands." };
+      if (opts.fyi) this.d.sessions.leaveFyi(home, msg);
+      else void this.d.sessions.send(home, msg, "queue").catch(failed);
+    } catch (e) { failed(e); }
+  }
+
   private claim(spaceId: string, raw: string, exceptId: string | null): string {
     const handle = normalizeHandle(raw);
     if (this.d.store.freeHandle(spaceId, handle, exceptId) !== handle) throw new RpcError("TEAMMATE_HANDLE_TAKEN", `@${handle} is already a teammate here`);
@@ -588,7 +603,7 @@ export class TeammatesService {
     if (ev.type === "user_message") {
       // One handed over with somebody's turn does not make it any less theirs.
       if (session.teammateHome && !ev.payload.fyi) {
-        const sender = ev.payload.from?.sessionId ?? null;
+        const sender = ev.payload.board ? null : ev.payload.from?.sessionId ?? null;
         // Messages of several senders in one turn: a task it starts is no one sender's.
         this.askedBy.set(session.id, this.turnHasSender.has(session.id) && this.askedBy.get(session.id) !== sender ? null : sender);
         this.turnHasSender.add(session.id);
@@ -1011,6 +1026,7 @@ export class TeammatesService {
     if (last?.type !== "user_message") return "Realm or the agent itself";
     const p = last.payload;
     if (p.from?.teammateId) return `a message from @${this.d.store.get(p.from.teammateId)?.handle ?? "a teammate"}`;
+    if (p.board) return "Realm's team board";
     if (p.from) return `another session, "${clip(p.from.title, 80)}"`;
     if (p.scheduled) return `a schedule ("${clip(p.scheduled.task, 80)}")`;
     if (p.goal) return "this session's goal";
@@ -1138,6 +1154,8 @@ export function homePreamble(me: TeammateRow, others: readonly TeammateRow[]): s
     "- Collect it with agent_wait and `deferred: true`, which returns at once. End your turn there: messages still reach you while it works, and its report comes back as a new turn. Wait without `deferred` only when you cannot go on without the result.",
     "- Report back in one or two plain sentences, with a link to the session that did the work: [its title](realm://session/<its handle from agent_start>).",
     "- Ask a teammate, or hand it work, with team_message (to: its handle, or \"lead\"); add wait: true only when you need its answer before you can go on. team_list says who is here and what each is doing.",
+    "- The team board holds where work stands: read it with team_board instead of asking. When you are done with a row, hand it on with team_board_update (verdict, next); that wakes whoever is next, so send no message as well.",
+    "- Realm puts your pull requests on the board and wakes you when their checks fail. For news nobody has to act on, use team_message with kind: \"fyi\", which wakes no one.",
     "- A message that starts \"From @someone:\" came from that teammate, not from the person. Several that arrive while you work come together, in one turn.",
     ...(me.lead
       ? ["- You are the Lead. When the person asks for something, route it to the teammate whose work it is with team_message, keep the person out of the middle, and come back with the finished work, not a plan."]
