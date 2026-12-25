@@ -10,7 +10,7 @@ import { SpacesStore } from "../store/spaces";
 import { EnvironmentsStore } from "../store/environments";
 import { SessionsStore } from "../store/sessions";
 import { waitFor } from "../test-utils";
-import { HostRouter } from "./router";
+import { HostRouter, relayedOf, relayedSender } from "./router";
 
 /** One host's realm-server, as much of it as the router talks to. */
 class FakeHost {
@@ -159,4 +159,12 @@ describe("HostRouter", () => {
     router.resume();
     await waitFor(() => host.clients.length === 1);
   });
+});
+
+it("tells the host a sender is blocked on the answer, so the message keeps a turn of its own there", () => {
+  // THE MUTANT: leave `awaited` behind, and the host answers it together with everybody else's.
+  const from = { sessionId: "s1", title: "@cto" };
+  const relayed = relayedOf({ text: "which one?", attachments: [], from, awaited: true });
+  expect(relayedSender(relayed!)).toEqual({ from, awaited: true });
+  expect(relayedSender({ awaited: true })).toEqual({});
 });

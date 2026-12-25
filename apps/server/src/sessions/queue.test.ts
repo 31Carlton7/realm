@@ -721,3 +721,94 @@ describe("what a queued message runs on", () => {
     await waitFor(async () => (await row(c, session.id)).model === "fake-small");
   });
 });
+
+/**
+ * Other agents' messages used to be a turn each, oldest first, with the person's behind them. The
+ * person's now go first, and what other agents sent goes as one turn.
+ */
+describe("the person's messages and other agents'", () => {
+  const cto = { sessionId: "s-cto", title: "@cto", teammateId: "t-cto" };
+  const design = { sessionId: "s-design", title: "@design", teammateId: "t-design" };
+  class Hears extends FakeAdapter {
+    readonly sent: string[] = [];
+    override start(opts: Parameters<FakeAdapter["start"]>[0]) {
+      const h = super.start(opts);
+      const send = h.send.bind(h);
+      return { ...h, send: (m: Parameters<typeof h.send>[0]) => { this.sent.push(m.text); return send(m); } };
+    }
+  }
+  const hold = (on: string) => ({ on, emit: [{ kind: "tool" as const, name: "Bash", input: { command: on }, needsPermission: true, result: "x" }] });
+  const hears = () => new Hears({ script: ["go", "mine", "other agents", "From @"].map(hold) });
+  const fromAgent = (id: string, from: typeof cto, words: string) =>
+    app.sessions.send(id, { text: `From ${from.title}: ${words}`, attachments: [], from, note: "\n\n[Realm] NOTE" }, "queue");
+
+  it("sends the person's first and on its own, then every agent's in one turn", async () => {
+    // THE MUTANTS: queue in arrival order; drain one agent's message per settle.
+    const fake = hears();
+    const { c, session } = await boot(fake);
+    await holdTurn(c, session.id);
+    await fromAgent(session.id, cto, "the build is green");
+    await fromAgent(session.id, design, "the icon is ready");
+    await c.call("sessions.send", { id: session.id, text: "mine" });
+    const { queued } = (await c.call("sessions.queued", { id: session.id })).result;
+    expect(queued.map((q: Any) => [q.text, q.from?.title])).toEqual([
+      ["mine", undefined], ["From @cto: the build is green", "@cto"], ["From @design: the icon is ready", "@design"],
+    ]);
+
+    await releaseTurn(c, session.id);
+    await waitFor(() => fake.sent.length === 2);
+    expect(fake.sent[1]).toBe("mine");
+    expect(app.sessions.queuedFor(session.id)).toHaveLength(2);
+    await waitFor(() => c.eventTypes(session.id).filter((t) => t === "permission_request").length === 2);
+
+    await releaseTurn(c, session.id);
+    await waitFor(() => fake.sent.length === 3);
+    expect(fake.sent[2]).toContain("2 messages from other agents arrived");
+    expect(fake.sent[2]).toContain("the build is green");
+    expect(fake.sent[2]).toContain("the icon is ready");
+    expect(fake.sent[2]).not.toContain("NOTE");
+    expect(app.sessions.queuedFor(session.id)).toEqual([]);
+    // The transcript keeps each as it was sent, under its own sender.
+    const said = app.sessions.events(session.id, 0, 500).map((e) => e.event).flatMap((e) => (e.type === "user_message" ? [e.payload] : []));
+    expect(said.map((m) => [m.text, m.from?.title])).toEqual([
+      ["go", undefined], ["mine", undefined], ["From @cto: the build is green", "@cto"], ["From @design: the icon is ready", "@design"],
+    ]);
+    expect(app.sessions.personStartedTurn(session.id)).toBe(false);
+  });
+
+  it("sends one agent's message alone, with its own note", async () => {
+    const fake = hears();
+    const { c, session } = await boot(fake);
+    await holdTurn(c, session.id);
+    await fromAgent(session.id, cto, "the build is green");
+    await releaseTurn(c, session.id);
+    await waitFor(() => fake.sent.length === 2);
+    expect(fake.sent[1]).toBe("From @cto: the build is green\n\n[Realm] NOTE");
+  });
+
+  it("holds an agent's message being edited, and what is behind it, while the ones ahead go", async () => {
+    const fake = hears();
+    const { c, session } = await boot(fake);
+    await holdTurn(c, session.id);
+    await fromAgent(session.id, cto, "one");
+    await fromAgent(session.id, design, "two");
+    await fromAgent(session.id, cto, "three");
+    await c.call("sessions.holdQueued", { id: session.id, queuedId: app.sessions.queuedFor(session.id)[1]!.prompt.id, held: true });
+    await releaseTurn(c, session.id);
+    await waitFor(() => fake.sent.length === 2);
+    expect(fake.sent[1]).toContain("one");
+    expect(app.sessions.queuedFor(session.id).map((w) => w.msg.text)).toEqual(["From @design: two", "From @cto: three"]);
+  });
+
+  it("sends one agent's message on its own when the person says Send now", async () => {
+    const fake = hears();
+    const { c, session } = await boot(fake);
+    await holdTurn(c, session.id);
+    await fromAgent(session.id, cto, "one");
+    await fromAgent(session.id, design, "two");
+    await c.call("sessions.releaseQueued", { id: session.id, queuedId: app.sessions.queuedFor(session.id)[1]!.prompt.id });
+    await waitFor(() => fake.sent.length === 2);
+    expect(fake.sent[1]).toContain("From @design: two");
+    expect(app.sessions.queuedFor(session.id).map((w) => w.msg.text)).toEqual(["From @cto: one"]);
+  });
+});
