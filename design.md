@@ -1152,9 +1152,9 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   opacity alone (the owner, 12-25: "I need a hover animation here"). It takes clicks from the frame
   the pointer arrives, so nobody waits for it, and hidden it takes none; focus inside the row reveals
   it too. Nothing changes size or moves. Where the actions stand in for something, a finished
-  sub-agent's time, the two cross-fade in that one spot. Inside a session a button lightens on the see-through step (`--hover`),
-  as a tool row does, so over a session's picture it stays "brighter but still transparent" (12-05)
-  rather than the solid step the transcript turns its fills into.
+  sub-agent's time, the two cross-fade in that one spot. Inside a session a button lightens on the
+  see-through step (`--hover`), as a tool row does, so over a session's picture it stays "brighter but
+  still transparent" (12-05) rather than the solid step the transcript turns its fills into.
 - A row chosen from a list — a menu item, a palette result, a segment — changes instantly in both
   directions. The highlight is the current choice, and a choice is never half-made.
 - A sidebar row lights under the pointer as every control does: a see-through step a rung under
