@@ -1,6 +1,9 @@
-import type { CloudHostSpec, CloudStatus } from "@realm/contracts";
+import { CloudAccountProviderSchema, type CloudAccountProvider, type CloudHostSpec, type CloudStatus } from "@realm/contracts";
 
-export type CloudAddProvider = "gcp" | "aws" | "blaxel";
+export type CloudAddProvider = CloudAccountProvider;
+
+/** Whether a driver id is one whose sign-in these helpers read. */
+export const isCloudAddProvider = (id: string): id is CloudAddProvider => CloudAccountProviderSchema.safeParse(id).success;
 
 export type StoredCloudAccount = CloudStatus["accounts"][number];
 
@@ -66,6 +69,6 @@ export function defaultStoredAccount(cloud: CloudStatus, provider: CloudAddProvi
 export function hostAccountLabel(cloud: CloudStatus, host: CloudStatus["hosts"][number]): string {
   const stored = host.accountId === null ? undefined : cloud.accounts.find((a) => a.id === host.accountId);
   if (stored) return stored.name;
-  const signedIn = host.provider === "azure" ? null : cloudAccount(cloud, host.provider);
+  const signedIn = isCloudAddProvider(host.provider) ? cloudAccount(cloud, host.provider) : null;
   return host.account ?? signedIn ?? "Signed-in account";
 }

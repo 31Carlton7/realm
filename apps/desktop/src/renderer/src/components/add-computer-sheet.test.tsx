@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { CloudStatus } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../state/store";
-import { fakeApi, type FakeData } from "../state/store.test-fakes";
+import { fakeApi, fakeDrivers, type FakeData } from "../state/store.test-fakes";
 import { AddComputerSheet } from "./AddComputerSheet";
 
 async function mount(overrides: FakeData = {}, tweak: (api: ReturnType<typeof fakeApi>) => void = () => {}) {
@@ -148,10 +148,25 @@ describe("Add a computer sheet", () => {
     expect(screen.queryByText("AWS")).toBeNull();
   });
 
-  it("leaves AWS out while the cloud status is still loading", async () => {
+  it("lists the drivers the server offers while the cloud status is still loading", async () => {
     await mount({}, (api) => { api.cloudStatus = async () => { api.calls.push("cloudStatus"); return new Promise<CloudStatus>(() => {}); }; });
-    expect(await screen.findAllByText("Checking your sign-in…")).toHaveLength(2);
+    expect(await screen.findAllByText("Checking your sign-in…")).toHaveLength(3);
+    expect(screen.getByText("AWS")).toBeInTheDocument();
+  });
+
+  it("draws its rows from computers.drivers: AWS stays out when REALM_AWS_HOSTS leaves it off the list", async () => {
+    const { api } = await mount({ computerDrivers: fakeDrivers(false) });
+    await row("Blaxel").findByRole("button", { name: "Add" });
+    expect(api.calls).toContain("computerDrivers");
     expect(screen.queryByText("AWS")).toBeNull();
+  });
+
+  it("names each row and draws its mark as its driver says", async () => {
+    const drivers = fakeDrivers(true).map((d) => (d.id === "gcp" ? { ...d, name: "Compute Engine", logo: "aws" } : d));
+    await mount({ computerDrivers: drivers });
+    expect(await row("Compute Engine").findByRole("button", { name: "Open Settings" })).toBeInTheDocument();
+    expect(screen.getByText("Compute Engine").closest("li")!.querySelector('svg[data-brand="aws"]')).not.toBeNull();
+    expect(screen.queryByText("Google Cloud")).toBeNull();
   });
 
   it("lists AWS once the server offers it", async () => {

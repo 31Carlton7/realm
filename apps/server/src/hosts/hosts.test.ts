@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../db/database";
 import { Hosts, chipName } from "./hosts";
 
@@ -20,9 +20,18 @@ describe("Hosts", () => {
       VALUES ('h1', 'gcp', 'acme-gpu-1', 'us-central1', '{}', 'running', 1, 1),
         ('h2', 'blaxel', 'sandbox-7', 'us-pdx-1', '{}', 'paused', 2, 2), ('h3', 'oracle', 'later', 'x', '{}', 'running', 3, 3);`);
     expect(new Hosts(db, "Studio").list().slice(1)).toEqual([
-      { id: "h1", kind: "gcp", name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false },
-      { id: "h2", kind: "blaxel", name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false },
+      { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false },
+      { id: "h2", kind: "blaxel", driver: { name: "Blaxel", logo: "blaxel" }, name: "sandbox-7", machine: null, region: "us-pdx-1", state: "paused", pauseKind: "standby", available: false },
     ]);
+  });
+
+  it("names and marks an AWS host from its driver while REALM_AWS_HOSTS is off, though Add does not offer AWS", () => {
+    vi.stubEnv("REALM_AWS_HOSTS", undefined);
+    const db = fresh();
+    db.exec(`INSERT INTO cloud_hosts (id, provider, name, region, spec_json, last_state, created_at, updated_at)
+      VALUES ('h1', 'aws', 'build-box', 'us-east-1', '{}', 'paused', 1, 1);`);
+    expect(new Hosts(db, "Studio").list()[1]).toMatchObject({ id: "h1", kind: "aws", driver: { name: "AWS", logo: "aws" } });
+    vi.unstubAllEnvs();
   });
 
   it("leaves out a host made on a disconnected account, so the machine chip never offers it", () => {

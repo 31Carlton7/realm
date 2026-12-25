@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DriverIdSchema } from "./computers";
+import { DriverIdSchema, DriverMetaSchema } from "./computers";
 import { IdSchema } from "./ids";
 
 /**
@@ -17,13 +17,7 @@ import { IdSchema } from "./ids";
  * A provider is a driver id (`DriverIdSchema`), checked against the server's registry rather than a
  * list here, so a row written by a later build still parses and a provider not built is refused by
  * name rather than doing nothing.
- *
- * `CloudProviderId` is the old enum's type, kept only so the renderer's per-provider maps still
- * compile until it reads drivers from `computers.drivers`; `azure` stays in it for those maps alone.
- * The schema checks a driver id, whatever the type says.
  */
-export type CloudProviderId = "gcp" | "aws" | "blaxel" | "azure";
-export const CloudProviderIdSchema = DriverIdSchema as z.ZodType<CloudProviderId, z.ZodTypeDef, CloudProviderId>;
 
 /** The providers whose accounts Realm can store and disconnect: account sign-in is still written
  *  per provider (`cloud/accounts.ts`). */
@@ -138,7 +132,7 @@ export type BlaxelSandboxOptions = z.infer<typeof BlaxelSandboxOptionsSchema>;
 /** What a host is made as. `size` is the provider's own word (`e2-standard-4`, `m7i.xlarge`, a Blaxel
  *  memory in MB as a string) because a size translated between providers is a size nobody asked for. */
 export const CloudHostSpecSchema = z.object({
-  provider: CloudProviderIdSchema,
+  provider: DriverIdSchema,
   region: z.string().min(1),
   size: z.string().min(1),
   diskGb: z.number().int().positive(),
@@ -181,7 +175,7 @@ export function blaxelEstimate(spec: Pick<CloudHostSpec, "size" | "diskGb">): Cl
 
 export const CloudHostSchema = z.object({
   id: z.string(),
-  provider: CloudProviderIdSchema,
+  provider: DriverIdSchema,
   /** Null once the space it was made for is deleted: the host still exists and still bills. */
   spaceId: z.string().nullable(),
   name: z.string(),
@@ -200,12 +194,15 @@ export const CloudHostSchema = z.object({
   account: z.string().nullable().default(null),
   /** The account Realm stores that made it (`CloudStoredAccount.id`), or null for the CLI sign-in. */
   accountId: z.string().nullable().default(null),
+  /** The name and mark of the driver that made it, as `Host.driver` carries them: `cloud.status` sets
+   *  it from the registry, since `computers.drivers` leaves AWS out while REALM_AWS_HOSTS is off. */
+  driver: DriverMetaSchema.pick({ name: true, logo: true }).optional(),
 });
 export type CloudHost = z.infer<typeof CloudHostSchema>;
 
 /** The account a provider is signed in as, read from the user's own CLI sign-in and never written. */
 export const CloudAccountSchema = z.object({
-  provider: CloudProviderIdSchema,
+  provider: DriverIdSchema,
   /** A GCP project, an AWS account id and profile, a Blaxel workspace. */
   label: z.string(),
   regions: z.array(z.string()),

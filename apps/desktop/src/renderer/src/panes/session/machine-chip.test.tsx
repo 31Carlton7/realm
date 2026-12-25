@@ -5,8 +5,8 @@ import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { SessionPane } from "./SessionPane";
 
-const here: Host = { id: "local", kind: "mac", name: "This Mac", machine: "Studio · M4 Max", region: null, state: null, pauseKind: null, available: true };
-const gpu: Host = { id: "h1", kind: "gcp", name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false };
+const here: Host = { id: "local", kind: "mac", driver: null, name: "This Mac", machine: "Studio · M4 Max", region: null, state: null, pauseKind: null, available: true };
+const gpu: Host = { id: "h1", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "acme-gpu-1", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: false };
 
 /** The machine chip under the prompter, opened: every computer on two lines, this Mac checked, the
  *  cloud hosts greyed under their own head, and "Add a computer…" at the foot. */
@@ -62,6 +62,19 @@ describe("machine chip", () => {
     const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
     expect(within(menu).getAllByRole("menuitemcheckbox")).toHaveLength(1);
     expect(within(menu).queryByRole("group", { name: "Cloud" })).toBeNull();
+  });
+
+  it("names and marks a cloud host as its driver says, and a host whose driver is not known plainly", async () => {
+    const box: Host = { ...gpu, id: "h2", kind: "aws", driver: { name: "AWS", logo: "aws" }, name: "build-box", region: "us-east-1" };
+    const other: Host = { ...gpu, id: "h3", kind: "hetzner", driver: null, name: "acme-box", region: "fsn1" };
+    const { chip } = await mount([here, box, other]);
+    fireEvent.click(chip);
+    const menu = await waitFor(() => document.querySelector<HTMLElement>(".machine-menu")!);
+    const aws = within(menu).getByRole("menuitemcheckbox", { name: "build-box" });
+    expect(aws.textContent).toContain("AWS · us-east-1 · Running");
+    expect(aws.querySelector('svg[data-brand="aws"]')).not.toBeNull();
+    const unknown = within(menu).getByRole("menuitemcheckbox", { name: "acme-box" });
+    expect(unknown.textContent).toContain("fsn1 · Running");
   });
 
   it("opens the Add a computer sheet from the menu's foot", async () => {

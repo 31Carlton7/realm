@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -323,6 +323,9 @@ export type FakeData = {
   /** Cloud machines. Defaults to a gcloud signed in with one open billing account, two projects
    *  billed to it, none chosen, and no machines. */
   cloud?: CloudStatus;
+  /** What `computers.drivers` answers. Defaults to Google Cloud and Blaxel, and AWS where `cloud`
+   *  offers it, as the server gates both on the same REALM_AWS_HOSTS. */
+  computerDrivers?: ComputerDriver[];
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -538,6 +541,18 @@ export type FakeApi = Api & {
  *  ⌘1…9 all stay within one profile, so a fixture that split its two spaces across two profiles
  *  would model a sidebar with one section in it — not the two-space sidebar these tests mean.
  *  p2 is deliberately left empty; the profile-crossing tests pass their own spaces. */
+/** The registry's three cloud drivers as `computers.drivers` sends them, each on its CLI sign-in. */
+export function fakeDrivers(aws: boolean): ComputerDriver[] {
+  const vm = { stop: true, resize: "none", growDisk: "none", spot: true, gpu: false, idleStop: "host", rename: false, shell: "ssh", link: "tailnet" } as const;
+  const driver = (id: string, name: string, logo: string, capabilities: ComputerDriver["capabilities"]): ComputerDriver =>
+    ({ id, kind: "machine", name, logo, options: [], presets: [], capabilities, accounts: [{ id: null, label: `${name} sign-in` }] });
+  return [
+    driver("gcp", "Google Cloud", "googleCloud", vm),
+    ...(aws ? [driver("aws", "AWS", "aws", vm)] : []),
+    driver("blaxel", "Blaxel", "blaxel", { ...vm, stop: false, resize: "cold", spot: false, idleStop: "provider", shell: "exec", link: "preview" }),
+  ];
+}
+
 export function fakeApi(overrides: FakeData = {}): FakeApi {
   const calls: string[] = [];
   const disposed: string[] = [];
@@ -655,6 +670,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       accounts: [],
       defaultAccounts: { gcp: "cli", aws: "cli", blaxel: "cli" },
     },
+    computerDrivers: overrides.computerDrivers ?? fakeDrivers(overrides.cloud === undefined || overrides.cloud.aws !== null),
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
     // The model catalog the picker's detail pane reads. Empty by default because that is the state
@@ -1236,7 +1252,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
     },
-    listHosts: async () => [{ id: "local", kind: "mac", name: "This Mac", machine: "Carlton's M4 MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
+    listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
+    computerDrivers: async () => { calls.push("computerDrivers"); return data.computerDrivers; },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".
@@ -1677,7 +1694,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push((provider === "gcp" ? `cloudAddHost:${spaceId}` : `cloudAddHost:${provider}:${spaceId}`) + (accountId ? `:${accountId}` : ""));
       const stored = data.cloud.accounts.find((a) => a.id === accountId);
       const n = data.cloud.hosts.length + 1;
-      const spec = given ?? DEFAULT_CLOUD_HOST_SPECS[provider];
+      const spec = given ?? DEFAULT_CLOUD_HOST_SPECS[provider as keyof typeof DEFAULT_CLOUD_HOST_SPECS];
       const host: CloudHost = {
         id: `01J0000000000000000000000${n}`, provider, spaceId, name: `realm-host${n}`, region: spec.region, spec,
         providerRef: provider === "gcp" ? `projects/${data.cloud.gcp.project}/zones/us-central1-a/instances/realm-host${n}`
