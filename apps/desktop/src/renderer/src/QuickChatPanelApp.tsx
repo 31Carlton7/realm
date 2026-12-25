@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { CaretBridge, PressTrackingBridge, RubberBandBridge, ScrollbarStyleBridge, ThemeBridge, TooltipBridge, subscribeSessionEvents } from "./App";
-import { dismissBootSplash } from "./boot-splash";
+import { dismissBootSplash, holdBootSplash } from "./boot-splash";
 import { QuickChat } from "./components/QuickChat";
-import { panelCameIn, putPanelAway } from "./components/quick-chat-panel-frame";
+import { foldPanel, panelCameIn, putPanelAway } from "./components/quick-chat-panel-frame";
 import { Toasts } from "./components/Toasts";
 import { desktopMeetingAssistant } from "./meeting/desktop";
 import { useAssistantPage, useAssistantState } from "./meeting/MeetingAssistantView";
@@ -62,11 +62,26 @@ export function QuickChatPanelApp() {
       if (input) input.focus();
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     };
-    const show = () => step(() => store.getState().showQuickChatPanel()).then(() => {
-      dismissBootSplash();
-      panelCameIn();
-      focusBar();
-    });
+    let opened = false;
+    /* Up from main's word that the window is shown until its word that it is hidden. A panel opened
+       from hidden starts folded, or its bar is drawn whole for a frame before the way in narrows it,
+       and one hidden before its chat is up stays folded. */
+    let up = false;
+    const show = () => {
+      opened = true;
+      holdBootSplash(false);
+      if (!up) foldPanel();
+      up = true;
+      return step(() => store.getState().showQuickChatPanel()).then(() => {
+        /* A mark still waiting to fade in goes at once: its fade out starts from full, and would
+           flash it over the bar. */
+        const boot = document.getElementById("boot");
+        if (boot && getComputedStyle(boot).opacity === "0") boot.remove();
+        dismissBootSplash();
+        if (up) panelCameIn();
+        focusBar();
+      });
+    };
     /* New chat, from the toolbar under an answer: this chat goes (kept in its space if it was saved)
        and an empty bar takes its place, in one step so the panel is not put away in between. */
     newChat.current = () => void step(async () => {
@@ -74,8 +89,12 @@ export function QuickChatPanelApp() {
       await store.getState().showQuickChatPanel();
     }).then(() => requestAnimationFrame(focusBar));
     /* Main's first "shown" can arrive before this listens, so a page loaded to be opened shows at
-       once. One made ahead of the first press waits for it: showing would start a chat nobody asked for. */
-    void (panel?.opening() ?? Promise.resolve(true)).then((opening) => { if (opening) void show(); });
+       once. One made ahead of the first press waits for it: showing would start a chat nobody asked for.
+       Its boot mark is held until then, or the sweep would run in a window nobody sees. */
+    void (panel?.opening() ?? Promise.resolve(true)).then((opening) => {
+      if (opening) void show();
+      else if (!opened) holdBootSplash(true);
+    });
     const offs = [
       subscribeSessionEvents(store),
       rpc().on("spaces.changed", () => store.getState().run(() => store.getState().refreshSpaces())),
@@ -83,6 +102,7 @@ export function QuickChatPanelApp() {
       rpc().on("limits.changed", ({ limits }) => store.getState().applyPlanLimits(limits)),
       rpc().onStatusChange((state) => store.getState().applyConnectionState(state)),
       panel?.onShown(() => void show()),
+      panel?.onHidden?.(() => { up = false; foldPanel(); }),
       panel?.onChatChanged(() => void step(() => store.getState().syncQuickChat())),
       // The chat's own trash deletes it without a step of this page's.
       store.subscribe((s, prev) => { if (prev.quickChat && !s.quickChat && stepping === 0) settle(); }),

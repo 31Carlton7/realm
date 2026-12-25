@@ -301,7 +301,9 @@ export class QuickChatPanel<W extends PanelWindow> {
   close(): void {
     this.wanted = false;
     const win = this.window();
-    if (win?.isVisible()) win.hide();
+    if (!win?.isVisible()) return;
+    win.webContents.send("quick-chat-panel:hidden");
+    win.hide();
   }
 
   /** Whether the quick chat is left out of screen shares and recordings. Applied at once to a panel

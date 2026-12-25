@@ -58,6 +58,16 @@ describe("needsYou, from a server's lists", () => {
     expect(ids(s)).toEqual(["under-archived", "orphan"]);
   });
 
+  it("rolls a question from a sub-agent a cloud session started onto that session, as it does a local one's", () => {
+    // What the Mac holds once it mirrors one from the computer: both rows hosted there.
+    const s = served({
+      sessions: [session("lead", "s1", { host: "h1" }), session("cloud-child", "s1", { host: "h1", status: "waiting_permission", dispatchedBy: { kind: "agent_run", sessionId: "lead" } })],
+      items: [item("lead", "s1", "Lead"), item("cloud-child", "s1", "Pick a database")],
+    });
+    // THE MUTANT: adopted without `dispatchedBy`, and the question is a row of its own beside its lead.
+    expect(ids(s)).toEqual([]);
+  });
+
   it("lists a teammate's sub-agent's request as its own row: a teammate's chat is no session row to count it on", () => {
     // THE MUTANT: count a teammate's chat as a listed lead — its task session's request folds onto a
     // row the sidebar never draws (the teammate is drawn by the team list, and only in its own space),

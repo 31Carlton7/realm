@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
-import { sessionEvent, type AskAnswers, type ComputerAgent, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
+import { sessionEvent, type AskAnswers, type ComputerAgent, type DelegatedChild, type DelegatedRun, type HostProject, type Project, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
 import { RpcError } from "../store/rows";
 import type { Held, HostOutboxStore, OutboxMethod } from "../store/host-outbox";
@@ -8,6 +8,7 @@ import type { HostSession, HostSessionsStore } from "../store/host-sessions";
 import type { SendMessage } from "../sessions/service";
 
 type Remote = StoredSessionEvent & { ephemeral: boolean };
+type Delegation = { sessionId: string; running: DelegatedRun[]; childId?: string; placesOnly?: true };
 
 const CATCH_UP_PAGE = 500;
 const ACTIVE: ReadonlySet<Session["status"]> = new Set(["running", "waiting_permission"]);
@@ -42,8 +43,15 @@ export type HostRouterDeps = {
   /** Whether this Mac has a record of the host at all. */
   knows: (hostId: string) => boolean;
   session: (id: string) => Session | null;
+  /** The sessions `id` started, here. */
+  children: (id: string) => Session[];
   /** Makes the local row for `there`, a session the hosted session `leadId` started on its computer. */
   adopt: (leadId: string, there: Session) => Session;
+  /** Keeps what the computer says of the adopted sub-agent `sessionId`: its task, time and outcome. */
+  relay: (sessionId: string, child: DelegatedChild) => void;
+  /** Says here that the hosted session `leadId`'s sub-agents moved, as a local lead's engine does:
+   *  `running` is its runs on the computer, under this Mac's ids. */
+  delegationChanged: (leadId: string, running: DelegatedRun[], childId?: string) => void;
   spaceName: (spaceId: string) => string | null;
   /** The computer's name, as the transcript says it. */
   hostName?: (hostId: string) => string | null;
@@ -141,6 +149,8 @@ export class HostRouter {
   /** Per `hostId\nremoteId`, a session there being looked at to adopt, and those found not this Mac's. */
   private adopting = new Map<string, Promise<void>>();
   private strangers = new Set<string>();
+  /** Per hosted lead here, its sub-agents' runs on the computer, under this Mac's ids. */
+  private runs = new Map<string, DelegatedRun[]>();
   private readonly startedAt = Date.now();
   private closed = false;
 
@@ -541,14 +551,20 @@ export class HostRouter {
     if (this.closed) { c.close(); throw new RpcError("HOST_ROUTER_CLOSED", "Realm is shutting down"); }
     const rows = this.d.store.onHost(hostId);
     for (const r of rows) this.held.set(r.sessionId, []);
-    c.onEvent((event, payload) => { if (event === "session.event") this.onRemote(hostId, c, payload as Remote); });
+    c.onEvent((event, payload) => {
+      if (event === "session.event") this.onRemote(hostId, c, payload as Remote);
+      else if (event === "delegation.changed") void this.onDelegation(hostId, c, payload as Delegation).catch((e) => this.d.log?.(`[host ${hostId}] could not read a sub-agent: ${e instanceof Error ? e.message : String(e)}`));
+    });
     c.onClose(() => this.dropped(hostId, c));
     try {
       const info = await c.call<{ protocol?: unknown }>("system.info");
       this.protocols.set(hostId, typeof info?.protocol === "number" ? info.protocol : 1);
       // Before the catch-up, so a card a sub-agent raised while the link was down shows now.
-      if (rows.length > 0 && this.protocols.get(hostId)! >= ADOPTS_FROM) await this.adoptChildren(c, hostId, rows.map((r) => r.remoteSessionId));
+      const adopts = rows.length > 0 && this.protocols.get(hostId)! >= ADOPTS_FROM;
+      if (adopts) await this.adoptChildren(c, hostId, rows.map((r) => r.remoteSessionId));
       for (const r of rows) await this.catchUp(c, r);
+      // A sub-agent that moved while the link was down: where each stands there now.
+      if (adopts) await this.refreshLeads(c, hostId, rows);
     } catch (e) {
       for (const r of rows) this.held.delete(r.sessionId);
       c.close();
@@ -619,6 +635,64 @@ export class HostRouter {
     const row = this.d.store.insert({ sessionId: local.id, hostId, remoteSpaceId: lead.remoteSpaceId, remoteSessionId: there.id });
     this.held.set(row.sessionId, []);
     await this.catchUp(c, row);
+  }
+
+  /** The runs of a hosted lead's sub-agents, as its computer last said them. */
+  delegatedRuns(leadId: string): DelegatedRun[] {
+    return this.runs.get(leadId) ?? [];
+  }
+
+  /**
+   * The computer said a session there began, settled or let go of a sub-agent. When the session is
+   * one of this Mac's, the sub-agent is adopted if it is new, what it was asked and how it ended are
+   * read again, and the change is said here under this Mac's ids, as a local sub-agent's is: the
+   * lead's Agents tab and row read it then.
+   */
+  private async onDelegation(hostId: string, c: CtlClient, p: Delegation): Promise<void> {
+    if (this.closed || (this.protocols.get(hostId) ?? 1) < ADOPTS_FROM) return;
+    const lead = this.d.store.byRemote(hostId, p.sessionId);
+    if (!lead) return;
+    if (p.childId) await this.claim(hostId, c, p.childId);
+    this.runs.set(lead.sessionId, this.localRuns(hostId, p.running));
+    const child = p.childId ? this.d.store.byRemote(hostId, p.childId) : null;
+    if (!p.placesOnly) {
+      for (const row of child ? [child] : this.adoptedUnder(hostId, lead.sessionId)) await this.relay(c, lead, row);
+    }
+    this.d.delegationChanged(lead.sessionId, this.runs.get(lead.sessionId)!, child?.sessionId);
+  }
+
+  /** On a connect: every lead with sub-agents here, read again from the computer. */
+  private async refreshLeads(c: CtlClient, hostId: string, rows: HostSession[]): Promise<void> {
+    for (const lead of rows) {
+      const kids = this.adoptedUnder(hostId, lead.sessionId);
+      if (kids.length === 0) continue;
+      const { running } = await c.call<{ running: DelegatedRun[] }>("delegation.running", { sessionId: lead.remoteSessionId });
+      this.runs.set(lead.sessionId, this.localRuns(hostId, running));
+      for (const row of kids) await this.relay(c, lead, row);
+      this.d.delegationChanged(lead.sessionId, this.runs.get(lead.sessionId)!);
+    }
+  }
+
+  private async relay(c: CtlClient, lead: HostSession, row: HostSession): Promise<void> {
+    const { child } = await c.call<{ child: DelegatedChild | null }>("delegation.child", { sessionId: lead.remoteSessionId, childId: row.remoteSessionId });
+    if (child) this.d.relay(row.sessionId, child);
+  }
+
+  /** The hosted sessions here `leadId` started on `hostId`. */
+  private adoptedUnder(hostId: string, leadId: string): HostSession[] {
+    return this.d.children(leadId).flatMap((s) => {
+      const row = this.d.store.get(s.id);
+      return row?.hostId === hostId ? [row] : [];
+    });
+  }
+
+  /** `running` under this Mac's ids. A peer the lead only asked is a session there this Mac does not
+   *  mirror, and is left out. */
+  private localRuns(hostId: string, running: DelegatedRun[]): DelegatedRun[] {
+    return running.flatMap((r) => {
+      const row = this.d.store.byRemote(hostId, r.sessionId);
+      return row ? [{ ...r, sessionId: row.sessionId }] : [];
+    });
   }
 
   private apply(sessionId: string, e: StoredSessionEvent, ephemeral: boolean): void {

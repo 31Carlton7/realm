@@ -34,9 +34,9 @@ describe("the panes' corner", () => {
   });
 
   it("is the one corner the rim, the sidebar, the session and the side panel read", () => {
-    expect(rule(".workspace-frame::before")).toContain(`border-radius: ${corner} ${corner} 0 0; corner-shape: var(--corner-frame);`);
-    expect(rule(".workspace-frame::after")).toContain(`border-radius: ${corner} ${corner} 0 0; corner-shape: var(--corner-frame);`);
-    expect(rule(".sidebar::before")).toContain(`border-top-left-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    expect(rule(".workspace-frame::before")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    expect(rule(".workspace-frame::after")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame);`);
+    expect(rule(".sidebar::before")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame);`);
     expect(rule(".main::before")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame);`);
     expect(rule(".panel[data-top-right] > .panel-body")).toContain(`border-top-right-radius: ${corner}; corner-shape: var(--corner-frame);`);
     const body = rule(panel);
@@ -95,14 +95,20 @@ describe("the panes' sheet", () => {
     expect(rule(".main > .page-overlay")).toContain("inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0;");
   });
 
-  it("leaves the sidebar its own rim, ended at the column's edge", () => {
-    // THE MUTANT: the frame's rim back to the window's full width: its line runs on across the sheet's top
-    // and squares off the sheet's top-left corner.
-    expect(rule(".sidebar")).toContain("anchor-name: --sidebar-column;");
+  it("leaves the sidebar a sheet of its own, ended where the column's gap begins", () => {
+    // THE MUTANTS: the frame's rim back to the window's full width, so its line runs on across the chat's
+    // top; or ended at the column's box, so the sidebar's sheet runs into the gap with no space to the chat.
+    expect(rule(".sb-resize")).toContain("anchor-name: --sidebar-gap;");
     for (const box of [".workspace-frame::before", ".workspace-frame::after"]) {
-      expect(rule(box), box).toContain("right: anchor(--sidebar-column right, 0px); border-right: 0; border-top-right-radius: 0;");
+      expect(rule(box), box).toContain("right: anchor(--sidebar-gap left, 0px);");
+      expect(rule(box), box).toContain("inset: var(--frame-top) 0 var(--pane-gap);");
       expect(rule(`.app[data-sidebar-folded] ${box}`), box).toContain("display: none;");
     }
+    // The frame's colour fills the gap beside the sheet and the gap below it, and nothing over the rail.
+    expect(rule(".workspace-frame::before")).toContain("clip-path: inset(0 calc(0px - var(--pane-gap)) calc(0px - var(--pane-gap)) 0);");
+    // The gap is the column's: its resize handle, with the lit line down the gap's middle.
+    expect(rule(".sb-resize")).toContain("width: var(--sidebar-gap);");
+    expect(rule(".sb-resize::after")).toContain("inset-inline-start: calc((var(--pane-gap) - 3px) / 2); width: 3px; border-radius: var(--r-pill);");
   });
 });
 
@@ -138,11 +144,28 @@ describe("the bar under the window's top-right buttons", () => {
     // THE MUTANT: one rule for any trail (`.app[data-trail]`) at one button's room: with the panel put
     // away the chat's ⋯ sits exactly under "Hide session" and cannot be clicked.
     const bar = ".panel[data-top-right]:not([data-tabbed]) > .panel-bar";
-    expect(rule(`.app[data-trail="1"] ${bar}`)).toContain("padding-right: calc(14px + 28px + 2px - var(--pane-gap));");
-    expect(rule(`.app[data-trail="2"] ${bar}`)).toContain("padding-right: calc(14px + 2 * 28px + 2px + 2px - var(--pane-gap));");
+    expect(rule(`.app[data-trail="1"] ${bar}`)).toContain("padding-right: calc(28px + 2px);");
+    expect(rule(`.app[data-trail="2"] ${bar}`)).toContain("padding-right: calc(2 * 28px + 2px + 2px);");
     const overlay = ':root[data-window-controls="overlay"]';
     expect(rule(`${overlay} .app[data-trail="2"] ${bar}`)).toContain("padding-right: calc(14px + 2 * 28px + 2px + 2px + var(--controls-w) - var(--pane-gap));");
     expect(css).not.toContain(":has(> .window-trail)");
+  });
+
+  it("ends the trail's last button on the right edge of the sheet under it (12-25)", () => {
+    // THE MUTANT: the trail back at the bar's own 14px, about 6 pt short of the pane's edge.
+    expect(rule(".window-trail")).toContain("right: var(--pane-gap);");
+  });
+});
+
+describe("the title row's ticks", () => {
+  it("stand on the centre of the gutter between the sheets under them", () => {
+    // THE MUTANTS: the left tick back on the first pane's bar, at the chat's edge rather than the gap's
+    // centre; the side panel's tick back at its column's left, 3 px short of the gap's centre.
+    expect(rule(".panel[data-first-leaf] > .panel-bar::before")).toContain("content: none;");
+    expect(rule(".sb-resize::before")).toContain("left: calc((var(--sidebar-gap) - var(--frame-border) - var(--hairline-w)) / 2);");
+    expect(rule(".sidebar[data-collapsed] .sb-resize::before")).toContain("content: none;");
+    expect(rule('.panehost[data-panel="beside"] > .view-panel > .panel[data-window-top] > .panel-bar::before'))
+      .toContain("left: calc(var(--pane-gap) / 2 - var(--frame-border) - var(--hairline-w) / 2);");
   });
 });
 

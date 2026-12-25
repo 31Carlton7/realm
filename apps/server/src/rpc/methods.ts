@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
-import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DAEMON_PROTOCOL, Methods, type ComputerAgent, type ComputerRealm, type ComputerSignIn, type ComputerSetup, type DelegatedRun, type ExistingCheck, type HostProject, type MethodName, type MethodResult, type RemoteSuggestion, type SetupStepId, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl } from "../computers/clone";
@@ -132,6 +132,8 @@ export type Deps = {
   /** Settings ▸ Usage ▸ Cloud. Optional where a test builds the methods without it. */
   cloudSpend?: CloudSpendService;
   delegation: DelegationEngine;
+  /** A hosted session's sub-agents' runs on its computer (`HostRouter.delegatedRuns`). */
+  hostedRuns?: (sessionId: string) => DelegatedRun[];
   /** A session's sub-agents read back from the tables, and its Agents tab. */
   children: DelegatedChildren;
   agentRuns: AgentRunService;
@@ -1326,7 +1328,7 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
-  reg("delegation.running", (p) => ({ running: d.delegation.liveRuns(p.sessionId), groups: d.sessions.deferredGroups(p.sessionId) }));
+  reg("delegation.running", (p) => ({ running: [...d.delegation.liveRuns(p.sessionId), ...(d.hostedRuns?.(p.sessionId) ?? [])], groups: d.sessions.deferredGroups(p.sessionId) }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
   reg("delegation.report", (p) => ({ report: d.sessions.deferredReport(p.sessionId, p.groupId, p.childId) }));
   // The tables' side of the same subject: every child a session ever started, settled ones included.
