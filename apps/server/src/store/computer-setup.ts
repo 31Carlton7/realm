@@ -6,6 +6,7 @@ import { now } from "./rows";
 type StepRow = { step: string; state: SetupStep["state"]; started_at: number | null; ended_at: number | null; error: string | null; fix: string | null };
 
 const ORDER = SetupStepIdSchema.options;
+const SSH_TUNNEL = JSON.stringify({ kind: "ssh-tunnel" });
 
 /** A computer's setup as `computer_setup_steps` and the `cloud_hosts` row keep it. */
 export class ComputerSetupStore implements SetupStore {
@@ -55,8 +56,12 @@ export class ComputerSetupStore implements SetupStore {
       .run(hostId, step, row.state, row.startedAt, row.endedAt, row.error, row.fix);
   }
 
+  /** A computer that has been set up is reached through its SSH tunnel from then on, as every computer
+   *  setup runs on is. */
   setState(hostId: string, state: SetupState): void {
-    this.db.prepare("UPDATE cloud_hosts SET setup_state = ?, updated_at = ? WHERE id = ?").run(state, now(), hostId);
+    this.db.prepare(`UPDATE cloud_hosts SET setup_state = ?, updated_at = ?,
+      endpoint_json = CASE WHEN ? = 'ready' THEN COALESCE(endpoint_json, '${SSH_TUNNEL}') ELSE endpoint_json END WHERE id = ?`)
+      .run(state, now(), state, hostId);
   }
 
   facts(hostId: string): { os: string | null; arch: string | null; remotePort: number | null } {

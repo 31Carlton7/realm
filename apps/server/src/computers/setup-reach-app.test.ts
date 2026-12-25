@@ -88,16 +88,19 @@ function gcloud(key: string): Gcloud {
   };
 }
 
-async function bootMac(computer: { port: number; token: string }, extra: { gcloud?: Gcloud } = {}) {
-  const userHome = tempDir("realm-user-");
+async function bootMac(
+  computer: { port: number; token: string },
+  o: { gcloud?: Gcloud; home?: string; secrets?: ReturnType<typeof memorySecrets> } = {},
+) {
+  const { home = tempDir("realm-mac-"), secrets = memorySecrets(), ...extra } = o;
   const app = await createApp({
-    home: tempDir("realm-mac-"), port: 0, token: "mac-token", userHome, computerSecrets: memorySecrets(),
+    home, port: 0, token: "mac-token", userHome: tempDir("realm-user-"), computerSecrets: secrets,
     adapters: { fake: new FakeAdapter({ script: [] }) },
     ssh: { shell: async () => computerShell(computer.token), spawn: tunnelTo(computer.port), answers: async () => true },
     ...extra,
   });
   apps.push(app);
-  return { app, c: await connect({ kind: "url", url: `ws://127.0.0.1:${app.port}`, token: "mac-token", ca: null, allowPlaintext: false }) };
+  return { app, home, secrets, c: await connect({ kind: "url", url: `ws://127.0.0.1:${app.port}`, token: "mac-token", ca: null, allowPlaintext: false }) };
 }
 
 /** Waits out setup, then runs a turn there from this Mac. */
@@ -132,12 +135,23 @@ describe("a computer set up over SSH", () => {
 
   it("is reached through its tunnel once setup of a computer the person has finishes", { timeout: 60_000 }, async () => {
     const computer = await bootComputer();
-    const { app, c } = await bootMac(computer);
+    const { app, home, secrets, c } = await bootMac(computer);
+    let hostId: string;
     try {
-      const added = await c.call<{ hostId: string }>("computers.add", { name: "lab", spaceId: null, ssh: { host: "192.0.2.4", port: 22, user: "dev" }, hostKeys: [hostKey()] });
-      await setUpAndRunATurn(app, c, added.hostId);
+      hostId = (await c.call<{ hostId: string }>("computers.add", { name: "lab", spaceId: null, ssh: { host: "192.0.2.4", port: 22, user: "dev" }, hostKeys: [hostKey()] })).hostId;
+      await setUpAndRunATurn(app, c, hostId);
     } finally {
       c.close();
+    }
+
+    // Its token is in the Keychain, so it stays available after Realm restarts.
+    await app.close();
+    apps.splice(apps.indexOf(app), 1);
+    const again = await bootMac(computer, { home, secrets });
+    try {
+      await waitFor(async () => (await again.c.call<{ hosts: { id: string; available: boolean }[] }>("hosts.list")).hosts.find((h) => h.id === hostId)?.available === true);
+    } finally {
+      again.c.close();
     }
   });
 });
