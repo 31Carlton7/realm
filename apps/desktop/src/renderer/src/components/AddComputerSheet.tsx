@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import type { CloudHostSpec, CloudStatus, ComputerDriver, ComputerSetup, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
+import type { CloudHostSpec, CloudStatus, ComputerDriver, ComputerRealm, ComputerSetup, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
@@ -497,6 +497,42 @@ function MachineConfirm({ provider, onBack }: { provider: CloudAddProvider; onBa
       <div className="confirm-stack">
         <p className="confirm-line">{copy.line}</p>
         <p className="confirm-body">{copy.body} Realm can't run sessions on it yet.</p>
+      </div>
+    </Sheet>
+  );
+}
+
+/** The ask before a session goes to a computer whose Realm does not match this Mac's (SPEC 2.2). An
+ *  older one can be updated first, or used as it is; one newer than this Mac speaks to it only once
+ *  this Mac is updated. */
+export function ComputerOlderSheet({ sessionId, hostId, name, realm }: { sessionId: string; hostId: string; name: string; realm: ComputerRealm }) {
+  const closeSheet = useApp((s) => s.closeSheet);
+  const setSessionHost = useApp((s) => s.setSessionHost);
+  const updateComputerFor = useApp((s) => s.updateComputerFor);
+  const run = useApp((s) => s.run);
+  if (realm.fit === "update-mac") {
+    return (
+      <Sheet title="Update this Mac first" onClose={closeSheet} width={420} tone="confirm"
+        footer={<button type="button" className="btn primary" onClick={closeSheet}>OK</button>}>
+        <div className="confirm-stack">
+          <p className="confirm-line">{name} has Realm {realm.version}, which this Mac's Realm cannot talk to.</p>
+          <p className="confirm-body">Update Realm on this Mac, then pick {name} again.</p>
+        </div>
+      </Sheet>
+    );
+  }
+  const useAnyway = () => { closeSheet(); run(() => setSessionHost(sessionId, hostId, null)); };
+  const update = () => run(() => updateComputerFor(sessionId, hostId, name));
+  return (
+    <Sheet title={`Update Realm on ${name} first?`} onClose={closeSheet} width={420} tone="confirm"
+      footer={<>
+        <button type="button" className="btn ghost" onClick={closeSheet}>Cancel</button>
+        <button type="button" className="btn ghost" onClick={useAnyway}>Use it anyway</button>
+        <button type="button" className="btn primary" onClick={update}>Update Realm on it</button>
+      </>}>
+      <div className="confirm-stack">
+        <p className="confirm-line">{name} has Realm {realm.version}, older than this Mac's.</p>
+        <p className="confirm-body">A session there may not work until it is updated. The update waits for any turn running there to end, and goes back to {realm.version} if the new version fails its check.</p>
       </div>
     </Sheet>
   );

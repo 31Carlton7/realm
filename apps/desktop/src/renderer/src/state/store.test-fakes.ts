@@ -7,7 +7,7 @@ import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, Resourc
 import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
-import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ExistingCheck, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
+import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver, type ComputerRealm, type ExistingCheck, type Host, type HostProject, type RemoteSuggestion, type SshConfigHost, type SshTarget } from "@realm/contracts";
 import { RpcError } from "../rpc/client";
 
 /** Zeroed usage totals — the shape every row of a `UsageSummary` carries. */
@@ -336,6 +336,12 @@ export type FakeData = {
   /** How `computers.ssh.check` answers. By default a computer known to the person's known_hosts that
    *  answers with their key, running Linux. */
   computerCheck?: (ssh: SshTarget, hostKeys?: string[]) => ExistingCheck;
+  /** The computers after this Mac that `hosts.list` answers. None by default. */
+  hosts?: Host[];
+  /** What `computers.version` answers for each computer: the same as this Mac by default. */
+  computerRealm?: Record<string, ComputerRealm>;
+  /** What `computers.projects` answers for each computer: none by default. */
+  hostProjects?: Record<string, HostProject[]>;
   /** The code editors `editors.list` reports as installed. None by default — a test that wants the
    *  path menu's editor item says which. */
   editors?: InstalledEditor[];
@@ -697,6 +703,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     },
     computerDrivers: overrides.computerDrivers ?? fakeDrivers(overrides.cloud === undefined || overrides.cloud.aws !== null),
     sshHosts: overrides.sshHosts ?? { hosts: [], remotes: [] },
+    hosts: overrides.hosts ?? [],
+    computerRealm: overrides.computerRealm ?? {},
+    hostProjects: overrides.hostProjects ?? {},
     computerCheck: overrides.computerCheck ?? (() => ({ answered: true, hostKeys: ["ssh-ed25519 AAAAC3Nza"], fingerprints: ["SHA256:q3Vf9xTw"], keySource: "known_hosts", system: "Linux x86_64", problem: null })),
     laya: overrides.laya ?? { mode: "off", installed: false, runtime: { state: "not-installed", python: { path: "/opt/homebrew/bin/python3.13", version: "3.13.12" } }, stepsLogged: 0, dir: "/Users/u/Realm/laya", assist: { available: false, reason: "No checkpoint has been evaluated yet. Train Laya on this Mac first; Assist unlocks when one scores 95% on held-out steps.", threshold: null, accuracy: null } },
     cliStatus: overrides.cliStatus ?? [],
@@ -1280,7 +1289,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       const row = data.sessions.find((x) => x.id === id);
       if (row) row.seenSeq = Math.max(row.seenSeq, seq);
     },
-    listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }],
+    listHosts: async () => [{ id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true }, ...data.hosts],
     computerDrivers: async () => { calls.push("computerDrivers"); return data.computerDrivers; },
     computerSshHosts: async () => { calls.push("computerSshHosts"); return data.sshHosts; },
     computerCheck: async (ssh, hostKeys) => {
@@ -1296,6 +1305,9 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     computerSetup: async (id, from) => { calls.push(`computerSetup:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerSetupGet: async (id) => { calls.push(`computerSetupGet:${id}`); return { hostId: id, state: "not-set-up", steps: [] }; },
     computerLog: async (id) => { calls.push(`computerLog:${id}`); return { path: `/scratch/logs/computers/${id}.log` }; },
+    computerVersion: async (id) => { calls.push(`computerVersion:${id}`); return data.computerRealm[id] ?? { version: "3.2.0", protocol: 2, fit: "same" }; },
+    computerUpdate: async (id) => { calls.push(`computerUpdate:${id}`); return { hostId: id, state: "setting-up", steps: [] }; },
+    computerProjects: async (id) => { calls.push(`computerProjects:${id}`); return { projects: data.hostProjects[id] ?? [] }; },
     systemInfo: async () => { calls.push("systemInfo"); return { userName: "Carlton", detachedSince: data.detachedSince ?? null }; },
     pickFolder: async () => "/tmp/picked-repo",
     // Whatever a test parks in `data.pickFiles` is what the native picker "returns".
@@ -1880,6 +1892,12 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       if (!env) throw new Error(`no environment ${environmentId}`);
       if (env.spaceId !== data.sessions[i]!.spaceId) throw new Error("that environment belongs to another space");
       const s = { ...data.sessions[i]!, environmentId, cwd: env.path }; data.sessions[i] = s; return s;
+    },
+    setSessionHost: async (id, host, project) => {
+      calls.push(`setSessionHost:${id}=${host}:${project?.id ?? ""}`);
+      const i = data.sessions.findIndex((x) => x.id === id); if (i < 0) throw new Error(`no session ${id}`);
+      if (data.sessions[i]!.lastEventSeq > 0) throw new Error("this session has already run; it can no longer move to another computer");
+      const s = { ...data.sessions[i]!, host, hostProject: host === "local" ? null : project }; data.sessions[i] = s; return s;
     },
     sessionMoveOptions: async (id) => {
       calls.push(`sessionMoveOptions:${id}`);
