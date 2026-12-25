@@ -1153,8 +1153,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         if (!host?.providerRef) throw new SetupError("This computer was never made", "Remove it and add a new one.");
         const up = await waitForMachine({
           provider: cloudProviders.get(host.provider, host.accountId), ref: host.providerRef, signal,
-          scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }), answers: opts.ssh?.answers,
-          pinned: knownHosts.pinned(hostId),
+          scan: (target) => scannedKeys({ host: target.host, port: target.port, user: target.user }),
+          answers: opts.ssh?.answers, pinned: knownHosts.pinned(hostId),
         });
         cloudHosts.setSsh(hostId, up.target, up.hostKeys?.map(fingerprint) ?? null);
         if (!up.hostKeys) return "the provider showed no host keys in time, so the ones pinned before are kept";

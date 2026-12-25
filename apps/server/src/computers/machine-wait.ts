@@ -36,8 +36,7 @@ export type MachineUp = { target: SshTarget; hostKeys: string[] | null; scanned:
  * Wait (SPEC 2): polls the machine until it runs and has an address, then reads its host keys from the
  * provider, which on Google Cloud the guest agent writes to guest attributes once it boots. If none show
  * within `keysWithinMs`, the keys SSH offers are taken instead (SPEC 5.2's fallback), unless keys are
- * pinned already, which are kept. Either way it ends
- * once port 22 answers.
+ * pinned already, which are kept. Either way it ends once port 22 answers.
  */
 export async function waitForMachine(d: MachineWaitDeps): Promise<MachineUp> {
   const now = d.now ?? Date.now;

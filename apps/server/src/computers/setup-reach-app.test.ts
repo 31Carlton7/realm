@@ -1,10 +1,9 @@
-import { spawn } from "node:child_process";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeAdapter } from "@realm/adapters";
-import type { Session } from "@realm/contracts";
+import type { ComputerSetup, Session } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
 import type { Gcloud } from "../cloud/gcp";
@@ -105,10 +104,12 @@ async function bootMac(
 
 /** Waits out setup, then runs a turn there from this Mac. */
 async function setUpAndRunATurn(app: App, c: Awaited<ReturnType<typeof connect>>, hostId: string) {
-  let setup: { state: string; steps: { step: string; state: string; error: string | null }[] } | null = null;
-  await waitFor(async () => !["setting-up", "not-set-up"].includes((setup = await c.call("computers.setup.get", { id: hostId })).state), { timeout: 20_000 });
-  expect(setup!.steps.filter((s) => s.state === "failed" && s.step !== "claude")).toEqual([]);
-  expect(setup!.state).toBe("ready");
+  const setup = () => c.call<ComputerSetup>("computers.setup.get", { id: hostId });
+  await waitFor(async () => !["setting-up", "not-set-up"].includes((await setup()).state), { timeout: 20_000 });
+  // This build pins no claude to install there, and a computer without it still runs Codex.
+  const done = await setup();
+  expect(done.steps.filter((s) => s.state === "failed" && s.step !== "claude")).toEqual([]);
+  expect(done.state).toBe("ready");
 
   const { hosts } = await c.call<{ hosts: { id: string; available: boolean }[] }>("hosts.list");
   expect(hosts.find((h) => h.id === hostId)?.available).toBe(true);
