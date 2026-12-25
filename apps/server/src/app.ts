@@ -138,6 +138,7 @@ import { DelegationEngine } from "./delegation/engine";
 import { announceDelegation } from "./delegation/announce";
 import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
+import { aboveLead } from "./delegation/dispatch";
 import { DelegatedChildren } from "./delegation/children";
 import { Teammates } from "./delegation/teammates";
 import { ReviewService } from "./delegation/review";
@@ -1837,6 +1838,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
       modeSet: async (id, mode) => { await agentRuns?.cascadeMode(id, mode); },
+      // A session is a child of at most one registry; a browser agent's lead is read off its record.
+      modeRefusal: (id, mode) => {
+        const browserLead = browserAgents?.parentOf(id) ?? null;
+        // A browser agent whose lead is gone is held where it is, as `leadMode` holds an agent_run child.
+        const lead = agentRuns?.modeCap(id)
+          ?? (browserLead ? (sessionsStore.get(browserLead) ?? sessionsStore.get(id))?.permissionMode ?? null : null);
+        return lead === null ? null : aboveLead(mode, lead);
+      },
     } });
   sessionService = sessions;
   // The delegation stack (Plan 11 W5 + Plan 13 W1): ONE engine (settle/drain + one-run-per-parent,

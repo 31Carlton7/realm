@@ -5,7 +5,8 @@
  * do over the socket. It is an allowlist so a method added later is refused until someone decides
  * the CLI needs it. Never add the ones that answer for the user or loosen what agents may do:
  * `sessions.respondPermission`, `sandbox.set`, `sandbox.setDefaults`, `settings.set`,
- * `terminals.write`, `sessions.setOptions`, `teammates.update`, or the one that sets a team's access.
+ * `terminals.write`, `sessions.setOptions`, `delegation.raiseToLead`, `teammates.update`, or the one
+ * that sets a team's access.
  *
  * `remote.pair.answer` depends on who owns the server (`ServerOwner`). Realm's window can accept a
  * phone, and a phone an agent paired could answer permission cards as itself, so there the CLI's

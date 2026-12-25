@@ -3,11 +3,11 @@ import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunC
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { fenceAgentOutput, sessionLink } from "@realm/contracts";
 import { placeInLine } from "@realm/view";
-import { childPermissionMode, cleanupWorktree, errorMessage, modeLabel, rank, resolveAgentKind, resolveEnvironment, resolveSkillSubset, startSentence, taskName, type ChildMode, type EnvironmentChoice, type EnvironmentDeps } from "./dispatch";
+import { aboveLead, childPermissionMode, cleanupWorktree, errorMessage, modeLabel, rank, resolveAgentKind, resolveEnvironment, resolveSkillSubset, startSentence, taskName, type ChildMode, type EnvironmentChoice, type EnvironmentDeps } from "./dispatch";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok } from "../mcp/tool-result";
 import type { RpcServer } from "../rpc/server";
-import { NotFoundError } from "../store/rows";
+import { NotFoundError, RpcError } from "../store/rows";
 import { GIT_DIFF_FLAGS, gitCapture, type GitRun } from "../workspace/git-exec";
 import { HOW_TO_ANSWER, goesTogether, listMessages } from "../sessions/inbox";
 import { commitOf, workBase } from "../workspace/main-branch";
@@ -156,7 +156,7 @@ export class AgentRunService {
 
   constructor(private readonly d: {
     settings: SettingsLike;
-    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "readFromAgents" | "setEnvironment" | "completeDeferredGroup" | "publishDelegationGroup">;
+    sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "readFromAgents" | "setEnvironment" | "completeDeferredGroup" | "publishDelegationGroup" | "allowOpenPermissions" | "respondPermission" | "openPermissionRequestIds">;
     deferred?: DeferredDelegation;
     rpc: Pick<RpcServer, "broadcast">;
     /** The shared settle/drain + run registry — the SAME instance `BrowserAgentService` uses. */
@@ -446,6 +446,63 @@ export class AgentRunService {
       if (rank(child.permissionMode) <= rank(mode)) continue;
       await this.d.sessions.setOptions(child.id, { permissionMode: mode }).catch(() => { /* deleted under us; nothing left to lower */ });
     }
+  }
+
+  /**
+   * The mode this session's lead runs in, which is the most it may ever be set to (`aboveLead`), or
+   * null for a session nobody delegated with `agent_run`. A teammate's task is capped at the
+   * teammate's mode, which is what it was born under. A child whose lead is gone is capped at its own
+   * mode: with nobody above it, there is nothing it may be raised to.
+   */
+  leadMode(sessionId: string): string | null {
+    const record = this.childRecord(sessionId);
+    if (!record) return null;
+    const teammate = this.d.teammates?.childOf(record.parentSessionId) ?? null;
+    if (teammate) return teammate.permissionMode;
+    try { return this.d.sessions.get(record.parentSessionId).permissionMode; } catch { /* lead deleted */ }
+    try { return this.d.sessions.get(sessionId).permissionMode; } catch { return null; }
+  }
+
+  /**
+   * The most this session's mode may be set to (`aboveLead`), or null where nothing here caps it: a
+   * session nobody delegated, and a teammate's task. A task's own chip is the person's to move past
+   * its teammate (`teammates/service.test.ts`, "on a task session changes that task alone"), and the
+   * teammate's chip moves all of them together (`followOptions`).
+   */
+  modeCap(sessionId: string): string | null {
+    const record = this.childRecord(sessionId);
+    if (!record || this.d.teammates?.childOf(record.parentSessionId)) return null;
+    return this.leadMode(sessionId);
+  }
+
+  /**
+   * The person gave these sub-agents their lead's access, from a card or a sub-agent's chip: each one
+   * below its lead's mode is raised to exactly that mode, never past it (`aboveLead` refuses more in
+   * `setOptions`). A child at or above its lead's mode, or on a harness Realm cannot set a mode on, is
+   * left as it is, so the action never lowers anything.
+   *
+   * Raised into Full access, the cards a child already has up that Full access would not have asked
+   * are answered Allow (`allowOpenPermissions`): the person has just said to stop asking for it. The
+   * one card the person pressed this on (`allow`) is answered Allow whatever it asks, because that
+   * press was the answer to it — once its child was raised. Callers check it was the person (`delegation.raiseToLead`).
+   */
+  async raiseToLead(ids: readonly string[], allow?: { sessionId: string; requestId: string }): Promise<{ id: string; permissionMode: string }[]> {
+    const raised: { id: string; permissionMode: string }[] = [];
+    for (const id of new Set(ids)) {
+      const lead = this.leadMode(id);
+      if (lead === null) throw new RpcError("NOT_A_SUBAGENT", "only a sub-agent can be given its lead's access");
+      const child = this.d.sessions.get(id);
+      if (!AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind] || rank(child.permissionMode) >= rank(lead)) continue;
+      await this.d.sessions.setOptions(id, { permissionMode: lead });
+      raised.push({ id, permissionMode: lead });
+      this.d.sessions.allowOpenPermissions(id);
+    }
+    // Only on a child this raised: a card pressed after its lead came down (the button was stale)
+    // gave nothing, so it answers nothing either, and stays up for the person to read again.
+    if (allow && raised.some((r) => r.id === allow.sessionId) && this.d.sessions.openPermissionRequestIds(allow.sessionId).includes(allow.requestId)) {
+      await this.d.sessions.respondPermission(allow.sessionId, allow.requestId, "allow", undefined, "person");
+    }
+    return raised;
   }
 
   /** Stop a child Realm cannot hold to `mode`, and write down why before the stop settles its run. */

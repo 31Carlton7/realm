@@ -176,6 +176,20 @@ export function modeLabel(mode: string): string {
   return PERMISSION_MODES.find((m) => m.id === mode)?.label ?? mode;
 }
 
+/**
+ * Why `mode` is refused for a sub-agent whose lead's mode is `leadMode`, or null when it is allowed.
+ *
+ * THE INVARIANT: a sub-agent never runs above the session that started it. It is born at
+ * min(lead, requested) (`childPermissionMode`), lowering the lead lowers it (`cascadeMode`), and every
+ * later set of its mode, from a person or not, passes through here (`SessionService.setOptions`). So
+ * a person can give a sub-agent its lead's access, and nobody can give it more than that: the lead
+ * is what the person chose to trust.
+ */
+export function aboveLead(mode: string, leadMode: string): string | null {
+  if (rank(mode) <= rank(leadMode)) return null;
+  return `a sub-agent never runs above the session that started it, which is in ${modeLabel(leadMode)}`;
+}
+
 export type ChildMode = {
   ok: true;
   /** What the child's row is written with. */

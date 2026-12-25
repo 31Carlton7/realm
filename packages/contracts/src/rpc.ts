@@ -2141,6 +2141,16 @@ export const Methods = {
   /** Take one of a session's sub-agents off its prompter's row. It keeps running if it was, and stays in
    *  the Agents tab; the row is the only thing that forgets it. */
   "delegation.dismiss": { params: z.object({ sessionId: IdSchema, id: SubagentIdSchema }), result: z.object({ dismissed: z.array(SubagentIdSchema) }) },
+  /**
+   * The person gives sub-agents their lead's access: each one below its lead's mode is raised to
+   * exactly that mode, never past it, and in Full access the cards it already has up that Full access
+   * would not have asked are answered Allow. `allow` is the card this was pressed on, answered Allow
+   * once its sub-agent was raised. The person's alone: refused (FORBIDDEN) from Realm's own code and
+   * from an agent driving the window (`drivenBy`, the `APP_DRIVE_GLOBAL` invariant). `raised` lists
+   * the ones whose mode moved.
+   */
+  "delegation.raiseToLead": { params: z.object({ ids: z.array(IdSchema).min(1).max(64), allow: z.object({ sessionId: IdSchema, requestId: z.string() }).optional(), drivenBy: DrivenBySchema.optional() }),
+    result: z.object({ raised: z.array(z.object({ id: IdSchema, permissionMode: z.string() })) }) },
   /** What the Agents tab's composer offers: the models a sub-agent can be put on, and what this
    *  session itself runs — the one choice that needs no name at all. */
   "delegation.models": { params: z.object({ sessionId: IdSchema }), result: z.object({
