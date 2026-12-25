@@ -1055,7 +1055,7 @@ export class SessionService {
     const read = agentMessages(waiting, this.queueHolds.get(id)?.queuedId);
     if (read.length === 0) return [];
     this.notePersonTurn(id, false);
-    for (const w of read) this.publishServerEvent(id, this.userMessage(w.msg));
+    for (const w of read) this.publishServerEvent(id, this.userMessage(w.msg, { joined: true }));
     this.setQueue(id, waiting.filter((w) => !read.includes(w)));
     this.broadcastQueue(id);
     return read;
@@ -1377,7 +1377,7 @@ export class SessionService {
     this.notePersonTurn(id, msg.byPerson === true);
     const work = opts.deferred;
     if (work) this.deferredTurns.set(id, { work, failed: false });
-    for (const said of batch?.map((w) => w.msg) ?? [msg]) this.onEvent(id, this.userMessage(said, work));
+    for (const [i, said] of (batch?.map((w) => w.msg) ?? [msg]).entries()) this.onEvent(id, this.userMessage(said, { work, joined: i > 0 }));
     try {
       const prompt = this.resolveMentions(id, msg);
       if (work?.kind === "reports" && handle.sendDelegationReports) await handle.sendDelegationReports(prompt.text);
@@ -1393,11 +1393,11 @@ export class SessionService {
    * things ride beside the text, as the chips they were; their files are not `attachments`, which stay
    * the files the user attached — the chip already shows a mentioned file.
    */
-  private userMessage(msg: SendMessage, work?: DeferredDelivery): SessionEvent {
+  private userMessage(msg: SendMessage, { work, joined }: { work?: DeferredDelivery; joined: boolean }): SessionEvent {
     const refs = this.mentionedRefs(msg);
     return sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
-      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(refs.length ? { refs } : {}),
+      ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(refs.length ? { refs } : {}),
       ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) });
   }
 
