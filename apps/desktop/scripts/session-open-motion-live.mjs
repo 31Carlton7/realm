@@ -36,7 +36,7 @@ const js = (v) => JSON.stringify(v);
 const OUT = process.env.LIVE_OUT_DIR ?? process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-session-open-motion-live");
 fs.mkdirSync(OUT, { recursive: true });
 const HEAD = (() => { try { return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).trim(); } catch { return null; } })();
-const ROUNDS = Number(process.env.OPEN_ROUNDS ?? 5);
+const ROUNDS = Number(process.env.OPEN_ROUNDS ?? 3);
 const SAMPLE_MS = Number(process.env.OPEN_SAMPLE_MS ?? 600);
 const rows = [];
 const row = (name, observed) => {
@@ -197,14 +197,17 @@ const MOD = process.platform === "darwin" ? 4 : 2;
 const TRIGGERS = {
   open: (title) => `() => ${ROW(title)}.click()`,
   "new-button": () => `() => ${NEW_BUTTON}.click()`,
-  "new-key": () => `() => { const o = { key: 'n', code: 'KeyN', bubbles: true, cancelable: true, ${MOD === 4 ? "metaKey" : "ctrlKey"}: true };
-    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', o)); (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keyup', o)); }`,
+  // The chord goes in through CDP as a person's would, sent the moment the clock has started.
+  "new-key": () => "() => {}",
+};
+const chord = async () => {
+  for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: MOD });
 };
 
 async function show(title) {
   await until(() => ev(`(() => { const r = ${ROW(title)}; r?.click(); return !!r; })()`), 15_000, `${title}'s row`);
-  await until(() => ev(`(() => { const p = ${FRONT}; return !!p?.querySelector('.composer-input') && p.textContent.includes(${js(title)}); })()`), 15_000, `${title} in front`).catch(() => {});
-  await sleep(700);
+  await until(() => ev(`(() => { const p = ${FRONT}; return !!p?.querySelector('.composer-input') && !!p.closest('.panel')?.querySelector('.panel-bar')?.textContent.includes(${js(title)}); })()`), 5_000, `${title} in front`).catch(() => {});
+  await sleep(400);
 }
 
 let filming = null;
@@ -214,14 +217,16 @@ page.on("Page.screencastFrame", (p) => {
 });
 
 /** One open, sampled; with `film`, screencast too and laid out as a strip. */
-async function record(look, pathName, trigger, film) {
+async function record(look, pathName, trigger, film, after = null) {
   const shots = [];
   filming = shots;
   if (film) {
     await page.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 720, maxHeight: 450, everyNthFrame: 1 });
     await sleep(300);
   }
-  const res = await ev(`window.__omRecord(${trigger}, ${SAMPLE_MS})`);
+  const sampled = ev(`window.__omRecord(${trigger}, ${SAMPLE_MS})`);
+  if (after) await after();
+  const res = await sampled;
   if (film) {
     await sleep(150);
     await page.send("Page.stopScreencast");
@@ -274,7 +279,7 @@ try {
         // A cold open is a session never drawn since launch: made here, through the server, so its row is new.
         let target = "Release notes draft";
         if (pathName === "cold") { target = `Cold open ${look} ${i + 1}`; await made(target); await until(() => ev(`!!${ROW(target)}`), 15_000, "the cold row"); await sleep(500); }
-        const res = await record(look, pathName, pathName === "cold" ? TRIGGERS.open(target) : TRIGGERS[pathName](target), i === 0);
+        const res = await record(look, pathName, pathName === "cold" ? TRIGGERS.open(target) : TRIGGERS[pathName](target), i === 0, pathName === "new-key" ? chord : null);
         times.push(res.prompterAt);
         await sleep(400);
         // The sessions an open made, gone again, so the two rows above stay in the list's first rows.
