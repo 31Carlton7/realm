@@ -316,7 +316,7 @@ export function ApprovalStack() {
             <FrontCard key={idOf(l.approval)} approval={l.approval} space={spaceOf(l.approval)} now={now} count={fanned ? 1 : l.count} move={move} leaving chosen={l.chosen}
               {...IDLE} />
           )), ...(front ? [
-            <FrontCard key={idOf(front)} approval={front} space={spaceOf(front)} now={now} count={fanned ? 1 : live.length} move={move}
+            <FrontCard key={idOf(front)} approval={front} space={spaceOf(front)} now={now} count={fanned ? 1 : live.length} move={move} cover={peeks > 0}
               onDecide={(d, scope) => decide(front, d, scope)} onOpen={() => open(front)} onSettings={openSettings} />,
           ] : [])]}
         </div>
@@ -376,11 +376,18 @@ function useLetGo(card: RefObject<HTMLDivElement | null>, leaving: boolean) {
  * Arrives as `move` says, and grows and shrinks to its content. Leaving, it holds the button it was
  * answered with, takes no pointer, key or focus, and is read by nothing.
  */
-function FrontCard({ approval, space, now, count, move, leaving = false, chosen, onDecide, onOpen, onSettings }: {
-  approval: Approval; space: SpaceLook; now: number; count: number; move: Move; leaving?: boolean; chosen?: PermissionDecision;
+function FrontCard({ approval, space, now, count, move, cover = false, leaving = false, chosen, onDecide, onOpen, onSettings }: {
+  approval: Approval; space: SpaceLook; now: number; count: number; move: Move;
+  /** Peeks stand behind it: arriving, it rises opaque over the card tucking back (`rl-ap-cover`). */
+  cover?: boolean;
+  leaving?: boolean; chosen?: PermissionDecision;
   onDecide: (d: PermissionDecision, scope?: AlwaysScope) => void; onOpen: () => void; onSettings: () => void;
 }) {
   const permission = approval.kind === "permission";
+  // Fixed as it comes forward. Read live, the fan taking the peeks away would rename the card's
+  // animation mid-stack, and a renamed animation plays again from its start: the card would drop and
+  // fade in under the pointer that fanned it, and a press as it arrived would land beside its button.
+  const [covers] = useState(cover);
   const [scope, setScope] = useState<AlwaysScope | null>(null);
   const armed = useArmed();
   const card = useRef<HTMLDivElement>(null);
@@ -410,7 +417,7 @@ function FrontCard({ approval, space, now, count, move, leaving = false, chosen,
   const prefix = approval.scopeCommand ? commandPrefix(approval.scopeCommand) : null;
   return (
     <div ref={card} className="ap-card" role="group" aria-label={`${askerLine(approval.asker)}: ${approval.what}`} onKeyDown={onKeyDown}
-      data-move={move} data-leaving={leaving ? "" : undefined} data-chosen={chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}
+      data-move={move} data-cover={covers ? "" : undefined} data-leaving={leaving ? "" : undefined} data-chosen={chosen ? "" : undefined} inert={leaving} aria-hidden={leaving || undefined}
       style={height === null ? undefined : { height }}>
       <div ref={body}>
         <Head approval={approval} space={space} now={now} count={count} />
