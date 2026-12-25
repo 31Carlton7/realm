@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
-import { ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
+import { CloneSourceSchema, ComputerAgentSchema, ComputerDriverSchema, ComputerEditSchema, ComputerRealmSchema, ComputerSignInSchema, ComputerSetupSchema, ComputerStateSchema, DriverIdSchema, ExistingCheckSchema, RemoteSuggestionSchema, SetupStepIdSchema, SshConfigHostSchema, SshTargetSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -470,6 +470,10 @@ export const Methods = {
 
   "projects.list":   { params: z.object({ spaceId: IdSchema }), result: z.array(ProjectSchema) },
   "projects.create": { params: z.object({ spaceId: IdSchema, name: z.string().min(1), rootPath: z.string(), defaultBranch: z.string().default("main") }), result: ProjectSchema },
+  /** Clones `url` into `path` (default ~/realm/<repo>) on this machine and makes it a project in
+   *  `spaceId`: what another Mac's `computers.clone` asks. Git never prompts; a repo that needs a
+   *  sign-in is refused with GIT_AUTH. A folder already cloned from the same address is used as it is. */
+  "projects.clone": { params: z.object({ spaceId: IdSchema, url: z.string().min(1), path: z.string().min(1).optional(), branch: z.string().min(1).optional() }), result: ProjectSchema },
   "projects.delete": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
   /** A git checkout on disk as a project, idempotently: the project already rooted at `path` (in
    *  `spaceId` when given, else in any space), or a new one — in `spaceId`, or in a new space named
@@ -2311,6 +2315,16 @@ export const Methods = {
   "computers.version": { params: z.object({ id: IdSchema }), result: ComputerRealmSchema },
   /** The projects Realm on a computer has, in every space there, one per folder. */
   "computers.projects": { params: z.object({ id: IdSchema }), result: z.object({ projects: z.array(HostProjectSchema) }) },
+  /** Clones `url` on a computer, into ~/realm/<repo> there, as a project in the space there that holds
+   *  `spaceId`'s sessions. An SSH address is cloned over HTTPS, since this Mac's keys stay here. A
+   *  private repo the computer cannot read is refused with GIT_AUTH. */
+  "computers.clone": { params: z.object({ id: IdSchema, spaceId: IdSchema, url: z.string().min(1), branch: z.string().min(1).optional() }), result: HostProjectSchema },
+  /** What "Clone this space's repo" would clone for this session, null when its checkout has no `origin`. */
+  "computers.cloneSource": { params: z.object({ sessionId: IdSchema }), result: CloneSourceSchema.nullable() },
+  /** Claude and Codex on a computer, as Realm there probes them. */
+  "computers.agents": { params: z.object({ id: IdSchema }), result: z.array(ComputerAgentSchema) },
+  /** Opens a terminal in `spaceId` logged in to the computer over SSH, running that sign-in there. */
+  "computers.signIn": { params: z.object({ id: IdSchema, spaceId: IdSchema, what: ComputerSignInSchema }), result: z.object({ terminalId: IdSchema, itemId: IdSchema }) },
   /** Updates Realm on a computer to this Mac's version once no turn is running there, and goes back to
    *  the version it had if the new one fails its check. Answers at once, like `computers.setup`; `from`
    *  tries an update that stopped again from that step. */

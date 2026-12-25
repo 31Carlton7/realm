@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import type { CloudHostSpec, CloudStatus, ComputerDriver, ComputerRealm, ComputerSetup, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
+import type { CloneSource, CloudHostSpec, CloudStatus, ComputerAgent, ComputerDriver, ComputerRealm, ComputerSetup, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
@@ -414,6 +414,7 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
     return (
       <Frame title={`${name} is ready`} step="4 of 4" mark={<span className="cc-ok"><Icon name="checkCircle" size={20} /></span>} body={<>
         <p className="cc-lede">Agents you run there reach what its user can: its files, the internet and sign-ins made there. Nothing on this Mac.</p>
+        <AgentSignIns hostId={hostId} name={name} />
         <div className="cc-steps">{setup.steps.map((s) => <StepRow key={s.step} step={s} now={now} />)}</div>
         <p className="cc-linkline">{showLog}</p>
       </>} foot={<><span className="cc-price" /><button type="button" className="btn lg primary" onClick={onClose}>Done</button></>} />
@@ -435,6 +436,40 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
       {!failed && showLog}
       <button type="button" className="btn lg" onClick={onClose}>Close</button>
     </>} />
+  );
+}
+
+const AGENTS: Record<ComputerAgent["kind"], { name: string; mark: ReactNode }> = {
+  claude: { name: "Claude Code", mark: <Icon name="claude" size={20} colored /> },
+  codex: { name: "Codex", mark: <Icon name="openai" size={20} /> },
+};
+
+/** Step 4's sign-ins: Claude and Codex as Realm on the computer probes them. Each is signed in there
+ *  once, in a terminal over SSH; nothing is copied off this Mac. */
+function AgentSignIns({ hostId, name }: { hostId: string; name: string }) {
+  const listComputerAgents = useApp((s) => s.listComputerAgents);
+  const signInOnComputer = useApp((s) => s.signInOnComputer);
+  const run = useApp((s) => s.run);
+  const [agents, setAgents] = useState<ComputerAgent[] | null>(null);
+  useEffect(() => { void run(async () => setAgents(await listComputerAgents(hostId))); }, [run, listComputerAgents, hostId]);
+  return (
+    <div>
+      <div className="cc-ghd">Sign in to your agents on {name}<span className="cc-ghd-end">Once each</span></div>
+      <div className="cc-grp" role="group" aria-label={`Agents on ${name}`}>
+        {(agents ?? []).map((a) => (
+          <div key={a.kind} className="cc-row" data-agent={a.kind}>
+            <span className="cc-mk">{AGENTS[a.kind].mark}</span>
+            <span className="cc-tx"><span className="cc-nm">{AGENTS[a.kind].name}</span>
+              <span className="cc-ln cc-st">{!a.available ? `Not on ${name} yet` : a.loggedIn ? <><span className="cc-dot" data-tone="ok" />Signed in</> : a.loggedIn === false ? "Not signed in" : "Realm could not tell"}</span></span>
+            <span className="cc-end">{a.available && a.loggedIn
+              ? <span className="cc-g" data-tone="neu"><Icon name="check" size={16} /></span>
+              : a.available && <button type="button" className="btn sm" onClick={() => void run(() => signInOnComputer(hostId, a.kind))}>Sign in</button>}</span>
+          </div>
+        ))}
+        {agents === null && <div className="cc-row"><span className="cc-mk"><Spinner size={16} /></span><span className="cc-tx"><span className="cc-ln">Asking {name}…</span></span></div>}
+      </div>
+      <p className="cc-quiet cc-after">Sign in opens a terminal on {name}. Realm never copies a sign-in off this Mac.</p>
+    </div>
   );
 }
 
@@ -536,5 +571,67 @@ export function ComputerOlderSheet({ sessionId, hostId, name, realm }: { session
         <p className="confirm-body">A session there may not work until it is updated. The update waits for any turn running there to end, and goes back to {realm.version} if the new version fails its check.</p>
       </div>
     </Sheet>
+  );
+}
+
+/** `owner/repo` for an address, as the host names its folder after the last part. */
+const repoOf = (url: string) => url.replace(/^[a-z+]+:\/\/[^/]+\/|^[\w.-]+@[\w.-]+:/i, "").replace(/\/+$/, "").replace(/\.git$/, "").split("/").slice(-2).join("/");
+
+type Cloning = { at: "ask" } | { at: "cloning"; url: string } | { at: "failed"; url: string; code: string | null; message: string };
+
+/** Clones a repo on the session's computer, from the project chip (SPEC 6). This space's own repo
+ *  starts at once; another is typed. A private repo the computer cannot read offers GitHub's sign-in
+ *  there, in a terminal, and the clone is tried again after it. */
+export function CloneRepoSheet({ sessionId, hostId, name, source }: { sessionId: string; hostId: string; name: string; source?: CloneSource }) {
+  const closeSheet = useApp((s) => s.closeSheet);
+  const cloneOnComputer = useApp((s) => s.cloneOnComputer);
+  const signInOnComputer = useApp((s) => s.signInOnComputer);
+  const run = useApp((s) => s.run);
+  const store = useAppStore();
+  const [url, setUrl] = useState(source?.url ?? "");
+  const [state, setState] = useState<Cloning>(source ? { at: "cloning", url: source.url } : { at: "ask" });
+  const started = useRef(false);
+  const clone = (to: string) => {
+    setState({ at: "cloning", url: to });
+    // Closed while it ran, the clone still lands; only this window is closed by it.
+    cloneOnComputer(sessionId, hostId, to, source?.url === to ? source.branch : undefined).then(() => { if (store.getState().sheet?.kind === "clone-repo") closeSheet(); },
+      (e: unknown) => setState({ at: "failed", url: to, code: (e as { code?: string } | null)?.code ?? null, message: e instanceof Error ? e.message : String(e) }));
+  };
+  useEffect(() => {
+    if (source && !started.current) { started.current = true; clone(source.url); }
+  }, []);
+  const repo = repoOf(state.at === "ask" ? url : state.url);
+  const github = state.at === "failed" && state.code === "GIT_AUTH" && /github\.com/i.test(state.url);
+  return (
+    <Frame title={`Clone a repo on ${name}`} mark={<Icon name="branch" size={20} />} body={<>
+      {state.at === "ask" ? (
+        <div className="cc-fld">
+          <label className="cc-lb" htmlFor="cc-clone-url">Address</label>
+          <input id="cc-clone-url" className="cc-inp" autoFocus spellCheck={false} placeholder="https://github.com/owner/repo" value={url}
+            onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && url.trim()) clone(url.trim()); }} />
+        </div>
+      ) : state.at === "cloning" ? (
+        <Status tone="neu" glyph={<Spinner size={16} />} title={`Cloning ${repo} on ${name}`} line={`Into ~/realm/${repo.split("/").pop()}`} />
+      ) : github ? (
+        <Status tone="you" glyph={<Icon name="padlock" size={18} />} title={`${name} needs to sign in to GitHub`}
+          line={`${repo} is private, or not there. Sign in to GitHub on ${name} once, then try again.`} />
+      ) : (
+        <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={state.message} />
+      )}
+      <p className="cc-quiet">Cloned into ~/realm on {name}. An SSH address is cloned over HTTPS, since your keys stay on this Mac.</p>
+    </>} foot={<>
+      <span className="cc-price" />
+      {state.at === "ask" && <>
+        <button type="button" className="btn lg ghost" onClick={closeSheet}>Cancel</button>
+        <button type="button" className="btn lg primary" disabled={!url.trim()} onClick={() => clone(url.trim())}>Clone</button>
+      </>}
+      {state.at === "cloning" && <button type="button" className="btn lg" onClick={closeSheet}>Close</button>}
+      {state.at === "failed" && <>
+        <button type="button" className="btn lg ghost" onClick={() => clone(state.url)}>Try again</button>
+        {github
+          ? <button type="button" className="btn lg primary" onClick={() => void run(() => signInOnComputer(hostId, "github"))}><Icon name="terminal" size={16} />Sign in to GitHub on {name}</button>
+          : <button type="button" className="btn lg" onClick={() => setState({ at: "ask" })}>Change address</button>}
+      </>}
+    </>} />
   );
 }
