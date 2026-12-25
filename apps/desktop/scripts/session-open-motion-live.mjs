@@ -197,8 +197,10 @@ const MOD = process.platform === "darwin" ? 4 : 2;
 const TRIGGERS = {
   open: (title) => `() => ${ROW(title)}.click()`,
   "new-button": () => `() => ${NEW_BUTTON}.click()`,
-  // The chord goes in through CDP as a person's would, sent the moment the clock has started.
-  "new-key": () => "() => {}",
+  /* The chord goes in through CDP as a person's would, sent the moment the clock has started. With a
+     field focused, ⌘N belongs to the app menu, which CDP's keys never reach, so the field lets go
+     first and the window's own binding takes it: the same `newSessionInstant` either way. */
+  "new-key": () => "() => document.activeElement?.blur()",
 };
 const chord = async () => {
   for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: "n", code: "KeyN", windowsVirtualKeyCode: 78, modifiers: MOD });
