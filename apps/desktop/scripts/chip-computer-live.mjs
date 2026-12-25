@@ -102,6 +102,9 @@ async function shots(tag, finds) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => evalIn(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
     await until(() => evalIn(`document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity)`), 10_000, `${mode} settles`);
+    // The native window paints the ground under Realm's see-through layers, and a capture sees none of it.
+    await evalIn(`(() => { const s = document.getElementById("live-ground") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "live-ground" }));
+      s.textContent = "html { background: var(--canvas) }"; return true; })()`);
     await sleep(400);
     const b = await evalIn(`(() => { const bs = [${finds.join(",")}].filter(Boolean).map(__live.box);
       const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y));
@@ -111,6 +114,7 @@ async function shots(tag, finds) {
     fs.writeFileSync(file, Buffer.from(r.data, "base64"));
     console.log(`SCREENSHOT ${file}`);
   }
+  await evalIn(`(() => { document.getElementById("live-ground")?.remove(); return true; })()`);
 }
 const COMPOSER = `document.querySelector('.composer-position')`;
 const MENUS = `...document.querySelectorAll('.machine-menu')`;
