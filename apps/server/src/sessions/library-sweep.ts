@@ -294,6 +294,8 @@ export async function* wrongTurnFiles(
     for (const f of listed) {
       if (kept.has(f.path) || seen.has(f.stored)) continue;
       seen.add(f.stored);
+      // Looking for a file in long call inputs takes a while, and once they are read nothing below waits.
+      await breathe();
       const { folders } = await others();
       // A second name is one whoever else indexed the file, or a later run, which no longer sees the other
       // session's row this run takes out, would find it under `dataVolume` after all.
@@ -340,41 +342,65 @@ export function createSweepBackups(db: Db): void {
   `);
 }
 
+/** Library rows deleted per transaction: a turn can list thousands of files, and deleting all of their
+ *  rows in one held a synthetic home's server 190 ms. */
+const ROWS_PER_COMMIT = 500;
+
+function inTransaction(db: Db, work: () => void): void {
+  db.exec("BEGIN");
+  try {
+    work();
+    db.exec("COMMIT");
+  } catch (e) { db.exec("ROLLBACK"); throw e; }
+}
+
+type Listing = { seq: number; stored: StoredPayload; payload: { files: { path?: unknown }[]; totalFiles?: number }; files: unknown[]; removed: string[] };
+
 /**
- * Takes `turn`'s wrong files out of its `files_made`, out of the same turn's `turn_deliverables`, and
- * out of the Library but for each `keptRow`, in one transaction, saving each payload and row first.
- * Returns how many event payloads changed and how many Library rows went, the `files_made` ones and the
- * deliverables' apart.
+ * Takes `turn`'s wrong files out of the Library but for each `keptRow`, then out of its `files_made` and
+ * the same turn's `turn_deliverables`, saving each row and payload first. The rows go a few hundred per
+ * transaction with a turn for the event loop between, and the payloads last, in one: a run cut short
+ * before them finds the turn again. Returns how many event payloads changed and how many Library rows
+ * went, the `files_made` ones and the deliverables' apart.
  */
-export function removeWrongFiles(db: Db, turn: WrongTurn): { events: number; madeRows: number; deliverableRows: number } {
+export async function removeWrongFiles(db: Db, turn: WrongTurn, breathe = paced()): Promise<{ events: number; madeRows: number; deliverableRows: number }> {
   const gone = new Set(turn.files.map((f) => f.path));
   const kept = new Set(turn.files.flatMap((f) => f.keptRow ?? []));
   const at = db.prepare("SELECT seq, payload_json FROM session_events WHERE seq = ?");
-  const rows = [turn.seq, ...turn.cards].flatMap((seq) => (at.get(seq) as { seq: number; payload_json: StoredPayload } | undefined) ?? []);
+  const listings = (): Listing[] => [turn.seq, ...turn.cards].flatMap((seq) => {
+    const row = at.get(seq) as { seq: number; payload_json: StoredPayload } | undefined;
+    const payload = row && parsePayload(row.payload_json) as Listing["payload"] | undefined;
+    if (!row || !Array.isArray(payload?.files)) return [];
+    const removed = payload.files.filter((f) => gone.has(f?.path as string)).map((f) => f.path as string);
+    return removed.length === 0 ? [] : [{ seq, stored: row.payload_json, payload, files: payload.files.filter((f) => !gone.has(f?.path as string)), removed }];
+  });
   const out = { events: 0, madeRows: 0, deliverableRows: 0 };
   createSweepBackups(db);
-  db.exec("BEGIN");
-  try {
-    for (const row of rows) {
-      const payload = parsePayload(row.payload_json) as { files?: { path?: unknown }[]; totalFiles?: number } | undefined;
-      if (!Array.isArray(payload?.files)) continue;
-      const files = payload.files.filter((f) => !gone.has(f?.path as string));
-      const removed = payload.files.filter((f) => gone.has(f?.path as string)).map((f) => f.path as string);
-      if (removed.length === 0) continue;
-      db.prepare("INSERT OR IGNORE INTO library_sweep_events (seq, session_id, payload_json) VALUES (?, ?, ?)").run(row.seq, turn.sessionId, row.payload_json);
-      const totalFiles = Math.max(files.length, (typeof payload.totalFiles === "number" ? payload.totalFiles : payload.files.length) - removed.length);
-      db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ?").run(encodePayload(JSON.stringify({ ...payload, files, totalFiles })), row.seq);
-      out.events++;
-      for (const path of new Set(removed)) {
-        const id = `${turn.sessionId}:${row.seq}:${path}`;
-        if (kept.has(id)) continue;
-        db.prepare("INSERT OR IGNORE INTO library_sweep_artifacts SELECT id, session_id, seq, kind, path, name, ext, ts FROM artifacts WHERE id = ?").run(id);
-        const rows = Number(db.prepare("DELETE FROM artifacts WHERE id = ?").run(id).changes);
-        if (row.seq === turn.seq) out.madeRows += rows; else out.deliverableRows += rows;
+  const saveRow = db.prepare("INSERT OR IGNORE INTO library_sweep_artifacts SELECT id, session_id, seq, kind, path, name, ext, ts FROM artifacts WHERE id = ?");
+  const deleteRow = db.prepare("DELETE FROM artifacts WHERE id = ?");
+  const ids = listings().flatMap(({ seq, removed }) => [...new Set(removed)].map((path) => ({ id: `${turn.sessionId}:${seq}:${path}`, made: seq === turn.seq })))
+    .filter(({ id }) => !kept.has(id));
+  for (let i = 0; i < ids.length; i += ROWS_PER_COMMIT) {
+    await breathe();
+    inTransaction(db, () => {
+      for (const { id, made } of ids.slice(i, i + ROWS_PER_COMMIT)) {
+        saveRow.run(id);
+        const rows = Number(deleteRow.run(id).changes);
+        if (made) out.madeRows += rows; else out.deliverableRows += rows;
       }
+    });
+  }
+  await breathe();
+  const saveEvent = db.prepare("INSERT OR IGNORE INTO library_sweep_events (seq, session_id, payload_json) VALUES (?, ?, ?)");
+  const setEvent = db.prepare("UPDATE session_events SET payload_json = ? WHERE seq = ?");
+  inTransaction(db, () => {
+    for (const { seq, stored, payload, files, removed } of listings()) {
+      saveEvent.run(seq, turn.sessionId, stored);
+      const totalFiles = Math.max(files.length, (typeof payload.totalFiles === "number" ? payload.totalFiles : payload.files.length) - removed.length);
+      setEvent.run(encodePayload(JSON.stringify({ ...payload, files, totalFiles })), seq);
+      out.events++;
     }
-    db.exec("COMMIT");
-  } catch (e) { db.exec("ROLLBACK"); throw e; }
+  });
   return out;
 }
 
@@ -398,7 +424,7 @@ export async function runLibrarySweep(
     groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0,
   };
   for await (const turn of wrongTurnFiles(db, { home, stopped, groups, mtimeOf, onKept: (_, why) => result[why]++ })) {
-    const done = removeWrongFiles(db, turn);
+    const done = await removeWrongFiles(db, turn);
     result.turns++;
     result.files += turn.files.length;
     result.events += done.events;

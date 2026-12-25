@@ -8,7 +8,7 @@ import { encodePayload, parsePayload, type StoredPayload } from "../store/event-
 import { ProfilesStore } from "../store/profiles";
 import { SettingsStore } from "../store/settings";
 import { SpacesStore } from "../store/spaces";
-import { LIBRARY_SWEEP_KEY, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles } from "./library-sweep";
+import { LIBRARY_SWEEP_KEY, removeWrongFiles, runLibrarySweep, storedForm, undoLibrarySweep, wrongTurnFiles } from "./library-sweep";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -374,6 +374,35 @@ describe("the #1271 Library sweep", () => {
     expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ turns: 0, files: 0, events: 0 });
     expect(dump()).toEqual(after);
     expect(db.prepare("SELECT hex(payload_json) AS h FROM library_sweep_events WHERE seq = ?").get(madeSeq)).toEqual(original);
+  });
+
+  it("takes a turn's rows out before its payloads, so a run that dies in between finds the turn again", async () => {
+    const { madeSeq } = seed();
+    const before = dump();
+    const [turn] = await found();
+    let breaths = 0;
+    // The app dies right before the payloads are written: their rows are gone, the turn still lists them.
+    await expect(removeWrongFiles(db, turn!, async () => { if (++breaths === 2) throw new Error("quit"); })).rejects.toThrow("quit");
+    expect(payload(madeSeq).files).toHaveLength(6);
+    expect(rowsOf(madeSeq)).toHaveLength(3);
+    expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ turns: 1, files: 3, events: 2 });
+    expect(payload(madeSeq).files).toHaveLength(3);
+    undoLibrarySweep(db, settings);
+    expect(dump()).toEqual(before);
+  });
+
+  it("takes a turn's rows out a few hundred at a time, with a turn for the event loop between", async () => {
+    seed();
+    const paths = Array.from({ length: 1200 }, (_, i) => join(work, `theirs/many/${i}.png`));
+    const made = { settledAt: T + 30_000, files: paths.map((path) => ({ path, size: 3 })), totalFiles: paths.length };
+    const seq = Number(db.prepare("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES ('mine', ?, 'files_made', ?)").run(T + 30_000, JSON.stringify(made)).lastInsertRowid);
+    artifacts.index("mine", seq, T + 30_000, "files_made", made);
+    let breaths = 0;
+    const done = await removeWrongFiles(db, { seq, sessionId: "mine", settledAt: T + 30_000, cards: [], files: paths.map((path) => ({ path, group: "otherFolder" })) }, async () => { breaths++; });
+    expect(done).toEqual({ events: 1, madeRows: 1200, deliverableRows: 0 });
+    // Three batches, then the payload.
+    expect(breaths).toBe(4);
+    expect(payload(seq).files).toEqual([]);
   });
 
   it("stops when the app closes, without setting the key", async () => {
