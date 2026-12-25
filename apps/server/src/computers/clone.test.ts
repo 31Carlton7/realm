@@ -66,6 +66,13 @@ describe("cloneRepo", () => {
     await expect(cloneRepo({ url: origin, into })).rejects.toMatchObject({ code: "PATH_TAKEN" });
   });
 
+  it("refuses a folder cloned from another address", async () => {
+    const into = join(dir, "other");
+    git(dir, "clone", "-q", origin, into);
+    git(into, "remote", "set-url", "origin", "https://github.com/acme/other.git");
+    await expect(cloneRepo({ url: origin, into })).rejects.toMatchObject({ code: "PATH_TAKEN", message: expect.stringContaining("is not a clone of") });
+  });
+
   it("says to push a branch the remote does not have", async () => {
     await expect(cloneRepo({ url: origin, into: join(dir, "b"), branch: "feature" })).rejects.toMatchObject({ code: "BRANCH_NOT_PUSHED", message: expect.stringContaining("Push your branch first") });
   });
