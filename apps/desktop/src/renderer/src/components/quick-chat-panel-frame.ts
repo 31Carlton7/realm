@@ -161,10 +161,7 @@ function runTween(out: boolean, done: () => void): void {
     tweenFrame = 0;
     tweenGuard = null;
     if (out) {
-      tween = { reveal: 0, leaving: true };
-      root.dataset.panelTween = "out";
-      root.style.setProperty("--panel-reveal", "0");
-      root.style.setProperty("--panel-alpha", "0");
+      fold();
     } else {
       tween = null;
       delete root.dataset.panelTween;
@@ -192,6 +189,27 @@ function runTween(out: boolean, done: () => void): void {
     else finish();
   };
   step(start);
+}
+
+function fold(): void {
+  const root = document.documentElement;
+  tween = { reveal: 0, leaving: true };
+  root.dataset.panelTween = "out";
+  root.style.setProperty("--panel-reveal", "0");
+  root.style.setProperty("--panel-alpha", "0");
+}
+
+/** The shapes folded away, as a way out leaves them, and any way in or out stopped: for a panel that is
+ *  about to be opened from hidden, so its first frame is the start of the way in, and for one main hid
+ *  without a way out. */
+export function foldPanel(): void {
+  if (tweenFrame) cancelAnimationFrame(tweenFrame);
+  if (tweenGuard) clearTimeout(tweenGuard);
+  tweenFrame = 0;
+  tweenGuard = null;
+  hiding = null;
+  fold();
+  sendShapes?.();
 }
 
 /** The bar's way in: it widens out of its right end, as ChatGPT's does on Option+Space. */

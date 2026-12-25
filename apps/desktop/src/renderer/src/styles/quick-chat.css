@@ -174,6 +174,8 @@
    animation cannot move: the clip here and the material's frame read the same two numbers. */
 :root[data-surface="quick-chat"][data-panel-tween] .quick-chat > * {
   clip-path: inset(0 0 0 calc((1 - var(--panel-reveal)) * max(0px, 100% - 120px)) round 20px); opacity: var(--panel-alpha); }
+/* The caret is drawn over the page rather than in the bar, so folding the bar leaves it standing alone. */
+:root[data-surface="quick-chat"][data-panel-tween] .caret-layer { visibility: hidden; }
 /* Outside the panel the card and the foot are no boxes at all, and the Save row keeps its place
    under the prompter. */
 :root:not([data-surface="quick-chat"]) :is(.quick-chat-card, .quick-chat-foot) { display: contents; }
