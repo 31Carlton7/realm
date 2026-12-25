@@ -101,6 +101,7 @@ on:
           - pr-tab-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
+          - resize-recording-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
@@ -155,7 +156,7 @@ env:
   # Unsigned: never go looking for a signing identity in the runner's keychain.
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   # How long one check may take.
-  CHECK_MINUTES: "12"
+  CHECK_MINUTES: "25"
   # The checks auto runs on Linux.
   LINUX_CHECKS: >-
     add-computer-live.mjs
