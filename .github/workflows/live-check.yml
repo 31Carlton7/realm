@@ -105,6 +105,7 @@ on:
           - realm-menus-live.mjs
           - realm-menus-pixels-live.mjs
           - running-sessions-live.mjs
+          - schedule-form-agent-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
           - session-open-motion-live.mjs
