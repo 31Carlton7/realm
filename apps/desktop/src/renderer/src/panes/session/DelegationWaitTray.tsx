@@ -252,12 +252,12 @@ export function DelegationWaitTray({ leadId, group, subagents, onOpen }: {
   const elapsed = useElapsed(group.startedAt, true);
   const done = group.members.filter((member) => member.outcome === "done").length;
   const size = delegationGroupSize(group.members.length);
-  // A narrow pane drops "Waiting on" from the screen; the name and the tooltip keep the sentence.
+  // A narrow pane drops "Waiting on" from the screen; the name keeps the sentence, and the tooltip does while the title is cut short.
   return (
     <section className="delegation-wait" aria-label={`Waiting on ${size}`} data-expanded={expanded || undefined}>
       <div className="delegation-wait-head">
         <Spinner size={12} />
-        <strong title={`Waiting on ${size}`}><span className="delegation-wait-lead">Waiting on </span>{size}</strong>
+        <strong data-tip="clipped"><span className="delegation-wait-name" data-tip-text><span className="delegation-wait-lead">Waiting on </span>{size}</span></strong>
         <span className="delegation-wait-meta">
           {done} of {group.members.length} done
           <span className="delegation-wait-elapsed" aria-live="off"> · {formatDuration(elapsed)}</span>
