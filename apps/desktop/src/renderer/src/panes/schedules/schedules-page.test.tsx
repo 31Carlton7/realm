@@ -151,7 +151,7 @@ describe("a task's runs", () => {
         </PageEntranceProvider>
       </StoreContext.Provider>,
     );
-    fireEvent.click(task("Morning triage"));
+    fireEvent.click(await within(column()).findByRole("button", { name: /^Morning triage/ }));
     expect(replay).toHaveBeenCalledTimes(1);
     const list = await screen.findByRole("list", { name: "Runs of Morning triage" });
     const run = await waitFor(() => { const r = list.querySelector<HTMLElement>(".sched-run"); expect(r).not.toBeNull(); return r!; });
