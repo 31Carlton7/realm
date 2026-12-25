@@ -263,6 +263,9 @@ try {
           const canvas = await canvasRgb();
           // The dots on a picture's canvas are its own; off for the scan, so only the frame is measured.
           await ev(`(() => { const st = document.createElement("style"); st.id = "no-dots"; st.textContent = ":root { --viewer-dot: transparent !important; }"; document.head.append(st); return true; })()`);
+          // The player picks up where the clip was left, so a later case would open on the test pattern.
+          if (kind === "video") await ev(`new Promise((done) => { const v = document.querySelector(".media-viewer video");
+            if (v.currentTime === 0) return done(true); v.addEventListener("seeked", () => done(true), { once: true }); v.currentTime = 0; })`);
           await sleep(150);
           const png = await shoot();
           const v = await rectOf(`document.querySelector(".media-viewer")`);
