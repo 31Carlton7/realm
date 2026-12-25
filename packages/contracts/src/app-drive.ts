@@ -45,5 +45,7 @@ export const RelayedSenderSchema = z.object({
   scheduled: z.object({ task: z.string(), note: z.string(), scheduleId: z.string().optional() }).optional(),
   /** An agent typed it into the prompter while driving the Mac's window; only with `from`. */
   windowDrive: z.literal(true).optional(),
+  /** Its sender on the Mac is blocked on the answer, so it needs a turn of its own; only with `from`. */
+  awaited: z.literal(true).optional(),
 });
 export type RelayedSender = z.infer<typeof RelayedSenderSchema>;

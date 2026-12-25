@@ -499,6 +499,9 @@ export const QueuedPromptSchema = z.object({
   model: z.string().nullable().optional(),
   effort: z.string().nullable().optional(),
   fastMode: z.boolean().optional(),
+  /** Another session's agent sent it, so the prompter can keep it apart from the person's own. Absent
+   *  on the person's messages and Realm's, and from a server that did not say. */
+  from: z.object({ sessionId: z.string(), title: z.string(), teammateId: z.string().optional() }).optional(),
 });
 export type QueuedPrompt = z.infer<typeof QueuedPromptSchema>;
 /** The model, level and fast mode the session's running turn went out on, beside its queue: a queued
