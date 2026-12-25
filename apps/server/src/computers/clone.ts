@@ -87,7 +87,9 @@ const INSTALL_GH = [
   `if ! command -v gh >/dev/null; then`,
   `  echo "Installing GitHub's gh in ~/.local/bin"`,
   `  arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')`,
-  `  v=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | sed -n 's/.*"tag_name": *"v\\([^"]*\\)".*/\\1/p')`,
+  // The latest release's page redirects to its tag; GitHub's API would refuse a shared address after 60 asks an hour.
+  `  v=$(curl -fsSIo /dev/null -w '%{redirect_url}' https://github.com/cli/cli/releases/latest | sed 's|.*/tag/v||')`,
+  `  [ -n "$v" ] || { echo "Could not reach GitHub to install gh"; exit 1; }`,
   `  t=$(mktemp -d) && curl -fsSL "https://github.com/cli/cli/releases/download/v$v/gh_\${v}_linux_$arch.tar.gz" | tar -xz -C "$t" && mkdir -p ~/.local/bin && mv "$t/gh_\${v}_linux_$arch/bin/gh" ~/.local/bin/ && rm -rf "$t" || exit 1`,
   `fi`,
 ].join("\n");
