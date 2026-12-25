@@ -9,6 +9,7 @@ import { SchedulesPage } from "./SchedulesPage";
 /* The overlay draws its page through the registry, which the panes fill by side effect. */
 import "../index";
 import { PageNavProvider } from "../../components/page-nav";
+import { PageEntranceProvider } from "../../components/page-entrance";
 import { PageOverlay } from "../../components/PageOverlay";
 import { Sidebar } from "../../components/sidebar/Sidebar";
 
@@ -135,6 +136,27 @@ describe("a task's runs", () => {
     fireEvent.click(task("Morning triage"));
     const card = await screen.findByRole("complementary", { name: "Morning triage details" });
     expect(card.querySelector(".sched-model")!.innerHTML).toBe(line("Morning triage").innerHTML);
+  });
+
+  it("settles a task in as a section, and cuts to a run picked under it", async () => {
+    // design.md, Motion: a run is a transcript to read, which gets no entrance, as a session switch gets none.
+    // THE MUTANT: the run in the page's section, so each run picked fades its transcript in.
+    const replay = vi.fn();
+    const store = createAppStore(fakeApi(seed(2)));
+    await store.getState().boot();
+    render(
+      <StoreContext.Provider value={store}>
+        <PageEntranceProvider value={replay}>
+          <SchedulesPage item={item("page", "s1", { kind: "schedules-page", refId: "00000000000000000000000006", title: "Scheduled tasks" })} visible focused />
+        </PageEntranceProvider>
+      </StoreContext.Provider>,
+    );
+    fireEvent.click(task("Morning triage"));
+    expect(replay).toHaveBeenCalledTimes(1);
+    const list = await screen.findByRole("list", { name: "Runs of Morning triage" });
+    const run = await waitFor(() => { const r = list.querySelector<HTMLElement>(".sched-run"); expect(r).not.toBeNull(); return r!; });
+    fireEvent.click(run);
+    expect(replay).toHaveBeenCalledTimes(1);
   });
 
   it("lists three runs under an open task, and the rest behind Show older", async () => {

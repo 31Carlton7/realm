@@ -61,7 +61,8 @@ export function LibraryPage({ item, visible }: PaneProps) {
   /* A section picked from the rail — which, over the panes, is in the sidebar and still showing while
      a skill is read, Skills lit — goes to that section, out of the skill if one is open. */
   const shown: LibraryTab = openSkill !== null ? "skills" : tab;
-  usePageSection(`${shown}:${openSkill ?? ""}:${memorySource ?? ""}`);
+  // Memory's sources narrow its one list, as the Files filters do, so they cut like them.
+  usePageSection(`${shown}:${openSkill ?? ""}`);
   /* A section picked while a file is open in the viewer goes there: the viewer covers the page, and
      a click in the column that changed nothing on screen read as the column being dead. */
   const closeViewer = useApp((s) => s.closeViewer);

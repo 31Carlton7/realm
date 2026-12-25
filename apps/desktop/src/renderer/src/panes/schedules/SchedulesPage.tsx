@@ -67,7 +67,8 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [modal, setModal] = useState<ModalOpen | null>(null);
-  usePageSection(sel ? `${sel.scheduleId}:${sel.runId ?? ""}` : "");
+  // A task is a section and settles in; a run picked under it is a transcript to read, and cuts.
+  usePageSection(sel?.scheduleId ?? "");
   const columnBody = useRef<HTMLDivElement>(null);
   useDissolve(columnBody);
 
