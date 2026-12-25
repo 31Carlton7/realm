@@ -5994,7 +5994,7 @@ describe("what stacks over the prompter, and its drop state", () => {
   it("keeps a wait's title on one line, giving up words on a narrow pane before the count is cut", () => {
     // 3.0.9 at a 340px pane: "Waiting on 1 sub-agent" broke onto four lines, over the weekly-limit line
     // above and the row below.
-    const title = bodiesFor(".delegation-wait-head strong").join(" ");
+    const title = [...bodiesFor(".delegation-wait-head strong"), ...bodiesFor(".delegation-wait-name")].join(" ");
     for (const rule of ["white-space: nowrap", "overflow: hidden", "text-overflow: ellipsis", "min-width: 0"]) expect(title).toContain(rule);
     const narrow = blocksAfter("@container (max-width: 440px)").join("\n");
     expect(narrow).toMatch(/\.delegation-wait-lead\b[^{]*\{\s*display: none/);
@@ -6008,7 +6008,13 @@ describe("what stacks over the prompter, and its drop state", () => {
     expect(narrow).toMatch(/\.prompter-stack-head :is\(\.prompter-stack-meta, \.prompter-stack-time\) \{\s*display: none/);
     expect(narrow).toMatch(/\.prompter-stack-seg \.seg-opt \{[^}]*padding: 0 var\(--sp-1-5\)/);
     expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-roll \{\s*flex: none/);
-    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*text-overflow: ellipsis/);
+    // The folded line's count and its word are two items on a one-row line, so a word that does not fit
+    // wraps out of sight whole instead of ending in "8…".
+    expect(narrow).toMatch(/\.prompter-stack-line \.prompter-stack-agents b \{[^}]*flex-wrap: wrap[^}]*height: var\(--t-small-line\)[^}]*overflow: hidden/);
+    expect(narrow).not.toMatch(/\.prompter-stack-agents b \{[^}]*text-overflow/);
+    // THE MUTANT: Fold's `margin-left: auto` gone, so with the time out of the layout it sits right after
+    // the tabs instead of at the head's right edge.
+    expect(narrow).toMatch(/\.prompter-stack-head \.prompter-stack-fold \{\s*margin-left: auto/);
   });
 
   it("nests the switch and the rows concentric in the sheet's corner", () => {
