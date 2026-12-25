@@ -106,3 +106,50 @@ describe("the empty session's picture while the window is dragged", () => {
     expect(vi.mocked(paintColorBackdrop).mock.calls[1]?.[1]).toBe(Math.round(900 * Math.min(window.devicePixelRatio || 1, 2)));
   });
 });
+
+describe("a picture behind a chat the pane keeps hidden", () => {
+  /* A kept chat stays laid out at full size behind the one showing, so a new size reaches its picture
+     while nobody can see it. */
+  it("draws the chat's picture at the new size only once it is shown", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+    await store.getState().boot();
+    vi.useFakeTimers();
+    const at = (shown: boolean) => <StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero={false} shown={shown} /></StoreContext.Provider>;
+    const { rerender } = render(at(true));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(printed).toHaveBeenCalledTimes(1);
+
+    rerender(at(false));
+    resizeTo(900);
+    await act(() => vi.advanceTimersByTimeAsync(RESIZE_QUIET_MS + 50));
+    // THE MUTANT: no hold. Every hidden chat draws its picture again, ~100 ms each, for nobody.
+    expect(printed).toHaveBeenCalledTimes(1);
+
+    rerender(at(true));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    // THE MUTANT: the held draw forgotten. Shown at the same size, no observer fires, and the
+    // picture stays at the size it had.
+    expect(printed).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(printed).mock.calls[1]?.[3]).toBe(Math.round(900 * Math.min(window.devicePixelRatio || 1, 2)));
+  });
+
+  it("paints the empty session's picture at the new size only once it is shown", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "van-gogh" } }));
+    await store.getState().boot();
+    vi.useFakeTimers();
+    const at = (shown: boolean) => <StoreContext.Provider value={store}><SessionBackdrop sessionId="s1" hero shown={shown} /></StoreContext.Provider>;
+    const { rerender } = render(at(true));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    expect(paintColorBackdrop).toHaveBeenCalledTimes(1);
+
+    rerender(at(false));
+    resizeTo(900);
+    await act(() => vi.advanceTimersByTimeAsync(RESIZE_QUIET_MS + 50));
+    expect(paintColorBackdrop).toHaveBeenCalledTimes(1);
+
+    rerender(at(true));
+    await act(() => vi.advanceTimersByTimeAsync(RESIZE_QUIET_MS + 50));
+    expect(paintColorBackdrop).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(paintColorBackdrop).mock.calls[1]?.[1]).toBe(Math.round(900 * Math.min(window.devicePixelRatio || 1, 2)));
+  });
+});

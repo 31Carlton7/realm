@@ -43,6 +43,29 @@ function watchLayout(pane: Element, onChange: () => void): () => void {
   };
 }
 
+/**
+ * A 2D picture's draws while its pane is hidden behind another one: laid out at full size there, it
+ * would draw for nobody (~100 ms each, on every theme change). `hold(draw)` is true while the pane is
+ * hidden, and keeps `draw` to run once it is shown; `hold(null)` forgets it, for a draw torn down.
+ */
+function useHeldWhileHidden(shown: boolean) {
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const missed = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!shown || !missed.current) return;
+    const draw = missed.current;
+    missed.current = null;
+    draw();
+  }, [shown]);
+  return useCallback((draw: (() => void) | null) => {
+    if (draw === null) { missed.current = null; return false; }
+    if (shownRef.current) return false;
+    missed.current = draw;
+    return true;
+  }, []);
+}
+
 /** A frame every other vsync is plenty for a drift this slow. */
 const FRAME_MS = 1000 / 30;
 
@@ -105,7 +128,7 @@ export function SessionBackdrop({ sessionId, hero, shown = true }: { sessionId: 
       ? <WallBackdrop key="wall" backdrop={backdrop} settle={under} onSettled={settlePicture} shown={shown} />
       : keepPicture
         ? <SessionPicture key={backdrop.key} backdrop={backdrop} onReady={settlePicture} />
-        : <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={settlePicture} underLoop={looping.chat} />)}
+        : <ChatBackdrop key="chat" backdrop={backdrop} settle={under} onSettled={settlePicture} underLoop={looping.chat} shown={shown} />)}
     {loops && !hero && !wall && <LoopBackdrop key="chat-loop" backdrop={backdrop} phase="chat" settle={under} shown={shown}
       onShowing={(on) => setLooping((l) => ({ ...l, chat: on }))} />}
   </>;
@@ -136,7 +159,7 @@ function SessionPicture({ backdrop, onReady }: { backdrop: Backdrop; onReady: ()
 export function HeroBackdrop({ backdrop, held = false, underLoop = false, shown = true }: { backdrop: Backdrop; held?: boolean; underLoop?: boolean; shown?: boolean }) {
   return backdrop.effect === "dither" || backdrop.effect === "halftone"
     ? <ShaderBackdrop backdrop={backdrop} look={backdrop.effect} held={held} shown={shown} />
-    : <ColorBackdrop backdrop={backdrop} look={backdrop.effect} held={held} underLoop={underLoop} />;
+    : <ColorBackdrop backdrop={backdrop} look={backdrop.effect} held={held} underLoop={underLoop} shown={shown} />;
 }
 
 /**
@@ -298,8 +321,9 @@ function textRuns(pane: Element): TextRun[] {
  * and a move re-lays the mask over the screened picture rather than screening it again. A new size
  * waits until it has held still (`onceQuiet`).
  */
-function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: Backdrop; look: keyof typeof COLOR_LOOKS; held: boolean; underLoop: boolean }) {
+function ColorBackdrop({ backdrop, look: lookId, held, underLoop, shown }: { backdrop: Backdrop; look: keyof typeof COLOR_LOOKS; held: boolean; underLoop: boolean; shown: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const hold = useHeldWhileHidden(shown);
   const heldRef = useRef(held);
   heldRef.current = held;
   // Whether the last draw gave the greeting the other pole's ink. A loop playing over the still is
@@ -333,7 +357,7 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
       pending = false;
       const mine = ++latest;
       const stale = () => disposed || heldRef.current || mine !== latest;
-      if (stale()) return;
+      if (stale() || hold(redraw)) return;
       const box = pane.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
@@ -360,6 +384,7 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
     // Once a picture is up, a new size for the pane waits for it to hold still; anything else (the
     // greeting's words, the prompter moving, a new face) draws at once.
     const refresh = () => {
+      if (hold(refresh)) return;
       const box = pane.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       if (!drawn || (Math.round(box.width * dpr) === canvas.width && Math.round(box.height * dpr) === canvas.height)) return redraw();
@@ -372,6 +397,7 @@ function ColorBackdrop({ backdrop, look: lookId, held, underLoop }: { backdrop: 
     refresh();
     return () => {
       disposed = true;
+      hold(null);
       later.cancel();
       unwatch();
       watch.disconnect();
@@ -420,8 +446,9 @@ function keepHushed(key: string, pixels: ImageData) {
  * `settle` fades it in over the empty session's picture (the dock's move, `--dur-wallpaper`); otherwise
  * it is simply there once drawn. `onSettled` says the picture under it can go.
  */
-function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Backdrop; settle: boolean; onSettled: () => void; underLoop: boolean }) {
+function ChatBackdrop({ backdrop, settle, onSettled, underLoop, shown }: { backdrop: Backdrop; settle: boolean; onSettled: () => void; underLoop: boolean; shown: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const hold = useHeldWhileHidden(shown);
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
   useEffect(() => {
@@ -446,7 +473,7 @@ function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Ba
       pending = false;
       const mine = ++latest;
       const stale = () => disposed || mine !== latest;
-      if (stale()) return;
+      if (stale() || hold(refresh)) return;
       const box = pane.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.round(box.width * dpr), h = Math.round(box.height * dpr);
@@ -498,6 +525,7 @@ function ChatBackdrop({ backdrop, settle, onSettled, underLoop }: { backdrop: Ba
     refresh();
     return () => {
       disposed = true;
+      hold(null);
       window.clearTimeout(timer);
       later.cancel();
       resize.disconnect();
