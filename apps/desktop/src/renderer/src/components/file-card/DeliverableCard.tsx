@@ -23,10 +23,10 @@ export type CardState = "ready" | "missing" | "writing";
  * block, so swapping the recommendation is a class and not a second component.
  *
  * Ready and opens: a row of two buttons, the card itself, which opens the file in the right pane, and
- * Reveal in Finder beside it; under the pointer or the focus both show as icons in the row's end slot. Its right-click is the
- * file's menu, as on a Library row. Missing and writing: a plain row without the pane affordance, and
- * without a size, since there is nothing yet to measure; a missing one's menu keeps Reveal and Copy
- * path, and Reveal says nothing is there, as a path in prose does.
+ * Reveal in Finder beside it; under the pointer or the focus both show as icons in the row's end slot.
+ * Its right-click is the file's menu, as on a Library row. Missing and writing: a plain row without the
+ * pane affordance, and without a size, since there is nothing yet to measure; a missing one's menu
+ * keeps Reveal and Copy path, and Reveal says nothing is there, as a path in prose does.
  */
 export function DeliverableCard({ path, size, state = "ready", open = false, layout = "row", space, kind, poster, onOpen }: {
   path: string; size?: number; state?: CardState; open?: boolean; layout?: "row" | "icon";
