@@ -294,7 +294,7 @@ function FromSshConfig({ driver, hosts, onBack, onAdded }: {
       <span className="cc-price">Yours, so Realm adds no cost.</span>
       <button type="button" className="btn lg primary" disabled={!ready || !target || adding || !finalName}
         onClick={() => target && check && add(finalName, target, check.hostKeys)}>
-        {adding && <Spinner size={14} />}Set up {finalName || "it"}
+        {adding && <Spinner size={14} />}{finalName ? `Set up ${finalName}` : "Set up"}
       </button>
     </>} />
   );
@@ -370,7 +370,7 @@ function TypedAddress({ driver, initial, remotes, onBack, onAdded }: {
       <span className="cc-price">Yours, so Realm adds no cost.</span>
       <button type="button" className="btn lg primary" disabled={!ready || !target || adding || !finalName}
         onClick={() => target && check && add(finalName, target, check.hostKeys)}>
-        {adding && <Spinner size={14} />}Set up {finalName || "it"}
+        {adding && <Spinner size={14} />}{finalName ? `Set up ${finalName}` : "Set up"}
       </button>
     </>} />
   );

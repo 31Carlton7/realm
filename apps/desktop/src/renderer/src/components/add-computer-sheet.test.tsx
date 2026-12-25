@@ -268,6 +268,7 @@ describe("Add a computer: one you already have", () => {
     fireEvent.click(await screen.findByText("Type an address"));
     const dialog = within(screen.getByRole("dialog", { name: "Type an address" }));
     expect(dialog.getByText("rack-02.example.net")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Set up" })).toBeDisabled();
     fireEvent.click(dialog.getByText("rack"));
     expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue("@rack-02.example.net");
     expect(await dialog.findByText("Add the user to log in as: user@host.", {}, { timeout: 2000 })).toBeInTheDocument();
