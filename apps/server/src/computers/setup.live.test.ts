@@ -74,14 +74,14 @@ describe.skipIf(!dir || !sshd)("setting Realm up on a Linux computer", { timeout
   beforeAll(async () => {
     // The stand-in public address, on this runner's loopback, which the container cannot reach.
     server = createServer((req, res) => {
-      const file = req.url?.match(/^\/realm\/server\/([^/]+)\/([^/]+)$/);
+      const file = req.url?.match(/^\/releases\/download\/server-v([^/]+)\/([^/]+)$/);
       const name = file?.[2]?.replace(`-${NEWER}-`, `-${version}-`);
       if (!file || ![version, NEWER].includes(file[1]!) || !name || !existsSync(join(dir!, name))) { res.writeHead(404).end(); return; }
       res.writeHead(200);
       createReadStream(join(dir!, name)).pipe(res);
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/realm/`;
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}/releases/download/`;
 
     new CloudHostsStore(db).insert({ id: "h1", spaceId: null, name: "box", spec: DEFAULT_CLOUD_HOST_SPECS.gcp });
     db.prepare("UPDATE cloud_hosts SET driver = 'existing', ssh_json = ? WHERE id = 'h1'").run(JSON.stringify({ host, port: Number(port), user: "realm" }));

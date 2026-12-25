@@ -14,6 +14,9 @@
  *      `--publish never` — this script cannot publish even by accident),
  *   7. creates the vX.Y.Z tag, locally.
  *
+ * The printed next steps publish the install files (`pnpm release:server --upload`) before the app's draft
+ * release, so a computer set up while the draft waits can already download this version.
+ *
  * It pushes the branch once, never the tag, never talks to a release API, and ends by printing exactly what a human does
  * next. `--dry-run` prints the whole plan (bump, entries, provenance) and touches nothing.
  */
@@ -120,13 +123,14 @@ export function nextStepsText({ tag, branch, artifacts }) {
     `       git add CHANGELOG.md && git commit -m "Edit the ${tag} changelog" && git push origin ${branch}`,
     `  2. Push the tag (the release commit is already on ${branch}):`,
     `       git push origin ${tag}`,
-    `  3. Create the GitHub release as a DRAFT with the artifacts:`,
+    `  3. Publish the files cloud computers install Realm from, before the app's release exists, as the public`,
+    `     prerelease server-v${tag.replace(/^v/, "")} (never a draft, never Latest; a dry run without --upload):`,
+    `       pnpm release:server --upload`,
+    `  4. Create the GitHub release as a DRAFT with the artifacts:`,
     `       gh release create ${tag} --draft --title "Realm ${tag}" --notes "TODO" \\`,
     `         ${fileArgs}`,
     `     then paste the CHANGELOG.md section as the notes and publish the draft in the GitHub UI.`,
     `     Once published, this public release becomes the in-app feed for signed builds.`,
-    `  4. Publish the files cloud computers install Realm from (a dry run without --upload):`,
-    `       pnpm release:server --upload --bucket gs://<bucket>`,
     ``,
   ].join("\n");
 }
@@ -218,7 +222,8 @@ export function release({ root, argv, exec, log, smoke = smokeTestPackagedServer
   if ((exec("git", ["tag", "--list", tag], { cwd: root }) ?? "").trim()) throw new Error(`tag ${tag} already exists`);
 
   let lastTag = null;
-  try { lastTag = (exec("git", ["describe", "--tags", "--abbrev=0"], { cwd: root }) ?? "").trim() || null; } catch { lastTag = null; }
+  // The app's own tags: the server-v<version> prereleases that release:server makes sit on release commits too.
+  try { lastTag = (exec("git", ["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"], { cwd: root }) ?? "").trim() || null; } catch { lastTag = null; }
   const subjects = (exec("git", ["log", lastTag ? `${lastTag}..HEAD` : "HEAD", "--pretty=%s"], { cwd: root }) ?? "")
     .split("\n").filter(Boolean);
 

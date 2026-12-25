@@ -10,9 +10,9 @@
 # pdf.js, and install and run `claude` from npm (server-tarball-check.sh). Its size packed and unpacked,
 # what takes the room, and the same tarball as xz, are in the log and the job summary. The sums job
 # writes SHA256SUMS over both tarballs and claude.json beside them, and keeps them as the artifact
-# realm-server-linux. The install file job dry-runs `pnpm release:server` on that artifact against the
-# placeholder address, then installs the tarball into bare containers from a stand-in address, with
-# downloads on and off (computers/install-file.live.test.ts). The setup job sets Realm up end to end on a
+# realm-server-linux. The install file job dry-runs `pnpm release:server` on that artifact (it prints the
+# server-v<version> release it would make, and makes none), then installs the tarball into bare containers
+# from a stand-in for that release that redirects like GitHub's, with downloads on and off (computers/install-file.live.test.ts). The setup job sets Realm up end to end on a
 # container running systemd and sshd, then updates it to a newer version that fails its check and must roll back
 # (computers/setup.live.test.ts). The download job times fetching the tarball and the claude package one after the
 # other and side by side.
@@ -200,9 +200,9 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           rm -rf "$work"
 
-  # What a release would publish, and how setup gets the tarball onto a computer, with nothing real behind
-  # the address: release:server only prints its plan for the placeholder in downloads.json, and the live
-  # test serves the artifact itself, answering 403 when it turns downloads off.
+  # What a release would publish, and how setup gets the tarball onto a computer, with no GitHub release made:
+  # release:server only prints its plan without --upload, and the live test serves the artifact itself,
+  # redirecting as GitHub does and answering 403 when it turns downloads off.
   install-file:
     name: Server tarball (install file)
     needs: sums
@@ -218,7 +218,7 @@ jobs:
         with:
           name: realm-server-linux
           path: apps/desktop/release/server
-      - name: Release dry run against the placeholder address
+      - name: Release dry run
         run: |
           pnpm release:server | tee plan.txt
           { echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

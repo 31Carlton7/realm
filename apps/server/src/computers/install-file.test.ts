@@ -1,12 +1,32 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import downloads from "./downloads.json";
 import { claudePackage, COMPUTER_FETCH_SECONDS, DOWNLOAD_PAUSED, fetchOnComputerScript, installFileName, installFileUrl, joinUrl, macCopy, placeInstallFile, SERVER_INSTALL, serverCacheDir } from "./install-file";
+
+/** Serves `body` the way GitHub serves a release asset: the release URL answers 302 to the file host's. */
+function redirectingServer(body: Buffer) {
+  let server: Server;
+  const at = { base: "", hits: [] as string[] };
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      at.hits.push(req.url ?? "");
+      if (req.url?.startsWith("/releases/download/")) res.writeHead(302, { location: `/objects/${req.url.split("/").pop()}` }).end();
+      else if (req.url?.startsWith("/objects/")) res.writeHead(200, { "content-type": "application/octet-stream" }).end(body);
+      else res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    at.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/releases/download`;
+  });
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  return at;
+}
 
 const tarball = Buffer.from("realm-server tarball bytes");
 const sha256 = createHash("sha256").update(tarball).digest("hex");
@@ -28,22 +48,28 @@ function setup(code: number, status: number, body = tarball) {
 }
 
 describe("where a computer gets Realm from", () => {
-  it("is <base>/server/<version>/<file>, with base the one config value", () => {
-    expect(downloads.base).toBe("https://downloads.invalid/realm");
-    expect(installFileUrl("3.2.0", "arm64")).toBe("https://downloads.invalid/realm/server/3.2.0/realm-server-3.2.0-linux-arm64.tar.gz");
+  it("is the asset of the server-v<version> GitHub release, for both arches", () => {
+    expect(downloads.base).toBe("https://github.com/31Carlton7/realm/releases/download");
+    expect(installFileUrl("3.2.0", "x64")).toBe("https://github.com/31Carlton7/realm/releases/download/server-v3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
+    expect(installFileUrl("3.2.0", "arm64")).toBe("https://github.com/31Carlton7/realm/releases/download/server-v3.2.0/realm-server-3.2.0-linux-arm64.tar.gz");
     expect(serverCacheDir("/Users/me/Realm")).toBe("/Users/me/Realm/cache/server");
   });
 
+  it("is never a placeholder that cannot resolve, so no build ships one", () => {
+    expect(new URL(downloads.base).protocol).toBe("https:");
+    expect(new URL(downloads.base).hostname).not.toMatch(/\.(invalid|example|test|localhost)$/);
+  });
+
   it("has one slash after a base that ends in one or more", () => {
-    expect(installFileUrl("3.2.0", "x64", "https://downloads.invalid/realm/")).toBe("https://downloads.invalid/realm/server/3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
-    expect(installFileUrl("3.2.0", "x64", "https://downloads.invalid/realm//")).toBe("https://downloads.invalid/realm/server/3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
+    expect(installFileUrl("3.2.0", "x64", "https://downloads.invalid/realm/")).toBe("https://downloads.invalid/realm/server-v3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
+    expect(installFileUrl("3.2.0", "x64", "https://downloads.invalid/realm//")).toBe("https://downloads.invalid/realm/server-v3.2.0/realm-server-3.2.0-linux-x64.tar.gz");
     expect(joinUrl("https://registry.invalid/", "@scope/pkg", "-", "pkg-1.0.0.tgz")).toBe("https://registry.invalid/@scope/pkg/-/pkg-1.0.0.tgz");
   });
 
   it("is the public address when the computer can fetch it, and the Mac is never asked", async () => {
     const { opts, scripts, fetched, uploaded } = setup(0, 200);
     expect(await placeInstallFile(opts)).toEqual({ via: "computer" });
-    expect(scripts[0]).toContain(`https://downloads.invalid/realm/server/3.2.0/${name}`);
+    expect(scripts[0]).toContain(`https://downloads.invalid/realm/server-v3.2.0/${name}`);
     expect(fetched).toEqual([]);
     expect(uploaded).toEqual([]);
   });
@@ -51,7 +77,7 @@ describe("where a computer gets Realm from", () => {
   it("is the Mac's download, cached and uploaded, when the computer's fetch fails", async () => {
     const { opts, cacheDir, fetched, uploaded } = setup(127, 200);
     expect(await placeInstallFile(opts)).toEqual({ via: "mac", from: "download" });
-    expect(fetched).toEqual([`https://downloads.invalid/realm/server/3.2.0/${name}`]);
+    expect(fetched).toEqual([`https://downloads.invalid/realm/server-v3.2.0/${name}`]);
     expect(uploaded).toEqual([[join(cacheDir, name), opts.dest]]);
     expect(readFileSync(join(cacheDir, name))).toEqual(tarball);
   });
@@ -144,6 +170,17 @@ describe("the claude package", () => {
 });
 
 describe("the Mac's copy", () => {
+  const github = redirectingServer(tarball);
+
+  it("follows the release's redirect to the file host into an empty cache", async () => {
+    const cacheDir = tempDir("realm-server-cache-");
+    github.hits.length = 0;
+    const copy = await macCopy({ url: `${github.base}/server-v3.2.0/${name}`, name, hash: sha256, cacheDir });
+    expect(copy).toEqual({ path: join(cacheDir, name), from: "download" });
+    expect(github.hits).toEqual([`/releases/download/server-v3.2.0/${name}`, `/objects/${name}`]);
+    expect(readFileSync(copy.path)).toEqual(tarball);
+  });
+
   it("gives up on a download that runs past its time, and leaves nothing in the cache", async () => {
     const cacheDir = tempDir("realm-server-cache-");
     const stalls = ((_url: string, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
@@ -208,6 +245,15 @@ describe.skipIf(!hasTools)("fetchOnComputerScript, run", () => {
     const dest = join(dir, `ok-${digest}`);
     expect(run(createHash(digest).update("package bytes").digest("hex"), digest, dest).status).toBe(0);
     expect(readFileSync(dest, "utf8")).toBe("package bytes");
+  });
+
+  const github = redirectingServer(Buffer.from("package bytes"));
+  it("follows the release's redirect to the file host", async () => {
+    const dest = join(dir, "redirected");
+    // Not spawnSync: the server answering it runs in this process.
+    await new Promise<void>((resolve, reject) => execFile("sh", ["-c", fetchOnComputerScript(`${github.base}/server-v3.2.0/x.tgz`, createHash("sha256").update("package bytes").digest("hex"), dest)], (err, _out, stderr) => (err ? reject(new Error(stderr)) : resolve())));
+    expect(readFileSync(dest, "utf8")).toBe("package bytes");
+    expect(github.hits).toEqual(["/releases/download/server-v3.2.0/x.tgz", "/objects/x.tgz"]);
   });
 
   it.each(["sha256", "sha512"] as const)("fails and leaves nothing when its %s does not match", (digest) => {
