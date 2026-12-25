@@ -486,15 +486,27 @@ export class AgentRunService {
    * one card the person pressed this on (`allow`) is answered Allow whatever it asks, because that
    * press was the answer to it — once its child was raised. Callers check it was the person (`delegation.raiseToLead`).
    */
-  async raiseToLead(ids: readonly string[], allow?: { sessionId: string; requestId: string }): Promise<{ id: string; permissionMode: string }[]> {
-    const raised: { id: string; permissionMode: string }[] = [];
-    for (const id of new Set(ids)) {
+  async raiseToLead(ids: readonly string[], to: string, allow?: { sessionId: string; requestId: string }): Promise<{ id: string; permissionMode: string }[]> {
+    const wanted = [...new Set(ids)];
+    // Every id is checked before any is raised, so a refusal leaves the group as it was, not half done.
+    for (const id of wanted) {
       const lead = this.leadMode(id);
       if (lead === null) throw new RpcError("NOT_A_SUBAGENT", "only a sub-agent can be given its lead's access");
+      if (lead !== to) throw new RpcError("CONFLICT", `its lead is in ${modeLabel(lead)} now, not ${modeLabel(to)}`);
+    }
+    const raised: { id: string; permissionMode: string }[] = [];
+    for (const id of wanted) {
       const child = this.d.sessions.get(id);
-      if (!AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind] || rank(child.permissionMode) >= rank(lead)) continue;
-      await this.d.sessions.setOptions(id, { permissionMode: lead });
-      raised.push({ id, permissionMode: lead });
+      if (!AGENT_SUPPORTS_PERMISSION_MODES[child.agentKind] || rank(child.permissionMode) >= rank(to)) continue;
+      await this.d.sessions.setOptions(id, { permissionMode: to }).catch((e: unknown) => {
+        // The lead came down while this one was being raised: `aboveLead` refused it. Not raised.
+        if (e instanceof RpcError && e.code === "FORBIDDEN") return;
+        throw e;
+      });
+      // Read again: the lead may have come down while the child's engine took the mode, and its
+      // cascade lowered the child after. Only a child still at the granted mode was raised.
+      if (this.d.sessions.get(id).permissionMode !== to) continue;
+      raised.push({ id, permissionMode: to });
       this.d.sessions.allowOpenPermissions(id);
     }
     // Only on a child this raised: a card pressed after its lead came down (the button was stale)

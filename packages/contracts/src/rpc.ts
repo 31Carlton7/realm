@@ -2145,11 +2145,14 @@ export const Methods = {
    * The person gives sub-agents their lead's access: each one below its lead's mode is raised to
    * exactly that mode, never past it, and in Full access the cards it already has up that Full access
    * would not have asked are answered Allow. `allow` is the card this was pressed on, answered Allow
-   * once its sub-agent was raised. The person's alone: refused (FORBIDDEN) from Realm's own code and
+   * once its sub-agent was raised. `to` is the mode the person was shown: when the lead's mode is no
+   * longer that, nothing changes (CONFLICT), so a click never grants more than its label said; and an
+   * id that is not an `agent_run` sub-agent refuses the whole call (NOT_A_SUBAGENT) before any is
+   * raised. The person's alone: refused (FORBIDDEN) from Realm's own code and
    * from an agent driving the window (`drivenBy`, the `APP_DRIVE_GLOBAL` invariant). `raised` lists
    * the ones whose mode moved.
    */
-  "delegation.raiseToLead": { params: z.object({ ids: z.array(IdSchema).min(1).max(64), allow: z.object({ sessionId: IdSchema, requestId: z.string() }).optional(), drivenBy: DrivenBySchema.optional() }),
+  "delegation.raiseToLead": { params: z.object({ ids: z.array(IdSchema).min(1).max(64), to: z.string(), allow: z.object({ sessionId: IdSchema, requestId: z.string() }).optional(), drivenBy: DrivenBySchema.optional() }),
     result: z.object({ raised: z.array(z.object({ id: IdSchema, permissionMode: z.string() })) }) },
   /** What the Agents tab's composer offers: the models a sub-agent can be put on, and what this
    *  session itself runs — the one choice that needs no name at all. */

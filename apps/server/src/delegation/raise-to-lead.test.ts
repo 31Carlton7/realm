@@ -75,7 +75,7 @@ describe("giving a sub-agent its lead's access", () => {
     const { spaceId, leadId } = await boot("bypassPermissions");
     const child = await askingChild(spaceId, leadId, "check the repo");
 
-    const reply = await call("delegation.raiseToLead", { ids: [child.id], allow: { sessionId: child.id, requestId: child.requestId } });
+    const reply = await call("delegation.raiseToLead", { ids: [child.id], to: "bypassPermissions", allow: { sessionId: child.id, requestId: child.requestId } });
     expect(reply.error).toBeUndefined();
     expect(reply.result!.raised).toEqual([{ id: child.id, permissionMode: "bypassPermissions" }]);
     expect(app.sessions.get(child.id).permissionMode).toBe("bypassPermissions");
@@ -95,7 +95,7 @@ describe("giving a sub-agent its lead's access", () => {
     const a = await askingChild(spaceId, leadId, "first look");
     const b = await askingChild(spaceId, leadId, "second look");
 
-    const reply = await call("delegation.raiseToLead", { ids: [a.id, b.id], allow: { sessionId: a.id, requestId: a.requestId } });
+    const reply = await call("delegation.raiseToLead", { ids: [a.id, b.id], to: "bypassPermissions", allow: { sessionId: a.id, requestId: a.requestId } });
     expect(reply.result!.raised.map((r) => r.id).sort()).toEqual([a.id, b.id].sort());
     for (const c of [a, b]) {
       expect(app.sessions.get(c.id).permissionMode).toBe("bypassPermissions");
@@ -107,7 +107,7 @@ describe("giving a sub-agent its lead's access", () => {
     const { spaceId, leadId } = await boot("bypassPermissions");
     const child = await askingChild(spaceId, leadId, "check the repo");
     // `drivenBy` is what the window's lease stamps on a call an agent's act made (`appDriver`).
-    const reply = await call("delegation.raiseToLead", { ids: [child.id], allow: { sessionId: child.id, requestId: child.requestId }, drivenBy: leadId });
+    const reply = await call("delegation.raiseToLead", { ids: [child.id], to: "bypassPermissions", allow: { sessionId: child.id, requestId: child.requestId }, drivenBy: leadId });
     expect(reply.error?.code).toBe("FORBIDDEN");
     expect(app.sessions.get(child.id).permissionMode).toBe("default");
     expect(app.sessions.openPermissionRequestIds(child.id)).toEqual([child.requestId]);
@@ -122,7 +122,12 @@ describe("giving a sub-agent its lead's access", () => {
     expect(above.error?.code).toBe("FORBIDDEN");
     expect(app.sessions.get(child.id).permissionMode).toBe("default");
 
-    const reply = await call("delegation.raiseToLead", { ids: [child.id] });
+    // A window still showing an older, higher lead mode grants nothing: the click said Full access.
+    const stale = await call("delegation.raiseToLead", { ids: [child.id], to: "bypassPermissions" });
+    expect(stale.error?.code).toBe("CONFLICT");
+    expect(app.sessions.get(child.id).permissionMode).toBe("default");
+
+    const reply = await call("delegation.raiseToLead", { ids: [child.id], to: "acceptEdits" });
     expect(reply.result!.raised).toEqual([{ id: child.id, permissionMode: "acceptEdits" }]);
     expect(app.sessions.get(child.id).permissionMode).toBe("acceptEdits");
     // Edits mode asks before a command, so nobody pressed Allow and the card stays up for the person.
@@ -138,15 +143,19 @@ describe("giving a sub-agent its lead's access", () => {
     // Under an Edits lead nothing sweeps the open cards, so only the press itself can answer this one.
     const { spaceId, leadId } = await boot("acceptEdits");
     const child = await askingChild(spaceId, leadId, "check the repo");
-    const reply = await call("delegation.raiseToLead", { ids: [child.id], allow: { sessionId: child.id, requestId: child.requestId } });
+    const reply = await call("delegation.raiseToLead", { ids: [child.id], to: "acceptEdits", allow: { sessionId: child.id, requestId: child.requestId } });
     expect(reply.result!.raised).toEqual([{ id: child.id, permissionMode: "acceptEdits" }]);
     await waitFor(() => !app.sessions.openPermissionRequestIds(child.id).includes(child.requestId));
     await app.sessions.interrupt(leadId);
   }, 20_000);
 
-  it("refuses a session nobody delegated", async () => {
-    const { leadId } = await boot("bypassPermissions");
-    const reply = await call("delegation.raiseToLead", { ids: [leadId] });
+  it("refuses a session nobody delegated, and raises none of the others named with it", async () => {
+    const { spaceId, leadId } = await boot("bypassPermissions");
+    const child = await askingChild(spaceId, leadId, "check the repo");
+    const reply = await call("delegation.raiseToLead", { ids: [child.id, leadId], to: "bypassPermissions" });
     expect(reply.error?.code).toBe("NOT_A_SUBAGENT");
-  });
+    expect(app.sessions.get(child.id).permissionMode).toBe("default");
+    expect(app.sessions.openPermissionRequestIds(child.id)).toEqual([child.requestId]);
+    await app.sessions.interrupt(leadId);
+  }, 20_000);
 });

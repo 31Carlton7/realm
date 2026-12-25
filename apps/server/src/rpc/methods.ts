@@ -1348,7 +1348,7 @@ export function registerMethods(d: Deps): void {
   reg("delegation.raiseToLead", async (p, ctx) => {
     const fromPerson = (ctx.client !== null || ctx.principal.startsWith("phone:")) && senderOf(p.drivenBy, ctx).byPerson === true;
     if (!fromPerson) throw new RpcError("FORBIDDEN", "only the person at Realm can give a sub-agent its lead's access");
-    return { raised: await d.agentRuns.raiseToLead(p.ids, p.allow) };
+    return { raised: await d.agentRuns.raiseToLead(p.ids, p.to, p.allow) };
   });
   reg("delegation.models", (p) => d.agentRuns.catalogFor(p.sessionId));
   reg("delegation.tab", (p) => d.children.tab(p.sessionId));
