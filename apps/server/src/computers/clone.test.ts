@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
 import { cloneFolder, cloneRepo, cloneSource, httpsUrl, repoPath, signInCommand } from "./clone";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=Stub", "-c", "user.email=stub@example.com", ...args], { cwd, encoding: "utf8" }).trim();
@@ -31,7 +31,7 @@ describe("cloneRepo", () => {
   let server: Server | null = null;
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "realm-clone-"));
+    dir = tempDir("realm-clone-");
     origin = join(dir, "origin");
     mkdirSync(origin);
     git(origin, "init", "-q", "-b", "trunk");
@@ -42,7 +42,6 @@ describe("cloneRepo", () => {
   afterEach(async () => {
     await new Promise((r) => (server ? server.close(r) : r(undefined)));
     server = null;
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it("clones into the folder and answers the remote's default branch", async () => {

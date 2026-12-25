@@ -440,7 +440,7 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
 }
 
 const AGENTS: Record<ComputerAgent["kind"], { name: string; mark: ReactNode }> = {
-  claude: { name: "Claude Code", mark: <Icon name="claude" size={22} colored /> },
+  claude: { name: "Claude Code", mark: <Icon name="claude" size={20} colored /> },
   codex: { name: "Codex", mark: <Icon name="openai" size={20} /> },
 };
 
