@@ -26,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.REALM_DEVTOOLS_PORT ?? 9240), SERVER_PORT = Number(process.env.REALM_PORT ?? 8800);
@@ -111,7 +112,7 @@ async function shot(c, name) {
 }
 
 async function setMode(c, mode) {
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await evalIn(c, `(() => { __live.setInput(document.querySelector(".palette input"), ${JSON.stringify(label)}); return true; })()`);

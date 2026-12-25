@@ -29,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonState, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9262);
@@ -143,7 +144,7 @@ async function shot(c, tag) {
 }
 
 async function setTheme(c, mode) {
-  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5000, "the palette");
   const label = `Theme: ${mode[0].toUpperCase()}${mode.slice(1)}`;
   await setInput(c, ".palette input", label);
@@ -341,7 +342,7 @@ async function main() {
   const fresh = JSON.parse(fs.readFileSync(path.join(HOME, "secrets.json"), "utf8"));
   check("R6 a new store is in its place, at 0600, recording where the old one went",
     fresh.unreadable?.path === path.join(HOME, aside[0]) && (fs.statSync(path.join(HOME, "secrets.json")).mode & 0o777) === 0o600);
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector('.palette input')`), 5000, "palette");
   await setInput(c, ".palette input", "Open settings");
   await sleep(300);

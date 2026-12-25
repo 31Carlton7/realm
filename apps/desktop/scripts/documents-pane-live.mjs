@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 // 9223/8788 are the documented live-check ports, but they are also what a developer's own running
@@ -165,7 +166,7 @@ async function main() {
   await until(() => evalIn(c, `!!document.querySelector('.panel')`), 20000, "first pane");
 
   // 1. Palette → Documents.
-  await evalIn(c, `__live.key(window, "k", { metaKey: true })`);
+  await evalIn(c, `__live.key(window, "k", { ${MOD_KEY}: true })`);
   await until(() => evalIn(c, `!!document.querySelector('.palette')`), 5000, "palette");
   await evalIn(c, `__live.clickByText('.palette-opt .palette-label', 'Documents')`);
   await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 15000, "documents pane");

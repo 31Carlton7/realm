@@ -22,6 +22,7 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { cornerRows } from "./lib/corner-rows.mjs";
 import { buildFixture } from "../../server/scripts/fixtures/code-review-fixture.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const TAG = process.env.LIVE_TAG ?? "after";
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-attachment-squares-3-live");
@@ -383,7 +384,7 @@ try {
   await sleep(800);
 
   /* 6. The machine pane's picture, through the connect flow. */
-  await ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); return true; })()`);
+  await ev(`(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await sleep(500);
   const palette = await ev(`(() => { const r = [...document.querySelectorAll('.cmdk-row, .cmdk-item, [role="option"]')].find((x) => /Connect a machine/i.test(x.textContent ?? '')); r?.click(); return !!r; })()`);
   const connect = palette && await until(() => ev(`!!document.querySelector('.machine-connect') || null`), 15_000, "connect flow").catch(() => false);

@@ -26,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9241), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8801);
@@ -314,7 +315,7 @@ async function main() {
 
   // Settings is reached from the palette (it has no row in the sidebar's destinations), one step at a
   // time: nothing awaited inside the page, where a re-render can collect the promise.
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette-list")`), 5_000, "the palette");
   await evalIn(c, `(() => { [...document.querySelectorAll(".palette-list [role=option], .palette-list button")].find((b) => /settings/i.test(b.textContent))?.click(); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".settings-page-pane")`), 10_000, "the Settings page");

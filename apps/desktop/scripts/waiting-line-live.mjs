@@ -19,6 +19,7 @@ import path from "node:path";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-waiting-line-live");
 fs.mkdirSync(path.join(OUT, "shots"), { recursive: true });
@@ -153,7 +154,7 @@ try {
 
   await ev(`(async () => {
     const until = async (f) => { for (let i = 0; i < 100; i++) { const v = f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error("settings did not open"); };
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
     const input = await until(() => document.querySelector(".palette input"));
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "settings");
     input.dispatchEvent(new Event("input", { bubbles: true }));

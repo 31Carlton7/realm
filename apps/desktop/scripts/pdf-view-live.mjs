@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { corruptPdf, cjkPdf, denseTextPdf, jpxPdf, manyPagesPdf, passwordPdf, slidesPdf, textPdf } from "./pdf-fixtures.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9239), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8799);
@@ -98,7 +99,7 @@ async function shot(c, name, clip) {
 }
 
 async function paletteRow(c, label) {
-  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5000, "the palette");
   await evalIn(c, `(() => { const input = document.querySelector(".palette input");
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(label)});
@@ -290,7 +291,7 @@ async function main() {
   await until(async () => (await state(c)).field === "30", 5000, "link to page 30");
   check("a link inside the file goes to its page", true);
   // 2d. Find: ⌘F with the keyboard in the pane, a count, Return steps.
-  await evalIn(c, `document.querySelector('.pdf-view').focus(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); true`);
+  await evalIn(c, `document.querySelector('.pdf-view').focus(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ${MOD_KEY}: true, bubbles: true })); true`);
   await until(() => evalIn(c, `document.activeElement?.classList.contains('pdf-find-field')`), 3000, "find field focused");
   await evalIn(c, `(() => { const f = document.querySelector('.pdf-find-field');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, "lighthouse"); f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);

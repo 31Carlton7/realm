@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9361), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8927);
@@ -107,7 +108,7 @@ globalThis.__live = {
     // palette's "Open settings" is the same action and reachable from a script.
     if (label === "Settings") {
       if (document.querySelector(".settings-page-pane")) return true;
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true }));
       for (let i = 0; i < 40 && !document.querySelector(".palette input"); i++) await new Promise((r) => setTimeout(r, 25));
       const input = document.querySelector(".palette input");
       if (!input) throw new Error('no palette');

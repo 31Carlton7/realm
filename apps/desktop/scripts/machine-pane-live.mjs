@@ -28,6 +28,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnLiveElectron } from "./lib/live-app.mjs";
+import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CDP_PORT = Number(process.env.LIVE_CDP_PORT ?? 9381), SERVER_PORT = Number(process.env.LIVE_SERVER_PORT ?? 8947);
@@ -308,7 +309,7 @@ async function main() {
   await sleep(400);
 
   /* ── connect, through the connect flow the user actually uses ─────────── */
-  await evalIn(c, `(() => { document.querySelector('.cmdk') || window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { document.querySelector('.cmdk') || window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await sleep(300);
   await evalIn(c, `(() => {
     const rows = [...document.querySelectorAll('.cmdk-row, .cmdk-item, [role="option"]')];
@@ -386,7 +387,7 @@ async function main() {
   }
 
   /* ── 3. the whole reason this is a canvas ─────────────────────────────── */
-  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); return true; })()`);
+  await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ${MOD_KEY}: true, bubbles: true })); return true; })()`);
   await sleep(400);
   const over = await evalIn(c, `(() => {
     const p = document.querySelector('.cmdk, .palette, [role="dialog"]');

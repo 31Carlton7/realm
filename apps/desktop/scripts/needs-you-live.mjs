@@ -152,6 +152,7 @@ async function startRig() {
   fs.writeFileSync(file, `import { createInterface } from "node:readline";
 import { startLocalRelay } from ${js(path.join(repoRoot, "services/relay/src/node.ts"))};
 import { TestPhone } from ${js(path.join(repoRoot, "apps/server/src/remote/test-phone.ts"))};
+import { MOD_KEY } from "./lib/mod-key.mjs";
 const relay = await startLocalRelay({ port: Number(process.env.RELAY_PORT) });
 console.log("relay " + relay.url);
 const phone = new TestPhone();
@@ -298,9 +299,9 @@ async function main() {
   // The quick chat, opened as a person opens it (⌘⇧N, which needs no field focused), or from the
   // palette; on the scripted agent before a word is sent.
   await evalIn(c, `(() => { document.activeElement?.blur?.();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "N", code: "KeyN", metaKey: true, shiftKey: true, bubbles: true })); return true; })()`);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "N", code: "KeyN", ${MOD_KEY}: true, shiftKey: true, bubbles: true })); return true; })()`);
   if (!(await until(() => evalIn(c, `!!document.querySelector('.quick-chat')`), 4_000, "quick chat").catch(() => false))) {
-    await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); return true; })()`);
+    await evalIn(c, `(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
     await until(() => evalIn(c, `!!document.querySelector(".palette input")`), 5_000, "the palette");
     await evalIn(c, `(() => { const input = document.querySelector(".palette input");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Quick chat");
