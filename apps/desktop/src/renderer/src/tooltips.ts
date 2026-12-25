@@ -279,6 +279,16 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
     hide(false);
     quiet = hold.el;
   };
+  /** A press quiets what it lands on even where the layer never heard the pointer arrive: the window
+   *  lost the focus or changed size with the pointer resting on it. A divider takes the pointer on the
+   *  press, and that sends a pointerover for the divider itself, which started its tooltip mid-drag. */
+  const pressed = (e: PointerEvent) => {
+    if (!hold && e.pointerType !== "touch") {
+      const el = titled(e.target);
+      if (el && el !== handedBack) take(el, "pointer");
+    }
+    silence();
+  };
 
   const over = (e: PointerEvent) => {
     if (e.pointerType === "touch") return;
@@ -312,7 +322,7 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
   doc.addEventListener("pointerover", over, { capture: true, passive: true });
   doc.addEventListener("pointermove", move, { capture: true, passive: true });
   doc.addEventListener("pointerout", out, { capture: true, passive: true });
-  doc.addEventListener("pointerdown", silence, { capture: true, passive: true });
+  doc.addEventListener("pointerdown", pressed, { capture: true, passive: true });
   doc.addEventListener("wheel", silence, { capture: true, passive: true });
   doc.addEventListener("scroll", scrolled, { capture: true, passive: true });
   doc.addEventListener("keydown", keyDown, true);
@@ -326,7 +336,7 @@ export function installTooltips(doc: Document, opts: { avoid?: () => readonly Re
     doc.removeEventListener("pointerover", over, { capture: true });
     doc.removeEventListener("pointermove", move, { capture: true });
     doc.removeEventListener("pointerout", out, { capture: true });
-    doc.removeEventListener("pointerdown", silence, { capture: true });
+    doc.removeEventListener("pointerdown", pressed, { capture: true });
     doc.removeEventListener("wheel", silence, { capture: true });
     doc.removeEventListener("scroll", scrolled, { capture: true });
     doc.removeEventListener("keydown", keyDown, true);
