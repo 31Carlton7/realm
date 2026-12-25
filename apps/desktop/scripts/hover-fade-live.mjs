@@ -227,7 +227,9 @@ const steady = (s) => JSON.stringify(s.before) === JSON.stringify(s.after) && (s
 // ended by the first painted frame. There the curve is kept as an observation and the transitions read
 // off the elements decide; the frames decide on a Mac.
 const FRAMES_SHOW_A_FADE = process.platform !== "linux";
-const faded = (c) => c.movedOnFrame >= 1 && c.movedOnFrame <= 2 && (!FRAMES_SHOW_A_FADE || c.between >= 1);
+// The first reading can already be a frame into the fade, so it may have moved by then; an instant swap
+// has no frame between, and no transition to read.
+const faded = (c) => c.movedOnFrame >= 0 && c.movedOnFrame <= 2 && (!FRAMES_SHOW_A_FADE || c.between >= 1);
 const onRung = (running) => Object.values(running).flat().length > 0
   && Object.values(running).flat().every((a) => a.ms === 160 && a.easing === "cubic-bezier(0.23, 1, 0.32, 1)");
 
