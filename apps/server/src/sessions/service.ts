@@ -99,6 +99,8 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   tabRefs?: TabRef[];
   /** The cards as read: kept on the transcript, their blocks and screenshots on the wire. */
   tabs?: GatheredTabs;
+  /** `note` carries FYIs. Kept with the message, so a retry of the turn knows it too (`turnHasFyis`). */
+  withFyis?: true;
   /** The person sent it: set by the RPC methods the person's windows and phone call, and by nothing an
    *  agent can reach. A turn is the person's (`personStartedTurn`) only when every message in it is. */
   byPerson?: boolean;
@@ -234,8 +236,9 @@ export class SessionService {
    *  engine started on its own, which is what a wakeup firing is. */
   private realmTurn = new Set<string>();
   /** Sessions whose turn in flight the person started, and that nothing but the person has written
-   *  into since. Cleared when the turn settles, so a turn the engine starts on its own is nobody's. */
-  private personTurns = new Set<string>();
+   *  into since. Cleared when the turn settles, so a turn the engine starts on its own is nobody's.
+   *  `fyis`: other agents' FYIs came with it. */
+  private personTurns = new Map<string, { fyis: boolean }>();
   private designLocks = new Set<string>();
   private designWakes = new Map<string, boolean>();
   private designEdits = new Map<string, {
@@ -1412,7 +1415,7 @@ export class SessionService {
     // A message steered into a running turn starts none, so the FYIs wait for the one that does.
     const fyis = opts.checkpoint === false ? { read: [], old: [] } : this.waitingFyis(id);
     const left = fyiNote(fyis);
-    if (left) msg = { ...msg, note: `${msg.note ?? ""}${left}` };
+    if (left) msg = { ...msg, note: `${msg.note ?? ""}${left}`, withFyis: true };
     // A start that carried a restore's fork can be refused at fork time, before the model sees a word
     // of this message — so the message is held until that boot proves itself, and re-sent plainly if it
     // does not. Only on this path: `deliverInterjection` and `resendTurn` do their own bookkeeping, and
@@ -1436,7 +1439,7 @@ export class SessionService {
     if (opts.deferred || msg.designEdit) this.d.failover?.cancel(id);
     else this.d.failover?.turnStarted(id, msg);
     if (opts.deferred?.kind !== "reports") this.maybeTitleFrom(id, batch ? batch[0]!.msg.text : msg.text);
-    this.notePersonTurn(id, msg.byPerson === true);
+    this.notePersonTurn(id, msg.byPerson === true, msg.withFyis);
     const work = opts.deferred;
     if (work) this.deferredTurns.set(id, { work, failed: false });
     if (this.closing) return; // nothing is recorded from here on, so what was queued stays saved
@@ -1528,7 +1531,7 @@ export class SessionService {
     const handle = this.ensureLive(id, undefined, msg.text);
     this.noteRealmTurn(id);
     this.written.add(id);
-    if (msg.byPerson === true) this.personTurns.add(id); else this.personTurns.delete(id);
+    if (msg.byPerson === true) this.personTurns.set(id, { fyis: msg.withFyis === true }); else this.personTurns.delete(id);
     await handle.send(this.resolveMentions(id, msg));
   }
 
@@ -2543,13 +2546,18 @@ export class SessionService {
    *  session, a goal or the engine itself started. */
   personStartedTurn(id: string): boolean { return this.personTurns.has(id); }
 
+  /** Other agents' FYIs came with the person's turn in flight, so a tool only their turn may use asks
+   *  them first (`askCard`). */
+  turnHasFyis(id: string): boolean { return this.personTurns.get(id)?.fyis === true; }
+
   /** A message is going into the session: it starts a turn when none is in flight, and joins the one
    *  that is when one is, which then stays the person's only if this message is the person's too. */
-  private notePersonTurn(id: string, byPerson: boolean): void {
+  private notePersonTurn(id: string, byPerson: boolean, withFyis = false): void {
     const status = this.d.sessions.get(id)?.status;
     const midTurn = status === "running" || status === "waiting_permission" || this.written.has(id);
     this.written.add(id);
-    if (byPerson && (!midTurn || this.personTurns.has(id))) this.personTurns.add(id);
+    const mine = this.personTurns.get(id);
+    if (byPerson && (!midTurn || mine)) this.personTurns.set(id, { fyis: withFyis || mine?.fyis === true });
     else this.personTurns.delete(id);
   }
 

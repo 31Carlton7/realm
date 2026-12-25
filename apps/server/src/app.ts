@@ -2006,7 +2006,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const teammatesStore = new TeammatesStore(db);
   { const filled = teammatesStore.backfill(); if (filled > 0) console.log(`[teammates] ${filled} role(s) from the first Teams brought through as teammates`); }
   team = new TeammatesService({
-    store: teammatesStore, spaces, environments, sessions, engine: delegationEngine, rpc, schedules,
+    store: teammatesStore, spaces, environments, sessions, engine: delegationEngine, rpc, schedules, broker: browserBroker,
     ...(opts.teammates?.clockTurnMs ? { clockTurnMs: opts.teammates.clockTurnMs } : {}),
     defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
     toolsChanged: () => mcpGateway.notifyToolsChanged(),

@@ -9,7 +9,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { leadsWithAgentsAtWork, placeInLine } from "@realm/view";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
-import { refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import { askCardIfFyis, refuseUnlessPersonTurn } from "../mcp/agent-gate";
+import type { BrowserPermissionBroker } from "../browsers/permissions";
 import type { RpcServer } from "../rpc/server";
 import { modelNameOf } from "../sessions/handover";
 import type { SendMessage, SessionService } from "../sessions/service";
@@ -130,7 +131,8 @@ export class TeammatesService {
     spaces: Pick<SpacesStore, "get">;
     environments: Pick<EnvironmentsStore, "ensurePrimary" | "ensureAt">;
     sessions: Pick<SessionService, "create" | "get" | "send" | "leaveFyi" | "setOptions" | "events" | "retitleIf" | "queuedFor" | "interrupt" | "probeCached" | "listAll" | "allowOpenPermissions"
-      | "publishServerEvent" | "personStartedTurn">;
+      | "publishServerEvent" | "personStartedTurn" | "turnHasFyis">;
+    broker: Pick<BrowserPermissionBroker, "gate">;
     engine: Pick<DelegationEngine, "begin" | "end" | "awaitAnswer" | "parentInterrupted" | "waiting">;
     schedules: Pick<ScheduleService, "forTeammate" | "setForTeammate">;
     rpc: Pick<RpcServer, "broadcast">;
@@ -967,8 +969,9 @@ export class TeammatesService {
    * the caller is the space's Lead in its own chat; the turn it is on is the person's
    * (`SessionService.personStartedTurn`), not one a teammate, a schedule, another session or the engine
    * started; the mode is one a person sets by hand, not a read-only one; and it is no more than the
-   * Lead's own mode now. Each change writes a line in the Lead's chat and in the teammate's, saying
-   * who changed what, with an Undo only the person can press (`undoAccess`).
+   * Lead's own mode now. When FYIs came with that turn, the person answers a card too. Each change
+   * writes a line in the Lead's chat and in the teammate's, saying who changed what, with an Undo only
+   * the person can press (`undoAccess`).
    */
   async teamSetAccess(ctx: ProviderCallContext, raw: unknown): Promise<CallToolResult> {
     const a = parseArgs(TeamSetAccessArgsSchema, raw); if ("error" in a) return a.error;
@@ -993,10 +996,12 @@ export class TeammatesService {
     if (rank(mode) > rank(held)) {
       return err(`refused: you are on ${modeLabel(held)}, and nobody can give more access than they have. The person can set @${target.handle} to ${modeLabel(mode)} with the chip in its chat. Nothing changed.`);
     }
-    const from = target.permissionMode;
     const self = target.id === me.id;
     const who = self ? "You are" : `@${target.handle} is`;
-    if (from === mode) return ok(`${who} already on ${modeLabel(mode)}. Nothing changed.`);
+    if (target.permissionMode === mode) return ok(`${who} already on ${modeLabel(mode)}. Nothing changed.`);
+    const denied = await askCardIfFyis(this.d, caller.id, { toolKey: "team_set_access", title: `Put @${target.handle} on ${modeLabel(mode)} (now ${modeLabel(target.permissionMode)})`, input: { to: target.handle, mode } });
+    if (denied) return denied;
+    const from = this.row(target.id).permissionMode;
     await this.setPermissionMode(target.id, mode as TeamAccessMode);
     this.noteAccess(target, me, me.handle, from, mode, `@${me.handle} set ${self ? "itself" : `@${target.handle}`} to ${modeLabel(mode)}, at your request.`);
     return ok(`Done: ${who} on ${modeLabel(mode)} now (was ${modeLabel(from)}), chat and task sessions alike. A line in your chat${self ? "" : " and in its"} says so, with an Undo for the person.`);
