@@ -26,8 +26,9 @@ export class DeferredDelegation {
 
   private members(groupId: string, childId?: string): MemberRow[] {
     return this.db.prepare(`
-      SELECT m.*, s.created_at AS child_started_at, e.path AS child_cwd
+      SELECT m.*, COALESCE(json_extract(k.value_json, '$.startedAt'), s.created_at) AS child_started_at, e.path AS child_cwd
       FROM delegation_group_members m
+      LEFT JOIN settings k ON k.key = 'agentRun.child:' || m.child_id
       LEFT JOIN sessions s ON s.id = m.child_id LEFT JOIN environments e ON e.id = s.environment_id
       WHERE m.group_id = ? ${childId ? "AND m.child_id = ?" : ""} ORDER BY m.rowid
     `).all(groupId, ...(childId ? [childId] : [])) as MemberRow[];

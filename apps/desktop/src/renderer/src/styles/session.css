@@ -853,6 +853,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
   font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); border-radius: var(--r-pill); flex: none; }
 .subagent-status-pill[data-state="working"] { color: var(--accent-ink); background: var(--accent-tint); }
 .subagent-status-pill[data-state="working"] .spinner { --orbit-size: 10px; color: var(--accent); }
+.subagent-status-pill[data-state="held"] { color: var(--ink-2); }
 .subagent-status-pill[data-state="done"] { color: var(--green); background: var(--green-tint); }
 .subagent-status-pill:is([data-state="failed"], [data-state="timeout"]) { color: var(--red); background: var(--red-tint); }
 /* The agents a child runs inside its own harness, under it. */
@@ -1174,6 +1175,7 @@ button.subagent-brief-chip:focus-visible { outline: none; box-shadow: var(--rl-o
 .subagent-view-count { margin-left: auto; font-weight: var(--t-weight-medium); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .subagent-view-steps { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .subagent-view-empty { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+.subagent-view-log > .subagent-view-empty { margin: 12px 0 14px; }
 /* A line to it, on the session prompter's own dock and card (`.composer-dock`, `.composer`): its width,
    its centring, its curve, fill and lift. Only the row inside is the viewer's. */
 .subagent-view-foot { flex: none; display: flex; flex-direction: column; }

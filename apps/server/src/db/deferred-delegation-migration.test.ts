@@ -9,10 +9,11 @@ import { migrations } from "./migrations";
 it("adds deferred delegation to a v71 database and preserves its rows when reapplied", () => {
   const path = join(tempDir("realm-deferred-migration-"), "realm.db");
   const old = new DatabaseSync(path);
-  // The relevant v71 table and columns, with an existing lead and child.
+  // The relevant v71 tables and columns, with an existing lead and child.
   old.exec(`
     CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
     INSERT INTO schema_version VALUES (71, 100);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
     CREATE TABLE environments (id TEXT PRIMARY KEY, path TEXT NOT NULL);
     INSERT INTO environments VALUES ('env', '/work/tree');
     CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL, dispatched_by_session_id TEXT,

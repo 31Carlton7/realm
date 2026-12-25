@@ -2834,7 +2834,9 @@ export const Events = {
     /** The sub-agent whose run began, detached or settled, when the change is one run's: a window holding
      *  the lead's list reads that one row (`delegation.child`) rather than the whole list again. Absent
      *  when the whole set moved at once (the lead released, a teammate dismissed). */
-    childId: IdSchema.optional(), group: DelegationGroupSchema.optional() }),
+    childId: IdSchema.optional(), group: DelegationGroupSchema.optional(),
+    /** Only places in line moved: `running` says all of it, and no row needs reading again. */
+    placesOnly: z.literal(true).optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);

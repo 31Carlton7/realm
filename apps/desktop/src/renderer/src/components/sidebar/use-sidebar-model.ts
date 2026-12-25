@@ -7,7 +7,7 @@ import { listedSessions, needsYou, orderSpaces, type NeedsYouRow, type SessionRo
 
 /** The store slices `model.ts` reads. */
 const SIDEBAR_KEYS = ["spaces", "profiles", "activeProfileId", "activeSpaceId", "items", "heldSpaces", "allItems", "sessions", "allSessions",
-  "sessionStatus", "sessionSpace", "sessionUpdatedAt", "sessionActivityAt"] as const satisfies readonly (keyof AppState & keyof SidebarState)[];
+  "sessionStatus", "sessionSpace", "sessionUpdatedAt", "sessionActivityAt", "delegatedRuns"] as const satisfies readonly (keyof AppState & keyof SidebarState)[];
 let lastSidebar: { inputs: unknown[]; state: SidebarState } | null = null;
 
 /**

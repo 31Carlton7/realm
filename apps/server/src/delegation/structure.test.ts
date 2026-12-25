@@ -74,7 +74,7 @@ describe("one settle/drain implementation (Plan 13 W1)", () => {
 
   /**
    * Plan 24's own single-copy rule. Parallel delegation added a second way to be waiting on a child
-   * (`awaitRuns`, the listening budget) and a second registry predicate (`atCapacity`); both belong to
+   * (`awaitRuns`, the listening budget) and the line runs wait in (`queue`); both belong to
    * the engine for drain's reason. A tool that grew its own `run.done` poll would be a third settle
    * path, and the one that silently stops honouring cancellation.
    */

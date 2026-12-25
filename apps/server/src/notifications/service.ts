@@ -63,7 +63,10 @@ export class NotificationsService {
     /** A session's goal, and whether a message is waiting in its queue: the other two things that
      *  start another turn of a session on their own. Optional: without them a settle is done. */
     goals?: { get(sessionId: string): Goal | null };
-    queued?: (sessionId: string) => boolean }) {}
+    queued?: (sessionId: string) => boolean;
+    /** Whether a sub-agent is still in line to start (`DelegationEngine.awaitsGoal`): its row says idle,
+     *  and its lead's work is not done. */
+    awaitsGoal?: (sessionId: string) => boolean }) {}
 
   list(p: { cursor: string | null; limit: number }): { notifications: Notification[]; nextCursor: string | null; unread: number } {
     const { notifications, nextCursor } = this.d.store.list(p);
@@ -204,7 +207,7 @@ export class NotificationsService {
    *  sub-agent whose row still says running because its settle is the event being handled. */
   private keepsGoing(sessionId: string, interrupted: boolean, settling?: string): boolean {
     const children = this.d.sessions?.listDispatchedBy(sessionId) ?? [];
-    if (children.some((c) => c.id !== settling && this.isChild(c) && SETTLED_FROM.has(c.status))) return true;
+    if (children.some((c) => c.id !== settling && this.isChild(c) && (SETTLED_FROM.has(c.status) || this.d.awaitsGoal?.(c.id)))) return true;
     if (interrupted) return false;
     return this.d.goals?.get(sessionId)?.status === "active" || (this.d.queued?.(sessionId) ?? false);
   }

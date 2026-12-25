@@ -1181,11 +1181,13 @@ describe("session.subagents", () => {
     child("reviewer", { startedAt: 150, report: "Looks right.", activity: sessionEvent("assistant_text", { messageId: "m", text: "Looks right." }, 180) }),
     // Started and not yet on its first turn: its run is in flight.
     child("starting", { startedAt: 600 }),
+    child("in-line", { startedAt: 50 }),
   ];
   const asked: unknown[] = [];
   const rpc = fakeRpc({ sessions: [session("lead", "s1")], items: [item("lead", "s1", "Lead"), item("finished", "s1", "Write the migration")] }, {
     "delegation.children": ((p: { sessionId: string }) => { asked.push(p); return { children: p.sessionId === "lead" ? children : [], dismissed: [] }; }) as never,
-    "delegation.running": (() => ({ running: [{ sessionId: "starting", startedAt: 600, detached: true, owned: true }, { sessionId: "working", startedAt: 500, detached: true, owned: true }] })) as never,
+    "delegation.running": (() => ({ running: [{ sessionId: "starting", startedAt: 600, detached: true, owned: true }, { sessionId: "working", startedAt: 500, detached: true, owned: true },
+      { sessionId: "in-line", startedAt: 50, detached: true, owned: true, place: 2 }] })) as never,
   });
 
   it("lists a lead's sub-agents newest first, each ended one with how it ended in the Agents tab's word", async () => {
@@ -1196,8 +1198,10 @@ describe("session.subagents", () => {
     // none, would have no word at all; read without the runs in flight, the one starting is "stopped".
     expect(subagents.map((s) => [s.session.id, s.outcome, s.settledAt])).toEqual([
       ["starting", null, null], ["working", null, null], ["asking", null, null], ["finished", "done", 350],
-      ["cut-short", "cancelled", 250], ["reviewer", "done", 180],
+      ["cut-short", "cancelled", 250], ["reviewer", "done", 180], ["in-line", null, null],
     ]);
+    // One waiting for the Mac carries its place; the others have none to carry.
+    expect(subagents.filter((s) => "place" in s).map((s) => [s.session.id, s.place])).toEqual([["in-line", 2]]);
     expect(subagents.find((s) => s.session.id === "cut-short")).toMatchObject({ note: "Stopped when the session that started it was stopped.", report: null });
     // Each is its own session's row, by the name its sidebar row has.
     expect(subagents.find((s) => s.session.id === "finished")).toMatchObject({ goal: "Do finished", report: "Done it.", session: { title: "Write the migration", status: "idle" } });

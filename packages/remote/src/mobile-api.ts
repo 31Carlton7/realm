@@ -341,6 +341,9 @@ export const SubagentSchema = z.object({
   report: z.string().nullable(),
   /** Why Realm stopped it itself, where it did. */
   note: z.string().nullable(),
+  /** Its place in line while it waits for the Mac, 1 for next; absent once it has begun. A build from
+   *  before it reads the sub-agent as queued. */
+  place: z.number().optional(),
 });
 export type Subagent = z.infer<typeof SubagentSchema>;
 
