@@ -1,0 +1,121 @@
+diff --git a/apps/desktop/src/renderer/src/panes/session/width-skip.ts b/apps/desktop/src/renderer/src/panes/session/width-skip.ts
+index 3f5c96828..cd59bfee9 100644
+--- a/apps/desktop/src/renderer/src/panes/session/width-skip.ts
++++ b/apps/desktop/src/renderer/src/panes/session/width-skip.ts
+@@ -1,15 +1,19 @@
+ /**
+- * While the chat's width is moving (a divider drag, a sidebar fold, a window resize), the rows far off
+- * screen are skipped: `content-visibility: auto` at the height they had, so each new width lays out
+- * only the rows near the reader. A long chat otherwise lays out and paints every row at every width.
++ * While a divider is dragged or the window resized, the rows far off screen are skipped:
++ * `content-visibility: auto` at the height they had, so each new width lays out only the rows near the
++ * reader. A long chat otherwise lays out and paints every row at every width.
++ *
++ * A one-off width change (a sidebar fold, the side pane opening) skips nothing. Its slide is a few
++ * frames long, and giving rows `content-visibility` part way through costs more than it saves.
+  *
+  * Once the width has settled, the skipped rows are laid out at the new width a few at a time, nearest
+  * the reader first. Then nothing is left on any row.
+  *
+- * A scrolled-up reader's place is held from before the width first moved until the last row is laid
+- * out: the row at the top of the view, kept the same distance from the view's top. So once the width
+- * is back where it was, every row is exactly where it was. The place is taken again whenever the view
+- * scrolls by anything but this hold: the reader, the scroll track, a jump to a message or to the end.
++ * A scrolled-up reader's place is held from before the width first moved until it has settled and the
++ * last row is laid out: the row at the top of the view, kept the same distance from the view's top. So
++ * once the width is back where it was, every row is exactly where it was. The place is taken again
++ * whenever the view scrolls by anything but this hold: the reader, the scroll track, a jump to a
++ * message or to the end.
+  */
+ 
+ /** How long the width stays still before it counts as settled. */
+@@ -42,6 +46,11 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+   /** The offset this hold last left the scroller at: a scroll to anywhere else was someone else's. */
+   let written = 0;
+   let hidden = false;
++  /** The window is being resized: a width change that comes many times, like a drag. */
++  let resizing = false;
++  let resized: ReturnType<typeof setTimeout> | undefined;
++  /** A one-off width change is under way: the place is held, nothing is skipped. */
++  let placing = false;
+ 
+   const unskip = (row: HTMLElement) => {
+     row.style.removeProperty("content-visibility");
+@@ -91,7 +100,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     return row ? { end: false, row, at: row.getBoundingClientRect().top - top } : null;
+   };
+ 
+-  const moving = () => holding || skipped.length > 0;
++  const moving = () => holding || placing || skipped.length > 0;
+ 
+   /** Takes the place afresh when the view was scrolled by anything but the hold, or the held row has gone. */
+   const retake = () => {
+@@ -119,7 +128,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+         hold();
+       }
+       if (skipped.length) frame = requestAnimationFrame(step);
+-      else { held = null; rest = place(); }
++      else { held = null; placing = false; rest = place(); }
+     };
+     frame = requestAnimationFrame(step);
+   };
+@@ -162,14 +171,20 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     const back = hidden;
+     hidden = false;
+     if (scroller.clientWidth === width) {
+-      if (back && skipped.length) moved();
++      if (back && (skipped.length || placing)) moved();
+       return;
+     }
+     width = scroller.clientWidth;
+     begin();
+-    if (frame || skipped.length === 0) start();
+-    // With nothing skipped, the layout is the browser's own, and so is keeping the place.
+-    if (!skipped.length) held = null;
++    const dragged = holding || resizing;
++    if (!dragged) {
++      // Paused, not restarted: a catch-up under way goes on once this width has settled.
++      cancelAnimationFrame(frame);
++      frame = 0;
++      placing = true;
++    } else if (frame || skipped.length === 0) start();
++    // A drag with nothing skipped is a short chat: the layout is the browser's own, and so is keeping the place.
++    if (dragged && !skipped.length) held = null;
+     else if (!retake()) hold();
+     moved();
+   });
+@@ -190,7 +205,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+   scroller.addEventListener("scroll", onScroll, { passive: true });
+ 
+   const onDown = (e: PointerEvent) => {
+-    if (!(e.target instanceof Element) || !e.target.closest(".resize-handle")) return;
++    if (!(e.target instanceof Element) || !e.target.closest(".resize-handle, .sb-resize")) return;
+     if (!moving()) { held = place(); written = scroller.scrollTop; }
+     holding = true;
+     start();
+@@ -201,7 +216,14 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     holding = false;
+     moved();
+   };
++  // Dispatched before the frame's layout, so the observer already knows the window is resizing.
++  const onResize = () => {
++    resizing = true;
++    clearTimeout(resized);
++    resized = setTimeout(() => { resizing = false; }, SETTLE_MS);
++  };
+   document.addEventListener("pointerdown", onDown, true);
++  window.addEventListener("resize", onResize);
+   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.addEventListener(type, onUp, true);
+   window.addEventListener("blur", onUp);
+ 
+@@ -209,8 +231,10 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     ro.disconnect();
+     finding.disconnect();
+     clearTimeout(settle);
++    clearTimeout(resized);
+     cancelAnimationFrame(frame);
+     document.removeEventListener("pointerdown", onDown, true);
++    window.removeEventListener("resize", onResize);
+     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.removeEventListener(type, onUp, true);
+     window.removeEventListener("blur", onUp);
+     scroller.removeEventListener("scroll", onScroll);

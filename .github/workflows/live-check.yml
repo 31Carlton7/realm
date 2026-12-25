@@ -86,6 +86,7 @@ on:
           - session-ground-live.mjs
           - settings-set-live.mjs
           - show-all-refresh-live.mjs
+          - fold-fix-live.mjs
           - sidebar-subagents-cap-live.mjs
           - smooth-pills-live.mjs
           - space-first-visit-live.mjs
@@ -126,7 +127,7 @@ jobs:
     name: Live (${{ inputs.script }})
     # LINUX_CHECKS: the checks auto runs on Linux. runs-on cannot read env, so the list is written here.
     runs-on: ${{ (inputs.os == 'linux' || inputs.os != 'macos' && contains(fromJSON('["aws-gate-off-live.mjs", "back-home-live.mjs", "cloud-machines-live.mjs", "sidebar-subagents-cap-live.mjs", "space-first-visit-live.mjs"]'), inputs.script)) && (vars.RUNNER_LINUX || 'ubuntu-latest') || (vars.RUNNER_MACOS || 'macos-latest') }}
-    timeout-minutes: 15
+    timeout-minutes: 85
     env:
       SCRIPT: ${{ inputs.script }}
       PARTS: ${{ inputs.parts }}
@@ -159,6 +160,19 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
 
+      # The fold check compares this tree (main with the fix) against main.
+      - name: Build the fold fix variants
+        if: inputs.script == 'fold-fix-live.mjs'
+        run: |
+          set -e
+          P=apps/desktop/scripts/fold-fix
+          mv apps/desktop/out apps/desktop/out-fix
+          git apply -R $P/fix.patch
+          (cd apps/desktop && pnpm exec electron-vite build) && mv apps/desktop/out apps/desktop/out-main
+          git apply $P/fix.patch
+          git status --short
+          grep -l 'sb-resize' apps/desktop/out-*/renderer/assets/*.js | head
+
       # Some checks read LIVE_OUT and others LIVE_OUT_DIR, so both name the one folder.
       - name: Run ${{ env.SCRIPT }}
         env:
@@ -173,6 +187,8 @@ jobs:
           mkdir -p "$OUT"
           # An empty LIVE_PARTS would run no parts at all, so a blank input leaves it unset.
           if [ -n "$PARTS" ]; then export LIVE_PARTS="$PARTS"; fi
+          # parts for the fold check: "builds" or "builds:runs", e.g. main,fix:1
+          if [ "$SCRIPT" = fold-fix-live.mjs ]; then P_="${PARTS:-main,fix}"; export LIVE_BUILDS="${P_%%:*}" LIVE_RUNS=3; [ "$P_" != "${P_#*:}" ] && export LIVE_RUNS="${P_#*:}"; unset LIVE_PARTS; fi
           run=(node "apps/desktop/scripts/$SCRIPT")
           if [ "$RUNNER_OS" = Linux ]; then run=(xvfb-run -a -s "-screen 0 1920x1080x24" "${run[@]}"); fi
           "${run[@]}" 2>&1 | tee "$OUT/console.txt"
