@@ -28,7 +28,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); if (i < 0) return null; const v = args[i + 1]; args.splice(i, 2); return v; };
 const invPath = opt("--inventory"), relPath = opt("--release"), OUT = opt("--out"), SHA = opt("--sha") ?? "origin/main", REF = opt("--ref") ?? SHA;
-const IN_PROGRESS = (opt("--in-progress") ?? "subagent-card,subagent-summary,finished-card,msg-row,message-row,msg-actions,message-actions,turn-actions").split(",");
+const IN_PROGRESS = (opt("--in-progress") ?? "subagent-card,subagent-summary,subagent-open,msg-assistant-row,msg-user-row,msg-teammate-row,msg-run,msg-actions,msg-action,edit-summary").split(",");
 const dirs = args;
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -119,6 +119,22 @@ function wouldTake(e) {
   return `a screen showing ${f} controls${needs.length ? ` in state ${needs.join(" ")}` : ""}`;
 }
 
+/** Drops what is not a change of its own: a border, outline, decoration, fill or stroke that is
+ *  currentColor and moved with the node's color, and a display that only lost its blockification
+ *  because its parent went display: none. */
+const DERIVED = new Set(["border-top-color", "border-bottom-color", "border-left-color", "border-right-color", "outline-color", "text-decoration-color", "fill", "stroke"]);
+const BLOCKIFY = new Set(["inline|block", "inline-block|block", "inline-flex|flex", "inline-grid|grid", "inline-table|table"]);
+for (const r of records) {
+  if (!r.changes) continue;
+  r.changes = r.changes.filter((c) => {
+    if (c.prop === "display" && (BLOCKIFY.has(`${c.rest}|${c.hov}`) || BLOCKIFY.has(`${c.hov}|${c.rest}`))) return false;
+    if (!DERIVED.has(c.prop)) return true;
+    const col = r.changes.find((d) => d.node === c.node && d.pseudo === c.pseudo && d.prop === "color");
+    return !(col && col.rest === c.rest && col.hov === c.hov);
+  });
+}
+const INHERITED = new Set(["color", "fill", "stroke", "visibility", "cursor", "text-decoration-color"]);
+
 const byEntry = new Map(inv.entries.map((e) => [e.id, { e, hits: [] }]));
 const explained = new Map();
 for (const r of records) {
@@ -131,8 +147,12 @@ for (const r of records) {
     const ch = r.changes.filter((c) => m.on.includes(c.node) && (e.pseudo ? c.pseudo === e.pseudo : c.pseudo === null || true) && (rel.has("*") || rel.has(c.prop)) && (!e.pseudo || c.pseudo === e.pseudo));
     ch.forEach((c) => covered.add(`${c.node}|${c.pseudo}|${c.prop}`));
     const size = r.size.filter((s) => m.on.includes(s.node));
-    slot.hits.push({ view: r.view, part: r.part, label: r.label, ch, size, anim: r.anim, nodes: m.on.map((k) => r.nodes[k]?.label).filter(Boolean), off: m.off });
+    const opp = (c) => (c.prop === "opacity" && Number(c.hov) > Number(c.rest)) || (c.prop === "display" && c.rest === "none") ? 1 : (c.prop === "opacity" && Number(c.hov) < Number(c.rest)) || (c.prop === "display" && c.hov === "none") ? -1 : 0;
+    const swapped = ch.some((c) => opp(c)) && r.changes.some((d) => !m.on.includes(d.node) && opp(d) && opp(d) !== opp(ch.find((c) => opp(c))));
+    slot.hits.push({ view: r.view, part: r.part, label: r.label, ch, size, anim: r.anim, swapped, nodes: m.on.map((k) => r.nodes[k]?.label).filter(Boolean), off: m.off });
   }
+  // A descendant that inherited the change it shows.
+  for (const c of r.changes) if (INHERITED.has(c.prop) && r.changes.some((d) => covered.has(`${d.node}|${d.pseudo}|${d.prop}`) && d.rest === c.rest && d.hov === c.hov)) covered.add(`${c.node}|${c.pseudo}|${c.prop}`);
   explained.set(r, covered);
 }
 
@@ -150,7 +170,8 @@ for (const { e, hits } of byEntry.values()) {
     const views = [...new Set(hits.map((x) => x.view))];
     const ch = h.ch;
     const what = ch.map((c) => `${c.prop}${c.pseudo ?? ""} ${c.rest} → ${c.hov}`).slice(0, 4).join("; ") + (h.size.length ? `; SIZE ${h.size.map((s) => `${s.rest[0]}x${s.rest[1]}→${s.hov[0]}x${s.hov[1]}`).join(", ")}` : "");
-    const kind = kindOf(e, ch, `${h.label} ${h.nodes.join(" ")}`);
+    let kind = kindOf(e, ch, `${h.label} ${h.nodes.join(" ")}`);
+    if (h.swapped && kind !== "menu or list row" && kind !== "pressed") kind = "swap";
     const din = ch.map((c) => c.tin?.d).filter((x) => x != null);
     const dout = ch.map((c) => c.tout?.d).filter((x) => x != null);
     const state = ch.length ? "measured" : "no change";
@@ -187,10 +208,12 @@ function fixFor({ e, ch, ein, eout, st, kind, size, guess }) {
 
 // Changes no inventory rule explains: hover done in code, or CSS from outside the renderer's sheets.
 const unexplained = [];
+const seenLeft = new Set();
 for (const r of records) {
   if (!r.changes || r.calibration) continue;
   const cov = explained.get(r) ?? new Set();
-  const left = r.changes.filter((c) => !cov.has(`${c.node}|${c.pseudo}|${c.prop}`) && !UNJUDGED.has(c.prop));
+  const left = r.changes.filter((c) => !cov.has(`${c.node}|${c.pseudo}|${c.prop}`) && !UNJUDGED.has(c.prop))
+    .filter((c) => { const k = `${r.nodes[c.node]?.label}|${c.pseudo}|${c.prop}|${c.rest}|${c.hov}`; if (seenLeft.has(k)) return false; seenLeft.add(k); return true; });
   if (!left.length) continue;
   const kind = kindOf(null, left, `${r.label} ${r.path}`);
   const ein = eased(left, "in"), eout = eased(left, "out");

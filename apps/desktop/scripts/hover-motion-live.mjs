@@ -284,11 +284,12 @@ async function measureTooltip(view, n = 3) {
     .slice(0, ${n}).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, label: (e.getAttribute("title") || e.getAttribute("aria-label") || "").slice(0, 40) }; }))()`);
   for (const t of targets) {
     await park(); await sleep(900);
-    const sampler = (ms) => page.eval(`new Promise((done) => { const seen = []; const t0 = performance.now(); const tick = () => { const tip = document.querySelector('.tooltip');
+    const sampler = (ms) => page.eval(`new Promise((done) => { const seen = []; const t0 = performance.now(); const tick = () => { try { const tip = document.querySelector('.tooltip');
       const cs = tip && getComputedStyle(tip); const v = tip ? [cs.opacity, cs.transform, cs.visibility, cs.display].join(" ") : "none";
       if (seen[seen.length - 1]?.v !== v) seen.push({ t: Math.round(performance.now() - t0), v });
       const an = tip ? tip.getAnimations().map((a) => (a.transitionProperty ?? "@" + a.animationName) + " " + a.effect.getTiming().duration) : [];
-      if (an.length && !seen.anims) seen.anims = an; if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done({ seen, anims: seen.anims ?? [] }); }; requestAnimationFrame(tick); })`);
+      if (an.length && !seen.anims) seen.anims = an; } catch (err) { seen.error = String(err); }
+      if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done({ seen, anims: seen.anims ?? [], error: seen.error ?? null }); }; requestAnimationFrame(tick); })`);
     const pIn = sampler(1100);
     await mouse("mouseMoved", t.x, t.y);
     const inS = await pIn;
@@ -426,6 +427,21 @@ try {
       // A transcript row's own menu, if any is offered
       await openMenu("transcript message menu", ".panehost .transcript [aria-haspopup]");
       await showSession();
+    }
+    if (part === "extra" || part === "mac") {
+      if (part === "mac") for (const tab of ["dictation", "permissions", "computer-use"]) {
+        await act(`openSettingsPage(${JSON.stringify(tab)})`); await sleep(1200);
+        await measureView(`Settings / ${tab}`);
+      }
+      await showSession();
+      await measureTooltip("session window", 4);
+      if (part === "extra") {
+        await openMenu("space more menu", ".sb-space-more");
+        await openMenu("message actions menu", '.panehost .msg-actions [aria-haspopup], .panehost .msg-actions button[aria-label^="More"]');
+        await page.eval(`(async () => { const s = window.__hmStore.getState(); const it = Object.values(s.items ?? {}).find((i) => i.kind === "session"); if (it) await s.openFromNewTab(it.id, "viewer"); return true; })()`).catch(() => {});
+        await sleep(1500);
+        await measureView("pane / viewer");
+      }
     }
     if (part === "settings") {
       for (const tab of ["general", "appearance", "keys", "notifications", "devices", "dictation", "engines", "usage", "ram", "signins", "permissions", "computer-use", "import", "archived", "storage"]) {
