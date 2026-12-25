@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { sessionEvent, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
@@ -26,11 +26,16 @@ class FakeHost {
   protocol = 2;
   /** The next call to this method reaches the host, then the link drops before the reply. */
   dropOn: string | null = null;
+  /** Every call to this method reaches the host, then the link drops before the reply. */
+  dropEvery: string | null = null;
   /** This method's calls are refused by the host, as a card that is already closed is. */
   refuseMethod: string | null = null;
 
   record(type: "error", message: string): StoredSessionEvent {
-    const e = { seq: this.events.length + 1, sessionId: "remote-1", event: sessionEvent(type, { message }) };
+    return this.recordEvent(sessionEvent(type, { message }));
+  }
+  recordEvent(event: SessionEvent): StoredSessionEvent {
+    const e = { seq: this.events.length + 1, sessionId: "remote-1", event };
     this.events.push(e);
     return e;
   }
@@ -48,7 +53,7 @@ class FakeHost {
       call: async <T,>(method: string, params: Record<string, unknown> = {}) => {
         if (!open) throw new CtlError("NOT_CONNECTED", "the connection to the Realm server is closed");
         this.calls.push({ method, params });
-        if (method === this.dropOn) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
+        if (method === this.dropOn || method === this.dropEvery) { this.dropOn = null; client.close(); throw new CtlError("DISCONNECTED", "the Realm server closed the connection"); }
         if (method === this.refuseMethod) throw new CtlError("SESSION_NOT_LIVE", "the request is stale");
         if (method === "system.info") return { protocol: this.protocol } as T;
         if (method === "files.put") return { path: `/host/attachments/${String(params.name)}` } as T;
@@ -87,7 +92,10 @@ function setup(host: FakeHost, status: Session["status"] = "idle") {
   const id = made.id;
   router = new HostRouter({
     store, outbox, dial: async () => host.dial(), knows: () => true, session: (sid) => (sid === id ? local.session : null), spaceName: () => "Space",
-    hostName: () => "Lab box", emit: (_sid, ev) => { emitted.push(ev); }, retryMs: 10, interruptWaitMs: 30,
+    hostName: () => "Lab box", retryMs: 10, interruptWaitMs: 30, maxFileBytes: 8,
+    // The mirror row takes the host's status as the real one does.
+    emit: (_sid, ev) => { emitted.push(ev); if (ev.type === "status") local.session = { ...local.session, status: ev.payload.status }; },
+    restoreOptions: (_sid, o) => { local.session = { ...local.session, ...o }; },
   });
   return { id, store, outbox, emitted, local };
 }
@@ -181,6 +189,105 @@ describe("HostRouter", () => {
     await waitFor(sent(outbox, id));
     expect(host.calls.find((c) => c.method === "files.put")!.params).toEqual({ name: "notes.txt", mime: "text/plain", data: Buffer.from("hi").toString("base64") });
     expect(engineCalls(host)[0]!.params.attachments).toEqual([{ path: "/host/attachments/notes.txt", mime: "text/plain" }]);
+  });
+
+  it("sends a message without a file too large to send, or whose link keeps dropping as it goes, and says so", async () => {
+    const host = new FakeHost();
+    const { id, outbox, emitted } = setup(host);
+    const dir = tempDir("realm-router-file-");
+    const big = join(dir, "big.bin");
+    writeFileSync(big, "123456789");
+    await router.send(id, "too big", [{ path: big, mime: "application/octet-stream" }], "auto");
+    await waitFor(sent(outbox, id));
+    expect(host.calls.some((c) => c.method === "files.put")).toBe(false);
+    expect(engineCalls(host)[0]!.params).toMatchObject({ text: "too big", attachments: [] });
+    expect(messages(emitted)).toEqual(["Sent without big.bin: it is larger than the 1 MB Realm sends to Lab box in one file."]);
+
+    // A slow or failing uplink gets a few tries, each without a copy left from the one before, then the text goes alone.
+    const slow = join(dir, "slow.txt");
+    writeFileSync(slow, "hi");
+    host.dropEvery = "files.put";
+    await router.send(id, "slow link", [{ path: slow, mime: "text/plain" }], "auto");
+    await waitFor(() => engineCalls(host).length === 2);
+    expect(host.calls.filter((c) => c.method === "files.put")).toHaveLength(3);
+    expect(engineCalls(host)[1]!.params).toMatchObject({ text: "slow link", attachments: [] });
+    expect(messages(emitted).at(-1)).toBe("Sent without slow.txt: the link to Lab box dropped 3 times while it went.");
+    expect(outbox.first(id)).toBeNull();
+  });
+
+  it("keeps a message whose file cannot be read on this Mac, and sends its text without that file", async () => {
+    const host = new FakeHost();
+    const { id, outbox, emitted } = setup(host);
+    const dir = tempDir("realm-router-file-");
+    const folder = join(dir, "folder");
+    mkdirSync(folder);
+    const kept = join(dir, "kept.txt");
+    writeFileSync(kept, "hi");
+    await router.send(id, "keep me", [{ path: folder, mime: "text/plain" }, { path: join(dir, "swept.png"), mime: "image/png" }, { path: kept, mime: "text/plain" }], "auto");
+    await waitFor(sent(outbox, id));
+    expect(engineCalls(host).map((c) => c.params)).toMatchObject([{ text: "keep me", attachments: [{ path: "/host/attachments/kept.txt", mime: "text/plain" }] }]);
+    expect(messages(emitted)).toEqual([
+      "Sent without folder: it is a folder on this Mac, and only files can be sent.",
+      "Sent without swept.png: Realm could not read it on this Mac (ENOENT).",
+    ]);
+  });
+
+  it("puts the old options back on the row when the host refuses the change, or may not have had it", async () => {
+    const host = new FakeHost();
+    const { id, outbox, emitted, local } = setup(host);
+    await router.ready(id);
+    // Held while the link is down, so the row has moved, as the service moves it, before the host answers.
+    const change = async (o: Parameters<HostRouter["setOptions"]>[1], row: Partial<Session>) => {
+      host.refuse = true;
+      host.clients[0]?.close();
+      await router.setOptions(id, o);
+      local.session = { ...local.session, ...row };
+      host.refuse = false;
+      await waitFor(sent(outbox, id));
+    };
+    host.refuseMethod = "sessions.setOptions";
+    await change({ effort: "high", permissionMode: "plan" }, { effort: "high", permissionMode: "plan" });
+    expect(local.session).toMatchObject({ effort: null, permissionMode: "default" });
+    expect(messages(emitted).at(-1)).toBe("Lab box refused the change to this session's options, so it keeps the ones it had: the request is stale");
+
+    // An option the person has changed again since is theirs, and stays.
+    await change({ effort: "high", model: "m2" }, { effort: "low", model: "m2" });
+    expect(local.session).toMatchObject({ effort: "low", model: null });
+
+    // An older host that may not have had it: the row goes back too.
+    host.refuseMethod = null;
+    host.protocol = 1;
+    host.dropOn = "sessions.setOptions";
+    await change({ fastMode: true }, { fastMode: true });
+    await waitFor(() => messages(emitted).at(-1)?.startsWith("May not have sent the change to this session's options") === true);
+    expect(local.session.fastMode).toBe(false);
+  });
+
+  it("sends a held Stop only to the turn it was pressed in", async () => {
+    const host = new FakeHost();
+    const { id, outbox, local } = setup(host);
+    await router.ready(id);
+    host.broadcast(host.recordEvent(sessionEvent("status", { status: "running" })));
+    expect(local.session.status).toBe("running");
+    const stopWhileDown = async (onHost: () => void) => {
+      host.refuse = true;
+      host.clients[0]?.close();
+      await router.interrupt(id);
+      onHost();
+      host.refuse = false;
+      await waitFor(sent(outbox, id));
+    };
+    // The same turn still runs when the link is back: the Stop goes.
+    await stopWhileDown(() => {});
+    expect(engineCalls(host).map((c) => c.method)).toEqual(["sessions.interrupt"]);
+    expect(engineCalls(host)[0]!.params.local).toBeUndefined();
+    // That turn ended and the next began while the Mac could not hear it: the next one is not stopped.
+    await stopWhileDown(() => {
+      host.recordEvent(sessionEvent("status", { status: "idle" }));
+      host.recordEvent(sessionEvent("status", { status: "running" }));
+    });
+    expect(local.session.status).toBe("running");
+    expect(engineCalls(host).map((c) => c.method)).toEqual(["sessions.interrupt"]);
   });
 
   it("drops an answer the host refuses with a note, and a held Stop once no turn is running", async () => {

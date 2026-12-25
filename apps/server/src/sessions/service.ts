@@ -1772,7 +1772,8 @@ export class SessionService {
     this.onEvent(id, sessionEvent("feedback", { messageId, rating }));
   }
   async setOptions(id: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<Session> {
-    // The host's session takes it first; the row below then says what the host is running.
+    // Held for the host before the row moves: the row says it at once, and the router puts the old
+    // options back if the host refuses the change or may not have had it.
     if (this.hosted(this.get(id))) await this.d.hostRouter!.setOptions(id, o);
     const modeInForce = this.get(id).permissionMode;
     const s = this.d.sessions.update({ id, ...o });

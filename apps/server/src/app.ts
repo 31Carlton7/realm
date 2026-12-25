@@ -1666,6 +1666,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     spaceName: (id) => spaces.get(id)?.name ?? null,
     hostName: (id) => cloudHosts.get(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
+    restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),
   });
   const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,

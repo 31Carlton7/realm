@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { sessionEvent, type AskAnswers, type RelayedSender, type Session, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { CtlError, type CtlClient } from "../ctl/client";
@@ -16,9 +16,16 @@ const ACTIVE: ReadonlySet<Session["status"]> = new Set(["running", "waiting_perm
 const DEDUPES_FROM = 2;
 /** How long a held Stop waits before the transcript says the computer cannot be reached. */
 const INTERRUPT_WAIT_MS = 60_000;
+/** The largest file sent to a computer. It goes as base64 in one message, which has to stay under the
+ *  100 MiB a WebSocket server takes by default. */
+const MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** Drops of the link while a held message's files go, after which it goes without the ones left. */
+const UPLOAD_TRIES = 3;
 /** Failures after which the call may or may not have reached the host; any other is the host's answer. */
 const LINK_FAILURES = new Set(["DISCONNECTED", "TIMEOUT", "NOT_CONNECTED", "HOST_ROUTER_CLOSED"]);
 const linkFailure = (e: unknown): e is CtlError | RpcError => (e instanceof CtlError || e instanceof RpcError) && LINK_FAILURES.has(e.code);
+
+type Options = { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean };
 
 export type HostRouterDeps = {
   store: HostSessionsStore;
@@ -34,9 +41,12 @@ export type HostRouterDeps = {
   /** Records one of the host's events on the local session: persisted, broadcast and acted on exactly
    *  as an event from a local agent would be. */
   emit: (sessionId: string, ev: SessionEvent) => void;
+  /** Puts options back on the local session row, when the computer refused the change or may not have had it. */
+  restoreOptions?: (sessionId: string, o: Options) => void;
   log?: (line: string) => void;
   retryMs?: number;
   interruptWaitMs?: number;
+  maxFileBytes?: number;
 };
 
 /**
@@ -95,6 +105,10 @@ export class HostRouter {
   /** Per host, delivery ids whose replies this Mac has, for the host to forget. */
   private confirms = new Map<string, Set<string>>();
   private waits = new Set<ReturnType<typeof setTimeout>>();
+  /** Per session, the host seq of the status event that started the turn running there, as mirrored. */
+  private turnStarts = new Map<string, number>();
+  /** Per held send, its files already on the host and the times the link dropped while they went. */
+  private uploads = new Map<string, { put: Map<string, string>; drops: number }>();
   private closed = false;
 
   constructor(private d: HostRouterDeps) {}
@@ -148,7 +162,9 @@ export class HostRouter {
   }
 
   async interrupt(sessionId: string): Promise<void> {
-    const held = this.hold(sessionId, "sessions.interrupt", {});
+    // A Stop pressed mid-turn is for that turn: one the mirror sees start after this seq is a later one.
+    const running = ACTIVE.has(this.d.session(sessionId)?.status ?? "idle");
+    const held = this.hold(sessionId, "sessions.interrupt", running ? { local: { turnAfter: this.d.store.get(sessionId)?.mirroredSeq ?? 0 } } : {});
     const wait = setTimeout(() => {
       this.waits.delete(wait);
       if (this.d.outbox.has(held.id)) this.note(sessionId, `Could not reach ${this.nameOf(sessionId)} to stop the turn. Realm will stop it when ${this.nameOf(sessionId)} is back.`);
@@ -161,8 +177,12 @@ export class HostRouter {
     this.hold(sessionId, "sessions.respondPermission", { requestId, decision, ...(answers !== undefined ? { answers } : {}), ...(scope !== undefined ? { scope } : {}) });
   }
 
-  async setOptions(sessionId: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<void> {
-    this.hold(sessionId, "sessions.setOptions", { ...o, model: o.model ?? undefined });
+  /** Called before the local row takes `o`, so the held change keeps what the row had, to put back if
+   *  the computer refuses it. */
+  async setOptions(sessionId: string, o: Options): Promise<void> {
+    const s = this.d.session(sessionId);
+    const was = Object.fromEntries(Object.keys(o).map((k) => [k, s?.[k as keyof Options] ?? null]));
+    this.hold(sessionId, "sessions.setOptions", { ...o, model: o.model ?? undefined, local: { was } });
   }
 
   private hold(sessionId: string, method: OutboxMethod, params: Record<string, unknown>): Held {
@@ -184,27 +204,26 @@ export class HostRouter {
 
   private async drainNow(sessionId: string): Promise<void> {
     let row: HostSession | null = null;
-    // A Stop held while the link was down is for the turn that was running then. Once the catch-up
-    // shows no turn running, it is dropped, unless a message sent before it has just started one.
     let startedTurn = false;
     for (let held = this.d.outbox.first(sessionId); held && !this.closed; held = this.d.outbox.first(sessionId)) {
       // A link that is down redials while anything waits (`retryIfNeeded`), and drains on connecting.
       try { row = await this.ready(sessionId); } catch { return; }
       const c = this.open.get(row.hostId);
       if (!c) return;
-      if (held.method === "sessions.interrupt" && !startedTurn && !ACTIVE.has(this.d.session(sessionId)?.status ?? "idle")) {
+      if (held.method === "sessions.interrupt" && !this.forRunningTurn(sessionId, held, startedTurn)) {
         this.d.outbox.remove(held.id);
         continue;
       }
       const dedupes = (this.protocols.get(row.hostId) ?? 1) >= DEDUPES_FROM;
       const confirmed = dedupes ? [...this.confirms.get(row.hostId) ?? []] : [];
+      const { local: _, ...wire } = held.params;
       let params: Record<string, unknown>;
       try {
-        params = { id: row.remoteSessionId, ...held.params, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),
+        params = { id: row.remoteSessionId, ...wire, ...(held.method === "sessions.send" ? { attachments: await this.upload(c, row.hostId, held) } : {}),
           ...(dedupes ? { deliveryId: held.deliveryId, ...(confirmed.length > 0 ? { confirmedDeliveries: confirmed } : {}) } : {}) };
       } catch (e) {
         if (linkFailure(e)) return;
-        this.d.outbox.remove(held.id);
+        this.settle(held);
         this.note(sessionId, this.refusal(held, row.hostId, e));
         continue;
       }
@@ -215,13 +234,17 @@ export class HostRouter {
       } catch (e) {
         if (linkFailure(e)) {
           if (!dedupes && e.code === "NOT_CONNECTED") this.d.outbox.put(held);
-          else if (!dedupes) this.note(sessionId, this.mayNotHaveGone(held, row.hostId));
+          else if (!dedupes) {
+            this.settle(held);
+            this.note(sessionId, this.mayNotHaveGone(held, row.hostId));
+          }
           return;
         }
-        this.d.outbox.remove(held.id);
+        this.settle(held);
         this.note(sessionId, this.refusal(held, row.hostId, e));
         continue;
       }
+      this.uploads.delete(held.id);
       if (held.method === "sessions.send") startedTurn = true;
       if (!dedupes) continue;
       this.d.outbox.remove(held.id);
@@ -233,18 +256,80 @@ export class HostRouter {
     if (row) await this.sendConfirmations(row.hostId);
   }
 
-  /** The send's files, put on the host first, as the paths it names them by there. */
+  /**
+   * A held Stop goes only to the turn it was for. One pressed mid-turn is for the turn running then, so
+   * it is dropped once that turn has ended or another has started; one pressed while nothing ran is for
+   * the turn a message held before it has just started in this drain.
+   */
+  private forRunningTurn(sessionId: string, held: Held, startedTurn: boolean): boolean {
+    const turnAfter = (held.params.local as { turnAfter?: number } | undefined)?.turnAfter;
+    if (turnAfter === undefined) return startedTurn;
+    return ACTIVE.has(this.d.session(sessionId)?.status ?? "idle") && (this.turnStarts.get(sessionId) ?? 0) <= turnAfter;
+  }
+
+  /**
+   * The send's files, put on the host first, as the paths it names them by there. A file that cannot
+   * be read on this Mac, is too large, or whose link dropped `UPLOAD_TRIES` times is left off with a
+   * note, and the message goes without it.
+   */
   private async upload(c: CtlClient, hostId: string, held: Held): Promise<{ path: string; mime: string }[]> {
     const files = (held.params.attachments ?? []) as { path: string; mime: string }[];
     if (files.length === 0) return [];
-    if ((this.protocols.get(hostId) ?? 1) < DEDUPES_FROM) throw new RpcError("HOST_ATTACHMENTS_UNSUPPORTED", `Update Realm on ${this.d.hostName?.(hostId) ?? "that computer"} to send files to it`);
+    const name = this.d.hostName?.(hostId) ?? "that computer";
+    if ((this.protocols.get(hostId) ?? 1) < DEDUPES_FROM) throw new RpcError("HOST_ATTACHMENTS_UNSUPPORTED", `Update Realm on ${name} to send files to it`);
+    const upload = this.uploads.get(held.id) ?? { put: new Map<string, string>(), drops: 0 };
+    this.uploads.set(held.id, upload);
     const put: { path: string; mime: string }[] = [];
-    for (const f of files) {
-      const data = (await readFile(f.path)).toString("base64");
-      const { path } = await c.call<{ path: string }>("files.put", { name: basename(f.path), mime: f.mime, data });
-      put.push({ path, mime: f.mime });
+    const left: { file: string; why: string }[] = [];
+    try {
+      for (const f of files) {
+        const there = upload.put.get(f.path);
+        if (there) { put.push({ path: there, mime: f.mime }); continue; }
+        const read = await this.read(f.path, name);
+        if ("why" in read) { left.push({ file: f.path, why: read.why }); continue; }
+        try {
+          const { path } = await c.call<{ path: string }>("files.put", { name: basename(f.path), mime: f.mime, data: read.data });
+          upload.put.set(f.path, path);
+          put.push({ path, mime: f.mime });
+        } catch (e) {
+          if (!linkFailure(e) || ++upload.drops < UPLOAD_TRIES) throw e;
+          left.push({ file: f.path, why: `the link to ${name} dropped ${UPLOAD_TRIES} times while it went` });
+        }
+      }
+    } finally {
+      // Taken off the held message for good, so a resend neither tries them again nor says so twice.
+      if (left.length > 0) {
+        const gone = new Set(left.map((l) => l.file));
+        this.d.outbox.setParams(held.id, { ...held.params, attachments: files.filter((f) => !gone.has(f.path)) });
+        for (const l of left) this.note(held.sessionId, `Sent without ${basename(l.file)}: ${l.why}.`);
+      }
     }
     return put;
+  }
+
+  /** A file to send, as base64, or why it cannot go: both are about this Mac, not the computer. */
+  private async read(path: string, hostName: string): Promise<{ data: string } | { why: string }> {
+    const max = this.d.maxFileBytes ?? MAX_FILE_BYTES;
+    try {
+      const info = await stat(path);
+      if (info.isDirectory()) return { why: "it is a folder on this Mac, and only files can be sent" };
+      if (info.size > max) return { why: `it is larger than the ${Math.ceil(max / 1024 / 1024)} MB Realm sends to ${hostName} in one file` };
+      return { data: (await readFile(path)).toString("base64") };
+    } catch (e) {
+      return { why: `Realm could not read it on this Mac (${(e as NodeJS.ErrnoException).code ?? String(e)})` };
+    }
+  }
+
+  /** Ends a held call that will not go: out of the outbox, and an option change taken back off the local row. */
+  private settle(held: Held): void {
+    this.d.outbox.remove(held.id);
+    this.uploads.delete(held.id);
+    if (held.method !== "sessions.setOptions") return;
+    const was = (held.params.local as { was?: Options } | undefined)?.was ?? {};
+    const now = this.d.session(held.sessionId);
+    // Only what still shows this change: a later one the person made since is theirs to keep.
+    const back = Object.entries(was).filter(([k]) => (now?.[k as keyof Options] ?? null) === ((held.params as Options)[k as keyof Options] ?? null));
+    if (back.length > 0) this.d.restoreOptions?.(held.sessionId, Object.fromEntries(back) as Options);
   }
 
   /** Tells the host which replies this Mac has, when no held call was there to carry them. */
@@ -267,6 +352,7 @@ export class HostRouter {
   private refusal(held: Held, hostId: string, e: unknown): string {
     const why = e instanceof Error ? e.message : String(e);
     if (held.method === "sessions.respondPermission") return `Your answer was not used: that card was already closed on ${this.d.hostName?.(hostId) ?? "the computer"} (${why}).`;
+    if (held.method === "sessions.setOptions") return `${this.d.hostName?.(hostId) ?? "The computer"} refused the change to this session's options, so it keeps the ones it had: ${why}`;
     return `${this.d.hostName?.(hostId) ?? "The computer"} refused it: ${why}`;
   }
 
@@ -355,6 +441,9 @@ export class HostRouter {
     if (!ephemeral) {
       const at = this.d.store.get(sessionId)?.mirroredSeq;
       if (at === undefined || e.seq <= at) return;
+    }
+    if (!ephemeral && e.event.type === "status" && e.event.payload.status === "running" && !ACTIVE.has(this.d.session(sessionId)?.status ?? "idle")) {
+      this.turnStarts.set(sessionId, e.seq);
     }
     // Recorded before the seq moves: a crash between the two mirrors the event twice rather than never.
     this.d.emit(sessionId, e.event);

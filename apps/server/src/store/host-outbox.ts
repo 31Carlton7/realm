@@ -30,6 +30,10 @@ export class HostOutboxStore {
       .run(h.id, h.sessionId, h.method, JSON.stringify(h.params), h.deliveryId, h.createdAt);
   }
 
+  setParams(id: string, params: Record<string, unknown>): void {
+    this.db.prepare("UPDATE host_outbox SET params_json = ? WHERE id = ?").run(JSON.stringify(params), id);
+  }
+
   first(sessionId: string): Held | null {
     const r = this.db.prepare("SELECT * FROM host_outbox WHERE session_id = ? ORDER BY created_at, id LIMIT 1").get(sessionId) as Row | undefined;
     return r ? toHeld(r) : null;
