@@ -134,8 +134,10 @@ try {
       await set("ui.theme", face);
       await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(face)}`), 5_000, `${face} mode`);
       await sleep(1500);
-      // The session beside it, picture and all, so runs compare like for like.
-      if (background !== "off") await until(() => page.eval(`!!document.querySelector('.view-main .panel:not([data-empty]) .hero-backdrop:is([data-drawn], div)')`), 15_000, "the session's picture")
+      // The session beside it, picture and all, so runs compare like for like. An empty session's
+      // picture carries no data-drawn, so its own pixels say when it is painted.
+      if (background !== "off") await until(() => page.eval(`(() => { const c = document.querySelector('.view-main .panel:not([data-empty]) canvas.hero-backdrop');
+        return !!c?.width && c.getContext("2d")?.getImageData(c.width >> 1, 30, 1, 1).data[3] > 0; })()`), 15_000, "the session's picture")
         .then(() => sleep(500), (e) => info(`${face} on ${background}: the session's picture was not drawn`, { error: String(e.message) }));
       const tag = `${face} on ${background === "off" ? "background Off" : background}`;
       const file = path.join(outs[0], `${face}-${background}.png`);
