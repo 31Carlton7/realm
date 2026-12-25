@@ -1015,9 +1015,10 @@ export class SessionService {
     if (this.closing || !this.d.sessions.get(id) || this.moveAborts.has(id)) return false;
     const heldId = this.queueHolds.get(id)?.queuedId;
     const waiting = this.queued.get(id) ?? [];
-    // A steer parked behind a wake (`steerOwed`) goes first, even after an interrupt and ahead of a
-    // ready report: it was asked for before either.
-    const owed = waiting[0] !== undefined && waiting[0].prompt.id === this.steerOwed.get(id) && waiting[0].prompt.id !== heldId;
+    // A steer parked behind a wake (`steerOwed`) drains the queue even after an interrupt, and ahead
+    // of a ready report: it was asked for before either. Still in the queue is enough. Held, the drain
+    // is owed to the hold's release below. Moved behind another message, the head goes first.
+    const owed = this.steerOwed.has(id) && waiting.some((w) => w.prompt.id === this.steerOwed.get(id));
     const deferred = this.draining || owed ? undefined : this.d.deferred?.next(id, heldId);
     if (owed) drainOrdinary = true;
     const [next, ...rest] = drainOrdinary ? waiting : [];
@@ -2278,6 +2279,7 @@ export class SessionService {
     clearTimeout(this.queueHolds.get(id)?.timer);
     this.queueHolds.delete(id);
     this.drainOwed.delete(id);
+    this.steerOwed.delete(id);
     this.restartOwed.delete(id);
     this.turnOn.delete(id);
     this.putBack.delete(id);
@@ -3407,7 +3409,9 @@ export class SessionService {
     if (work && ev.type === "status") {
       // A turn someone steered out of was delivered if the agent had answered it when the steer came
       // (`interruptForSteer`), whatever the settle says: interrupted before any reply, it is offered
-      // again like a Stop. Otherwise only an interrupted settle (a Stop) leaves it to retry.
+      // again like a Stop. Otherwise only an interrupted settle (a Stop) leaves it to retry. A reply
+      // seen at the settle is not counted: an ACP agent flushes a cut-off reply on its bare `idle`, so
+      // a turn that finished on its own just as the steer came is offered again rather than lost.
       const read = delivery?.steered ? delivery.steered.answered : ev.payload.interrupted !== true;
       storedSettle = this.persist(id, ev, () => this.d.deferred!.settle(work,
         ev.payload.status === "idle" && read && !delivery?.failed));
