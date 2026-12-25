@@ -357,6 +357,7 @@ export function electronViewFactory(
 
     return {
       setBounds: (r) => { view.setBounds(r); links?.moved(wc, r); },
+      setBorderRadius: (r) => view.setBorderRadius(r),
       setVisible: (v) => { view.setVisible(v); if (!v) links?.clear(wc); },
       focus: () => { if (!wc.isDestroyed()) wc.focus(); },
       loadURL,

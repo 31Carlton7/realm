@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { StoredSessionEvent, SessionEvent } from "@realm/contracts";
-import { BACKGROUND_RECHECK_MS, DelegationEngine, type ActiveRun } from "./engine";
+import { BACKGROUND_RECHECK_MS, DelegationEngine, type ActiveRun, type SettledRun } from "./engine";
 
 /**
  * Direct unit tests for `awaitAnswer` (Plan 20), against a scripted transcript.
@@ -347,5 +347,222 @@ describe("awaitsReport — whether a plan goes back instead of asking", () => {
     expect(engine.awaitsReport("peer")).toBe(false);
     child.done = { outcome: "done" } as unknown as NonNullable<ActiveRun["done"]>;
     expect(engine.awaitsReport("child")).toBe(false);
+  });
+});
+
+/**
+ * The line: what waits, in what order it is served, and what takes a run out of it. The transcripts are
+ * empty, so a run ends only when a test ends it.
+ */
+describe("the line", () => {
+  function lineOf(atOnce: number) {
+    const limit = { now: atOnce };
+    const interrupted: string[] = [];
+    const announced: string[] = [];
+    const started: string[] = [];
+    const engine = new DelegationEngine({
+      sessions: { events: () => [], interrupt: async (id) => { interrupted.push(id); } },
+      atOnce: () => limit.now,
+      onChange: (parent, child, placesOnly) => { announced.push(`${parent}:${child ?? "-"}${placesOnly ? ":places" : ""}`); },
+    });
+    const ends = new Map<string, (s: SettledRun) => void>();
+    const enter = (lead: string, child: string, opts: { byPerson?: boolean } = {}): ActiveRun =>
+      engine.queue(lead, child, (run) => new Promise((resolve) => {
+        const cut = engine.launch(run);
+        if (cut) { resolve(cut); return; }
+        started.push(child);
+        ends.set(child, resolve);
+      }), { detached: true, ...opts });
+    const end = async (child: string) => {
+      ends.get(child)!({ outcome: "done", finalText: "ok", lastStatus: "idle", texts: ["ok"], editedFiles: [] });
+      await new Promise((r) => setImmediate(r));
+    };
+    const line = () => engine.waiting().map((r) => r.childSessionId);
+    return { engine, limit, interrupted, announced, started, enter, end, line };
+  }
+
+  it("starts as many as the machine runs at once, and the next when one ends", async () => {
+    const l = lineOf(2);
+    for (const c of ["a1", "a2", "a3", "a4"]) l.enter("A", c);
+    expect(l.started).toEqual(["a1", "a2"]);
+    expect(l.engine.liveRuns("A").map((r) => r.place)).toEqual([undefined, undefined, 1, 2]);
+    await l.end("a1");
+    expect(l.started).toEqual(["a1", "a2", "a3"]);
+    expect(l.engine.liveRuns("A").map((r) => [r.sessionId, r.place])).toEqual([["a2", undefined], ["a3", undefined], ["a4", 1]]);
+  });
+
+  it("takes turns between leads, so twenty tasks do not hold up another lead's one", async () => {
+    // THE MUTANT: one queue, oldest first. b1 would wait behind every one of A's.
+    const l = lineOf(1);
+    for (let i = 1; i <= 20; i++) l.enter("A", `a${i}`);
+    l.enter("B", "b1");
+    l.enter("C", "c1");
+    l.enter("C", "c2");
+    expect(l.line().slice(0, 6)).toEqual(["b1", "c1", "a2", "c2", "a3", "a4"]);
+    for (const c of ["a1", "b1", "c1", "a2", "c2"]) await l.end(c);
+    // And the places told are the order served.
+    expect(l.started).toEqual(["a1", "b1", "c1", "a2", "c2", "a3"]);
+  });
+
+  it("puts a sub-agent the person started first, and does not count it as its lead's turn", async () => {
+    const l = lineOf(1);
+    l.enter("A", "a1");
+    l.enter("A", "a2");
+    l.enter("B", "b1");
+    l.enter("B", "mine", { byPerson: true });
+    expect(l.line()).toEqual(["mine", "b1", "a2"]);
+    await l.end("a1");
+    await l.end("mine");
+    expect(l.started).toEqual(["a1", "mine", "b1"]);
+  });
+
+  it("follows the limit as it moves, and never stops one that is running", async () => {
+    const l = lineOf(3);
+    for (let i = 1; i <= 5; i++) l.enter("A", `a${i}`);
+    l.limit.now = 1;
+    l.engine.advance();
+    expect(l.started).toHaveLength(3);
+    expect(l.interrupted).toEqual([]);
+    await l.end("a1");
+    await l.end("a2");
+    expect(l.started).toHaveLength(3); // one is still going, which is as many as there may be
+    l.limit.now = 3;
+    l.engine.advance();
+    expect(l.started).toEqual(["a1", "a2", "a3", "a4", "a5"]);
+  });
+
+  it("gives a new run no slot while others wait, even when the machine can suddenly run more", () => {
+    const l = lineOf(1);
+    l.enter("A", "a1");
+    l.enter("A", "a2");
+    l.limit.now = 2;
+    expect(l.engine.reserve()).toBeNull();
+    l.enter("B", "b1");
+    expect(l.started).toHaveLength(2);
+    expect(l.engine.waiting()).toHaveLength(1);
+  });
+
+  it("holds a slot for a run being set up, and gives it to the next if that run is refused", () => {
+    const l = lineOf(1);
+    const release = l.engine.reserve();
+    expect(release).not.toBeNull();
+    expect(l.engine.reserve()).toBeNull();
+    l.enter("A", "a1");
+    expect(l.started).toEqual([]);
+    release!();
+    release!();
+    expect(l.started).toEqual(["a1"]);
+    expect(l.engine.reserve()).toBeNull();
+  });
+
+  it("a slot is not held by a question to a peer, nor by a child waiting on the person", async () => {
+    // THE MUTANT: count them. A few prompts nobody is there to answer would hold up everything in line.
+    const asked = new DelegationEngine({
+      sessions: { events: (_id, after) => (after === 0 ? [status("waiting_permission", 1)] : []), interrupt: async () => {} },
+      atOnce: () => 1,
+    });
+    asked.begin("A", "peer", { interruptOnCancel: false });
+    const run = asked.begin("A", "a1", { detached: true });
+    let began = false;
+    asked.queue("A", "a2", () => { began = true; return new Promise(() => {}); });
+    expect(began).toBe(false);
+    asked.watch(run, "a1", 0, Date.now() + 60_000, 5);
+    await vi.waitFor(() => expect(began).toBe(true));
+    asked.parentInterrupted("A");
+  });
+
+  it("ending a run that never settled through the watcher frees its slot too", () => {
+    // A browser agent's and a reviewer's runs leave the registry by `end` alone.
+    const l = lineOf(1);
+    const browser = l.engine.begin("A", "browser");
+    l.enter("B", "b1");
+    expect(l.started).toEqual([]);
+    l.engine.end("A", browser);
+    expect(l.started).toEqual(["b1"]);
+  });
+
+  it("a stopped lead's waiting runs settle as cancelled without a stop sent to their children", async () => {
+    const l = lineOf(1);
+    l.enter("B", "b1");
+    const waiting = l.enter("A", "a1");
+    const mine = l.enter("A", "mine", { byPerson: true });
+    l.engine.parentInterrupted("A", { sparePeople: true });
+    await expect(waiting.settled).resolves.toMatchObject({ outcome: "interrupted", neverBegan: expect.any(String) });
+    expect(l.interrupted).toEqual([]);
+    expect(mine.done).toBeNull();
+    expect(l.line()).toEqual(["mine"]);
+  });
+
+  it("a clock's turn that ran over leaves its waiting runs in line", () => {
+    const l = lineOf(1);
+    l.enter("A", "a1");
+    l.enter("A", "a2");
+    l.engine.parentInterrupted("A", { sparePeople: true, spareDetached: true });
+    expect(l.line()).toEqual(["a2"]);
+  });
+
+  it("a run's time starts when its goal goes out, not when its worktree began to be made", () => {
+    const l = lineOf(1);
+    const run = l.engine.queue("A", "a1", () => new Promise(() => {}));
+    run.startedAt = 0;
+    l.engine.launch(run);
+    expect(run.startedAt).toBeGreaterThan(0);
+  });
+
+  it("a child stopped while it is being set up is never sent its goal", async () => {
+    // THE MUTANT: look only when it is taken off the line. Making a worktree takes seconds.
+    const l = lineOf(1);
+    let ready!: () => void;
+    const sent: string[] = [];
+    const run = l.engine.queue("A", "a1", async (r) => {
+      await new Promise<void>((resolve) => { ready = resolve; });
+      const cut = l.engine.launch(r);
+      if (cut) return cut;
+      sent.push("goal");
+      return new Promise(() => {});
+    });
+    expect(l.engine.awaitsGoal("a1")).toBe(true);
+    l.engine.dropWaiting("a1", "stopped");
+    ready();
+    await expect(run.settled).resolves.toMatchObject({ outcome: "stopped" });
+    expect(sent).toEqual([]);
+  });
+
+  it("a start that throws settles as failed with its reason, and frees the slot", async () => {
+    const l = lineOf(1);
+    const run = l.engine.queue("A", "a1", async () => { throw new Error("no room on the disk"); });
+    l.enter("A", "a2");
+    await expect(run.settled).resolves.toMatchObject({ outcome: "failed", neverBegan: "It could not start: no room on the disk" });
+    expect(l.started).toEqual(["a2"]);
+  });
+
+  it("a waiting run blocks its caller, and keeps neither end's engine up", () => {
+    const l = lineOf(1);
+    l.engine.begin("B", "b1");
+    l.engine.queue("A", "a1", () => new Promise(() => {}));
+    expect(l.engine.hasRun("A")).toBe(true);
+    expect(l.engine.involves("A")).toBe(false);
+    expect(l.engine.involves("a1")).toBe(false);
+    expect(l.engine.involves("B")).toBe(true);
+  });
+
+  it("tells every lead whose place moved, as places only", async () => {
+    const l = lineOf(1);
+    l.enter("A", "a1");
+    l.enter("B", "b1");
+    l.enter("C", "c1");
+    l.announced.length = 0;
+    await l.end("a1");
+    expect(l.announced).toContain("C:-:places");
+    expect(l.engine.liveRuns("C")[0]!.place).toBe(1);
+  });
+
+  it("starts nothing once the server is stopping", async () => {
+    const l = lineOf(1);
+    l.enter("A", "a1");
+    l.enter("A", "a2");
+    l.engine.close();
+    await l.end("a1");
+    expect(l.started).toEqual(["a1"]);
   });
 });

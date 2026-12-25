@@ -552,7 +552,7 @@ describe("a teammate's work, on its computer", () => {
     expect(within(rows()[1]!).queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
-  it("stands Done beside Now and On this Mac when the panel is wide, and under Now when it is narrow", async () => {
+  it("stands Done beside Now, Cost and On this Mac when the panel is wide, and under Now when it is narrow", async () => {
     let fire: (w: number) => void = () => {};
     vi.stubGlobal("ResizeObserver", class {
       constructor(cb: ResizeObserverCallback) { fire = (w) => cb([{ borderBoxSize: [{ inlineSize: w, blockSize: 0 }], contentRect: { width: w - 32 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver); }
@@ -563,12 +563,12 @@ describe("a teammate's work, on its computer", () => {
     const root = document.querySelector(".tm-computer")!;
     act(() => fire(420));
     expect(root).not.toHaveAttribute("data-wide");
-    expect(order()).toEqual(["Now", "Done", "On this Mac"]);
+    expect(order()).toEqual(["Now", "Done", "Cost", "On this Mac"]);
     act(() => fire(780));
     // THE MUTANTS: one column at any width; the switch made at the wrong width, or read off the content box.
     expect(root).toHaveAttribute("data-wide");
     expect([...document.querySelectorAll(".tm-column")].map((c) => [...c.querySelectorAll(".tm-section")].map((s) => s.getAttribute("aria-label"))))
-      .toEqual([["Now", "On this Mac"], ["Done"]]);
+      .toEqual([["Now", "Cost", "On this Mac"], ["Done"]]);
     act(() => fire(759));
     expect(root).not.toHaveAttribute("data-wide");
   });

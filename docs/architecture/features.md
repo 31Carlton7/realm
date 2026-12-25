@@ -184,10 +184,12 @@ without asking. Everything else in this table keeps its card:
 
 A sub-agent is an ordinary Realm session with a parent. The lead agent calls `agent_start` (or
 `agent_run`, which starts and waits in one call) through the gateway's `realm-agent` tools. The
-server checks depth and capacity (four children per parent, twelve in all), picks the model and
-checkout, and sets the child's permission to the lower of the parent's and the one asked for. The
-child is created with `dispatchedBy` pointing at the parent and sent its goal as a normal message, so
-it runs the turn above. A watcher polls the child's events until it settles or runs out of time;
+server checks depth, picks the model and checkout, and sets the child's permission to the lower of the
+parent's and the one asked for. The child is created with `dispatchedBy` pointing at the parent and
+sent its goal as a normal message, so it runs the turn above. How many work at once follows the
+machine's memory, cores and pressure, or the number set in Settings (`agentsAtOnce`). One past that
+is still created and listed, and waits its turn in the engine's line: its goal goes out, and its time
+starts, when a slot is its own. A watcher polls the child's events until it settles or runs out of time;
 `agent_wait` then hands the lead the child's last answer, fenced so it reads as a report and not as
 instructions.
 
@@ -203,10 +205,10 @@ sequenceDiagram
   L->>G: tools/call agent_start(goal, model, mode)
   G->>P: provider.call for the lead's session
   P->>AR: spawn
-  AR->>AR: depth, atCapacity, place, childPermissionMode
+  AR->>AR: depth, place, childPermissionMode
   AR->>S: create the child, dispatchedBy the lead
   S-->>R: session.agentOpened
-  AR->>E: begin, then watch (drain owns the deadline)
+  AR->>E: begin, or queue until a slot is free, then watch (drain owns the deadline)
   AR->>S: send(child, goal)
   G-->>L: the child's session id
   E->>S: poll the child's events
@@ -225,7 +227,8 @@ child.
 
 - `apps/server/src/browsers/browser-agent.ts:createRealmAgentProvider`
 - `apps/server/src/delegation/agent-run.ts:AgentRunService`
-- `apps/server/src/delegation/engine.ts:DelegationEngine`, `MAX_RUNS_PER_PARENT`, `MAX_RUNS_TOTAL`
+- `apps/server/src/delegation/engine.ts:DelegationEngine`
+- `packages/contracts/src/resources.ts:agentsAtOnce`
 - `apps/server/src/delegation/dispatch.ts:childPermissionMode`
 - `apps/server/src/delegation/children.ts:DelegatedChildren`
 - `apps/desktop/src/renderer/src/panes/agents-tab/AgentsTab.tsx:AgentsTab`, `apps/desktop/src/renderer/src/panes/agents-tab/SubagentViewer.tsx:SubagentViewer`
@@ -253,7 +256,12 @@ flowchart TD
   task -- "team_message" --> other["Another teammate's<br/>home session"]
   other -- "agent_start" --> handoff["Hand-off task<br/>nested under the asker"]
   computer -- "teammates.sessions" --> list["Sessions, nested, ↳ counted"]
+  computer -- "teammates.usage" --> cost["Cost, who woke it, new text"]
 ```
+
+The space's Team page shows the team board (`team_board`): its open rows under whoever acts next, and
+what closed in the last seven days behind a fold. It reads them with `teams.board` and again on
+`teams.board.changed`, which the server broadcasts whenever a row is added or changed.
 
 In the window, a teammate's page is its home session's pane. `usePaneHead` puts the teammate in
 the bar, `useTeammateMenu` adds Edit, Lead and Archive to the menu, and the prompter reads "Message
@@ -261,14 +269,19 @@ the bar, `useTeammateMenu` adds Edit, Lead and Archive to the menu, and the prom
 session's side panel. The sidebar lists teammates at the top of their space, and leaves their home
 and task sessions out of the loose session list.
 
+What a teammate costs (`teammates.usage`) is read on its computer, on the space's Team page and by
+`teammate_get` and `team_list`. The dollars are the Usage page's own (`sliceSession`), its chat and its
+task sessions apart. A page opening reads only the range it shows, never a session's whole history.
+
 **Key files**
 
 - `packages/contracts/src/teammates.ts:TeammateSchema`, `sessionLink`
 - `apps/server/src/teammates/service.ts:TeammatesService` (`create`, `home`, `message`, `sessions`, `teamMessage`, `homePreamble`)
 - `apps/server/src/teammates/agent-tools.ts:createTeammatesProvider`
+- `packages/contracts/src/teammate-usage.ts:TeammateUsageSchema`, `apps/server/src/usage/teammates.ts:teammateUsage`
 - `apps/desktop/src/renderer/src/state/teammates-slice.ts:teammatesSlice`
 - `apps/desktop/src/renderer/src/components/sidebar/TeamSection.tsx:TeamSection`
-- `apps/desktop/src/renderer/src/panes/teammate/ComputerPane.tsx:ComputerPane`, `TeammateHead.tsx:TeammateHead`, `TeammateSheet.tsx:TeammateSheet`
+- `apps/desktop/src/renderer/src/panes/teammate/ComputerPane.tsx:ComputerPane`, `TeammateCost.tsx:CostSection`, `TeammateHead.tsx:TeammateHead`, `TeammateSheet.tsx:TeammateSheet`
 - `packages/ui/src/teammate-icon/TeammateIcon.tsx:TeammateIcon`
 
 ## Scheduled tasks, runs and goals

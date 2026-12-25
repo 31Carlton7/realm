@@ -10,7 +10,11 @@
 # pdf.js, and install and run `claude` from npm (server-tarball-check.sh). Its size packed and unpacked,
 # what takes the room, and the same tarball as xz, are in the log and the job summary. The sums job
 # writes SHA256SUMS over both tarballs and claude.json beside them, and keeps them as the artifact
-# realm-server-linux. The download job times fetching the tarball and the claude package one after the
+# realm-server-linux. The install file job dry-runs `pnpm release:server` on that artifact against the
+# placeholder address, then installs the tarball into bare containers from a stand-in address, with
+# downloads on and off (computers/install-file.live.test.ts). The setup job sets Realm up end to end on a
+# container running systemd and sshd, then updates it to a newer version that fails its check and must roll back
+# (computers/setup.live.test.ts). The download job times fetching the tarball and the claude package one after the
 # other and side by side.
 name: Server tarball
 
@@ -28,11 +32,13 @@ on:
       - apps/desktop/scripts/lib/**
       - .github/actions/setup/**
       - .github/workflows/server-tarball.yml
+      - scripts/release-server*
   workflow_dispatch:
 
 concurrency:
-  group: server-tarball-${{ github.ref }}
-  cancel-in-progress: true
+  # Keyed by sha off pull requests: a release waits on its own commit's run, and no later push to main may cancel or replace it.
+  group: server-tarball-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tarball:
@@ -193,3 +199,91 @@ jobs:
             echo
           } | tee -a "$GITHUB_STEP_SUMMARY"
           rm -rf "$work"
+
+  # What a release would publish, and how setup gets the tarball onto a computer, with nothing real behind
+  # the address: release:server only prints its plan for the placeholder in downloads.json, and the live
+  # test serves the artifact itself, answering 403 when it turns downloads off.
+  install-file:
+    name: Server tarball (install file)
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux
+          path: apps/desktop/release/server
+      - name: Release dry run against the placeholder address
+        run: |
+          pnpm release:server | tee plan.txt
+          { echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Pull the computers' images
+        run: for image in buildpack-deps:bookworm-curl debian:12-slim; do docker pull -q "$image"; done
+      - name: Install into bare containers, with downloads on and off
+        env:
+          REALM_INSTALL_FILE_LIVE: ${{ github.workspace }}/apps/desktop/release/server
+        run: pnpm vitest run apps/server/src/computers/install-file.live.test.ts --reporter=verbose
+
+  # Setup end to end on a computer with nothing on it: a Debian 12 container running systemd and sshd (as a
+  # cloud VM does), with no git, no claude and no Realm, on the runner's loopback. The runner sets it up
+  # over Realm's own SSH layer, as the Mac would (computers/setup.live.test.ts): the tarball goes the Mac's
+  # way from a stand-in address, claude from npm, and each with a wrong hash first, so it must refuse.
+  setup:
+    name: Server tarball (setup on a computer)
+    needs: sums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+          electron: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux
+          path: apps/desktop/release/server
+
+      - name: Start the computer
+        run: |
+          keys=$(mktemp -d)
+          chmod 755 "$keys"
+          install -m 644 /dev/null "$keys/authorized_keys"
+          docker build -t realm-computer - <<'DOCKERFILE'
+          FROM debian:12
+          RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session libpam-systemd \
+              openssh-server sudo curl ca-certificates \
+            && rm -rf /var/lib/apt/lists/* \
+            && useradd -m -s /bin/bash realm && usermod -p '*' realm \
+            && echo 'realm ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/realm \
+            && printf 'AuthorizedKeysFile /keys/authorized_keys .ssh/authorized_keys\nStrictModes no\nPasswordAuthentication no\n' > /etc/ssh/sshd_config.d/realm.conf \
+            && systemctl enable ssh
+          CMD ["/sbin/init"]
+          DOCKERFILE
+          docker run -d --name realm-computer --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            --tmpfs /run --tmpfs /run/lock -p 127.0.0.1:2223:22 -v "$keys:/keys:ro" realm-computer
+          for _ in $(seq 60); do ssh-keyscan -p 2223 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done
+          docker exec realm-computer systemctl is-system-running --wait || docker exec realm-computer systemctl --failed
+          echo "REALM_SETUP_KEYS=$keys" >> "$GITHUB_ENV"
+
+      - name: Set it up
+        env:
+          REALM_SETUP_LIVE: ${{ github.workspace }}/apps/desktop/release/server
+          REALM_SETUP_SSHD: 127.0.0.1:2223
+          SHELL: /bin/bash
+        run: pnpm vitest run apps/server/src/computers/setup.live.test.ts --reporter=verbose --testTimeout=600000
+
+      - name: The computer's log
+        if: failure()
+        run: |
+          docker exec realm-computer journalctl --no-pager -n 200 || true
+          docker exec realm-computer sh -c 'cat /home/realm/Realm/logs/*.log 2>/dev/null | tail -100' || true
+
+      - name: Stop the computer
+        if: always()
+        run: docker rm -f realm-computer || true

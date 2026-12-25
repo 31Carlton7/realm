@@ -27,6 +27,8 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   const calls: string[] = [];
   const bounds: { id: string; rect: DOMRectReadOnly | { x: number; y: number; width: number; height: number }; dpr: number; visible: boolean }[] = [];
   const updates: Record<string, unknown>[] = [];
+  /** The corners main was asked to round the native view to. */
+  const radii: { id: string; radius: number }[] = [];
   const cbs = new Set<(s: StateMsg) => void>();
   const blockedCbs = new Set<(m: { browserId: string; blocked: BlockedDownload }) => void>();
   const passkeyCbs = new Set<(m: PasskeyNotice) => void>();
@@ -74,6 +76,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
     historyMenu: async (id, dir, at) => { calls.push(`historyMenu:${id}:${dir}:${Math.round(at.x)},${Math.round(at.y)}`); },
     setAllowlist: async () => {},
     setBounds: (id, rect, dpr, visible) => { bounds.push({ id, rect, dpr, visible }); },
+    setRadius: (id, radius) => { radii.push({ id, radius }); },
     onState: (cb) => { cbs.add(cb); return () => cbs.delete(cb); },
     pickElement: (id) => { calls.push(`pick:${id}`); return new Promise((resolve) => { pickResolve = resolve; }); },
     cancelPick: async (id) => { calls.push(`cancel-pick:${id}`); pickResolve?.(null); pickResolve = null; },
@@ -137,7 +140,7 @@ function fakeBridges(row: Partial<Browser> = {}, { ready = true }: { ready?: boo
   }
   const bridges: BrowserBridges = { host, server };
   return {
-    bridges, calls, bounds, updates,
+    bridges, calls, bounds, updates, radii,
     setAllowlist: (l: string[] | null) => { allowlist = l; },
     setDownloadDir: (d: string | null) => { downloadDir = d; },
     setSaveResult: (r: BrowserDownloadResult) => { saveResult = r; },
@@ -380,6 +383,73 @@ describe("BrowserPane", () => {
     expect(f.bounds.at(-1)!.visible).toBe(false); // hidden synchronously, not next frame
     await act(async () => { window.dispatchEvent(new Event("dragend")); await vi.advanceTimersByTimeAsync(50); });
     expect(f.bounds.at(-1)!.visible).toBe(true);
+  });
+
+  /* The drag hides the view for its whole length, and without a still the pane goes blank until a
+     beat after the drop. The still is taken on the press, while the view is up, so the drag never waits
+     for it. THE mutants: never set the still (the page blanks for the drag), or clear it with the drag
+     rather than after the view is back (the page blinks out on release). */
+  it("MUTANT: a still taken on the press stands in for the page through a Realm item drag, and goes once the view is back", async () => {
+    const f = fakeBridges({ url: "https://example.com" });
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    const tab = document.body.appendChild(document.createElement("div"));
+    tab.setAttribute("draggable", "true");
+    const still = () => container.querySelector<HTMLImageElement>(".browser-still");
+    act(() => { tab.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+    expect(f.calls).toContain("still:b1");
+    const e = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["application/x-realm-item"] } });
+    act(() => { tab.dispatchEvent(e); });
+    expect(f.bounds.at(-1)!.visible).toBe(false); // hidden at once, not after the still
+    await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(still()?.src).toBe("data:image/jpeg;base64,c3RpbGw=");
+    act(() => { window.dispatchEvent(new Event("drop")); });
+    expect(still()).not.toBeNull(); // the view is not back yet
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    expect(f.bounds.at(-1)!.visible).toBe(true);
+    expect(still()).toBeNull();
+    tab.remove();
+  });
+
+  it("a press over a pane with no page on it takes no still, and its drag shows none", async () => {
+    const f = fakeBridges({ url: "" });
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    const tab = document.body.appendChild(document.createElement("div"));
+    tab.setAttribute("draggable", "true");
+    act(() => { tab.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+    expect(f.calls).not.toContain("still:b1");
+    const e = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["application/x-realm-item"] } });
+    await act(async () => { tab.dispatchEvent(e); for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(f.bounds.at(-1)!.visible).toBe(false);
+    expect(container.querySelector(".browser-still")).toBeNull();
+    tab.remove();
+  });
+
+  /* The grid loader stands in for a page that has not drawn yet; the drag's still stands in for one that
+     has. They never share the host: a press before the page is ready takes no still, so the drag leaves
+     the loader alone. THE MUTANT: take the still on a press without asking `ready`, and a blank capture
+     is drawn over the grid for the length of the drag. */
+  it("a drag before the page is ready leaves the grid loader up and draws no still over it", async () => {
+    const f = fakeBridges({ url: "http://localhost:3000/" }, { ready: false });
+    f.bridges.host.create = async () => {};
+    setBrowserBridgesForTests(f.bridges);
+    const { container } = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    const tab = document.body.appendChild(document.createElement("div"));
+    tab.setAttribute("draggable", "true");
+    act(() => { tab.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })); });
+    expect(f.calls).not.toContain("still:b1");
+    const e = new Event("dragstart", { bubbles: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["application/x-realm-item"] } });
+    await act(async () => { tab.dispatchEvent(e); for (let i = 0; i < 5; i++) await Promise.resolve(); });
+    expect(container.querySelector(".browser-still")).toBeNull();
+    expect(container.querySelector(".browser-connecting .spinner")).not.toBeNull();
+    tab.remove();
   });
 
   describe("before a page has drawn, and a page that did not load", () => {
@@ -742,6 +812,28 @@ describe("BrowserPane", () => {
     // Re-adoption is `create` — idempotent on the main side, so the page is not reloaded.
     expect(f.calls.filter((c) => c.startsWith("create:b1"))).toHaveLength(2);
     expect(f.calls).not.toContain("destroy:b1");
+  });
+
+  it("a page moved out of the floating panel sends a square corner on its next mount", async () => {
+    /* Main keeps the last radius after the pane unmounts, so a page dragged into the main column (or
+       back from another space) kept the panel's rounded corners in a square pane.
+       THE MUTANT: `let radius = 0` in the sync effect, which skips setRadius(0) on the new mount. */
+    let corner = "12px";
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el: Element) => new Proxy(real(el), {
+      get: (t, k) => k === "getPropertyValue" ? (n: string) => n === "--pane-view-radius" ? corner : t.getPropertyValue(n) : Reflect.get(t, k),
+    }));
+    const f = fakeBridges({ url: "https://example.com" });
+    setBrowserBridgesForTests(f.bridges);
+    const first = render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    expect(f.radii.at(-1)).toEqual({ id: "b1", radius: 12 });
+    first.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+    corner = "0px";
+    render(<BrowserPane item={browserItem()} visible />);
+    await settle();
+    expect(f.radii.at(-1)).toEqual({ id: "b1", radius: 0 });
   });
 
   it("a StrictMode-style remount within the same tick cancels the release outright", async () => {

@@ -162,7 +162,7 @@ describe("SessionPane", () => {
     expect(hero).not.toHaveAttribute("data-phase");
     act(() => store.setState({ transcripts: { se1: { lastSeq: 1, t: reduceAll([sessionEvent("user_message", { text: "go", attachments: [] })]) } } }));
     const chat = document.querySelector(".session-pane > canvas.hero-backdrop[data-phase=chat]");
-    expect(chat).toHaveAttribute("data-look", "sky-and-cliffs");
+    expect(chat).toHaveAttribute("data-look", "wave");
     // It fades in over the empty session's picture, which holds still under it until then.
     expect(chat).toHaveAttribute("data-settle");
     expect(document.querySelector(".session-pane > canvas.hero-backdrop:not([data-phase])")).toBe(hero);
@@ -171,7 +171,7 @@ describe("SessionPane", () => {
   it("a chat opened with messages already in it shows its background at once, with no settle", async () => {
     await mount("idle");
     const chat = document.querySelector(".session-pane > canvas.hero-backdrop[data-phase=chat]");
-    expect(chat).toHaveAttribute("data-look", "sky-and-cliffs");
+    expect(chat).toHaveAttribute("data-look", "wave");
     expect(chat).not.toHaveAttribute("data-settle");
     expect(document.querySelectorAll(".session-pane > canvas.hero-backdrop")).toHaveLength(1);
   });
@@ -361,6 +361,26 @@ describe("SessionPane", () => {
     // The fenced text itself is shown exactly as the peer received it: the user should be able to see
     // what the agent was actually handed, not a cleaned-up version of it.
     expect(rows[1]!.querySelector(".msg-user")).toHaveTextContent("an agent asked this");
+  });
+
+  it("says what the team board or an fyi told the agent was not asked", async () => {
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "Team board: #7 merged.", attachments: [], from: { sessionId: "se1", title: "Realm" }, board: true, fyi: true }),
+      sessionEvent("user_message", { text: "the build is green", attachments: [], from: { sessionId: "s2", title: "Nightly build" }, fyi: true }),
+    ]));
+    const [board, fyi] = [...document.querySelectorAll(".msg-user-from")];
+    expect(board).toHaveTextContent(/^From the team board$/);
+    expect(board!.querySelector("[role=link]")).toBeNull(); // it would open this chat beside itself
+    expect(fyi).toHaveTextContent(/^FYI from Nightly build$/);
+  });
+
+  it("says a teammate's fyi is one, by its handle", async () => {
+    const from = { sessionId: "s2", title: "@design", teammateId: "t-design" };
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "From @design: the icon is in", attachments: [], from, fyi: true }),
+      sessionEvent("user_message", { text: "From @design: can you review it?", attachments: [], from }),
+    ]));
+    expect([...document.querySelectorAll(".msg-teammate-head")].map((e) => e.textContent)).toEqual(["FYI from @design", "@design"]);
   });
 
   it("names a scheduled run's task above its first message, and keeps the note Realm added for the agent out of the bubble", async () => {
@@ -631,6 +651,29 @@ describe("opened from a list, the session takes the keyboard", () => {
     act(() => store.setState({ keyboardFor: { sessionId: "other", n: 9 } }));
     await new Promise((r) => setTimeout(r, 30));
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("a new session opens ready to type", () => {
+  /* A new session's greeting rises in as it opens (motion.css), and the prompter has the keyboard
+     from the first frame, not when the rise ends: no timer runs and no animationend arrives before
+     the keys go in. THE MUTANT: SessionPane.tsx's
+     `if (!paneEl.contains(document.activeElement)) paneEl.querySelector<HTMLElement>(".composer-input")?.focus();`
+     moved into an `animationend` handler or behind a timer; and the pane or the prompter made inert
+     or disabled while it opens. */
+  it("takes keys in the frame it opens on", async () => {
+    const api = fakeApi({ sessions: [session("se1", "s1", { status: "idle" })] });
+    const store = createAppStore(api); await store.getState().boot();
+    store.setState({ sessionStatus: { se1: "idle" }, transcripts: { se1: { lastSeq: 0, t: reduceAll([]) } }, keyboardFor: { sessionId: "se1", n: 1 } });
+    render(<StoreContext.Provider value={store}><SessionPane item={item("i9", "s1", { kind: "session", refId: "se1", title: "New session" })} visible focused /></StoreContext.Provider>);
+    await act(async () => {});
+    expect(document.querySelector(".session-pane")).toHaveAttribute("data-composer", "hero");
+    const typed = document.activeElement as HTMLTextAreaElement;
+    expect(typed).toHaveClass("composer-input");
+    expect(typed.closest("[inert]")).toBeNull();
+    expect(typed).not.toBeDisabled();
+    fireEvent.change(typed, { target: { value: "typed as it opens" } });
+    await waitFor(() => expect(store.getState().drafts.se1).toBe("typed as it opens"));
   });
 });
 

@@ -86,7 +86,7 @@ window.__live = window.__live ?? {
     const rail = document.querySelector(".app-rail").getBoundingClientRect();
     const round = (b) => ({ left: Math.round(b.left), right: Math.round(b.right), width: Math.round(b.width) });
     return { sidebar: round(sidebar), main: round(main), handle: round(handle), rail: round(rail),
-      variable: getComputedStyle(document.querySelector(".app")).getPropertyValue("--sidebar-w").trim(),
+      variable: getComputedStyle(document.getElementById("app-sidebar")).getPropertyValue("--sidebar-w").trim(),
       cursor: getComputedStyle(document.querySelector(".sb-resize")).cursor };
   },
 };

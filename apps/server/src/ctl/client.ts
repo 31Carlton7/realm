@@ -118,6 +118,8 @@ export async function connect(target: Target, opts: { timeoutMs?: number } = {})
   let n = 0;
   return {
     call<T>(method: string, params: unknown = {}): Promise<T> {
+      // Refused before anything is written, so a caller knows this call never left.
+      if (ws.readyState !== WebSocket.OPEN) return Promise.reject(new CtlError("NOT_CONNECTED", "the connection to the Realm server is closed"));
       const id = String(++n);
       return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => { pending.delete(id); reject(new CtlError("TIMEOUT", `${method} did not answer within ${timeoutMs} ms`)); }, timeoutMs);

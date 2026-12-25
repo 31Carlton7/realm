@@ -17,10 +17,16 @@
 #   - pushes to main and runs by hand: the whole suite on Windows, for information. Run the workflow by
 #     hand on a branch to see it there.
 #
+# Builds of main: a push never cancels the build that is running, so each one finishes. GitHub keeps one
+# more waiting, and a newer push takes its place, so the next build is always of the newest commit. The
+# commits skipped that way are listed on the run's summary page, back to the last build that finished
+# (scripts/ci-main-range.mjs). A new push to a pull request, or another run by hand, still cancels the one before.
+#
 # Why pull requests gate on Linux: GitHub runs at most five macOS jobs at once for an account, and a
 # run that used them all queued behind every other pull request's for longer than its tests took. Linux
 # runners are free for a public repository and run twenty at once. A break only the Mac shows is caught
-# on main instead, or on a release branch before it ships.
+# on main instead, or on a release branch before it ships. Builds of main run back to back, so they take
+# two Mac shards at a time and Build (macOS), and leave the other two Macs to live checks.
 #
 # Runs by hand can be narrowed with the scope input, to get one thing without queueing for the rest:
 #   - everything (the default): all of the above.
@@ -50,9 +56,10 @@ on:
           - linux-tests
 
 concurrency:
-  # A narrower run by hand has a group of its own, so it does not cancel the full run on the same ref.
-  group: build-desktop-${{ github.ref }}${{ inputs.scope != 'everything' && inputs.scope || '' }}
-  cancel-in-progress: true
+  # A run by hand has a group of its own, so it does not cancel a build of main, and a narrower one does
+  # not cancel the full run on the same ref.
+  group: build-desktop-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && format('-manual-{0}', inputs.scope) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 env:
   # Unsigned on every OS: never go looking for a signing identity in the runner's keychain.
@@ -63,6 +70,9 @@ jobs:
     name: Changes
     runs-on: ${{ vars.RUNNER_LINUX || 'ubuntu-latest' }}
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       desktop: ${{ steps.changes.outputs.desktop }}
       scope: ${{ github.event_name == 'workflow_dispatch' && inputs.scope || 'everything' }}
@@ -79,6 +89,14 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci-changes.mjs
+
+      - name: List the commits this build covers
+        if: github.event_name == 'push'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-main-range.mjs
 
   lint:
     name: Lint
@@ -136,9 +154,10 @@ jobs:
     runs-on: ${{ vars.RUNNER_MACOS || 'macos-latest' }}
     timeout-minutes: 30
     # Four shards and Build (macOS) are five Mac jobs, as many as GitHub runs at once for an account on any
-    # plan. More shards would queue behind each other.
+    # plan. More shards would queue behind each other. A build of main takes two shards at a time (see the top).
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'push' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -171,7 +190,10 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           hugeicons-token: ${{ secrets.HUGEICONS_TOKEN }}
+      # A hung shard would hold the next build of main back for the job's whole 30 minutes. The limit is on
+      # the step so that the shard ends as a failure, which continue-on-error covers.
       - run: pnpm vitest run --shard=${{ matrix.shard }}/${{ matrix.shards }}
+        timeout-minutes: 15
 
   build:
     name: Build (${{ matrix.os }})

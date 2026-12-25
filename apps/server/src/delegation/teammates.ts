@@ -131,7 +131,8 @@ export class Teammates {
       const brief = this.d.agentRuns.record(id)?.goal.split("\n")[0] ?? "";
       const on = `${AGENT_META[child.agentKind].label} · ${this.d.agentRuns.labelOf(child.agentKind, child.model)}`;
       const where = child.cwd === leadCwd ? "in your folder" : `in its own checkout, ${child.cwd}`;
-      const state = child.status === "running" || child.status === "waiting_permission" ? "It is working now." : "It has already finished.";
+      const state = child.status === "running" || child.status === "waiting_permission" ? "It is working now."
+        : this.d.agentRuns.record(id)?.waiting ? "It is waiting for the Mac and starts by itself." : "It has already finished.";
       lines.push(`- "${child.title}" (handle ${id}) on ${on}, ${where}, asked to: ${brief} ${state}`);
     }
     if (lines.length === 0) return "";

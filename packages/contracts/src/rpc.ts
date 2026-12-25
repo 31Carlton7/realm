@@ -3,7 +3,7 @@ import { DesignDirectionSchema, DesignElementSchema, DesignPromptSchema, DesignR
 import { z } from "zod";
 import { PairRequestSchema, PairingWindowSchema, RemoteStatusSchema } from "./remote";
 import { CloudAccountAddSchema, CloudAccountProviderSchema, CloudHostSpecSchema, CloudStatusSchema } from "./cloud";
-import { ComputerDriverSchema, DriverIdSchema } from "./computers";
+import { ComputerDriverSchema, ComputerRealmSchema, ComputerSetupSchema, DriverIdSchema, SetupStepIdSchema } from "./computers";
 import { LIVE_ANSWER_TRIGGERS, LiveAnswerEventSchema, ScreenPictureSchema } from "./meetings";
 import type { CliJobStart, CliStatus } from "./cli";
 import { HostSchema } from "./hosts";
@@ -44,6 +44,8 @@ import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotS
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
 import { AccountSchema } from "./accounts";
+import { BoardRowSchema } from "./team-board";
+import { TeammateUsageSchema } from "./teammate-usage";
 import { CreateScheduleSchema, ScheduleSchema, UpdateScheduleSchema } from "./schedules";
 import { CreateTeammateSchema, ReorderTeammatesSchema, TeamAccessModeSchema, TeamAccessSchema, TeammatePermissionModeSchema, TeammateSchema, TeammateTaskSessionSchema, UpdateTeammateSchema } from "./teammates";
 import { GuestSpecSchema, MachineSchema, MachineSourceSchema, MachineStateSchema, VncEndpointSchema } from "./machine";
@@ -412,10 +414,19 @@ export const SandboxStateSchema = z.object({
 });
 export type SandboxState = z.infer<typeof SandboxStateSchema>;
 
+/**
+ * A Mac's name for one call to a computer, so a resend after a lost reply returns the first result
+ * instead of acting twice (`host_deliveries`). A held call's is a ULID; `HostRouter.attach`'s are made
+ * from what they are for (`session:<local session id>`), so a retry sends the same one.
+ */
+const DeliveryIdSchema = z.string().min(1).max(200);
+/** Delivery ids whose replies the Mac has, so the computer can forget them. */
+const ConfirmedDeliveriesSchema = z.array(DeliveryIdSchema).optional();
+
 /** Method registry: params + result schemas. Server validates params; client types results. */
 export const Methods = {
   "profiles.list":   { params: z.object({}), result: z.array(ProfileSchema) },
-  "profiles.create": { params: z.object({ name: z.string().min(1), icon: z.string().default("user"), color: z.string().default("#6b7280") }), result: ProfileSchema },
+  "profiles.create": { params: z.object({ name: z.string().min(1), icon: z.string().default("user"), color: z.string().default("#6b7280"), deliveryId: DeliveryIdSchema.optional() }), result: ProfileSchema },
   "profiles.update": { params: z.object({ id: IdSchema, name: z.string().min(1).optional(), icon: z.string().optional(), color: z.string().optional(), sortOrder: z.number().int().optional() }), result: ProfileSchema },
   /** Delete a profile with its spaces and their sessions, terminals, machines and simulators — each
    *  stopped the way deleting the space stops it. Refused for the last profile (`LAST_PROFILE`): a
@@ -426,7 +437,7 @@ export const Methods = {
   "profiles.usage": { params: z.object({ id: IdSchema }), result: z.object({ spaces: z.number().int(), sessions: z.number().int() }) },
 
   "spaces.list":   { params: z.object({}), result: z.array(SpaceSchema) },
-  "spaces.create": { params: z.object({ profileId: IdSchema, name: z.string().min(1), icon: z.string().default("folder"), color: HexColorSchema.optional() }), result: SpaceSchema },
+  "spaces.create": { params: z.object({ profileId: IdSchema, name: z.string().min(1), icon: z.string().default("folder"), color: HexColorSchema.optional(), deliveryId: DeliveryIdSchema.optional() }), result: SpaceSchema },
   /** The folder `spaces.create` would make for this name under this profile, right now — its slug,
    *  and the `-2` it takes when the first choice is already on disk. Read-only: the New space sheet
    *  asks it as the name is typed, to say where a space without a folder of its own will work. */
@@ -1923,6 +1934,11 @@ export const Methods = {
   "teammates.undoAccess": { params: z.object({ id: IdSchema, from: TeammatePermissionModeSchema, to: TeammatePermissionModeSchema }), result: TeammateSchema },
   /** Every session it started, and the ones handed on from them, newest first — its page's list. */
   "teammates.sessions": { params: z.object({ id: IdSchema }), result: z.array(TeammateTaskSessionSchema) },
+  /** What the space's teammates cost between two moments, in the Team list's order, or one of them with
+   *  `id`. The client owns the range, as `usage.summary`'s does. */
+  "teammates.usage": { params: z.object({ spaceId: IdSchema, id: IdSchema.nullable().default(null), from: z.number().int(), to: z.number().int() }), result: z.array(TeammateUsageSchema) },
+  /** A space's team board (team-board.ts): its open rows, and the ones closed in the last seven days. */
+  "teams.board": { params: z.object({ spaceId: IdSchema }), result: z.array(BoardRowSchema) },
   /** A space's Team access (`TeamAccessSchema`): its setting, and each teammate's mode. */
   "teams.access.get": { params: z.object({ spaceId: IdSchema }), result: TeamAccessSchema },
   /** Puts every teammate in the space on `mode`, and every one made there later; null clears the
@@ -2284,6 +2300,19 @@ export const Methods = {
   /** The drivers this build offers, each with what it asks for and can do, and the accounts connected
    *  for it. AWS is left out unless the server runs with REALM_AWS_HOSTS=1. */
   "computers.drivers": { params: z.object({}), result: z.array(ComputerDriverSchema) },
+  /** Starts setting Realm up on a computer, from `from` and the steps after it (Try again), or from its
+   *  first step. Answers at once with the steps as they stand; each change after that is a
+   *  `computers.setup.changed`. A setup already running for it is left to run, and its steps answered. */
+  "computers.setup": { params: z.object({ id: IdSchema, from: SetupStepIdSchema.optional() }), result: ComputerSetupSchema },
+  /** Where a computer's setup is, for a window that opens after it started. */
+  "computers.setup.get": { params: z.object({ id: IdSchema }), result: ComputerSetupSchema },
+  /** Asks Realm on a computer its version and protocol and says how it fits this Mac's. A set-up
+   *  computer that is older reads `needs-update` from then on, until it is updated. */
+  "computers.version": { params: z.object({ id: IdSchema }), result: ComputerRealmSchema },
+  /** Updates Realm on a computer to this Mac's version once no turn is running there, and goes back to
+   *  the version it had if the new one fails its check. Answers at once, like `computers.setup`; `from`
+   *  tries an update that stopped again from that step. */
+  "computers.update": { params: z.object({ id: IdSchema, from: SetupStepIdSchema.optional() }), result: ComputerSetupSchema },
   "laya.status": { params: z.object({}), result: LayaStatusSchema },
   "laya.install": { params: z.object({}), result: LayaStatusSchema },
   "laya.setMode": { params: z.object({ mode: LayaModeSchema }), result: LayaStatusSchema },
@@ -2396,7 +2425,7 @@ export const Methods = {
    *
    * `itemId` is null for exactly those, and for nothing else.
    */
-  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false), host: z.string().default(LOCAL_HOST) }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
+  "sessions.create": { params: z.object({ spaceId: IdSchema, agentKind: AgentKindSchema, projectId: IdSchema.nullable().default(null), environmentId: IdSchema.nullable().default(null), model: z.string().nullable().default(null), effort: z.string().nullable().default(null), permissionMode: z.string().nullable().default(null), title: z.string().optional(), userDispatched: z.boolean().default(false), unlisted: z.boolean().default(false), host: z.string().default(LOCAL_HOST), deliveryId: DeliveryIdSchema.optional() }), result: z.object({ session: SessionSchema, itemId: IdSchema.nullable() }) },
   /** A new quick chat in `spaceId`: an unlisted session on the engine and model the Quick chat model
    *  setting names, whose engine is often already started (`QuickChatEngines`). Always a session that
    *  has never had a message. */
@@ -2410,9 +2439,17 @@ export const Methods = {
    *  `elements` is OPTIONAL rather than defaulted, and the prompter omits the key outright when the
    *  draft has no element chips — so a message that never touched a browser pane puts exactly the
    *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
-   *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
+   *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt.
+   *  Without it, a computer keeps the `deliveryId` a Mac sent (`host_deliveries`), and a resend returns
+   *  the first result instead of sending the message again. */
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema, drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
+  /** The Mac has the replies to these delivery ids, so the computer forgets them. Sent when the Mac
+   *  has no other call to carry them in `confirmedDeliveries`. */
+  "deliveries.confirm": { params: z.object({ ids: z.array(DeliveryIdSchema) }), result: z.object({ ok: z.literal(true) }) },
+  /** A file a Mac attached to a message for a session on this computer, written to its attachments
+   *  folder; `sessions.send` then names the returned path. `data` is the file in base64. */
+  "files.put": { params: z.object({ name: z.string().min(1), mime: z.string(), data: z.string() }), result: z.object({ path: z.string() }) },
   /** Drop one message off the queue before its turn comes. `queuedId` rather than an index: the queue
    *  drains on its own as turns settle, so an index the prompter read a moment ago may already name a
    *  different message. Unknown ids are a no-op — the drain that removed it got there first. */
@@ -2463,7 +2500,7 @@ export const Methods = {
    *  to `seq`, then this text, then the deltas that follow (each carries its `at`). */
   "sessions.streaming": { params: z.object({ id: IdSchema }), result: z.object({ seq: z.number().int(), message: StreamedMessageSchema.nullable() }) },
   "sessions.queued": { params: z.object({ id: IdSchema }), result: z.object({ queued: z.array(QueuedPromptSchema), move: PendingMoveSchema.nullable().optional(), turn: QueueTurnSchema.nullable().optional() }) },
-  "sessions.interrupt": { params: z.object({ id: IdSchema }), result: z.object({ ok: z.literal(true) }) },
+  "sessions.interrupt": { params: z.object({ id: IdSchema, deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** The reader's verdict on one assistant message, appended to that session's own event log and
    *  going nowhere else — there is no endpoint behind this and no aggregate anywhere. `rating: null`
    *  retracts an earlier one. */
@@ -2479,12 +2516,12 @@ export const Methods = {
    *  list. Deliberately a record of strings rather than a free-form input override — the UI answers a
    *  question, it never gets to rewrite the tool's arguments — and each answer is held to the card it
    *  was asked with before it goes anywhere (`normalizeAnswers`). */
-  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional() }), result: z.object({ ok: z.literal(true) }) },
+  "sessions.respondPermission": { params: z.object({ id: IdSchema, requestId: z.string(), decision: z.enum(["allow", "allow_always", "deny"]), answers: AskAnswersSchema.optional(), scope: z.enum(ALWAYS_SCOPES).optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: z.object({ ok: z.literal(true) }) },
   /** `fastMode` is a REQUEST — see `Session.fastMode`. The server records it and hands it to the
    *  adapter; whether the harness honours it comes back on the `usage` event. `effort: null` is "the
    *  model's own default", and reaches a running session as much as a level does; `model: null` is the
    *  agent's own default model, which the picker's Default row asks for. */
-  "sessions.setOptions": { params: z.object({ id: IdSchema, model: z.string().nullable().optional(), effort: z.string().nullable().optional(), permissionMode: z.string().optional(), fastMode: z.boolean().optional() }), result: SessionSchema },
+  "sessions.setOptions": { params: z.object({ id: IdSchema, model: z.string().nullable().optional(), effort: z.string().nullable().optional(), permissionMode: z.string().optional(), fastMode: z.boolean().optional(), deliveryId: DeliveryIdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema }), result: SessionSchema },
   /** Re-point an untouched session at another agent. Server-guarded: rejected (SESSION_STARTED) once the
    *  session has any event — a transcript belongs to the agent that produced it. Clears `model`, since a
    *  model id from the old kind means nothing to the new one. */
@@ -2621,6 +2658,9 @@ export const Events = {
   /** Laya's status changed: an install step moved, the runtime came up or went down, a row was
    *  logged, the log was deleted. Carries the whole status, which is small. */
   "laya.changed": LayaStatusSchema,
+  /** A computer's setup moved: a step started, finished or failed, or the run ended. Carries the whole
+   *  setup, which is small. Broadcast: setup carries on with the Add modal closed. */
+  "computers.setup.changed": ComputerSetupSchema,
   "profiles.changed": z.object({}),
   "spaces.changed":   z.object({}),
   "items.changed":    z.object({ spaceId: IdSchema }),
@@ -2798,6 +2838,8 @@ export const Events = {
   "schedules.changed": z.object({ spaceId: IdSchema }),
   /** A teammate in the space was made, edited, archived or reordered, or its state moved. */
   "teammates.changed": z.object({ spaceId: IdSchema }),
+  /** A row of the space's team board was added or changed. A window holding the board reads it again. */
+  "teams.board.changed": z.object({ spaceId: IdSchema }),
   /** A space's Team access was set or cleared, with each teammate's mode once it is in it. A teammate
    *  edited on its own says `teammates.changed` alone, and a window holding the access reads it again. */
   "teams.access.changed": TeamAccessSchema.omit({ mixed: true }).extend({ spaceId: IdSchema }),
@@ -2821,7 +2863,9 @@ export const Events = {
     /** The sub-agent whose run began, detached or settled, when the change is one run's: a window holding
      *  the lead's list reads that one row (`delegation.child`) rather than the whole list again. Absent
      *  when the whole set moved at once (the lead released, a teammate dismissed). */
-    childId: IdSchema.optional(), group: DelegationGroupSchema.optional() }),
+    childId: IdSchema.optional(), group: DelegationGroupSchema.optional(),
+    /** Only places in line moved: `running` says all of it, and no row needs reading again. */
+    placesOnly: z.literal(true).optional() }),
   /** A mutating browser tool call SETTLED on this browser (Plan 11 W4) — the pane chrome's action
    *  ticker appends it. `text` is the same attributed description the permission card showed (page
    *  text only ever inside the `the page labels "…"` framing — never laundered into Realm's voice);

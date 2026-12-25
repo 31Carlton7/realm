@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureReason, sessionOutcome, type OutcomeEvent } from "./session-outcome";
+import { failureReason, openedPrUrls, sessionOutcome, type OutcomeEvent } from "./session-outcome";
 
 const call = (id: string, command: string, name = "Bash"): OutcomeEvent => ({ type: "tool_call", payload: { toolUseId: id, name, input: { command } } });
 const result = (id: string, content: string, isError = false): OutcomeEvent => ({ type: "tool_result", payload: { toolUseId: id, content, isError } });
@@ -29,6 +29,19 @@ describe("what a session produced", () => {
     expect(sessionOutcome([call("1", "gh pr create")])).toBeNull();
     expect(sessionOutcome([call("1", "cat notes.md"), result("1", "see https://github.com/a/b/pull/9")])).toBeNull();
     expect(sessionOutcome([call("1", "gh pr create", "Read"), result("1", "https://github.com/a/b/pull/9")])).toBeNull();
+  });
+
+  it("lists every pull request it opened, and none it only read, merged or failed to open", () => {
+    const url = (n: number) => `https://github.com/a/b/pull/${n}`;
+    expect(openedPrUrls([
+      call("1", "gh pr create --fill"), result("1", `${url(1)}\n`),
+      call("2", "for b in x y; do gh pr create --head $b --fill; done"), result("2", `${url(2)}\n${url(3)}\n`),
+      call("3", "gh pr create --fill"), result("3", url(4), true),
+      call("4", "gh pr view 5"), result("4", url(5)),
+      call("5", `gh pr merge ${url(6)}`), result("5", ""),
+      call("6", "gh pr create", "Read"), result("6", url(7)),
+      call("7", "gh pr create --fill"), result("7", url(1)),
+    ])).toEqual([url(1), url(2), url(3)]);
   });
 
   it("keeps an error's first line, clipped", () => {

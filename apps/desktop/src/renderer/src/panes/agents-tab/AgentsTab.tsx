@@ -20,7 +20,7 @@ import { canSend, delegationBrief, type BriefPick } from "./brief";
 import { ModelChooser, OWN } from "./ModelChooser";
 import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
 import { SubagentViewer, useSubagent, useUnheldSubagents, whereLabel, type ShownSubagent } from "./SubagentViewer";
-import { STATE_LABEL, childTitle, isLive, orchestratorOrder, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
+import { STATE_LABEL, childTitle, isLive, isTicking, orchestratorOrder, placeInLine, reportSummary, rollup, sessionModelLabel, spentMs, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
 
 /** How many models the composer offers as one-click chips before the rest are a chooser away. */
 const CHIPS = 5;
@@ -97,16 +97,16 @@ export function AgentsTab({ item, visible }: PaneProps) {
 
   /* The one being looked at: a harness agent of the lead's, or a delegated child at any depth. Until
      both the list and the lead's transcript have answered, an id that names neither may yet — a tab
-     restored at launch is read before either — so the body waits rather than flashing the overview.
-     A child older than the pages held is read alone. Once all have answered, an id naming nothing (a
-     child since deleted) is the overview. */
+     restored at launch is read before either — so the viewer shows its loader rather than flashing the
+     overview. A child older than the pages held is read alone. Once all have answered, an id naming
+     nothing (a child since deleted) says it is gone, with the way back. */
   const isHarness = shownId !== null && agents.some((a) => a.id === shownId && a.source === "harness");
   const child = useSubagent(leadId, isHarness ? null : shownId);
-  const shown = useMemo((): ShownSubagent | "pending" | null => {
+  const shown = useMemo((): ShownSubagent | "pending" | "gone" | null => {
     if (shownId === null) return null;
     if (isHarness) return { kind: "harness", id: shownId };
     if (child.found) return { kind: "child", ...child.found };
-    return child.known && leadRead ? null : "pending";
+    return child.known && leadRead ? "gone" : "pending";
   }, [shownId, isHarness, child.found, child.known, leadRead]);
 
   // The lead's pane lays its background opaque over the panes' sheet, so beside one the tab keeps the canvas (session.css).
@@ -119,7 +119,7 @@ export function AgentsTab({ item, visible }: PaneProps) {
   if (!lead) return <div className="pane-placeholder muted">This session no longer exists.</div>;
   return (
     <div className="subagents" data-visible={visible || undefined} data-over-wall={overWall || undefined}>
-      {shown === "pending" ? null : shown ? <SubagentViewer key={shownId!} leadId={leadId} shown={shown} /> : (
+      {shown ? <SubagentViewer key={shownId!} leadId={leadId} shown={shown} /> : (
         <>
           <div className="subagents-scroll" ref={scroller}>
             <ScrollFades scroller={scroller} />
@@ -163,7 +163,7 @@ function SubagentList({ leadId, children, loaded }: { leadId: string; children: 
   type Entry = { startedAt: number; child?: DelegatedChild; harness?: HarnessAgent };
   const stateOf = (e: Entry): SubagentState => e.harness
     ? e.harness.state
-    : subagentState(e.child!, sessionStatus[e.child!.session.id], runs?.some((r) => r.sessionId === e.child!.session.id) ?? false);
+    : subagentState(e.child!, sessionStatus[e.child!.session.id], runs?.find((r) => r.sessionId === e.child!.session.id));
   const entries: Entry[] = [...children.map((c) => ({ startedAt: c.startedAt, child: c })), ...own.map((h) => ({ startedAt: h.startedAt, harness: h }))];
   const ordered = orchestratorOrder(entries, stateOf);
   const states = ordered.map(stateOf);
@@ -254,14 +254,14 @@ const NO_BLOCKS: readonly Block[] = [];
 function SubagentCard({ child, leadId, tabLead, nested = false }: { child: DelegatedChild; leadId: string; tabLead: string; nested?: boolean }) {
   const id = child.session.id;
   const live = useApp((s) => s.sessionStatus[id]);
-  const inFlight = useApp((s) => s.delegatedRuns[leadId]?.some((r) => r.sessionId === id) ?? false);
+  const own = useApp((s) => s.delegatedRuns[leadId]?.find((r) => r.sessionId === id));
   const liveDoing = useApp((s) => s.sessionActivity[id]);
   const probe = useApp((s) => s.agentProbe);
   const env = useApp((s) => s.environments[child.session.environmentId]);
   const blocks = useApp((s) => s.transcripts[id]?.t.blocks ?? NO_BLOCKS);
   const showSubagent = useApp((s) => s.showSubagent);
-  const state = subagentState(child, live, inFlight);
-  const ticking = isLive(state);
+  const state = subagentState(child, live, own);
+  const ticking = isTicking(state);
   const runningFor = useElapsed(child.startedAt, ticking);
   const now = ticking ? child.startedAt + runningFor : Date.now();
   const elapsed = ticking ? runningFor : subagentElapsed(child, state, now);
@@ -280,7 +280,7 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
   return (
     <li className="subagent subagent-card" data-state={state} data-nested={nested || undefined} data-child={id}>
       <button ref={card} type="button" className="subagent-summary"
-        aria-label={`${title}. ${model} on ${AGENT_META[kind].label}. ${STATE_LABEL[state]}, ${formatDuration(elapsed)}. Open it`}
+        aria-label={`${title}. ${model} on ${AGENT_META[kind].label}. ${STATE_LABEL[state]}, ${own?.place !== undefined ? placeInLine(own.place) : formatDuration(elapsed)}. Open it`}
         aria-description={[title, model, AGENT_META[kind].label, where?.text, mode.label,
           spent !== null && child.budgetMs != null ? `${formatDuration(spent)} of ${formatDuration(child.budgetMs)}` : null,
           child.note].filter(Boolean).join(" · ")} onClick={open}>
@@ -301,7 +301,7 @@ function SubagentCard({ child, leadId, tabLead, nested = false }: { child: Deleg
           )}
         </span>
         <span className="subagent-end">
-          <SubagentStatusPill state={state} elapsed={elapsed} />
+          <SubagentStatusPill state={state} elapsed={elapsed} place={own?.place} />
           <SubagentOpenLabel />
         </span>
         <span className="subagent-facts visually-hidden">

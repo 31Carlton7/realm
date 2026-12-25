@@ -1,4 +1,7 @@
-import { DAEMON_PROTOCOL, Methods, type MethodName, type MethodResult } from "@realm/contracts";
+import { mkdir, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { prefixedAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
+import { DAEMON_PROTOCOL, Methods, type ComputerRealm, type ComputerSetup, type MethodName, type MethodResult, type SetupStepId } from "@realm/contracts";
 import type { z } from "zod";
 import type { CallContext, RpcServer } from "./server";
 import type { ServerOwner } from "./cli-methods";
@@ -68,6 +71,7 @@ import type { CloudSpendService } from "../cloud-spend/service";
 import type { GraphifyService } from "../graphify/service";
 import type { RunService } from "../runs/service";
 import type { ScheduleService } from "../schedules/service";
+import type { BoardStore } from "../teammates/board-store";
 import type { TeammatesService } from "../teammates/service";
 import type { ReviewService } from "../delegation/review";
 import type { CodeReviewService } from "../code-review/service";
@@ -105,6 +109,7 @@ import type { Presence } from "../remote/presence";
 import { remoteSecretBox } from "../remote/secret";
 import { NotFoundError, RpcError } from "../store/rows";
 import { AppDriveLedger, windowSender } from "../app-ui/drive-ledger";
+import type { HostDeliveries } from "../hosts/deliveries";
 import type { Hosts } from "../hosts/hosts";
 import { relayedSender } from "../hosts/router";
 
@@ -131,9 +136,12 @@ export type Deps = {
   /** The agents a person adds to a session from its prompter's "+". Optional where a test builds the
    *  methods without the delegation stack. */
   teammates?: Teammates;
+  board: BoardStore;
   laya: LayaService;
   /** Cloud machines: the gcloud sign-in, the billing account and project picked, add and remove. */
   cloud: CloudService;
+  /** Setting Realm up on a computer (`computers/setup.ts`). */
+  computerSetup: { start(id: string, from?: SetupStepId): ComputerSetup; get(id: string): ComputerSetup; version(id: string): Promise<ComputerRealm>; update(id: string, from?: SetupStepId): ComputerSetup };
   /** What Realm costs this Mac in memory, and the Memory page's controls (`resources/controls.ts`). */
   resources: ResourceControls;
   /** Settings ▸ Storage: what Realm keeps on disk and its cleanups (`storage/service.ts`). */
@@ -157,6 +165,8 @@ export type Deps = {
   presence: Presence;
   /** Where clients on other machines reach this server (`realm serve --listen`), once it listens. */
   access?: () => { url: string } | null;
+  /** The ids of a Mac's held calls this computer has acted on (`HostDeliveries`). */
+  deliveries: HostDeliveries;
   /** Who started this server (`ServerOwner`), as `system.info` reports it to `realm pair`. */
   owner: ServerOwner;
   /** Realm's own memory learning, where it is on: archiving a session is the moment it is read. */
@@ -177,6 +187,10 @@ export function registerMethods(d: Deps): void {
   const refuseWhileDraining = (what: string): void => {
     if (draining) throw new RpcError("DAEMON_DRAINING", `Realm is finishing an update — you can ${what} again in a moment`);
   };
+  /** `act` once for a call that names a `deliveryId`, as `HostDeliveries` keeps them per caller. */
+  const once = <T,>(ctx: CallContext, deliveryId: string | undefined, method: string, act: () => T | Promise<T>, sessionId?: string): Promise<T> =>
+    deliveryId === undefined ? Promise.resolve(act()) : d.deliveries.once(ctx.principal, deliveryId, method, act, sessionId);
+  const confirm = (ctx: CallContext, ids: readonly string[] | undefined): void => { if (ids?.length) d.deliveries.confirm(ctx.principal, ids); };
   const { rpc } = d;
   const reg = <M extends MethodName>(name: M, fn: (p: Params<M>, ctx: CallContext) => Result<M>) =>
     rpc.register(name, Methods[name].params, async (p, ctx) => fn(p as Params<M>, ctx));
@@ -273,7 +287,12 @@ export function registerMethods(d: Deps): void {
 
   reg("profiles.list", () => d.profiles.list());
   // Its memory repo is made before the profile is handed back, so its Memory page opens on one.
-  reg("profiles.create", async (p) => { const r = d.profiles.create(p); await d.memoryRepos.ensureProfileRepo(r.id); rpc.broadcast("profiles.changed", {}); return r; });
+  reg("profiles.create", async (p, ctx) => {
+    const r = await once(ctx, p.deliveryId, "profiles.create", () => d.profiles.create(p));
+    await d.memoryRepos.ensureProfileRepo(r.id);
+    rpc.broadcast("profiles.changed", {});
+    return r;
+  });
   reg("profiles.update", (p) => { const r = d.profiles.update(p); rpc.broadcast("profiles.changed", {}); return r; });
   reg("profiles.delete", async (p) => {
     // Refused up front for the last profile, before anything below is stopped: a delete that fails
@@ -293,7 +312,7 @@ export function registerMethods(d: Deps): void {
   reg("profiles.usage", (p) => d.profiles.usage(p.id));
 
   reg("spaces.list", () => d.spaces.listAll());
-  reg("spaces.create", (p) => { const r = d.spaces.create(p); rpc.broadcast("spaces.changed", {}); return r; });
+  reg("spaces.create", async (p, ctx) => { const r = await once(ctx, p.deliveryId, "spaces.create", () => d.spaces.create(p)); rpc.broadcast("spaces.changed", {}); return r; });
   reg("spaces.folderFor", (p) => ({ path: d.spaces.folderFor(p.profileId, p.name) }));
   reg("spaces.update", async (p) => {
     const before = d.spaces.get(p.id);
@@ -1210,6 +1229,8 @@ export function registerMethods(d: Deps): void {
   // The Undo on a `team_set_access` line: the person's, like Team access below.
   reg("teammates.undoAccess", (p, ctx) => { fromTheOwner(ctx); return d.team.undoAccess(p.id, p.from, p.to); });
   reg("teammates.sessions", (p) => d.team.sessions(p.id));
+  reg("teammates.usage", (p) => d.team.usage(p));
+  reg("teams.board", (p) => { if (!d.spaces.get(p.spaceId)) throw new NotFoundError("space", p.spaceId); return d.board.list(p.spaceId, true); });
 
   reg("runs.list", (p) => d.runs.list(p));
   reg("runs.get", (p) => d.runs.get(p.id));
@@ -1368,15 +1389,19 @@ export function registerMethods(d: Deps): void {
   reg("sessions.get", (p) => d.sessions.get(p.id));
   // `userDispatched` (W2's ⌘⇧↩) maps to the ONE origin a client may claim; the agent origins are
   // recorded by the server-side tools that create those children, never over RPC.
-  reg("sessions.create", (p) => { refuseWhileDraining("start a session"); return d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }); });
+  reg("sessions.create", (p, ctx) => {
+    refuseWhileDraining("start a session");
+    return once(ctx, p.deliveryId, "sessions.create", () => d.sessions.create({ ...p, dispatchedBy: p.userDispatched ? { kind: "user-dispatch", sessionId: null } : null }));
+  });
   reg("sessions.startQuickChat", async (p) => { refuseWhileDraining("start a session"); return { session: await d.quickChats.start(p.spaceId) }; });
   reg("sessions.send", async (p, ctx) => {
+    confirm(ctx, p.confirmedDeliveries);
     const message = { text: p.text, attachments: p.attachments, mentions: p.mentions, elements: p.elements,
       sessionRefs: p.sessionRefs, mentionRefs: p.mentionRefs, tabRefs: p.tabs,
       // `relayed`: the Mac forwarding a message that is not the person's to the session it hosts here.
       ...(p.relayed ? relayedSender(p.relayed) : senderOf(p.drivenBy, ctx)) };
     if (p.afterGroupId) await d.sessions.sendAfterGroup(p.id, p.afterGroupId, message, p.deliveryId);
-    else await d.sessions.send(p.id, message, p.delivery, { forwardMentions: true });
+    else return once(ctx, p.deliveryId, "sessions.send", async () => { await d.sessions.send(p.id, message, p.delivery, { forwardMentions: true }); return { ok: true as const }; }, p.id);
     return { ok: true as const };
   });
   reg("sessions.dequeue", async (p) => { d.sessions.dequeue(p.id, p.queuedId); return { ok: true as const }; });
@@ -1386,7 +1411,10 @@ export function registerMethods(d: Deps): void {
   reg("sessions.editQueued", (p, ctx) => ({ edited: d.sessions.editQueued(p.id, p.queuedId, p.text, p.attachments, senderOf(p.drivenBy, ctx)) }));
   reg("sessions.moveQueued", (p) => { d.sessions.moveQueued(p.id, p.queuedId, p.before); return { ok: true as const }; });
   reg("sessions.queued", async (p) => ({ queued: d.sessions.queuedPrompts(p.id), move: d.sessions.pendingMove(p.id), turn: d.sessions.queueTurn(p.id) }));
-  reg("sessions.interrupt", async (p) => { await d.sessions.interrupt(p.id); return { ok: true as const }; });
+  reg("sessions.interrupt", async (p, ctx) => {
+    confirm(ctx, p.confirmedDeliveries);
+    return once(ctx, p.deliveryId, "sessions.interrupt", async () => { await d.sessions.interrupt(p.id); return { ok: true as const }; });
+  });
   reg("sessions.recordFeedback", (p) => { d.sessions.recordFeedback(p.id, p.messageId, p.rating); return { ok: true as const }; });
   reg("sessions.saved", (p) => ({ seqs: d.savedTurns.forSession(p.id) }));
   reg("sessions.setSaved", (p) => {
@@ -1398,17 +1426,32 @@ export function registerMethods(d: Deps): void {
   // A person answers on a socket (Realm's window, the owner's other Mac) or from their phone; a call
   // made in process is Realm's own code, which may not answer Allow on a card kept for a person.
   reg("sessions.respondPermission", async (p, ctx) => {
+    confirm(ctx, p.confirmedDeliveries);
     const by = ctx.client !== null || ctx.principal.startsWith("phone:") ? "person" : "process";
-    await d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
-    return { ok: true as const };
+    return once(ctx, p.deliveryId, "sessions.respondPermission", async () => {
+      await d.sessions.respondPermission(p.id, p.requestId, p.decision, p.answers, by, p.scope);
+      return { ok: true as const };
+    });
   });
   // A model, level or mode picked on a teammate's chat is the teammate's from then on, and a mode
   // reaches its task sessions before this returns. The desktop composer and the phone's
   // `session.configure` both set the chip through here.
-  reg("sessions.setOptions", async (p) => {
-    const s = await d.sessions.setOptions(p.id, { model: p.model, effort: p.effort, permissionMode: p.permissionMode, fastMode: p.fastMode });
-    await d.team.followOptions(s, p.permissionMode);
-    return s;
+  reg("sessions.setOptions", async (p, ctx) => {
+    confirm(ctx, p.confirmedDeliveries);
+    return once(ctx, p.deliveryId, "sessions.setOptions", async () => {
+      const s = await d.sessions.setOptions(p.id, { model: p.model, effort: p.effort, permissionMode: p.permissionMode, fastMode: p.fastMode });
+      await d.team.followOptions(s, p.permissionMode);
+      return s;
+    });
+  });
+  reg("deliveries.confirm", (p, ctx) => { confirm(ctx, p.ids); return { ok: true as const }; });
+  // A Mac's attachment for a session here, under the attachments folder like a pasted file.
+  reg("files.put", async (p) => {
+    const dir = tempAttachmentDir(d.home);
+    await mkdir(dir, { recursive: true });
+    const path = join(dir, prefixedAttachmentName(basename(p.name)));
+    await writeFile(path, Buffer.from(p.data, "base64"));
+    return { path };
   });
   reg("sessions.setAgent", async (p) => {
     const s = d.sessions.setAgent(p.id, p.agentKind);
@@ -1436,6 +1479,10 @@ export function registerMethods(d: Deps): void {
   reg("cloud.accounts.remove", (p) => d.cloud.removeAccount(p.id));
   reg("cloud.accounts.setDefault", (p) => d.cloud.setDefaultAccount(p.provider, p.id));
   reg("computers.drivers", () => d.cloud.drivers());
+  reg("computers.setup", (p) => d.computerSetup.start(p.id, p.from));
+  reg("computers.setup.get", (p) => d.computerSetup.get(p.id));
+  reg("computers.version", (p) => d.computerSetup.version(p.id));
+  reg("computers.update", (p) => d.computerSetup.update(p.id, p.from));
   reg("laya.status", () => d.laya.status());
   reg("laya.install", () => d.laya.install());
   reg("laya.setMode", (p) => d.laya.setMode(p.mode));

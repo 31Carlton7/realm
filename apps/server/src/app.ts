@@ -47,7 +47,7 @@ import { createCatalogTools } from "./workspace/catalog";
 import { harnessFakeScript } from "./harness-fake-script";
 import { GoalsStore } from "./store/goals";
 import { MachineWsProxy } from "./machines/ws-proxy";
-import { statfsSync } from "node:fs";
+import { readFileSync, statfsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -81,11 +81,24 @@ import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders } from "./cloud/provider";
 import { cloudDrivers } from "./computers/drivers";
+import { KnownHosts } from "./computers/known-hosts";
+import type { SecretStore } from "./computers/secrets";
+import { sshRoute, type SshLink } from "./computers/ssh";
+import { SshAgent } from "./computers/ssh-keys";
+import { TunnelManager } from "./computers/tunnels";
+import { SERVER_INSTALL } from "./computers/install-file";
+import { ComputerLog } from "./computers/log";
+import { SetupRunner, busyThrough, systemInfoThrough } from "./computers/setup";
+import { sshShell } from "./computers/ssh-shell";
+import { ComputerSetupStore } from "./store/computer-setup";
+import { CtlError } from "./ctl/errors";
 import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
+import { HostOutboxStore } from "./store/host-outbox";
 import { HostSessionsStore } from "./store/host-sessions";
+import { HostDeliveries } from "./hosts/deliveries";
 import { HostRouter } from "./hosts/router";
-import { HostTokens } from "./hosts/tokens";
+import { HostTokens, TokenFile } from "./hosts/tokens";
 import { cloudHostTarget } from "./hosts/dial";
 import { connect as connectHost } from "./ctl/client";
 import { LayaShadow } from "./laya/shadow";
@@ -123,10 +136,12 @@ import { Teammates } from "./delegation/teammates";
 import { ReviewService } from "./delegation/review";
 import { CodeReviewService } from "./code-review/service";
 import { GhClient, ghRunner } from "./code-review/gh";
+import { createPrTools, type PrTools } from "./code-review/agent-tools";
 import { PrWatcher, SHIP_WATCH_MS } from "./code-review/watch";
 import { AskService } from "./delegation/ask";
 import { SessionsStore, SessionEventsStore } from "./store/sessions";
 import { EnvironmentsStore } from "./store/environments";
+import { QueueStore } from "./sessions/queue-store";
 import { SessionService, resolveDefaultPermissionMode } from "./sessions/service";
 import { QuickChatEngines } from "./sessions/quick-chat";
 import { LiveAnswers } from "./meetings/live-answers";
@@ -149,7 +164,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes } from "@realm/contracts";
+import { agentsAtOnce, type AgentKind, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -216,6 +231,8 @@ import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
 import { TeammatesService } from "./teammates/service";
+import { TeamBoard } from "./teammates/board";
+import { BoardStore } from "./teammates/board-store";
 import { TeammatesStore } from "./teammates/store";
 import { createTeammatesProvider } from "./teammates/agent-tools";
 import { TeamManageTools } from "./teammates/manage";
@@ -224,7 +241,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -829,6 +846,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** Where a memory repo goes when Realm's home is inside a space's folder. Unset, it is the app's
    *  Application Support folder under `userHome` — and nowhere at all when no `userHome` is named. */
   memoryFallbackRoot?: string;
+  /** Where computers' SSH keys and access tokens are kept: the login Keychain, which only `main.ts`
+   *  names. Unset, tokens stay in the home's 0600 file and no SSH key can be used, so a test never
+   *  reaches the real Keychain. */
+  computerSecrets?: SecretStore;
   /** Memory on by default: every profile that has never had a memory repo gets one, at boot and when
    *  it is made. Only `main.ts` turns it on; a test or a script starts every profile with none. */
   memoryRepoByDefault?: boolean;
@@ -850,9 +871,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   browserAgent?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perActMs: number; pollMs: number } };
   /** Plan 13 W1: the same knobs for `agent_run`. `fallbackKind` falls back to `browserAgent`'s when
    *  unset (test harnesses configure the fake once); `timeouts` shrinks the settle budget. */
-  agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; caps?: { perParent?: number; total?: number } };
+  agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; atOnce?: number };
   /** How long a teammate's clock turn may run before it is stopped (`TEAMMATE_CLOCK_TURN_MS`), shortened by suites. */
-  teammates?: { clockTurnMs?: number; idleCompactMs?: number };
+  teammates?: { clockTurnMs?: number; idleCompactMs?: number; boardGatherMs?: number };
   /** How long the quick chat's spare engine waits before it is stopped (`QUICK_CHAT_WARM_MS`), shortened by suites. */
   quickChat?: { warmMs?: number };
   /** Plan 13 W3: the same knobs for the reviewer recipe. `fallbackKind` (the reviewer's kind when the
@@ -1000,7 +1021,57 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
     hosts: new CloudHostService(cloudHosts, cloudProviders),
   });
-  const hostTokens = new HostTokens(opts.home);
+  const computerSecrets = opts.computerSecrets ?? null;
+  const hostTokens = new HostTokens(new TokenFile(opts.home), computerSecrets);
+  hostTokens.load(cloudHosts.list().map((h) => h.id))
+    .catch((e: Error) => console.error(`[hosts] could not move host-tokens.json into the Keychain: ${e.message}`));
+  const sshAgent = new SshAgent(join(opts.home, "run"), computerSecrets);
+  const knownHosts = new KnownHosts(join(opts.home, "ssh"));
+  const sshLink = async (hostId: string, target: SshTarget): Promise<SshLink> => ({
+    hostId, route: await sshRoute(target, join(opts.userHome ?? homedir(), ".ssh", "config")),
+    identityFile: await sshAgent.add(hostId), agentSocket: sshAgent.socket, knownHosts: knownHosts.file,
+  });
+  const computerLog = new ComputerLog(join(opts.home, "logs", "computers"));
+  const stopLogPrune = computerLog.pruneEvery(60 * 60_000);
+  const tunnels = new TunnelManager({
+    resolve: async (hostId) => {
+      const ssh = cloudHosts.ssh(hostId);
+      if (!ssh) throw new CtlError("HOST_UNREACHABLE", "Realm has not set this computer up for SSH yet");
+      return { remotePort: ssh.remotePort, link: await sshLink(hostId, ssh.target) };
+    },
+    log: (hostId, line) => computerLog.write(hostId, line),
+  });
+  const computerSetup = new ComputerSetupStore(db);
+  computerSetup.failInterrupted();
+  const hostToken = async (hostId: string): Promise<string> => {
+    const token = await hostTokens.get(hostId);
+    if (!token) throw new CtlError("HOST_NO_TOKEN", "Realm has no access token for this computer");
+    return token;
+  };
+  const setupRunner = new SetupRunner({
+    store: computerSetup,
+    shell: async (hostId) => {
+      const target = cloudHosts.sshTarget(hostId);
+      if (!target) throw new CtlError("HOST_UNREACHABLE", "Realm does not know where to log in to this computer yet");
+      return sshShell(await sshLink(hostId, target));
+    },
+    publicKey: async (hostId) => readFileSync(await sshAgent.add(hostId), "utf8"),
+    install: { version: SERVER_VERSION, files: SERVER_INSTALL },
+    saveToken: (hostId, token) => hostTokens.set(hostId, token),
+    check: async (hostId) => systemInfoThrough(tunnels, hostId, await hostToken(hostId)),
+    busy: async (hostId) => busyThrough(tunnels, hostId, await hostToken(hostId)),
+    emit: (setup) => rpc.broadcast("computers.setup.changed", setup),
+    log: (hostId, text) => computerLog.write(hostId, text),
+  });
+  /** How setup runs for a row: from Create for a computer a driver makes, from Connect for one the
+   *  person has. A driver this build does not know cannot be set up. */
+  const setupKind = (hostId: string): "machine" | "attach" => {
+    const driver = computerSetup.driver(hostId);
+    if (driver === null) throw new CtlError("HOST_NOT_FOUND", `no computer ${hostId} is recorded on this Mac`);
+    if (driver === "existing") return "attach";
+    if (cloudProviders.driver(driver)?.kind === "machine") return "machine";
+    throw new CtlError("NEEDS_NEWER_REALM", `This computer was added by a newer Realm (${driver})`);
+  };
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two
      spawn sites (TerminalService and SessionService) so they can never resolve a space differently.
@@ -1025,6 +1096,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Late-bound: the goal loop and the session service's queue are built further down.
     goals: { get: (id: string) => goals.get(id) },
     queued: (id: string) => (sessionService?.queuedFor(id).length ?? 0) > 0,
+    awaitsGoal: (id: string) => delegationEngine.awaitsGoal(id),
     relay: new NotificationRelay({ settings, transport: realTransport, log: (line) => console.error(line),
       phone: { wants: () => phonePushes?.wants() ?? false, send: (n) => phonePushes?.send(n) } }) });
   // `isEnvironmentBusy` is a late-bound closure rather than a constructor argument because the two
@@ -1268,6 +1340,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let asks: AskService | null = null;
   let teammates: Teammates | null = null;
   let codeReview: CodeReviewService | null = null;
+  let prTools: PrTools | null = null;
   // Declared here and built after `modelCatalog` (which it prices with), then read back through the
   // session-event hook below — the same forward-reference `runs` takes, for the same reason.
   let usage: UsageService | null = null;
@@ -1277,6 +1350,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let schedules: ScheduleService | null = null;
   // Teammates: read back through the session-event hook and the delegation seams below, like `runs`.
   let team: TeammatesService | null = null;
+  let board: TeamBoard | null = null;
   // Plan 16 W3: forked sessions carry ancestor context through the same extraSystemContext seam the
   // delegation children use. Late-bound for the same knot: ForkService needs SessionService.create.
   let forks: ForkService | null = null;
@@ -1582,18 +1656,22 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const deferred = new DeferredDelegation(db);
   const hostRouter = new HostRouter({
     store: new HostSessionsStore(db),
+    outbox: new HostOutboxStore(db),
     dial: async (hostId) => {
       const host = cloudHosts.get(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
-      return connectHost(cloudHostTarget(host, hostId, hostTokens.get(hostId)));
+      if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
+      return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
     },
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
     spaceName: (id) => spaces.get(id)?.name ?? null,
+    hostName: (id) => cloudHosts.get(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
+    restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),
   });
-  const sessions = new SessionService({ db, rpc, tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
+  const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
       accountFor: (kind, accountId) => accounts.accountFor(kind, accountId),
@@ -1619,6 +1697,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     keepEngine: (sessionId) => goals.get(sessionId)?.status === "active"
       || (runs?.listLive().some((r) => r.sessionId === sessionId) ?? false)
       || delegationEngine.involves(sessionId),
+    awaitsGoal: (sessionId) => delegationEngine.awaitsGoal(sessionId),
+    neverBegan: (sessionId) => agentRuns?.neverBegan(sessionId) ?? false,
     handsBackPlan: (sessionId) => delegationEngine.awaitsReport(sessionId),
     // Sooner when memory is short; never for an engine holding a command its agent backgrounded.
     adaptIdle,
@@ -1641,7 +1721,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // reports rather than off a poll of its own (runs/service.ts).
     notifications: {
       handleSessionEvent: (session, ev) => {
-        notifications.handleSessionEvent(session, ev); runs?.handleSessionEvent(session, ev); team?.handleSessionEvent(session, ev);
+        notifications.handleSessionEvent(session, ev); runs?.handleSessionEvent(session, ev); team?.handleSessionEvent(session, ev); board?.handleSessionEvent(session, ev);
         memoryLearner?.handleSessionEvent(session, ev);
         // The usage hook reads the month's spend back from the saved events, and this runs BEFORE the
         // event is saved — in the same call, so a microtask later it is there.
@@ -1661,8 +1741,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       extraSystemContext: (id) => failover?.extraSystemContext(id),
     },
     browserAgents: {
-      parentInterrupted: (id) => browserAgents?.parentInterrupted(id),
-      release: (id) => { browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
+      parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
+      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
@@ -1675,8 +1755,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // session whose specialization all rides existing seams — see each service's class doc comment,
   // including the bypass-is-never-inherited rule both tools carry.
   const delegationEngine: DelegationEngine = new DelegationEngine({
-    sessions, caps: opts.agentRun?.caps,
-    onChange: (parentSessionId, childSessionId) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId),
+    sessions, atOnce: () => opts.agentRun?.atOnce ?? resourcesLate?.agentsAtOnce() ?? agentsAtOnce(null, "unknown"),
+    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
@@ -1831,6 +1911,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      the one tool that brings a closed pane back. Read from the stores and the saved view rather than
      the DOM — the app-ui provider's own argument for why clicking is the fragile route. */
   const turnOf = (id: string) => sessionEvents.listOfTypes(id, ["user_message"], { limit: 1 })[0]?.seq ?? null;
+  // `pr_wait` and `pr_status`, on the watcher and the teammates' store made further down.
+  prTools = createPrTools({
+    watcher: () => prWatcher, gh: codeReviewGh, sessions: sessionsStore, messages: sessions, git: gitCapture,
+    openedPrs: (s) => teammatesStore.openedPrs(s.id, s.status),
+  });
   mcpGateway.registerProvider(createWorkspaceProvider({
     mcp, sessions: sessionsStore, events: sessionEvents, items, spaces, profiles, settings, documents, bridge: browserBridge, rpc,
   }, [
@@ -1852,6 +1937,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       open: (input) => openProject({ profiles, spaces, projects, environments }, input),
     }),
     createSettingsTools({ settings, themes, broker: browserBroker, rpc }),
+    prTools,
     // `machine_status`: the Mac's memory and what of Realm's is heavy, read before heavy work.
     createMachineStatusTools({
       report: async () => {
@@ -1927,14 +2013,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const teammatesStore = new TeammatesStore(db);
   { const filled = teammatesStore.backfill(); if (filled > 0) console.log(`[teammates] ${filled} role(s) from the first Teams brought through as teammates`); }
   team = new TeammatesService({
-    store: teammatesStore, spaces, environments, sessions, engine: delegationEngine, rpc, schedules,
+    store: teammatesStore, spaces, environments, sessions, engine: delegationEngine, rpc, schedules, broker: browserBroker,
     ...(opts.teammates?.clockTurnMs ? { clockTurnMs: opts.teammates.clockTurnMs } : {}),
     defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
     toolsChanged: () => mcpGateway.notifyToolsChanged(),
     requestedMode: (id) => agentRuns?.record(id)?.mode?.requested,
+    // Built below; no tool or window asks before the server is up.
+    usage: { teammates: (p) => usage!.teammates(p) },
   });
   mcpGateway.registerProvider(createTeammatesProvider({
-    store: teammatesStore, teammates: team, mcp,
+    store: teammatesStore, teammates: team, mcp, board: () => board!,
     manage: new TeamManageTools({
       team, schedules, sessions, broker: browserBroker, userHome, realmHome: opts.home,
       defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
@@ -2029,6 +2117,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       if (kind === "ship") return ships.get(id)?.spaceId ?? null;
       return null;
     } });
+  const boardStore = new BoardStore(db, undefined, (spaceId) => rpc.broadcast("teams.board.changed", { spaceId }));
+  board = new TeamBoard({ store: boardStore, teammates: teammatesStore, team, sessions: sessionsStore, watcher: prWatcher, git: gitCapture,
+    ...(opts.teammates?.boardGatherMs === undefined ? {} : { gatherMs: opts.teammates.boardGatherMs }) });
   for (const ship of ships.withPrSince(Date.now() - SHIP_WATCH_MS)) prWatcher.watchShip(ship);
   // The ship leg's `gh` is the Code Review page's, so a live check's fake answers `pr create` too.
   const gitWrite = new GitWriteService({ ghCommand: opts.codeReview?.gh, shipLog: (entry) => {
@@ -2082,6 +2173,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     engines: sessions, simulators, laya,
     browsers: () => (browserBridge.connected ? { call: (op, params) => browserBridge.call(op, params) } : null),
     browserPolicyChanged: () => { void resourcePolicies.tick(); },
+    agents: { atOnce: () => resources.agentsAtOnce(), changed: () => delegationEngine.advance() },
   });
   /* Settings ▸ Storage. The VACUUM is retention's (below), asked for at any size. */
   const storage = new StorageService({
@@ -2116,6 +2208,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /* Memory just got short: every idle window shrinks now, and what is already past the shorter one goes
      at once rather than on each policy's next tick. */
   resources.onPressure((pressure) => {
+    // Eased, there is room for more of the sub-agents waiting their turn.
+    delegationEngine.advance();
     if (pressure !== "warn" && pressure !== "critical") return;
     void sessions.reapIdle().catch(() => {});
     void resourcePolicies.tick();
@@ -2135,13 +2229,23 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     cwd: join(opts.home, "meeting-summary"),
   }) });
   let drainTimer: ReturnType<typeof setInterval> | undefined;
+  // A Mac's held calls this computer has acted on. A Mac that never came back to confirm them is
+  // let go after 30 days, checked at start and once a day.
+  const deliveries = new HostDeliveries(db);
+  deliveries.forgetStale();
+  const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
+  forgetStaleDeliveries.unref?.();
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null, (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
-    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
-    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,
+    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
+    iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id), version: (id) => setupRunner.version(id), update: (id, from) => {
+      if (computerSetup.setup(id).state === "not-set-up") throw new CtlError("USAGE", "Realm is not set up on this computer yet, so there is nothing to update");
+      return setupRunner.start(id, "update", from);
+    } }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
+    deliveries,
     owner,
     appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
@@ -2173,6 +2277,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // row — recovery reconciles each live run against that reconciled world, not the pre-boot one.
   runs.recoverOnBoot();
   sessions.recoverDeferredDeliveries();
+  sessions.restoreQueues();
+  board.start();
   // …and only then does the clock start. A schedule that came due while the app was closed fires on
   // this first tick, and it must not race the recovery that decides which runs are still alive.
   schedules.start();
@@ -2288,6 +2394,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
     agentRuns?.close();
     codeReview?.close(); // and a reviewer settling now must not write its findings to one
+    board?.close(); // nor the board's next word reach a chat
     prWatcher.close(); // nor a pull request's next read land on one
     summaries?.close(); // a debounced recap must not fire onto a closing handle, or outlive the process
     memoryLearner?.close(); // likewise a session's quiet timer
@@ -2307,6 +2414,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     liveAnswers.close();
     meetingNotes.close();
     hostRouter.close();
+    clearInterval(forgetStaleDeliveries);
+    tunnels.closeAll();
+    stopLogPrune();
+    sshAgent.stop();
     await sessions.closeAll();
     // Gateway before hub: stop accepting new proxied calls before the upstream clients they'd need go
     // away, so a request racing shutdown fails cleanly (connection refused) rather than mid-call.
@@ -2341,7 +2452,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
 
   if (opts.access) {
     try {
-      access = await startAccess({ rpc, home: opts.home, log: (line) => console.error(line), ...opts.access });
+      access = await startAccess({ rpc, home: opts.home, log: (line) => console.error(line), tokensNow: (valid) => deliveries.forgetRevoked(valid), ...opts.access });
     } catch (e) {
       // The port was taken, most likely. Nothing may be left running for a boot that failed.
       await closeApp();
@@ -2350,7 +2461,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, codeReview, prWatcher, gateway: mcpGateway,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway,
     close: closeApp,
   };
 }

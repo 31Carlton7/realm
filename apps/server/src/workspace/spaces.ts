@@ -33,6 +33,7 @@ export type SpacesDeps = {
   projects: { create(input: { spaceId: string; name: string; rootPath: string; defaultBranch: string }): { id: string } };
   sessions: {
     personStartedTurn(sessionId: string): boolean;
+    turnHasFyis(sessionId: string): boolean;
     publishServerEvent(sessionId: string, ev: SessionEvent): void;
   };
   /** Who started the caller's turn, in words, for a refusal that says whose it was. */
@@ -186,7 +187,7 @@ async function create(d: SpacesDeps, ctx: ProviderCallContext, raw: unknown, mad
   }
 
   const title = `Make a space "${name}"${root ? ` working in ${root}` : ""}${move ? ", and move the window there" : ""}`;
-  const denied = await askCard(d.broker, ctx.sessionId, { toolKey: "space_create", title, input: { name, ...(root ? { folder: root } : {}), ...(icon ? { icon } : {}), ...(color ? { color } : {}), switchTo: move } });
+  const denied = await askCard(d, ctx.sessionId, { toolKey: "space_create", title, input: { name, ...(root ? { folder: root } : {}), ...(icon ? { icon } : {}), ...(color ? { color } : {}), switchTo: move } });
   if (denied) return denied;
 
   const space = d.spaces.create({ profileId: mine.profileId, name, icon: icon ?? "folder", color });

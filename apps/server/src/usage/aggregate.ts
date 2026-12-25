@@ -52,7 +52,7 @@ function addTotals(a: UsageTotals, b: UsageTotals): void {
 }
 
 /** What one session contributed inside the window, plus the per-bucket split of the same numbers. */
-type SessionSlice = {
+export type SessionSlice = {
   totals: UsageTotals; byBucket: Map<number, { costUsd: number; tokens: number }>;
   /** Tokens that could not be priced because their cache split was never recorded (`cacheSplit`). */
   unsplitTokens: number;
@@ -76,12 +76,12 @@ type SessionSlice = {
  * Reported and estimated never both count for the same tokens; `costUsd` is their sum precisely
  * because at most one of them is ever non-zero for a given session.
  */
-export function sliceSession(s: SessionFacts, from: number, to: number, bucket: UsageBucketKind, priceFor: PriceLookup): SessionSlice {
+export function sliceSession(s: Pick<SessionFacts, "agentKind" | "model" | "samples"> & Partial<Pick<SessionFacts, "statuses">>, from: number, to: number, bucket: UsageBucketKind, priceFor: PriceLookup): SessionSlice {
   const totals = zeroTotals();
   const byBucket = new Map<number, { costUsd: number; tokens: number }>();
   totals.sessions = 1;
   // Ahead of the unmeasured return: an engine that reports no usage still has turns Realm timed.
-  for (const t of turnDurations(s.statuses)) if (t.endedAt >= from && t.endedAt <= to) totals.runtimeMs += t.ms;
+  for (const t of turnDurations(s.statuses ?? [])) if (t.endedAt >= from && t.endedAt <= to) totals.runtimeMs += t.ms;
   const empty = { totals, byBucket, unsplitTokens: 0, mainLoopOnly: false };
 
   const reporting = USAGE_REPORTING[s.agentKind];
@@ -122,6 +122,12 @@ export function sliceSession(s: SessionFacts, from: number, to: number, bucket: 
     && s.samples.some((x) => x.ts >= from && x.ts <= to && !x.cumulativeTokens);
   return { totals, byBucket, unsplitTokens, mainLoopOnly };
 }
+
+/** Whether a session reported tokens and got no dollars for them: a model with no known price. A session
+ *  with no usage at all is the `unmeasured` story, and one whose tokens had no cache split is the
+ *  `unsplitTokens` story, not this one. */
+export const isUnpriced = ({ totals, unsplitTokens }: SessionSlice): boolean =>
+  totals.unmeasuredSessions === 0 && totals.costUsd === 0 && totalTokens(totals) > unsplitTokens;
 
 /* ── breakdown keys ──────────────────────────────────────────────────────────
  * Each dimension answers three questions about a session: which bucket it belongs to, what to call
@@ -303,12 +309,7 @@ export function aggregateUsage(input: AggregateInput): UsageSummary {
     unsplitTokens += slice.unsplitTokens;
     if (slice.mainLoopOnly) mainLoopOnlySessions += 1;
     if (USAGE_REPORTING[facts.agentKind].series === "none") unmeasured.add(facts.agentKind);
-    // Only a session that actually reported tokens AND got no dollars for them has an estimate gap
-    // worth naming; a session with no usage at all is the `unmeasured` story, and one whose tokens
-    // had no cache split is the `unsplitTokens` story, not this one.
-    else if (slice.totals.costUsd === 0 && totalTokens(slice.totals) > slice.unsplitTokens) {
-      unpriced.add(facts.model ?? `${AGENT_META[facts.agentKind].label} default`);
-    }
+    else if (isUnpriced(slice)) unpriced.add(facts.model ?? `${AGENT_META[facts.agentKind].label} default`);
   }
 
   // The series carries the same UsageTotals shape as everything else, but only the money and tokens

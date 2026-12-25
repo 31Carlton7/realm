@@ -33,6 +33,7 @@ The audit was taken on `integration/v2.3` (Realm 2.2.0) by listing every tool th
 | | simulator_apps | **not named** | named |
 | Goals | update_goal, goal_status | covered | covered |
 | Workspace | workspace_state, pane_show, sessions_*, session_open, space_*, settings_* | covered | covered |
+| Pull requests | pr_wait, pr_status (added later) | n/a. Agents each polled GitHub with `gh pr checks --watch` or a sleep loop, and together spent the account's hourly limit. | named, with what they replace |
 | Memory repo | memory_index/read/search/save/remove/write_file | **no block**. The memory service's own block names save/read only when a repo is attached. | block (only where a repo is attached) |
 | Realm UI / Mac apps / machines | app_*, computer_*, vm_* | covered | covered |
 | | vm_start, vm_stop | **not named** | named |

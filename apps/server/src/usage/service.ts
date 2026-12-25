@@ -3,13 +3,14 @@ import {
   AGENT_META, USAGE_BUDGET_KEY, USAGE_RECORDS_TOP, USAGE_REPORTING, canonicalModelKey, codexRateCardPrice, dayKey, parseUsageBudget,
   skillUseName, thresholdsCrossed, totalTokens, usageDeltas, usageSampleFromPayload, usageStreaks,
   type AgentKind, type ModelInfo, type Session, type SessionEvent, type UsageBucketKind,
-  type UsageBudget, type UsageDay, type UsageRecords, type UsageSample, type UsageSummary,
+  type TeammateHeavyTurn, type TeammateUsage, type TeammateWaker, type UsageBudget, type UsageDay, type UsageRecords, type UsageSample, type UsageSummary,
 } from "@realm/contracts";
 import { hasColumn, type Db } from "../db/database";
 import type { SettingsStore } from "../store/settings";
-import { payloadSql } from "../store/event-payload";
+import { parsePayload, payloadSql, type StoredPayload } from "../store/event-payload";
 import { CodexRolloutReader, summarizeOutside } from "./outside";
 import { LOCAL_HOST_ID, aggregateUsage, modelKey, sliceSession, turnDurations, type PriceLookup, type SessionFacts, type StatusSample } from "./aggregate";
+import { joinedTurn, needsPrices, teammateUsage, wakeText, wakerOf, type HeavyTurnAt, type TeammateSessionUsage, type WakeMessage } from "./teammates";
 
 /**
  * The Settings → Usage tab's server half: read the range, price it, answer the whole page at once.
@@ -35,6 +36,21 @@ const LOCAL_DAY = "date(ts / 1000, 'unixepoch', 'localtime')";
  *  A compressed tool call's name is read from `event_tool_names`, which spares inflating it. */
 const PAYLOAD = payloadSql("payload_json");
 const EV_PAYLOAD = payloadSql("ev.payload_json");
+
+/** How many `usage` events before a range are read with it. One is the baseline a running total is
+ *  differenced against; the rest let a late restatement of an earlier turn be recognised as one. */
+const SAMPLES_BEFORE = 20;
+/** Where each session's samples start for a range: `SAMPLES_BEFORE` events before it, or its first.
+ *  Read from the session's newest usage event back, so it costs what the range holds, not the session. */
+const FIRST_SAMPLE = `WITH first(id, seq) AS MATERIALIZED (
+          SELECT ids.value, COALESCE((SELECT p.seq FROM session_events p WHERE p.session_id = ids.value AND p.type = 'usage' AND p.ts < ?
+            ORDER BY p.seq DESC LIMIT 1 OFFSET ${SAMPLES_BEFORE - 1}), 0) FROM json_each(?) ids)`;
+
+/** How long a run of message reads may hold the server before it lets something else in. */
+const WAKE_SLICE_MS = 10;
+const breathe = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+/** How many messages' senders are remembered, about a megabyte of them. */
+const WAKERS_KEPT = 20_000;
 
 export type UsageDeps = {
   db: Db;
@@ -280,6 +296,98 @@ export class UsageService {
       .slice(0, USAGE_RECORDS_TOP);
   }
 
+  /* ── teammates ──────────────────────────────────────────────────────────── */
+
+  /**
+   * What each of these teammates cost in the range (`TeammateUsage`), in the order given.
+   *
+   * Nothing here reads a whole history. Who ran is read off the two partial indexes on `ts`, which hold
+   * only the range's messages and usage events; each session's samples start just before the range; and
+   * a message's payload is opened once, for its sender, since a stored message never changes.
+   */
+  async teammates(p: { ids: readonly string[]; from: number; to: number }): Promise<TeammateUsage[]> {
+    if (p.ids.length === 0) return [];
+    // `dispatched_by_session_id` tells a chat the teammate moved off (its agent or folder changed, which
+    // clears `teammate_home`) from a task: `agent_start` writes it on every task, and nothing else does.
+    const all = this.d.db.prepare(`
+      SELECT id, teammate_id, agent_kind, model, teammate_home = 1 OR dispatched_by_session_id IS NULL AS chat
+        FROM sessions WHERE teammate_id IN (SELECT value FROM json_each(?))
+    `).all(JSON.stringify(p.ids)) as Row[];
+    const byId = new Map(all.filter((r) => USAGE_REPORTING[str(r.agent_kind) as AgentKind] !== undefined).map((r) => [str(r.id), r]));
+    const ids = JSON.stringify([...byId.keys()]);
+    // The unary plus keeps SQLite on the range's own index rather than on every session's whole list.
+    const messages = this.d.db.prepare(`
+      SELECT seq, ts, session_id FROM session_events
+       WHERE type = 'user_message' AND ts BETWEEN ? AND ? AND +session_id IN (SELECT value FROM json_each(?))
+    `).all(p.from, p.to, ids) as Row[];
+    const ran = new Set((this.d.db.prepare(`
+      SELECT DISTINCT session_id AS id FROM session_events
+       WHERE type = 'usage' AND ts BETWEEN ? AND ? AND +session_id IN (SELECT value FROM json_each(?))
+    `).all(p.from, p.to, ids) as Row[]).map((r) => str(r.id)));
+    for (const m of messages) ran.add(str(m.session_id));
+    const toChats = messages.filter((m) => byId.get(str(m.session_id))!.chat === 1);
+    const wakers = await this.wakers(toChats.map((m) => num(m.seq)));
+
+    const rateCard: PriceLookup = (model, agentKind) => (model && agentKind === "codex" ? codexRateCardPrice(model) : null);
+    let priceFor = rateCard;
+    const out: TeammateUsage[] = [];
+    for (const teammateId of p.ids) {
+      // One teammate's month is a few milliseconds and a large team's is not, so the server breathes between them.
+      if (out.length > 0) await breathe();
+      const own = [...ran].map((id) => byId.get(id)!).filter((r) => r.teammate_id === teammateId);
+      const samples = this.samplesFor(own.map((r) => str(r.id)), p.from);
+      const sessions = own.map((r): TeammateSessionUsage => ({
+        id: str(r.id), chat: r.chat === 1, agentKind: str(r.agent_kind) as AgentKind, model: r.model === null ? null : str(r.model), samples: samples.get(str(r.id)) ?? [],
+      }));
+      const wakes = toChats.flatMap((m): WakeMessage[] => {
+        // One that joined another's turn woke nobody, and one rewound away meanwhile has no sender any more.
+        const by = byId.get(str(m.session_id))!.teammate_id === teammateId ? wakers.get(num(m.seq)) : undefined;
+        return by ? [{ sessionId: str(m.session_id), seq: num(m.seq), by }] : [];
+      });
+      if (priceFor === rateCard && needsPrices(sessions, p.from, p.to, rateCard)) priceFor = await this.priceLookup();
+      const { usage, heavy } = teammateUsage({ teammateId, sessions, wakes, from: p.from, to: p.to, priceFor });
+      out.push({ ...usage, heavyTurn: heavy && this.heavyTurn(heavy) });
+    }
+    return out;
+  }
+
+  /** Who sent each message, by seq, null for one that woke nobody. Seqs are never reused, so an answer holds for as long as the event does. */
+  private readonly wakerBySeq = new Map<number, TeammateWaker | null>();
+
+  private async wakers(seqs: readonly number[]): Promise<Map<number, TeammateWaker>> {
+    const out = new Map<number, TeammateWaker>();
+    const read = this.d.db.prepare("SELECT payload_json FROM session_events WHERE seq = ? AND type = 'user_message'");
+    let started = performance.now();
+    for (const seq of seqs) {
+      let by = this.wakerBySeq.get(seq);
+      if (by === undefined) {
+        const row = read.get(seq) as { payload_json: StoredPayload } | undefined;
+        if (!row) continue;
+        const payload = parsePayload(row.payload_json);
+        by = joinedTurn(payload) ? null : wakerOf(payload);
+        if (this.wakerBySeq.size >= WAKERS_KEPT) this.wakerBySeq.clear();
+        this.wakerBySeq.set(seq, by);
+        if (performance.now() - started > WAKE_SLICE_MS) {
+          await breathe();
+          started = performance.now();
+        }
+      }
+      if (by) out.set(seq, by);
+    }
+    return out;
+  }
+
+  /** The turn with the message that started it, which may have come before the range. Null when that
+   *  message is gone. */
+  private heavyTurn(t: HeavyTurnAt): TeammateHeavyTurn | null {
+    const row = this.d.db.prepare(`SELECT seq, ts, payload_json FROM session_events
+      WHERE session_id = ? AND type = 'user_message' AND seq <= ? ORDER BY seq DESC LIMIT 1`).get(t.sessionId, t.seq || t.firstUsageSeq) as Row | undefined;
+    if (!row) return null;
+    const payload = parsePayload(row.payload_json as StoredPayload);
+    const by = wakerOf(payload);
+    return { sessionId: t.sessionId, seq: num(row.seq), ts: num(row.ts), by, text: wakeText(by, payload), newTokens: t.newTokens, dayTokens: t.dayTokens };
+  }
+
   /* ── budget alerts ──────────────────────────────────────────────────────── */
 
   /**
@@ -323,9 +431,9 @@ export class UsageService {
     const samples = this.samplesFor([session.id]).get(session.id) ?? [];
     const reporting = USAGE_REPORTING[session.agentKind];
     if (reporting.series === "none") return 0;
-    // The single instant this event occupies: `sliceUsage` already knows every cost rule, so the
+    // The single instant this event occupies: `sliceSession` already knows every cost rule, so the
     // alert path and the page path cannot drift apart on what a turn cost.
-    const { totals } = sliceUsage({ agentKind: session.agentKind, model: session.model, samples }, ev.ts, ev.ts, priceFor);
+    const { totals } = sliceSession({ agentKind: session.agentKind, model: session.model, samples }, ev.ts, ev.ts, "day", priceFor);
     return totals.costUsd;
   }
 
@@ -375,8 +483,12 @@ export class UsageService {
       .filter((f) => USAGE_REPORTING[f.agentKind] !== undefined);
   }
 
-  /** Every `usage` event of the given sessions, in seq order, grouped by session. */
-  private samplesFor(sessionIds: readonly string[]): Map<string, UsageSample[]> {
+  /**
+   * Every `usage` event of the given sessions, in seq order, grouped by session. With `since`, only the
+   * ones from then on and the few before them that a running total is differenced against: a teammate's
+   * chat runs for months, and its meter asks about one day.
+   */
+  private samplesFor(sessionIds: readonly string[], since?: number): Map<string, UsageSample[]> {
     const out = new Map<string, UsageSample[]>();
     if (sessionIds.length === 0) return out;
     // Chunked: SQLite's default parameter ceiling is in the hundreds, and a busy home can hold
@@ -386,7 +498,8 @@ export class UsageService {
       // The engine is read beside the events because the payload's token vocabulary depends on it
       // (Codex counts cached input inside `inputTokens`) — see `usageSampleFromPayload`.
       const rows = this.d.db.prepare(`
-        SELECT ev.session_id, ev.ts, s.agent_kind,
+        ${since === undefined ? "" : FIRST_SAMPLE}
+        SELECT ev.session_id, ev.seq, ev.ts, s.agent_kind,
                json_extract(${EV_PAYLOAD}, '$.costUsd') AS costUsd,
                json_extract(${EV_PAYLOAD}, '$.inputTokens') AS inputTokens,
                json_extract(${EV_PAYLOAD}, '$.outputTokens') AS outputTokens,
@@ -394,15 +507,18 @@ export class UsageService {
                json_extract(${EV_PAYLOAD}, '$.cacheReadTokens') AS cacheReadTokens,
                json_extract(${EV_PAYLOAD}, '$.cacheWriteTokens') AS cacheWriteTokens,
                json_extract(${EV_PAYLOAD}, '$.cumulativeTokens') AS cumulativeTokens
-          FROM session_events ev JOIN sessions s ON s.id = ev.session_id
-         WHERE ev.type = 'usage' AND ev.session_id IN (${chunk.map(() => "?").join(",")})
+          ${since === undefined
+            ? `FROM session_events ev JOIN sessions s ON s.id = ev.session_id
+         WHERE ev.type = 'usage' AND ev.session_id IN (${chunk.map(() => "?").join(",")})`
+            : `FROM first CROSS JOIN session_events ev ON ev.session_id = first.id AND ev.type = 'usage' AND ev.seq >= first.seq
+          JOIN sessions s ON s.id = first.id`}
          ORDER BY ev.session_id, ev.seq
-      `).all(...chunk) as Row[];
+      `).all(...(since === undefined ? chunk : [since, JSON.stringify(chunk)])) as Row[];
       for (const r of rows) {
         const id = str(r.session_id);
         const list = out.get(id) ?? [];
         // SQLite hands a JSON `true` back as 1.
-        list.push(usageSampleFromPayload(str(r.agent_kind) as AgentKind, num(r.ts), { ...r, cumulativeTokens: r.cumulativeTokens === 1 || r.cumulativeTokens === true }));
+        list.push({ ...usageSampleFromPayload(str(r.agent_kind) as AgentKind, num(r.ts), { ...r, cumulativeTokens: r.cumulativeTokens === 1 || r.cumulativeTokens === true }), seq: num(r.seq) });
         out.set(id, list);
       }
     }
@@ -466,7 +582,7 @@ export class UsageService {
     for (const [id, list] of samples) {
       const m = meta.get(id);
       if (!m || !USAGE_REPORTING[m.agentKind]) continue;
-      const { totals } = sliceUsage({ agentKind: m.agentKind, model: m.model, samples: list }, monthStart, end, priceFor);
+      const { totals } = sliceSession({ agentKind: m.agentKind, model: m.model, samples: list }, monthStart, end, "day", priceFor);
       total += totals.costUsd;
     }
     return total;
@@ -554,28 +670,6 @@ export class UsageService {
     return lookup;
   }
 
-}
-
-/* ── helpers shared by the page and the alert path ──────────────────────────── */
-
-/**
- * `sliceSession`'s cost rules over an arbitrary window, for callers that hold a session's usage
- * without the identity fields the page needs.
- *
- * Both the chart and the budget alert come through here, so a turn cannot cost one thing on screen
- * and another in the notification that interrupts you about it. `bucket` is irrelevant to the totals
- * — only `byBucket` reads it — so "day" is passed because the signature requires one.
- */
-function sliceUsage(
-  s: { agentKind: AgentKind; model: string | null; samples: UsageSample[] },
-  from: number, to: number, priceFor: PriceLookup,
-): { totals: { costUsd: number } } {
-  const facts: SessionFacts = {
-    id: "", title: "", spaceId: "", spaceName: "", spaceSort: 0,
-    environmentId: null, environmentLabel: "", agentKind: s.agentKind, model: s.model,
-    createdAt: 0, updatedAt: 0, host: { id: LOCAL_HOST_ID, label: "" }, statuses: [], samples: s.samples,
-  };
-  return sliceSession(facts, from, to, "day", priceFor);
 }
 
 /* ── small pure helpers ─────────────────────────────────────────────────────── */

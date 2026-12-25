@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { compareVersions } from "./cli";
 
 /**
  * The driver standard: what each kind of computer Realm can run sessions on says about itself, so
@@ -96,3 +97,65 @@ export type DriverAccount = z.infer<typeof DriverAccountSchema>;
 /** One entry of `computers.drivers`: a driver this build offers, with the accounts connected for it. */
 export const ComputerDriverSchema = DriverMetaSchema.extend({ accounts: z.array(DriverAccountSchema) });
 export type ComputerDriver = z.infer<typeof ComputerDriverSchema>;
+
+/** A host, user or alias ssh takes as a word of its own: one that starts with "-" would be read as an
+ *  option, and whitespace or a control character could split or end it. */
+const SshWordSchema = z.string().regex(/^[^-\s\p{Cc}][^\s\p{Cc}]*$/u, "must not start with \"-\" or hold spaces or control characters");
+
+/** Where Realm logs in to a computer over SSH, as `cloud_hosts.ssh_json` keeps it. `alias` is a Host
+ *  from the person's `~/.ssh/config`, resolved with `ssh -G` for its HostName, User, Port and ProxyJump. */
+export const SshTargetSchema = z.object({
+  host: SshWordSchema,
+  port: z.number().int().min(1).max(65535),
+  user: SshWordSchema,
+  alias: SshWordSchema.optional(),
+});
+export type SshTarget = z.infer<typeof SshTargetSchema>;
+
+/** Bring-up's steps in the order they run (SPEC 2). A computer Realm makes starts at `create`; one the
+ *  person already has starts at `connect` and has its key added. `claude` installs the Claude CLI; when
+ *  only it fails, setup still finishes and Codex still works. An update (SPEC 2.2) runs `install`,
+ *  `claude`, `idle` (waits for no turn there), `start` and `check`, and `rollback` when either of the
+ *  last two fails. */
+export const SetupStepIdSchema = z.enum(["create", "wait", "connect", "add-key", "install", "claude", "packages", "idle", "start", "token", "check", "rollback"]);
+export type SetupStepId = z.infer<typeof SetupStepIdSchema>;
+
+export const SetupStepStateSchema = z.enum(["waiting", "running", "done", "failed", "skipped"]);
+export type SetupStepState = z.infer<typeof SetupStepStateSchema>;
+
+/** One row of `computer_setup_steps`: what Add's step 3 draws. `fix` is what to do about `error`. */
+export const SetupStepSchema = z.object({
+  step: SetupStepIdSchema,
+  state: SetupStepStateSchema,
+  startedAt: z.number().nullable(),
+  endedAt: z.number().nullable(),
+  error: z.string().nullable(),
+  fix: z.string().nullable(),
+});
+export type SetupStep = z.infer<typeof SetupStepSchema>;
+
+/** `rolled-back`: an update failed its check and the computer is back on the version it had, which
+ *  still answers. The step that failed says why. */
+export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update", "rolled-back"]);
+export type SetupState = z.infer<typeof SetupStateSchema>;
+
+/** Where a computer's setup is: the whole run's state and each of its steps, in order. */
+export const ComputerSetupSchema = z.object({ hostId: z.string(), state: SetupStateSchema, steps: z.array(SetupStepSchema) });
+export type ComputerSetup = z.infer<typeof ComputerSetupSchema>;
+
+/** What Realm on a computer is next to this Mac's (SPEC 2.2): `same` version, `older` (update it),
+ *  `newer` with a protocol this Mac speaks (allowed), or newer with one it does not (`update-mac`). */
+export const RealmFitSchema = z.enum(["same", "older", "newer", "update-mac"]);
+export type RealmFit = z.infer<typeof RealmFitSchema>;
+
+export const ComputerRealmSchema = z.object({ version: z.string(), protocol: z.number(), fit: RealmFitSchema });
+export type ComputerRealm = z.infer<typeof ComputerRealmSchema>;
+
+type Realm = { version: string; protocol: number };
+
+export function realmFit(computer: Realm, mac: Realm): RealmFit {
+  const order = compareVersions(computer.version, mac.version);
+  if (order === 0) return "same";
+  if (order < 0) return "older";
+  return computer.protocol === mac.protocol ? "newer" : "update-mac";
+}

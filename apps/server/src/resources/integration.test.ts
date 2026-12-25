@@ -110,6 +110,31 @@ describe("resources.snapshot through the app", () => {
     c.close();
   });
 
+  it("starts the sub-agents in line as soon as memory eases, or the person picks a higher number", async () => {
+    let pressure: "normal" | "critical" = "critical";
+    const probe: MachineProbe = {
+      ...quietMachineProbe(),
+      memory: async () => ({ memory: { totalBytes: 14 * 1024 * MB, availablePercent: 10, pressure, pressureWhy: null, swap: null, compressedBytes: null, swapOutPerSecond: null, load: [1, 1, 1], cpus: 8 }, counters: { at: 0, swapouts: null } }),
+    };
+    const fake = new FakeAdapter({ script: [{ on: "HOLD", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 60" }, result: "done", holdMs: 60_000 }] }] });
+    app = await createApp({ home: tempDir("realm-res-"), port: 0, adapters: { fake }, resources: { probe }, agentRun: { fallbackKind: "fake" } });
+    const c = await client(app.port);
+    const prof = (await c.call("profiles.create", { name: "W" })).result;
+    const sp = (await c.call("spaces.create", { profileId: prof.id, name: "S" })).result;
+    const { session } = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result;
+    await c.call("resources.snapshot", { fresh: true });
+    for (let i = 0; i < 5; i++) await app.agentRuns.start({ sessionId: session.id, spaceId: sp.id }, { goal: "HOLD" });
+    const inLine = async () => ((await c.call("delegation.running", { sessionId: session.id })).result.running as { place?: number }[]).filter((r) => r.place !== undefined).length;
+    expect(await inLine()).toBe(3);
+    // Nothing has ended: only the reading changed. 14 GB is three at once.
+    pressure = "normal";
+    await c.call("resources.snapshot", { fresh: true });
+    await waitFor(async () => (await inLine()) === 2);
+    expect((await c.call("resources.setPolicy", { key: "agents.atOnce", value: 4 })).result).toMatchObject({ agentsAtOnce: 4, agentsNow: 4 });
+    await waitFor(async () => (await inLine()) === 1);
+    c.close();
+  }, 20_000);
+
   it("gives engines ten idle minutes when swap is 6.4 of 8 GB full, 10% of memory is available and macOS still says green", async () => {
     const mac = realMachineProbe({
       platform: "darwin", diskFree: async () => 100 * 1024 * MB,

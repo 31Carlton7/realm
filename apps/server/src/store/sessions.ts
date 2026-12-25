@@ -31,7 +31,7 @@ export type SessionUpdate = { id: string; status?: SessionStatus; providerSessio
   model?: string | null; effort?: string | null; permissionMode?: string; agentKind?: AgentKind; fastMode?: boolean; accountId?: string | null };
 
 /** The dispatch origins whose sessions are another session's sub-agents, and so belong to its teammate. */
-const CHILD_KINDS: ReadonlySet<DispatchKind> = new Set<DispatchKind>(["agent_run", "browser_agent_run", "review"]);
+export const CHILD_KINDS: ReadonlySet<DispatchKind> = new Set<DispatchKind>(["agent_run", "browser_agent_run", "review"]);
 
 /** Settings key: the one-time read-mark catch-up has run on this home (`catchUpReadMarksOnce`). */
 export const READ_MARKS_CAUGHT_UP = "sessions.readMarksCaughtUp";

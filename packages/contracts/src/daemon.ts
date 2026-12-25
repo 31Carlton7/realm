@@ -89,14 +89,16 @@ export const resolveHandoffMode = (raw: unknown): DaemonHandoffMode =>
  * Separate from `SERVER_VERSION`, which is a hardcoded string that has never moved and so cannot
  * answer the question. Bump `DAEMON_PROTOCOL` when a change to the RPC surface would make an older
  * renderer misbehave rather than merely miss a feature — added methods and added optional fields do
- * not qualify, since a client that does not call them cannot notice.
+ * not qualify, since a client that does not call them cannot notice. The one exception is a field
+ * another Realm must know is honoured before it relies on it: 2 is the first protocol whose server
+ * keeps `deliveryId`s (`host_deliveries`), and a Mac only resends a held call to a host at 2 or later.
  *
  * The MIN/MAX pair is the range THIS app can drive. An adopted daemon outside it is a handoff, not a
  * refusal: the app restarts the daemon rather than telling the user their own server is too old.
  */
-export const DAEMON_PROTOCOL = 1;
+export const DAEMON_PROTOCOL = 2;
 export const DAEMON_PROTOCOL_MIN = 1;
-export const DAEMON_PROTOCOL_MAX = 1;
+export const DAEMON_PROTOCOL_MAX = 2;
 
 /**
  * Identity of a server bundle, as "is the daemon running the code this app ships?".

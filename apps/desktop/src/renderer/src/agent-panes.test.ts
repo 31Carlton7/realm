@@ -114,5 +114,7 @@ describe("a space's Team access changing", () => {
     const app = readFileSync(join(dirname(new URL(import.meta.url).pathname), "App.tsx"), "utf8");
     expect(app).toMatch(/= subscribeTeamAccess\(store, \(event, fn\) => rpc\(\)\.on\(event, fn\)\);/);
     expect(app).toMatch(/offTeamAccess\(\);/);
+    expect(app).toMatch(/= subscribeTeamBoard\(store, \(event, fn\) => rpc\(\)\.on\(event, fn\)\);/);
+    expect(app).toMatch(/offTeamBoard\(\);/);
   });
 });

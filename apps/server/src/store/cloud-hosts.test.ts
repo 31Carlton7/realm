@@ -35,6 +35,16 @@ describe("CloudHostsStore", () => {
     expect(db.prepare("SELECT driver, setup_state FROM cloud_hosts WHERE id = 'h1'").get()).toEqual({ driver: "gcp", setup_state: "not-set-up" });
   });
 
+  it("reads the SSH target and remote port setup recorded, and nothing before both are there", () => {
+    const { db, store } = setup();
+    store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec });
+    expect(store.ssh("h1")).toBeNull();
+    db.prepare("UPDATE cloud_hosts SET ssh_json = ? WHERE id = 'h1'").run(JSON.stringify({ host: "10.0.0.5", port: 22, user: "realm", alias: "box" }));
+    expect(store.ssh("h1")).toBeNull();
+    db.prepare("UPDATE cloud_hosts SET remote_port = 4318 WHERE id = 'h1'").run();
+    expect(store.ssh("h1")).toEqual({ target: { host: "10.0.0.5", port: 22, user: "realm", alias: "box" }, remotePort: 4318 });
+  });
+
   it("records each provider's own driver", () => {
     const { db, store } = setup();
     store.insert({ id: "a", spaceId: null, name: "a", spec });

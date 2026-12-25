@@ -162,8 +162,8 @@ try {
   await until(() => evalIn(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
   await page().send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1400, deviceScaleFactor: 2, mobile: false });
   await until(async () => {
-    await page().send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
-    await page().send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 4, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
+    await page().send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: process.platform === "darwin" ? 4 : 2, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
+    await page().send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: process.platform === "darwin" ? 4 : 2, key: ",", code: "Comma", windowsVirtualKeyCode: 188 });
     await sleep(1000);
     return evalIn(`!!document.querySelector('input[name="settings-page-tab"][value="devices"]')`);
   }, 20_000, "settings");

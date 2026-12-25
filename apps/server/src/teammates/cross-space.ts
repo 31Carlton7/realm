@@ -28,7 +28,7 @@ export const SPACE_ARG = {
 export type CrossSpaceDeps = {
   team: Pick<TeammatesService, "teamList" | "teamMessage" | "list" | "turnOrigin" | "teammateOf">;
   spaces: { get(id: string): Space | null; list(profileId: string): Space[] };
-  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean };
+  sessions: { get(id: string): Session; personStartedTurn(id: string): boolean; turnHasFyis(id: string): boolean };
   broker: Pick<BrowserPermissionBroker, "gate">;
 };
 
@@ -48,14 +48,14 @@ export class CrossSpaceTeamTools {
   constructor(private readonly d: CrossSpaceDeps) {}
 
   /** `team_list({space})`: another space's team, as `team_list` shows its own. */
-  teamList(ctx: ProviderCallContext, raw: unknown = {}): CallToolResult {
+  async teamList(ctx: ProviderCallContext, raw: unknown = {}): Promise<CallToolResult> {
     const a = parseArgs(TeamListArgsSchema, raw); if ("error" in a) return a.error;
     const { space, ...rest } = a.value;
     if (space === undefined) return this.d.team.teamList(ctx, rest);
     const there = this.space(ctx, space, ""); if ("error" in there) return there.error;
     if (there.id === ctx.spaceId) return this.d.team.teamList(ctx, rest);
     const reach = this.reach(ctx, `read the team of another space ("${there.name}")`, ""); if ("error" in reach) return reach.error;
-    const listed = this.d.team.teamList({ ...ctx, spaceId: there.id }, rest);
+    const listed = await this.d.team.teamList({ ...ctx, spaceId: there.id }, rest);
     return ok(`The team in "${there.name}" (spaceId ${there.id}):\n${textOf(listed)}`);
   }
 
@@ -79,7 +79,7 @@ export class CrossSpaceTeamTools {
       const who = normalizeHandle(rest.to) === "lead" ? `"${there.name}" has no Lead` : `there is no @${normalizeHandle(rest.to)} in "${there.name}"`;
       return err(`${who}. Teammates there: ${handles} (team_list with space "${there.name}" says what each does).${nothing}`);
     }
-    const denied = await askCard(this.d.broker, ctx.sessionId, {
+    const denied = await askCard(this.d, ctx.sessionId, {
       toolKey: "team_message",
       title: `Message @${target.handle} in another space, "${there.name}": "${clip(rest.message, 200)}"`,
       input: { space: there.name, spaceId: there.id, to: target.handle, message: rest.message, ...(rest.wait ? { wait: true } : {}) },

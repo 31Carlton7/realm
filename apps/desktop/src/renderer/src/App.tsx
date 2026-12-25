@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { dismissBootSplash } from "./boot-splash";
 import { isEditableTarget } from "./keys/commands";
 import { bannerFor, type DaemonUiState } from "./components/daemon-banner";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { Rail } from "./components/sidebar/Rail";
 import { WindowLead } from "./components/sidebar/WindowLead";
-import { SidePaneToggle } from "./components/SidePaneToggle";
+import { SidePaneToggle, useTrailButtons } from "./components/SidePaneToggle";
 import { SessionPill } from "./components/SessionPill";
 import { closeTab } from "./components/pane-close";
 import { NewSpaceSheet } from "./components/sidebar/NewSpaceSheet";
@@ -76,22 +76,22 @@ export function AppShell() {
   const collapsed = useApp((s) => s.sidebarCollapsed);
   const cut = useSidebarCut(collapsed);
   const folded = useSidebarFolded(collapsed);
-  // The column's width is painted here rather than on the sidebar itself because the column's box,
-  // its slide and the head row's clip are all this number: one variable on the shell, read by
-  // everything that has to agree with it.
-  const width = useApp((s) => s.sidebarWidth);
   const firstRun = useApp((s) => s.booted && s.onboardingPending);
   // A page over the panes gets the real shell: its sections take the sidebar's column (page-nav.tsx),
   // and the setup column has no slot for them (#1111). Putting the page away brings Ready back.
   const readySpace = useApp((s) => !s.onboardingPending && s.onboardingSessionId !== null && s.pageOverlay === null &&
     s.sessions[s.onboardingSessionId]?.spaceId === s.activeSpaceId
     ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
+  // A page over the panes owns the rim's outline, full width (sidebar.css).
+  const pageOpen = useApp((s) => s.pageOverlay !== null);
+  // The buttons at the window's top right, which the bar under them keeps room for (sidebar.css).
+  const trail = useTrailButtons();
   const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
   const onboardingArt = useMemo(() => onboardingArtActive ? { current: null as HTMLImageElement | null } : null, [onboardingArtActive]);
   return (
     <div className={readySpace ? "app onboarding-ready-shell" : "app"} data-sidebar-collapsed={collapsed || undefined} data-sidebar-folded={folded || undefined}
       data-sidebar-cut={cut || undefined} data-first-run={firstRun || undefined}
-      style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
+      data-page-open={pageOpen || undefined} data-trail={!firstRun && !readySpace && trail > 0 ? trail : undefined}>
       {!firstRun && !readySpace && <Rail />}
       {readySpace && <OnboardingChrome space={readySpace} ready />}
       <div className="workspace-frame">
@@ -377,6 +377,7 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
   const cursorStyle = useApp((s) => s.terminalCursorStyle);
   const terminalScheme = useApp((s) => s.terminalColors);
   const themeBubble = useApp((s) => s.themeBubble);
+  const background = useApp((s) => s.background);
   const booted = useApp((s) => s.booted);
   /* The page zoom, onto `:root` as a number the stylesheet multiplies by. Chromium already scales
      every px when you press ⌘−; what this buys is the surfaces that should give up MORE than their
@@ -387,6 +388,8 @@ export function ThemeBridge({ pinDark = false }: { pinDark?: boolean } = {}) {
     const root = document.documentElement;
     root.toggleAttribute("data-theme-bubble", themeBubble);
   }, [themeBubble]);
+  // With no picture behind them the panes stand on a solid ground (other-02.css).
+  useEffect(() => { document.documentElement.toggleAttribute("data-background-off", background === "off"); }, [background]);
   // xterm reads its font once, at construction, so a terminal already on screen would keep the old
   // face. A plain effect, not a layout one: it has to run AFTER useApplyTheme has written
   // --font-mono, because the hub reads the computed value off :root.
@@ -608,6 +611,14 @@ export function subscribeTeamAccess(store: StoreApi<AppState>, on: Subscribe): (
   });
 }
 
+/** A row of a space's team board was added or changed: read again where held. Exported for its test. */
+export function subscribeTeamBoard(store: StoreApi<AppState>, on: Subscribe): () => void {
+  return on("teams.board.changed", ({ spaceId }) => {
+    const st = store.getState();
+    st.run(() => st.teamBoardChanged(spaceId));
+  });
+}
+
 /**
  * The broadcasts that say one space's lists changed — its items (and with them its sessions), its
  * checkouts, its scripts — heard for EVERY space of the window's profile, not just the current one.
@@ -726,6 +737,7 @@ export function App() {
       st.run(() => st.refreshTeammates(spaceId));
     });
     const offTeamAccess = subscribeTeamAccess(store, (event, fn) => rpc().on(event, fn));
+    const offTeamBoard = subscribeTeamBoard(store, (event, fn) => rpc().on(event, fn));
     // A checkpoint was taken, restored or pruned. Only re-listed when the sheet is actually showing
     // that environment: this fires on every turn, and a store holding a list nobody is looking at is
     // work for nothing.
@@ -942,7 +954,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);
