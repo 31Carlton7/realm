@@ -3,6 +3,7 @@ import { statements, type Db } from "../db/database";
 import { HARNESS_AGENT_TOOLS, LOCAL_HOST, newId, SessionEventSchema, type AgentKind, type DelegatedProgress, type DispatchedBy, type DispatchKind, type Session, type SessionEvent, type SessionEventPayload, type SessionStatus, type StoredSessionEvent } from "@realm/contracts";
 import { NotFoundError, RpcError, now } from "./rows";
 import { encodePayload, parsePayload, payloadSql, type StoredPayload } from "./event-payload";
+import { searchIndex } from "./search-index";
 
 type Row = { id: string; space_id: string; project_id: string | null; agent_kind: AgentKind; model: string | null; effort: string | null; fast_mode: number;
   permission_mode: string; environment_id: string; cwd: string; status: SessionStatus; provider_session_id: string | null; title: string; last_event_seq: number; seen_seq: number;
@@ -38,7 +39,8 @@ export const READ_MARKS_CAUGHT_UP = "sessions.readMarksCaughtUp";
 
 export class SessionsStore {
   private stmt;
-  constructor(private db: Db) { this.stmt = statements(db); }
+  private search;
+  constructor(private db: Db) { this.stmt = statements(db); this.search = searchIndex(db); }
   /** Move the read mark forward. Never backwards — a stale client holding an old seq must not
    *  resurrect an unseen dot on a session somebody has already caught up on. True when it moved. */
   markSeen(id: string, seq: number): boolean {
@@ -285,7 +287,7 @@ export class SessionsStore {
     // The FTS rows do not cascade (virtual tables have no foreign keys), so a deleted session's
     // transcript is scrubbed from the index here — search must not keep quoting a transcript whose
     // events are gone.
-    this.db.prepare("DELETE FROM search_index WHERE kind = 'session' AND ref = ?").run(id);
+    this.search.remove("session", id);
     this.db.prepare("DELETE FROM sessions WHERE id = ?").run(id);
   }
 }
@@ -352,7 +354,8 @@ export class SessionEventsStore {
    *  working: an events store with no index simply does not maintain one, which is the right
    *  behaviour for a fixture and never a silent half-write in the app, where it is always passed. */
   private stmt;
-  constructor(private db: Db, private artifacts?: { index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void }) { this.stmt = statements(db); }
+  private search;
+  constructor(private db: Db, private artifacts?: { index(sessionId: string, seq: number, ts: number, type: string, payload: unknown): void }) { this.stmt = statements(db); this.search = searchIndex(db); }
   append(sessionId: string, event: SessionEvent): StoredSessionEvent {
     const payload = encodePayload(JSON.stringify(event.payload));
     const r = this.stmt("INSERT INTO session_events (session_id, ts, type, payload_json) VALUES (?, ?, ?, ?)")
@@ -368,8 +371,7 @@ export class SessionEventsStore {
     // can skip it, and so the FTS row commits in the same transaction as the event when the caller
     // (SessionService.persist) holds one. Only the two spoken-text types are search material.
     if ((event.type === "user_message" || event.type === "assistant_text") && event.payload.text.trim() !== "") {
-      this.stmt("INSERT INTO search_index (text, kind, ref, seq) VALUES (?, 'session', ?, ?)")
-        .run(event.payload.text, sessionId, seq);
+      this.search.add("session", sessionId, event.payload.text, seq);
     }
     // The Library's file index, written at the same choke point and for the same reason. It decides
     // for itself whether this event carries a file (`artifactsFromEvent` is total), so there is no
@@ -404,7 +406,7 @@ export class SessionEventsStore {
     try {
       const n = (this.db.prepare("SELECT COUNT(*) AS n FROM session_events WHERE session_id = ? AND seq > ?").get(sessionId, throughSeq) as { n: number }).n;
       this.db.prepare("DELETE FROM session_events WHERE session_id = ? AND seq > ?").run(sessionId, throughSeq);
-      this.db.prepare("DELETE FROM search_index WHERE kind = 'session' AND ref = ? AND seq > ?").run(sessionId, throughSeq);
+      this.search.remove("session", sessionId, throughSeq);
       this.db.prepare("DELETE FROM artifacts WHERE session_id = ? AND seq > ?").run(sessionId, throughSeq);
       // The row's own high-water marks, re-derived rather than assumed: `throughSeq` is a bound, and
       // the session's real last event may be older than it (seqs are global across sessions).
