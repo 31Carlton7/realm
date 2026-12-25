@@ -26,7 +26,8 @@ import { clearCaptureLeftovers } from "./remote/screens";
 import { machineAccounts } from "./accounts/probe";
 import { keychainSecrets } from "./computers/secrets";
 import { agentChildren } from "@realm/adapters";
-import { exitOnSignals } from "./daemon/shutdown";
+import { daemonLog, exitOnSignals, onFatal } from "./daemon/shutdown";
+import { AgentLedger, agentLedgerFile, realPs } from "./daemon/agent-ledger";
 
 const envPort = Number(process.env.REALM_PORT);
 const port = Number.isFinite(envPort) && envPort >= 0 ? envPort : 0;
@@ -80,6 +81,12 @@ try {
   // The live-video helper for a real iPhone's picture, as the app handed it over. Absent — a build
   // without swiftc, a launch that is not the app's — the picture is the runner's screenshots.
   const phoneScreen = process.env.REALM_PHONESCREEN_BIN && existsSync(process.env.REALM_PHONESCREEN_BIN) ? process.env.REALM_PHONESCREEN_BIN : null;
+
+  // Every agent this server starts gets a line in the home's ledger until it exits, so the next launch
+  // can say which ones a killed server left running (`check` below). Only here: a test's or script's
+  // server must not run ps. Windows has no ps, so it keeps no ledger.
+  const ledger = process.platform === "win32" ? null : new AgentLedger({ file: agentLedgerFile(home), serverPid: process.pid, ps: realPs(), log: daemonLog });
+  if (ledger) agentChildren.watch(ledger); else daemonLog("leftover check: skipped, no ps on Windows");
 
   // A REALM_RELAY that is not a relay leaves the build's own in place; said here, so that is no mystery.
   if (process.env.REALM_RELAY && !relayBase(process.env.REALM_RELAY)) {
@@ -188,27 +195,17 @@ try {
   // is a secret with one place to go wrong.
   process.stdout.write(JSON.stringify({ type: "ready", port: app.port, home }) + "\n");
 
-  // A headless crash is silent: nobody is watching stderr, and the next thing the user notices is an
-  // app that will not start. One timestamped line into the log is the difference between that and a
-  // question somebody can answer.
-  const fatal = (kind: string) => (e: unknown) => {
-    process.stderr.write(`[realm-server] ${new Date().toISOString()} ${kind}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
-    if (kind !== "uncaughtException") return;
-    // Tidy up on the way out. Not load-bearing — a launcher finding a state file whose pid is gone
-    // decides to spawn, and a lock whose pid is gone is broken and retaken — but leaving them behind
-    // means the next launch's log says "stale" about a crash it could have said nothing about.
-    try { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); } catch { /* nothing left to do */ }
-    // The agents this server started would otherwise run on under launchd with nobody reading them.
-    agentChildren.killNow();
-    process.exit(1);
-  };
-  process.on("unhandledRejection", fatal("unhandledRejection"));
-  process.on("uncaughtException", fatal("uncaughtException"));
+  // Log only: what a server that was killed left running, and nothing is signalled. Not awaited.
+  void ledger?.check();
+
+  const release = () => { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); };
+  process.on("unhandledRejection", onFatal("unhandledRejection", { release }));
+  process.on("uncaughtException", onFatal("uncaughtException", { release }));
 
   exitOnSignals({
     // Cleared before closing: between these two a launcher must not read a file pointing at a socket
     // that is already refusing connections.
-    release: () => { clearState(home, { pid: process.pid }); releaseLock(home, { pid: process.pid }); },
+    release,
     close: () => app.close(),
   });
   // SIGHUP's default action is termination, and a daemon started from a terminal gets one when that

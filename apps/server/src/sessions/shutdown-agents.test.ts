@@ -1,7 +1,7 @@
 import { AgentChildren, AsyncQueue, type AgentAdapter, type AgentHandle, type ProbeResult, type StartOptions } from "@realm/adapters";
 import { sessionEvent, type SessionEvent } from "@realm/contracts";
 import { FakeChild, tempDir } from "@realm/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, type App } from "../app";
 import { waitFor } from "../test-utils";
 
@@ -131,4 +131,17 @@ describe("ending agents at shutdown", () => {
     expect(said(server, id)).toEqual(["go", "From @cto: the build is green"]);
     expect(queuedRows(server)).toBe(0);
   });
+});
+
+describe("closing twice", () => {
+  it("ends the agents once when a second close arrives while the first is still waiting on them", async () => {
+    // MUTANT: drop closeApp's guard and the second close ends the agents and closes the database again.
+    const { server, children, agent } = await midTurn(["SIGKILL"]);
+    const end = vi.spyOn(children, "end");
+    app = undefined;
+    const first = server.close();
+    const second = server.close();
+    await Promise.all([first, second]);
+    expect({ ends: end.mock.calls.length, signals: agent.kids[0]!.signals }).toEqual({ ends: 1, signals: ["SIGTERM", "SIGKILL"] });
+  }, 20_000);
 });

@@ -9,6 +9,9 @@ export type AgentChild = {
 
 export type AgentsEnded = { total: number; onTerm: number; onKill: number; ms: number };
 
+/** Told of each child as it is kept and as Node sees it exit. It only reads pids: it cannot signal. */
+export type AgentWatcher = { kept(pid: number): void; exited(pid: number): void };
+
 const running = (c: AgentChild): boolean => c.exitCode === null && c.signalCode === null;
 
 /**
@@ -24,20 +27,32 @@ export class AgentChildren {
   /** Set once shutdown starts: a child that arrives after that is sent this signal as it is kept. */
   private ending: NodeJS.Signals | null = null;
   private seen = 0;
+  private watcher: AgentWatcher | null = null;
 
   keep(child: AgentChild): void {
     // A spawn that failed has no pid and never exits: there is nothing to end or wait for.
     if (child.pid === undefined || !running(child)) return;
     this.kept.add(child);
     this.seen += 1;
+    const pid = child.pid;
     child.once("exit", () => {
       this.kept.delete(child);
       if (this.kept.size === 0) for (const done of this.waiters) done();
+      this.tell((w) => w.exited(pid));
     });
+    this.tell((w) => w.kept(pid));
     if (this.ending) child.kill(this.ending);
   }
 
   get size(): number { return this.kept.size; }
+
+  watch(watcher: AgentWatcher): void { this.watcher = watcher; }
+
+  /** A watcher that throws must not break a spawn or an exit. */
+  private tell(call: (w: AgentWatcher) => void): void {
+    if (!this.watcher) return;
+    try { call(this.watcher); } catch { /* the watcher's own problem */ }
+  }
 
   /** A server starting on this registry: what arrives from here on is kept, not ended. */
   open(): void { this.ending = null; }
