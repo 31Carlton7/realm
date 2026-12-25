@@ -10,7 +10,9 @@
  * Rosé Pine, wide and at a 420px pane, with a queued row under the pointer. The rows are measured: no
  * fill in any state, a hairline between them, and "Needs you" in the theme's yellow, whose contrast on
  * the stack's fill is logged. LIVE_FILM=1 records fold, open, the tab switch and an agent newly asking.
- * LIVE_TAG=before runs the same states on a build without the stack.
+ * LIVE_TAG=before runs the same states on a build without the stack. LIVE_PARTS names the pane widths,
+ * comma separated: "wide" or a width in px (default wide,420), and "peek<px>" for a second session peeked
+ * beside the first at that width, whose transcript draws its wait (`DelegationWaitTray`), open and as a pill.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -24,6 +26,7 @@ const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-s
 const TAG = process.env.LIVE_TAG ?? "after";
 const BEFORE = TAG === "before";
 const FILM = process.env.LIVE_FILM === "1";
+const WIDTHS = (process.env.LIVE_PARTS ?? "wide,420").split(",").map((p) => p.trim()).filter(Boolean);
 fs.mkdirSync(OUT, { recursive: true });
 
 const rows = [];
@@ -117,8 +120,8 @@ const QUEUED = ["Once the tests pass, open the PR against main and wait for CI."
   "Check the narrow pane at 420px, nothing may clip mid-glyph.", "Write the Not covered section last.", "Ping me when the shots are up."];
 
 /** `agents`: a state per row ("waiting", "running", "done", "failed"). */
-async function seed({ queued = 0, agents = [] }) {
-  await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(lead)}; const now = Date.now();
+async function seed({ queued = 0, agents = [] }, id = lead) {
+  await ev(`(() => { const st = ${STORE}; const s = st.getState(); const lead = ${js(id)}; const now = Date.now();
     const row = s.sessions[lead];
     const agents = ${js(agents)};
     const ids = agents.map((_, i) => "01JSTACKCH1LD000000000000" + "ABCDEFGHJK"[i]);
@@ -174,11 +177,22 @@ const contrastOf = (fg, bg) => ev(`(() => { const c = document.createElement("ca
   const L = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const a = L(px(${js(fg)})), b = L(px(${js(bg)})); return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100; })()`);
 
-async function narrow(on) {
-  if (on) await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:420px !important;max-width:420px !important}"; document.head.append(s); return true; })()`);
-  else await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+async function narrow(px) {
+  await ev(`(() => { document.getElementById("narrow")?.remove(); return true; })()`);
+  if (px) await ev(`(() => { const s = document.createElement("style"); s.id = "narrow"; s.textContent = ".session-pane{width:${px}px !important;max-width:${px}px !important}"; document.head.append(s); return true; })()`);
   await sleep(600);
 }
+
+/* Every piece of text in the stack's line or head is one line inside the stack's box, and the fold control is
+   inside it too. `where` is the line or the open head. */
+const oneLine = (where) => ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack")].find((e) => e.getBoundingClientRect().width > 0); const box = s?.querySelector(${js(where)});
+  if (!box || box.getBoundingClientRect().height === 0) return null; const r = box.getBoundingClientRect(); const out = [];
+  const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
+    const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
+  const fold = box.querySelector(".prompter-stack-fold, .prompter-stack-end > svg, .prompter-stack-end"); const f = fold?.getBoundingClientRect();
+  return { text: box.textContent, height: Math.round(r.height), wrapped: out, over: box.scrollWidth > box.clientWidth + 1, overPx: box.scrollWidth - box.clientWidth,
+    foldInside: !!f && f.width > 0 && f.right <= r.right + 1 && f.left >= r.left - 1 }; })()`);
 
 const MIXES = {
   queued: { queued: 3 },
@@ -199,6 +213,10 @@ async function shootMix(t, width, mix) {
     } else row(`${tag}: folded by default`, !!s, s);
   }
   await crop(`${tag}-folded`);
+  if (width !== "wide") {
+    const l = await oneLine(".prompter-stack-line");
+    row(`${tag} folded: "${l?.text}" is one line, inside its box, chevron inside`, l && l.wrapped.length === 0 && !l.over && l.foldInside, l);
+  }
   if (BEFORE) {
     // The 3.0 trays have their own folds; what is drawn without a click is the before.
     return;
@@ -216,6 +234,10 @@ async function shootMix(t, width, mix) {
       const onFill = await contrastOf(m.you.color, m.fill);
       const onGround = await contrastOf(m.you.color, m.ground);
       row(`${tag} open on ${label}: "${m.you.text}" in --yellow (${m.yellow}); ${onFill}:1 on the stack's fill, ${onGround}:1 on --prompter-ground`, onFill >= (THEMES[t][0] === "light" ? 4.5 : 3) || onGround >= 4.5, { you: m.you, fill: m.fill, onFill, onGround });
+    }
+    if (width !== "wide") {
+      const h = await oneLine(".prompter-stack-head");
+      row(`${tag} open on ${label}: head "${h?.text}" is one line, inside its box, fold inside`, h && h.wrapped.length === 0 && !h.over && h.foldInside, h);
     }
     await crop(`${tag}-open-${label}`);
   }
@@ -245,6 +267,49 @@ async function shootMix(t, width, mix) {
   const f = await stackState();
   row(`${tag}: folds back to the line`, f && !f.open, f);
   if (mix !== "queued") row(`${tag}: the folded line says who needs you`, /1 needs you/.test(f?.line ?? ""), f?.line);
+}
+
+/* A peeked lead has no prompter to stack its wait over, so its transcript draws the wait. */
+let peeked;
+async function shootPeek(t, px) {
+  const tag = `${THEMES[t][0]}-${THEMES[t][1]}-peek${px}`;
+  await narrow(0);
+  await seed({ agents: ["running"] }, peeked);
+  await ev(`(() => { const st = ${STORE}; st.getState().peekSession(${js(peeked)}); return true; })()`);
+  await until(() => ev(`!!document.querySelector(".session-pane[data-peek] .delegation-wait")`), 15_000, "the peek's wait");
+  await ev(`(() => { document.getElementById("peek-w")?.remove(); const s = document.createElement("style"); s.id = "peek-w";
+    s.textContent = ".session-pane[data-peek]{width:${px}px !important;max-width:${px}px !important;flex:none !important}"; document.head.append(s); return true; })()`);
+  await sleep(700);
+  const shootTray = async (name) => {
+    await paintGround(); await stub();
+    const b = await ev(`(() => { const r = document.querySelector(".session-pane[data-peek] .delegation-wait")?.getBoundingClientRect(); const p = document.querySelector(".session-pane[data-peek]").getBoundingClientRect();
+      return r ? { x: Math.max(0, p.left), y: Math.max(0, r.top - 40), width: p.width, height: r.height + 80 } : null; })()`);
+    const file = path.join(OUT, `${TAG}-${tag}-${name}.png`);
+    if (b) await app.screenshot(file, b);
+    await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
+    console.log(`SHOT ${path.basename(file)}`);
+  };
+  const head = () => ev(`(() => { const h = document.querySelector(".session-pane[data-peek] .delegation-wait-head"); if (!h) return null; const r = h.getBoundingClientRect(); const out = [];
+    const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) { if (!n.nodeValue.trim()) continue; const range = document.createRange(); range.selectNodeContents(n);
+      const tops = new Set([...range.getClientRects()].filter((c) => c.width > 0).map((c) => Math.round(c.top))); if (tops.size > 1) out.push(n.nodeValue.trim()); }
+    const f = h.querySelector(".delegation-wait-button")?.getBoundingClientRect(); const tray = h.closest(".delegation-wait").getBoundingClientRect();
+    const rows = [...document.querySelectorAll(".session-pane[data-peek] .stack-agent")].map((row) => { const rr = row.getBoundingClientRect();
+      return [...row.children].every((c) => { const cr = c.getBoundingClientRect(); return cr.width === 0 || (cr.top >= rr.top - 1 && cr.bottom <= rr.bottom + 1 && cr.right <= rr.right + 1); }); });
+    const title = h.querySelector("strong");
+    return { text: h.textContent, title: title ? { text: title.textContent, shown: title.scrollWidth > title.clientWidth + 1 ? "cut" : "whole", rect: Math.round(title.getBoundingClientRect().width) } : null,
+      height: Math.round(r.height), wrapped: out, over: h.scrollWidth > h.clientWidth + 1, buttonInside: !!f && f.width > 0 && f.right <= tray.right + 1,
+      rowsInside: rows }; })()`);
+  const open = await head();
+  row(`${tag} open: head "${open?.text}" is one line, the chevron inside, rows inside themselves`, open && open.wrapped.length === 0 && !open.over && open.buttonInside && open.rowsInside.every(Boolean), open);
+  await shootTray("open");
+  await ev(`(() => { document.querySelector(".session-pane[data-peek] .delegation-wait-button")?.click(); return true; })()`);
+  await sleep(500);
+  const pill = await head();
+  row(`${tag} pill: "${pill?.text}" is one line, the chevron inside`, pill && pill.wrapped.length === 0 && !pill.over && pill.buttonInside, pill);
+  await shootTray("pill");
+  await ev(`(() => { document.querySelector(".session-pane[data-peek] .delegation-wait-button")?.click(); document.getElementById("peek-w")?.remove(); return true; })()`);
+  await sleep(300);
 }
 
 async function film() {
@@ -307,21 +372,29 @@ try {
   await sleep(800);
   await api.call("sessions.send", { id: lead, text: "Build the stack.", attachments: [], mentions: [] });
   await sleep(2500);
+  if (WIDTHS.some((w) => w.startsWith("peek"))) {
+    peeked = (await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: "Peeked", permissionMode: "default" })).session.id;
+    await api.call("sessions.send", { id: peeked, text: "Wait on the sub-agent.", attachments: [], mentions: [] });
+    await sleep(2500);
+    await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)}))?.click(); return true; })()`);
+    await sleep(800);
+  }
 
   for (const t of ["light", "rosepine"]) {
     await theme(t);
-    for (const width of ["wide", "narrow"]) {
-      await narrow(width === "narrow");
+    for (const width of WIDTHS) {
+      if (width.startsWith("peek")) { await shootPeek(t, Number(width.slice(4))); continue; }
+      await narrow(width === "wide" ? 0 : Number(width));
       for (const mix of Object.keys(MIXES)) await shootMix(t, width, mix);
-      if (width === "narrow" && !BEFORE) {
+      if (width !== "wide" && !BEFORE) {
         await seed(MIXES.many);
         const clip = await ev(`(() => { const s = [...document.querySelectorAll(".prompter-stack-line")].find((e) => e.getBoundingClientRect().width > 0); const r = s?.querySelector(".prompter-stack-roll");
           return s ? { over: s.scrollWidth > s.clientWidth + 1, you: r?.textContent ?? null, cut: !!r && r.scrollWidth > r.clientWidth + 1 } : null; })()`);
-        row(`${t} narrow: the folded line fits its width`, clip && !clip.over, clip);
-        row(`${t} narrow: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
+        row(`${t} ${width}: the folded line fits its width`, clip && !clip.over, clip);
+        row(`${t} ${width}: "needs you" is whole on the folded line`, clip && !clip.cut && /needs you/.test(clip.you ?? ""), clip);
       }
     }
-    await narrow(false);
+    await narrow(0);
   }
   if (FILM && !BEFORE) {
     await theme("rosepine");

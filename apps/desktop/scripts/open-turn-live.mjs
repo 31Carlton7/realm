@@ -16,7 +16,8 @@
  * call answers at once and the closing line follows), a long chat Deny under Reduce motion, a long chat
  * scrolled up mid-chat before the press (the card answered off screen), and a long chat Deny filmed in
  * One light and in Rose Pine dark. The short chats run Allow and Deny under Reduce motion too, and a
- * Deny in Rose Pine dark. The motion-on short chats and the filmed Denies run the screencast, which
+ * Deny in Rose Pine dark. A long chat Allow is filmed in both too, and a long chat in which a second card
+ * asks while the first folds (`OT twice`), in both. The motion-on short chats and the filmed Denies run the screencast, which
  * slows the frames it films. LIVE_PARTS names the scenarios to run; unset runs them all. Boots the BUILT app hidden
  * on a scratch HOME and home, fake engine standing in for every agent (nothing billed), focus
  * emulated, free ports, stub names.
@@ -36,6 +37,9 @@
  * is not behind the prompter: it is left out of that measure and reported on its own (`hiddenUnder`).
  * The scrolled-up chat's row is that its scrollTop does not move. A long chat Deny has one more: that the
  * prompt bubble and the reply's last line never rise more than 2px from the press until the card is gone.
+ * A long chat Allow has one more: that the card paints part-way faded in some frame as it folds. The
+ * second-card chat's row is that the new card's foot is never more than 1px below the prompter's top
+ * while the first folds. Every other chat logs its fade frames (`FADE`).
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -91,6 +95,12 @@ fs.writeFileSync(scriptFile, js([
   { on: "OT allow", emit: [
     { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm lint --fix" }, holdMs: HOLD, result: "Fixed 3 files." },
     { kind: "text", text: "Lint is clean now; three files had trailing commas." },
+  ] },
+  // Allowed, the command answers at once and a second asks straight after, while the first card folds.
+  { on: "OT twice", emit: [
+    { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm format" }, result: "Formatted 2 files." },
+    { kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "pnpm test" }, holdMs: HOLD, result: "All tests pass." },
+    { kind: "text", text: "Formatted, and the tests pass." },
   ] },
   // Denied: the adapter says "Okay, I won't run that." and moves on to a Read that does not ask and runs
   // for HOLD ms, then a closing line.
@@ -231,7 +241,9 @@ const PROBE = `(() => {
     const s = { frame: p.frame, from, t: now(),
       under: prompter === null || lowest === null ? null : r1(lowest - prompter), lowestCls,
       hiddenUnder: prompter === null || hiddenLowest === null ? null : r1(hiddenLowest - prompter), hiddenCls,
-      card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving') } : null,
+      card: rowEl ? { top: r1((cb ?? rb).top), height: r1((cb ?? rb).height), rowTop: r1(rb.top), rowHeight: r1(rb.height), leaving: rowEl.hasAttribute('data-leaving'), opacity: r1(+getComputedStyle(rowEl).opacity) } : null,
+      // A card still asking, drawn while another folds: how far its foot paints below the prompter's top.
+      askUnder: (() => { const a = rowEl?.hasAttribute('data-leaving') && document.querySelector('.transcript-col > .pending-request:not([data-leaving])'); return a && prompter !== null ? r1(a.getBoundingClientRect().bottom - prompter) : null; })(),
       line: lastLine(findReply()), prompt: asked?.isConnected ? r1(asked.getBoundingClientRect().bottom) : null,
       blur: !!sc?.style.getPropertyValue('--edge-blur'), scrollTop: sc ? r1(sc.scrollTop) : null, scrollHeight: sc?.scrollHeight ?? null, clientHeight: sc?.clientHeight ?? null,
       working: !!sc?.querySelector('.msg-working'), tool: tools.at(-1)?.dataset.state ?? null,
@@ -311,6 +323,11 @@ try {
     // Filmed, for the frames: the screencast slows them, so the rows above are run without it.
     { name: "long-deny-film", chat: "long", answer: "Deny", text: "OT deny" },
     { name: "long-deny-dark", chat: "long", answer: "Deny", text: "OT deny", dark: true },
+    { name: "long-allow-film", chat: "long", answer: "Allow", text: "OT allow" },
+    { name: "long-allow-dark", chat: "long", answer: "Allow", text: "OT allow", dark: true },
+    // A second card asks while the first folds.
+    { name: "long-twice", chat: "long", answer: "Allow", text: "OT twice", twice: true },
+    { name: "long-twice-dark", chat: "long", answer: "Allow", text: "OT twice", twice: true, dark: true },
   ];
   const PARTS = process.env.LIVE_PARTS?.split(",").map((s) => s.trim());
   const look = async (mode, motion) => {
@@ -349,6 +366,15 @@ try {
       f.mark("press (node, before the click)");
       if (sc.up) await until(() => ev(`(() => { const b = [...(${CARD}?.querySelectorAll('.permission-option') ?? [])].find((b) => b.getAttribute('aria-label') === ${js(sc.answer)}); b?.click(); return !!b; })()`), 5_000, `the ${sc.answer} option`);
       else await clickAt(await until(() => optionAt(sc.answer), 5_000, `the ${sc.answer} option`));
+      // The second card is answered once it has stood a while, so the turn can end.
+      let secondPress = null;
+      if (sc.twice) {
+        await until(() => ev(`!!${CARD}`), 10_000, "the second card");
+        await sleep(1_200);
+        secondPress = Date.now();
+        f.mark("second card answered", secondPress);
+        await clickAt(await until(() => optionAt("Allow"), 5_000, "the second card's Allow"));
+      }
       await until(() => ev(`!document.querySelector('.transcript-col > .pending-request')`), 5_000, "the card gone");
       const goneSeen = Date.now();
       // Sampled on until the turn has closed and its last rows have been drawn.
@@ -360,7 +386,9 @@ try {
 
       const press = probe.press ?? probe.pointerdown;
       const afterPress = probe.frames.filter((s) => press !== null && s.t >= press);
-      const gone = afterPress.find((s) => s.card === null)?.t ?? null;
+      // With a second card, the first is gone at the first frame after it left whose top card asks.
+      const left = afterPress.findIndex((s) => s.card?.leaving);
+      const gone = (sc.twice ? (left < 0 ? [] : afterPress.slice(left)).find((s) => s.card === null || !s.card.leaving) : afterPress.find((s) => s.card === null))?.t ?? null;
       const frames = probe.frames.filter((s) => press !== null && gone !== null && s.t >= press - 300);
       f.mark("press (page click)", press);
       f.mark("gone (first painted frame with no card)", gone);
@@ -409,6 +437,20 @@ try {
         row(`${sc.name}: the rows only ease from the press until the card is gone, never up more than 2px`,
           press !== null && gone !== null && prompt.frames > 0 && line.frames > 0 && prompt.upMax <= 2 && line.upMax <= 2,
           { prompt, line, scrollTop: fold.map((s) => s.scrollTop).filter((_, i, a) => i === 0 || i === a.length - 1) });
+      }
+      // The card's fade: frames in which the folding card paints part-way between shown and gone.
+      if (!sc.reduce) {
+        const fading = afterPress.filter((s) => s.t <= gone && s.card?.leaving && s.card.opacity > 0.02 && s.card.opacity < 0.98);
+        const fade = { fadeFrames: fading.length, opacities: fading.map((s) => s.card.opacity), msAfterPress: fading.map((s) => Math.round(s.t - press)) };
+        if (sc.answer === "Allow" && !sc.closes && !sc.twice) row(`${sc.name}: the card fades as it folds`, press !== null && gone !== null && fading.length > 0, fade);
+        else console.log(`FADE ${sc.name} ${js(fade)}`);
+      }
+      // A second card drawn while the first folds is in view, above the prompter, in every frame.
+      if (sc.twice) {
+        const asking = probe.frames.filter((s) => press !== null && s.t >= press && (secondPress === null || s.t < secondPress) && s.askUnder !== null);
+        const behind = asking.filter((s) => s.askUnder > 1);
+        row(`${sc.name}: the second card is above the prompter in every frame while the first folds`, asking.length > 0 && behind.length === 0,
+          { frames: asking.length, behindFrames: behind.length, askUnderMax: asking.length ? Math.max(...asking.map((s) => s.askUnder)) : null });
       }
       if (sc.up) {
         const tops = afterPress.map((s) => s.scrollTop);

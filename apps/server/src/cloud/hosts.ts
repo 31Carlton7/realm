@@ -10,7 +10,7 @@ import type { CloudProviders } from "./provider";
  * machine Realm deletes unasked may be holding work nobody brought back.
  */
 export class CloudHostService {
-  constructor(private store: CloudHostsStore, private providers: CloudProviders, private clock: () => number = Date.now) {}
+  constructor(private store: CloudHostsStore, readonly providers: CloudProviders, private clock: () => number = Date.now) {}
 
   list(): CloudHost[] { return this.store.list(); }
 
@@ -26,9 +26,10 @@ export class CloudHostService {
    *  the stored account `accountId`. The row is written first, so a create that fails or never returns
    *  still leaves a record of what may be billing. */
   async add(
-    provider: keyof typeof DEFAULT_CLOUD_HOST_SPECS, spaceId: string | null, spec: CloudHostSpec = DEFAULT_CLOUD_HOST_SPECS[provider],
+    provider: string, spaceId: string | null, spec: CloudHostSpec | undefined = defaultSpec(provider),
     account: string | null = null, accountId: string | null = null,
   ): Promise<CloudHost> {
+    if (!spec) throw new CtlError("CLOUD_SPEC_MISMATCH", `Pick a shape for a ${provider} machine`);
     if (spec.provider !== provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot make a ${provider} machine`);
     const p = this.providers.get(provider, accountId);
     await p.connect();
@@ -110,3 +111,8 @@ function withoutEnvValues(spec: CloudHostSpec): CloudHostSpec {
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function defaultSpec(provider: string): CloudHostSpec | undefined {
+  const defaults: Record<string, CloudHostSpec> = DEFAULT_CLOUD_HOST_SPECS;
+  return defaults[provider];
+}

@@ -1,5 +1,6 @@
 import { cpus } from "node:os";
-import { HostKindSchema, LOCAL_HOST, type Host } from "@realm/contracts";
+import { HostKindSchema, LOCAL_HOST, type DriverMeta, type Host } from "@realm/contracts";
+import { cloudDrivers } from "../computers/drivers";
 import type { Db } from "../db/database";
 
 type CloudRow = { id: string; provider: string; name: string; region: string; last_state: string; endpoint_json: string | null; account: string | null; account_id: string | null };
@@ -22,6 +23,7 @@ export class Hosts {
   constructor(
     private db: Db, private machineName: string, private hasToken: (hostId: string) => boolean = () => false,
     private disconnected: (provider: string, account: string | null, accountId: string | null) => boolean = () => false,
+    private driver: (provider: string) => DriverMeta | undefined = (provider) => cloudDrivers({}).find((d) => d.id === provider),
   ) {}
 
   list(): Host[] {
@@ -38,10 +40,11 @@ export class Hosts {
     const rows = this.db.prepare("SELECT id, provider, name, region, last_state, endpoint_json, account, account_id FROM cloud_hosts ORDER BY created_at").all() as CloudRow[];
     return rows.flatMap((r) => {
       const kind = HostKindSchema.safeParse(r.provider);
-      if (!kind.success || kind.data === "mac" || this.disconnected(r.provider, r.account, r.account_id)) return [];
+      const driver = this.driver(r.provider);
+      if (!kind.success || kind.data === "mac" || !driver || this.disconnected(r.provider, r.account, r.account_id)) return [];
       return [{
         id: r.id, kind: kind.data, name: r.name, machine: null, region: r.region, state: r.last_state,
-        pauseKind: kind.data === "blaxel" ? "standby" as const : "stop" as const, available: r.endpoint_json !== null && this.hasToken(r.id),
+        pauseKind: driver.capabilities.stop ? "stop" as const : "standby" as const, available: r.endpoint_json !== null && this.hasToken(r.id),
       }];
     });
   }

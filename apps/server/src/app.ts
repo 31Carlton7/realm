@@ -80,6 +80,7 @@ import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders } from "./cloud/provider";
+import { cloudDrivers } from "./computers/drivers";
 import { CloudService, GCP_PROJECT_KEY, disconnectedError } from "./cloud/service";
 import { CloudHostsStore } from "./store/cloud-hosts";
 import { HostSessionsStore } from "./store/host-sessions";
@@ -990,13 +991,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const account = cloudAccounts.get(accountId);
     return account ? cloudAccounts.provider(account) : undefined;
   };
+  const cloudProviders = new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, storedProvider));
   const cloud = new CloudService({
     gcloud: gcloudCli, aws: awsCli, settings, gcp, ec2, blaxel, blaxelWorkspace: blaxelWorkspaceOf, disconnected: disconnectedAccounts,
     accounts: cloudAccounts,
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
-    hosts: new CloudHostService(cloudHosts, new CloudProviders([gcp, ec2, blaxel], storedProvider)),
+    hosts: new CloudHostService(cloudHosts, cloudProviders),
   });
   const hostTokens = new HostTokens(opts.home);
   sessionsStore.catchUpReadMarksOnce(settings);
@@ -1582,7 +1584,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     store: new HostSessionsStore(db),
     dial: async (hostId) => {
       const host = cloudHosts.get(hostId);
-      if (host && cloud.hidden(host)) throw disconnectedError(host.provider as "gcp" | "aws" | "blaxel", host.account!);
+      if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
       return connectHost(cloudHostTarget(host, hostId, hostTokens.get(hostId)));
     },
     knows: (id) => cloud.runsOn(id),
@@ -2134,7 +2136,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }) });
   let drainTimer: ReturnType<typeof setInterval> | undefined;
   registerMethods({
-    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null, (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId)),
+    rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.get(id) !== null, (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, resources: resourceControls, storage, agentSignIn, accounts,

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AppShell } from "../../App";
 import { StoreContext, createAppStore, PERSIST_DEBOUNCE_MS } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
@@ -24,8 +26,12 @@ const painted = () => (document.querySelector(".app") as HTMLElement).style.getP
  *  carries no `clientX` and no `button`, so a drag staged that way is a gesture with no coordinates
  *  in it. A MouseEvent named `pointerdown` is what React's listener is keyed on and what the handler
  *  actually reads. */
-const pointer = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", clientX: number) =>
+const pointer = (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "lostpointercapture", clientX: number) =>
   fireEvent(handle(), new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 }));
+
+/** Every attribute on the document's root and body, to see that a drag leaves them alone. */
+const documentAttributes = () => [document.documentElement, document.body]
+  .map((el) => [...el.attributes].map((a) => `${a.name}=${a.value}`).join(" "));
 
 /** A drag, in the three events a pointer actually sends. */
 const drag = (byX: number, from = 280) => {
@@ -40,6 +46,10 @@ beforeEach(() => {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
   Element.prototype.hasPointerCapture = () => true;
+  // An attribute a drag leaked in an earlier test would otherwise be part of what the next one
+  // compares against.
+  for (const el of [document.documentElement, document.body])
+    for (const { name } of [...el.attributes]) el.removeAttribute(name);
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -180,30 +190,66 @@ describe("resizing the sidebar", () => {
     await waitFor(() => expect(store.getState().sidebarWidth).toBe(SIDEBAR_WIDTH.default));
   });
 
-  it("holds the cursor across the window for the length of the drag, and lets it go after", async () => {
-    // Every pane the pointer crosses has a cursor of its own, and the drag spends most of its life
-    // over them. THE leaked-attribute mutant: never remove it, and the app wears a resize cursor
-    // for the rest of the session.
+  it("sets nothing on the document while dragged, so a drag never restyles the page around it", async () => {
+    // The cursor holds through pointer capture. An attribute on the root, with a rule under it that
+    // reaches every element, restyled about 100,000 elements of a long chat at press and at release.
     await mountShell();
+    const before = documentAttributes();
     pointer("pointerdown", 300);
-    expect(document.documentElement).toHaveAttribute("data-sidebar-resizing");
+    pointer("pointermove", 340);
+    expect(documentAttributes()).toEqual(before);
     expect(handle()).toHaveAttribute("data-resizing");
-    pointer("pointerup", 300);
-    expect(document.documentElement).not.toHaveAttribute("data-sidebar-resizing");
+    pointer("pointerup", 340);
     expect(handle()).not.toHaveAttribute("data-resizing");
+    expect(documentAttributes()).toEqual(before);
   });
 
-  it("lets go when the gesture is cancelled, keeping the width already on screen", async () => {
-    // A cancel arrives when the OS takes the pointer away mid-drag. The column is already at the
-    // width the drag reached, so the store has to be told about it — otherwise the next render of
-    // the shell snaps it back to a number nobody has seen since the gesture began.
+  it("has no style rule left keyed on a sidebar drag from the document", () => {
+    const dir = join(__dirname, "../../styles");
+    const sheets = readdirSync(dir).filter((f) => f.endsWith(".css"))
+      .map((f) => readFileSync(join(dir, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")).join("\n");
+    expect(sheets).not.toMatch(/\[data-sidebar-resizing\]/);
+  });
+
+  it("cancels the press, so it starts no text selection", async () => {
+    await mountShell();
+    expect(pointer("pointerdown", 300)).toBe(false);
+  });
+
+  it.each(["pointercancel", "lostpointercapture"] as const)("lets go on %s, keeping the width already on screen", async (type) => {
+    // A cancel or a lost capture arrives when the OS takes the pointer away mid-drag. The column is
+    // already at the width the drag reached, so the store has to be told about it — otherwise the
+    // next render of the shell snaps it back to a number nobody has seen since the gesture began.
     const { store } = await mountShell();
     pointer("pointerdown", 300);
     pointer("pointermove", 350);
-    pointer("pointercancel", 350);
-    expect(document.documentElement).not.toHaveAttribute("data-sidebar-resizing");
+    pointer(type, 350);
+    expect(handle()).not.toHaveAttribute("data-resizing");
     await waitFor(() => expect(store.getState().sidebarWidth).toBe(330));
     expect(painted()).toBe("330px");
+    pointer("pointermove", 500);
+    expect(painted()).toBe("330px");
+  });
+
+  it("commits once when the capture is lost after the release", async () => {
+    // Chromium sends lostpointercapture after every pointerup, so `end` runs twice per drag.
+    const { store } = await mountShell();
+    const setSidebarWidth = vi.fn(store.getState().setSidebarWidth);
+    act(() => store.setState({ setSidebarWidth }));
+    pointer("pointerdown", 300);
+    pointer("pointermove", 340);
+    pointer("pointerup", 340);
+    pointer("lostpointercapture", 340);
+    await waitFor(() => expect(store.getState().sidebarWidth).toBe(320));
+    expect(setSidebarWidth).toHaveBeenCalledOnce();
+  });
+
+  it("leaves nothing behind when the shell goes mid-drag", async () => {
+    const { unmount } = await mountShell();
+    const before = documentAttributes();
+    pointer("pointerdown", 300);
+    unmount();
+    expect(documentAttributes()).toEqual(before);
   });
 
   it("is out of reach while the column is collapsed", async () => {

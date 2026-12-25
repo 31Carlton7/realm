@@ -495,6 +495,26 @@ describe("a teammate's work, on its computer", () => {
     expect(doneRows()).toHaveLength(8);
   });
 
+  it("leaves the count off Show all until the full list is in", async () => {
+    // The teammate's own list stops at 20 on the server; ten stand in for it here, and the full list has twelve.
+    const tasks = Array.from({ length: 12 }, (_, i) => task(`t${i}`, { title: `task ${i}`, updatedAt: now - (12 - i) * 1000 }));
+    const cto = teammate("cto", "s1", { name: "cto", handle: "cto", homeSessionId: "home-cto", taskSessions: tasks.slice(2) });
+    const api = fakeApi(team({
+      teammates: [cto],
+      items: { s1: [sessionItem("home-cto", "cto"), ...tasks.map((t) => sessionItem(t.id, t.title))] },
+      sessions: [session("home-cto", "s1", { title: "cto", teammateId: "cto", teammateHome: true, status: "idle" }), ...tasks.map((t) => session(t.id, "s1", { title: t.title, teammateId: t.teammateId }))],
+    }));
+    let release = () => {};
+    api.teammateSessions = (id) => new Promise((resolve) => { release = () => resolve(id === "cto" ? tasks : []); });
+    const store = createAppStore(api); await store.getState().boot();
+    await act(() => store.getState().refreshTeammates());
+    render(<StoreContext.Provider value={store}><ComputerPane item={item("i-comp", "s1", { kind: "computer", refId: "cto", title: "Computer" })} visible /></StoreContext.Provider>);
+    // THE MUTANT: the short list's count shown while the full one is read.
+    expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Show all 12" })).toBeInTheDocument());
+  });
+
   it("takes in a session the moment it starts", async () => {
     const { store, cto } = await mount(work());
     cto.taskSessions = [task("fresh", { title: "cto - rail badges", state: "working", updatedAt: now }), ...cto.taskSessions];

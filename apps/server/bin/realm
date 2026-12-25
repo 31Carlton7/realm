@@ -21,6 +21,8 @@ if [ -f "$resources/app.asar" ]; then
     if [ -f "$app" ] && [ -x "$app" ]; then ELECTRON_RUN_AS_NODE=1 exec "$app" "$server/dist/realm.js" "$@"; fi
   done
 fi
+# The server-only tarball (server-tarball.mjs) carries its own Node in node/, beside bin/ and server/.
+if [ -x "$here/node/bin/node" ]; then exec "$here/node/bin/node" "$server/dist/realm.js" "$@"; fi
 if command -v node >/dev/null 2>&1; then exec node "$server/dist/realm.js" "$@"; fi
 echo "realm: needs Node.js 22.13 or newer on PATH, or to be run from an installed Realm" >&2
 exit 1
