@@ -409,10 +409,10 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
     return () => clearInterval(t);
   }, [running]);
   const failed = setup?.state === "failed";
-  const machine = useStranded(hostId, failed);
-  const logo = machine.computer?.driver.logo ?? drivers?.find((d) => d.kind === "attach")?.logo ?? "linux";
+  const stranded = useStranded(hostId, failed);
+  const logo = stranded.computer?.driver.logo ?? drivers?.find((d) => d.kind === "attach")?.logo ?? "linux";
   const showLog = <button type="button" className="btn sm ghost" onClick={() => void run(() => openComputerLog(hostId))}>Show the log</button>;
-  if (machine.removing && machine.computer) return <RemoveConfirm computer={machine.computer} onCancel={() => machine.setRemoving(false)} />;
+  if (stranded.removing && stranded.computer) return <RemoveConfirm computer={stranded.computer} onCancel={() => stranded.setRemoving(false)} />;
 
   if (setup?.state === "ready") {
     return (
@@ -428,7 +428,7 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
   const retry = (step: SetupStepId, primary: boolean) => (
     <button type="button" className={`btn sm${primary ? " primary" : ""}`} onClick={() => void run(() => retryComputerSetup(hostId, step))}>Try again from {STEPS[step].name}</button>
   );
-  const billing = machine.computer?.status === "running" ? machine.computer.price : null;
+  const billing = stranded.computer?.status === "running" ? stranded.computer.price : null;
   return (
     <Frame title={`Setting up ${name}`} step="3 of 4" mark={<HostMark logo={logo} size={22} />} body={<>
       {failed && billing && (
@@ -436,11 +436,11 @@ function SetupStep({ hostId, name, onClose }: { hostId: string; name: string; on
         <Status tone="you" glyph={<Icon name="alert" size={18} />} title={`Running, $${billing.perHour.toFixed(2)} an hour`}
           line="Setup stopped, and it bills while it runs. Stop it until you try again."
           act={<>
-            <button type="button" className="btn sm primary" disabled={machine.stopping} onClick={machine.stop}>
-              {machine.stopping ? <Spinner size={14} /> : <Icon name="stop" size={14} className="cc-filled" />}Stop
+            <button type="button" className="btn sm primary" disabled={stranded.stopping} onClick={stranded.stop}>
+              {stranded.stopping ? <Spinner size={14} /> : <Icon name="stop" size={14} className="cc-filled" />}Stop
             </button>
             {failedStep && retry(failedStep.step, false)}
-            <button type="button" className="btn sm ghost" onClick={() => machine.setRemoving(true)}>Remove…</button>
+            <button type="button" className="btn sm ghost" onClick={() => stranded.setRemoving(true)}>Remove…</button>
           </>} />
       )}
       <div className="cc-steps">

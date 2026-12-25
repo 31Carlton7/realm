@@ -488,20 +488,18 @@ const HIDDEN = "Its machines are hidden until you reconnect it.";
 
 const KIND_WORD: Record<MadeByRealm["kind"], string> = { machine: "Machine", disk: "Disk", volume: "Volume", "spot-request": "Spot request" };
 
-/** What it bills: by the hour while it runs, else by the month. */
-function madePrice(m: MadeByRealm): string | null {
-  if (m.perHour !== null && m.perHour > 0) return `$${m.perHour.toFixed(2)} an hour`;
-  if (m.perMonth !== null) return `$${m.perMonth.toFixed(2)} a month`;
-  return null;
+/** What it is, whose, and what it bills: by the hour while it runs, else by the month. */
+function madeDetail(m: MadeByRealm): string {
+  const price = m.perHour !== null && m.perHour > 0 ? `$${m.perHour.toFixed(2)} an hour` : m.perMonth !== null ? `$${m.perMonth.toFixed(2)} a month` : null;
+  return [KIND_WORD[m.kind], m.account, price].filter(Boolean).join(" · ");
 }
 
 /** One thing a provider holds with Realm's label: what and where it is, its price, and its page there. */
 function MadeLine({ thing, provider }: { thing: MadeByRealm; provider: string }) {
-  const price = madePrice(thing);
   return (
     <li className="made-line">
       <span className="made-name" title={thing.name}>{thing.name}</span>
-      <span className="made-detail">{[KIND_WORD[thing.kind], thing.account, price].filter(Boolean).join(" · ")}</span>
+      <span className="made-detail">{madeDetail(thing)}</span>
       {thing.consoleUrl && <a className="made-link" href={thing.consoleUrl} target="_blank" rel="noreferrer">See it on {provider}</a>}
     </li>
   );
@@ -520,19 +518,16 @@ function MadeByRealmList({ made, problems, driverName, driverMark }: {
       <h3 className="settings-head" data-setting="cloud-made-by-realm">Made by Realm, not in this list</h3>
       <p className="settings-hint">Realm made these and lost track of them, or they outlived their machine. They may still bill. Remove them on the provider's own page.</p>
       <ul className="settings-list" aria-label="Made by Realm, not in this list">
-        {made.map((m) => {
-          const price = madePrice(m);
-          return (
-            <li key={`${m.provider}:${m.accountId ?? ""}:${m.ref}`} className="settings-row cloud-row">
-              <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark(m.provider)} size={16} colored /></span>
-              <div className="settings-row-main">
-                <span className="settings-row-name" title={m.name}>{m.name}</span>
-                <AccountCap detail={[KIND_WORD[m.kind], m.account, price].filter(Boolean).join(" · ")} />
-              </div>
-              {m.consoleUrl && <a className="sf-btn secondary sm" href={m.consoleUrl} target="_blank" rel="noreferrer">See it on {driverName(m.provider)}</a>}
-            </li>
-          );
-        })}
+        {made.map((m) => (
+          <li key={`${m.provider}:${m.accountId ?? ""}:${m.ref}`} className="settings-row cloud-row">
+            <span className="sp-tile32" aria-hidden="true"><Icon name={driverMark(m.provider)} size={16} colored /></span>
+            <div className="settings-row-main">
+              <span className="settings-row-name" title={m.name}>{m.name}</span>
+              <AccountCap detail={madeDetail(m)} />
+            </div>
+            {m.consoleUrl && <a className="sf-btn secondary sm" href={m.consoleUrl} target="_blank" rel="noreferrer">See it on {driverName(m.provider)}</a>}
+          </li>
+        ))}
         {problems.map((p) => (
           <li key={p} className="settings-row cloud-row">
             <span className="sp-tile32" aria-hidden="true"><Icon name="alert" size={16} /></span>
