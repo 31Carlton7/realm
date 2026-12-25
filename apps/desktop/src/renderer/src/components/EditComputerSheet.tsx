@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import type { ComputerLabels, ComputerState, DriverOption, RemovedThing, SetupState } from "@realm/contracts";
+import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type RemovedThing, type SetupState } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { Frame, Status } from "./AddComputerSheet";
@@ -51,9 +51,6 @@ function shown(option: DriverOption, value: unknown): string | null {
 }
 
 type Draft = { name: string; labels: string; options: Record<string, string>; idle: number | null };
-
-/** Whether Realm is set up and running on a computer, whatever its version: what stops it when idle. */
-const realmRuns = (setup: SetupState) => setup === "ready" || setup === "needs-update" || setup === "rolled-back";
 
 /** Stop when idle, as the mockup draws it: what idle means, after how long, and a switch. `minutes`
  *  is null when it is off; turning it on again takes the driver's default. */

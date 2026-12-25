@@ -139,6 +139,11 @@ export type SetupStep = z.infer<typeof SetupStepSchema>;
 export const SetupStateSchema = z.enum(["not-set-up", "setting-up", "ready", "failed", "needs-update", "rolled-back"]);
 export type SetupState = z.infer<typeof SetupStateSchema>;
 
+/** Whether Realm is set up and running on a computer, whatever its version: what stops it when idle. */
+export function realmRuns(setup: SetupState): boolean {
+  return setup === "ready" || setup === "needs-update" || setup === "rolled-back";
+}
+
 /** Where a computer's setup is: the whole run's state and each of its steps, in order. */
 export const ComputerSetupSchema = z.object({ hostId: z.string(), state: SetupStateSchema, steps: z.array(SetupStepSchema) });
 export type ComputerSetup = z.infer<typeof ComputerSetupSchema>;

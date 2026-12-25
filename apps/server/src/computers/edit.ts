@@ -1,4 +1,4 @@
-import { BlaxelSandboxOptionsSchema, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
+import { BlaxelSandboxOptionsSchema, realmRuns, type CloudHostState, type ComputerEdit, type ComputerState, type ComputerStatus, type DriverMeta, type RemovedThing, type SetupState } from "@realm/contracts";
 import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
@@ -178,11 +178,6 @@ export class ComputerEdits {
   private now(): number {
     return (this.d.clock ?? Date.now)();
   }
-}
-
-/** Whether Realm is set up and running on a computer, whatever its version. */
-export function realmRuns(setup: SetupState): boolean {
-  return setup === "ready" || setup === "needs-update" || setup === "rolled-back";
 }
 
 /** Exactly what removing it deletes: the machine and its disk where Realm made one, and Realm's key
