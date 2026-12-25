@@ -298,6 +298,19 @@ describe("the Schedule a task modal", () => {
     expect(store.getState().schedules.s1![0]!.permissionMode).toBe("acceptEdits");
   });
 
+  it("keeps a task's permission from agents, and leaves the picker's other choices open to them", async () => {
+    /* THE MUTANTS: a choice drawn without its mark, so an agent raises a task to Full access; and the
+       mark on the whole picker, so an agent can no longer pick a model, a level or fast mode. */
+    await mount();
+    const { picker } = await openPicker();
+    const marked = [...picker.querySelectorAll("[data-no-agent]")];
+    expect(marked.map((el) => [el.textContent, el.getAttribute("data-no-agent")])).toEqual([
+      ["Ask each time", "permission mode"], ["Accept edits", "permission mode"], ["Full access", "permission mode"],
+    ]);
+    for (const open of [within(picker).getByRole("option", { name: "Claude Opus 5" }), within(picker).getByRole("slider", { name: "Effort" }),
+      within(picker).getByRole("button", { name: "Fast mode" })]) expect(open.closest("[data-no-agent]")).toBeNull();
+  });
+
   it("offers the scripted agent where this Realm runs one, as the checks that drive the app need", async () => {
     await mount();
     const { picker } = await openPicker();
@@ -373,6 +386,16 @@ describe("the task's card", () => {
     await waitFor(() => expect(api.calls).toContain("updateSchedule:sch1"));
     // Its own moment goes back to the second, not as the minute the date fields can hold.
     await waitFor(() => expect(store.getState().schedules.s1![0]).toMatchObject({ title: "Shipped", cron }));
+  });
+
+  it("keeps Run now and Resume for the person: either starts billed runs on the task's own permission", async () => {
+    // THE MUTANT: Resume unmarked, so an agent re-enables a task the person paused.
+    await mount({ schedules: [schedule({ enabled: false, nextRunAt: null })] });
+    fireEvent.click(task("Morning triage"));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Morning triage" }));
+    for (const name of ["Run now", "Resume"]) {
+      expect(await screen.findByRole("menuitem", { name })).toHaveAttribute("data-no-agent", "scheduled run");
+    }
   });
 
   it("draws the trash beside Delete task", async () => {

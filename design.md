@@ -1203,19 +1203,26 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - A list typed into takes its highlight from the keyboard. The pointer only takes it once it MOVES,
   because a list that opens under a resting pointer is otherwise lit wherever the pointer happened
   to be.
-- On the Mac, menus are the system's (the phone draws its own, under Agent sessions). `Menu` hands its
-  rows to an OS menu — material, type-to-select, and the only surface that can open over a browser
-  pane's native view — and draws its own only where there is no bridge (tests, and live scripts that set
-  `REALM_HTML_MENUS`). A two-step confirm reopens the menu with its rebuilt rows, because an OS menu
-  cannot change under the pointer.
-- The exception is a menu whose rows have to explain themselves, with section heads or a line after
-  each name saying what the row does, which an OS menu row cannot carry: the prompter's "+",
-  Documents' New, and the Library's Browse by kind and Sort by. Each is
-  drawn in the app (`inApp`), and it owes everything the OS menu gave: the arrows across its
-  sections as one list, Return, Escape, focus home to its control, the pointer moving the one
-  highlight the keys move, and placement clear of a browser pane's native view (the popover hook
-  slides it along its anchor's edge). A description belongs to the row's description, never its
+- Every menu in the app is Realm's own (`Menu`), on every platform and with no setting: the session's
+  ⋯, the browser pane's ⋯, a tab's right-click, the prompter's chips. The phone draws its own, under
+  Agent sessions. The OS draws only what main opens over a web page (a right-click in the page,
+  password autofill and codes) and the menu bar.
+- A menu owes everything the OS menu gave. The arrows walk its rows (section heads too) as one list;
+  Return and Space pick; Escape closes the newest surface and focus goes home to its control; the
+  pointer moves the one highlight the keys move; a typed letter goes to the next row that starts with
+  it, and letters typed in a run spell more of one name. A press in a web
+  page closes it (main hears that press and tells the window, unless it is an agent's), and so does the
+  window losing focus to another app. A two-step confirm changes its rows in place.
+- A menu never sits under a browser pane's native view, which paints over everything the renderer
+  draws. It slides along its anchor's edge to a clear spot; a submenu opens to the right of its menu,
+  or to the left when the right is covered or off the window. When nowhere is clear, the views step
+  aside for it, as they do for a dialog. A row's description belongs to its description, never its
   name, so a row is still found by what it is called.
+- A row only the person may press (a grant, an access change, a deletion, a sign-out, a share or
+  publish, a paid launch, clearing browsing data) says so with `noAgent`, and a `danger` row is
+  marked without asking. The mark is on the row itself, because the menu is portalled away from
+  the control that opened it; agents are refused a click, a focus-then-Return and a typed letter on
+  it alike. `menu-no-agent.test.ts` lists every marked row, so a new one belongs there.
 - A right-click in text gets what a Cocoa text view gives it: spelling guesses, Look Up, the link or
   image under the pointer, then the edit commands — and nothing at all where there is nothing to
   offer. Electron gives a page none of this on its own.
@@ -1404,7 +1411,7 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
 - Destructive actions must name their target and distinguish removing from a layout from deleting the
   underlying object.
 
-Use native menus, fields, and disclosure behavior where they fit. Do not make a custom control for a
+Use native fields and disclosure behavior where they fit, and Realm's one menu for menus. Do not make a custom control for a
 styling opportunity.
 
 The menu bar is a Mac app's: Settings… under the app's name on ⌘,, then File, Edit, View, Go, Window

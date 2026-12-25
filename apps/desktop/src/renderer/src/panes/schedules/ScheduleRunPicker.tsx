@@ -34,7 +34,7 @@ export function useRunCatalog(kind: AgentKind, model: string | null): RunCatalog
 /** The permission every run starts in, in the prompter's words. A task an agent scheduled opens on the
  *  mode its conversation was in, and the person can move it from there. */
 const permissions = (mode: string, onChange: (patch: Partial<Draft>) => void): OverflowGroup[] => [{ label: "Permissions", items:
-  PERMISSION_MODES.map((m) => ({ label: m.label, checked: m.id === mode, onSelect: () => onChange({ permissionMode: m.id }) })),
+  PERMISSION_MODES.map((m) => ({ label: m.label, checked: m.id === mode, noAgent: "permission mode", onSelect: () => onChange({ permissionMode: m.id }) })),
 }];
 
 /**

@@ -139,19 +139,23 @@ export class AppDriveHost {
     // A key with no ref lands on whatever has focus — so Tab, Tab, Return would press a protected
     // button without ever naming it. Asked of the focused element instead.
     const forbidden = ref !== null ? await forbiddenAncestor(send, ref) : action.kind === "key" ? await forbiddenFocus(send) : null;
-    if (forbidden) {
-      return {
-        ok: false,
-        refused: "realm_protected",
-        error:
-          `that element is inside Realm's ${forbidden}, which no agent may act in. `
-          + "Realm never lets an agent answer its own permission request. Say what you need in your reply and let the user click it.",
-      };
-    }
+    if (forbidden) return protectedRefusal(forbidden);
     // The mark first, then the act, exactly as the browser path orders them: the press flash is what
     // marks the moment, so drawing after would depict the act late.
     await markAct(send, action, this.accent, cursorIdentity(who, this.cursorSlots.take(who?.sessionId ?? "", who?.agentKind), this.accent));
-    return performAct(send, action);
+    // The check above is of where the act starts. A key can move the focus on its own (a letter in an
+    // open menu goes to the row it starts), so the next key may land somewhere the first could not:
+    // "del" typed into a menu's Rename row, then Return, presses Delete. Each key asks again.
+    let refusedIn: string | null = null;
+    const keys: CdpSend = async (method, params) => {
+      if (method === "Input.insertText" || (method === "Input.dispatchKeyEvent" && params?.type !== "keyUp")) {
+        refusedIn = await forbiddenFocus(send);
+        if (refusedIn) throw new Error(refusedIn);
+      }
+      return send(method, params);
+    };
+    const result = await performAct(keys, action);
+    return refusedIn ? protectedRefusal(refusedIn) : result;
   }
 
   /** The window went away (closed, or never opened). The next snapshot starts fresh. */
@@ -162,6 +166,16 @@ export class AppDriveHost {
     if (!cdp) throw new Error("Realm's window is not open, so there is nothing to drive.");
     return cdp;
   }
+}
+
+function protectedRefusal(region: string): BrowserActResult {
+  return {
+    ok: false,
+    refused: "realm_protected",
+    error:
+      `that element is inside Realm's ${region}, which no agent may act in. `
+      + "Realm never lets an agent answer its own permission request. Say what you need in your reply and let the user click it.",
+  };
 }
 
 /** The ref an action addresses, or null for one that addresses a point rather than an element. */

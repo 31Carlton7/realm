@@ -102,6 +102,8 @@ on:
           - pr-tab-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
+          - realm-menus-live.mjs
+          - realm-menus-pixels-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs

@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/* Electron, stood in for: the channels the module registers, the menus it pops, the icons it makes. */
-const handlers = new Map<string, (...args: unknown[]) => unknown>();
-const popups: { template: Record<string, unknown>[]; opts: { x: number; y: number; callback: () => void }; closePopup: ReturnType<typeof vi.fn> }[] = [];
+/* Electron, stood in for: the icons it makes. */
 const images: { scaleFactor: number; template: boolean }[] = [];
 vi.mock("electron", () => ({
-  ipcMain: { handle: (ch: string, fn: (...args: unknown[]) => unknown) => handlers.set(ch, fn) },
-  BrowserWindow: { fromWebContents: () => ({ id: 1 }) },
   nativeImage: {
     createFromBuffer: (_b: Buffer, o: { scaleFactor: number }) => {
       const img = { scaleFactor: o.scaleFactor, template: false };
@@ -14,15 +10,9 @@ vi.mock("electron", () => ({
       return { setTemplateImage: (t: boolean) => { img.template = t; } };
     },
   },
-  Menu: {
-    buildFromTemplate: (template: Record<string, unknown>[]) => {
-      const closePopup = vi.fn();
-      return { template, closePopup, popup: (opts: { x: number; y: number; callback: () => void }) => popups.push({ template, opts, closePopup }) };
-    },
-  },
 }));
 
-const { MENU_CLOSE_GRACE_MS, MENU_DEPTH_MAX, MENU_ITEMS_MAX, MENU_LABEL_MAX, menuAnchor, menuTemplate, popupNativeMenu, registerNativeMenus } = await import("./native-menu");
+const { MENU_CLOSE_GRACE_MS, MENU_DEPTH_MAX, MENU_ITEMS_MAX, MENU_LABEL_MAX, menuAnchor, menuTemplate, popupNativeMenu } = await import("./native-menu");
 type MenuTemplateItem = import("./native-menu").MenuTemplateItem;
 
 /** The template with its click handlers stripped, so a row reads as what the OS will draw. */
@@ -149,7 +139,7 @@ describe("popupNativeMenu", () => {
 /* The app's own menus as the OS's (the Mac idiom): the renderer's Menu sends each row its index as its
    id, with its shortcut hint, checkmark, title and icon. */
 describe("the app's menus, drawn by the OS", () => {
-  beforeEach(() => { handlers.clear(); popups.length = 0; images.length = 0; vi.useRealTimers(); });
+  beforeEach(() => { images.length = 0; vi.useRealTimers(); });
 
   it("draws each row as the OS item that says the same thing", () => {
     const picked: string[] = [];
@@ -208,29 +198,20 @@ describe("the app's menus, drawn by the OS", () => {
     expect(row).not.toHaveProperty("submenu");
   });
 
-  it("answers with the pick, scales the point by the page zoom, and answers null when closed empty", async () => {
-    registerNativeMenus();
-    const popup = handlers.get("menu:popup")!;
-    const sender = { getZoomFactor: () => 1.25 };
-    const first = popup({ sender }, [{ id: "0", label: "A" }, { id: "1", label: "B" }], { x: 100, y: 40 }) as Promise<string | null>;
-    expect(popups[0]!.opts).toMatchObject({ x: 125, y: 50 });
+  it("answers with the pick, and answers null when closed empty", async () => {
+    const popups: { template: MenuTemplateItem[]; at: { x: number; y: number }; onClose: () => void }[] = [];
+    const popup = (template: MenuTemplateItem[], at: { x: number; y: number }, onClose: () => void) => { popups.push({ template, at, onClose }); };
+    const first = popupNativeMenu([{ id: "0", label: "A" }, { id: "1", label: "B" }], { x: 100, y: 40 }, popup);
+    expect(popups[0]!.at).toEqual({ x: 100, y: 40 });
     // macOS closes the menu and then delivers the action: the pick must survive arriving second.
-    popups[0]!.opts.callback();
-    (popups[0]!.template[1]!.click as () => void)();
+    popups[0]!.onClose();
+    popups[0]!.template[1]!.click!();
     expect(await first).toBe("1");
 
     vi.useFakeTimers();
-    const second = popup({ sender }, [{ id: "0", label: "A" }], { x: 0, y: 0 }) as Promise<string | null>;
-    popups[1]!.opts.callback();
+    const second = popupNativeMenu([{ id: "0", label: "A" }], { x: 0, y: 0 }, popup);
+    popups[1]!.onClose();
     vi.advanceTimersByTime(MENU_CLOSE_GRACE_MS);
     expect(await second).toBeNull();
-  });
-
-  it("takes the open menu down when its owner goes first", async () => {
-    registerNativeMenus();
-    const sender = { getZoomFactor: () => 1 };
-    void handlers.get("menu:popup")!({ sender }, [{ id: "0", label: "A" }], { x: 0, y: 0 });
-    await handlers.get("menu:close")!();
-    expect(popups[0]!.closePopup).toHaveBeenCalledOnce();
   });
 });

@@ -104,7 +104,7 @@ export function PrColumn({ login, pins, selected, onSelect, onSignIn, onLost }: 
     { label: "Refresh", icon: <Icon name="reload" size={14} />, onSelect: refresh },
     { kind: "separator" },
     { kind: "header", label: login ? `Signed in to GitHub as @${login}` : "GitHub" },
-    { label: "Sign in again in a terminal…", icon: <Icon name="terminal" size={14} />, onSelect: onSignIn,
+    { label: "Sign in again in a terminal…", icon: <Icon name="terminal" size={14} />, noAgent: "GitHub sign-in", onSelect: onSignIn,
       detail: "Opens a terminal with gh auth login typed in" },
   ];
 
