@@ -1,4 +1,4 @@
-import type { CreateTeammateInput, ReorderTeammatesInput, TeamAccess, TeamAccessMode, Teammate, TeammatePermissionMode, TeammateTaskSession, UpdateTeammateInput } from "@realm/contracts";
+import type { CreateTeammateInput, ReorderTeammatesInput, TeamAccess, TeamAccessMode, Teammate, TeammatePermissionMode, TeammateTaskSession, TeammateUsage, UpdateTeammateInput } from "@realm/contracts";
 
 /** The teammate calls the renderer makes (`teammates.*`, contracts/rpc.ts). */
 export type TeammatesApi = {
@@ -10,6 +10,7 @@ export type TeammatesApi = {
   teammatesReorder(input: ReorderTeammatesInput): Promise<Teammate[]>;
   teammateHome(id: string): Promise<{ sessionId: string }>;
   teammateSessions(id: string): Promise<TeammateTaskSession[]>;
+  teammateUsage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]>;
   teamAccess(spaceId: string): Promise<TeamAccess>;
   setTeamAccess(spaceId: string, mode: TeamAccessMode | null): Promise<TeamAccess>;
   teammateUndoAccess(id: string, from: TeammatePermissionMode, to: TeammatePermissionMode): Promise<Teammate>;
@@ -40,6 +41,8 @@ export type TeammatesSlice = {
   setTeamLead(spaceId: string, id: string | null): Promise<void>;
   reorderTeammates(input: ReorderTeammatesInput): Promise<void>;
   loadTeammateSessions(id: string): Promise<void>;
+  /** What a space's teammates cost, or `id` alone. Not held: whoever shows it asks for its own range. */
+  teammateUsage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]>;
   hydrateTeamGroupFolds(): Promise<void>;
   setTeamGroupFolded(spaceId: string, group: string, folded: boolean): Promise<void>;
   loadTeamAccess(spaceId: string): Promise<void>;
@@ -108,6 +111,7 @@ export function teammatesSlice<S extends Host>(
     async loadTeammateSessions(id) {
       set({ teammateSessions: { ...get().teammateSessions, [id]: await api.teammateSessions(id) } });
     },
+    teammateUsage: (p) => api.teammateUsage(p),
     async loadTeamAccess(spaceId) {
       set({ teamAccess: { ...get().teamAccess, [spaceId]: await api.teamAccess(spaceId) } });
     },

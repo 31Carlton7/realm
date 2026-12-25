@@ -29,7 +29,7 @@ export class Hosts {
   list(): Host[] {
     const chip = chipName(cpus()[0]?.model);
     const here: Host = {
-      id: LOCAL_HOST, kind: "mac", name: "This Mac", machine: [this.machineName, chip].filter(Boolean).join(" · ") || null,
+      id: LOCAL_HOST, kind: "mac", driver: null, name: "This Mac", machine: [this.machineName, chip].filter(Boolean).join(" · ") || null,
       region: null, state: null, pauseKind: null, available: true,
     };
     return [here, ...this.cloud()];
@@ -43,7 +43,7 @@ export class Hosts {
       const driver = this.driver(r.provider);
       if (!kind.success || kind.data === "mac" || !driver || this.disconnected(r.provider, r.account, r.account_id)) return [];
       return [{
-        id: r.id, kind: kind.data, name: r.name, machine: null, region: r.region, state: r.last_state,
+        id: r.id, kind: kind.data, driver: { name: driver.name, logo: driver.logo }, name: r.name, machine: null, region: r.region, state: r.last_state,
         pauseKind: driver.capabilities.stop ? "stop" as const : "standby" as const, available: r.endpoint_json !== null && this.hasToken(r.id),
       }];
     });

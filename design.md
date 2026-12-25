@@ -1525,7 +1525,10 @@ state change.
 - A swap that keeps its ground is a cut. A session's picture is its pane's ground, so a pane switched
   to another session does not fade in: an entrance from clear showed the bare window for the first
   frames of every switch, a dark pane before the picture came back. Content entering a pane of
-  another kind still settles in.
+  another kind still settles in. What stands on the ground may still rise: a session's rows replay
+  their entrance as its pane comes back, and a new session's greeting takes the same rise, so a
+  session opens the same way whether it is new or not (the owner, 12-24). The prompter holds still
+  through both, with the keyboard in it from the first frame.
 - A page settles in when it opens and again for each of its sections, because a section is another
   place (Settings' Appearance, the Library's Skills, a space's Team, a request picked for review). A
   filter or a sort of the list already shown is the same place, and cuts, and so is a run or a session
