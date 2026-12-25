@@ -201,6 +201,19 @@ async function main() {
   check("stranded: Stop stops it at its provider, and Try again is the step's own again", await evalIn(`${button("Try again from Connect", dialog("Setting up web-box"))}.classList.contains('primary')`));
   await press(button("Close", dialog("Setting up web-box")));
 
+  // step 4: the same sheet once setup has finished, as setup's end opens it. Step 3's Running line must be gone.
+  sql(`UPDATE cloud_hosts SET setup_state = 'ready' WHERE id = '${web.id}';`);
+  const store = `(() => { const el = document.querySelector('#root > *'); const k = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+    for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v?.getState?.().openSheet) return v; } return null; })()`;
+  await evalIn(`(() => { const s = ${store}; s.setState((st) => ({ computerSetups: { ...st.computerSetups, [${js(web.id)}]: undefined } })); s.getState().openSheet({ kind: "add-computer", hostId: ${js(web.id)}, name: "web-box" }); return true; })()`);
+  const ready = dialog("web-box is ready");
+  await until(() => evalIn(`!!${ready}`), 15_000, "step 4 for web-box");
+  await until(() => evalIn(`!!${ready}.querySelector('[data-agent]') || /Asking|could not/.test(${ready}.textContent)`), 20_000, "step 4's agent list");
+  const step4 = await evalIn(`${ready}.textContent`);
+  check("step 4: the agents' sign-in list, and no Running line", step4.includes("Sign in to your agents on web-box") && !step4.includes("Running, $"), step4);
+  await shots("stranded-step4", ready);
+  await press(button("Done", ready));
+
   // space-delete
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   // The space page, from the palette's Open space.
