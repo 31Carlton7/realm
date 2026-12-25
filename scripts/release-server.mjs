@@ -15,7 +15,8 @@
  * apps/desktop/release/server, where the app's build reads the SHA-256s it bundles). Every file is checked
  * against SHA256SUMS and the app's version before anything else. Without --upload it prints what it would
  * upload and touches nothing. It uploads nothing unless the base in downloads.json is a GitHub repository's
- * releases/download.
+ * releases/download. Run again after an upload that stopped part way, it skips each file the release already
+ * has with the same SHA-256 and refuses one that differs, so it never replaces a file a computer may have fetched.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -129,20 +130,41 @@ export function releaseServer({ root, argv, exec, log }) {
   if (existing && (existing.isDraft || !existing.isPrerelease)) {
     throw new Error(`${tag} on ${repo} is ${existing.isDraft ? "a draft" : "not a prerelease"}, so a computer could not download from it or it would show as Latest: fix it on GitHub, nothing uploaded`);
   }
+  const todo = existing ? missingFrom(existing.assets ?? [], plan, tag, log) : plan;
   if (!existing) {
     const commit = exec("git", ["rev-parse", "HEAD"], { cwd: root }).trim();
     exec("gh", ["release", "create", tag, "--repo", repo, "--target", commit, "--prerelease", "--latest=false", "--title", `Realm server ${version}`, "--notes", `What a computer installs Realm ${version} from. Not the app: download Realm from the latest release.`], { cwd: root, stdio: "inherit" });
   }
-  for (const { path } of plan) exec("gh", ["release", "upload", tag, path, "--repo", repo], { cwd: root, stdio: "inherit" });
+  for (const { path } of todo) exec("gh", ["release", "upload", tag, path, "--repo", repo], { cwd: root, stdio: "inherit" });
   return { version, base, tag, plan, uploaded: true };
 }
 
-/** The release at `tag`, or null when there is none. */
+/** The planned files the release does not have yet, so a run that stopped part way can be run again. Throws,
+ *  before anything is uploaded, when an asset already there is not byte for byte the local file. */
+function missingFrom(assets, plan, tag, log) {
+  const byName = new Map(assets.map((asset) => [asset.name, asset]));
+  return plan.filter(({ file, path }) => {
+    const asset = byName.get(file);
+    if (!asset) return true;
+    const refuse = (why) => new Error(`${tag} already has ${file}, but ${why}: delete that asset on GitHub and run again, nothing uploaded`);
+    if (asset.state !== "uploaded") throw refuse(`its upload never finished (state ${asset.state})`);
+    if (!asset.digest) throw refuse("GitHub gives no SHA-256 for it, so it cannot be checked");
+    const local = `sha256:${createHash("sha256").update(readFileSync(path)).digest("hex")}`;
+    if (asset.digest !== local) throw refuse(`it is ${asset.digest}, the local file is ${local}`);
+    log(`[release-server] ${file} is already there with the same SHA-256, skipped`);
+    return false;
+  });
+}
+
+/** The release at `tag`, or null when gh says there is none. Any other gh failure (signed out, offline) stops
+ *  the run, so it never goes on to create a release that is already there. */
 function viewRelease(exec, root, repo, tag) {
   try {
-    return JSON.parse(exec("gh", ["release", "view", tag, "--repo", repo, "--json", "isDraft,isPrerelease"], { cwd: root }));
-  } catch {
-    return null;
+    return JSON.parse(exec("gh", ["release", "view", tag, "--repo", repo, "--json", "isDraft,isPrerelease,assets"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] }));
+  } catch (e) {
+    const stderr = String(e?.stderr ?? "").trim();
+    if (stderr === "release not found") return null;
+    throw new Error(`gh release view ${tag} --repo ${repo} failed: ${stderr || e?.message}`);
   }
 }
 
