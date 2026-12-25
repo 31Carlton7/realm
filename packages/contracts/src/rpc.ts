@@ -44,6 +44,7 @@ import { CLOUD_CREDIT_PROVIDERS, CloudSpendProviderIdSchema, CloudSpendSnapshotS
 import { UsageBucketSchema, UsageBudgetSchema, UsageDaySchema, UsageRecordsSchema, UsageSummarySchema } from "./usage";
 import { PlanLimitsSchema } from "./plan-limits";
 import { AccountSchema } from "./accounts";
+import { BoardRowSchema } from "./team-board";
 import { TeammateUsageSchema } from "./teammate-usage";
 import { CreateScheduleSchema, ScheduleSchema, UpdateScheduleSchema } from "./schedules";
 import { CreateTeammateSchema, ReorderTeammatesSchema, TeamAccessModeSchema, TeamAccessSchema, TeammatePermissionModeSchema, TeammateSchema, TeammateTaskSessionSchema, UpdateTeammateSchema } from "./teammates";
@@ -1927,6 +1928,8 @@ export const Methods = {
   /** What the space's teammates cost between two moments, in the Team list's order, or one of them with
    *  `id`. The client owns the range, as `usage.summary`'s does. */
   "teammates.usage": { params: z.object({ spaceId: IdSchema, id: IdSchema.nullable().default(null), from: z.number().int(), to: z.number().int() }), result: z.array(TeammateUsageSchema) },
+  /** A space's team board (team-board.ts): its open rows, and the ones closed in the last seven days. */
+  "teams.board": { params: z.object({ spaceId: IdSchema }), result: z.array(BoardRowSchema) },
   /** A space's Team access (`TeamAccessSchema`): its setting, and each teammate's mode. */
   "teams.access.get": { params: z.object({ spaceId: IdSchema }), result: TeamAccessSchema },
   /** Puts every teammate in the space on `mode`, and every one made there later; null clears the
@@ -2811,6 +2814,8 @@ export const Events = {
   "schedules.changed": z.object({ spaceId: IdSchema }),
   /** A teammate in the space was made, edited, archived or reordered, or its state moved. */
   "teammates.changed": z.object({ spaceId: IdSchema }),
+  /** A row of the space's team board was added or changed. A window holding the board reads it again. */
+  "teams.board.changed": z.object({ spaceId: IdSchema }),
   /** A space's Team access was set or cleared, with each teammate's mode once it is in it. A teammate
    *  edited on its own says `teammates.changed` alone, and a window holding the access reads it again. */
   "teams.access.changed": TeamAccessSchema.omit({ mixed: true }).extend({ spaceId: IdSchema }),

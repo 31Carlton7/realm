@@ -4,7 +4,7 @@ import type { MoveOptions, PendingMove, GuideProgress, Lecture, MeetingNotesList
 import type { AddMcpServerInput, AgentProbe, Api, BranchList, CredentialStatus, DelegableModels, McpTestResult, PickedAttachment, UpdateMcpServerInput } from "./store";
 import { artifactTypeOf, basenameOf, libraryFilterKey, type LibraryBrowseEntry, expandCommand, extOf, LIBRARY_ADD_MAX, mimeForPath, nextFireOf, rankPaths, type InstalledApp, type LibraryAddInput, type LibraryAddResult, type MentionRef } from "@realm/contracts";
 import type { Account, CliStatus, DelegatedChild, LayaStatus, ModelInfo, ResourcePolicies, ResourceReport, StorageReport, Schedule, SearchResults, UsageDay, UsageRecords, UsageSummary, UsageTotals } from "@realm/contracts";
-import { TEAMMATE_CLOCK_PROMPT, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
+import { TEAMMATE_CLOCK_PROMPT, type BoardRow, type MemoryLibraryEntry, type MemoryLibraryFile, type MemoryLibrarySource, type SavedTurn, type Teammate, type TeammateSchedule, type TeammateScheduleInput, type TeammateUsage } from "@realm/contracts";
 import { HARNESS_AGENT_TOOLS, PRODUCTION_REMOTE_RELAY, type PairRequest, type PairedPhone, type RemoteStatus } from "@realm/contracts";
 import type { TabCard, TabEntry, TabRef } from "@realm/contracts";
 import { DEFAULT_CLOUD_HOST_SPECS, type CloudHost, type CloudStatus, type ComputerDriver } from "@realm/contracts";
@@ -68,6 +68,11 @@ export const teammate = (id: string, spaceId: string, extra: Partial<Teammate> =
   ({ id, spaceId, handle: id, name: id, brief: "", icon: { shape: "circle", color: "blue" }, agentKind: "fake", model: null, effort: null,
     permissionMode: "default", folder: "/tmp", lead: false, group: null, sortOrder: 0, archived: false, homeSessionId: null, compactWindow: null, createdAt: 0, updatedAt: 0,
     schedule: null, state: "idle", stateSince: null, unread: false, liveTask: null, taskSessions: [], ...extra });
+
+/** An open row of a space's team board, owned by nobody and waiting on nobody. */
+export const boardRow = (id: number, spaceId: string, extra: Partial<BoardRow> = {}): BoardRow =>
+  ({ id, spaceId, pr: null, title: `Row ${id}`, ownerId: null, sessionId: null, next: null, verdict: null, verdictHead: null, verdictBy: null, note: null,
+    state: "open", headSha: null, draft: false, checks: "none", conflicts: false, failedRounds: 0, movedAt: 0, createdAt: 0, closedAt: null, ...extra });
 
 /** A teammate's clock as the server would hold it after `input`, over the one it had. */
 const clockAfter = (input: TeammateScheduleInput, cur: TeammateSchedule | null): TeammateSchedule => ({
@@ -467,6 +472,8 @@ export type FakeData = {
   teammates?: Teammate[];
   /** What `teammates.usage` answers for each teammate; one with no entry did nothing. */
   teammateUsage?: Record<string, Partial<TeammateUsage>>;
+  /** Every space's team board rows; `teams.board` answers one space's. */
+  teamBoard?: BoardRow[];
   /** What `search.query` answers (Plan 16 W2), regardless of query — palette tests script the groups.
    *  Delay it with `delays["search"]` to hold results in flight. */
   searchResults?: SearchResults;
@@ -762,6 +769,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     delegableModels: overrides.delegableModels ?? { models: [], own: { kind: "claude", label: "Fable 5.1" } },
     teammates: overrides.teammates ?? [],
     teammateUsage: overrides.teammateUsage ?? {},
+    teamBoard: overrides.teamBoard ?? [],
     searchResults: overrides.searchResults ?? { sessions: [], items: [], skills: [], memory: [] },
     artifacts: overrides.artifacts ?? [],
     addedProfiles: overrides.addedProfiles ?? {},
@@ -2653,6 +2661,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
         newTokens: 0, newTokensPartial: false, heavyTurn: null, ...data.teammateUsage[t.id],
       }));
     },
+    teamBoard: async (spaceId) => { calls.push(`teamBoard:${spaceId}`); return data.teamBoard.filter((r) => r.spaceId === spaceId); },
     teamAccess: async (spaceId) => {
       calls.push(`teamAccess:${spaceId}`);
       const list = data.teammates.filter((t) => t.spaceId === spaceId && !t.archived).map((t) => ({ handle: t.handle, mode: t.permissionMode }));

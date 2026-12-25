@@ -259,6 +259,10 @@ flowchart TD
   computer -- "teammates.usage" --> cost["Cost, who woke it, new text"]
 ```
 
+The space's Team page shows the team board (`team_board`): its open rows under whoever acts next, and
+what closed in the last seven days behind a fold. It reads them with `teams.board` and again on
+`teams.board.changed`, which the server broadcasts whenever a row is added or changed.
+
 In the window, a teammate's page is its home session's pane. `usePaneHead` puts the teammate in
 the bar, `useTeammateMenu` adds Edit, Lead and Archive to the menu, and the prompter reads "Message
 <name>". Its computer is a `computer` item, whose refId is the teammate, opened as a tab of the home

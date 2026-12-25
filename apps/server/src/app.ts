@@ -2110,7 +2110,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       if (kind === "ship") return ships.get(id)?.spaceId ?? null;
       return null;
     } });
-  board = new TeamBoard({ store: new BoardStore(db), teammates: teammatesStore, team, sessions: sessionsStore, watcher: prWatcher, git: gitCapture,
+  const boardStore = new BoardStore(db, undefined, (spaceId) => rpc.broadcast("teams.board.changed", { spaceId }));
+  board = new TeamBoard({ store: boardStore, teammates: teammatesStore, team, sessions: sessionsStore, watcher: prWatcher, git: gitCapture,
     ...(opts.teammates?.boardGatherMs === undefined ? {} : { gatherMs: opts.teammates.boardGatherMs }) });
   for (const ship of ships.withPrSince(Date.now() - SHIP_WATCH_MS)) prWatcher.watchShip(ship);
   // The ship leg's `gh` is the Code Review page's, so a live check's fake answers `pr create` too.
@@ -2224,7 +2225,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
-    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
+    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),

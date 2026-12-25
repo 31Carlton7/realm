@@ -411,6 +411,7 @@ export const liveApi = (): Api => ({
   teammateHome: (id) => rpc().call("teammates.home", { id }),
   teammateSessions: (id) => rpc().call("teammates.sessions", { id }),
   teammateUsage: (p) => rpc().call("teammates.usage", p),
+  teamBoard: (spaceId) => rpc().call("teams.board", { spaceId }),
   teamAccess: (spaceId) => rpc().call("teams.access.get", { spaceId }),
   setTeamAccess: (spaceId, mode) => rpc().call("teams.access.set", { spaceId, mode }),
   teammateUndoAccess: (id, from, to) => rpc().call("teammates.undoAccess", { id, from, to }),

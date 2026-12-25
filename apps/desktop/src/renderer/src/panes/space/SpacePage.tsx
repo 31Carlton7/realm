@@ -12,6 +12,7 @@ import { IconPicker } from "../../components/IconPicker";
 import { ColourChoice } from "../../components/ColourPicker";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
+import { TeamBoard } from "../teammate/TeamBoard";
 import { TeamCost } from "../teammate/TeammateCost";
 import { PageRail } from "../../components/page-nav";
 import { usePageSection } from "../../components/page-entrance";
@@ -214,7 +215,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
 }
 
 /** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
- *  its teammate, then what they cost. The sidebar's Team header lands here. */
+ *  its teammate, under the board of their work and over what they cost. The sidebar's Team header lands here. */
 function TeamTab({ spaceId }: { spaceId: string }) {
   const teammates = useApp((s) => s.teammates[spaceId]);
   const openTeammate = useApp((s) => s.openTeammate);
@@ -225,6 +226,7 @@ function TeamTab({ spaceId }: { spaceId: string }) {
   const members = teammates ?? [];
   return (
     <div className="sf-page space-team">
+      {members.length > 0 && <TeamBoard spaceId={spaceId} members={members} />}
       <div className="sf-sec">
         <span className="t">Team</span><span className="n">{members.length}</span>
         <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>

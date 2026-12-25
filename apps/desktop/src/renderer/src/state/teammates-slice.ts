@@ -1,4 +1,4 @@
-import type { CreateTeammateInput, ReorderTeammatesInput, TeamAccess, TeamAccessMode, Teammate, TeammatePermissionMode, TeammateTaskSession, TeammateUsage, UpdateTeammateInput } from "@realm/contracts";
+import type { BoardRow, CreateTeammateInput, ReorderTeammatesInput, TeamAccess, TeamAccessMode, Teammate, TeammatePermissionMode, TeammateTaskSession, TeammateUsage, UpdateTeammateInput } from "@realm/contracts";
 
 /** The teammate calls the renderer makes (`teammates.*`, contracts/rpc.ts). */
 export type TeammatesApi = {
@@ -11,6 +11,7 @@ export type TeammatesApi = {
   teammateHome(id: string): Promise<{ sessionId: string }>;
   teammateSessions(id: string): Promise<TeammateTaskSession[]>;
   teammateUsage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]>;
+  teamBoard(spaceId: string): Promise<BoardRow[]>;
   teamAccess(spaceId: string): Promise<TeamAccess>;
   setTeamAccess(spaceId: string, mode: TeamAccessMode | null): Promise<TeamAccess>;
   teammateUndoAccess(id: string, from: TeammatePermissionMode, to: TeammatePermissionMode): Promise<Teammate>;
@@ -31,6 +32,8 @@ export type TeammatesSlice = {
   teamGroupsFolded: string[];
   /** By space: its Team access, held once a control has read it, and read again with its teammates. */
   teamAccess: Record<string, TeamAccess>;
+  /** By space: its team board, held wherever there are teammates, and read again when a row changes. */
+  teamBoard: Record<string, BoardRow[]>;
 
   /** One space's teammates again, or every space's, and the sessions held for them. */
   refreshTeammates(spaceId?: string): Promise<void>;
@@ -45,6 +48,9 @@ export type TeammatesSlice = {
   teammateUsage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]>;
   hydrateTeamGroupFolds(): Promise<void>;
   setTeamGroupFolded(spaceId: string, group: string, folded: boolean): Promise<void>;
+  loadTeamBoard(spaceId: string): Promise<void>;
+  /** `teams.board.changed`: read again where held. */
+  teamBoardChanged(spaceId: string): Promise<void>;
   loadTeamAccess(spaceId: string): Promise<void>;
   /** `teams.access.changed`: read again where held. */
   teamAccessChanged(spaceId: string): Promise<void>;
@@ -74,7 +80,7 @@ export function teammatesSlice<S extends Host>(
   const putSpace = (spaceId: string, list: Teammate[]) =>
     set({ teammates: { ...get().teammates, [spaceId]: ordered(list.filter((t) => !t.archived)) } });
   return {
-    teammates: {}, teammateSessions: {}, teamGroupsFolded: [], teamAccess: {},
+    teammates: {}, teammateSessions: {}, teamGroupsFolded: [], teamAccess: {}, teamBoard: {},
 
     async refreshTeammates(spaceId) {
       const ids = spaceId ? [spaceId] : get().spaces.map((s) => s.id);
@@ -85,6 +91,9 @@ export function teammatesSlice<S extends Host>(
         get().sendReadMarks();
         const list = await api.teammates(id);
         get().sendReadMarks();
+        /* A team's board is held before its teammates are, so the Team page draws both at once. After the
+           socket was down it is read again: a row's change went unheard. */
+        if (list.some((t) => !t.archived) && !(spaceId && get().teamBoard[id])) await get().loadTeamBoard(id).catch(() => undefined);
         putSpace(id, list);
       }));
       const held = Object.keys(get().teammateSessions)
@@ -112,6 +121,13 @@ export function teammatesSlice<S extends Host>(
       set({ teammateSessions: { ...get().teammateSessions, [id]: await api.teammateSessions(id) } });
     },
     teammateUsage: (p) => api.teammateUsage(p),
+    async loadTeamBoard(spaceId) {
+      const rows = await api.teamBoard(spaceId);
+      set({ teamBoard: { ...get().teamBoard, [spaceId]: rows } });
+    },
+    async teamBoardChanged(spaceId) {
+      if (get().teamBoard[spaceId]) await get().loadTeamBoard(spaceId);
+    },
     async loadTeamAccess(spaceId) {
       set({ teamAccess: { ...get().teamAccess, [spaceId]: await api.teamAccess(spaceId) } });
     },
