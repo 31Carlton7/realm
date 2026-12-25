@@ -123,6 +123,7 @@ async function must(shell: Shell, cmd: string, signal: AbortSignal, what: string
 
 export class SetupRunner {
   private readonly running = new Map<string, Promise<void>>();
+  private readonly closing = new AbortController();
 
   constructor(private readonly d: SetupDeps) {}
 
@@ -165,6 +166,13 @@ export class SetupRunner {
   /** Resolves when the computer's current run has ended. */
   async settled(hostId: string): Promise<void> {
     await this.running.get(hostId);
+  }
+
+  /** Stops every run still going and resolves once each has written its last row, so the caller can
+   *  close the database after it. A step cut short here fails, and Try again picks it up. */
+  async close(): Promise<void> {
+    this.closing.abort();
+    await Promise.all(this.running.values());
   }
 
   private emit(hostId: string): void {
@@ -244,16 +252,24 @@ export class SetupRunner {
     const ms = this.d.timeouts?.[step] ?? STEP_TIMEOUT_MS[step];
     const ac = new AbortController();
     let timer: NodeJS.Timeout | undefined;
+    let onClose: (() => void) | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         ac.abort();
         reject(new SetupError(`Took longer than ${Math.round(ms / 1000)} s`, "Try again."));
       }, ms);
+      onClose = () => {
+        ac.abort();
+        reject(new SetupError("Realm closed before this step finished", "Try again."));
+      };
+      if (this.closing.signal.aborted) onClose();
+      else this.closing.signal.addEventListener("abort", onClose, { once: true });
     });
     try {
       return await Promise.race([body(ac.signal), timeout]);
     } finally {
       clearTimeout(timer);
+      if (onClose) this.closing.signal.removeEventListener("abort", onClose);
     }
   }
 }

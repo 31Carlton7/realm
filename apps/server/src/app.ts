@@ -2514,6 +2514,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     liveAnswers.close();
     meetingNotes.close();
     hostRouter.close();
+    await setupRunner.close(); // a run's last row goes to the database, which closes below
     clearInterval(forgetStaleDeliveries);
     tunnels.closeAll();
     stopLogPrune();

@@ -4,7 +4,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { join } from "node:path";
 import { DAEMON_PROTOCOL, type ComputerSetup, type SetupStep, type SetupStepId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import type { Shell, ShellResult } from "./driver";
 import { COMPUTER_FETCH_SECONDS, installFileName, type ServerInstall } from "./install-file";
@@ -187,6 +187,22 @@ describe("SetupRunner", () => {
     expect(stateOf(store)).toMatchObject({ install: "done", start: "waiting", token: "waiting", check: "waiting" });
     expect(ran(cmds, /service install/)).toEqual([]);
     expect(store.state).toBe("failed");
+  });
+
+  it("stops a run still going when Realm closes, and has written its last row by the time close resolves", async () => {
+    let release!: () => void;
+    const hang: Rule = [/apt-get/, () => new Promise<ShellResult>((res) => { release = () => res({}); })];
+    const { runner, store } = setup([computerFetch, hang]);
+    runner.start("h1", "attach");
+    await vi.waitFor(() => expect(store.rows.get("packages")?.state).toBe("running"));
+    await runner.close();
+    // Nothing is written after close resolves: the app closes its database next.
+    const after = JSON.stringify([...store.rows.values()]) + store.state;
+    expect(store.rows.get("packages")).toMatchObject({ state: "failed", error: "Realm closed before this step finished" });
+    expect(store.state).toBe("failed");
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(JSON.stringify([...store.rows.values()]) + store.state).toBe(after);
   });
 
   it("gives every step its own time limit from the spec", () => {
