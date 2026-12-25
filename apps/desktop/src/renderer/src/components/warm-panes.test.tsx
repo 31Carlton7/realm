@@ -129,11 +129,15 @@ describe("switching back to a session the pane showed", () => {
     const store = createAppStore(api);
     await store.getState().boot();
     // A chat's prompter at the pane's foot; an empty session's in the middle of it, clear of a toast in
-    // the corner. jsdom lays nothing out, and a hidden chat's prompter keeps its box, as it does now.
+    // the corner. jsdom lays nothing out, and a hidden chat's prompter keeps its box, as it does now. A
+    // toast is a line tall, or it would fit under any prompter.
     const foot = window.innerHeight - 140;
     const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (!this.matches(".composer-dock")) return new DOMRect(0, 0, 0, 0);
       return this.closest('.session-pane[data-composer="hero"]') ? new DOMRect(312, 300, 400, 120) : new DOMRect(200, foot, window.innerWidth - 220, 124);
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("toast-body") ? 42 : 0;
     });
     try {
       render(<StoreContext.Provider value={store}><Main /><Toasts /></StoreContext.Provider>);
@@ -154,6 +158,7 @@ describe("switching back to a session the pane showed", () => {
       expect(bottom()).toBe(16);
     } finally {
       rect.mockRestore();
+      height.mockRestore();
     }
   });
 
