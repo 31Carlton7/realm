@@ -42,7 +42,7 @@
    sits inside its edge so a white page keeps its shape. */
 .fc .ft.thumb { background: none; }
 .fc .ft.thumb img {
-  display: block; max-width: 100%; max-height: 100%; background-color: var(--file-thumb-ground);
+  display: block; max-width: 44px; max-height: 44px; background-color: var(--file-thumb-ground);
   outline: 1px solid var(--line); outline-offset: -1px; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k));
 }
 .fc .file-state { font-weight: var(--t-weight-medium); }
