@@ -1,6 +1,7 @@
 import { AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, type AgentKind, type Environment } from "@realm/contracts";
 import type { SkillsService } from "../skills/service";
 import { titleFromMessage } from "../sessions/service";
+import type { WorktreeStart } from "../workspace/worktrees";
 
 /**
  * The dispatch recipe, extracted (Plan 18 W1) — the three resolutions every flow that spawns a
@@ -61,7 +62,8 @@ export function resolveSkillSubset(
 export type EnvironmentDeps = {
   /** Throws (NotFoundError) for an unknown id — the store's own posture. */
   get(id: string): Environment;
-  createWorktree(input: { spaceId: string; title: string | null; from: string | null }): Promise<Environment>;
+  createWorktree(input: { spaceId: string; title: string | null; from: string | null; base?: string | null }): Promise<Environment>;
+  startPoint(input: { spaceId: string; base: string | null }): Promise<WorktreeStart | null>;
   removeWorktree(id: string, acknowledge: null): Promise<void>;
 };
 
@@ -71,6 +73,8 @@ export type EnvironmentChoice = {
   /** The worktree this call CREATED, or null. The caller must `cleanupWorktree` it if the session it
    *  was made for then fails to exist — see that function. */
   created: Environment | null;
+  /** Where `created` starts, when `fromMain` had it chosen. */
+  start?: WorktreeStart;
 };
 
 /**
@@ -83,7 +87,14 @@ export type EnvironmentChoice = {
  */
 export async function resolveEnvironment(
   spaceId: string,
-  opts: { environmentId?: string | undefined; newWorktree?: boolean | string | undefined; worktreeTitle: string | null },
+  opts: { environmentId?: string | undefined; newWorktree?: boolean | string | undefined; worktreeTitle: string | null;
+    /** What the worktree starts from: a branch, tag or commit. */
+    base?: string | undefined;
+    /** Start from the latest main branch when that leaves none of the source's commits behind
+     *  (`WorktreeService.startPoint`); otherwise a fresh worktree starts at the source's HEAD. */
+    fromMain?: boolean;
+    /** Check the request and make nothing: the worktree is made when the worker starts. */
+    later?: boolean },
   environments: EnvironmentDeps,
   /** The caller's own words. `what` names the worker in the worktree-failure message; `ownership` is
    *  the whole "X runs only in …" clause, because a delegated agent runs in its CALLER's space while
@@ -95,6 +106,9 @@ export async function resolveEnvironment(
   if (opts.environmentId !== undefined && wantsWorktree) {
     return refuse("refused: constraints.environmentId and constraints.newWorktree are mutually exclusive — name an existing environment OR ask for a fresh worktree.");
   }
+  if (opts.base !== undefined && !wantsWorktree) {
+    return refuse("refused: constraints.base is what a fresh worktree starts from, so it needs constraints.newWorktree.");
+  }
   if (opts.environmentId) {
     let env: Environment;
     try { env = environments.get(opts.environmentId); }
@@ -102,14 +116,33 @@ export async function resolveEnvironment(
     if (env.spaceId !== spaceId) return refuse(`refused: that environment belongs to another space — ${words.ownership}.`);
     return resolved({ environmentId: env.id, created: null });
   }
-  if (wantsWorktree) {
+  if (wantsWorktree && !opts.later) {
     const title = typeof opts.newWorktree === "string" ? opts.newWorktree : opts.worktreeTitle;
     let created: Environment;
-    try { created = await environments.createWorktree({ spaceId, title, from: null }); }
+    let start: WorktreeStart | null = null;
+    try {
+      if (opts.fromMain) start = await environments.startPoint({ spaceId, base: opts.base ?? null });
+      created = await environments.createWorktree({ spaceId, title, from: null, base: start?.sha ?? opts.base ?? null });
+    }
     catch (e) { return refuse(`could not create a worktree for ${words.what}: ${errorMessage(e)}`); }
-    return resolved({ environmentId: created.id, created });
+    return resolved({ environmentId: created.id, created, ...(start ? { start } : {}) });
   }
   return resolved({ environmentId: null, created: null });
+}
+
+const commits = (n: number): string => `${n.toLocaleString("en-US")} commit${n === 1 ? "" : "s"}`;
+
+/** Where a sub-agent's worktree starts, in the one line its lead is told. */
+export function startSentence(s: WorktreeStart): string {
+  const sha = s.sha.slice(0, 7);
+  const stale = s.stale ? " Realm could not fetch from the remote just now, so that is as of the last fetch." : "";
+  if (s.from === "main") {
+    const behind = s.behind > 0 ? ` (this space's folder is ${commits(s.behind)} behind it)` : "";
+    return `Its worktree starts from ${s.ref} at ${sha}${behind}.${stale}`;
+  }
+  if (s.from === "named") return `Its worktree starts from ${s.ref ? `${s.ref} at ` : ""}${sha}, as asked.${stale}`;
+  const gap = [...(s.ahead > 0 ? [`${commits(s.ahead)} of its own`] : []), ...(s.behind > 0 ? [`${commits(s.behind)} behind ${s.main}`] : [])];
+  return `Its worktree starts from this space's folder, ${s.ref ? `${s.ref} ` : ""}at ${sha}${gap.length > 0 ? ` (${gap.join(", ")})` : ""}.${stale}`;
 }
 
 /**

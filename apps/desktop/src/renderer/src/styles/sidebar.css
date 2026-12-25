@@ -93,19 +93,25 @@
    of the curve, and where they abut the two fractions leave less than a whole pixel's alpha, a dotted
    dark seam of whatever is behind the window along the corner. The rim's own edge is the opaque
    `--page` rather than `--chrome-ground` for now (12-05): it is the border beside the browser strip,
-   and over a see-through pane it showed the desktop. The corners keep the chrome's ground. */
+   and over a see-through pane it showed the desktop. The corners keep the chrome's ground.
+   The frame's rim is the sidebar's: it ends at the column's right edge (`anchor-name` below), and the
+   panes beside it are a sheet with a rim of their own (`.main`, below). */
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   border: var(--frame-border) solid var(--page); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
   box-shadow: var(--shadow-frame-ground); clip-path: inset(0); pointer-events: none;
 }
 .workspace-frame::after {
   content: ""; position: absolute; inset: var(--frame-top) 0 0; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); border-bottom: 0;
-  border-radius: var(--sq-frame) var(--sq-frame) 0 0; corner-shape: superellipse(var(--sq-k));
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame);
   box-shadow: var(--shadow-frame);
 }
+.sidebar { anchor-name: --sidebar-column; }
+.workspace-frame::before, .workspace-frame::after {
+  right: anchor(--sidebar-column right, 0px); border-right: 0; border-top-right-radius: 0; }
+.app[data-sidebar-folded] .workspace-frame::before, .app[data-sidebar-folded] .workspace-frame::after { display: none; }
 .sidebar::before, .main::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
   pointer-events: none;
@@ -117,19 +123,87 @@
    put `--sidebar-ground` back in both rules. */
 .sidebar::before {
   background: var(--page); border-right: var(--frame-border) solid var(--line);
-  border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
+  border-top-left-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 :root[data-mode="dark"] .sidebar::before {
   background: linear-gradient(var(--fill-1), var(--fill-1)), var(--page);
 }
+/* The panes are a sheet of their own, floating as the side panel does (the owner, 12-24: "bottom
+   corners here and margins similar to the right side"): the pane's corner on all four, the frame's
+   1 pt line and lift, and the gap below it and at the window's right edge, on the frame's colour. Its
+   left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
+   floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
+   inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
+   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. */
+@property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
-.main::before {
-  background: var(--pane-ground); border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k));
+.main::before, .main::after {
+  --rim-end: inherit; --sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));
+  inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));
+  border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
-.app[data-sidebar-folded] .main::before { border-top-left-radius: var(--sq-frame); }
-.panel[data-top-right] > .panel-body { border-top-right-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
-.app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body { border-top-left-radius: var(--sq-frame); corner-shape: superellipse(var(--sq-k)); overflow: clip; }
+.main::before {
+  background: var(--pane-ground);
+  box-shadow: var(--shadow-pane-ground);
+  clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) var(--frame-border));
+}
+.app[data-sidebar-folded] .main::before {
+  clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) 0); }
+.main::after {
+  content: ""; position: absolute; pointer-events: none; z-index: var(--z-page);
+  border: var(--frame-border) solid var(--line-strong); box-shadow: var(--shadow-frame);
+}
+/* A page over the panes is the whole column, so the sheet and its outline are the page's and run to
+   the window's gap: ended at the chat, the rim's edge stood in the page as a stray line where the
+   split was. */
+.app[data-page-open] .main::before, .app[data-page-open] .main::after { --sheet-end: calc(var(--pane-gap) - var(--frame-border)); }
+/* What the sheet holds stops at its gaps: the panes above the gap below, and at the window's right
+   edge where no floating panel brings its own; a page the same. */
+.panehost:not([data-panel="beside"]) { margin: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0; }
+.panehost[data-panel="beside"] > .view-main { margin-bottom: var(--pane-gap); }
+.main > .page-overlay { inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0; }
+/* The picture a pane or a page lays under its content, and the text scrolled under it, stop at the
+   sheet's corners: its bottom two on the panes' place (or the panel's full view standing in it), its
+   top right on the panes at the window's top right (`data-top-right`) or beside the floating panel
+   (`data-rim-right`, PaneHost), its top left on the first pane, and all four on a page's wall. A web
+   page's native view draws over all of it, so it is cut to the corner inside the line. */
+.panehost > .view-main, .panehost > .view-panel[data-full] {
+  border-radius: 0 0 var(--pane-corner) var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip;
+  --pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border)); }
+.panel[data-top-right] > .panel-body, .panel[data-rim-right] > .panel-body { border-top-right-radius: var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
+.panel[data-first-leaf] > .panel-body, .view-panel[data-full] > .panel > .panel-body { border-top-left-radius: var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
+.page-overlay .page-wall-host { border-radius: var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
 .resize-handle[data-top], .panel-edge { clip-path: inset(var(--frame-top) -4px 0 -4px); }
+/* The side panel floats beside the panes (the owner, 12-24): a sheet of its own, set into the frame as
+   the sidebar is, with the frame's colour in the gap round it, the frame's 1 pt line and its lift on
+   its own edge, and the pane's corner on its four. Solid: the card is the canvas, never the
+   see-through ground. Expanded, the panel is the panes' place and stays a sheet under the rim. */
+/* The radius the web page's native view is cut to (BrowserPane), which draws above all of this. The
+   panel's corner, inside its line. */
+@property --pane-view-radius { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* The gap's colour, from the rim down: the title row above it is the window's, as beside the sidebar. */
+.panehost[data-panel="beside"] > .view-panel { background: linear-gradient(var(--chrome-ground) 0 0) 0 var(--frame-top) / 100% 100% no-repeat; }
+.panehost[data-panel="beside"] > .view-panel > .panel > .panel-body {
+  /* Its top line is the rim's, level with the sidebar's (the owner, 12-24): no gap above, the border on
+     the rim's own 1 pt. The other sides keep the gap, less the frame's 1 pt beside them and the divider.
+     The line is the rim's colour over the rim's ground, `--page`, so it reads as the sidebar's. */
+  margin: calc(0px - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
+  border: var(--frame-border) solid var(--line-strong);
+  background: linear-gradient(var(--canvas) 0 0) padding-box, linear-gradient(var(--page) 0 0) border-box;
+  border-radius: var(--pane-corner);
+  corner-shape: var(--corner-frame); overflow: clip; box-shadow: var(--shadow-frame);
+  --pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));
+}
+/* The divider is the gap (the owner, 12-24). Its 1 pt box keeps the gap's colour in every state, the
+   whole gap takes the pointer, and the lit line runs down the gap's middle with round ends, stopping
+   where the pane corners either side begin: on the chat's edge it squared off the chat's corner. The
+   web page's view starts inside the panel's line, so the line in the gap is never under it. */
+.panehost[data-panel="beside"] > .panel-edge { background: var(--chrome-ground);
+  clip-path: inset(var(--frame-top) calc(0px - var(--pane-gap)) 0 -4px); }
+.panehost[data-panel="beside"] > .panel-edge::before {
+  inset: calc(var(--frame-top) + var(--pane-corner)) auto calc(var(--pane-gap) + var(--pane-corner)) calc((var(--pane-gap) - 3px) / 2);
+  width: 3px; border-radius: var(--r-pill); }
+.panehost[data-panel="beside"] > .panel-edge::after { inset: 0 calc(var(--frame-border) - var(--pane-gap)) 0 -3px; }
 /* A page over the panes hides them: its ground is the panes' own see-through sheet, so whatever they
    held would show through it, their bars through the page's clear bar as well. */
 :root:has(.page-overlay) .main :is(.panel, .view-panel):not(.page-overlay *) { visibility: hidden; }
@@ -289,9 +363,14 @@ input.sb-space-name { flex: 1; }
 .window-trail { position: absolute; z-index: var(--z-window-chrome); top: 0; right: 14px; height: var(--frame-top); display: flex; align-items: center; gap: 2px; }
 .window-trail button { -webkit-app-region: no-drag; }
 .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px - var(--frame-border)); }
-.app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--frame-border)); }
+/* How many buttons the trail shows is the shell's `data-trail` (AppShell, SidePaneToggle): one for the
+   panel alone, two with the session's beside it. Put away with its tabs open, the panel still offers
+   both, and a bar that kept room for one laid its ⋯ exactly under "Hide session". The bar ends at the
+   sheet's gap from the window's edge, so its room is counted from there. */
+.app[data-trail="1"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px - var(--pane-gap)); }
+.app[data-trail="2"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 2px - var(--pane-gap)); }
 /* The side panel's tabs share the row with the trail's two buttons, and stop a gap short of them. */
-.app:has(> .window-trail) .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px); }
+.app[data-trail] .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px); }
 /* ── Linux and Windows: the system's window controls (`data-window-controls`, platform.ts) ──
    No traffic lights at the left, so the lead starts at the trail's own 12px in. The system draws its
    minimise, maximise and close over the head row's right end (main/window-chrome.ts), and what sits
@@ -301,8 +380,9 @@ input.sb-space-name { flex: 1; }
   --controls-w: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px))); }
 :root[data-window-controls="overlay"] .window-trail { right: calc(12px + var(--controls-w)); }
 :root[data-window-controls="overlay"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + var(--controls-w) - var(--frame-border)); }
-:root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px + var(--controls-w) - var(--frame-border)); }
-:root[data-window-controls="overlay"] .app:has(> .window-trail) .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px + var(--controls-w)); }
+:root[data-window-controls="overlay"] .app[data-trail="1"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 28px + 2px + var(--controls-w) - var(--pane-gap)); }
+:root[data-window-controls="overlay"] .app[data-trail="2"] .panel[data-top-right]:not([data-tabbed]) > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 2px + var(--controls-w) - var(--pane-gap)); }
+:root[data-window-controls="overlay"] .app[data-trail] .panel[data-top-right][data-tabbed] > .panel-bar { padding-right: calc(14px + 2 * 28px + 2px + 8px + var(--controls-w)); }
 :root[data-window-controls="overlay"] .media-viewer-head { padding-right: calc(12px + var(--controls-w)); }
 .panel[data-first-leaf] > .panel-bar, .page-overlay-bar { transition: padding-left var(--dur-move) var(--ease-in-out-strong); }
 .app[data-sidebar-collapsed] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar, .app[data-sidebar-collapsed] .page-overlay-bar {

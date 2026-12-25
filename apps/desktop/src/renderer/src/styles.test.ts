@@ -643,6 +643,17 @@ describe("§6 motion table", () => {
     expect(blockAfter("@keyframes rl-msg-in")).toContain("translateY(6px)");
   });
 
+  /* A new session opens on the rise an existing one opens on (the owner, 12-24): the rows' animation,
+     name, rung and curve, carried by the greeting's words. The words and not the greeting's box,
+     which the picture reads to calm the place under it. */
+  it("a new session's greeting opens on the same rise as an existing session's rows", () => {
+    const declared = (sel: string) => bodiesFor(sel).join(" ").match(/animation:\s*([^;]+)/)?.[1]?.trim();
+    const rows = declared(".transcript-col > [data-enter]");
+    expect(rows).toBe("rl-msg-in var(--dur-enter) var(--ease-out-strong)");
+    expect(declared('.session-pane[data-composer="hero"] .hero-greeting > span')).toBe(rows);
+    expect(RULES.filter((r) => r.selectors.includes(".hero-greeting") && /animation:/.test(r.body))).toEqual([]);
+  });
+
   /* The lines Realm writes about the session — the run receipt, the seams, an error, the closing
      summary, the live label — arrived on the block rung above, and a strong ease-out under a quiet
      grey line reads as a stamp rather than an arrival. THE mutants: putting any of them back on
@@ -2296,8 +2307,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     const rim = bodiesFor(".workspace-frame::after").join(" ");
     expect(rim).toContain("inset: var(--frame-top) 0 0");
     expect(rim).toContain("border: var(--frame-border) solid var(--line-strong); border-bottom: 0");
-    expect(rim).toContain("border-radius: var(--sq-frame) var(--sq-frame) 0 0");
-    expect(rim).toContain("corner-shape: superellipse(var(--sq-k))");
+    expect(rim).toContain("border-radius: var(--pane-corner) var(--pane-corner) 0 0");
+    expect(rim).toContain("corner-shape: var(--corner-frame)");
     expect(rim).toContain("box-shadow: var(--shadow-frame)");
     expect(rim).toContain("pointer-events: none");
     expect(bodiesFor(".sidebar::before").join(" ")).toContain("border-right: var(--frame-border) solid var(--line)");
@@ -2306,8 +2317,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".main::before").join(" ")).toContain("inset: var(--frame-top) 0 0");
     expect(bodiesFor(".panel-bar").join(" ")).toContain("height: var(--frame-top)");
     expect(bodiesFor(".page-overlay-bar").join(" ")).toContain("min-height: calc(var(--frame-top) + var(--frame-border))");
-    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--sq-frame)");
-    expect(bodiesFor(".app[data-sidebar-folded] .panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--sq-frame)");
+    expect(bodiesFor(".panel[data-top-right] > .panel-body").join(" ")).toContain("border-top-right-radius: var(--pane-corner)");
+    expect(bodiesFor(".panel[data-first-leaf] > .panel-body").join(" ")).toContain("border-top-left-radius: var(--pane-corner)");
     for (const selector of [".resize-handle[data-top]", ".panel-edge"]) {
       expect(bodiesFor(selector).join(" ")).toContain("clip-path: inset(var(--frame-top) -4px 0 -4px)");
     }
@@ -2635,7 +2646,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
     // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
-    for (const rim of [".workspace-frame::before", ".workspace-frame::after"]) {
+    for (const rim of [".workspace-frame::before", ".workspace-frame::after", ".main::after"]) {
       expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
     }
   });
@@ -5842,7 +5853,7 @@ describe("the machine pane's screen", () => {
        so its raised shadow follows the same silhouette. */
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain("corner-shape: superellipse(var(--sq-k))");
-    expect(screen).toMatch(/border-radius: var\(--sq-frame\);/);
+    expect(screen).toContain("border-radius: var(--sq-screen);");
     expect(RULES.filter((r) => r.selectors.includes(":root[data-squircle] .machine-screen"))).toEqual([]);
 
     // The picture keeps its square edge, on both paths a frame can arrive by.
@@ -5858,7 +5869,7 @@ describe("the machine pane's screen", () => {
        drifting. A drift is not a crash: it is a picture whose corner is a degree off the ground's,
        which nobody notices and everybody feels. */
     expect(tokensCss).toContain("--r-frame: 16px;");
-    expect(tokensCss).toContain("--sq-frame: calc(var(--r-frame) * 1.6);");
+    expect(tokensCss).toContain("--sq-screen: calc(var(--r-frame) * 1.6);");
     expect(SCREEN_RADIUS).toBe(16 * 1.6);
     const screen = bodiesFor(".machine-screen").join(" ");
     expect(screen).toContain(`padding: ${SCREEN_PAD}px`);
@@ -7631,15 +7642,44 @@ describe("a turn's shelf", () => {
   });
 });
 
-describe("the Running tray's resize grip", () => {
-  it("keeps its press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
+describe("the Running tray", () => {
+  const tokenPx = (name: string): number => {
+    const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
+    const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+    return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
+  };
+
+  it("puts every corner on a rung its box can take, concentric with the card", () => {
+    // THE MUTANTS: a row, a space, "+N more" or Stop back on its --sq-* radius, which clamps on a box
+    // shorter than twice it; the folded tray, its head or a snap target back on a capsule; the open card
+    // off the menus' corner.
+    const squircle = (rung: string) => `border-radius: var(--sq-${rung}); corner-shape: superellipse(var(--sq-k))`;
+    const parts = [[".running-tray-row", "md", 40], [".running-tray-space", "md", tokenPx("--h-md")],
+      [".running-tray-more", "md", tokenPx("--h-md")], [".running-tray-stop", "sm", tokenPx("--h-sm")]] as const;
+    for (const [sel, rung, height] of parts) {
+      expect(bodiesFor(sel).join(" "), sel).toContain(`border-radius: var(--r-${rung}); corner-shape: var(--corner-${rung})`);
+      expect(2 * tokenPx(`--r-${rung}`), sel).toBeLessThanOrEqual(height);
+    }
+    // Folded, the tray is one 36px head and the padding above and below it: a tall field, on its corner.
+    const folded = 36 + 2 * tokenPx("--sp-1");
+    expect(folded).toBe(tokenPx("--h-lg"));
+    for (const sel of [".running-tray", ".running-tray-target"])
+      expect(bodiesFor(sel).join(" "), sel).toContain(squircle("md"));
+    // The head's corner is the tray's less the padding round it, folded and open.
+    expect(bodiesFor(".running-tray-head").join(" ")).toContain(squircle("sm"));
+    expect(tokenPx("--r-md") - tokenPx("--sp-1")).toBe(tokenPx("--r-sm"));
+    for (const sel of [".running-tray[data-open]", ".popover"]) expect(bodiesFor(sel).join(" "), sel).toContain(squircle("lg"));
+    expect(bodiesFor(".running-tray[data-open] .running-tray-head").join(" ")).toContain("border-radius: var(--r-md); corner-shape: var(--corner-md)");
+    expect(tokenPx("--r-panel") - tokenPx("--sp-1-5")).toBe(tokenPx("--r-md"));
+  });
+
+  it("draws a row's focus ring inside it, where the scrolling list can't clip it", () => {
+    expect(css).toContain(":is(.running-tray-open, .running-tray-more):focus-visible { outline: var(--outline-focus); outline-offset: calc(-1 * var(--focus-width)); }");
+  });
+
+  it("keeps its resize grip's press box on the corner and its dots inside the card's curve and clear of a folded count", () => {
     // THE MUTANTS: the press box moved in off the corner, one place's dots left out, the dots back on the
     // corner (inset 5px), or pushed in onto a folded space's count.
-    const tokenPx = (name: string): number => {
-      const v = tokensCss.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim() ?? "";
-      const alias = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
-      return alias ? tokenPx(alias) : Number(/^([\d.]+)px$/.exec(v)?.[1] ?? NaN);
-    };
     const grip = bodiesFor(".running-tray-resize").join(" ");
     const dotsX = Number(/--tray-dots-x:\s*([\d.]+)px/.exec(grip)?.[1]);
     const dotsY = Number(/--tray-dots-y:\s*([\d.]+)px/.exec(grip)?.[1]);
@@ -7661,9 +7701,10 @@ describe("the Running tray's resize grip", () => {
     const near = [box + dotsX + step / 2, box + dotsY + step / 2] as const;
     const centres = [0, step].flatMap((dx) => [0, step].map((dy) => [near[0] + dx, near[1] + dy] as const));
     // The open card's corner, superellipse(K) being |x|^n + |y|^n = 1 with n = 2^K, then its straight sides.
-    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--r-panel); corner-shape: var(--corner-lg)");
-    const r = tokenPx("--r-panel");
-    const n = 2 ** Number(/--corner-lg:\s*superellipse\(([\d.]+)\)/.exec(tokensCss)?.[1]);
+    expect(bodiesFor(".running-tray[data-open]").join(" ")).toContain("border-radius: var(--sq-lg); corner-shape: superellipse(var(--sq-k))");
+    const [, rung, factor] = /--sq-lg:\s*calc\(var\((--[\w-]+)\) \* ([\d.]+)\)/.exec(tokensCss) ?? [];
+    const r = tokenPx(rung ?? "--none") * Number(factor);
+    const n = 2 ** Number(/--sq-k:\s*([\d.]+);/.exec(tokensCss)?.[1]);
     const curve = Array.from({ length: 2001 }, (_, i) => {
       const t = (i / 2000) * (Math.PI / 2);
       return [r - r * Math.cos(t) ** (2 / n), r - r * Math.sin(t) ** (2 / n)] as const;

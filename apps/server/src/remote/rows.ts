@@ -174,6 +174,8 @@ export class SessionProjector {
         if (ev.payload.goal) {
           return put({ key: `u:${seq}`, seq, kind: "notice", text: goalTurnLabel(ev.payload.goal), detail: ev.payload.text, goal: ev.payload.goal });
         }
+        // The team board's own words, which name it, are a line for the same reason.
+        if (ev.payload.board) return put({ key: `u:${seq}`, seq, kind: "notice", text: ev.payload.text });
         const files = ev.payload.attachments.map((a) => ({ path: a.path, name: givenAttachmentName(a.path, this.o.attachmentsDir), mime: a.mime }));
         const teammateId = ev.payload.from?.teammateId;
         const tabs = ev.payload.tabs?.map((t) => phoneTabCard(t, this.o.home ?? null)) ?? [];

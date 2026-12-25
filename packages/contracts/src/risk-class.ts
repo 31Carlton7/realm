@@ -68,6 +68,8 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  *     Connections and Settings pages show them; never a value;
  *   - `machine_status` — the Mac's memory, swap and load, Realm's processes by size and owner, and other
  *     apps by name and size, as Settings ▸ RAM shows them; no process's arguments or environment;
+ *   - `pr_wait`, `pr_status` — pull requests as this Mac's own `gh` reads them: checks, review and
+ *     whether each can merge. Neither has a way to write to GitHub;
  *   - `agent_peers` — the other sessions in this space and whether each can be asked;
  *   - `agent_status` — this session's own delegated runs, without collecting them;
  *   - `schedule_list` — the space's schedules and its teammates' clocks;
@@ -77,6 +79,7 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  *     how it is set up, as its page shows it;
  *   - `teammate_sessions` — a teammate's task sessions by title and state, and the PR or release each made;
  *   - `space_teams` — every space of the profile and who is on its team, as the sidebar shows them; a Lead's only;
+ *   - `team_board` — the space's work by owner and state, as Realm reads it from GitHub with this Mac's own `gh`;
  *   - `memory_index`, `memory_read`, `memory_search` — the memory repo, which refuses a secret's shape
  *     on every write;
  *   - `goal_status` — the session's goal, turns and budget.
@@ -84,7 +87,7 @@ const SHOWS_ELSEWHERE = "it shows what is outside this space";
  * NEVER class `read` (without `asksFirst`) a tool that changes state, sends something, moves the
  * user's screen or reveals a secret value: such a name runs with no prompt from either engine. Classed
  * otherwise on purpose: `docs_open`, `docs_reveal`, `pane_show`, `session_open`, `space_switch`, `space_create` (each changes what is
- * on screen); `team_message` (puts a turn in a teammate's chat); `team_set_access` (changes a teammate's mode); `teammate_create`, `teammate_update`, `teammate_archive`, `teammate_set_lead`, `teammate_reorder` (add or change a teammate);
+ * on screen); `team_message`, `team_board_update` (each puts a turn in a teammate's chat); `team_set_access` (changes a teammate's mode); `teammate_create`, `teammate_update`, `teammate_archive`, `teammate_set_lead`, `teammate_reorder` (add or change a teammate);
  * `teammate_run_clock` (puts a turn in a teammate's chat).
  */
 export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
@@ -98,6 +101,8 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-workspace__settings_get": read,
   "realm-workspace__realm_capabilities": read,
   "realm-workspace__machine_status": read,
+  "realm-workspace__pr_wait": read,
+  "realm-workspace__pr_status": read,
   "realm-agent__agent_peers": read,
   "realm-agent__agent_status": read,
   "realm-schedule__schedule_list": read,
@@ -108,6 +113,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-team__teammate_get": read,
   "realm-team__teammate_sessions": read,
   "realm-team__space_teams": read,
+  "realm-team__team_board": read,
   "realm-memory__memory_index": read,
   "realm-memory__memory_read": read,
   "realm-memory__memory_search": read,
@@ -200,6 +206,7 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-schedule__schedule_delete": internal,
 
   "realm-team__team_message": internal,
+  "realm-team__team_board_update": internal,
   "realm-team__team_set_access": internal,
   "realm-team__teammate_create": internal,
   "realm-team__teammate_update": internal,

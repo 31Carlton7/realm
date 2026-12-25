@@ -31,11 +31,11 @@ const under = (parent: string, id: string, name: string, input: Record<string, u
 const result = (id: string, content: string, isError = false) => sessionEvent("tool_result", { toolUseId: id, content, isError });
 
 async function mount(over: { shown?: string; settings?: Record<string, unknown>; transcripts?: Record<string, SessionEvent[]>;
-  status?: Record<string, "idle" | "running" | "waiting_permission">; children?: DelegatedChild[];
+  status?: Record<string, "idle" | "running" | "waiting_permission">; children?: DelegatedChild[]; place?: number;
   /** Sessions whose transcript the window has not read yet, and a hook on the api before anything renders. */
   unread?: string[]; before?: (api: ReturnType<typeof fakeApi>, store: ReturnType<typeof createAppStore>) => void } = {}) {
   const api = fakeApi({ items: ITEMS, sessions: [LEAD, LUNA, FABLE], delegatedChildren: { se1: over.children ?? CHILDREN },
-    delegatedRuns: { se1: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true }] }, settings: over.settings });
+    delegatedRuns: { se1: [{ sessionId: "se2", startedAt: 0, detached: true, owned: true, place: over.place }] }, settings: over.settings });
   const store = createAppStore(api); await store.getState().boot();
   store.setState({
     transcripts: Object.fromEntries(Object.entries({ se1: [], se2: [], se3: [], ...over.transcripts }).filter(([id]) => !over.unread?.includes(id)).map(([id, evs]) => [id, { lastSeq: evs.length, t: reduceAll(evs) }])),
@@ -67,10 +67,86 @@ describe("which sub-agent is showing", () => {
     expect(await viewer("Write the migration")).toBeInTheDocument();
   });
 
-  it("an id that names nothing any more is the overview, not an empty viewer", async () => {
-    await mount({ settings: { "ui.agentsShown": { se1: "gone" } } });
+  it("an id that names nothing any more says it is gone, and its Back goes to all of them", async () => {
+    const { store } = await mount({ settings: { "ui.agentsShown": { se1: "gone" } } });
+    const view = await screen.findByRole("region", { name: "Sub-agent" });
+    // THE MUTANT: the lookup left pending once both reads have answered, a loader that spins on.
+    expect(await within(view).findByRole("heading", { name: "This sub-agent is gone" })).toBeInTheDocument();
+    expect(view).toHaveTextContent("It isn't in its session anymore.");
+    expect(within(view).queryByRole("status", { name: "Finding this sub-agent" })).toBeNull();
+    fireEvent.click(within(view).getByText("Back to sub-agents", { selector: ".empty-state button" }));
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
     expect(await screen.findByRole("heading", { name: /^Sub-agents/ })).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /^Sub-agent:/ })).toBeNull();
+  });
+});
+
+describe("a sub-agent waiting its turn", () => {
+  it("shows its brief and its place, can be stopped, and becomes its log when it begins", async () => {
+    const { api, store } = await mount({ shown: "se2", status: { se2: "idle" }, place: 1 });
+    const view = await viewer("Write the tests");
+    expect(view.querySelector(".subagent-status-pill")).toHaveTextContent(/^Waiting for the Mac · next in line$/);
+    // THE MUTANT: its empty log drawn, a blank page under a head that says it is waiting.
+    expect(within(view).getByRole("region", { name: "What it was asked" })).toHaveTextContent("Write the tests");
+    expect(view).toHaveTextContent("It starts by itself when its turn comes.");
+    fireEvent.click(within(view).getByRole("button", { name: "Stop Write the tests" }));
+    await waitFor(() => expect(api.calls).toContain("interrupt:se2"));
+
+    act(() => store.setState({ sessionStatus: { ...store.getState().sessionStatus, se2: "running" }, delegatedRuns: { se1: [{ sessionId: "se2", startedAt: Date.now(), detached: true, owned: true }] } }));
+    expect(view).not.toHaveTextContent("It starts by itself");
+    expect(view.querySelector(".subagent-status-pill")).toHaveTextContent(/^Running/);
+  });
+});
+
+describe("a tab restored on a sub-agent the window has not found yet", () => {
+  /** The lead's transcript is read after the tab is drawn, and held in flight, as at launch. */
+  const restore = (events: SessionEvent[]) => mount({ settings: { "ui.agentsShown": { se1: "t1" } }, unread: ["se1"], before: (api) => {
+    api.data.sessionEvents.se1 = events.map((event, i) => ({ seq: i + 1, sessionId: "se1", event }));
+    api.delays["sessionEvents:se1"] = 60;
+  } });
+
+  it("shows the log's loader in the body while it is looked up, then the sub-agent once it is found", async () => {
+    await restore([launch("t1", "Audit the mapper")]);
+    const view = await screen.findByRole("region", { name: "Sub-agent" });
+    // THE MUTANT: render nothing while the lookup is pending, the blank body this replaces.
+    const loading = within(view).getByRole("status", { name: "Finding this sub-agent" });
+    expect(loading).toHaveClass("subagent-view-loading");
+    expect(loading.closest(".subagent-view-body")).not.toBeNull();
+    expect(loading.querySelector(".spinner")).toHaveAttribute("data-size", "32");
+    expect(within(view).getByRole("button", { name: "Back to sub-agents" })).toBeInTheDocument();
+    const found = await viewer("Audit the mapper");
+    expect(within(found).getByText("What it has done")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "Finding this sub-agent" })).toBeNull();
+  });
+
+  it("says it is gone when the lead's transcript answers without it, and the loader goes", async () => {
+    await restore([]);
+    const view = await screen.findByRole("region", { name: "Sub-agent" });
+    expect(within(view).getByRole("status", { name: "Finding this sub-agent" })).toBeInTheDocument();
+    // THE MUTANT: fall back to the overview, so a restored tab on a deleted agent silently lands elsewhere.
+    expect(await within(view).findByRole("heading", { name: "This sub-agent is gone" })).toBeInTheDocument();
+    expect(within(view).queryByRole("status", { name: "Finding this sub-agent" })).toBeNull();
+  });
+});
+
+describe("the viewer's crumb", () => {
+  it("is a button that goes back as the chevron does", async () => {
+    const { store } = await mount({ shown: "se3" });
+    const head = (await viewer("Write the migration")).querySelector(".subagent-view-head") as HTMLElement;
+    const crumb = within(head).getByRole("button", { name: "Sub-agents" });
+    // Enter and Space activate a native <button> in the browser; jsdom has no default actions, so
+    // what is held here is that it IS one, in the tab order, wired to the chevron's way back.
+    expect(crumb.tagName).toBe("BUTTON");
+    expect(crumb).toHaveAttribute("type", "button");
+    expect(crumb.tabIndex).toBe(0);
+    expect(crumb).toHaveClass("subagent-ghost");
+    // THE MUTANT: the crumb left a span, or a button with no handler, so only the chevron goes back.
+    fireEvent.click(crumb);
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
+    expect(await screen.findByRole("heading", { name: /^Sub-agents/ })).toBeInTheDocument();
+    // And the chevron still does.
+    await store.getState().openAgentsTab("se1", { childId: "se3" });
+    fireEvent.click(within(await viewer("Write the migration")).getByRole("button", { name: "Back to sub-agents" }));
+    await waitFor(() => expect(store.getState().agentsShown.se1).toBeUndefined());
   });
 });
 
@@ -324,7 +400,7 @@ describe("a delegated sub-agent's foot (#993)", () => {
 
   it("joins a read already on its way that succeeds, with no failure on the way", async () => {
     await mount({ shown: "se2", unread: ["se2"], before: (a, store) => {
-      a.delays["sessionEvents:se2"] = 40;
+      a.delays["sessionEvents:se2"] = 800;
       void store.getState().openSession("se2");
     } });
     const view = await viewer("Write the tests");
@@ -332,7 +408,7 @@ describe("a delegated sub-agent's foot (#993)", () => {
     // THE MUTANT: an open that comes back with no log yet taken as a failed one.
     expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
     expect(within(view).getByRole("status", { name: "Reading its log" })).toBeInTheDocument();
-    expect(await within(view).findByRole("log", { name: "Transcript" })).toBeInTheDocument();
+    expect(await within(view).findByRole("log", { name: "Transcript" }, { timeout: 4_000 })).toBeInTheDocument();
     expect(within(view).queryByRole("button", { name: "Try again" })).toBeNull();
   });
 

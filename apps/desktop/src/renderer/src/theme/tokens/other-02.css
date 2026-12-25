@@ -256,6 +256,12 @@
   --pane-ground: color-mix(in srgb, var(--canvas) min(calc(92% + (var(--pane-alpha) - 84%) * 0.5), calc(var(--pane-alpha) * 92 / 84)), transparent);
 }
 
+/* With the background Off no picture covers the panes, so their sheet is the theme's canvas, solid,
+ * and the desktop never shows through a session, a page or a side pane (the owner, 12-24: "if we
+ * remove background, don't use a transparent pane, instead have a solid background color"). The
+ * prompter goes solid with it. The sidebar keeps its own control. */
+:root[data-background-off], :root[data-mode="light"][data-background-off] { --pane-ground: var(--canvas); --prompter-alpha: 100%; }
+
 /* A THEMED palette's sidebar starts where the light face's does, for the same reason in another
  * form. The material under the window is the system's grey; Realm's own dark ground is a near-grey
  * too, so 55% of it over the material reads as itself — but a palette with a hue (Rosé Pine's

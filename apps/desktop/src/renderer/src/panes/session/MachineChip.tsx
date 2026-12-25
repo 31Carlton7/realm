@@ -1,19 +1,20 @@
-import { LOCAL_HOST, hostLine, type Host, type HostKind } from "@realm/contracts";
+import { LOCAL_HOST, hostLine, type Host } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import type { MenuItem } from "../../components/Menu";
 import { ChipMenu } from "./Composer";
 
-const MARK: Record<HostKind, string> = { mac: "apple", gcp: "googleCloud", aws: "aws", blaxel: "blaxel", azure: "cloud" };
+/** A host's mark: the Apple for a Mac, its driver's logo for the rest. */
+const markOf = (h: Pick<Host, "kind" | "driver">) => (h.kind === "mac" ? "apple" : h.driver?.logo ?? "cloud");
 
-export function HostMark({ kind, size }: { kind: HostKind; size: number }) {
-  return <Icon name={MARK[kind]} size={size} colored />;
+export function HostMark({ logo, size }: { logo: string; size: number }) {
+  return <Icon name={logo} size={size} colored />;
 }
 
 /** The menu's rows: this Mac and any other Mac, then the cloud hosts under their own head, then
  *  "Add a computer…". A host Realm cannot run a turn on yet is listed, greyed, with its state. */
 export function machineMenuItems(hosts: readonly Host[], current: string, onAddComputer: () => void): MenuItem[] {
   const row = (h: Host): MenuItem => ({
-    label: h.name, detail: hostLine(h), icon: <HostMark kind={h.kind} size={20} />,
+    label: h.name, detail: hostLine(h), icon: <HostMark logo={markOf(h)} size={20} />,
     checked: h.id === current, disabled: !h.available,
     title: h.available ? undefined : `Realm cannot run sessions on ${h.name} yet`,
     onSelect: () => {},
@@ -36,7 +37,7 @@ export function MachineChip({ hosts, current, onAddComputer }: { hosts: readonly
   const name = here?.name ?? (current === LOCAL_HOST ? "This Mac" : "Another computer");
   return (
     <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" inApp menuClassName="machine-menu"
-      icon={<HostMark kind={here?.kind ?? "mac"} size={12} />} label={name}
+      icon={<HostMark logo={here ? markOf(here) : "apple"} size={12} />} label={name}
       items={machineMenuItems(hosts, current, onAddComputer)} />
   );
 }

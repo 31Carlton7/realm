@@ -9,8 +9,8 @@ import { SIDEBAR_WIDTH } from "./sidebar-width";
 
 const KEY = "ui.sidebarWidth";
 
-/** The shell, not the Sidebar alone: the width is a number the column and the collapse animation
- *  both read off `.app`, so the control and the thing it moves are only together here. */
+/** The shell, not the Sidebar alone: the width comes from the store the shell boots, and the test
+ *  that it stays off `.app` needs `.app` there. */
 async function mountShell(over: Parameters<typeof fakeApi>[0] = {}) {
   const api = fakeApi(over);
   const store = createAppStore(api);
@@ -20,7 +20,7 @@ async function mountShell(over: Parameters<typeof fakeApi>[0] = {}) {
 }
 
 const handle = () => screen.getByRole("separator", { name: "Sidebar width" });
-const painted = () => (document.querySelector(".app") as HTMLElement).style.getPropertyValue("--sidebar-w");
+const painted = () => document.getElementById("app-sidebar")!.style.getPropertyValue("--sidebar-w");
 
 /** jsdom implements no PointerEvent, and `fireEvent.pointerDown` falls back to a plain Event — which
  *  carries no `clientX` and no `button`, so a drag staged that way is a gesture with no coordinates
@@ -119,10 +119,10 @@ describe("resizing the sidebar", () => {
   });
 
   it("moves the column without re-rendering the shell behind it", async () => {
-    // THE store-per-move mutant: set the width through React on every pointermove. The variable
-    // lives on `.app`, so each move would re-render the sidebar, the pane host and every pane in
-    // it — a hundred times a second, for a number in a style attribute. What proves the difference
-    // is that the column tracks the pointer while the store has not heard anything yet.
+    // THE store-per-move mutant: set the width through React on every pointermove, re-rendering the
+    // sidebar and every row in it a hundred times a second, for a number in a style attribute. What
+    // proves the difference is that the column tracks the pointer while the store has not heard
+    // anything yet.
     const { store } = await mountShell();
     pointer("pointerdown", 300);
     for (let x = 304; x <= 340; x += 4) pointer("pointermove", x);
@@ -250,6 +250,21 @@ describe("resizing the sidebar", () => {
     pointer("pointerdown", 300);
     unmount();
     expect(documentAttributes()).toEqual(before);
+  });
+
+  it("keeps the width on the column, never on the shell", async () => {
+    // A custom property set on `.app` is inherited by every element in the window: in a long chat,
+    // each move of the edge restyled about a hundred thousand of them. Only the column reads it.
+    await mountShell({ settings: { [KEY]: 360 } });
+    const shell = document.querySelector(".app") as HTMLElement;
+    expect(shell.style.getPropertyValue("--sidebar-w")).toBe("");
+    pointer("pointerdown", 360);
+    pointer("pointermove", 380);
+    expect(painted()).toBe("380px");
+    expect(shell.style.getPropertyValue("--sidebar-w")).toBe("");
+    pointer("pointerup", 380);
+    await waitFor(() => expect(painted()).toBe("380px"));
+    expect(shell.style.getPropertyValue("--sidebar-w")).toBe("");
   });
 
   it("is out of reach while the column is collapsed", async () => {

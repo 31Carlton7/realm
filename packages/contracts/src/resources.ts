@@ -185,11 +185,37 @@ export const WINDOWS_OPENED_AT_LAUNCH = 3;
  *  is given longer than the shared ten when memory is short. */
 export const WINDOW_PRESSURE_IDLE_MINUTES = { warn: 30, critical: 10 } as const;
 
+/**
+ * How many sub-agents work at once, across every session and teammate; the rest wait their turn
+ * ("Waiting for the Mac") and start by themselves. 0 is Automatic: `agentsAtOnce`, fewer while memory is
+ * short. A number is the person's own and is kept whatever the memory. It holds back starts only: a
+ * sub-agent at work is never stopped for it.
+ */
+export const AGENTS_AT_ONCE_KEY = "agents.atOnce";
+export const AGENTS_AT_ONCE_DEFAULT = 0;
+/** One waiting on a slow sibling is not stuck behind it. */
+export const AGENTS_AT_ONCE_MIN = 2;
+/** What Automatic runs before the machine has been read, or where it cannot be. */
+const AGENTS_AT_ONCE_UNREAD = 6;
+
+/**
+ * What Automatic comes to. An engine is small — a 24 GB Mac held 26 agent processes in 3.3 GB — but that
+ * Mac was 10 GB into swap, because of what agents run: builds, test suites, dev servers. So each one is
+ * given 2 GB to work in, out of what is left once macOS, Realm and the person's own apps have 8, and
+ * never more than one to a core. 16 GB is 4, 24 GB is 8. Half that while memory is short, and the fewest
+ * while it is critical.
+ */
+export function agentsAtOnce(machine: { totalBytes: number; cpus: number } | null, pressure: MemoryPressure): number {
+  if (pressure === "critical") return AGENTS_AT_ONCE_MIN;
+  const room = machine && machine.totalBytes > 0 ? Math.min(Math.floor((machine.totalBytes / 1024 ** 3 - 8) / 2), machine.cpus) : AGENTS_AT_ONCE_UNREAD;
+  return Math.max(AGENTS_AT_ONCE_MIN, pressure === "warn" ? Math.floor(room / 2) : room);
+}
+
 /** Every policy setting the Memory page writes, and the shape it is written in. */
 export const RESOURCE_POLICY_KEYS = [
   "sessions.engineIdleMinutes", "mcp.idleStopMinutes", "laya.idleStopMinutes", "simulators.idleShutdownMinutes",
   "browser.discardHiddenMinutes", "browser.keepHidden", "resources.adaptive",
-  "windows.idleUnloadMinutes", "windows.unloadIdle",
+  "windows.idleUnloadMinutes", "windows.unloadIdle", AGENTS_AT_ONCE_KEY,
 ] as const;
 export const ResourcePolicyKeySchema = z.enum(RESOURCE_POLICY_KEYS);
 export type ResourcePolicyKey = z.infer<typeof ResourcePolicyKeySchema>;
@@ -205,6 +231,9 @@ export const ResourcePoliciesSchema = z.object({
   adaptive: z.boolean(),
   windowIdleMinutes: z.number().int().nonnegative(),
   unloadIdleWindows: z.boolean(),
+  /** As set (0 is Automatic), and how many that is now. */
+  agentsAtOnce: z.number().int().nonnegative(),
+  agentsNow: z.number().int().positive(),
   effective: z.object({ engines: z.number(), mcp: z.number(), laya: z.number(), simulators: z.number(), browsers: z.number(), windows: z.number() }),
 });
 export type ResourcePolicies = z.infer<typeof ResourcePoliciesSchema>;

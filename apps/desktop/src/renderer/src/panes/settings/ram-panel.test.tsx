@@ -132,6 +132,15 @@ describe("Settings ▸ RAM", () => {
     await waitFor(() => expect(api.calls).toContain("resourcesSetPolicy:resources.adaptive:false"));
   });
 
+  it("says how many sub-agents work at once now, and takes a number instead", async () => {
+    const { api } = await mount({ resourcePolicies: { ...defaultResourcePolicies(), agentsNow: 5 } });
+    const pick = within(row("ram-agents")).getByLabelText("Sub-agents working at once");
+    expect(pick).toHaveDisplayValue("Automatic");
+    expect(row("ram-agents")).toHaveTextContent("5 right now. The rest wait their turn");
+    fireEvent.change(pick, { target: { value: "12" } });
+    await waitFor(() => expect(api.calls).toContain("resourcesSetPolicy:agents.atOnce:12"));
+  });
+
   it("unloads idle windows after four hours, sooner when memory is short, and keeps the old way a switch away", async () => {
     const { api } = await mount({ resourcePolicies: { ...defaultResourcePolicies(), effective: { ...defaultResourcePolicies().effective, windows: 30 } } });
     const idle = row("ram-window-idle");

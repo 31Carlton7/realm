@@ -1,18 +1,20 @@
 import { z } from "zod";
-import type { CloudProviderId } from "./cloud";
-import { DriverIdSchema } from "./computers";
+import { DriverIdSchema, DriverMetaSchema, type DriverId } from "./computers";
 import { LOCAL_HOST } from "./entities";
 
 /** What kind of computer a host is: this Mac, or a machine made by one of the drivers (`cloud_hosts`). */
-export type HostKind = "mac" | CloudProviderId;
-/** Checks a driver id, whatever `CloudProviderId` says (see there). */
-export const HostKindSchema = z.union([z.literal("mac"), DriverIdSchema]) as z.ZodType<HostKind, z.ZodTypeDef, HostKind>;
+export const HostKindSchema = z.union([z.literal("mac"), DriverIdSchema]);
+export type HostKind = "mac" | DriverId;
 
 /** A computer a session can run on, as the machine chip under the prompter lists it. */
 export const HostSchema = z.object({
   /** `LOCAL_HOST`, or a cloud host's id: the value `Session.host` holds. */
   id: z.string(),
   kind: HostKindSchema,
+  /** The name and mark of the driver that made a cloud host, from its `DriverMeta`; null for a Mac.
+   *  Carried on the host because `computers.drivers` lists only the drivers offered for a new
+   *  computer, and AWS is left out there while REALM_AWS_HOSTS is off. */
+  driver: DriverMetaSchema.pick({ name: true, logo: true }).nullable(),
   name: z.string(),
   /** This Mac's own name and chip ("Carlton's MacBook Pro · M4 Max"); null for a cloud host. */
   machine: z.string().nullable(),
@@ -27,8 +29,6 @@ export const HostSchema = z.object({
   available: z.boolean(),
 });
 export type Host = z.infer<typeof HostSchema>;
-
-export const HOST_PROVIDER_NAMES: Record<string, string> = { gcp: "Google Cloud", aws: "AWS", blaxel: "Blaxel" };
 
 function stateWords(h: Host): string | null {
   switch (h.state) {
@@ -46,5 +46,5 @@ function stateWords(h: Host): string | null {
 /** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running"). */
 export function hostLine(h: Host): string {
   if (h.kind === "mac") return h.machine ?? (h.id === LOCAL_HOST ? "This Mac" : "");
-  return [HOST_PROVIDER_NAMES[h.kind], h.region, stateWords(h)].filter(Boolean).join(" · ");
+  return [h.driver?.name, h.region, stateWords(h)].filter(Boolean).join(" · ");
 }

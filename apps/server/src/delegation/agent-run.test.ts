@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
 import WebSocket from "ws";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, type AgentHandle, type StartOptions, type FakeScript } from "@realm/adapters";
@@ -88,7 +88,7 @@ async function boot(opts: {
   script?: FakeScript; delayMs?: number;
   parentKind?: "fake" | "claude"; parentMode?: string;
   timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number };
-  maxDepth?: number; caps?: { perParent?: number; total?: number };
+  maxDepth?: number; atOnce?: number;
   titleGenerator?: (text: string) => Promise<string>;
 } = {}) {
   const home = tempDir("realm-ar-");
@@ -98,7 +98,7 @@ async function boot(opts: {
   app = await createApp({
     home, port: 0, adapters: { fake, claude: fake, codex: fake, "acp:gemini": fake },
     browserAgent: { fallbackKind: "fake", timeouts: { baseMs: 5000, perActMs: 0, pollMs: 20 } },
-    agentRun: { timeouts: opts.timeouts ?? { baseMs: 5000, perTurnMs: 0, pollMs: 20 }, maxDepth: opts.maxDepth, caps: opts.caps },
+    agentRun: { timeouts: opts.timeouts ?? { baseMs: 5000, perTurnMs: 0, pollMs: 20 }, maxDepth: opts.maxDepth, atOnce: opts.atOnce },
     titleGenerator: opts.titleGenerator,
   });
   const profile = new ProfilesStore(app.db).create({ name: "P", icon: "x", color: "#000" });
@@ -625,6 +625,90 @@ describe("environments — named, fresh worktree, or the space primary", () => {
     expect(app.sessions.list(spaceId)).toHaveLength(1);
   });
 
+  /** `folder` becomes a clone of a repository whose main has since gained 60 files. */
+  function initBehind(folder: string): { remote: string; old: string; latest: string } {
+    const remote = tempDir("realm-ar-remote-");
+    initRepo(remote);
+    git(folder, "clone", "-q", remote, ".");
+    const old = git(folder, "rev-parse", "HEAD").trim();
+    for (let i = 0; i < 60; i++) writeFileSync(join(remote, `new${String(i).padStart(2, "0")}.txt`), "x\n");
+    git(remote, "add", "."); git(remote, "commit", "-m", "sixty files");
+    return { remote, old, latest: git(remote, "rev-parse", "HEAD").trim() };
+  }
+
+  it("starts a worktree from the latest main when the folder is behind it, and says so", async () => {
+    // THE MUTANTS: the worktree branched off the folder's HEAD; origin/main read without a fetch.
+    const { spaceId, folder, parentId } = await boot();
+    const { old, latest } = initBehind(folder);
+    const ctx = { sessionId: parentId, spaceId };
+    const started = text(await app.agentRuns.start(ctx, { goal: "go", constraints: { newWorktree: true } }));
+    expect(started).toContain(`Its worktree starts from origin/main at ${latest.slice(0, 7)} (this space's folder is 1 commit behind it).`);
+    expect(git(childOf(spaceId, parentId).cwd!, "rev-parse", "HEAD").trim()).toBe(latest);
+    expect(git(folder, "rev-parse", "HEAD").trim()).toBe(old);
+    await app.agentRuns.wait(ctx, {});
+  });
+
+  it("starts from the folder when it has commits main lacks, and says how many", async () => {
+    // THE MUTANT: the latest main used whatever the folder holds — the lead's own commits left out.
+    const { spaceId, folder, parentId } = await boot();
+    initBehind(folder);
+    git(folder, "checkout", "-qb", "feature");
+    git(folder, "commit", "-q", "--allow-empty", "-m", "the lead's");
+    const own = git(folder, "rev-parse", "HEAD").trim();
+    const out = text(await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "go", constraints: { newWorktree: true } }));
+    expect(out).toContain(`Its worktree starts from this space's folder, feature at ${own.slice(0, 7)} (1 commit of its own, 1 commit behind origin/main).`);
+    expect(git(childOf(spaceId, parentId).cwd!, "rev-parse", "HEAD").trim()).toBe(own);
+  });
+
+  it("starts from the base it is given, and refuses one with no fresh worktree or no such commit", async () => {
+    // THE MUTANT: constraints.base dropped, so the child starts from main whatever was asked.
+    const { spaceId, folder, parentId } = await boot();
+    const { old } = initBehind(folder);
+    const ctx = { sessionId: parentId, spaceId };
+    const alone = await app.agentRuns.start(ctx, { goal: "go", constraints: { base: old } });
+    expect(alone.isError).toBe(true);
+    expect(text(alone)).toContain("needs constraints.newWorktree");
+    const missing = await app.agentRuns.start(ctx, { goal: "go", constraints: { newWorktree: true, base: "nope" } });
+    expect(missing.isError).toBe(true);
+    expect(text(missing)).toContain("nope is not a branch or commit in this repository");
+    expect(app.sessions.list(spaceId)).toHaveLength(1);
+    const out = text(await app.agentRuns.run(ctx, { goal: "go", constraints: { newWorktree: true, base: old } }));
+    expect(out).toContain(`Its worktree starts from ${old.slice(0, 7)}, as asked.`);
+    expect(git(childOf(spaceId, parentId).cwd!, "rev-parse", "HEAD").trim()).toBe(old);
+  });
+
+  it("reports only the child's own files when it moves to a newer main", async () => {
+    // THE MUTANT: the report diffed against where the child started — main's 60 files in it.
+    const { spaceId, folder, parentId } = await boot({ delayMs: 400 });
+    const { old } = initBehind(folder);
+    const pending = app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "go", constraints: { newWorktree: true, base: old } });
+    await waitFor(() => app.sessions.list(spaceId).length === 2);
+    const cwd = childOf(spaceId, parentId).cwd!;
+    await waitFor(() => app.sessions.events(childOf(spaceId, parentId).id, 0, 500).some((e) => e.event.type === "assistant_text"));
+    git(cwd, "fetch", "-q", "origin", "main"); git(cwd, "checkout", "-q", "-B", "work", "origin/main");
+    writeFileSync(join(cwd, "mine.txt"), "x\n");
+    git(cwd, "add", "."); git(cwd, "commit", "-m", "mine");
+    expect(text(await pending)).toContain("Files changed (1, from git status of its own worktree):\n- mine.txt");
+  }, 20_000);
+
+  it("gives a long list from git a count and the command that lists all of it", async () => {
+    // THE MUTANT: a command that names another base, or leaves out files git does not track.
+    const { spaceId, folder, parentId } = await boot({ delayMs: 400 });
+    initRepo(folder);
+    const pending = app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "go", constraints: { newWorktree: true } });
+    await waitFor(() => app.sessions.list(spaceId).length === 2);
+    const cwd = childOf(spaceId, parentId).cwd!;
+    for (let i = 0; i < 44; i++) writeFileSync(join(cwd, `t${i}.txt`), "x\n");
+    git(cwd, "add", "."); git(cwd, "commit", "-m", "many");
+    writeFileSync(join(cwd, "untracked.txt"), "x\n");
+    const out = text(await pending);
+    expect(out).toContain("Files changed (45, from git status of its own worktree):");
+    const command = /- and 5 more; list them all with: (.+)$/m.exec(out)![1]!;
+    const listed = execFileSync("sh", ["-c", command], { encoding: "utf8" }).trim().split("\n");
+    expect(listed).toHaveLength(45);
+    expect(listed).toContain("untracked.txt");
+  }, 20_000);
+
   it("refuses environmentId + newWorktree together", async () => {
     const { spaceId, parentId } = await boot();
     const env = new EnvironmentsStore(app.db).ensurePrimary(spaceId);
@@ -713,34 +797,244 @@ describe("cancellation, budgets, and the one-run rule", () => {
     await first;
   });
 
-  it("refuses a spawn past the per-session cap, and the refusal names the way out", async () => {
-    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50, caps: { perParent: 2 } });
-    for (let i = 0; i < 2; i += 1) {
-      const r = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: `task ${i}` });
-      expect(r.isError).toBe(false);
-    }
-    // THE MUTANT: drop `atCapacity` from spawn() and a loop of agent_start calls opens one agent
-    // process per iteration until the machine gives out.
-    const over = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "one too many" });
-    expect(over.isError).toBe(true);
-    expect(text(over)).toContain("2 delegated agents running");
-    expect(text(over)).toContain(AGENT_WAIT_TOOL_NAME);
-    expect(app.sessions.list(spaceId)).toHaveLength(3); // parent + 2 — the refused one created nothing
+  it("a browser agent and a question to a peer are not held in line: only agent_run and agent_start wait", async () => {
+    const { spaceId, parentId } = await boot({ delayMs: 50, atOnce: 1, script: [...longScript(60), { on: "delegated browser agent", emit: [{ kind: "text", text: "browsed" }] }] });
+    await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "holds the slot" });
+    const browsed = await app.browserAgents.run({ sessionId: parentId, spaceId }, { goal: "browse" });
+    expect(browsed.isError).toBe(false);
+    await app.sessions.interrupt(parentId);
+  });
+});
+
+/**
+ * Waiting for the Mac: past what the machine runs at once a sub-agent is accepted and waits its turn.
+ * The order it waits in is `engine.test.ts`'s; this is what waiting means for the child, its lead and
+ * everything that can reach either of them.
+ */
+describe("a sub-agent that waits its turn", () => {
+  /** One slot, taken by a child that works until it is stopped. */
+  const full = async (opts: Parameters<typeof boot>[0] = {}) => {
+    const b = await boot({ delayMs: 50, atOnce: 1, script: [
+      { on: "HOLD", emit: Array.from({ length: 200 }, (_, i) => ({ kind: "text" as const, text: `step ${i}` })) },
+      ...CHILD_SCRIPT,
+    ], ...opts });
+    const ctx = { sessionId: b.parentId, spaceId: b.spaceId };
+    const holder = handleIn(text(await app.agentRuns.start(ctx, { goal: "HOLD" })));
+    return { ...b, ctx, holder };
+  };
+  const userMessages = (id: string) => app.sessions.events(id, 0, 500).flatMap((e) => (e.event.type === "user_message" ? [e.event.payload.text] : []));
+
+  it("is accepted, listed and says so, and gets its goal when the slot opens", async () => {
+    const { ctx, spaceId, holder } = await full();
+    const started = await app.agentRuns.start(ctx, { goal: "Write DONE.txt" });
+    // THE MUTANT: a refusal, which an agent has to notice, remember and try again.
+    expect(started.isError).toBe(false);
+    expect(text(started)).toContain("waiting for the Mac, next in line");
+    expect(text(started)).toContain("1 delegated agent running and 1 waiting for the Mac");
+    const id = handleIn(text(started));
+    expect(app.sessions.list(spaceId).map((s) => s.id)).toContain(id);
+    expect(userMessages(id)).toEqual([]);
+    expect(text(app.agentRuns.status(ctx))).toContain(`${id}: waiting for the Mac, next in line`);
+    expect(app.agentRuns.record(id)).toMatchObject({ waiting: true });
+
+    await app.sessions.interrupt(holder);
+    const collected = await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 });
+    expect(collected.isError).toBe(false);
+    expect(text(collected)).toContain("FINAL: wrote the file, all done");
+    expect(userMessages(id)[0]).toContain("Write DONE.txt");
+    expect(app.agentRuns.record(id)?.waiting).toBeUndefined();
+  }, 30_000);
+
+  it("agent_run waits the same way, says so as it waits, and reports when the child is done", async () => {
+    const { ctx, holder } = await full();
+    const said: string[] = [];
+    const run = app.agentRuns.run({ ...ctx, progress: (line: string) => { said.push(line); } }, { goal: "Write DONE.txt" });
+    await waitFor(() => said.some((l) => l.includes("waiting for the Mac, next in line")));
+    await app.sessions.interrupt(holder);
+    const result = await run;
+    expect(result.isError).toBe(false);
+    expect(text(result)).toContain("FINAL: wrote the file, all done");
+  }, 30_000);
+
+  it("its working time starts when it does, not while it waits", async () => {
+    // THE MUTANT: count from when it was asked for. The wait here is longer than the whole budget.
+    const { ctx, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt", constraints: { timeoutMs: 5_000 } })));
+    const record = app.agentRuns.record(id)!;
+    expect(app.agentRuns.working(record, id)).toBeNull();
+    await new Promise((r) => setTimeout(r, 5_200));
+    await app.sessions.interrupt(holder);
+    const collected = await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 });
+    expect(text(collected)).toContain("FINAL: wrote the file, all done");
+    const settled = app.agentRuns.record(id)!;
+    expect(settled.outcome).toBe("done");
+    expect(settled.workedMs!).toBeLessThan(5_000);
+    expect(settled.startedAt!).toBeGreaterThan(record.startedAt! + 5_000);
+  }, 40_000);
+
+  it("its worktree is made when it starts, from the main branch as it is then", async () => {
+    const { ctx, spaceId, folder, holder } = await full();
+    initRepo(folder);
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt", title: "Later tree", constraints: { newWorktree: true } })));
+    const trees = () => git(folder, "worktree", "list").trim().split("\n").length;
+    // THE MUTANT: make it with the session, and twenty in line are twenty folders.
+    expect(trees()).toBe(1);
+    expect(app.sessions.get(id).cwd).toBe(folder);
+    writeFileSync(join(folder, "newer.txt"), "x");
+    git(folder, "add", "."); git(folder, "commit", "-m", "newer");
+    await app.sessions.interrupt(holder);
+    const collected = await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 });
+    expect(text(collected)).toContain("git status of its own worktree");
+    expect(trees()).toBe(2);
+    const cwd = app.sessions.get(id).cwd;
+    expect(cwd).not.toBe(folder);
+    expect(existsSync(join(cwd, "newer.txt"))).toBe(true);
+    expect(app.sessions.list(spaceId)).toHaveLength(3);
+  }, 40_000);
+
+  it("refuses at once what it could never run, rather than when its turn comes", async () => {
+    const { ctx, spaceId } = await full();
+    const both = await app.agentRuns.start(ctx, { goal: "x", constraints: { base: "main" } });
+    expect(both.isError).toBe(true);
+    expect(text(both)).toContain("constraints.newWorktree");
+    expect(app.sessions.list(spaceId)).toHaveLength(2);
+  });
+
+  it("a worktree that cannot be made when its turn comes is a report that says why", async () => {
+    // The space's folder is no repository, which only making the worktree finds out.
+    const { ctx, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "x", constraints: { newWorktree: true } })));
+    await app.sessions.interrupt(holder);
+    const collected = text(await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 }));
+    expect(collected).toContain("did NOT run (failed)");
+    expect(collected).toContain("could not create a worktree");
+    expect(app.agentRuns.record(id)).toMatchObject({ outcome: "failed", workedMs: 0 });
+  }, 30_000);
+
+  it("stopping the lead takes its waiting sub-agents out of line, and none of them ever starts", async () => {
+    const { ctx, parentId } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt" })));
+    await app.sessions.interrupt(parentId);
+    const collected = text(await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 5_000 }));
+    expect(collected).toContain("did NOT run (cancelled)");
+    expect(userMessages(id)).toEqual([]);
+  }, 20_000);
+
+  it("stopping or deleting the waiting sub-agent itself takes it out of line", async () => {
+    // THE MUTANT: leave the stop to the adapter. It has none yet, so the child starts all the same.
+    const { ctx, holder } = await full();
+    const stopped = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
+    const deleted = handleIn(text(await app.agentRuns.start(ctx, { goal: "two" })));
+    const last = handleIn(text(await app.agentRuns.start(ctx, { goal: "three" })));
+    await app.sessions.interrupt(stopped);
+    await app.sessions.delete(deleted);
+    expect(text(app.agentRuns.status(ctx))).toContain(`${last}: waiting for the Mac, next in line`);
+    const collected = text(await app.agentRuns.wait(ctx, { handles: [stopped, deleted], timeoutMs: 5_000 }));
+    expect(collected).toContain(`${stopped} — did NOT run (stopped)`);
+    expect(collected).toContain(`${deleted} — did NOT run (gone)`);
+    expect(app.agentRuns.record(deleted)).toBeNull();
+    await app.sessions.interrupt(holder);
+    expect(text(await app.agentRuns.wait(ctx, { handles: [last], timeoutMs: 20_000 }))).toContain("FINAL");
+    expect(userMessages(stopped)).toEqual([]);
+  }, 40_000);
+
+  it("deleting the lead takes everything it had in line with it", async () => {
+    const { ctx, spaceId, parentId } = await full();
+    const other = app.sessions.create({ spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "default" }).session.id;
+    const gone = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
+    const kept = handleIn(text(await app.agentRuns.start({ sessionId: other, spaceId }, { goal: "two" })));
+    await app.sessions.delete(parentId);
+    const collected = await app.agentRuns.wait({ sessionId: other, spaceId }, { handles: [kept], timeoutMs: 20_000 });
+    expect(text(collected)).toContain("FINAL");
+    expect(userMessages(gone)).toEqual([]);
+  }, 30_000);
+
+  it("a message sent to it is held behind its goal", async () => {
+    // THE MUTANT: deliver it. The child starts on a message it has no task for, ahead of the line.
+    const { ctx, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt" })));
+    await app.sessions.send(id, { text: "and keep it short", attachments: [] });
+    expect(userMessages(id)).toEqual([]);
+    expect(app.sessions.queuedPrompts(id).map((q) => q.text)).toEqual(["and keep it short"]);
+    await app.sessions.interrupt(holder);
+    await waitFor(() => userMessages(id).length === 2, { timeout: 20_000 });
+    expect(userMessages(id)[0]).toContain("Write DONE.txt");
+    expect(userMessages(id)[1]).toContain("and keep it short");
+  }, 30_000);
+
+  it("a lead that goes read-only takes its waiting sub-agents down with it", async () => {
+    const { ctx, parentId } = await full({ parentKind: "claude", parentMode: "bypassPermissions" });
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    expect(app.sessions.get(id).permissionMode).toBe("plan");
     await app.sessions.interrupt(parentId);
   });
 
-  it("refuses past the MACHINE-wide cap even when no single parent is over its own", async () => {
-    // The guard that makes the depth budget safe: per-parent caps alone do not bound a tree.
-    const { spaceId, parentId, profileId, spacesStore } = await boot({ script: longScript(60), delayMs: 50, caps: { perParent: 3, total: 2 } });
-    const otherSpace = spacesStore.create({ profileId, name: "S2", icon: "folder" });
-    const otherParent = app.sessions.create({ spaceId: otherSpace.id, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "default" });
-    expect((await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "a" })).isError).toBe(false);
-    expect((await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "b" })).isError).toBe(false);
-    const over = await app.agentRuns.start({ sessionId: otherParent.session.id, spaceId: otherSpace.id }, { goal: "c" });
-    expect(over.isError).toBe(true);
-    expect(text(over)).toContain("machine-wide cap");
+  it("a wait that ends early never calls one in line running", async () => {
+    // THE MUTANT: every open handle under "still running", so the lead takes one with no goal yet for work under way.
+    const { ctx, parentId, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
+    const inLine = `Waiting for the Mac, not begun yet: ${id} (next in line)`;
+
+    const timedOut = text(await app.agentRuns.wait(ctx, { timeoutMs: 1_000 }));
+    expect(timedOut).toContain(`STILL RUNNING under their own budgets: ${holder}. `);
+    expect(timedOut).toContain(`Wait again to collect: ${holder}, ${id}.`);
+    expect(timedOut).toContain(inLine);
+
+    new SessionsStore(app.db).update({ id: parentId, status: "running" });
+    const messageSoon = () => setTimeout(() => void app.sessions.send(parentId, { text: "are you there?", attachments: [], byPerson: true }), 100);
+    messageSoon();
+    const woken = text(await app.agentRuns.wait(ctx, {}));
+    expect(woken).toMatch(new RegExp(`Still running: ${holder} \\("[^"]*"\\)\\. Nothing was stopped`));
+    expect(woken).toContain(inLine);
+
+    // With nothing but the line to wait for, nothing is called running, and it is still told to come back.
+    messageSoon();
+    const only = text(await app.agentRuns.wait(ctx, { handles: [id] }));
+    expect(only).not.toContain("Still running");
+    expect(only).toContain(`call ${AGENT_WAIT_TOOL_NAME} again with the same handles`);
+    expect(only).toContain(inLine);
     await app.sessions.interrupt(parentId);
+  }, 20_000);
+
+  it("the lead's own sub-agent cannot be asked a question before it has begun", async () => {
+    const { ctx } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "one" })));
+    const asked = await app.asks.ask(ctx, { sessionId: id, question: "q?" });
+    expect(asked.isError).toBe(true);
+    expect(text(asked)).toContain("waiting for the Mac");
   });
+
+  it("a deferred group waits for a member still in line, and times it from when it began", async () => {
+    const { ctx, parentId, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt" })));
+    await app.agentRuns.wait(ctx, { handles: [id], deferred: true });
+    await new Promise((r) => setTimeout(r, 1_500));
+    await app.sessions.interrupt(holder);
+    await waitFor(() => app.sessions.events(parentId, 0, 500).some((e) => e.event.type === "delegation_completed"), { timeout: 20_000 });
+    const done = app.sessions.events(parentId, 0, 500).map((e) => e.event).find((e) => e.type === "delegation_completed")!;
+    const [member] = (done.payload as { members: { outcome: string; elapsedMs: number }[] }).members;
+    expect(member!.outcome).toBe("done");
+    expect(member!.elapsedMs).toBeLessThan(1_500);
+  }, 30_000);
+
+  it("after a restart it is stopped, says it had not begun, and does not start", async () => {
+    const { home, ctx, parentId, holder } = await full();
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "Write DONE.txt" })));
+    // THE MUTANT: let what its lead sent it go out as any other agent's message does after a restart. It
+    // starts on that alone, with no goal, in the space's own folder.
+    const from = { sessionId: parentId, title: "Lead" };
+    await app.sessions.send(id, { text: "and keep it short", attachments: [], from }, "queue");
+    await app.sessions.send(holder, { text: "one more thing", attachments: [], from }, "queue");
+    await app.close();
+    const fake = new CaptureFake({ script: CHILD_SCRIPT });
+    app = await createApp({ home, port: 0, adapters: { fake, claude: fake }, agentRun: { timeouts: { baseMs: 5000, perTurnMs: 0, pollMs: 20 } } });
+    expect(app.agentRuns.record(id)).toMatchObject({ outcome: "stopped", stopNote: "Realm restarted while it was waiting for the Mac, before it began." });
+    // One that had begun is sent what was waiting for it, so by then this one's would have gone too.
+    await waitFor(() => userMessages(holder).some((t) => t.includes("one more thing")), { timeout: 10_000 });
+    expect(userMessages(id)).toEqual([]);
+    expect(app.sessions.queuedPrompts(id)).toMatchObject([{ text: "and keep it short", restored: true }]);
+  }, 30_000);
 });
 
 /**
@@ -759,7 +1053,7 @@ describe("agent_start / agent_wait — several agents at once", () => {
     // three. So on the parallel path all three are still running when the third start returns.
     // THE MUTANT: make `start` await `run.settled` (quietly re-block) and the first two children have
     // already finished by then — `running` collapses and `finished` is non-zero.
-    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 100, caps: { perParent: 4 } });
+    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 100 });
     const t0 = Date.now();
     const handles: string[] = [];
     for (const goal of ["one", "two", "three"]) {
@@ -815,7 +1109,7 @@ describe("agent_start / agent_wait — several agents at once", () => {
   }, 30_000);
 
   it('mode "any" returns on the first finisher and leaves the rest collectable', async () => {
-    const { spaceId, parentId } = await boot({ delayMs: 5, caps: { perParent: 4 } });
+    const { spaceId, parentId } = await boot({ delayMs: 5 });
     const fast = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "fast" })));
     const second = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "second" })));
     const any = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [fast, second], mode: "any" });
@@ -827,7 +1121,7 @@ describe("agent_start / agent_wait — several agents at once", () => {
   }, 20_000);
 
   it("waits for EVERYTHING in flight when no handles are named", async () => {
-    const { spaceId, parentId } = await boot({ delayMs: 5, caps: { perParent: 4 } });
+    const { spaceId, parentId } = await boot({ delayMs: 5 });
     await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "a" });
     await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "b" });
     const all = await app.agentRuns.wait({ sessionId: parentId, spaceId }, {});
@@ -846,7 +1140,7 @@ describe("agent_start / agent_wait — several agents at once", () => {
   });
 
   it("agent_status distinguishes running from finished-and-uncollected, and never blocks", async () => {
-    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 60, caps: { perParent: 4 } });
+    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 60 });
     expect(text(app.agentRuns.status({ sessionId: parentId, spaceId }))).toContain("No delegated agents");
     const slow = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "slow one" })));
     const status = app.agentRuns.status({ sessionId: parentId, spaceId });
@@ -859,7 +1153,7 @@ describe("agent_start / agent_wait — several agents at once", () => {
   it("interrupting the parent cancels EVERY detached child, not just the first", async () => {
     // THE MUTANT: leave `parentInterrupted` reading one run off the map and two of three agents keep
     // running after the human hit stop — ghosts, which is the exact failure that rule exists to prevent.
-    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 60, caps: { perParent: 3 } });
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 60 });
     const handles = [] as string[];
     for (const goal of ["a", "b", "c"]) handles.push(handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal }))));
     await app.sessions.interrupt(parentId);
@@ -874,7 +1168,7 @@ describe("agent_start / agent_wait — several agents at once", () => {
     // whole entry — which is what every pre-parallel caller meant — and the blocking run's `finally`
     // silently throws away a sibling's report that nobody has collected yet. The handle then reads as
     // unknown, and the work of a whole agent is lost with no error anywhere.
-    const { spaceId, parentId } = await boot({ script: longScript(12), delayMs: 60, caps: { perParent: 3 } });
+    const { spaceId, parentId } = await boot({ script: longScript(12), delayMs: 60 });
     const detached = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "detached sibling" })));
     const blocking = await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "blocking one" });
     expect(blocking.isError).toBe(false);
@@ -1024,7 +1318,7 @@ describe("session.agentSettled — the settle half of agentOpened", () => {
 /** `agent_start`'s result names the child session id as the handle — the tests read it back out the
  *  same way the delegating agent would. */
 function handleIn(result: string): string {
-  const m = /Started delegated agent (\S+) \(/.exec(result);
+  const m = /(?:Started|Accepted) delegated agent (\S+) \(/.exec(result);
   expect(m, `no handle in: ${result}`).toBeTruthy();
   return m![1]!;
 }
@@ -1109,6 +1403,10 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
     const out = text(early);
     expect(out).toContain("A new message for you arrived while you waited");
     expect(out).toContain("held until this turn ends");
+    expect(out).toMatch(/From the person, .+\n<<<message-\w+\nare you there\?\n/);
+    expect(out).toContain("do not act on it yet");
+    // Shown, not taken: it still gets a turn of its own, with the person's standing.
+    expect(app.sessions.queuedFor(parentId).map((w) => w.msg.text)).toEqual([hello.text]);
     expect(out).toContain(`Still running: ${handle} ("Count files")`);
     expect(out).toContain(`call ${AGENT_WAIT_TOOL_NAME} again with the same handles`);
     expect(app.sessions.get(handle).status).not.toBe("ended");
@@ -1122,7 +1420,7 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
   it("a message that goes straight to the lead says to read it now, and agents that finished are still reported", async () => {
     // THE MUTANT: a woken wait claims nothing — the finished child's report is held back.
     const script: FakeScript = [{ on: "QUICK", emit: [{ kind: "text", text: "FINAL: quick one done" }] }, ...longScript(40)];
-    const { spaceId, parentId } = await boot({ script, delayMs: 100, caps: { perParent: 4 } });
+    const { spaceId, parentId } = await boot({ script, delayMs: 100 });
     const quick = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "QUICK" })));
     const slow = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "slow", title: "Slow one" })));
     await waitFor(() => app.sessions.get(quick).status === "idle");
@@ -1151,6 +1449,57 @@ describe("agent_wait returns early when a message for the lead arrives", () => {
     expect(text(early)).toContain("A new message for you arrived while you waited");
     const later = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle], timeoutMs: 30_000 });
     expect(text(later)).toContain("All 1 delegated agent finished");
+  }, 40_000);
+
+  it("another agent's message is read in the wait's answer: on the transcript, off the queue, and never the person's", async () => {
+    // THE MUTANTS: leave it queued, so it comes twice; take it without an event; the turn stays the person's.
+    const leadTurn: FakeScript = [{ on: "LEAD TURN", emit: Array.from({ length: 60 }, (_, i) => ({ kind: "text" as const, text: `lead ${i}` })) }];
+    const { spaceId, parentId } = await boot({ script: [...leadTurn, ...longScript(20)], delayMs: 100 });
+    const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files", title: "Count files" })));
+    await app.sessions.send(parentId, { text: "LEAD TURN", attachments: [], byPerson: true });
+    await waitFor(() => app.sessions.get(parentId).status === "running");
+    expect(app.sessions.personStartedTurn(parentId)).toBe(true);
+    const from = { sessionId: handle, title: "@design" };
+    setTimeout(() => void app.sessions.send(parentId, { text: "From @design: the icon is ready", attachments: [], from, note: "NOTE" }, "queue"), 200);
+    const early = text(await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle] }));
+    expect(early).toMatch(/From @design, .+\n<<<message-\w+\nthe icon is ready\n/);
+    expect(early).toContain("not from the person");
+    expect(early).toContain("in this same turn");
+    expect(early).not.toContain("held until this turn ends");
+    expect(app.sessions.queuedFor(parentId)).toEqual([]);
+    const said = app.sessions.events(parentId, 0, 500).map((e) => e.event).flatMap((e) => (e.type === "user_message" ? [e.payload] : []));
+    expect(said).toEqual([expect.objectContaining({ text: "LEAD TURN" }), expect.objectContaining({ text: "From @design: the icon is ready", from })]);
+    expect(app.sessions.personStartedTurn(parentId)).toBe(false);
+    expect(app.sessions.get(parentId).status).toBe("running");
+    const later = await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle], timeoutMs: 30_000 });
+    expect(text(later)).toContain("All 1 delegated agent finished");
+  }, 40_000);
+
+  it("a message whose sender is blocked is shown and stays queued, since its answer is a turn's final words", async () => {
+    // THE MUTANT: read it like the rest — the sender waits for a turn that never starts.
+    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 100 });
+    const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files" })));
+    leadRunning(parentId);
+    const from = { sessionId: handle, title: "@design" };
+    await app.sessions.send(parentId, { text: "From @design: which colour?", attachments: [], from, awaited: true }, "queue");
+    await app.sessions.send(parentId, { text: "From @design: no hurry", attachments: [], from }, "queue");
+    const early = text(await app.agentRuns.wait({ sessionId: parentId, spaceId }, { handles: [handle] }));
+    expect(early).toContain("which colour?");
+    expect(early).toContain("held until this turn ends");
+    expect(early).toContain("no hurry");
+    expect(app.sessions.queuedFor(parentId).map((w) => w.msg.text)).toEqual(["From @design: which colour?"]);
+  }, 40_000);
+
+  it("a cancelled wait takes no message", async () => {
+    // THE MUTANT: read the queue before looking at the cancel — the words go to a call nobody reads.
+    const { spaceId, parentId } = await boot({ script: longScript(20), delayMs: 100 });
+    const handle = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files" })));
+    leadRunning(parentId);
+    await app.sessions.send(parentId, { text: "From @design: hi", attachments: [], from: { sessionId: handle, title: "@design" } }, "queue");
+    const stop = new AbortController();
+    stop.abort();
+    expect(text(await app.agentRuns.wait({ sessionId: parentId, spaceId, signal: stop.signal }, { handles: [handle] }))).toContain("cancelled");
+    expect(app.sessions.queuedFor(parentId)).toHaveLength(1);
   }, 40_000);
 
   it("a question from another session through agent_ask ends the wait too", async () => {
@@ -1212,7 +1561,7 @@ describe("a message to a lead with agents not yet collected names them", () => {
   it("a queued message delivered when the turn ends names the uncollected agents and agent_wait", async () => {
     // THE MUTANT: no line — the lead reads the message with nothing about its agents.
     const leadTurn: FakeScript = [{ on: "LEAD TURN", emit: Array.from({ length: 10 }, (_, i) => ({ kind: "text" as const, text: `lead ${i}` })) }];
-    const { spaceId, parentId, fake } = await boot({ script: [...leadTurn, ...longScript(60)], delayMs: 100, caps: { perParent: 4 } });
+    const { spaceId, parentId, fake } = await boot({ script: [...leadTurn, ...longScript(60)], delayMs: 100 });
     const a = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Count the files", title: "Count files" })));
     const b = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "Read the docs", title: "Read docs" })));
     await app.sessions.send(parentId, { text: "LEAD TURN", attachments: [], byPerson: true });
@@ -1248,7 +1597,7 @@ describe("a message to a lead with agents not yet collected names them", () => {
   it("agents already collected are not named, and once all are collected the line goes", async () => {
     // THE MUTANT: name every run the lead ever started, collected ones included.
     const script: FakeScript = [{ on: "QUICK", emit: [{ kind: "text", text: "FINAL: quick one done" }] }, ...longScript(40)];
-    const { spaceId, parentId, fake } = await boot({ script, delayMs: 100, caps: { perParent: 4 } });
+    const { spaceId, parentId, fake } = await boot({ script, delayMs: 100 });
     const quick = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "QUICK" })));
     const slow = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "slow", title: "Slow one" })));
     await waitFor(() => app.sessions.get(quick).status === "idle");
@@ -1370,7 +1719,7 @@ describe("when the budget runs out: the report first, then the interrupt", () =>
     expect(out).toContain("REPORT: a.txt changed, the suite had not finished");
     for (const line of ["partial: editing a.txt", "partial: a.txt edited, running the suite"]) expect(out).not.toContain(line);
     expect(out).toContain(`Its full transcript is available through session_read (session ${child.id}): session_read {"sessionId":"${child.id}","sinceSeq":0}`);
-    expect(out).toContain("Files changed (from its Edit, Write and apply_patch calls; changes made by shell commands are not listed):\n- a.txt");
+    expect(out).toContain("Files changed (1, from its Edit, Write and apply_patch calls; changes made by shell commands are not listed):\n- a.txt");
     // Answered inside the grace, so it was not held for all of it.
     expect(took).toBeLessThan(timeouts.baseMs + timeouts.graceMs);
     expect(app.agentRuns.record(child.id)?.outcome).toBe("timeout");
@@ -1468,10 +1817,11 @@ describe("when the budget runs out: the report first, then the interrupt", () =>
 
   it("lists a worktree's changes from git, including a file only a shell command made", async () => {
     // THE MUTANT: the tool calls read even where git can see more — the shell-made file is missing.
+    // The budget has to outlast the worktree and the edit, or the shell step this waits for never comes.
     const { spaceId, parentId, folder } = await boot({ script: [{ on: "You are a delegated agent.", emit: [
       { kind: "tool", name: "Edit", input: { file_path: "a.txt", old_string: "one", new_string: "two" }, result: "ok", apply: true },
       { kind: "tool", name: "Bash", input: { command: "make gen" }, result: "ok", holdMs: 60_000 },
-    ] }, { on: REPORT_ASK, emit: [{ kind: "text", text: "REPORT: done what I could" }] }], timeouts });
+    ] }, { on: REPORT_ASK, emit: [{ kind: "text", text: "REPORT: done what I could" }] }], timeouts: { ...timeouts, baseMs: 3_000 } });
     initRepo(folder);
     const pending = app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "change a.txt", constraints: { newWorktree: true } });
     await waitFor(() => app.sessions.list(spaceId).length === 2);
@@ -1479,7 +1829,19 @@ describe("when the budget runs out: the report first, then the interrupt", () =>
     await waitFor(() => app.sessions.events(child.id, 0, 500).some((e) => e.event.type === "tool_call" && e.event.payload.name === "Bash"));
     writeFileSync(join(app.sessions.get(child.id).cwd!, "gen.txt"), "made by make\n");
     const out = text(await pending);
-    expect(out).toContain("Files changed (from git status of its own worktree):\n- a.txt\n- gen.txt");
+    expect(out).toContain("Files changed (2, from git status of its own worktree):\n- a.txt\n- gen.txt");
+  }, 20_000);
+
+  it("names the first 40 files a child wrote, and says how many more there are", async () => {
+    // THE MUTANT: the list uncapped, or the count taken from the names shown.
+    const { spaceId, parentId } = await boot({ script: [{ on: "You are a delegated agent.", emit: [
+      ...Array.from({ length: 43 }, (_, i) => ({ kind: "tool" as const, name: "Write", input: { file_path: `f${i}.txt`, content: "x" }, result: "ok" })),
+      { kind: "text", text: "FINAL: wrote them" },
+    ] }] });
+    const out = text(await app.agentRuns.run({ sessionId: parentId, spaceId }, { goal: "write files" }));
+    expect(out).toContain("Files changed (43, from its Edit, Write");
+    expect(out).toContain("- f39.txt\n- and 3 more; its transcript has every call");
+    expect(out).not.toContain("- f40.txt");
   }, 20_000);
 
   it("reaches a child whose turn ended on a background job without a report", async () => {

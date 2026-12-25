@@ -136,10 +136,12 @@ import { Teammates } from "./delegation/teammates";
 import { ReviewService } from "./delegation/review";
 import { CodeReviewService } from "./code-review/service";
 import { GhClient, ghRunner } from "./code-review/gh";
+import { createPrTools, type PrTools } from "./code-review/agent-tools";
 import { PrWatcher, SHIP_WATCH_MS } from "./code-review/watch";
 import { AskService } from "./delegation/ask";
 import { SessionsStore, SessionEventsStore } from "./store/sessions";
 import { EnvironmentsStore } from "./store/environments";
+import { QueueStore } from "./sessions/queue-store";
 import { SessionService, resolveDefaultPermissionMode } from "./sessions/service";
 import { QuickChatEngines } from "./sessions/quick-chat";
 import { LiveAnswers } from "./meetings/live-answers";
@@ -162,7 +164,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import type { AgentKind, AgentModel, McpServerStatus, PressureIdleMinutes, SshTarget } from "@realm/contracts";
+import { agentsAtOnce, type AgentKind, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
@@ -229,6 +231,8 @@ import { machineName } from "./machine-name";
 import { Hosts } from "./hosts/hosts";
 import { userFirstName } from "./user-name";
 import { TeammatesService } from "./teammates/service";
+import { TeamBoard } from "./teammates/board";
+import { BoardStore } from "./teammates/board-store";
 import { TeammatesStore } from "./teammates/store";
 import { createTeammatesProvider } from "./teammates/agent-tools";
 import { TeamManageTools } from "./teammates/manage";
@@ -237,7 +241,7 @@ import { CrossSpaceTeamTools } from "./teammates/cross-space";
 /** `gateway` is exposed for tests and live checks that must speak MCP AS a given session (the
  *  per-session toolset shapes are wired in this file's closures — only a real list/call through the
  *  gateway proves them). Production callers use it via sessions, never directly. */
-export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
+export type App = { port: number; access: { port: number; url: string } | null; db: Db; rpc: RpcServer; terminals: TerminalService; sessions: SessionService; browserAgents: BrowserAgentService; agentRuns: AgentRunService; teammates: Teammates; reviews: ReviewService; asks: AskService; runs: RunService; schedules: ScheduleService; team: TeammatesService; board: TeamBoard; codeReview: CodeReviewService; prWatcher: PrWatcher; gateway: McpGateway; close(): Promise<void> };
 declare const __REALM_VERSION__: string | undefined;
 /** The Realm release this server belongs to, as `system.info` and a paired phone report it: the desktop
  *  app's version, which tsup.config.ts bakes into the bundle. Unbundled (the suite, tsx scripts) there is no
@@ -867,9 +871,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   browserAgent?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perActMs: number; pollMs: number } };
   /** Plan 13 W1: the same knobs for `agent_run`. `fallbackKind` falls back to `browserAgent`'s when
    *  unset (test harnesses configure the fake once); `timeouts` shrinks the settle budget. */
-  agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; caps?: { perParent?: number; total?: number } };
+  agentRun?: { fallbackKind?: import("@realm/contracts").AgentKind; timeouts?: { baseMs: number; perTurnMs: number; pollMs: number; graceMs?: number }; maxDepth?: number; atOnce?: number };
   /** How long a teammate's clock turn may run before it is stopped (`TEAMMATE_CLOCK_TURN_MS`), shortened by suites. */
-  teammates?: { clockTurnMs?: number; idleCompactMs?: number };
+  teammates?: { clockTurnMs?: number; idleCompactMs?: number; boardGatherMs?: number };
   /** How long the quick chat's spare engine waits before it is stopped (`QUICK_CHAT_WARM_MS`), shortened by suites. */
   quickChat?: { warmMs?: number };
   /** Plan 13 W3: the same knobs for the reviewer recipe. `fallbackKind` (the reviewer's kind when the
@@ -1090,6 +1094,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Late-bound: the goal loop and the session service's queue are built further down.
     goals: { get: (id: string) => goals.get(id) },
     queued: (id: string) => (sessionService?.queuedFor(id).length ?? 0) > 0,
+    awaitsGoal: (id: string) => delegationEngine.awaitsGoal(id),
     relay: new NotificationRelay({ settings, transport: realTransport, log: (line) => console.error(line),
       phone: { wants: () => phonePushes?.wants() ?? false, send: (n) => phonePushes?.send(n) } }) });
   // `isEnvironmentBusy` is a late-bound closure rather than a constructor argument because the two
@@ -1333,6 +1338,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let asks: AskService | null = null;
   let teammates: Teammates | null = null;
   let codeReview: CodeReviewService | null = null;
+  let prTools: PrTools | null = null;
   // Declared here and built after `modelCatalog` (which it prices with), then read back through the
   // session-event hook below — the same forward-reference `runs` takes, for the same reason.
   let usage: UsageService | null = null;
@@ -1342,6 +1348,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   let schedules: ScheduleService | null = null;
   // Teammates: read back through the session-event hook and the delegation seams below, like `runs`.
   let team: TeammatesService | null = null;
+  let board: TeamBoard | null = null;
   // Plan 16 W3: forked sessions carry ancestor context through the same extraSystemContext seam the
   // delegation children use. Late-bound for the same knot: ForkService needs SessionService.create.
   let forks: ForkService | null = null;
@@ -1661,7 +1668,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     emit: (id, ev) => sessions.emitExternal(id, ev),
     log: (line) => console.error(line),
   });
-  const sessions = new SessionService({ db, rpc, tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
+  const sessions = new SessionService({ db, rpc, queueStore: new QueueStore(db, opts.home), tabs: tabContext, hostRouter, machineName: () => machineNameRead, sessions: sessionsStore, events: sessionEvents, items, spaces, projects, environments, settings, worktrees, ports, terminals, adapters: adapterRegistry, skills, gateway: mcpGateway, memory, agentMemory, checkpoints, sandbox, browserPermissions: browserBroker, computerGrants, titleGenerator: opts.titleGenerator, userHome: opts.userHome, summaries, handoffNotes, planLimits,
     accounts: {
       envFor: (kind, accountId) => accounts.envFor(kind, accountId),
       accountFor: (kind, accountId) => accounts.accountFor(kind, accountId),
@@ -1687,6 +1694,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     keepEngine: (sessionId) => goals.get(sessionId)?.status === "active"
       || (runs?.listLive().some((r) => r.sessionId === sessionId) ?? false)
       || delegationEngine.involves(sessionId),
+    awaitsGoal: (sessionId) => delegationEngine.awaitsGoal(sessionId),
+    neverBegan: (sessionId) => agentRuns?.neverBegan(sessionId) ?? false,
     handsBackPlan: (sessionId) => delegationEngine.awaitsReport(sessionId),
     // Sooner when memory is short; never for an engine holding a command its agent backgrounded.
     adaptIdle,
@@ -1709,7 +1718,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // reports rather than off a poll of its own (runs/service.ts).
     notifications: {
       handleSessionEvent: (session, ev) => {
-        notifications.handleSessionEvent(session, ev); runs?.handleSessionEvent(session, ev); team?.handleSessionEvent(session, ev);
+        notifications.handleSessionEvent(session, ev); runs?.handleSessionEvent(session, ev); team?.handleSessionEvent(session, ev); board?.handleSessionEvent(session, ev);
         memoryLearner?.handleSessionEvent(session, ev);
         // The usage hook reads the month's spend back from the saved events, and this runs BEFORE the
         // event is saved — in the same call, so a microtask later it is there.
@@ -1729,8 +1738,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       extraSystemContext: (id) => failover?.extraSystemContext(id),
     },
     browserAgents: {
-      parentInterrupted: (id) => browserAgents?.parentInterrupted(id),
-      release: (id) => { browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
+      parentInterrupted: (id) => { delegationEngine.dropWaiting(id, "stopped"); browserAgents?.parentInterrupted(id); prTools?.release(id); },
+      release: (id) => { delegationEngine.dropWaiting(id, "gone"); browserAgents?.release(id); agentRuns?.release(id); reviews?.release(id); asks?.release(id); forks?.release(id); runs?.release(id); codeReview?.release(id); prTools?.release(id); teammates?.release(id); team?.release(id); void handoffNotes.release(id).catch(() => {}); void toolResults.release(id).catch(() => {}); },
       extraSystemContext: agentContextOf,
       skillsFilter: (id) => agentRuns?.skillsFilter(id) ?? runs?.skillsFilter(id) ?? null,
       afterCompaction: (id) => agentRuns?.afterCompaction(id),
@@ -1743,8 +1752,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // session whose specialization all rides existing seams — see each service's class doc comment,
   // including the bypass-is-never-inherited rule both tools carry.
   const delegationEngine: DelegationEngine = new DelegationEngine({
-    sessions, caps: opts.agentRun?.caps,
-    onChange: (parentSessionId, childSessionId) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId),
+    sessions, atOnce: () => opts.agentRun?.atOnce ?? resourcesLate?.agentsAtOnce() ?? agentsAtOnce(null, "unknown"),
+    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents,
@@ -1899,6 +1908,11 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
      the one tool that brings a closed pane back. Read from the stores and the saved view rather than
      the DOM — the app-ui provider's own argument for why clicking is the fragile route. */
   const turnOf = (id: string) => sessionEvents.listOfTypes(id, ["user_message"], { limit: 1 })[0]?.seq ?? null;
+  // `pr_wait` and `pr_status`, on the watcher and the teammates' store made further down.
+  prTools = createPrTools({
+    watcher: () => prWatcher, gh: codeReviewGh, sessions: sessionsStore, messages: sessions, git: gitCapture,
+    openedPrs: (s) => teammatesStore.openedPrs(s.id, s.status),
+  });
   mcpGateway.registerProvider(createWorkspaceProvider({
     mcp, sessions: sessionsStore, events: sessionEvents, items, spaces, profiles, settings, documents, bridge: browserBridge, rpc,
   }, [
@@ -1920,6 +1934,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       open: (input) => openProject({ profiles, spaces, projects, environments }, input),
     }),
     createSettingsTools({ settings, themes, broker: browserBroker, rpc }),
+    prTools,
     // `machine_status`: the Mac's memory and what of Realm's is heavy, read before heavy work.
     createMachineStatusTools({
       report: async () => {
@@ -1995,14 +2010,16 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   const teammatesStore = new TeammatesStore(db);
   { const filled = teammatesStore.backfill(); if (filled > 0) console.log(`[teammates] ${filled} role(s) from the first Teams brought through as teammates`); }
   team = new TeammatesService({
-    store: teammatesStore, spaces, environments, sessions, engine: delegationEngine, rpc, schedules,
+    store: teammatesStore, spaces, environments, sessions, engine: delegationEngine, rpc, schedules, broker: browserBroker,
     ...(opts.teammates?.clockTurnMs ? { clockTurnMs: opts.teammates.clockTurnMs } : {}),
     defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
     toolsChanged: () => mcpGateway.notifyToolsChanged(),
     requestedMode: (id) => agentRuns?.record(id)?.mode?.requested,
+    // Built below; no tool or window asks before the server is up.
+    usage: { teammates: (p) => usage!.teammates(p) },
   });
   mcpGateway.registerProvider(createTeammatesProvider({
-    store: teammatesStore, teammates: team, mcp,
+    store: teammatesStore, teammates: team, mcp, board: () => board!,
     manage: new TeamManageTools({
       team, schedules, sessions, broker: browserBroker, userHome, realmHome: opts.home,
       defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
@@ -2097,6 +2114,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       if (kind === "ship") return ships.get(id)?.spaceId ?? null;
       return null;
     } });
+  const boardStore = new BoardStore(db, undefined, (spaceId) => rpc.broadcast("teams.board.changed", { spaceId }));
+  board = new TeamBoard({ store: boardStore, teammates: teammatesStore, team, sessions: sessionsStore, watcher: prWatcher, git: gitCapture,
+    ...(opts.teammates?.boardGatherMs === undefined ? {} : { gatherMs: opts.teammates.boardGatherMs }) });
   for (const ship of ships.withPrSince(Date.now() - SHIP_WATCH_MS)) prWatcher.watchShip(ship);
   // The ship leg's `gh` is the Code Review page's, so a live check's fake answers `pr create` too.
   const gitWrite = new GitWriteService({ ghCommand: opts.codeReview?.gh, shipLog: (entry) => {
@@ -2150,6 +2170,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     engines: sessions, simulators, laya,
     browsers: () => (browserBridge.connected ? { call: (op, params) => browserBridge.call(op, params) } : null),
     browserPolicyChanged: () => { void resourcePolicies.tick(); },
+    agents: { atOnce: () => resources.agentsAtOnce(), changed: () => delegationEngine.advance() },
   });
   /* Settings ▸ Storage. The VACUUM is retention's (below), asked for at any size. */
   const storage = new StorageService({
@@ -2184,6 +2205,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /* Memory just got short: every idle window shrinks now, and what is already past the shorter one goes
      at once rather than on each policy's next tick. */
   resources.onPressure((pressure) => {
+    // Eased, there is room for more of the sub-agents waiting their turn.
+    delegationEngine.advance();
     if (pressure !== "warn" && pressure !== "critical") return;
     void sessions.reapIdle().catch(() => {});
     void resourcePolicies.tick();
@@ -2212,7 +2235,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider)),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
-    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates,
+    children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents }), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, computerSetup: { start: (id, from) => setupRunner.start(id, setupKind(id), from), get: (id) => computerSetup.setup(id) }, resources: resourceControls, storage, agentSignIn, accounts,
     libraryFiles, remote, presence,
     access: () => (access ? { url: access.url } : null),
@@ -2248,6 +2271,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // row — recovery reconciles each live run against that reconciled world, not the pre-boot one.
   runs.recoverOnBoot();
   sessions.recoverDeferredDeliveries();
+  sessions.restoreQueues();
+  board.start();
   // …and only then does the clock start. A schedule that came due while the app was closed fires on
   // this first tick, and it must not race the recovery that decides which runs are still alive.
   schedules.start();
@@ -2363,6 +2388,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     runs?.close(); // likewise: an in-flight dispatch must not write to a closing handle
     agentRuns?.close();
     codeReview?.close(); // and a reviewer settling now must not write its findings to one
+    board?.close(); // nor the board's next word reach a chat
     prWatcher.close(); // nor a pull request's next read land on one
     summaries?.close(); // a debounced recap must not fire onto a closing handle, or outlive the process
     memoryLearner?.close(); // likewise a session's quiet timer
@@ -2429,7 +2455,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   }
 
   return {
-    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, codeReview, prWatcher, gateway: mcpGateway,
+    port, access: access ? { port: access.port, url: access.url } : null, db, rpc, terminals, sessions, browserAgents, agentRuns, teammates, reviews, asks, runs, schedules, team, board, codeReview, prWatcher, gateway: mcpGateway,
     close: closeApp,
   };
 }

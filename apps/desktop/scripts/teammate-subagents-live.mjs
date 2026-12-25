@@ -264,14 +264,14 @@ async function main() {
   // ── 4. Narrow: the column at its floor, the Lead selected ──
   await clickTeammate(c, "Lead");
   await sleep(700);
-  await evalIn(c, `(() => { document.querySelector('[style*="--sidebar-w"]').style.setProperty("--sidebar-w", "200px"); return true; })()`);
+  await evalIn(c, `(() => { document.getElementById('app-sidebar').style.setProperty("--sidebar-w", "200px"); return true; })()`);
   await sleep(600);
   const narrow = await evalIn(c, `(() => { const col = document.querySelector('.sb-list').getBoundingClientRect();
     const out = [...document.querySelectorAll('.sb-team .sb-subagent-status, .sb-team .item-trail')].filter((el) => el.getBoundingClientRect().right > col.right + 0.5).length;
     return { width: Math.round(col.width), outside: out }; })()`);
   check("narrow, every mark stays inside the column", narrow.outside === 0, narrow);
   await both(c, "3-narrow");
-  await evalIn(c, `(() => { document.querySelector('[style*="--sidebar-w"]').style.setProperty("--sidebar-w", "280px"); return true; })()`);
+  await evalIn(c, `(() => { document.getElementById('app-sidebar').style.setProperty("--sidebar-w", "280px"); return true; })()`);
 
   // ── 5. They finish: no count anywhere ──
   await clickTeammate(c, "QA");

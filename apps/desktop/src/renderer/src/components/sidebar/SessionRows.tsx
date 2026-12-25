@@ -189,7 +189,7 @@ export function SubagentRows({ sessionId, spaceId, activeChild }: { sessionId: s
         <span className="sb-subagent-status" data-state={state} aria-hidden="true">
           {state === "working" || state === "queued" ? <Spinner size={12} /> :
             state === "waiting" ? <span className="status-dot item-status" data-status="waiting_permission" /> :
-            <Icon name={state === "done" ? "check" : state === "stopped" || state === "cancelled" ? "stop" : "alertCircle"} size={14} />}
+            <Icon name={state === "held" ? "clock" : state === "done" ? "check" : state === "stopped" || state === "cancelled" ? "stop" : "alertCircle"} size={14} />}
         </span>
       </button>
     ))}

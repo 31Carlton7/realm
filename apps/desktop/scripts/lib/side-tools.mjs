@@ -55,7 +55,8 @@ export async function openSideTool(c, title, tool) {
     return how;
   }
   for (const type of ["keyDown", "keyUp"]) {
-    await c.send("Input.dispatchKeyEvent", { type, modifiers: 4 | 8, key: "B", code: "KeyB", windowsVirtualKeyCode: 66, nativeVirtualKeyCode: 66 });
+    // ⌘ is the app's mod on a Mac and Ctrl elsewhere (chordFromEvent).
+    await c.send("Input.dispatchKeyEvent", { type, modifiers: (process.platform === "darwin" ? 4 : 2) | 8, key: "B", code: "KeyB", windowsVirtualKeyCode: 66, nativeVirtualKeyCode: 66 });
   }
   await until(() => evaluate(c, `(() => { ${PANES(title)} return !!side?.querySelector('.new-tab'); })()`), 10_000, `a new tab beside ${title ?? "the session"}`);
   if (tool !== "New tab") {

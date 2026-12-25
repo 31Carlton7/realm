@@ -3,8 +3,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { Environment, Project, Space } from "@realm/contracts";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { err, ok, parseArgs } from "../mcp/tool-result";
-import { askCard, refuseUnlessPersonTurn, type AgentWriteGateDeps } from "../mcp/agent-gate";
-import type { BrowserPermissionBroker } from "../browsers/permissions";
+import { askCard, refuseUnlessPersonTurn, type AgentWriteCardDeps, type AgentWriteGateDeps } from "../mcp/agent-gate";
 import type { RpcServer } from "../rpc/server";
 import type { WorkspaceToolGroup } from "./agent-tools";
 import { pickFolder } from "./spaces";
@@ -21,14 +20,13 @@ import { pickFolder } from "./spaces";
  * `~/.ssh` and the like are refused here as there. An unlink is `projects.delete`: the project goes,
  * and the checkout stays, because sessions may still be working in it.
  */
-export type ProjectsDeps = AgentWriteGateDeps & {
+export type ProjectsDeps = AgentWriteGateDeps & AgentWriteCardDeps & {
   spaces: { get(id: string): Space | null };
   projects: { list(spaceId: string): Project[]; get(id: string): Project | null; findByRoot(rootPath: string, spaceId?: string): Project | null; delete(id: string): void };
   /** `projects.open` for a folder already checked: the project and its checkout, found or made. */
   open(input: { path: string; spaceId: string }): { project: Project; environment: Environment };
   userHome: string;
   realmHome: string;
-  broker: Pick<BrowserPermissionBroker, "gate">;
   rpc: Pick<RpcServer, "broadcast">;
 };
 
@@ -102,7 +100,7 @@ async function link(d: ProjectsDeps, ctx: ProviderCallContext, raw: unknown): Pr
   const twin = d.projects.findByRoot(picked.path, space.id);
   if (twin) return ok(`"${space.name}" already has ${picked.path} as the project ${twin.name} (projectId ${twin.id}). Nothing changed.`);
 
-  const denied = await askCard(d.broker, ctx.sessionId, { toolKey: "project_link", title: `Link ${picked.path} to the space "${space.name}"`, input: { path: picked.path, space: space.name } });
+  const denied = await askCard(d, ctx.sessionId, { toolKey: "project_link", title: `Link ${picked.path} to the space "${space.name}"`, input: { path: picked.path, space: space.name } });
   if (denied) return denied;
   const { project } = d.open({ path: picked.path, spaceId: space.id });
   d.rpc.broadcast("items.changed", { spaceId: space.id });
@@ -119,7 +117,7 @@ async function unlink(d: ProjectsDeps, ctx: ProviderCallContext, raw: unknown): 
   const { space } = found;
   const notTheirs = refuseUnlessPersonTurn(d, ctx.sessionId, { rule: "Projects are unlinked", where: "this chat", nothing: "Nothing changed." });
   if (notTheirs) return notTheirs;
-  const denied = await askCard(d.broker, ctx.sessionId, { toolKey: "project_unlink", title: `Unlink the project ${project.name} (${project.rootPath}) from "${space.name}"`,
+  const denied = await askCard(d, ctx.sessionId, { toolKey: "project_unlink", title: `Unlink the project ${project.name} (${project.rootPath}) from "${space.name}"`,
     input: { projectId: project.id, path: project.rootPath, space: space.name }, always: true });
   if (denied) return denied;
   d.projects.delete(project.id);
