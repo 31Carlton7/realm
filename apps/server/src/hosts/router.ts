@@ -277,10 +277,15 @@ export class HostRouter {
   }
 
   /** `call` on the host's link, which is not let go while it runs. */
-  private async use<T>(hostId: string, call: (c: CtlClient) => Promise<T>): Promise<T> {
+  private use<T>(hostId: string, call: (c: CtlClient) => Promise<T>): Promise<T> {
+    return this.busy(hostId, async () => call(await this.link(hostId)));
+  }
+
+  /** `work` on the host's link, which is not let go while it runs. */
+  private async busy<T>(hostId: string, work: () => Promise<T>): Promise<T> {
     this.using.set(hostId, (this.using.get(hostId) ?? 0) + 1);
     try {
-      return await call(await this.link(hostId));
+      return await work();
     } finally {
       const left = this.using.get(hostId)! - 1;
       if (left > 0) this.using.set(hostId, left);
@@ -644,7 +649,9 @@ export class HostRouter {
     for (const r of rows) this.held.set(r.sessionId, []);
     c.onEvent((event, payload) => {
       if (event === "session.event") this.onRemote(hostId, c, payload as Remote);
-      else if (event === "delegation.changed") void this.onDelegation(hostId, c, payload as Delegation).catch((e) => this.d.log?.(`[host ${hostId}] could not read a sub-agent: ${e instanceof Error ? e.message : String(e)}`));
+      // Read on the link it came on, which is kept until the read is done: the turn that settled the
+      // sub-agent has ended by now, so nothing else may be holding it.
+      else if (event === "delegation.changed") void this.busy(hostId, () => this.onDelegation(hostId, c, payload as Delegation)).catch((e) => this.d.log?.(`[host ${hostId}] could not read a sub-agent: ${e instanceof Error ? e.message : String(e)}`));
     });
     c.onClose(() => this.dropped(hostId, c));
     try {
