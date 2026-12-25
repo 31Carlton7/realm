@@ -5,8 +5,8 @@ import { readStyles, readTokens } from "../test-utils/read-styles";
  *  over 1.71 times the radius, so 13.68 px. The rim, the sidebar, the session and the floating side panel
  *  read it, and a page's wall and a pane's picture are clipped to it.
  *  THE MUTANTS: any pane corner on its own number or curve; the value back at the window's 16 pt; a
- *  second switch for the panel's edge corners; the panel's top off the rim's line; its line darker than
- *  the sidebar's; the rim ending at the chat under a page; a picture running past the corner. */
+ *  second switch for the panel's edge corners; the panel's top off the rim's line; its line off the
+ *  rim's; the rim ending at the chat under a page; a picture running past the corner. */
 const tokens = readTokens();
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -57,10 +57,11 @@ describe("the floating side panel's edge", () => {
     expect(rule(panel)).toContain("margin: calc(0px - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));");
   });
 
-  it("draws the sidebar's own light line over the rim's ground", () => {
-    expect(rule(".sidebar::before")).toContain("border-right: var(--frame-border) solid var(--line);");
+  it("draws the rim's line over the rim's ground, so it reads as the sidebar's top in either mode", () => {
+    expect(rule(".workspace-frame::after")).toContain("border: var(--frame-border) solid var(--line-strong);");
+    expect(rule(".workspace-frame::before")).toContain("border: var(--frame-border) solid var(--page);");
     const body = rule(panel);
-    expect(body).toContain("border: var(--frame-border) solid var(--line);");
+    expect(body).toContain("border: var(--frame-border) solid var(--line-strong);");
     expect(body).toContain("background: linear-gradient(var(--canvas) 0 0) padding-box, linear-gradient(var(--page) 0 0) border-box;");
   });
 

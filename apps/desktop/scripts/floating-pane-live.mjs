@@ -85,7 +85,8 @@ async function shoot2x(file) {
   await sleep(350);
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: W, height: H, scale: S2 } });
   let png = data;
-  const view = await ev(`(() => { const e = ${VIEW}; if (!e || !e.hasAttribute("data-page")) return null;
+  // Under a page the app hides the native view (BrowserPane), so it is not drawn in then.
+  const view = await ev(`(() => { const e = ${VIEW}; if (!e || !e.hasAttribute("data-page") || document.querySelector(".page-overlay")) return null;
     const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, radius: parseFloat(getComputedStyle(e).getPropertyValue("--pane-view-radius")) || 0 }; })()`);
   if (view && view.width > 0) {
     const shot = await main.eval(`(async () => { const w = require("electron").webContents.getAllWebContents().find((c) => c.getURL() === ${js(SITE)});

@@ -155,9 +155,9 @@
 .panehost[data-panel="beside"] > .view-panel > .panel > .panel-body {
   /* Its top line is the rim's, level with the sidebar's (the owner, 12-24): no gap above, the border on
      the rim's own 1 pt. The other sides keep the gap, less the frame's 1 pt beside them and the divider.
-     The line is the sidebar's own, light and thin (the owner, 12-24), over the rim's ground, `--page`. */
+     The line is the rim's colour over the rim's ground, `--page`, so it reads as the sidebar's. */
   margin: calc(0px - var(--frame-border)) calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) calc(var(--pane-gap) - var(--frame-border));
-  border: var(--frame-border) solid var(--line);
+  border: var(--frame-border) solid var(--line-strong);
   background: linear-gradient(var(--canvas) 0 0) padding-box, linear-gradient(var(--page) 0 0) border-box;
   border-radius: var(--pane-corner);
   corner-shape: var(--corner-frame); overflow: clip; box-shadow: var(--shadow-frame);
