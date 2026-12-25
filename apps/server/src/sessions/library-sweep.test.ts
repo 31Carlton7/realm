@@ -109,7 +109,7 @@ describe("the #1271 Library sweep", () => {
     const { listed, madeSeq } = seed();
     const turns = await found();
     expect(turns).toHaveLength(1);
-    expect(turns[0]).toMatchObject({ seq: madeSeq, sessionId: "mine", settledAt: T + 10_000, listed: 6 });
+    expect(turns[0]).toMatchObject({ seq: madeSeq, sessionId: "mine", settledAt: T + 10_000 });
     expect(turns[0]!.files).toEqual(expect.arrayContaining([
       { path: listed.theirFolder, group: "otherFolder" },
       { path: listed.theirWrite, group: "indexedElsewhere" },

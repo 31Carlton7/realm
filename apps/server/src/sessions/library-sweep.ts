@@ -34,7 +34,7 @@ export type WrongGroup = "indexedElsewhere" | "otherFolder" | "dataVolume";
  *  row it leaves, when that row is the file's last. */
 export type WrongFile = { path: string; group: WrongGroup; keptRow?: string };
 /** One `files_made` event, the same turn's `turn_deliverables` events, and the files the sweep takes out. */
-export type WrongTurn = { seq: number; sessionId: string; settledAt: number; listed: number; cards: number[]; files: WrongFile[] };
+export type WrongTurn = { seq: number; sessionId: string; settledAt: number; cards: number[]; files: WrongFile[] };
 
 const DATA_VOLUME = "/System/Volumes/Data";
 const LIVE: ReadonlySet<unknown> = new Set(["running", "waiting_permission"]);
@@ -234,7 +234,7 @@ export async function* wrongTurnFiles(db: Db, { home, stopped = () => false }: {
         rows.add(mine[0]!);
       }
     }
-    yield { seq, sessionId: s.id, settledAt, listed: listed.length, cards, files: wrong };
+    yield { seq, sessionId: s.id, settledAt, cards, files: wrong };
   }
 }
 
