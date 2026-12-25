@@ -5,6 +5,8 @@ import {
 } from "@realm/contracts";
 import { now } from "./rows";
 
+export type HostReach = Pick<CloudHost, "id" | "provider" | "name" | "endpoint" | "account" | "accountId">;
+
 type Row = {
   id: string; provider: string; space_id: string | null; name: string; region: string; spec_json: string;
   provider_ref: string | null; endpoint_json: string | null; realm_version: string | null;
@@ -77,6 +79,16 @@ export class CloudHostsStore {
   get(id: string): CloudHost | null {
     const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
     return r ? toHost(r) : null;
+  }
+
+  /** What a session needs to reach a computer, one Realm made or one the person has. `get` leaves out
+   *  a computer the person has, which has no spec of a made machine. */
+  reach(id: string): HostReach | null {
+    const r = this.db.prepare("SELECT * FROM cloud_hosts WHERE id = ?").get(id) as Row | undefined;
+    const provider = DriverIdSchema.safeParse(r?.provider);
+    if (!r || !provider.success) return null;
+    return { id: r.id, provider: provider.data, name: r.name, account: r.account, accountId: r.account_id,
+      endpoint: r.endpoint_json === null ? null : CloudHostEndpointSchema.parse(JSON.parse(r.endpoint_json)) };
   }
 
   /** Where Realm logs in to the computer, null for one it has never been told how to reach. */

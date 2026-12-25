@@ -1067,7 +1067,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     saveToken: (hostId, token) => hostTokens.set(hostId, token),
     check: async (hostId) => {
       // A computer on its tailnet name has no tunnel: it is dialled straight, as `HostRouter` does.
-      const host = cloudHosts.get(hostId);
+      const host = cloudHosts.reach(hostId);
       if (host?.endpoint?.kind !== "tailnet") return systemInfoThrough(tunnels, hostId, await hostToken(hostId));
       const client = await connectHost(cloudHostTarget(host, hostId, await hostToken(hostId)));
       try {
@@ -1686,7 +1686,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     store: new HostSessionsStore(db),
     outbox: new HostOutboxStore(db),
     dial: async (hostId) => {
-      const host = cloudHosts.get(hostId);
+      const host = cloudHosts.reach(hostId);
       if (host && cloud.hidden(host)) throw disconnectedError(host.provider, host.account!);
       if (host?.endpoint?.kind !== "ssh-tunnel") return connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId)));
       return tunnels.dialThrough(hostId, async (port) => connectHost(cloudHostTarget(host, hostId, await hostTokens.get(hostId), port)));
@@ -1694,7 +1694,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     knows: (id) => cloud.runsOn(id),
     session: (id) => sessionsStore.get(id),
     spaceName: (id) => spaces.get(id)?.name ?? null,
-    hostName: (id) => cloudHosts.get(id)?.name ?? null,
+    hostName: (id) => cloudHosts.reach(id)?.name ?? null,
     emit: (id, ev) => sessions.emitExternal(id, ev),
     restoreOptions: (id, o) => { sessionsStore.update({ id, ...o }); },
     log: (line) => console.error(line),

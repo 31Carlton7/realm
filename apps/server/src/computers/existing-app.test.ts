@@ -44,7 +44,10 @@ async function addUnreachable(secrets: ReturnType<typeof memorySecrets> | undefi
     await waitFor(async () => (setup = await c.call("computers.setup.get", { id: added.hostId })).state === "failed", { timeout: 20_000 });
     const log = readFileSync(join(home, "realm", "logs", "computers", `${added.hostId}.log`), "utf8");
     const { hosts } = await c.call("hosts.list", {});
-    return { hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts };
+    const space = await c.call("spaces.create", { profileId: (await c.call("profiles.create", { name: "W" })).id, name: "S" });
+    const { session } = await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" });
+    const moved = await c.call("sessions.setHost", { id: session.id, host: added.hostId, project: null });
+    return { hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts, moved };
   } finally {
     c.close();
   }
@@ -59,8 +62,10 @@ describe("computers.add for a computer the person has", () => {
   });
 
   it("lists it among the computers a session can run on, under its driver's name and mark", async () => {
-    const { hostId, hosts } = await addUnreachable(memorySecrets());
+    const { hostId, hosts, moved } = await addUnreachable(memorySecrets());
     expect(hosts.find((h: Any) => h.id === hostId)).toMatchObject({ kind: "existing", name: "lab", driver: { name: "A computer you have", logo: "linux" }, available: false });
+    // A session can be put on it: it is a computer this Mac knows, though Realm did not make it.
+    expect(moved.host).toBe(hostId);
   });
 
   it("logs in for Connect with the person's keys, never asking Realm's agent, even with no Keychain", async () => {
