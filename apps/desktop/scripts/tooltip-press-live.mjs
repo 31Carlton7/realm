@@ -86,6 +86,9 @@ const LOG = `(() => {
   addEventListener("blur", () => log.push({ t: at(), type: "window-blur" }));
   addEventListener("focus", () => log.push({ t: at(), type: "window-focus" }));
   addEventListener("resize", () => log.push({ t: at(), type: "window-resize" }));
+  document.addEventListener("scroll", (e) => log.push({ t: at(), type: "scroll", target: name(e.target === document ? document.documentElement : e.target) }), { capture: true, passive: true });
+  document.addEventListener("keydown", (e) => log.push({ t: at(), type: "keydown", key: e.key }), true);
+  document.addEventListener("wheel", () => log.push({ t: at(), type: "wheel" }), { capture: true, passive: true });
   const tip = document.body.querySelector(":scope > .tooltip");
   new MutationObserver(() => log.push({ t: at(), type: tip.hasAttribute("data-open") ? "TIP-OPEN" : "tip-close", label: tip.textContent }))
     .observe(tip, { attributes: true, attributeFilter: ["data-open"] });
@@ -146,6 +149,15 @@ const BEFORE = {
     await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     return { realBlur: heard };
   },
+  /** With the hover tooltip up, the blur the page hears when the window loses the focus, sent to it
+   *  directly, then a wait before the press. */
+  async blurEvent(wait) {
+    await sleep(600);
+    const up = await tipOpen();
+    await page.eval(`(window.dispatchEvent(new Event("blur")), true)`);
+    await sleep(wait);
+    return { tipUpBeforeBlur: up !== null };
+  },
   async resize() {
     await main.eval(`(${WIN}.setBounds({ x: 0, y: 0, width: 1440, height: 860 }), true)`);
     await sleep(500);
@@ -158,7 +170,7 @@ const BEFORE = {
  * longer than the tooltip's delay in the middle, and a release. With `second`, another press and drag
  * straight after the release, and that one is the one judged.
  */
-async function press(d, { ptr, approach = 8, every = 16, delay = 150, hidden = false, before = null, second = false, shot = null }) {
+async function press(d, { ptr, approach = 8, every = 16, delay = 150, hidden = false, before = null, beforeArg, second = false, shot = null }) {
   const start = await centre(d.selector);
   if (!start) return { missing: true };
   const away = { x: start.x + (d.dx > 0 ? -150 : 150), y: start.y + 60 };
@@ -167,7 +179,7 @@ async function press(d, { ptr, approach = 8, every = 16, delay = 150, hidden = f
   const from = await mark();
   if (hidden) await hideArrival(true);
   await glide(ptr, away, start, approach, every);
-  const extra = before ? await BEFORE[before]() : {};
+  const extra = before ? await BEFORE[before](beforeArg) : {};
   if (hidden) await hideArrival(false);
   await sleep(Math.max(0, delay - every));
 
@@ -203,14 +215,14 @@ async function press(d, { ptr, approach = 8, every = 16, delay = 150, hidden = f
     opened: opened.length, openedAfterPressMs: opened.length && down ? opened[0].t - down.t : null, still: r.still,
     heldAtPress: down?.held ?? null,
     arrivalHeard: all.some((e) => e.type === "pointerover" && e.t <= (down?.t ?? Infinity) && /resize|panel-edge|sb-resize/.test(e.target ?? "")),
-    log: opened.length ? r.log.filter((e) => e.type !== "pointermove").slice(0, 14) : undefined,
+    log: r.log.filter((e) => e.type !== "pointermove").slice(0, 14),
   };
 }
 
 function judge(tag, r, { person }) {
   if (r.missing) { row(`${tag}: the divider is on screen`, false, {}); return; }
   const observed = { opened: r.opened, openedAfterPressMs: r.openedAfterPressMs, still: r.still, heldAtPress: r.heldAtPress, arrivalHeard: r.arrivalHeard,
-    ...(r.realBlur !== undefined ? { realBlur: r.realBlur } : {}), ...(r.log ? { log: r.log } : {}) };
+    ...(r.realBlur !== undefined ? { realBlur: r.realBlur } : {}), ...(r.tipUpBeforeBlur !== undefined ? { tipUpBeforeBlur: r.tipUpBeforeBlur } : {}), ...(r.log ? { log: r.log } : {}) };
   const pass = r.opened === 0 && r.still === null;
   if (person) row(`${tag}: no tooltip during the drag`, pass, observed);
   else info(`${tag}: ${pass ? "no tooltip" : "TOOLTIP"} during the drag (scripted, not a person's case)`, observed);
@@ -272,6 +284,7 @@ try {
           judge(`${d.label}, hidden arrival, press 150 ms after, try ${n}`, await press(d, { ptr: cdpPtr, hidden: true }), { person: false });
           judge(`${d.label}, quick approach, try ${n}`, await press(d, { ptr: cdpPtr, approach: 5, every: 12, delay: 20 }), { person: true });
           judge(`${d.label}, blur and refocus, then a press with no move, try ${n}`, await press(d, { ptr: cdpPtr, delay: 200, before: "blur" }), { person: true });
+          for (const wait of [100, 700]) judge(`${d.label}, blur event with the tooltip up, press ${wait} ms after, try ${n}`, await press(d, { ptr: cdpPtr, delay: 0, before: "blurEvent", beforeArg: wait }), { person: true });
           judge(`${d.label}, window resize, then a press with no move, try ${n}`, await press(d, { ptr: cdpPtr, delay: 200, before: "resize" }), { person: true });
           judge(`${d.label}, a second drag straight after the first, try ${n}`, await press(d, { ptr: cdpPtr, delay: 600, second: true }), { person: true });
         }
