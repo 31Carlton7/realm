@@ -26,9 +26,13 @@ let work: string;
  * render, a screenshot in the other session's checkout, a file the other session wrote itself, a
  * second name for a file under the Data volume, and a file in a folder both turns named (a tie).
  */
+type Extra = { path: string; mtime: number; theirsWrote?: boolean };
+
+/** `extra` files are listed by the turn too, on disk with `mtime`, and written by the other session's
+ *  Write (so it indexes them and was writing them) when `theirsWrote`. */
 function seed(
-  { theirsCwd = join(work, "theirs"), lastRows = false, filler = 0, ownCalls = [], earlierCalls = [] }:
-  { theirsCwd?: string; lastRows?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[] } = {},
+  { theirsCwd = join(work, "theirs"), lastRows = false, filler = 0, ownCalls = [], earlierCalls = [], extra = [] }:
+  { theirsCwd?: string; lastRows?: boolean; filler?: number; ownCalls?: string[]; earlierCalls?: string[]; extra?: Extra[] } = {},
 ) {
   const profileId = new ProfilesStore(db).create({ name: "P", icon: "x", color: "#000" }).id;
   const spaces = new SpacesStore(db, home);
@@ -57,6 +61,9 @@ function seed(
   for (let i = 0; i < filler; i++) append("theirs", T + 550, "assistant_text", { text: "…" });
   bash("theirs", T + 600, `ls ${shared}`);
   append("theirs", T + 800, "tool_call", { toolUseId: "w1", name: "Write", input: { file_path: join(shared, "theirs-wrote.png"), content: "" }, parentToolUseId: null });
+  extra.forEach(({ path, theirsWrote }, i) => {
+    if (theirsWrote) append("theirs", T + 850, "tool_call", { toolUseId: `x${i}`, name: "Write", input: { file_path: path, content: "" }, parentToolUseId: null });
+  });
   append("theirs", T + 9_000, "status", { status: "idle" });
 
   // An earlier turn of mine, settled before this one began.
@@ -75,7 +82,7 @@ function seed(
     dataVolume: `/System/Volumes/Data${join(shared, "second-name.png")}`,
     tie: join(shared, "tie.png"),
   };
-  const made = { settledAt: T + 10_000, files: Object.values(listed).map((path) => ({ path, size: 3 })), totalFiles: 8 };
+  const made = { settledAt: T + 10_000, files: [...Object.values(listed), ...extra.map((x) => x.path)].map((path) => ({ path, size: 3 })), totalFiles: 8 };
   const madeSeq = append("mine", T + 10_000, "files_made", made, encodePayload(JSON.stringify(made), 0));
   const card = {
     settledAt: T + 10_000, startedAfterSeq: null, totalFiles: 3,
@@ -86,10 +93,10 @@ function seed(
   append("theirs", T + 9_500, "user_message", { text: "look", attachments: [{ path: listed.ownAlsoTheirs }] });
   // A later turn of mine attached the two files only mine indexed, so the turn's rows are not their last.
   if (!lastRows) append("mine", T + 20_000, "user_message", { text: "again", attachments: [{ path: listed.theirFolder }, { path: storedForm(listed.dataVolume) }] });
-  for (const path of [listed.own, listed.theirFolder]) {
+  for (const { path, mtime } of [listed.own, listed.theirFolder].map((path) => ({ path, mtime: T + 5_000 })).concat(extra)) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, "png");
-    utimesSync(path, (T + 5_000) / 1000, (T + 5_000) / 1000);
+    utimesSync(path, mtime / 1000, mtime / 1000);
   }
   return { listed, madeSeq, cardSeq };
 }
@@ -157,6 +164,82 @@ describe("the #1271 Library sweep", () => {
     const files = (await found()).flatMap((t) => t.files);
     expect(files.map((f) => f.path)).not.toContain(theirFolder);
     expect(files).toHaveLength(2);
+  });
+
+  describe("a file changed while the turn wrote into its folder", () => {
+    // Each file below the other session was writing at its mtime, so the ownership rules give it away.
+    const swept = async (opts: Parameters<typeof seed>[0], mtimeOf?: (path: string) => Promise<number | null>) => {
+      seed(opts);
+      const kept: Any[] = [];
+      const files = [];
+      for await (const t of wrongTurnFiles(db, { home, mtimeOf, onKept: (f, why) => kept.push({ ...f, why }) })) files.push(...t.files);
+      return { kept, files };
+    };
+
+    it("stays when a script of the turn wrote it into its default output folder, the turn's cwd", async () => {
+      const path = join(work, "mine/renders/a.png");
+      const { kept, files } = await swept({ ownCalls: ["python3 tools/render.py"], extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
+      expect(kept).toEqual([{ path, group: "indexedElsewhere", why: "folderWrite" }]);
+      expect(files.map((f) => f.path)).not.toContain(path);
+    });
+
+    it("stays when the turn rendered by a pattern into its folder", async () => {
+      const path = join(work, "frames/f0001.png");
+      const { kept } = await swept({ ownCalls: [`ffmpeg -i in.mp4 '${join(work, "frames")}/f%04d.png'`], extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
+      expect(kept).toEqual([{ path, group: "indexedElsewhere", why: "folderWrite" }]);
+    });
+
+    it("stays when a loop over a variable wrote it into another session's folder, and goes when it changed outside the turn", async () => {
+      const loop = join(work, "theirs/loop");
+      const inTurn = join(loop, "shot-2.png");
+      const late = join(loop, "late.png");
+      const { kept, files } = await swept({
+        ownCalls: [`D=${loop}; for i in 1 2; do screencapture -x "$D/shot-$i.png"; done`],
+        extra: [{ path: inTurn, mtime: T + 5_000 }, { path: late, mtime: T + 60_000 }],
+      });
+      expect(kept).toEqual([{ path: inTurn, group: "otherFolder", why: "folderWrite" }]);
+      expect(files).toContainEqual(expect.objectContaining({ path: late, group: "otherFolder" }));
+      // A folder beside the one the loop named is not its: the other session's own screenshot still goes.
+      expect(files).toContainEqual({ path: join(work, "theirs/shot.png"), group: "otherFolder" });
+    });
+
+    it("goes when the turn ran no call that could write", async () => {
+      const path = join(work, "mine/renders/a.png");
+      seed({ extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
+      // Only the turn's one Bash, as a look: the cwd is no longer a folder it wrote in.
+      db.prepare("UPDATE session_events SET payload_json = ? WHERE session_id = 'mine' AND type = 'tool_call'")
+        .run(JSON.stringify({ toolUseId: `t${T + 1_000}`, name: "Bash", input: { command: "ls" }, parentToolUseId: null }));
+      expect((await found()).flatMap((t) => t.files)).toContainEqual({ path, group: "indexedElsewhere" });
+    });
+
+    it("reads mtimes through the one it is given", async () => {
+      const loop = join(work, "theirs/loop");
+      const late = join(loop, "late.png");
+      const { kept } = await swept(
+        { ownCalls: [`D=${loop}; for i in 1 2; do screencapture -x "$D/shot-$i.png"; done`], extra: [{ path: late, mtime: T + 60_000 }] },
+        async (path) => (path === late ? T + 5_000 : null),
+      );
+      expect(kept).toEqual([{ path: late, group: "otherFolder", why: "folderWrite" }]);
+    });
+
+    it("counts them apart from the files the turn named", async () => {
+      const path = join(work, "mine/renders/a.png");
+      seed({ ownCalls: [`screencapture -x ${join(work, "shared/theirs-wrote.png")}`], extra: [{ path, mtime: T + 5_000, theirsWrote: true }] });
+      expect(await runLibrarySweep({ db, settings, home })).toMatchObject({ files: 2, namedByOwnCall: 1, folderWrite: 1 });
+    });
+  });
+
+  it("takes out only the groups it is given: the Data volume's second names alone touch nothing else", async () => {
+    const { listed, madeSeq } = seed();
+    const before = dump();
+    const result = await runLibrarySweep({ db, settings, home, groups: ["dataVolume"] });
+    expect(result).toMatchObject({ turns: 1, files: 1, events: 1, madeRows: 1, deliverableRows: 0, groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 1 } });
+    expect(payload(madeSeq).files.map((f: Any) => f.path)).toEqual(Object.values(listed).filter((p) => p !== listed.dataVolume));
+    const after = dump();
+    // Its deliverables card, which does not list the second name, and every other row stay as they were.
+    expect(after.events.filter((e: Any, i) => e.h !== (before.events[i] as Any).h).map((e: Any) => e.seq)).toEqual([madeSeq]);
+    expect((before.artifacts as Any[]).filter((r) => !(after.artifacts as Any[]).some((a) => a.id === r.id)).map((r) => r.path)).toEqual([listed.dataVolume]);
+    expect(settings.get(LIBRARY_SWEEP_KEY)).toMatchObject({ removed: ["dataVolume"] });
   });
 
   it("counts only the tool calls since the session's last turn settled", async () => {

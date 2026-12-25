@@ -3,7 +3,7 @@ import { expandHome, type SessionEvent } from "@realm/contracts";
 import type { Db } from "../db/database";
 import { encodePayload, parsePayload, type StoredPayload } from "../store/event-payload";
 import type { SettingsStore } from "../store/settings";
-import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, paced, turnSearchRoots, turnsReach, type Reach, type TurnReach } from "./turn-media";
+import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, mtimeOnDisk, paced, turnSearchRoots, turnsReach, type MtimeOf, type Reach, type TurnReach } from "./turn-media";
 
 /**
  * The one-time sweep of #1271: before #1263, a turn's `files_made` (and the deliverables card and
@@ -21,17 +21,24 @@ import { canonicalRealPath, keepOwnMedia, MTIME_SLACK_MS, paced, turnSearchRoots
  *
  * It removes them from the event's payload, from the same turn's `turn_deliverables`, and from the
  * Library, after saving the payload and the rows as they were (`undoLibrarySweep` puts them back). A
- * file whose only Library rows are this turn's keeps one of them, so every file stays findable, and a
- * file of the first two groups that one of the turn's own tool calls named (a Bash `screencapture X`,
- * a Write) stays: the turn may well have made it, whoever else indexed it or owns its folder. It only
- * reads the disk: no file is moved or deleted. It reads the database a page at a time and gives the
- * event loop a turn every few milliseconds. Once per home, behind `LIBRARY_SWEEP_KEY`; a run cut
- * short runs again, and finds nothing more in the turns it already did.
+ * file whose only Library rows are this turn's keeps one of them, so every file stays findable. A file
+ * of the first two groups stays, whoever else indexed it or owns its folder, when the turn may well have
+ * made it: one of the turn's own tool calls named it (a Bash `screencapture X`, a Write), or it was
+ * changed while the turn ran and a call of the turn that could write ran in or named its folder or one
+ * above it (a script's default output folder, a render by pattern, a loop over a variable). Only the
+ * groups in `groups` are taken out, so each can be shipped or held on its own. It only reads the disk:
+ * no file is moved or deleted. It reads the database a page at a time and gives the event loop a turn
+ * every few milliseconds. Once per home, behind `LIBRARY_SWEEP_KEY`; a run cut short runs again, and
+ * finds nothing more in the turns it already did.
  */
 
 export const LIBRARY_SWEEP_KEY = "artifacts.turnFilesSweep";
 
 export type WrongGroup = "indexedElsewhere" | "otherFolder" | "dataVolume";
+/** The groups a run takes out unless told otherwise. */
+export const LIBRARY_SWEEP_GROUPS: readonly WrongGroup[] = ["indexedElsewhere", "otherFolder", "dataVolume"];
+/** Why a file of a group the rules would take out stays: its turn named it, or wrote into its folder. */
+export type KeptWhy = "namedByOwnCall" | "folderWrite";
 /** A file the sweep takes out of a turn, by path as stored; `keptRow` is the id of the turn's Library
  *  row it leaves, when that row is the file's last. */
 export type WrongFile = { path: string; group: WrongGroup; keptRow?: string };
@@ -113,7 +120,8 @@ function namesOf(path: string, home: string): string[] {
  */
 export async function* wrongTurnFiles(
   db: Db,
-  { home, stopped = () => false, onNamed }: { home: string; stopped?: () => boolean; onNamed?: (file: WrongFile) => void },
+  { home, stopped = () => false, onKept, groups = LIBRARY_SWEEP_GROUPS, mtimeOf = mtimeOnDisk }:
+  { home: string; stopped?: () => boolean; onKept?: (file: WrongFile, why: KeptWhy) => void; groups?: readonly WrongGroup[]; mtimeOf?: MtimeOf },
 ): AsyncGenerator<WrongTurn> {
   const breathe = paced();
   const sessions = new Map<string, Session>();
@@ -263,7 +271,21 @@ export async function* wrongTurnFiles(
       return inputs.some((input) => names.some((n) => input.includes(n)));
     };
 
-    const kept = new Set((await keepOwnMedia(listed, roots, storedTurn(mine!), async () => (await others()).reach)).map((f) => f.path));
+    // Where the turn's calls that could write ran or pointed: its cwd, unless that is the home or above
+    // it, and every folder they named (`turnsReach` already drops the home and above).
+    const ownTurn = storedTurn(mine!);
+    const cwd = s.cwd ? await folderOf(s.cwd) : null;
+    const wroteIn = ownTurn.writes.length === 0 ? [] : [
+      ...(cwd && !within(storedForm(home), cwd) ? [cwd] : []),
+      ...ownTurn.writes.flatMap((w) => w.dirs),
+    ];
+    const wroteInFolder = async (path: string) => {
+      if (!wroteIn.some((d) => within(path, d))) return false;
+      const mtime = await mtimeOf(path);
+      return mtime !== null && mtime >= startedAt - MTIME_SLACK_MS && mtime <= settledAt + MTIME_SLACK_MS;
+    };
+
+    const kept = new Set((await keepOwnMedia(listed, roots, ownTurn, async () => (await others()).reach, mtimeOf)).map((f) => f.path));
     const wrong: WrongFile[] = [];
     const seen = new Set<string>();
     for (const f of listed) {
@@ -274,8 +296,12 @@ export async function* wrongTurnFiles(
         : folders.some((d) => within(f.path, d)) ? "otherFolder"
         : f.stored.startsWith(DATA_VOLUME + "/") ? "dataVolume"
         : null;
-      if (!group) continue;
-      if (group !== "dataVolume" && await named(f.stored)) onNamed?.({ path: f.stored, group });
+      if (!group || !groups.includes(group)) continue;
+      const why: KeptWhy | null = group === "dataVolume" ? null
+        : await named(f.stored) ? "namedByOwnCall"
+        : await wroteInFolder(f.path) ? "folderWrite"
+        : null;
+      if (why) onKept?.({ path: f.stored, group }, why);
       else wrong.push({ path: f.stored, group });
     }
     if (wrong.length === 0) continue;
@@ -347,21 +373,26 @@ export function removeWrongFiles(db: Db, turn: WrongTurn): { events: number; mad
   return out;
 }
 
-/** `keptLastRow` counts the wrong rows left because each was its file's last Library row, and
- *  `namedByOwnCall` the files left in a turn because its own tool calls named them. */
+/** `keptLastRow` counts the wrong rows left because each was its file's last Library row; `namedByOwnCall`
+ *  and `folderWrite` the files left in a turn because its own tool calls named them, or wrote into their
+ *  folder while they changed. */
 export type LibrarySweepResult = {
-  turns: number; files: number; events: number; madeRows: number; deliverableRows: number; keptLastRow: number; namedByOwnCall: number;
-  groups: Record<WrongGroup, number>; ms: number;
+  turns: number; files: number; events: number; madeRows: number; deliverableRows: number; keptLastRow: number;
+  namedByOwnCall: number; folderWrite: number; groups: Record<WrongGroup, number>; ms: number;
 };
 
 /** The sweep, once per home: finds and removes turn by turn, and sets the key only once it finished. */
 export async function runLibrarySweep(
-  { db, settings, home, stopped = () => false, now = Date.now }: { db: Db; settings: SettingsStore; home: string; stopped?: () => boolean; now?: () => number },
+  { db, settings, home, stopped = () => false, now = Date.now, groups = LIBRARY_SWEEP_GROUPS, mtimeOf }:
+  { db: Db; settings: SettingsStore; home: string; stopped?: () => boolean; now?: () => number; groups?: readonly WrongGroup[]; mtimeOf?: MtimeOf },
 ): Promise<LibrarySweepResult | null> {
   if (stopped() || settings.has(LIBRARY_SWEEP_KEY)) return null;
   const began = now();
-  const result: LibrarySweepResult = { turns: 0, files: 0, events: 0, madeRows: 0, deliverableRows: 0, keptLastRow: 0, namedByOwnCall: 0, groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0 };
-  for await (const turn of wrongTurnFiles(db, { home, stopped, onNamed: () => result.namedByOwnCall++ })) {
+  const result: LibrarySweepResult = {
+    turns: 0, files: 0, events: 0, madeRows: 0, deliverableRows: 0, keptLastRow: 0, namedByOwnCall: 0, folderWrite: 0,
+    groups: { indexedElsewhere: 0, otherFolder: 0, dataVolume: 0 }, ms: 0,
+  };
+  for await (const turn of wrongTurnFiles(db, { home, stopped, groups, mtimeOf, onKept: (_, why) => result[why]++ })) {
     const done = removeWrongFiles(db, turn);
     result.turns++;
     result.files += turn.files.length;
@@ -375,7 +406,7 @@ export async function runLibrarySweep(
   }
   if (stopped()) return null;
   result.ms = now() - began;
-  settings.set(LIBRARY_SWEEP_KEY, { doneAt: now(), ...result });
+  settings.set(LIBRARY_SWEEP_KEY, { doneAt: now(), removed: groups, ...result });
   return result;
 }
 

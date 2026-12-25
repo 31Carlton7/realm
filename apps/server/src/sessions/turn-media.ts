@@ -374,9 +374,11 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  * Realm cannot say writes or not (`unknown`) at that moment, that did not name the file, leaves it on
  * no card; a turn no other reaches keeps it. And a file written while a turn reaching it ran a git
  * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
+ *
+ * `mtimeOf` reads a file's mtime, rounded down, or null when it is gone; only a replay passes its own.
  */
 export async function keepOwnMedia(
-  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>,
+  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>, mtimeOf: MtimeOf = mtimeOnDisk,
 ): Promise<MadeFile[]> {
   if (files.length === 0) return [];
   const ownWrites = mine.writes.filter((s) => s.to !== Infinity);
@@ -387,7 +389,7 @@ export async function keepOwnMedia(
   const theirs = await reach();
   const lost = new Set<string>();
   for (const f of files) {
-    const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
+    const mtime = await mtimeOf(f.path);
     const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from - CALL_START_SLACK_MS <= mtime && mtime <= s.to));
     const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly SaidFolder[]) => {
       const calls = running(spans);
@@ -417,6 +419,9 @@ export async function keepOwnMedia(
 }
 
 export type MadeFile = { path: string; size: number };
+
+export type MtimeOf = (path: string) => Promise<number | null>;
+export const mtimeOnDisk: MtimeOf = (path) => stat(path).then((s) => Math.floor(s.mtimeMs), () => null);
 
 /**
  * Media files under `roots` whose mtime falls inside `[from, to]` (with MTIME_SLACK_MS either side),
