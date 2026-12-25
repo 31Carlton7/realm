@@ -76,7 +76,7 @@ async function setTheme(mode) {
 
 /** The main panes left to right: their leaf, what they hold, and whether it shows the empty state. */
 const panes = () => ev(`(() => [...document.querySelectorAll('.view-main .panel')].filter((p) => p.checkVisibility() && p.getBoundingClientRect().width > 0)
-  .map((p) => ({ leaf: p.dataset.leafId, item: p.dataset.item ?? null, empty: !!p.querySelector('.pane-placeholder'),
+  .map((p) => ({ leaf: p.dataset.leafId, item: p.dataset.item ?? null, empty: !!p.querySelector('.empty-state'),
     kind: ${STORE}.getState().items.find((i) => i.id === p.dataset.item)?.kind ?? null })))()`);
 /** Sessions ever made, and the session rows still live (not archived). */
 const counts = () => ev(`(() => { const s = ${STORE}.getState();
