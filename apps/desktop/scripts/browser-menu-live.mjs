@@ -216,6 +216,21 @@ async function main() {
   await c.send("Runtime.enable");
   /* The anchored surfaces' stack (use-anchored-popover.ts's `opened`) is module state no page script can
      reach, so the first array an entry of its shape is pushed onto is kept, to say who holds Escape. */
+  // Each window keydown listener's answer to an Escape: whether it stopped the key or prevented it.
+  await evalIn(c, `(() => { const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener, wrapped = new WeakMap();
+    window.__escapes = [];
+    EventTarget.prototype.addEventListener = function (type, fn, opts) {
+      if (this !== window || type !== "keydown" || typeof fn !== "function") return add.call(this, type, fn, opts);
+      const w = function (e) {
+        const out = fn.call(this, e);
+        if (e.key === "Escape") window.__escapes.push({ fn: String(fn).replace(/\s+/g, " ").slice(0, 90), stopped: e.cancelBubble, prevented: e.defaultPrevented, trusted: e.isTrusted, phase: e.eventPhase, target: e.target?.className ?? e.target?.nodeName ?? null });
+        return out;
+      };
+      wrapped.set(fn, w);
+      return add.call(this, type, w, opts);
+    };
+    EventTarget.prototype.removeEventListener = function (type, fn, opts) { return remove.call(this, type, (this === window && wrapped.get(fn)) || fn, opts); };
+    return true; })()`);
   await evalIn(c, `(() => { const push = Array.prototype.push;
     Array.prototype.push = function (...xs) { const x = xs[0];
       if (x && typeof x === "object" && "surface" in x && "anchor" in x) {
@@ -335,8 +350,8 @@ async function main() {
     keys: window.__keys ?? null,
     opened: window.__opened?.map((e) => ({ label: e.surface.current?.getAttribute?.('aria-label') ?? null, cls: e.surface.current?.className ?? null,
       connected: !!e.surface.current?.isConnected, anchor: e.anchor?.current?.getAttribute?.('aria-label') ?? e.anchor?.current?.className ?? null })) ?? null,
-    mounts: window.__mounts ?? null })`);
-  const watchKeys = () => evalIn(c, `(() => { window.__keys = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
+    mounts: window.__mounts ?? null, escapes: window.__escapes?.slice(-12) ?? null })`);
+  const watchKeys = () => evalIn(c, `(() => { window.__keys = []; window.__escapes = []; if (!window.__keysOn) { window.__keysOn = true; addEventListener('keydown', (e) => window.__keys.push(e.key), true); } return true; })()`);
   /** Press ⋯ in the pane and wait for its menu. */
   const openMenu = async () => {
     await until(() => evalIn(c, `!${MORE_MENU}`), 5_000, "the last menu gone");

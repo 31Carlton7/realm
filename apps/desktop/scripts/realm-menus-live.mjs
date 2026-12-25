@@ -11,7 +11,7 @@
  *      page and the view's bounds from main; each menu is clear of the view, or the view is hidden
  *      while it is up (it stepped aside). On a Mac CI runner the window is also captured as the
  *      screen composites it, native view and all.
- *   2. In a short narrow window a long menu stays inside the window and its list scrolls.
+ *   2. In a short window (600 tall, ⌘+ to 140%) a long menu stays inside the window and its list scrolls.
  *   3. Typed letters: one jumps to the next row starting with it, letters typed quickly spell a
  *      prefix, and Space picks the row once typing has paused.
  *   4. A submenu with a tick, a shortcut hint, a danger row, a two-step confirm that stays open,
@@ -106,9 +106,12 @@ const menus = () => ev(`[...document.querySelectorAll('.popover.menu')].filter((
     return { label: m.getAttribute('aria-label'), x: r.x, y: r.y, width: r.width, height: r.height,
       scrolls: !!list && list.scrollHeight > list.clientHeight + 1 }; })`);
 /** The fixture's native view, as main has it. */
-const view = () => main.eval(`(() => { const { WebContentsView } = require("electron"); const w = ${WIN};
-  for (const v of w.contentView.children) if (v instanceof WebContentsView && v.webContents.getURL().startsWith(${js(SITE)}))
-    return { shown: v.getVisible(), bounds: v.getBounds(), zoom: v.webContents.getZoomFactor() };
+/** In the window's CSS px, as the menus are read: main's bounds are DIPs, and ⌘+ makes a CSS px more of them. */
+const view = () => main.eval(`(() => { const { WebContentsView } = require("electron"); const w = ${WIN}, z = w.webContents.getZoomFactor();
+  for (const v of w.contentView.children) if (v instanceof WebContentsView && v.webContents.getURL().startsWith(${js(SITE)})) {
+    const b = v.getBounds();
+    return { shown: v.getVisible(), bounds: { x: b.x / z, y: b.y / z, width: b.width / z, height: b.height / z }, zoom: v.webContents.getZoomFactor() };
+  }
   return null; })()`);
 const windowSize = () => ev(`({ width: innerWidth, height: innerHeight, zoom: devicePixelRatio })`);
 const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -244,9 +247,12 @@ try {
     await closeAll();
   }
 
-  /* ── 2. A short narrow window: a long menu stays in it and scrolls ────────────────────────── */
-  await main.eval(`${WIN}.setContentSize(1000, 420)`); // short, and still wide enough for the side pane
-  await sleep(700);
+  /* ── 2. A short window: a long menu stays in it and scrolls ──────────────────────────────────── */
+  // The window is never shorter than 600, which holds the whole ⋯ menu: ⌘+ to 140% makes the page
+  // 428 CSS px tall, and still wide enough for the side pane.
+  await main.eval(`${WIN}.setContentSize(1440, 600)`);
+  await main.eval(`${WIN}.webContents.setZoomFactor(1.4)`);
+  await sleep(900);
   await press(MORE);
   await until(async () => (await menus()).some((m) => m.label === "More"), 5_000, "the browser's ⋯ in a short window");
   const win = await windowSize();
@@ -261,6 +267,7 @@ try {
   await clearOfPage("short window: the browser's ⋯");
   await picture("short-browser-menu.png");
   await closeAll();
+  await main.eval(`${WIN}.webContents.setZoomFactor(1)`);
   await main.eval(`${WIN}.setContentSize(1440, 900)`);
   await sleep(700);
 

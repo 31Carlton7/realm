@@ -138,6 +138,9 @@ async function composite(tag) {
   // The console's require is not in scope inside an async function, so it is handed in.
   return main.eval(`(async (require) => {
     const { BrowserWindow, desktopCapturer, screen } = require("electron"), fs = require("fs");
+    // A quiet window is all but transparent; the screen is only read with it opaque.
+    ${WIN}.setOpacity(1);
+    await new Promise((r) => setTimeout(r, 120));
     const size = screen.getPrimaryDisplay().size;
     const [src] = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: size });
     const w = ${WIN};
@@ -227,7 +230,11 @@ async function scene(name, which) {
   return scenes[which](name);
 }
 
-const resize = (w, h) => main.eval(`${WIN}.setContentSize(${w}, ${h})`);
+/** Sized as asked where the screen has room, else to the screen's work area (a CI Mac's is 1024 wide),
+ *  and moved to its corner, so the whole window is on the screen a picture is taken of. */
+const resize = (w, h) => main.eval(`(() => { const { screen } = require("electron"); const win = ${WIN};
+  const area = screen.getPrimaryDisplay().workArea, frame = win.getBounds().height - win.getContentBounds().height;
+  win.setPosition(area.x, area.y); win.setContentSize(Math.min(${w}, area.width), Math.min(${h}, area.height - frame)); return true; })()`);
 const goTo = async (url) => {
   await page.eval(`(() => { const field = ${BROWSER}.querySelector('input[aria-label=Address]'); field.focus();
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(url)});
@@ -260,6 +267,8 @@ try {
   await setTheme("light");
 
   const [space] = await call("spaces.list", {});
+  // The onboarding session runs a real engine, and would be the pane in front: it goes first.
+  for (const s of await call("sessions.list", { spaceId: space.id })) if (s.agentKind !== "fake") await call("sessions.delete", { id: s.id });
   const { itemId } = await call("sessions.create", { spaceId: space.id, agentKind: "fake", title: TITLE });
   const STORE = `(() => { const el = document.querySelector('.app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
     for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
@@ -426,7 +435,10 @@ try {
   await closeAll();
 
   // ── A short window: the long ⋯ menu stays in it and scrolls ──
-  await resize(1100, 380);
+  // The window is never shorter than 600, which holds the whole ⋯ menu: ⌘+ to 140% makes the page
+  // 428 CSS px tall, and the menu has to scroll.
+  await resize(1440, 600);
+  await main.eval(`${WIN}.webContents.setZoomFactor(1.4)`);
   await sleep(800);
   const short = await scene("short-window-browser", "browser");
   if (short) {
@@ -435,6 +447,7 @@ try {
     row("short window: the ⋯ menu scrolls its rows rather than running off the window", !!m && m.scrolls && /auto|scroll/.test(m.overflowY) && scrolled.to > scrolled.from, { menu: m, scrolled });
   }
   await closeAll();
+  await main.eval(`${WIN}.webContents.setZoomFactor(1)`);
 
   // ── A page still loading ──
   await resize(1440, 900);
