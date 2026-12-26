@@ -269,9 +269,10 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
   return row;
 }
 
-/** What a Remove that stopped short leaves: the machine may still bill, and its provider's page says. */
-export function StillBilling({ name, provider, consoleUrl }: { name: string; provider: string; consoleUrl: string | null }) {
-  return <>{name} may still be billing.{consoleUrl && <> <a href={consoleUrl} target="_blank" rel="noreferrer">See it on {provider}</a></>}</>;
+/** What a Remove that stopped short leaves: the machine may still bill, and its provider's page says.
+ *  `said` is a message that already says so, as the server's does, so only the link follows it. */
+export function StillBilling({ name, provider, consoleUrl, said = false }: { name: string; provider: string; consoleUrl: string | null; said?: boolean }) {
+  return <>{!said && `${name} may still be billing.`}{consoleUrl && <>{!said && " "}<a href={consoleUrl} target="_blank" rel="noreferrer">See it on {provider}</a></>}</>;
 }
 
 /** Remove, in the window's place: exactly what goes, and what stays. A refusal stays in the window. */
@@ -297,7 +298,7 @@ export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState;
     <Frame title={`Remove ${computer.name}?`} width={440} onCancel={onCancel} body={<>
       <p className="cc-lede">{computer.driver.name}{computer.account ? ` · ${computer.account}` : ""}{region ? ` · ${region}` : ""}</p>
       {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Remove didn't finish"
-        line={<>{failure}{computer.price !== null && <> <StillBilling name={computer.name} provider={computer.driver.name} consoleUrl={consoleUrl} /></>}</>} />}
+        line={<>{failure}{computer.price !== null && <> <StillBilling name={computer.name} provider={computer.driver.name} consoleUrl={consoleUrl} said={/may still be billing/.test(failure)} /></>}</>} />}
       {computer.removes.length > 0 ? <>
         <p className="cc-body-line">This deletes:</p>
         <div className="cc-gone">

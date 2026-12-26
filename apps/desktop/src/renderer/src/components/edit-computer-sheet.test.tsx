@@ -319,9 +319,18 @@ describe("Remove, when the provider refuses it", () => {
     expect(status).toHaveTextContent("Remove didn't finish");
     expect(status).toHaveTextContent("Google Cloud refused it.");
     expect(status).toHaveTextContent("build-box may still be billing.");
+    expect(status.textContent!.match(/may still be billing/g)).toHaveLength(1);
     expect(within(status).getByRole("link", { name: "See it on Google Cloud" })).toHaveAttribute("href", "https://console.fake.invalid/gcp/gcp-1");
     expect(confirm.getByRole("button", { name: "Remove build-box" })).toBeEnabled();
     expect(store.getState().toasts).toEqual([]);
+  });
+
+  it("says it once when the provider's own message already does, and still links", async () => {
+    const { confirm } = await refused(computer(), "Removing may not have finished. build-box may still be billing.");
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    const status = await confirm.findByRole("status");
+    expect(status.textContent!.match(/may still be billing/g)).toHaveLength(1);
+    expect(within(status).getByRole("link", { name: "See it on Google Cloud" })).toBeInTheDocument();
   });
 
   it("does not mention billing for a computer the person owns", async () => {

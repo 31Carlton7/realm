@@ -176,6 +176,7 @@ async function main() {
   const refusedText = await evalIn(`${removeWindow}.textContent`);
   check("refused: the window says Remove didn't finish and that it may still be billing",
     refusedText.includes("Remove didn't finish") && refusedText.includes("build-box may still be billing."), refusedText);
+  check("refused: the window says it may still be billing once", (refusedText.match(/may still be billing/g) ?? []).length === 1, refusedText);
   check("refused: the window links to the machine on the provider",
     (await evalIn(`${removeWindow}.querySelector('a')?.href ?? ""`)).startsWith("https://console.fake.invalid/gcp/"));
   check("refused: Remove is still there to try again", await evalIn(`!!${button("Remove build-box", removeWindow)}`));
