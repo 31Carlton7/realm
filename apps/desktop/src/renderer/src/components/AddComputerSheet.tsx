@@ -182,7 +182,7 @@ function CheckStatus({ name, check, checking, onTrust, onAgain }: {
 }
 
 /** `act` sits beside the text; `acts`, a row of several, goes under it. */
-export function Status({ tone, glyph, title, line, act, acts }: { tone: "ok" | "bad" | "you" | "neu"; glyph: ReactNode; title: string; line?: string; act?: ReactNode; acts?: ReactNode }) {
+export function Status({ tone, glyph, title, line, act, acts }: { tone: "ok" | "bad" | "you" | "neu"; glyph: ReactNode; title: string; line?: ReactNode; act?: ReactNode; acts?: ReactNode }) {
   return (
     <div className="cc-status" role="status">
       <span className="cc-g" data-tone={tone}>{glyph}</span>

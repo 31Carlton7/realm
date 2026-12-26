@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type RemovedThing, type SetupState } from "@realm/contracts";
 import { useApp } from "../state/store";
@@ -269,15 +269,35 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
   return row;
 }
 
-/** Remove, in the window's place: exactly what goes, and what stays. */
+/** What a Remove that stopped short leaves: the machine may still bill, and its provider's page says. */
+export function StillBilling({ name, provider, consoleUrl }: { name: string; provider: string; consoleUrl: string | null }) {
+  return <>{name} may still be billing.{consoleUrl && <> <a href={consoleUrl} target="_blank" rel="noreferrer">See it on {provider}</a></>}</>;
+}
+
+/** Remove, in the window's place: exactly what goes, and what stays. A refusal stays in the window. */
 export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState; onCancel: () => void }) {
   const removeComputer = useApp((s) => s.removeComputer);
-  const run = useApp((s) => s.run);
+  const toast = useApp((s) => s.toast);
+  const consoleUrl = useApp((s) => s.cloud?.hosts.find((c) => c.id === computer.id)?.removeUnfinished?.consoleUrl ?? null);
   const [removing, setRemoving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const open = useRef(true);
+  useEffect(() => () => { open.current = false; }, []);
   const region = typeof computer.options.region === "string" ? computer.options.region : null;
+  const remove = () => {
+    setRemoving(true);
+    setFailure(null);
+    removeComputer(computer.id).catch((e: unknown) => {
+      const why = e instanceof Error ? e.message : String(e);
+      if (open.current) setFailure(why);
+      else toast({ tone: "error", text: `Remove didn't finish: ${why}` });
+    }).finally(() => { if (open.current) setRemoving(false); });
+  };
   return (
     <Frame title={`Remove ${computer.name}?`} width={440} onCancel={onCancel} body={<>
       <p className="cc-lede">{computer.driver.name}{computer.account ? ` · ${computer.account}` : ""}{region ? ` · ${region}` : ""}</p>
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title="Remove didn't finish"
+        line={<>{failure}{computer.price !== null && <> <StillBilling name={computer.name} provider={computer.driver.name} consoleUrl={consoleUrl} /></>}</>} />}
       {computer.removes.length > 0 ? <>
         <p className="cc-body-line">This deletes:</p>
         <div className="cc-gone">
@@ -290,8 +310,7 @@ export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState;
     </>} foot={<>
       <span className="cc-price" />
       <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
-      <button type="button" className="btn lg danger" disabled={removing}
-        onClick={() => { setRemoving(true); run(() => removeComputer(computer.id).finally(() => setRemoving(false))); }}>
+      <button type="button" className="btn lg danger" disabled={removing} onClick={remove}>
         {removing && <Spinner size={14} />}Remove {computer.name}
       </button>
     </>} />

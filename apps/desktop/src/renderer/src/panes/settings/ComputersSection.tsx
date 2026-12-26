@@ -1,6 +1,7 @@
 import { hostLine, type Host } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
+import { StillBilling } from "../../components/EditComputerSheet";
 import { Spinner } from "../../components/Spinner";
 import { useApp, useAppStore } from "../../state/store";
 import { AccountCap, MoreMenu } from "./CloudAccountsSection";
@@ -78,7 +79,7 @@ export function ComputersSection() {
                 )}
                 {unfinished && (
                   <span className="settings-row-desc">
-                    {h.name} may still be billing.{unfinished.consoleUrl && <> <a href={unfinished.consoleUrl} target="_blank" rel="noreferrer">See it on {h.driver?.name ?? "its provider"}</a></>}
+                    <StillBilling name={h.name} provider={h.driver?.name ?? "its provider"} consoleUrl={unfinished.consoleUrl} />
                   </span>
                 )}
               </div>
