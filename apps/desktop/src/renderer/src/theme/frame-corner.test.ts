@@ -81,6 +81,12 @@ describe("the panes' sheet", () => {
     expect(line).toContain("z-index: var(--z-page);");
   });
 
+  it("draws its line over the rim's ground, so the pane's edge reads as the sidebar's at any translucency", () => {
+    // THE MUTANT: the sheet's border dropped, so the line lies on the see-through pane ground and a pane at
+    // 0 shows the window's material through it, near black along the top and left in light mode.
+    expect(rule(".main::before")).toContain("border: var(--frame-border) solid var(--page);");
+  });
+
   it("stands the gap off the window's foot, and off its right edge unless the floating panel is there", () => {
     // THE MUTANT: the sheet's bottom inset back to 0, or its end left at `--rim-end` alone, so with the
     // panel away the sheet runs to the window's edge with no gap.
