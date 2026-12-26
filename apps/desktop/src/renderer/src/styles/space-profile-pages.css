@@ -45,6 +45,12 @@ button.sf-set:hover, .sf-set.hover { background: var(--hover); border-radius: va
 .sf-btn.secondary { background: var(--fill-2); color: var(--ink); }
 .sf-btn.secondary:hover:not(:disabled) { background: var(--hover-2); }
 .sf-btn.secondary.icon[data-dropping], .sf-btn.secondary.icon:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
+/* In light a card is the paper stepped toward the ink (--fill-1, 4%), so a --fill-2 button on it is 2.5
+   points off its own ground and reads as bare text. One rung down the ladder for the button, and
+   --line-strong, the next step of the same ink, under the pointer; dark keeps its own steps. */
+:root[data-mode="light"] .sf-btn.secondary { background: var(--fill-3); }
+:root[data-mode="light"] .sf-btn.secondary:hover:not(:disabled) { background: var(--line-strong); }
+:root[data-mode="light"] .sf-btn.secondary.icon[data-dropping], :root[data-mode="light"] .sf-btn.secondary.icon:is([data-pressed], :active:focus-visible) { background: var(--line-strong); }
 .sf-btn.secondary.drop { font-weight: var(--t-weight-regular); }
 .sf-btn.secondary.drop .sf-glyph { color: var(--ink-3); }
 .sf-btn.secondary.danger-text { color: var(--red); }
