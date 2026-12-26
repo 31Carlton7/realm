@@ -219,6 +219,60 @@ try {
     await shot(`pane-${kind}`);
   }
 
+  // An agent's edit in two places (line 1 and the last line) keeps the reader where they were too.
+  {
+    await api.call("documents.openPath", { spaceId: space.id, path: files.code });
+    await seen(paneProbe.code, shows("code", 3), 10_000);
+    const scroller = SCROLLER(`${PANE} .cm-content`);
+    await ev(`(() => { const s = ${scroller}; if (s) s.scrollTop = Math.round(s.scrollHeight / 3); return true; })()`);
+    await sleep(300);
+    const before = await ev(`${scroller}?.scrollTop ?? null`);
+    WAYS["atomic rename"](files.code, `${code(4)}// end-4\n`);
+    // Only what is in view is in the DOM, so the first line's marker is what is waited for.
+    const got = await seen(paneProbe.code, shows("code", 4));
+    await sleep(300);
+    const after = await ev(`${scroller}?.scrollTop ?? null`);
+    row("pane: code keeps its scroll through an edit at both ends", got.ms !== null && before !== null && after !== null && Math.abs(after - before) < 120, { ms: got.ms, before, after });
+  }
+
+  /* A CRLF file. The editor holds "\n", so a span cut through "\r\n" came back as an extra blank line,
+     and the disk's text arriving was emitted as typing: autosave then wrote the agent's file as LF. */
+  {
+    const win = path.join(dir, "win.ts");
+    const crlf = (n) => [`// marker-crlf-${n}`, ...Array.from({ length: 8 }, (_, i) => `export const w${i} = ${i};`), ""].join("\r\n");
+    fs.writeFileSync(win, crlf(0));
+    await api.call("documents.openPath", { spaceId: space.id, path: win });
+    const probe = `(() => { const c = document.querySelector('${PANE} .cm-content'); return c ? { text: c.textContent, lines: c.querySelectorAll('.cm-line').length } : null; })()`;
+    const first = await seen(probe, (v) => v?.text?.includes("marker-crlf-0"), 20_000);
+    WAYS["atomic rename"](win, crlf(1));
+    const got = await seen(probe, (v) => v?.text?.includes("marker-crlf-1"));
+    row("pane: a CRLF file shows the rewrite with no line added", got.ms !== null && got.v.lines === first.v?.lines, { ms: got.ms, before: first.v?.lines, after: got.v?.lines });
+    await sleep(1800); // past the autosave
+    const disk = fs.readFileSync(win, "utf8");
+    row("pane: the CRLF file is left as the agent wrote it", disk === crlf(1), { crlf: disk.includes("\r\n"), same: disk === crlf(1) });
+  }
+
+  /* The pane closed and opened again (closing is layout-only: the item and its tabs stay). Unmounting
+     dropped its watches and nothing put them back, so every later edit waited for a tab to be closed
+     and reopened. Hiding the side panes or switching space keeps the pane mounted; closing it does not. */
+  {
+    const { itemId } = await api.call("documents.openPath", { spaceId: space.id, path: files.code });
+    await seen(paneProbe.code, shows("code", 4), 10_000);
+    await ev(`(() => { const p = document.querySelector('${PANE}'); if (p) p.dataset.liveProbe = "first"; return !!p; })()`);
+    await ev(`(async () => { await ${STORE}.getState().closeFromLayout(${js(itemId)}); return true; })()`);
+    await until(() => ev(`!document.querySelector('${PANE}')`), 10_000, "the pane to close");
+    await sleep(800);
+    await ev(`(async () => { await ${STORE}.getState().openItemBeside(${js(itemId)}); return true; })()`);
+    await until(() => ev(`!!document.querySelector('${PANE} .cm-content')`), 20_000, "the pane to come back");
+    const how = (await ev(`document.querySelector('${PANE}')?.dataset.liveProbe !== "first"`)) ? "closed and reopened" : null;
+    row("the pane was put away and remounted", how !== null, { how });
+    await sleep(800);
+    WAYS["in place"](files.code, code(5));
+    const got = await seen(paneProbe.code, shows("code", 5));
+    row("pane: after it comes back, it still shows an agent's rewrite", got.ms !== null, { ms: got.ms, saw: got.v?.slice?.(0, 40) ?? got.v });
+    await shot("pane-code-after-remount");
+  }
+
   // Typing not yet written survives an agent's write: the conflict bar, not an overwrite.
   await api.call("documents.openPath", { spaceId: space.id, path: files.md });
   await seen(paneProbe.md, shows("md", 3), 10_000);
