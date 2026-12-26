@@ -138,7 +138,7 @@ export function NotificationsTab() {
               {/* Nested under its switch and inert while it is off, as the sound is under the desktop
                   switch: it chooses which finishes count, so with none counting it has nothing to say. */}
               {c === "session_done" && (
-                <li className="settings-row" data-setting="session-done-when" title="Done means nothing will start another turn of it on its own: no sub-agent still running, no goal still going, no message waiting in its queue. A failure or an end is always told.">
+                <li className="settings-row" data-setting="session-done-when" title="Done means nothing will start another turn of it on its own: no sub-agent or teammate still working for it, no goal still going, no message waiting in its queue. A failure or an end is always told.">
                   <div className="settings-row-main"><span className="settings-row-name">Tell me</span></div>
                   <select aria-label="Tell me" value={prefs.sessionDoneWhen}
                     disabled={prefs.disabledCategories.includes("session_done")}

@@ -52,9 +52,9 @@ export class NotificationsService {
   /** Requests that are QUESTIONS, by requestId, while their rows are open — so a question's row says
    *  "Answered" or "Skipped", which is what happened to it, rather than "Allowed" or "Denied". */
   private readonly questions = new Set<string>();
-  /** Whose work a session's turns are doing, by session: the session the person (or a clock, or a
-   *  goal) set going, which a message from another session's agent hands on. A session missing here
-   *  works for itself. Kept after its work ends, so a reply to that work stays that work. */
+  /** Whose work a session's turns are doing: the session the person or a clock set going, handed on
+   *  by each message one agent sends another. A session missing here works for itself. Kept after
+   *  its work ends, so a reply to that work stays that work. */
   private readonly workFor = new Map<string, string>();
   /** The sessions still at work for someone else's work, by session, to whose work. */
   private readonly working = new Map<string, string>();
@@ -223,11 +223,13 @@ export class NotificationsService {
   private keepsGoing(sessionId: string, interrupted: boolean, settling?: string): boolean {
     const children = this.d.sessions?.listDispatchedBy(sessionId) ?? [];
     if (children.some((c) => c.id !== settling && this.isChild(c) && (SETTLED_FROM.has(c.status) || this.d.awaitsGoal?.(c.id)))) return true;
-    const helpers = [...this.working].filter(([id, owner]) => owner === sessionId && id !== settling && this.d.sessions?.get(id));
-    if (helpers.length > 0) return true;
+    if ([...this.working].some(([id, owner]) => owner === sessionId && id !== settling && this.d.sessions?.get(id))) return true;
     if (interrupted) return false;
     // What a helper sent is waited on by the session whose work it is, so only that session reads it.
-    if (!this.working.has(sessionId) && this.d.queuedFrom?.(new Set([sessionId, ...[...this.workFor].filter(([, owner]) => owner === sessionId).map(([id]) => id)]))) return true;
+    if (!this.working.has(sessionId)) {
+      const team = new Set([sessionId, ...[...this.workFor].filter(([, owner]) => owner === sessionId).map(([id]) => id)]);
+      if (this.d.queuedFrom?.(team)) return true;
+    }
     return this.d.goals?.get(sessionId)?.status === "active" || (this.d.queued?.(sessionId) ?? false);
   }
 

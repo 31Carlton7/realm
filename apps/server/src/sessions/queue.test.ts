@@ -791,6 +791,8 @@ describe("the person's messages and other agents'", () => {
     expect(queued.map((q: Any) => [q.text, q.from?.title])).toEqual([
       ["mine", undefined], ["From @cto: the build is green", "@cto"], ["From @design: the icon is ready", "@design"],
     ]);
+    // Whose messages wait anywhere: what holds an asking session's "done" notification.
+    expect([app.sessions.queuedFrom(new Set([cto.sessionId])), app.sessions.queuedFrom(new Set([session.id, "s-other"]))]).toEqual([true, false]);
 
     await releaseTurn(c, session.id);
     await waitFor(() => fake.sent.length === 2);
