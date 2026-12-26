@@ -167,8 +167,10 @@
    curves that merely meet, and between their two softened edges the see-through ground showed the
    window's material as a dark arc (12-26). So the line's ground runs a line's width on inside it, under
    the panes, where a picture covers it everywhere but in that sliver. Only over a background: with it Off
-   the ground is solid and the panes paint nothing, so the band would show. */
-:root:not([data-background-off]) .main::before { box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat); }
+   the ground is solid and the panes paint nothing, so the band would show; nor under the media viewer,
+   whose sheet is the opaque canvas (media.css): there is no see-through ground for an arc to show, and
+   its stage paints nothing over the band. */
+:root:not([data-background-off]) body:not([data-media-viewer]) .main::before { box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat); }
 .main::after {
   content: ""; position: absolute; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); box-shadow: var(--shadow-frame);

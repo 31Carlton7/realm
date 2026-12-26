@@ -149,9 +149,24 @@ describe("a picture at the pane's corner", () => {
     // ground shows the window's material, a dark arc at Pane translucency 0 (12-26); or the band laid with
     // the background Off too, where the panes paint nothing over it and it reads as a second line.
     expect(token("--shadow-pane-seat")).toBe("inset 0 0 0 var(--frame-border) var(--page)");
-    expect(rule(":root:not([data-background-off]) .main::before")).toContain("box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat);");
+    expect(rule(":root:not([data-background-off]) body:not([data-media-viewer]) .main::before")).toContain("box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat);");
     const laid = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[2]!.includes("--shadow-pane-seat")).map((m) => m[1]!.replace(/\s+/g, " ").trim());
-    expect(laid).toEqual([":root:not([data-background-off]) .main::before"]);
+    expect(laid).toEqual([":root:not([data-background-off]) body:not([data-media-viewer]) .main::before"]);
+  });
+
+  it("keeps the band out of the media viewer's sheet, where its stage paints nothing over it", () => {
+    // THE MUTANT: the viewer left out of the band's selector. Its sheet is the opaque canvas, and over a
+    // video, a sound or a text file the stage is clear, so the band stood beside the line as a second one
+    // (in default light a #f6f6f6 strip on white, the line read twice as thick).
+    expect(rule("body[data-media-viewer] .main::before")).toContain("background: var(--canvas);");
+    const band = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => m[2]!.includes("--shadow-pane-seat"))![1]!.replace(/\s+/g, " ").trim();
+    const main = document.createElement("div"); main.className = "main"; document.body.append(main);
+    const laid = () => main.matches(band.replace(/::before$/, ""));
+    try {
+      expect(laid(), "the band under the panes").toBe(true);
+      document.body.dataset["mediaViewer"] = "";
+      expect(laid(), "the band under the media viewer").toBe(false);
+    } finally { delete document.body.dataset["mediaViewer"]; main.remove(); }
   });
 });
 
