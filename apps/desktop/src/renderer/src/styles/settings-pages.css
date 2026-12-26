@@ -50,6 +50,8 @@ button.sp-set:hover, .sp-set.hover { background: var(--hover); border-radius: va
 .sp-tile32 { width: 32px; height: 32px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 
+:root[data-mode="light"] .sp-tile32 { background: var(--fill-3); }
+
 .sp-seg { display: inline-flex; gap: var(--sp-1); padding: 2px; height: var(--h-md); margin: 0; border: 0;
   background: var(--fill-2); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-seg > label { display: inline-flex; align-items: center; padding: 0 var(--sp-3); font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
