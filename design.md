@@ -1914,6 +1914,12 @@ state change.
   transcript mockup draws it, and the closing line sits under that row. Each is a row of the column,
   never laid over a neighbour: the time on the message's last words and the actions over the closing
   line was the footer the owner asked to have polished (12-05).
+- Every finished message can be copied whole in one press, with a tick for the answer: the person's,
+  a teammate's, a goal's turn, and an answer a stop cut off. An answer's Copy takes the whole reply,
+  every piece the agent wrote between its tool calls, because a Copy that took only the last piece
+  lost the rest (the owner, 12-24: "a button to easily copy … without having to select a bunch of
+  text"). Quote keeps the closing words. A row shown only to the pointer stands at rest where nothing
+  can hover, and the phone, which has no pointer, draws the answer's Copy under it.
 - The context an agent works with belongs in one place: folder, branch, model, permission, the
   memory files that actually reach it, the connections it can call. Each is already a chip or a
   pane somewhere; standing them together is what "show me this agent's context" asks for. Draw

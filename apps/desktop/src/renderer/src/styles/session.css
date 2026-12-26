@@ -468,12 +468,19 @@ canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
 .msg-actions[data-hover] { opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
 .msg-assistant-row:is(:hover, :focus-within) > .msg-actions[data-hover],
 .msg-user-row:is(:hover, :focus-within) > .msg-user-meta > .msg-actions[data-hover],
+.msg-teammate-row:is(:hover, :focus-within) > .msg-teammate-meta > .msg-actions[data-hover],
 .msg-run:is(:hover, :focus-within) > .msg-actions[data-hover],
 :is(.msg-assistant-row, .edit-summary):hover + .msg-run > .msg-actions[data-hover] {
   opacity: 1; }
 /* Your message's sent time and its actions share one row under the bubble, at its right edge. */
 .msg-user-meta { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
 .msg-user-meta > .msg-actions { margin: 0 -6px 0 0; }
+/* A teammate's message is on the agents' side, so its row starts at the left: actions, then time. */
+.msg-teammate-meta { display: flex; align-items: center; gap: var(--sp-1); }
+.session-pane .msg-teammate-meta > .msg-actions[data-hover] { margin: 0 0 0 -6px; }
+/* Where nothing can point (a touch screen), a row shown only to the pointer would never show, so the
+   rows and the quiet turn lines that hold an earlier answer's Copy stand at rest instead. */
+@media (hover: none) { .msg-actions[data-hover] { opacity: 1; } }
 
 /* ── The selection bar (SelectionBar.tsx) ────────────────────────────────
    Opens over a passage the reader selected in the transcript. Absolutely positioned in
@@ -2375,6 +2382,8 @@ textarea.question-text-input { height: auto; min-height: 72px; padding: 8px 0; r
 .session-pane .transcript-col > :is(.msg-assistant-row, .edit-summary, .tool-group, .tool-card):hover + .msg-run[data-quiet] {
   opacity: 1; pointer-events: auto;
 }
+/* The quiet line holds an earlier answer's Copy; with no pointer it stands at rest (see the rows above). */
+@media (hover: none) { .session-pane .transcript-col .msg-run[data-quiet] { opacity: 1; pointer-events: auto; } }
 
 .session-pane .msg-actions { position: relative; margin: -6px 0 16px -6px; }
 /* The footer grows when a narrow column wraps its timing, so the wrapped lines push the next card

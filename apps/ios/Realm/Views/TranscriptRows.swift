@@ -11,6 +11,7 @@ struct TranscriptRowView: View {
     /// The changes of this row's turn, which a tool line's diff is read from.
     var checkpointAfter: String?
     @Environment(\.newestTeammateCalls) private var newestTeammateCalls
+    @Environment(\.turnReplies) private var turnReplies
 
     var body: some View {
         switch row.content {
@@ -26,7 +27,11 @@ struct TranscriptRowView: View {
         case .assistant(let text, let streaming):
             VStack(alignment: .leading, spacing: 8) {
                 MarkdownView(text)
-                if streaming {
+                // A reply is only handed over for a turn that has closed, so a row still marked
+                // streaming that has one was cut off by a stop: it is finished, and copies.
+                if let reply = turnReplies[row.key] {
+                    MessageCopyButton(text: reply)
+                } else if streaming {
                     LiveLine(word: "Writing")
                 }
             }
@@ -56,6 +61,36 @@ struct TranscriptRowView: View {
             ErrorCard(text: text, hint: hint)
         case .unknown(let kind, let type):
             OpenOnMacView(kind: type ?? kind)
+        }
+    }
+}
+
+/// Copy under a finished answer: one press puts the message's markdown on the clipboard, and the glyph
+/// turns to a tick while it holds. The words themselves keep press-and-hold for picking a passage, so a
+/// whole message is copied here rather than from a context menu that would fight the selection.
+struct MessageCopyButton: View {
+    let text: String
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            copied = true
+        } label: {
+            Hugeicon(copied ? "check" : "copy", .footnote)
+                .foregroundStyle(Palette.ink2)
+                .touchTarget()
+        }
+        .buttonStyle(.plain)
+        // The 44-point target overhangs the column's edge, so the glyph lines up with the words.
+        .padding(.leading, -Spacing.twelve)
+        .padding(.vertical, -Spacing.eight)
+        .accessibilityLabel(copied ? "Copied" : "Copy message")
+        .sensoryFeedback(.impact(weight: .light), trigger: copied) { _, new in new }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(2))
+            copied = false
         }
     }
 }
