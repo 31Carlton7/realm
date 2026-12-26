@@ -832,6 +832,17 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagent-ghost:is([data-pressed], :active:focus-visible) { background: var(--fill-3); }
 .subagent-ghost > svg { flex: none; display: block; }
 .subagent-ghost-icon { width: var(--h-sm); padding: 0; }
+/* A sub-agent's way out of being asked again (lead-access.tsx): a quiet line under a request's
+   answers, on the card's right edge with them. Its targets are bare until the pointer is on them, so
+   Allow stays the card's answer. The lead's title is unbounded, so it lives in the tooltip. */
+.raise-to-lead { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-0-5); min-width: 0; margin-top: var(--sp-1);
+  font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.raise-to-lead-lead { flex: none; padding-right: var(--sp-1); white-space: nowrap; }
+/* The plain ghost button at the small size, carrying the line's smaller words. */
+.raise-to-lead-target { font-size: var(--t-small); white-space: nowrap; }
+
+/* In the viewer's foot, the chip stands between the message and Send, as the prompter's does. */
+.subagent-access { display: inline-flex; flex: none; }
 /* None yet: centred in the space above the composer, both ways. A sentence pinned to the top left of
    an empty column reads as a list that has not finished loading. */
 .subagents-empty { margin: auto; max-width: 400px; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }

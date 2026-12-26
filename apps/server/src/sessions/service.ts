@@ -418,7 +418,10 @@ export class SessionService {
      *  Optional — a harness without delegation behaves exactly as before. */
     browserAgents?: { parentInterrupted(sessionId: string): void; startedByPerson?(sessionId: string): boolean; dropWaiting?(sessionId: string): void; release(sessionId: string): void; extraSystemContext(sessionId: string): string | undefined; skillsFilter?(sessionId: string): string[] | null;
       afterCompaction?(sessionId: string): string | undefined;
-      modeSet?(sessionId: string, mode: string): Promise<void> };
+      modeSet?(sessionId: string, mode: string): Promise<void>;
+      /** Why `mode` is refused for this session, or null: a sub-agent is never set above its lead's
+       *  mode (`aboveLead`). Null for every session nobody delegated. */
+      modeRefusal?(sessionId: string, mode: string): string | null };
     /** Plan 12 W5: the notifications feed's session hooks. `handleSessionEvent` gets the session row as
      *  it stood BEFORE the event (so a status event carries its previous status implicitly); it is
      *  called from `onEvent` — the pump and `emitExternal` alike — and from `markStaleOnBoot`'s
@@ -1750,6 +1753,11 @@ export class SessionService {
     l.handle.respondPermission(requestId, decision, answers, scope);
   }
 
+  /** The requests this session is waiting on an answer to, oldest first. */
+  openPermissionRequestIds(id: string): string[] {
+    return this.d.events.openPermissionRequests(id).map((r) => r.requestId);
+  }
+
   /**
    * Answer Allow on every card the session is waiting on that Full access would not have asked. For a
    * session just moved into `bypassPermissions`: the person has said to stop asking, and the cards
@@ -1815,6 +1823,12 @@ export class SessionService {
     this.onEvent(id, sessionEvent("feedback", { messageId, rating }));
   }
   async setOptions(id: string, o: { model?: string | null; effort?: string | null; permissionMode?: string; fastMode?: boolean }): Promise<Session> {
+    // Invariant: a sub-agent is never set above the session that started it (`aboveLead`), whoever
+    // asks. Checked before anything moves. (A harness switch, `switchOver`, writes its mode apart.)
+    if (o.permissionMode !== undefined) {
+      const refused = this.d.browserAgents?.modeRefusal?.(id, o.permissionMode) ?? null;
+      if (refused) throw new RpcError("FORBIDDEN", refused);
+    }
     // Held for the host before the row moves: the row says it at once, and the router puts the old
     // options back if the host refuses the change or may not have had it.
     if (this.hosted(this.get(id))) await this.d.hostRouter!.setOptions(id, o);

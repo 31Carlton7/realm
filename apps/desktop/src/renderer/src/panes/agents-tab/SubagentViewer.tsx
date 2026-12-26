@@ -19,6 +19,7 @@ import { findToolNode, flattenRun, formatDuration, summarizeToolRun, withEnter, 
 import { emptyTranscript, waitingToolIds, type Block, type UserBlock } from "../session/transcript-model";
 import { useElapsed } from "../session/use-elapsed";
 import { ReportFold } from "./ReportFold";
+import { SubagentAccessChip } from "./lead-access";
 import { SubagentBrief } from "./SubagentBrief";
 import { SubagentModelMark, SubagentStatusPill } from "./StateMark";
 import { childTitle, isLive, isTicking, sessionModelLabel, subagentElapsed, subagentState, type SubagentState } from "./subagent-state";
@@ -397,6 +398,7 @@ function ChildFoot({ leadId, child, title }: { leadId: string; child: DelegatedC
           <input value={text} aria-label={`Message ${title}`} placeholder="Message this sub-agent" title={`Goes to this agent only.${consequence}`}
             onChange={(e) => setDraft(slot, e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+          <SubagentAccessChip childId={id} />
           <button type="button" className="composer-send subagent-view-send" disabled={!text.trim()}
             aria-label={`Send to ${title}`} title="Send to this sub-agent only (↩)" onClick={send}>
             <Icon name="arrowUp" size={16} />

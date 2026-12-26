@@ -506,6 +506,9 @@ export type Api = TeammatesApi & {
   /** `library.saved` — every saved turn in a profile's sessions, the newest saved first. */
   librarySaved(profileId: string): Promise<{ entries: SavedTurn[]; total: number }>;
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
+  /** `delegation.raiseToLead` — the person gives sub-agents their lead's access. `drivenBy` defaults
+   *  to the agent driving the window (`appDriver`), which the server refuses. */
+  raiseToLead(ids: readonly string[], to: string, allow?: { sessionId: string; requestId: string }, drivenBy?: string): Promise<{ raised: { id: string; permissionMode: string }[] }>;
   setSessionOptions(id: string, o: SessionOptions): Promise<Session>;
   /** `sessions.setAgent` — rejected by the server once the session has any event. */
   setSessionAgent(id: string, agentKind: AgentKind): Promise<Session>;
@@ -2658,6 +2661,10 @@ export type AppState = TeammatesSlice & {
    *  button. The broadcast that follows lands on the same reducer and settles to the same state. */
   rateMessage(sessionId: string, messageId: string, rating: Rating | null): Promise<void>;
   respondPermission(id: string, requestId: string, decision: PermissionDecision, answers?: AskAnswers, scope?: AlwaysScope): Promise<void>;
+  /** Give sub-agents their lead's access, never more (`delegation.raiseToLead`), and answer Allow on
+   *  `allow`, the card it was pressed on. `to` is the lead's mode as this window shows it; the server
+   *  refuses when that is stale. The rows this window holds take the new modes at once. */
+  raiseToLead(ids: readonly string[], to: string, allow?: { sessionId: string; requestId: string }): Promise<void>;
   setSessionOptions(id: string, o: SessionOptions): Promise<void>;
   /** Move a session between Build and Plan (the prompter's mode chip), parking and restoring the
    *  permission mode around the trip. See the implementation for why the parking is necessary. */
@@ -7885,6 +7892,21 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         const pending = get().transcripts[id]?.t.pendingPermissions.find((p) => p.requestId === requestId);
         await api.respondPermission(id, requestId, decision, answers, scope);
         if (decision !== "deny" && pending?.toolName === "ExitPlanMode") await get().setSessionMode(id, "build");
+      },
+      async raiseToLead(ids, to, allow) {
+        const { raised } = await api.raiseToLead(ids, to, allow);
+        if (raised.length === 0) return;
+        const mode = new Map(raised.map((r) => [r.id, r.permissionMode]));
+        const sessions = { ...get().sessions };
+        for (const [id, permissionMode] of mode) if (sessions[id]) sessions[id] = { ...sessions[id]!, permissionMode };
+        // A lead's list of its sub-agents carries each one's row too, and its cards read the mode there.
+        const patch = (list: DelegatedChild[]): DelegatedChild[] => list.map((c) => {
+          const m = mode.get(c.session.id);
+          const children = c.children ? patch(c.children) : c.children;
+          return m || children !== c.children ? { ...c, session: m ? { ...c.session, permissionMode: m } : c.session, children } : c;
+        });
+        const subagents = Object.fromEntries(Object.entries(get().subagents).map(([lead, list]) => [lead, patch(list)]));
+        set({ sessions, subagents });
       },
       async setSessionOptions(id, o) { mergeSession(await api.setSessionOptions(id, o)); },
       /**
