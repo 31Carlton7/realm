@@ -461,3 +461,185 @@ describe("NotificationsService — when the work is done", () => {
     expect(relayed).toHaveLength(0);
   });
 });
+
+describe("NotificationsService — a team's work is done once", () => {
+  const LEAD = "01ARZ3NDEKTSV4RRFFQ69G5FL1";
+  const FIXES = "01ARZ3NDEKTSV4RRFFQ69G5FT1";
+  const REVIEW = "01ARZ3NDEKTSV4RRFFQ69G5FT2";
+  const CHILD = "01ARZ3NDEKTSV4RRFFQ69G5FC1";
+  let rows: Record<string, Session>;
+  let waiting: { to: string; from: string }[];
+  let relayed: RelayedNotification[];
+
+  const at = (id: string, status: Session["status"]) => (rows[id] = session({ id, title: id === LEAD ? "Lead" : id === FIXES ? "Fixes" : "Review", status, teammateId: id, teammateHome: true }));
+  const settle = (s: Session, to: "idle" | "error") => svc.handleSessionEvent(s, sessionEvent("status", { status: to }));
+  /** A turn starts on `to`: a teammate's message when `from` is given, the person's otherwise. */
+  const start = (to: string, from?: string) => {
+    svc.handleSessionEvent(at(to, "idle"), sessionEvent("user_message", { text: "go", attachments: [], ...(from ? { from: { sessionId: from, title: "x", teammateId: from } } : {}) }));
+    at(to, "running");
+  };
+  const done = () => feed().filter((n) => n.category === "session_done").map((n) => [rows[n.sessionId!]!.title, n.body]);
+
+  beforeEach(() => {
+    rows = {}; waiting = []; relayed = [];
+    svc = new NotificationsService({ store, settings, rpc: { broadcast: () => {} } as unknown as RpcServer,
+      relay: { send: (n: RelayedNotification) => relayed.push(n) } as unknown as NotificationRelay,
+      sessions: { get: (id) => rows[id] ?? null, listDispatchedBy: (id) => Object.values(rows).filter((s) => s.dispatchedBy?.sessionId === id) },
+      queued: (id) => waiting.some((w) => w.to === id),
+      queuedFrom: (senders) => waiting.some((w) => senders.has(w.from)) });
+  });
+
+  it("the lead's ask, the teammate's turn and its reply are one piece of work: one row, for the lead, at the end", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([]);
+    // The teammate answers back while the lead is idle, which starts the lead again.
+    start(LEAD, FIXES);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+    expect(relayed.map((n) => n.sessionId)).toEqual([LEAD]);
+  });
+
+  it("a teammate finishing last, with no reply, is the lead's work done", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    start(REVIEW, FIXES);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[REVIEW]!, "idle"); at(REVIEW, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask still in the teammate's queue is work to come", () => {
+    start(LEAD);
+    waiting = [{ to: FIXES, from: LEAD }];
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([]);
+    waiting = [];
+    start(FIXES, LEAD);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("a reply waiting in the lead's queue holds it, and the turn it starts stays the lead's", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    waiting = [{ to: LEAD, from: FIXES }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    settle(rows[LEAD]!, "idle");
+    expect(done()).toEqual([]);
+    waiting = [];
+    start(LEAD, FIXES);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the person's own message to a teammate is told in that teammate's chat", () => {
+    start(FIXES);
+    settle(rows[FIXES]!, "idle");
+    expect(done()).toEqual([["Fixes", "Finished a turn"]]);
+  });
+
+  it("a teammate's failure is still its own row", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[FIXES]!, "error");
+    expect(done()).toEqual([["Fixes", "Failed"]]);
+  });
+
+  it("a sub-agent the lead asks is still the lead's: the lead is told when it settles", () => {
+    start(LEAD);
+    rows[CHILD] = session({ id: CHILD, title: "Child", status: "idle", dispatchedBy: { kind: "agent_run", sessionId: LEAD } });
+    svc.handleSessionEvent(rows[CHILD]!, sessionEvent("user_message", { text: "which file?", attachments: [], from: { sessionId: LEAD, title: "Lead" } }));
+    rows[CHILD] = { ...rows[CHILD]!, status: "running" };
+    settle(rows[CHILD]!, "idle"); rows[CHILD] = { ...rows[CHILD]!, status: "idle" };
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("a teammate held for its sub-agent, once handed back, leaves no row of its own on a later recheck", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    rows[CHILD] = session({ id: CHILD, title: "Child", status: "running", dispatchedBy: { kind: "agent_run", sessionId: FIXES } });
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[CHILD]!, "idle"); rows[CHILD] = { ...rows[CHILD]!, status: "idle" };
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+    svc.workChanged(CHILD);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the lead settling after its teammate failed is told", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[FIXES]!, "error"); at(FIXES, "error");
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done().sort()).toEqual([["Fixes", "Failed"], ["Lead", "Finished a turn"]]);
+  });
+
+  /** The lead is idle and held while FIXES works on its ask. */
+  const leadHeld = () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([]);
+  };
+
+  it("the person's message to a teammate, after its turn for the lead, tells the lead", () => {
+    leadHeld();
+    waiting = [{ to: FIXES, from: "person" }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([]);
+    waiting = [];
+    start(FIXES);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("another sender's turn taking the teammate over tells the lead", () => {
+    leadHeld();
+    waiting = [{ to: FIXES, from: REVIEW }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    waiting = [];
+    start(FIXES, REVIEW);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask read into a turn that is not the lead's tells the lead", () => {
+    start(LEAD);
+    waiting = [{ to: FIXES, from: LEAD }];
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    waiting = [];
+    svc.handleSessionEvent(at(FIXES, "running"), sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask dropped from the queue tells the lead", () => {
+    start(LEAD);
+    waiting = [{ to: FIXES, from: LEAD }];
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    waiting = [];
+    svc.workChanged(FIXES);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the teammate's session deleted mid-ask tells the lead", () => {
+    leadHeld();
+    delete rows[FIXES];
+    svc.workChanged(FIXES);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("\"After every turn\" tells every teammate turn, as before", () => {
+    settings.set(NOTIFICATIONS_SESSION_DONE_KEY, "turn");
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().map(([t]) => t).sort()).toEqual(["Fixes", "Lead"]);
+  });
+});

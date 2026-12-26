@@ -432,6 +432,20 @@ describe("CodexAdapter", () => {
     }
   });
 
+  it("keeps approvals with the person on thread/start in every permission mode", async () => {
+    for (const permissionMode of ["plan", "bypassPermissions", "ask", "default"]) {
+      const { handle, evs } = await booted({ permissionMode, model: "reflect" });
+      expect(JSON.parse(of(evs, "init")[0]!.payload.model).approvalsReviewer).toBe("user");
+      await handle.dispose();
+    }
+  });
+
+  it("keeps approvals with the person on thread/resume", async () => {
+    const { handle, evs } = await booted({ resume: "th_previous", model: "reflect" });
+    expect(JSON.parse(of(evs, "init")[0]!.payload.model).approvalsReviewer).toBe("user");
+    await handle.dispose();
+  });
+
   it("omits model when unset and config when there are no mcp servers", async () => {
     const { handle, evs } = await booted({ model: "reflect" });
     const params = JSON.parse(of(evs, "init")[0]!.payload.model) as Record<string, unknown>;

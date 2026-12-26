@@ -52,6 +52,15 @@ export class NotificationsService {
   /** Requests that are QUESTIONS, by requestId, while their rows are open — so a question's row says
    *  "Answered" or "Skipped", which is what happened to it, rather than "Allowed" or "Denied". */
   private readonly questions = new Set<string>();
+  /** Whose work a session's turns are doing: the session the person or a clock set going, handed on
+   *  by each message one agent sends another. A session missing here works for itself. Kept after
+   *  its work ends, so a reply to that work stays that work. */
+  private readonly workFor = new Map<string, string>();
+  /** The sessions still at work for someone else's work, by session, to whose work. */
+  private readonly working = new Map<string, string>();
+  /** Sessions whose own settle said nothing because their work was still going. Each is looked at
+   *  again when something it may have waited on goes away (`recheck`). */
+  private readonly held = new Set<string>();
   constructor(private d: { store: NotificationsStore; settings: SettingsStore; rpc: RpcServer; relay?: NotificationRelay;
     /** Space names, for the relay line. Optional: a server built without it relays exactly as it did
      *  before, naming the session and not where it lives. */
@@ -64,6 +73,9 @@ export class NotificationsService {
      *  start another turn of a session on their own. Optional: without them a settle is done. */
     goals?: { get(sessionId: string): Goal | null };
     queued?: (sessionId: string) => boolean;
+    /** Whether a message from any of these sessions waits in another session's queue: the teammate
+     *  it asked has yet to start on it. */
+    queuedFrom?: (senders: ReadonlySet<string>) => boolean;
     /** Whether a sub-agent is still in line to start (`DelegationEngine.awaitsGoal`): its row says idle,
      *  and its lead's work is not done. */
     awaitsGoal?: (sessionId: string) => boolean }) {}
@@ -176,6 +188,7 @@ export class NotificationsService {
       this.d.rpc.broadcast("notifications.changed", { notification: null, unread: this.d.store.unreadCount() });
       return;
     }
+    if (ev.type === "user_message") { this.turnStarted(session, ev.payload); return; }
     if (ev.type === "status" && SETTLED_FROM.has(session.status) && SETTLED_TO.has(ev.payload.status)) {
       // A crash under an unanswered card leaves no permission_response behind — close the row honestly
       // rather than leaving it "pending" for a session that can no longer answer.
@@ -187,8 +200,14 @@ export class NotificationsService {
       if (ev.payload.status === "idle" && this.whenDone() === "done") {
         // A sub-agent's finish is its lead's news: the person started the lead.
         if (this.isChild(session)) { this.leadDone(session); return; }
-        if (this.keepsGoing(session.id, ev.payload.interrupted === true)) return;
+        if (this.keepsGoing(session.id, ev.payload.interrupted === true)) { this.held.add(session.id); return; }
+        // A teammate's turn another session's message started is that session's work: its finish
+        // is told there, once nothing of that work is left.
+        if (this.handBack(session.id)) return;
+      } else {
+        this.handBack(session.id);
       }
+      this.held.delete(session.id);
       this.notify({ category: "session_done", spaceId: session.spaceId, sessionId: session.id, refId: session.id,
         title: session.title, body: SETTLE_WORD[ev.payload.status] ?? "Settled", acted: true,
         ...(ev.payload.status === "error" ? { hint: { kind: "failed" as const } } : {}) });
@@ -208,7 +227,13 @@ export class NotificationsService {
   private keepsGoing(sessionId: string, interrupted: boolean, settling?: string): boolean {
     const children = this.d.sessions?.listDispatchedBy(sessionId) ?? [];
     if (children.some((c) => c.id !== settling && this.isChild(c) && (SETTLED_FROM.has(c.status) || this.d.awaitsGoal?.(c.id)))) return true;
+    if ([...this.working].some(([id, owner]) => owner === sessionId && this.d.sessions?.get(id))) return true;
     if (interrupted) return false;
+    // What a helper sent is waited on by the session whose work it is, so only that session reads it.
+    if (!this.working.has(sessionId)) {
+      const team = new Set([sessionId, ...[...this.workFor].filter(([, owner]) => owner === sessionId).map(([id]) => id)]);
+      if (this.d.queuedFrom?.(team)) return true;
+    }
     return this.d.goals?.get(sessionId)?.status === "active" || (this.d.queued?.(sessionId) ?? false);
   }
 
@@ -218,7 +243,61 @@ export class NotificationsService {
   private leadDone(child: Session): void {
     const lead = this.d.sessions?.get(child.dispatchedBy!.sessionId!);
     if (!lead || lead.status !== "idle" || this.keepsGoing(lead.id, false, child.id)) return;
-    this.workDone(lead);
+    if (!this.handBack(lead.id)) this.workDone(lead);
+  }
+
+  /** A turn began. One another session's agent asked for does that session's work; one the person,
+   *  a clock or a board row started is this session's own. A goal's next turn, a sub-agent's report,
+   *  and a message joining a turn already going change nothing, and a sub-agent's turns are always
+   *  its lead's work. A message that left someone's work, or joined a turn that is not theirs, may
+   *  have been the last of it, so whoever waited on it is looked at again. */
+  private turnStarted(session: Session, m: Extract<SessionEvent, { type: "user_message" }>["payload"]): void {
+    if (m.fyi) return;
+    if (m.joined) { if (m.from) this.recheck(); return; }
+    this.held.delete(session.id);
+    if (m.goal || m.delegation || this.isChild(session)) return;
+    const sender = m.from?.sessionId;
+    const owner = sender ? this.workFor.get(sender) ?? sender : session.id;
+    const was = this.working.get(session.id);
+    if (owner === session.id) { this.workFor.delete(session.id); this.working.delete(session.id); }
+    else { this.workFor.set(session.id, owner); this.working.set(session.id, owner); }
+    if (was !== undefined && was !== owner) this.recheck();
+  }
+
+  /** A queued message was dropped or a session deleted (`SessionService`): what was waited on may be
+   *  gone. A deleted session's own records go with it. */
+  workChanged(sessionId: string): void {
+    if (!this.d.sessions?.get(sessionId)) {
+      this.working.delete(sessionId);
+      this.held.delete(sessionId);
+      for (const [id, owner] of this.workFor) if (id === sessionId || owner === sessionId) this.workFor.delete(id);
+    }
+    this.recheck();
+  }
+
+  /** Tell the work of each held session done once nothing of it is left. */
+  private recheck(): void {
+    if (this.whenDone() !== "done") return;
+    for (const id of [...this.held]) {
+      const session = this.d.sessions?.get(id);
+      if (!session) { this.held.delete(id); continue; }
+      if (session.status !== "idle" || this.keepsGoing(id, false)) continue;
+      this.held.delete(id);
+      if (!this.handBack(id)) this.workDone(session);
+    }
+  }
+
+  /** This session's part of someone else's work ended. Says whether it was someone else's, and tells
+   *  that work done when this was the last of it. */
+  private handBack(sessionId: string): boolean {
+    const owner = this.working.get(sessionId);
+    if (owner === undefined) return false;
+    this.working.delete(sessionId);
+    this.held.delete(sessionId);
+    if (this.whenDone() !== "done") return true;
+    const session = this.d.sessions?.get(owner);
+    if (session && session.status === "idle" && !this.keepsGoing(owner, false) && !this.handBack(owner)) this.workDone(session);
+    return true;
   }
 
   /** The goal loop stopped a goal after the settle that ran its last turn (`GoalService.stop`). That
@@ -228,11 +307,12 @@ export class NotificationsService {
     if (this.whenDone() !== "done") return;
     const session = this.d.sessions?.get(sessionId);
     if (!session || session.status !== "idle" || this.keepsGoing(sessionId, false)) return;
-    this.workDone(session);
+    if (!this.handBack(sessionId)) this.workDone(session);
   }
 
   /** The row for an idle session whose work ended after its own settle was passed over. */
   private workDone(session: Session): void {
+    this.held.delete(session.id);
     this.notify({ category: "session_done", spaceId: session.spaceId, sessionId: session.id, refId: session.id,
       title: session.title, body: SETTLE_WORD.idle!, acted: true });
   }
