@@ -46,8 +46,6 @@ export const forgetHomeSections = (): void => sectionPicks.clear();
 type Folder = { name: string; path: string; items: number | null };
 /** What one open folder holds: its folders, then its files. */
 type Inside = { folder: string; forQuery: string; folders: Folder[]; files: HomeFile[] };
-/** Every folder the home has shown, in order, and which one is shown: what Back and Forward walk. */
-type Trail = { stops: string[]; at: number };
 
 type Lists = {
   forQuery: string; forSession: string | null;
@@ -80,7 +78,7 @@ type Page = { entries: LibraryEntry[]; total: number };
  * Realm when the meeting ends, by no session, so the index never holds them: they are read from the
  * space's `meetings/` folder. Nothing is folded, guessed or kept on the side.
  */
-export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk, onOpen, onNewKind, onNewFile, onBrowse, taken }: {
+export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk, folder, onFolder, onOpen, onNewKind, onNewFile, onBrowse, taken }: {
   spaceId: string;
   /** The pane's workspace: where a new folder is made and the folders are listed from. */
   documentsId: string;
@@ -91,6 +89,10 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   sessionId: string | null;
   /** Bumped to put the keyboard in the search: ⌘P, from anywhere. */
   searchAsk: number;
+  /** The folder shown, by its path from the root; "" for the home's own lists. The pane keeps it, as a
+   *  stop of its one history, so its Back and Forward walk the folders too. */
+  folder: string;
+  onFolder: (path: string) => void;
   /** Open a file in the pane, by its tab path. */
   onOpen: (rel: string) => void;
   onNewKind: (kind: DocumentKind, ext: string, stem: string) => void;
@@ -293,19 +295,14 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   }, [sessionId, spaceId, profileId, documentsId, root, q, beat, libraryRevision, meetingsSaved, foldersMade, libraryArtifacts, searchProjectFiles, listMeetingNotes, openLibrary, browseLibrary, listDocumentEntries]);
 
   /* A folder opens here, as the Finder opens one in its window: its folders and files in place of the
-     home's lists, with Back and Forward through the folders shown and a crumb up to the Library. */
-  const [trail, setTrail] = useState<Trail>({ stops: [""], at: 0 });
-  const folder = trail.stops[trail.at]!;
-  const goTo = (path: string) => {
+     home's lists, with a crumb up to the Library. Going to another folder, by a click here or the
+     pane's Back and Forward, leaves the search and a folder being named behind. */
+  const [shownFolder, setShownFolder] = useState(folder);
+  if (shownFolder !== folder) {
+    setShownFolder(folder);
     setQuery("");
     setNaming(null);
-    setTrail((t) => (t.stops[t.at] === path ? t : { stops: [...t.stops.slice(0, t.at + 1), path], at: t.at + 1 }));
-  };
-  const step = (by: -1 | 1) => {
-    setQuery("");
-    setNaming(null);
-    setTrail((t) => ({ ...t, at: Math.min(t.stops.length - 1, Math.max(0, t.at + by)) }));
-  };
+  }
   const [inside, setInside] = useState<Inside | null>(null);
   useEffect(() => {
     if (folder === "" || !root) return;
@@ -593,7 +590,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
       {head("Folders", null, undefined, false)}
       <div className={grid ? "lib-folders" : "lib-rows"} role="list">
         {naming !== null && <FolderDraft onName={makeFolder} />}
-        {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => goTo(f.path)} />)}
+        {list.map((f) => <FolderItem key={f.path} folder={f} onOpen={() => onFolder(f.path)} />)}
       </div>
     </section>
   );
@@ -602,27 +599,18 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   const crumbs = inFolder ? folder.split("/").map((name, i, all) => ({ name, path: all.slice(0, i + 1).join("/") })) : [];
 
   return (
-    <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}
-      onMouseUp={(e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); step(e.button === 3 ? -1 : 1); } }}>
+    <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}>
       <div className="lib-bar">
-        <div className="lib-nav">
-          <button type="button" className="icon-btn" aria-label="Back" title="Back" disabled={trail.at === 0} onClick={() => step(-1)}>
-            <Icon name="chevronLeft" size={16} />
-          </button>
-          <button type="button" className="icon-btn" aria-label="Forward" title="Forward" disabled={trail.at === trail.stops.length - 1} onClick={() => step(1)}>
-            <Icon name="chevronRight" size={16} />
-          </button>
-        </div>
         <nav className="lib-crumb" aria-label="Folder">
           {inFolder
-            ? <button type="button" className="seg" onClick={() => goTo("")}>Library</button>
+            ? <button type="button" className="seg" onClick={() => onFolder("")}>Library</button>
             : <span className="seg" aria-current="page">Library</span>}
           {crumbs.map((c, i) => (
             <span key={c.path} className="step">
               <Icon name="chevronRight" size={12} />
               {i === crumbs.length - 1
                 ? <span className="seg" aria-current="page" title={c.name}>{c.name}</span>
-                : <button type="button" className="seg" title={c.name} onClick={() => goTo(c.path)}>{c.name}</button>}
+                : <button type="button" className="seg" title={c.name} onClick={() => onFolder(c.path)}>{c.name}</button>}
             </span>
           ))}
         </nav>

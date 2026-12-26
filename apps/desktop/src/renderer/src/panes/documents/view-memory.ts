@@ -1,12 +1,14 @@
 import { LIBRARY_FILE_KINDS, type LibraryFileKind } from "@realm/contracts";
+import type { History } from "./pane-history";
 
 /**
- * A documents pane's own view — Rich or Source, and whether its Files home was up — kept across the
- * unmount a session or space switch causes (the pane is a tab of a session's side panel, and goes with
- * it), as a reader's scroll is (scroll-memory.ts): per workspace, for the run. Coming back to a
- * document in Source and finding it in Rich is a place lost as surely as an offset.
+ * A documents pane's own view — Rich or Source, whether its Files home was up and at which folder, and
+ * where Back and Forward go — kept across the unmount a session or space switch causes (the pane is a
+ * tab of a session's side panel, and goes with it), as a reader's scroll is (scroll-memory.ts): per
+ * workspace, for the run. Coming back to a document in Source and finding it in Rich is a place lost
+ * as surely as an offset.
  */
-export type DocumentsView = { mode: "rich" | "source"; home: boolean };
+export type DocumentsView = { mode: "rich" | "source"; home: boolean; folder: string; history: History };
 
 const views = new Map<string, DocumentsView>();
 
