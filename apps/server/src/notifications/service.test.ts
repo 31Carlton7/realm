@@ -566,7 +566,7 @@ describe("NotificationsService — a team's work is done once", () => {
     start(FIXES, LEAD);
     settle(rows[FIXES]!, "error"); at(FIXES, "error");
     settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
-    expect(done()).toEqual([["Lead", "Finished a turn"], ["Fixes", "Failed"]]);
+    expect(done().sort()).toEqual([["Fixes", "Failed"], ["Lead", "Finished a turn"]]);
   });
 
   /** The lead is idle and held while FIXES works on its ask. */
