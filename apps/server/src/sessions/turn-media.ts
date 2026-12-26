@@ -83,14 +83,27 @@ function directoriesIn(text: string, cwd: string | null, home: string): string[]
   return directoriesNamedIn(text).flatMap((dir) => absolute(dir, cwd, home) ?? []);
 }
 
+/** Gives the event loop a turn once a few milliseconds of work have gone by since the last one: a
+ *  turn's events can hold long tool output, and reading thousands of them takes far longer than a frame. */
+export function paced(): () => Promise<void> {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < 5) return;
+    await setImmediate();
+    since = performance.now();
+  };
+}
+
 /** Every folder a turn's events name, deduped: `input` from its tool inputs and replies, `said` from its
  *  replies alone, each with when a reply first named it, `output` from what its tools printed (a
  *  `mktemp -d` shows its folder only there). Relative ones are taken against `cwd`. */
-function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): { input: Set<string>; said: Map<string, number>; output: Set<string> } {
+async function foldersNamed(events: readonly SessionEvent[], cwd: string | null, home: string): Promise<{ input: Set<string>; said: Map<string, number>; output: Set<string> }> {
   const input = new Set<string>();
   const said = new Map<string, number>();
   const output = new Set<string>();
+  const pause = paced();
   for (const e of events) {
+    await pause();
     if (e.type === "tool_call") for (const dir of directoriesIn(JSON.stringify(e.payload.input ?? null), cwd, home)) input.add(dir);
     else if (e.type === "assistant_text") for (const dir of directoriesIn(e.payload.text, cwd, home)) { input.add(dir); said.set(dir, Math.min(said.get(dir) ?? e.ts, e.ts)); }
     else if (e.type === "tool_result") {
@@ -122,9 +135,11 @@ async function canonicalRealPaths(paths: Iterable<string>): Promise<Map<string, 
 }
 
 /** Every file a turn's tool inputs name, absolute but not yet resolved. */
-function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: string): string[] {
+async function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: string): Promise<string[]> {
   const named: string[] = [];
+  const pause = paced();
   for (const e of events) {
+    await pause();
     if (e.type !== "tool_call") continue;
     for (const file of filesNamedIn(JSON.stringify(e.payload.input ?? null))) {
       const path = absolute(file, cwd, home);
@@ -136,7 +151,8 @@ function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: s
 
 /**
  * The folders the turn could have left files in: its cwd and its space's folder (`own`), then every
- * directory its tool calls and replies named. Resolved, refused where they must be, and existing.
+ * directory its tool calls and replies named. Resolved, refused where they must be, and existing
+ * unless `existing` is false (a replay of an old turn, whose folders may be gone since).
  *
  * `events` are the turn's own: every `tool_call`'s input (as JSON, which covers a Bash `command`, a
  * `cd X`, a `D=~/x` and a `cwd` field alike) and every `assistant_text` is read for directories. A
@@ -144,7 +160,8 @@ function filesNamed(events: readonly SessionEvent[], cwd: string | null, home: s
  * above it is read once (see `sweepTurnMedia`).
  */
 export async function turnSearchRoots(
-  { cwd, spaceFolder, events, home }: { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[]; home: string },
+  { cwd, spaceFolder, events, home, existing = true }:
+  { cwd: string | null; spaceFolder: string | null; events: readonly SessionEvent[]; home: string; existing?: boolean },
 ): Promise<SweepRoot[]> {
   const wanted = new Map<string, SweepRoot>();
   const add = async (raw: string, depth: number, own: boolean) => {
@@ -153,12 +170,11 @@ export async function turnSearchRoots(
     wanted.set(path, { path, depth: Math.max(seen?.depth ?? 0, depth), own: own || (seen?.own ?? false) });
   };
   for (const folder of [cwd, spaceFolder]) if (folder) await add(expandHome(folder, home), OWN_ROOT_DEPTH, true);
-  for (const dir of foldersNamed(events, cwd, home).input) await add(dir, NAMED_ROOT_DEPTH, false);
+  for (const dir of (await foldersNamed(events, cwd, home)).input) await add(dir, NAMED_ROOT_DEPTH, false);
   const out: SweepRoot[] = [];
   for (const root of [...wanted.values()].sort((a, b) => a.path.length - b.path.length)) {
     if (isRefusedRoot(root.path, home)) continue;
-    const s = await stat(root.path).catch(() => null);
-    if (s?.isDirectory()) out.push(root);
+    if (!existing || (await stat(root.path).catch(() => null))?.isDirectory()) out.push(root);
   }
   return out;
 }
@@ -312,7 +328,7 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
       files: span.files.flatMap((file) => absolute(file, turn.cwd, home) ?? []),
       dirs: span.dirs.flatMap((dir) => absolute(dir, turn.cwd, home) ?? []),
     }));
-    read.push({ own, writes, files: filesNamed(turn.events, turn.cwd, home), ...foldersNamed(turn.events, turn.cwd, home) });
+    read.push({ own, writes, files: await filesNamed(turn.events, turn.cwd, home), ...await foldersNamed(turn.events, turn.cwd, home) });
   }
   const real = await canonicalRealPaths(read.flatMap((t) => [
     ...t.own, ...t.input, ...t.output, ...t.files, ...t.writes.flatMap((span) => [...span.files, ...span.dirs]),
@@ -358,9 +374,11 @@ export async function turnsReach(turns: readonly OtherTurn[], home: string): Pro
  * Realm cannot say writes or not (`unknown`) at that moment, that did not name the file, leaves it on
  * no card; a turn no other reaches keeps it. And a file written while a turn reaching it ran a git
  * checkout (`git worktree add`, `git switch` and the like) is a tracked file of the repo, not an output.
+ *
+ * `mtimeOf` reads a file's mtime, rounded down, or null when it is gone; only a replay passes its own.
  */
 export async function keepOwnMedia(
-  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>,
+  files: readonly MadeFile[], roots: readonly SweepRoot[], mine: TurnReach, reach: () => Promise<Reach>, mtimeOf: MtimeOf = mtimeOnDisk,
 ): Promise<MadeFile[]> {
   if (files.length === 0) return [];
   const ownWrites = mine.writes.filter((s) => s.to !== Infinity);
@@ -371,7 +389,7 @@ export async function keepOwnMedia(
   const theirs = await reach();
   const lost = new Set<string>();
   for (const f of files) {
-    const mtime = await stat(f.path).then((s) => Math.floor(s.mtimeMs), () => null);
+    const mtime = await mtimeOf(f.path);
     const running = (spans: readonly WriteSpan[]) => (mtime === null ? [] : spans.filter((s) => s.from - CALL_START_SLACK_MS <= mtime && mtime <= s.to));
     const writing = (spans: readonly WriteSpan[], own: readonly string[], said: readonly SaidFolder[]) => {
       const calls = running(spans);
@@ -401,6 +419,9 @@ export async function keepOwnMedia(
 }
 
 export type MadeFile = { path: string; size: number };
+
+export type MtimeOf = (path: string) => Promise<number | null>;
+export const mtimeOnDisk: MtimeOf = (path) => stat(path).then((s) => Math.floor(s.mtimeMs), () => null);
 
 /**
  * Media files under `roots` whose mtime falls inside `[from, to]` (with MTIME_SLACK_MS either side),

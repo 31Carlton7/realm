@@ -177,6 +177,7 @@ import { McpOauth } from "./mcp/oauth";
 import { agentsAtOnce, newId, realmRuns, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
+import { runLibrarySweep } from "./sessions/library-sweep";
 import { AgentMemoryFolders } from "./memory/claude-redirect";
 import { MemoryLibrary } from "./memory/library";
 import { moveToTrash } from "./memory/trash";
@@ -2511,6 +2512,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   void artifacts.runBackfill(() => false);
   // The event payloads written before v56 are compressed the same way: in batches, after boot,
   // resumable, and standing aside while an agent works (`PayloadCompactor` states the design).
+  let librarySweepStopped = false;
   const payloadCompactor = new PayloadCompactor({ db, busy: () => sessions.statusCounts().working > 0 });
   void payloadCompactor.run();
   const eventRetention = new EventRetention({
@@ -2522,7 +2524,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   eventRetention.start(10 * 60_000, EVENT_RETENTION_EVERY_HOURS * 60 * 60_000);
   // …and the pictures the last fortnight's turns made, which no write tool named: once per home, in
   // the background (`SessionService.backfillTurnMedia`).
-  void sessions.backfillTurnMedia().catch((e) => console.error(`[sessions] media catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
+  // Then, once per home, the files a turn listed before #1263 that are clearly another session's
+  // (`runLibrarySweep`): out of the turn's lists and the Library, never off the disk.
+  void sessions.backfillTurnMedia().catch((e) => console.error(`[sessions] media catch-up failed: ${e instanceof Error ? e.message : String(e)}`))
+    .then(() => runLibrarySweep({ db, settings, home: userHome, stopped: () => librarySweepStopped }))
+    .then((swept) => { if (swept) console.log(`[library] took ${swept.files} file(s) of other sessions out of ${swept.turns} turn(s) in ${swept.ms} ms`); })
+    .catch((e) => console.error(`[library] sweep failed: ${e instanceof Error ? e.message : String(e)}`));
   // Copies removed from the Library while the last run was up, whose Undo went with it.
   void libraryFiles.sweep();
   // Saved tool results past their week.
@@ -2593,6 +2600,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     search.stop(); // before db.close: the backfill loop must not start a chunk on a closing handle
     claudeBackfill?.stop(); // likewise for Claude's memory: no run starts on a closing handle
     payloadCompactor.stop(); // likewise its batches
+    librarySweepStopped = true; // and the Library sweep's next turn
     eventRetention.stop(); // and retention's, and its VACUUM
     schedules?.close(); // before runs: a tick must not create a run on a service that is stopping
     team?.close(); // and a teammate's clock turn must not stop a session on one
