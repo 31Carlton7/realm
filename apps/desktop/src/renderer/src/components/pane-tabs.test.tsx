@@ -8,6 +8,7 @@ import { fakeApi, item, session } from "../state/store.test-fakes";
 import { setBrowserBridgesForTests } from "../panes/browser/browser-client";
 import { fakeBrowserBridges } from "../panes/browser/browser-bridges.test-fakes";
 import { drawnGlyph, glyphOf } from "./icon-glyph.test-fakes";
+import { SETTLE_MS } from "./tab-strip";
 import { forgetIncognitoForTests } from "../panes/browser/incognito";
 import { ShellGlyph } from "./ShellGlyph";
 
@@ -86,6 +87,24 @@ describe("a side pane's tab strip", () => {
     const tab = strip().getByRole("tab", { name: "Agent: apply" });
     expect(tab).toHaveAttribute("data-tip", "clipped");
     expect(tab.querySelector("[data-tip-text]")?.textContent).toBe("Agent: apply");
+  });
+
+  it("offers Show all tabs only once the tabs run past the strip, listing them in order and showing the one picked", async () => {
+    // jsdom lays nothing out, so the strip is told how wide its tabs run. THE MUTANTS: the button
+    // drawn while the tabs fit, a list in another order, or a row that shows nothing.
+    const wide = { scroll: 400 };
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("pane-tabs") ? wide.scroll : 0; });
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("pane-tabs") ? 400 : 0; });
+    const { store, rerender } = await mount();
+    expect(screen.queryByRole("button", { name: "Show all tabs" })).toBeNull();
+    wide.scroll = 900;
+    await store.getState().openPageTab("br", "https://example.com/pay", { background: true, focus: false });
+    rerender();
+    fireEvent.click(await screen.findByRole("button", { name: "Show all tabs" }));
+    const list = within(screen.getByRole("listbox", { name: "Tabs" }));
+    expect(list.getAllByRole("option").map((o) => o.querySelector(".tabs-list-title")?.textContent)).toEqual(["Delta careers", "Browser", "Agent: apply"]);
+    fireEvent.click(list.getAllByRole("option")[2]!);
+    await waitFor(() => expect(side(store).itemId).toBe("i-kid"));
   });
 
   it("brings a tab forward on click", async () => {
@@ -216,6 +235,44 @@ describe("a side pane's tab strip", () => {
     }
     // The label is still the tab's one control the keyboard lands on as the tab.
     expect(tab.querySelectorAll("[role=tab]")).toHaveLength(1);
+  });
+
+  it("hands the keyboard back past the tab when a menu the pointer opened is closed, so no ring lands on it", async () => {
+    /* The owner's shot, 12-25: a blue ring round a tab. A right-click focuses the tab's label, and the
+       menu gave the keyboard back to it on Escape, which the browser rings as keyboard focus. THE
+       MUTANT: the tab's menu returning focus to what had it when the menu opened (the label). */
+    await mount();
+    const field = document.body.appendChild(document.createElement("textarea"));
+    for (const from of [field, null]) {
+      if (from) from.focus(); else (document.activeElement as HTMLElement | null)?.blur();
+      const label = strip().getByRole("tab", { name: "Agent: apply" });
+      fireEvent.pointerDown(label, { button: 2 });
+      label.focus();
+      fireEvent.contextMenu(label);
+      expect(screen.getByRole("menu", { name: "Tab Agent: apply" })).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab Agent: apply" })).toBeNull());
+      expect(document.activeElement).not.toBe(label);
+      if (from) expect(document.activeElement).toBe(field);
+    }
+    field.remove();
+  });
+
+  it("goes back to the tab when the keyboard opens its menu after a press that ended as a drag", async () => {
+    /* A press that turns into a reorder drag never clicks. THE MUTANT: the label's dragend leaving the
+       press's `from` set, so a later menu key (a contextmenu with no pointerdown) read the stale one
+       and Escape sent the keyboard to the body rather than back to the tab. */
+    await mount();
+    const label = strip().getByRole("tab", { name: "Agent: apply" });
+    fireEvent.pointerDown(label);
+    fireEvent.dragStart(label, { dataTransfer: { types: [], setData: () => {}, effectAllowed: "" } });
+    fireEvent.dragEnd(label);
+    label.focus();
+    fireEvent.contextMenu(label);
+    expect(screen.getByRole("menu", { name: "Tab Agent: apply" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab Agent: apply" })).toBeNull());
+    expect(document.activeElement).toBe(label);
   });
 
   it("mutes and unmutes a page from its tab's menu", async () => {
@@ -675,22 +732,58 @@ describe("a strip with more tabs than room", () => {
     expect(ends(tabs)).toEqual([]);
   });
 
+  /** The tab after the browser, "Agent: apply", stands 420px into the strip and is 160 wide; the rest
+   *  stand at its start. jsdom lays nothing out, so the offsets the in-view check reads are stated. */
+  const placeKid = () => {
+    const kid = (el: HTMLElement) => el.classList.contains("pane-tab") && !!el.textContent?.includes("Agent: apply");
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) { return kid(this) ? 420 : 0; });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) { return kid(this) ? 160 : 0; });
+  };
+
   it("brings the tab showing clear of the dissolve when another is chosen", async () => {
     // THE MUTANT: leave the strip where it was. A tab chosen from the sidebar — or opened by an agent
     // past the end — would be the selected one, half under the fade or off the edge altogether.
     const { store, rerender } = await mount();
     const tabs = screen.getByRole("tablist", { name: "Tabs" });
     tabs.style.setProperty("--fade-w", "28px");
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      // The strip is 300px across; the tab after the browser sits wholly past its end until scrolled.
-      const at = this === tabs ? { left: 0, width: 300 }
-        : this.classList.contains("pane-tab") && this.textContent?.includes("Agent: apply") ? { left: 420 - tabs.scrollLeft, width: 160 }
-          : { left: 0, width: 0 };
-      return { ...at, x: at.left, y: 0, top: 0, height: 28, right: at.left + at.width, bottom: 28, toJSON: () => ({}) } as DOMRect;
-    });
+    overflowing(tabs, 900, 300);
+    placeKid();
     await store.getState().openItem("i-kid", side(store).id);
     rerender();
     // Its right edge lands where the dissolve starts, not under it: 420 + 160 - (300 - 28).
+    expect(tabs.scrollLeft).toBe(308);
+  });
+
+  it("keeps the tab showing in view as the strip starts to run over, and once a resize settles", async () => {
+    /* The owner's sheets (12-25): narrowed past the minimum, the strip ran over with the shown tab off
+       its end, because only a change of tab brought it back. THE MUTANTS: no check when the strip starts
+       to run over; none after a resize; one on every frame of a resize rather than once it settles. */
+    const observers: { run: () => void; targets: Element[] }[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      targets: Element[] = [];
+      constructor(cb: () => void) { observers.push({ run: cb, targets: this.targets }); }
+      observe(el: Element) { this.targets.push(el); }
+      unobserve() {}
+      disconnect() {}
+    });
+    const { store, rerender } = await mount();
+    const tabs = screen.getByRole("tablist", { name: "Tabs" });
+    tabs.style.setProperty("--fade-w", "28px");
+    overflowing(tabs, 300, 300);
+    placeKid();
+    await store.getState().openItem("i-kid", side(store).id);
+    rerender();
+    expect(tabs.scrollLeft).toBe(0);
+    const resize = () => act(() => { for (const o of observers) if (o.targets.includes(tabs)) o.run(); });
+    overflowing(tabs, 900, 300);
+    resize();
+    expect(tabs.scrollLeft).toBe(308);
+    // Scrolled off by hand, then resized: left alone through the resize, brought back once it settles.
+    tabs.scrollLeft = 0;
+    resize();
+    resize();
+    expect(tabs.scrollLeft).toBe(0);
+    await act(() => new Promise((r) => setTimeout(r, SETTLE_MS + 20)));
     expect(tabs.scrollLeft).toBe(308);
   });
 });

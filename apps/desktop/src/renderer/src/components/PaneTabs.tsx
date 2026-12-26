@@ -16,7 +16,8 @@ import { ShellGlyph } from "./ShellGlyph";
 import { Spinner } from "./Spinner";
 import { ScrollFadesX } from "./ScrollFades";
 import { OwnerCueContext } from "./owner-cue";
-import { tabsToClose, useActiveTabInView, usePinsCrowd, useWheelScrollsSideways } from "./tab-strip";
+import { isField, tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "./tab-strip";
+import { ShowAllTabs } from "./ShowAllTabs";
 import { usePrReadings } from "../panes/code-review/pr-live";
 import { prKeyOfItem, prTabTitle } from "../panes/pull-request/pr-item";
 
@@ -84,11 +85,12 @@ import { prKeyOfItem, prTabTitle } from "../panes/pull-request/pr-item";
  * goes and its title in italic, because it is the one tab here that will not be here tomorrow — and
  * it does not drag, since an edge would make it part of an arrangement it was never written into.
  *
- * A tab never narrows: it is its glyph and its title, up to the one cap both strips share. More tabs
- * than the bar has room for scroll sideways, and the strip dissolves at whichever end has
- * more of it past the edge, as every scroller in the app does — it used to stop at a hard cut through
- * the middle of a title. The "+" and the bar's own buttons are outside the scroller, so they stay
- * crisp beside it.
+ * The tabs fill the strip and share it evenly, as Safari's do (the owner, 12-25), all narrowing
+ * together as more open, down to the minimum. The stylesheet does it, so a tab follows a resize with
+ * no script. Past the minimum the strip scrolls
+ * sideways, dissolving at whichever end has more of it past the edge, and Show all tabs comes in at
+ * its end: every tab in a list, to show or close one. The "+" and the bar's own buttons are outside
+ * the scroller, so they stay crisp beside it.
  */
 export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   leafId: string;
@@ -140,13 +142,12 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   for (const t of tabs) if (!seen.current.has(t.id)) { seen.current.add(t.id); entering.current.add(t.id); }
   /** The tab a drag is over, and which side of it the dragged tab would land on. */
   const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
-  /** What had the keyboard when a tab was pressed — the prompter it goes back to once the tab shows. */
-  const caret = useRef<HTMLElement | null>(null);
+  const press = useTabPress();
   const [adding, setAdding] = useState(false);
   const addBtn = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   // Chosen from the sidebar, or opened by an agent past the strip's end.
-  useActiveTabInView(strip, activeId, ".pane-tab[data-active]");
+  const bringStrip = useActiveTabInView(strip, activeId, ".pane-tab[data-active]");
   useWheelScrollsSideways(strip);
   /* The pinned tabs take their share of the strip at most (`--tab-pins-share`) and scroll past it,
      keeping their glyphs alone once their names would crowd the rest: the "+" and a tab that scrolls
@@ -154,8 +155,11 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const bar = useRef<HTMLDivElement>(null);
   const pinGroup = useRef<HTMLDivElement>(null);
   const pinsCrowd = usePinsCrowd(bar, pinned.length);
-  useActiveTabInView(pinGroup, activeId, ".pane-tab[data-active]");
+  const bringPins = useActiveTabInView(pinGroup, activeId, ".pane-tab[data-active]");
   useWheelScrollsSideways(pinGroup, pinned.length > 0);
+  /* Past their minimum width the tabs scroll, and Show all tabs comes in at the strip's end. The tab
+     showing stays in view as the strip starts to run over and once a resize settles. */
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.map((t) => t.id).join()}|${loose.map((t) => t.id).join()}`, () => { bringStrip(); bringPins(); });
   const ids = tabs.map((t) => t.id);
   /** The tabs in the scroller, which is where a drag along the strip reorders. */
   const looseIds = loose.map((t) => t.id);
@@ -222,14 +226,25 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
     ? { label: <strong>{which === "others" ? `Really close ${list.length === 1 ? "the other tab" : `${list.length} other tabs`}?`
         : `Really close ${list.length === 1 ? "the tab" : `${list.length} tabs`} to the right?`}</strong>, icon: <Icon name="close" size={14} />, danger: true, onSelect: () => closeAll(list) }
     : { label, icon: <Icon name="close" size={14} />, keepOpen: asks, onSelect: () => (asks ? setMenuArmed(which) : closeAll(list)) }];
+  /** A tab's name as the strip says it, and the list after it. */
+  const titleOf = (t: Item): string => {
+    const incognitoName = t.kind === "browser" ? incognito.get(t.refId) : undefined;
+    return t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId))
+      : incognitoName !== undefined ? incognitoName
+      : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.kind === "pull-request" ? prTabTitle(t) : t.title;
+  };
+  /** A tab's glyph: a page loading spins, a peek is an eye, and a page shows its own icon once it has one. */
+  const glyphOf = (t: Item) => t.kind === "browser" && pages[t.refId]?.loading === true ? <Spinner size={14} />
+    : t.id === peekId ? <Icon name="peek" size={14} /> : t.kind === "agents" ? <Icon name="team" size={14} />
+    : t.kind === "browser" && incognito.get(t.refId) !== undefined ? <Icon name="incognito" size={14} />
+    : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />;
+  const closeLabelOf = (t: Item) => DELETES_ON_CLOSE.has(t.kind) && t.kind !== "agents" ? `Delete ${t.title}` : `Close ${titleOf(t)}`;
   const renderTab = (t: Item, i: number, list: Item[], pin: boolean) => {
     const active = t.id === activeId;
     const peek = t.id === peekId;
     const incognitoName = t.kind === "browser" ? incognito.get(t.refId) : undefined;
     const isIncognito = incognitoName !== undefined;
-    const title = t.kind === "terminal" ? terminalTitle(t.title, programOf(t.refId))
-      : isIncognito ? incognitoName
-      : t.kind === "agents" && t.title === "Agents" ? "Sub-agents" : t.kind === "pull-request" ? prTabTitle(t) : t.title;
+    const title = titleOf(t);
     // A pull request's tab is its number; its title, as GitHub last said it, is the tooltip.
     const prTip = t.kind === "pull-request" ? prReading(prKeyOfItem(t) ?? "")?.title ?? t.title : undefined;
     const tip = isIncognito ? incognitoTabTip(title) : prTip ?? title;
@@ -239,7 +254,6 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
     const whose = owner ? ownerTitle(owner) : "";
     const deletes = DELETES_ON_CLOSE.has(t.kind);
     const subagents = t.kind === "agents";
-    const loading = t.kind === "browser" && pages[t.refId]?.loading === true;
     const sound = t.kind === "browser" ? sounds.get(t.refId) : undefined;
     const shift = shiftOf(t.id);
     const close = () => {
@@ -263,7 +277,12 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         style={shift ? { transform: `translateX(${shift}px)` } : undefined}
         data-over={over?.id === t.id ? (over.after ? "after" : "before") : undefined}
         onPointerEnter={() => cue(owner ?? null)}
-        onContextMenu={(e) => { e.preventDefault(); setMenuArmed(null); setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } }); }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          press.menuOpened();
+          setMenuArmed(null);
+          setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } });
+        }}
         onDragOver={(e) => { if (!drag && carriesItem(e)) { e.preventDefault(); e.stopPropagation(); setOver({ id: t.id, after: sideOf(e) }); } }}
         onDragLeave={() => setOver((o) => (o?.id === t.id ? null : o))}
         onDrop={(e) => {
@@ -286,19 +305,16 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${tip} — ${whose}` : isIncognito || prTip ? tip : undefined}
           data-tip={peek || whose || isIncognito || prTip ? undefined : "clipped"}
           draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; if (!pin) beginDrag(t.id); }}
-          onDragEnd={() => setDrag(null)}
-          onPointerDown={() => { caret.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
+          onDragEnd={() => { press.take(); setDrag(null); }}
+          onPointerDown={press.down}
           onClick={() => {
             // The caret goes back where it was: choosing a tab is looking at it, not typing in it.
-            const back = caret.current;
-            caret.current = null;
-            if (back && back !== document.body && back.matches("textarea, input, [contenteditable='true']")) back.focus({ preventScroll: true });
+            const back = press.take();
+            if (isField(back)) back.focus({ preventScroll: true });
             if (!active) run(() => openItem(t.id, leafId));
           }}
           onDoubleClick={active && !peek && !isIncognito ? onRename : undefined}>
-          {loading ? <Spinner size={14} /> : peek ? <Icon name="peek" size={14} /> : subagents ? <Icon name="team" size={14} />
-            : isIncognito ? <Icon name="incognito" size={14} />
-            : <ItemIcon item={t} size={14} fallback={t.kind === "browser" ? "globe2" : undefined} />}
+          {glyphOf(t)}
           <span className="pane-tab-title" data-tip-text>{title}</span>
         </button>
         {sound && (sound.audible || sound.muted) && (
@@ -311,7 +327,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           <button type="button" className="icon-btn danger pane-tab-confirm" aria-label={`Really delete ${t.title}?`}
             title="Click again to delete" autoFocus onBlur={() => setArming(null)} onClick={close}>Delete?</button>
         ) : (
-          <button type="button" className="pane-tab-close" aria-label={deletes && !subagents ? `Delete ${t.title}` : `Close ${title}`}
+          <button type="button" className="pane-tab-close" aria-label={closeLabelOf(t)}
             title={subagents ? "Close tab" : deletes ? "Delete — removes it from the space, not just this tab" : "Close tab (keep in space)"}
             onClick={close}><ShellGlyph name="close" size={12} /></button>
         )}
@@ -358,11 +374,16 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
         {activeAgents ? <Icon name="add" size={16} /> : <ShellGlyph name="add" size={16} />}
       </button>
+      <ShowAllTabs shown={overflowing} activeId={activeId}
+        tabs={shown.map((t) => ({ id: t.id, title: titleOf(t), icon: glyphOf(t), closeLabel: closeLabelOf(t), asks: asksFirst(t),
+          sound: t.kind === "browser" ? sounds.get(t.refId) : undefined }))}
+        onShow={(id) => { if (id !== activeId) run(() => openItem(id, leafId)); }}
+        onClose={(id) => { const t = tabs.find((x) => x.id === id); if (t) run(() => closeTab(t, { deleteItem, closeFromLayout })); }} />
       {adding && (
         <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={newTabItems} />
       )}
       {menu && menuTab && (
-        <Menu at={menu.at} label={`Tab ${menuTab.title}`} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
+        <Menu at={menu.at} label={`Tab ${menuTab.title}`} returnFocusRef={press.menuBack} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
           ...(menuTab.kind === "browser" && pages[menuTab.refId]?.url ? [{
             label: "Duplicate", icon: <Icon name="copy" size={14} />, onSelect: () => run(() => openLinkInBrowser(pages[menuTab.refId]!.url)),
           }, ...(sounds.get(menuTab.refId)?.muted

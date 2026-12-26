@@ -36,16 +36,19 @@
 .documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
-.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
+.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none; height: var(--btn-h); max-width: var(--tab-w-max); padding: 0 6px 0 10px;
+/* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
+   down to the minimum, past which the row scrolls and Show all tabs comes in. */
+.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; height: var(--btn-h);
+  min-width: var(--tab-w-min); padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .documents-tab { color: var(--ink-2); }
 .documents-tab:hover { --fill: var(--fill-2); }
 .documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
-.documents-tab[data-pinned] { max-width: var(--tab-w-pinned); }
+.documents-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
 /* The panel's narrow rung, as the top strip's pins take it (main.css): the glyph alone. */
 @container (max-width: 520px) {
   .documents-tab[data-pinned] { width: var(--h-sm); padding: 0; justify-content: center; }
@@ -57,8 +60,9 @@
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label { gap: 0; }
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot) { max-width: 0; }
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-close { display: none; }
+/* Centred, as the panel's own tabs' are. */
 .documents-tab-label {
-  display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
 }
 .documents-tab[data-active] .documents-tab-label { color: var(--ink); }
@@ -187,7 +191,7 @@ span.documents-name:hover { background: none; }
 .documents-picker-list button:disabled { opacity: .4; cursor: default; }
 /* The home's tab: a glyph alone in every state, padded evenly. Resting, it is the approved ghost icon
    button (tokens.css .btn.icon.sm.ghost): 16px glyph, ink-2; chosen, the chosen file's flat fill. */
-.documents-home-tab { width: var(--h-sm); padding: 0; justify-content: center; }
+.documents-home-tab { flex: none; width: var(--h-sm); min-width: 0; padding: 0; justify-content: center; }
 .documents-home-tab:not([data-active]) .documents-tab-label > svg { color: var(--ink-2); }
 .documents-home-tab[data-active] .documents-tab-label > svg { color: var(--ink); }
 
