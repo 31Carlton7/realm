@@ -153,3 +153,28 @@ describe("a backdrop in a pane kept hidden", () => {
     expect(loops).toHaveLength(0);
   });
 });
+
+describe("a loop behind an empty session", () => {
+  it("reads the greeting's inks without asking for another measure", async () => {
+    const store = createAppStore(fakeApi({ settings: { [BACKGROUND_SETTING]: "snow-cabin" } }));
+    await store.getState().boot();
+    const { container } = render(<StoreContext.Provider value={store}><div className="session-pane">
+      <div className="hero-greeting">Good evening</div>
+      <SessionBackdrop sessionId="s1" hero shown />
+    </div></StoreContext.Provider>);
+    await act(async () => {});
+    await painted();
+    expect(loops).toHaveLength(1);
+    // The inks are read through a span put in the greeting and taken out again. Were the pane's
+    // watcher to answer to that span, every measure would ask for the next, a frame apart, for good.
+    for (let i = 0; i < 10; i++) await painted();
+    expect(frames).toHaveLength(0);
+
+    // A real change in the pane is still measured (by the loop, and by the still under it), once.
+    const pane = container.querySelector(".session-pane")!;
+    await act(async () => { pane.appendChild(document.createElement("p")).textContent = "A strip under the card"; });
+    expect(frames.length).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) await painted();
+    expect(frames).toHaveLength(0);
+  });
+});
