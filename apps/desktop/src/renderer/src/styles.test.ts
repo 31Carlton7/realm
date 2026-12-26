@@ -7810,12 +7810,15 @@ describe("the Running tray", () => {
 });
 
 describe("the session pane's top over its wall", () => {
-  it("is the canvas at the pane's edge and the wall by the depth the transcript dissolves in", () => {
+  it("is the canvas through the depth the transcript dissolves in, and the wall by twice that", () => {
     // Mutants: the wash gone (the wall's dots run up to the pane bar and the last line dissolves into
-    // them), a depth other than the dissolve's (an edge where one ends before the other), or the rule
-    // without [data-drawn] (a solid strip over the see-through sheet when the wall could not draw).
-    expect(bodiesFor("canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap").join(" "))
-      .toContain("background: linear-gradient(var(--canvas), transparent var(--fade-top-h))");
+    // them), a plain fade from the top (the blurred line lies on dots again, only fainter), a depth
+    // other than the dissolve's (dots under the dissolving text, or an edge where one ends before the
+    // other), or the rule without [data-drawn] (a solid strip over the see-through sheet when the wall
+    // could not draw).
+    const wash = bodiesFor("canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap").join(" ");
+    expect(wash).toContain("background: linear-gradient(var(--canvas) var(--fade-top-h),");
+    expect(wash).toMatch(/, transparent calc\(var\(--fade-top-h\) \* 2\)\);?$/);
     expect(bodiesFor('[data-dissolve~="start"]').join(" ")).toContain("--dissolve-top: var(--fade-top-h");
   });
 });

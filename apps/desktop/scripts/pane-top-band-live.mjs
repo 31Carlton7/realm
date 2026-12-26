@@ -1,7 +1,8 @@
 /**
  * The session pane's top over its wall (12-25): the owner saw the pane's top 40px as a see-through strip,
  * the last line of text dissolving into the wallpaper's dots right under the pane bar. Over a wall the
- * pane's top is now its canvas, and the wall comes in over the depth the transcript dissolves in.
+ * pane's top is now its canvas through the depth the transcript dissolves in, and the wall eases in over
+ * the same depth below it.
  *
  *   pnpm build && LIVE_OUT_DIR=<dir> node apps/desktop/scripts/pane-top-band-live.mjs
  *
@@ -11,14 +12,17 @@
  * chat, and a split of two chats with the side panel open) it samples, for every session pane, strips of
  * the gutter right of the text column, and fails on:
  *
- *   - top     the pane's first rows (under the rim) not the canvas: a dot of the wall, or anything else
- *   - reach   over a wall, the rows just past `--fade-top-h`, or the body, changing when the wash over
- *             the wall is taken away: the wall is back whole by the dissolve's depth, and the body is
- *             the wall as it was
+ *   - band    with the transcript hidden, the pane's rows down to `--fade-top-h` not the canvas: a dot
+ *             of the wall, or anything else
+ *   - reach   over a wall, the rows just past twice `--fade-top-h`, or the body, changing when the wash
+ *             over the wall is taken away: the wall is whole by twice the dissolve's depth, and the body
+ *             is the wall as it was
  *   - opaque  the band or the body showing what is behind the window: the material is not in a CDP
  *             capture, so the html is painted with stripes, and each strip must read the same at two
  *             stripe positions
  *   - match   with the background Off, the band not the body's ground
+ *   - line    the owner's case, one chat over the wave in each face: a line scrolled half into the band,
+ *             and dots in the band's ground under it (read with the transcript hidden)
  *
  * It also shoots Settings over the wall, as a note: a full page wears the same top dissolve over its own
  * wall, and this rule does not reach it. Captures and results.json go to LIVE_OUT_DIR / LIVE_OUT.
@@ -105,6 +109,10 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
   return true; })()`);
 /** The window's material, which a CDP capture does not have: stripes at a shift, the grey, or null for none. */
 const material = (shift) => ev(`(() => { document.documentElement.style.background = ${shift === null ? `""` : js(shift === "grey" ? GREY : STRIPES(shift))}; return true; })()`);
+/** Hides the transcript, so what is sampled is the pane's ground alone, or shows it again. */
+const text = (on) => ev(`(() => { let st = document.getElementById("pt-no-text");
+  if (${on}) st?.remove(); else if (!st) { st = document.createElement("style"); st.id = "pt-no-text"; st.textContent = ".transcript { visibility: hidden !important; }"; document.head.append(st); }
+  return true; })()`);
 /** Takes the wash over the wall away, or puts it back. */
 const wash = (on) => ev(`(() => { let st = document.getElementById("pt-no-wash");
   if (${on}) st?.remove(); else if (!st) { st = document.createElement("style"); st.id = "pt-no-wash"; st.textContent = ".transcript-wrap { background: none !important; }"; document.head.append(st); }
@@ -122,7 +130,7 @@ async function emulate() {
 /** Every session pane on screen: its box, its text column's, the top dissolve's depth and whether its wall drew. */
 const panes = () => ev(`[...document.querySelectorAll('.session-pane')].filter((p) => p.checkVisibility()).map((p) => {
   const r = p.getBoundingClientRect(), col = p.querySelector('.transcript-col')?.getBoundingClientRect(), sc = p.querySelector('.transcript');
-  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, colRight: col?.right ?? null,
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, colRight: col?.right ?? null, scTop: sc?.getBoundingClientRect().top ?? r.top,
     fade: sc ? parseFloat(getComputedStyle(sc).getPropertyValue('--fade-top-h')) || 0 : 0,
     dissolve: sc?.getAttribute('data-dissolve') ?? null, scrolled: sc ? sc.scrollTop : null,
     wall: !!p.querySelector(':scope > canvas.hero-backdrop[data-wall][data-drawn]:not([hidden])'),
@@ -216,6 +224,10 @@ async function check(l, layout) {
   await sleep(250);
   const c = await capture();
   await wash(true);
+  await text(false);
+  await sleep(250);
+  const d = await capture();
+  await text(true);
   await material(null);
   fs.writeFileSync(path.join(OUT, `${tag}.png`), Buffer.from(a, "base64"));
   for (const [i, p] of list.entries()) {
@@ -228,20 +240,61 @@ async function check(l, layout) {
     const x0 = (p.colRight ?? p.right - 40) + 8, x1 = p.right - 10;
     const f = p.fade || 40;
     const at = (name, y0, y1) => ({ name, x0, x1, y0: p.top + y0, y1: p.top + y1 });
-    const samples = [at("top", 2, 5), at("band", 2, f), at("reach", f, f + 12), at("body", f + 60, f + 120)];
+    const samples = [at("band", 2, f), at("reach", 2 * f, 2 * f + 12), at("body", 2 * f + 60, 2 * f + 120)];
     const s = Object.fromEntries((await strips(a, b, samples, want)).map((x) => [x.name, x]));
     const bare = Object.fromEntries((await strips(a, c, samples, want)).map((x) => [x.name, x]));
+    // The whole width of the band, with the transcript hidden, inside the pane's corners.
+    const [ground] = await strips(d, null, [{ name: "ground", x0: p.left + 12, x1: p.right - 12, y0: p.scTop + 2, y1: p.scTop + f - 1 }], want);
     const name = `${tag} pane ${i + 1}`;
     const seen = { canvas: want, wall: p.wall, fade: p.fade, dissolve: p.dissolve, gutter: [Math.round(x0), Math.round(x1)], wrapGround: p.wrapGround, ...s };
     if (x1 - x0 < 4) { row(`${name}: gutter`, false, { ...seen, why: "no gutter beside the column to sample" }); continue; }
     if (l.wall && !p.wall) { row(`${name}: wall drawn`, false, seen); continue; }
-    row(`${name}: top is the canvas`, s.top.dots <= 0.02, seen);
-    if (l.wall) row(`${name}: the wall is back by the dissolve's depth, and the body is the wall`, bare.reach.moved <= 2 && bare.body.moved <= 2,
-      { reach: bare.reach.moved, body: bare.body.moved, topWithoutWash: bare.top.moved });
+    row(`${name}: the band down to --fade-top-h is the canvas`, ground.dots <= 0.02, { ...seen, ground });
+    if (l.wall) row(`${name}: the wall is at full strength by twice that depth, and the body is the wall`, bare.reach.moved <= 2 && bare.body.moved <= 2,
+      { reach: bare.reach.moved, body: bare.body.moved, bandWithoutWash: bare.band.moved });
     else row(`${name}: band is the body's ground`, Math.max(...s.band.mean.map((v, c) => Math.abs(v - s.body.mean[c]))) <= 3 && s.band.dots <= 0.02,
       { band: s.band.mean, body: s.body.mean, dots: s.band.dots });
     row(`${name}: band and body are opaque`, s.band.moved <= 2 && s.body.moved <= 2, { band: s.band.moved, body: s.body.moved });
   }
+}
+
+/** The owner's case: one chat over the wave, a line of "Search that keeps up" scrolled half into the band.
+ *  The band's ground under the blurred line must have no dots, read with the transcript hidden. */
+async function line(l) {
+  const tag = `${l.name}-line`;
+  const at = await ev(`(() => { const p = [...document.querySelectorAll('.session-pane')].find((x) => x.checkVisibility()); const sc = p?.querySelector('.transcript'); if (!sc) return null;
+    const f = parseFloat(getComputedStyle(sc).getPropertyValue('--fade-top-h')) || 40, top = sc.getBoundingClientRect().top;
+    const paras = [...sc.querySelectorAll('p')].filter((e) => e.textContent.includes('Search that keeps up'));
+    const mid = top + sc.clientHeight / 2;
+    const para = paras.sort((a, b) => Math.abs(a.getBoundingClientRect().top - mid) - Math.abs(b.getBoundingClientRect().top - mid))[0]; if (!para) return null;
+    const first = () => { const r = document.createRange(); r.selectNodeContents(para); return r.getClientRects()[0]; };
+    const r0 = first(); sc.scrollTop += Math.round(r0.top + r0.height / 2 - (top + f)); sc.dispatchEvent(new Event('scroll'));
+    para.dataset.ptLine = ""; return { f, top };
+  })()`);
+  if (!at) { row(`${tag}: the band under a half-hidden line has no dots`, false, { why: "no line to scroll" }); return; }
+  await sleep(900);
+  await stub();
+  const box = await ev(`(() => { const para = document.querySelector('[data-pt-line]'); const r = document.createRange(); r.selectNodeContents(para);
+    const rs = [...r.getClientRects()], q = rs[0], on = rs.filter((x) => Math.abs(x.top - q.top) < 4 && x.width > 0); delete para.dataset.ptLine;
+    return { left: Math.min(...on.map((x) => x.left)), right: Math.max(...on.map((x) => x.right)), top: q.top, bottom: Math.max(...on.map((x) => x.bottom)) }; })()`);
+  const want = await canvasRgb();
+  const [p] = await panes();
+  await material(0);
+  await sleep(250);
+  const withText = await capture();
+  await text(false);
+  await sleep(250);
+  const bare = await capture();
+  await text(true);
+  const region = { name: "under the line", x0: box.left, x1: box.right, y0: Math.max(at.top + 2, box.top), y1: at.top + at.f - 1 };
+  const [under] = await strips(bare, null, [region], want);
+  const [inked] = await strips(withText, null, [region], want);
+  await material("grey");
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: p.left, y: Math.max(0, p.top - 36), width: Math.min(p.right - p.left, 900), height: 150, scale: 2 } });
+  await material(null);
+  fs.writeFileSync(path.join(OUT, `${tag}-top.png`), Buffer.from(data, "base64"));
+  row(`${tag}: the band under a half-hidden line has no dots`, under.dots <= 0.02 && inked.dots > 0.02,
+    { line: box, band: [at.top, at.top + at.f], dotsUnderLine: under.dots, inkInRegion: inked.dots, mean: under.mean, canvas: want });
 }
 
 try {
@@ -274,6 +327,7 @@ try {
       await arrange(layout);
       if (l.wall) await until(async () => (await panes()).every((p) => p.wall), 15_000, "every pane's wall").catch(() => {});
       await check(l, layout);
+      if (l.wall && l.paneAlpha > 0 && layout === "one") await line(l);
     }
   }
 
