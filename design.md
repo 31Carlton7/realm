@@ -1154,11 +1154,20 @@ and no others). Each skin lives with its control in `apps/desktop/src/renderer/s
   opacity alone (the owner, 12-25: "I need a hover animation here"). It takes clicks from the frame
   the pointer arrives, so nobody waits for it, and hidden it takes none; focus inside the row reveals
   it too. Nothing changes size or moves. Where the actions stand in for something, a finished
-  sub-agent's time, the two cross-fade in that one spot. Inside a session a button lightens on the
-  see-through step (`--hover`), as a tool row does, so over a session's picture it stays "brighter but
-  still transparent" (12-05) rather than the solid step the transcript turns its fills into.
-- A row chosen from a list — a menu item, a palette result, a segment — changes instantly in both
-  directions. The highlight is the current choice, and a choice is never half-made.
+  sub-agent's time or a sidebar row's age, the two cross-fade in that one spot, and text running
+  under them fades its end out on the same timing rather than giving up width. Inside a session a
+  button lightens on the see-through step (`--hover`), as a tool row does, so over a session's
+  picture it stays "brighter but still transparent" (12-05) rather than the solid step the
+  transcript turns its fills into. That holds for every hover in the app, written today or tomorrow:
+  one list in `styles/motion.css` gives the rung to any control that states no transition of its
+  own, and `hover-motion.test.ts` reads every hover rule and fails one that cuts in or out, with the
+  few that justly do not ease named there with their reason. Under Reduce motion every hover is a
+  plain change.
+- A row in a menu or a list (a menu item, a palette result, a picker's row) lights under the
+  pointer on the same ease as any control (the owner, 12-25: hover animation app wide). The arrow
+  keys move that highlight instantly in both directions: there it is the current choice, and a fill
+  trailing behind the keys reads as the selection lagging. The pointer moving again hands the ease
+  back (`nav-keys.ts`). A segment's choice is a press, so it is instant too; its hover ink eases.
 - A sidebar row lights under the pointer as every control does: a see-through step a rung under
   the selected row's fill, easing in and out (the owner, 12-17: "ensure we can see the background
   change color to be slightly transparent but brighter"). Every kind of row takes it, a session, a

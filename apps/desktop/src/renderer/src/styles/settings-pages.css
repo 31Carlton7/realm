@@ -25,7 +25,9 @@ button.sp-set { border: 0; background: none; color: inherit; font: inherit; }
 .sp-set .cap { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp-set .val { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); }
 .sp-set .go { color: var(--ink-3); }
-button.sp-set:hover, .sp-set.hover { background: var(--hover); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+/* The row's corner is stated at rest, where nothing paints it, so a fill fading out keeps its curve. */
+button.sp-set, .sp-set.hover { border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+button.sp-set:hover, .sp-set.hover { background: var(--hover); }
 .sp-card.group > button.sp-set:hover::before, .sp-card.group > button.sp-set:hover + .sp-set::before { opacity: 0; }
 
 .sp-btn { --btn-r: var(--r-sm); text-align: start; display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1-5); height: var(--h-md); padding: 0 var(--sp-3);
@@ -290,9 +292,9 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-appearance .sp-set .slider-value { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); min-width: 44px; text-align: right; }
 
 /* More: each row opens what it names in place. */
-.sp-more > summary { list-style: none; }
+.sp-more > summary { list-style: none; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
 .sp-more > summary::-webkit-details-marker { display: none; }
-.sp-more > summary:hover { background: var(--hover); border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.sp-more > summary:hover { background: var(--hover); }
 .sp-more[open] > summary .sp-go { rotate: 90deg; }
 .sp-more-body { padding: 4px 10px 10px; }
 .sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);

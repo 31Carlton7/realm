@@ -193,7 +193,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    moment you want them, and three lit buttons over a sentence is a toolbar. */
 .composer-goal-actions { display: flex; align-items: center; gap: 1px; margin-left: auto; opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out); }
-.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; transition-duration: var(--dur-instant); }
+.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; }
 /* Two lines, clamped. Enough to recognise a goal you set; the transcript holds the whole of it. */
 .composer-goal-objective { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -263,7 +263,9 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
   border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); }
 /* On the strip: the chip's own fill over the strip's ground, so the cut-out matches at rest and under
    the pointer alike. */
-.active-agent .active-agent-badge { background: linear-gradient(var(--fill), var(--fill)), var(--page); }
+.active-agent .active-agent-badge { background: var(--page); isolation: isolate; }
+.active-agent .active-agent-badge::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); border-radius: inherit;
+  background-color: var(--fill); transition: background-color var(--dur-hover) var(--ease-out); }
 .active-agent-badge .status-dot { width: 6px; height: 6px; }
 /* The sidebar's dot, without its ping (`.item-status::after`): the strip under the transcript already
    pings for these same agents, and two rings moving for one fact is the sidebar's reason not to. */

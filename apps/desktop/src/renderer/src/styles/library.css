@@ -179,7 +179,7 @@
   background: linear-gradient(to top, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.55) 55%, transparent);
   opacity: 0; transition: opacity var(--dur-hover) var(--ease-out);
 }
-.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; transition-duration: var(--dur-instant); }
+.library-tile[data-thumb]:is(:hover, :focus-visible) .library-tile-caption { opacity: 1; }
 .library-tile-caption .library-tile-name { -webkit-line-clamp: 2; color: var(--on-media); }
 .library-tile-caption .library-tile-meta { color: color-mix(in srgb, var(--on-media) 80%, transparent); }
 /* A file's own logo (`file-icon.tsx`): an image in its own colours, so it takes no ink from the row it
@@ -768,14 +768,16 @@
    measured 3.4:1 on the canvas and 1.8:1 over the starfield's glow; they are read to tell two files
    apart, so they take the secondary ink, a rung under the name. */
 .library-items .gi .meta, .library-items .gi .meta .detail-text, .library-items .gi .meta svg { color: var(--library-ink-2); }
-.library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; gap: 2px; z-index: var(--z-local-control); }
+.library-items .li .acts { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; gap: 2px; z-index: var(--z-local-control);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease-out); }
 /* Under the pointer an item lightens with a tint of the ink, translucent in both views and over a page's
    wall too, where the resting fills go solid (the owner, 12-04: "the background should not be solid…
    a little transparent"). The tint eases in and out on the hover rung. */
 .library-items :is(.li, .gi) { transition: background-color var(--dur-hover) var(--ease-out); }
 .library-items :is(.li, .gi):is(.hover, :hover) {
   background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), transparent); }
-.library-items .li.hover .when, .library-items .li:hover .when { visibility: hidden; }
+.library-items .li .when { transition: opacity var(--dur-hover) var(--ease-out); }
+.library-items .li.hover .when, .library-items .li:hover .when { opacity: 0; }
 .library-items .li.sel { background: var(--library-fill-3); }
 .library-items .li.focus, .library-items .gi.focus { box-shadow: var(--library-ring-focus); }
 .library-items .li.folder .nm { font-weight: var(--t-weight-medium); }
@@ -795,15 +797,17 @@
 .library-items .gi .th > .nd { position: absolute; left: 8px; top: 8px; z-index: var(--z-local-control); box-shadow: var(--shadow-library-new-dot); }
 .library-items .gi .th > .sp { position: absolute; right: 8px; top: 8px; z-index: var(--z-local-control); width: 20px; height: 20px; border-radius: var(--library-preview-space-radius); box-shadow: var(--shadow-library-preview-space); }
 .library-items .gi .glass-more {
-  position: absolute; right: 6px; top: 6px; z-index: var(--z-local-floating); width: 28px; height: 28px; display: none; place-items: center; color: var(--library-ink);
+  position: absolute; right: 6px; top: 6px; z-index: var(--z-local-floating); width: 28px; height: 28px; display: grid; place-items: center; color: var(--library-ink);
+  opacity: 0; pointer-events: none;
   background: var(--library-canvas); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);
-  transition: background-color var(--dur-hover) var(--ease-out);
+  transition: background-color var(--dur-hover) var(--ease-out), opacity var(--dur-hover) var(--ease-out);
 }
 /* Over the tile's picture the button is the canvas, solid, and under the pointer the canvas a fill
    lighter: flat, never a blur of the picture (the owner, 12-05: no glass buttons). */
 .library-items .gi .glass-more:hover { background: color-mix(in srgb, var(--library-ink) var(--fill-2-mix), var(--library-canvas)); }
 
-.library-items .gi.hover .th > .sp, .library-items .gi:hover .th > .sp { display: none; }
+.library-items .gi .th > .sp { transition: opacity var(--dur-hover) var(--ease-out); }
+.library-items .gi.hover .th > .sp, .library-items .gi:hover .th > .sp { opacity: 0; }
 .library-items .pv { position: absolute; inset: 0; background: center / cover no-repeat; }
 .library-items .pv .sheet { position: absolute; left: 16%; right: 16%; top: 12%; bottom: -6px; padding: 12% 10% 0; background: var(--library-canvas); box-shadow: var(--shadow-library-preview-outline); border-radius: var(--library-preview-detail-radius) var(--library-preview-detail-radius) 0 0; display: flex; flex-direction: column; gap: 5px; }
 .library-items .pv .sheet b { display: block; height: 7px; width: 62%; border-radius: var(--library-preview-line-radius); background: var(--library-ink); opacity: .78; margin-bottom: 4px; }
@@ -845,11 +849,11 @@
 .library-items :is(.li, .gi)[data-pressed] { background: var(--library-fill-3); }
 .library-items .pv-mark { display: grid; place-items: center; color: var(--library-accent-ink); }
 .library-items .gi.hover .glass-more, .library-items .gi:hover .glass-more,
-.library-items .gi:focus-within .glass-more, .library-items .gi .glass-more[aria-expanded="true"] { display: grid; }
-.library-items .gi:focus-within .th > .sp { visibility: hidden; }
+.library-items .gi:focus-within .glass-more, .library-items .gi .glass-more[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+.library-items .gi:focus-within .th > .sp { opacity: 0; }
 .library-items .li.hover .acts, .library-items .li:hover .acts,
-.library-items .li:focus-within .acts, .library-items .li:has(.acts [aria-expanded="true"]) .acts { display: flex; }
-.library-items .li:focus-within .when { visibility: hidden; }
+.library-items .li:focus-within .acts, .library-items .li:has(.acts [aria-expanded="true"]) .acts { opacity: 1; pointer-events: auto; }
+.library-items .li:focus-within .when { opacity: 0; }
 .library-items .library-row-more {
   display: grid; place-items: center; width: 28px; height: 28px; color: var(--library-ink-2);
   border-radius: var(--library-sq-sm); corner-shape: var(--library-corner);

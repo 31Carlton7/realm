@@ -199,12 +199,63 @@
 :is(button, [role="button"], [role="tab"], [role="option"], [role^="menuitem"], [role="switch"], summary,
   .item-row, .tool-row, .tool-group-row, .delegation-row, .delegation-item,
   .space-card, .question-option, .question-skip, .pane-tab):is(:active, [data-press-tracking]) { transition-duration: var(--dur-instant); }
-/* …and a ROW that is chosen from a list changes instantly both ways. An NSMenu's highlight, a
-   segmented control's selection, Spotlight's result row: none of them fade, in or out, because the
-   highlight IS the current choice and a choice is never half-made. The ease above is for a
-   button the pointer happens to pass; here the highlight follows the arrow keys as much as the
-   pointer, and a trail behind it reads as a lag in the selection itself. */
-.palette-opt, .menu [role^="menuitem"], .mp-row, .seg-opt, .mention-row, .skill-picker-row { transition-duration: var(--dur-instant); }
+/* A row in a menu or a list lights under the pointer on the same ease as any control, in and out (the
+   owner, 12-25). The arrow keys move that highlight instantly both ways: the highlight there is the
+   current choice, and a trail behind it reads as a lag in the selection itself. `nav-keys.ts` marks
+   the root while the keyboard last moved a highlight and clears it when the pointer moves.
+   `--sq-fill` rides along because a painted row draws its fill from it: without it the ⌘K row
+   snapped while its unpainted neighbours faded. */
+.list-row, .mp-row, .mention-row, .skill-picker-row {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+}
+/* A menu's row is lit by its focus and a picker's by `data-active`, never by `:hover`, so the row
+   under a resting pointer is lit by the keys like any other: the zero covers it too, or the keys
+   moving off it faded it out while the next one snapped on, two rows lit at once. */
+:root[data-nav-keys] :is(.list-row, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row):not(.palette-opt) {
+  transition-duration: var(--dur-instant);
+}
+/* A ⌘K row, a find hit, a session row matching a search and a segment's ink are lit by `:hover`
+   itself, so the row under the pointer is left out: the move that enters it sets `:hover`, and
+   Chromium recalculates style before the `pointermove` that clears the mark, so the first row the
+   pointer took after the keys snapped. */
+:root[data-nav-keys] :is(.palette-opt, .find-hit, .space-sessions-row, .seg-opt):not(:hover) {
+  transition-duration: var(--dur-instant);
+}
+/* A segment eases its ink under the pointer and nothing else: its fill is the choice, and a choice is
+   a press, instant both ways (design.md). The fill changes after pointer-up, when the press's zero
+   is gone, so an ease on it would fade the old pill out and the new one in. */
+:where(.seg-opt, .settings-tab) { transition: color var(--dur-hover) var(--ease-out); }
+
+/* Everything else the pointer lightens, colours or reveals rides the hover rung too, from one list:
+   a fill, an ink, an edge, or a control's fade in and out in place. `:where()` keeps it at no weight,
+   so a control that states a transition of its own keeps it, and only a control that stated none is
+   given one. A row's divider that hides under a hovered row fades with the row's fill. */
+:where(.ap-btn, .conn-banner button, .caret-shape, .cr-fact-toggle, .cr-check, .cr-check-log, .diff-line-comment, .diff-band,
+  .sched-modal-advanced, .agents-more, .cr-col-link, .cr-section-toggle, .cc-danger, .cc-row, .bypass-confirm, .composer-attach,
+  .cxr, .sdot, .cx-btn, .cx-side .sb-row, .tilec, .market-docs, .cx-import-row, .sim-device, .diff-stage, .diff-row,
+  .docs-lib .lib-crumb button.seg, .docs-lib .lib-active .chip .x, .code-file-language, .pdf-link, .documents-tab-close,
+  .fc-reveal, .fc.opens .end, .find-hit, .library-row-more, .library-items .when, .library-items .glass-more, .library-items .acts,
+  .library-items .th > .sp, .pane-tab-close, button.panel-title, .media-viewer-target, .media-viewer-pick-row,
+  .theme-detail > summary, .theme-other > summary, .mp-account-add, .mp-copy, .mp-account-row, .nb-hidden-show, .ob-btn,
+  .remove-folder, .delegation-wait-button, .understrip-pr, .chip-remove, .running-tray-stop, .running-tray-time,
+  .running-tray-grip-dots, .running-tray-grip-tile, .running-tray-space-name, .sched-new, .sched-task-disclose, .sched-older,
+  .sched-card-link, .summary-fact, .files-root, button.files-crumb, .plan-implement-with, .plan-reject, .tool-command-runner,
+  .tool-raw, .tool-open-changes, button.edit-file, .tool-panel-copy, .tool-raw-toggle, .tool-expand, .edit-summary-quiet,
+  .edit-summary-undo, .msg-goal-turn, .msg-sources-toggle, .msg-sources-list a, .md a, .ui-block tbody tr, .thinking-toggle, .subagent-ghost,
+  .subagent-summary, .subagent-open, .subagent-inner-row, .subagents-pick, .subagent-view-result-chevron, .sm-cat > details > summary,
+  .sp-set, .sp-more > summary, .ram-cat > details > summary, .cp-row, .ram-category > details > summary,
+  .settings-attribution-line a, .palette-opt, .confirm-info, .profile-add-link, .icon-choice, .sb-space-open, .sb-page-back,
+  .sb-section-head > .icon-btn, .sb-team-link, .sb-team-chevron, .rail-update, .item-delete, .sim-duo-pose, .icon-picker-trigger,
+  .ip-tab, .group-new, .skills-filter-toggle, .skills-details > summary, .new-space-cancel, .new-space-more, .space-sessions-agents,
+  .space-sessions-actions, .space-sessions-dot, .page-row, .page-row-link, .ship-row, .space-sessions-row, .sf-search-field,
+  .sf-search-action, .sf-skill, .space-sessions-search, .sf-set, .sf-btn, .tm-cost-heavy, .tm-shape, .tm-start, .tm-session,
+  .tm-more, .sb-caret, .terminal-view .t-member, .terminal-view .t-open .name, .terminal-view .t-choice .k, .toast-action,
+  .wn-watch, .wn-back, .wn-chapter, .wn-icon, .wn-button, .pdf-tools-fit, .media-viewer-zoom, .hero-greeting-place) {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out),
+    border-color var(--dur-hover) var(--ease-out), opacity var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+}
+:where(.cxr, .cx-import-item, .sm-cat, .ram-cat, .sp-set, .sf-set, .sf-skill, .subagent-summary, .cc-row, .engine-accounts-add,
+  .memory-rows > li, .running-tray-resize)::before { transition: opacity var(--dur-hover) var(--ease-out); }
 
 .drop-zone { transition: opacity var(--dur-drag) var(--ease-linear); }
 

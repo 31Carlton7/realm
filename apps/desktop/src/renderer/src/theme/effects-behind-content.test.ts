@@ -67,6 +67,7 @@ const SURFACE_LAYERS = [
   ":is(.pane-tab-close, .documents-tab-close)::before",
   ".item:not([data-active])::before",
   '.sb-subagent-row:not([aria-current="true"])::before',
+  ".active-agent .active-agent-badge::before",
 ];
 
 const zToken = (name: string): number => Number(TOKENS.dark.get(name));
