@@ -191,8 +191,8 @@ const mustFind = async (expr, what) => { if (!(await ev(`!!(${expr})`))) throw n
 const ROW_WATCH = { acts: [`${ROW}.querySelector(".item-actions")`, "opacity"], trail: [`${ROW}.querySelector(".item-trail")`, "opacity"] };
 async function rowFade(tag) {
   await mustFind(ROW, "sidebar row");
-  const veiled = !BEFORE && await ev(`getComputedStyle(${ROW}.querySelector(".item-row")).getPropertyValue("--item-veil") !== ""`);
-  const watch = { ...ROW_WATCH, ...(veiled ? { veil: [`${ROW}.querySelector(".item-row")`, "--item-veil"] } : {}) };
+  const veiled = !BEFORE && await ev(`getComputedStyle(${ROW}.querySelector(".item-title")).getPropertyValue("--item-veil") !== ""`);
+  const watch = { ...ROW_WATCH, ...(veiled ? { veil: [`${ROW}.querySelector(".item-title")`, "--item-veil"] } : {}) };
   const names = Object.keys(watch);
   const at = await center(`${ROW}.querySelector(".item-title")`);
   const fixed = [ROW, `${ROW}.querySelector(".item-row")`, `${ROW}.querySelector(".item-title")`, `${ROW}.querySelector(".item-actions")`];
