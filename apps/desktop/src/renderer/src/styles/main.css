@@ -109,11 +109,13 @@ button.panel-title:hover { background: var(--fill-2); }
   .panel-crumb-name, .panel-crumb-sep > [aria-hidden] { display: none; }
   .panel-crumb-sep { display: contents; }
 }
-/* A side pane's tab strip, in the title's place (PaneTabs). The strip takes the bar's slack and
-   scrolls sideways past it; a tab never narrows to make room (the owner, 12-21: "mostly expanded",
-   "horizontally scrollable"). The "+" rides at the end of the tabs, not at the bar's far edge, and
-   stays put while they scroll, as the pinned tabs before the hairline do: each sits outside the
-   scroller, which is the only way a control beside scrolled content stays whole. */
+/* A side pane's tab strip, in the title's place (PaneTabs). The tabs share the strip evenly, as
+   Safari's do (the owner, 12-25): each starts at the cap and they shrink together, so equal widths
+   come from the flex and a resize needs no script, down to the minimum, past which the strip scrolls
+   sideways (12-21: "horizontally scrollable") and Show all tabs comes in. The "+" rides at the end of
+   the tabs, not at the bar's far edge, and stays put while they scroll, as the pinned tabs before the
+   hairline do: each sits outside the scroller, which is the only way a control beside scrolled
+   content stays whole. */
 .pane-strip { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-left: -3px; }
 .pane-tabs { display: flex; align-items: center; gap: 4px; padding: 3px; flex: 0 1 auto; min-width: 0;
   overflow-x: auto; scrollbar-width: none; }
@@ -131,8 +133,8 @@ button.panel-title:hover { background: var(--fill-2); }
    are, the "+" and a tab that scrolls stay in reach. */
 .pane-tabs-pinned { display: flex; align-items: center; gap: 4px; padding: 3px; flex: none;
   max-width: calc(var(--tab-pins-share) * 100%); overflow-x: auto; scrollbar-width: none; }
-.pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: none;
-  max-width: var(--tab-w-max); height: var(--h-sm); padding: 0 6px 0 10px;
+.pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto;
+  width: var(--tab-w-max); min-width: var(--tab-w-min); height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
 /* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
@@ -180,7 +182,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab-run { flex: none; align-self: center; width: var(--hairline-w); height: 16px; margin: 0 4px; background: var(--line-strong); }
 /* After the pinned tabs, the same hairline: what is before it stays put. */
 .pane-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
-.pane-tab[data-pinned] { max-width: var(--tab-w-pinned); }
+/* A pin is as wide as its name, up to its own cap, and never takes a share. */
+.pane-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
+/* Show all tabs, after the "+", once the tabs are at their minimum and the strip scrolls. */
+.tabs-show-all { flex: none; color: var(--ink-3); }
+.tabs-show-all[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
 /* Where the panel is too narrow for a pin to keep a word, it keeps its glyph, as the Library does, and
    the room goes to the tabs that scroll: two pins with their names took the whole strip at the panel's
    floor. The name is still the tab's tooltip (the title cut to nothing) and its accessible name, and
@@ -240,7 +246,7 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tab .pane-tab-sound:hover { color: var(--ink); }
 .pane-tab-sound::after { content: ""; position: absolute; inset: -8px -3px; }
 .pane-tab[data-sound]:not([data-active]) .pane-tab-close { position: relative; right: auto; }
-.pane-tab-confirm { width: auto; padding: 0 8px; font-size: var(--t-meta); white-space: nowrap; }
+.pane-tab-confirm, .tabs-list-confirm { width: auto; padding: 0 8px; font-size: var(--t-meta); white-space: nowrap; }
 .pane-tab .pane-tab-confirm::after { inset: 0 -6px; }
 /* A tab's focus ring is drawn INSIDE it. The strip is a scroller exactly one tab tall, so the ring the
    label drew outside itself lost its top and bottom to the strip's clip and arrived as two accent bars

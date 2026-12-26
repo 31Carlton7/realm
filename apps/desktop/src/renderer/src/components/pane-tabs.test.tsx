@@ -88,6 +88,24 @@ describe("a side pane's tab strip", () => {
     expect(tab.querySelector("[data-tip-text]")?.textContent).toBe("Agent: apply");
   });
 
+  it("offers Show all tabs only once the tabs run past the strip, listing them in order and showing the one picked", async () => {
+    // jsdom lays nothing out, so the strip is told how wide its tabs run. THE MUTANTS: the button
+    // drawn while the tabs fit, a list in another order, or a row that shows nothing.
+    const wide = { scroll: 400 };
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("pane-tabs") ? wide.scroll : 0; });
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function (this: Element) { return this.classList.contains("pane-tabs") ? 400 : 0; });
+    const { store, rerender } = await mount();
+    expect(screen.queryByRole("button", { name: "Show all tabs" })).toBeNull();
+    wide.scroll = 900;
+    await store.getState().openPageTab("br", "https://example.com/pay", { background: true, focus: false });
+    rerender();
+    fireEvent.click(await screen.findByRole("button", { name: "Show all tabs" }));
+    const list = within(screen.getByRole("listbox", { name: "Tabs" }));
+    expect(list.getAllByRole("option").map((o) => o.querySelector(".tabs-list-title")?.textContent)).toEqual(["Delta careers", "Browser", "Agent: apply"]);
+    fireEvent.click(list.getAllByRole("option")[2]!);
+    await waitFor(() => expect(side(store).itemId).toBe("i-kid"));
+  });
+
   it("brings a tab forward on click", async () => {
     const { store } = await mount();
     fireEvent.click(strip().getByRole("tab", { name: "Agent: apply" }));

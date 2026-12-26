@@ -1648,10 +1648,15 @@ state change.
   ellipsis and every page unreadable. In the panel's bar the tabs are the data of unbounded length,
   so they keep the width and the shown item's own actions go to its menu; its status gives way
   before any tab does (four tabs once read "Do…" and "Ag…" beside a "● not connected" at full width).
-  A tab keeps a readable width, its glyph and its title up to one cap both strips share, and never
-  narrows past it: once the tabs do not fit, the strip scrolls sideways (the owner, 12-21: tabs
-  "should be mostly expanded", "horizontally scrollable"). Narrowing them first squeezed some tabs to
-  a letter while a long title kept its width beside them. What must stay put stands outside the
+  The tabs share their strip evenly, as Safari's do (the owner, 12-25: "expand to fill as much of
+  the area available as possible and then keep on evenly splitting it"): each as wide as one cap both
+  strips share while there is room, narrowing together as more open, never past one minimum that
+  keeps a tab's glyph and the start of its name. Past it the strip scrolls sideways (12-21:
+  "horizontally scrollable") and Show all tabs comes in at its end, a list of every tab with its
+  speaker and its close. Narrowing tabs by their own widths squeezed some to a letter while a long
+  title kept its width beside them, which an equal share down to one minimum cannot do. The split is
+  the stylesheet's, so tabs follow a resize with no script; only whether the strip runs over is
+  measured. What must stay put stands outside the
   scroller: the "+" after the tabs, and pinned tabs before a hairline at the strip's start (in the
   Documents row, after the Library's book, which is a glyph in every state). A pinned tab keeps its
   glyph and the start of its name, because Realm's kinds share glyphs and a row of one mark tells

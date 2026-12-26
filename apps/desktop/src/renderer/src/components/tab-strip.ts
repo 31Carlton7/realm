@@ -83,3 +83,28 @@ export function usePinsCrowd(strip: RefObject<HTMLElement | null>, pins: number)
   }, [strip, pins]);
   return crowd;
 }
+
+/** Whether a strip's tabs run past it: they are at their minimum width and it scrolls. A pixel of
+ *  slack, because a tab's width is fractional and the scroll width is rounded. */
+export const overflows = (scrollWidth: number, clientWidth: number): boolean => scrollWidth - clientWidth > 1;
+
+/**
+ * Whether any of a strip's scrollers runs past its room, which is when Show all tabs appears. The
+ * tabs' own widths are the stylesheet's (an even share between the minimum and maximum tokens), so a
+ * resize needs no script; this only reads each scroller's two widths, on its resize and when the
+ * tabs in them change (`tabs`, a key of each scroller's ids), never a tab's box.
+ */
+export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | null>[], tabs: string): boolean {
+  const [over, setOver] = useState(false);
+  useLayoutEffect(() => {
+    const els = scrollers.map((r) => r.current).filter((el): el is HTMLElement => !!el);
+    const measure = () => setOver(els.some((el) => overflows(el.scrollWidth, el.clientWidth)));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    for (const el of els) ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; which tabs each holds is what moves
+  }, [tabs]);
+  return over;
+}

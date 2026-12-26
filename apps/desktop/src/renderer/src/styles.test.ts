@@ -3861,15 +3861,23 @@ describe("a side pane's tab strip", () => {
     }
   });
 
-  it("keeps every tab at its label's width up to one cap, in both strips, and scrolls rather than squeezing", () => {
-    /* The owner, 12-21: a computer tab squeezed to "C…" and a Documents tab to "Docu…" while a long
-       GitHub title kept its width. THE MUTANTS: the old `flex: 0 1 auto; min-width: 50px` squeeze, a
-       cap of each strip's own, or the scroller left unable to scroll. */
+  it("splits a strip evenly between its tabs, from one cap down to one minimum, and scrolls past it", () => {
+    /* The owner, 12-25: tabs that "expand to fill as much of the area available as possible and then
+       keep on evenly splitting it", Safari's. Every tab starts at the cap and they shrink alike, so the
+       widths come out equal from the flex alone; at the minimum the strip scrolls. The owner, 12-21,
+       before it: a computer tab squeezed to "C…" beside a long title at full width, which a shared
+       minimum and an equal start cannot do. THE MUTANTS: a tab sized to its label (`width: auto`, or
+       `flex: none`), no minimum or a literal one, a basis of its own for the shown tab, or a pin
+       taking a share. */
     const tab = bodiesFor(".pane-tab").join(" ");
-    expect(tab).not.toMatch(/(?:^|;)\s*width:/);
-    expect(tab).not.toMatch(/min-width:/);
-    expect(tab).toMatch(/(?:^|;)\s*flex: none/);
-    expect(tab).toContain("max-width: var(--tab-w-max)");
+    expect(tab).toMatch(/(?:^|;)\s*flex: 0 1 auto/);
+    expect(tab).toMatch(/(?:^|;)\s*width: var\(--tab-w-max\)/);
+    expect(tab).toContain("min-width: var(--tab-w-min)");
+    expect(bodiesFor(".pane-tab[data-active]").join(" ")).not.toMatch(/(?:^|;)\s*(?:flex|width|min-width)\s*:/);
+    expect(tokensCss).toMatch(/--tab-w-min: var\(--tab-w-pinned\)/);
+    const pin = bodiesFor(".pane-tab[data-pinned]").join(" ");
+    expect(pin).toMatch(/(?:^|;)\s*flex: none/);
+    expect(pin).toContain("max-width: var(--tab-w-pinned)");
     const doc = bodiesFor(".documents-tab").join(" ");
     expect(doc).toMatch(/(?:^|;)\s*flex: none/);
     expect(doc).toContain("max-width: var(--tab-w-max)");

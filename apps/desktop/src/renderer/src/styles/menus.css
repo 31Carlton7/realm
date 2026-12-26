@@ -130,3 +130,21 @@
 .cloud-restarting { display: inline-flex; align-items: center; gap: var(--sp-1); vertical-align: bottom; }
 .cloud-restart-problem { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink); }
 .cloud-restart-problem svg { flex: none; color: var(--orange); }
+
+/* Show all tabs (ShowAllTabs.tsx): every tab of a strip on the menus' surface, its rows the menus'
+   rows. A row is the tab's glyph, its name on one line, the speaker while its page plays, the check on
+   the tab showing, and its ×, which stands in the row's end like the tab's own. */
+.menu.tabs-list { width: var(--picker-w); }
+.tabs-list .menu-list:focus { outline: none; }
+.tabs-list-row { gap: 8px; }
+.tabs-list-icon { flex: none; display: grid; place-items: center; color: var(--ink-3); }
+.tabs-list-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs-list-sound { flex: none; display: grid; place-items: center; color: var(--ink-2); }
+.tabs-list .menu-check { margin-left: 0; }
+.tabs-list-close { position: relative; isolation: isolate; flex: none; display: grid; place-items: center; width: 12px; height: 12px;
+  margin: 0 4px; color: var(--ink-3); transition: color var(--dur-hover) var(--ease-out-strong); }
+.tabs-list-close:hover { color: var(--ink); }
+.tabs-list-close::before { content: ""; position: absolute; inset: -3px; z-index: var(--z-local-background); border-radius: var(--r-pill);
+  background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+.tabs-list-close:hover::before { opacity: 1; transition-duration: 0s; }
+.tabs-list-close::after { content: ""; position: absolute; inset: -8px; }
