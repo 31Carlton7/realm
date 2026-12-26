@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitInstallsUpdate, quitOnSignals, type QuitTrigger } from "./quit-policy";
+import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitInstallsUpdate, quitOnSignals, updateOnQuit, type DaemonCounts, type QuitTrigger } from "./quit-policy";
 
 describe("decideQuit", () => {
   const cell = (trigger: QuitTrigger, working: number) => decideQuit({ trigger, working }).kind;
@@ -53,21 +53,70 @@ describe("before-quit", () => {
 });
 
 describe("⌘Q with an update waiting", () => {
-  const idle = { working: 0, activeRuns: 0 };
+  const idle = { working: 0, needsYou: 0, activeRuns: 0, programs: 0 };
 
-  it("quits for real, so macOS's installer can put the update in place, when nothing is working", () => {
-    expect(quitInstallsUpdate({ updateWaits: true, work: idle })).toBe(true);
+  it("quits for real, so macOS's installer can put the update in place, when nothing is running", () => {
+    expect(quitInstallsUpdate({ updateWaits: true, counts: idle })).toBe(true);
   });
 
-  it("stays resident while a session or a task is working, or when the server will not say", () => {
-    // MUTANT: count only sessions, and ⌘Q ends a scheduled task nobody is watching.
-    expect(quitInstallsUpdate({ updateWaits: true, work: { working: 1, activeRuns: 0 } })).toBe(false);
-    expect(quitInstallsUpdate({ updateWaits: true, work: { working: 0, activeRuns: 1 } })).toBe(false);
-    expect(quitInstallsUpdate({ updateWaits: true, work: null })).toBe(false);
+  it.each(["working", "needsYou", "activeRuns", "programs"] as const)("stays resident while %s is above 0, as the server's own idle test does", (field) => {
+    // MUTANT: drop any one count, and ⌘Q stops the server under a turn, an approval card, a scheduled
+    // task or a dev server in a terminal.
+    expect(quitInstallsUpdate({ updateWaits: true, counts: { ...idle, [field]: 1 } })).toBe(false);
+  });
+
+  it("stays resident when the server will not say, or is too old to count programs", () => {
+    expect(quitInstallsUpdate({ updateWaits: true, counts: null })).toBe(false);
+    expect(quitInstallsUpdate({ updateWaits: true, counts: { working: 0, needsYou: 0, activeRuns: 0 } })).toBe(false);
   });
 
   it("stays resident with no update waiting", () => {
-    expect(quitInstallsUpdate({ updateWaits: false, work: idle })).toBe(false);
+    expect(quitInstallsUpdate({ updateWaits: false, counts: idle })).toBe(false);
+  });
+});
+
+describe("updateOnQuit", () => {
+  const idle = { working: 0, needsYou: 0, activeRuns: 0, programs: 0 };
+  function rig(o: { waits?: boolean; counts?: DaemonCounts | null; window?: boolean } = {}) {
+    const r = { asked: 0, installs: 0, answer: (_: DaemonCounts | null) => {} };
+    const run = updateOnQuit({
+      installsOnQuit: () => o.waits ?? true,
+      counts: () => { r.asked++; return "counts" in o ? Promise.resolve(o.counts ?? null) : new Promise((resolve) => { r.answer = resolve; }); },
+      windowShown: () => o.window ?? false,
+      install: async () => { r.installs++; },
+    });
+    return { r, run };
+  }
+
+  it("installs when the server says nothing is running and no window came back", async () => {
+    const { r, run } = rig({ counts: idle });
+    await run();
+    expect(r.installs).toBe(1);
+  });
+
+  it("does not install when the server will not say, something runs, or a window is back", async () => {
+    // MUTANT: `counts ?? idle`, and a server that stopped answering reads as one with nothing to lose.
+    for (const o of [{ counts: null }, { counts: { ...idle, needsYou: 1 } }, { counts: idle, window: true }]) {
+      const { r, run } = rig(o);
+      await run();
+      expect(r.installs).toBe(0);
+    }
+  });
+
+  it("does not ask the server at all with no update waiting", async () => {
+    const { r, run } = rig({ waits: false, counts: idle });
+    await run();
+    expect(r.asked).toBe(0);
+  });
+
+  it("asks once for two quick ⌘Qs, so the server is stopped once", async () => {
+    const { r, run } = rig();
+    const first = run();
+    const second = run();
+    r.answer(idle);
+    await Promise.all([first, second]);
+    expect(r.asked).toBe(1);
+    expect(r.installs).toBe(1);
   });
 });
 

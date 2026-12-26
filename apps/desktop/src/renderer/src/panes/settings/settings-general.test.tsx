@@ -7,8 +7,12 @@ import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
 
 const pageItem = item("set-s1", "s1", { kind: "settings-page", title: "Settings", refId: PAGE_REF_IDS["settings-page"] });
 
-async function general(overrides: FakeData = {}) {
+async function general(overrides: FakeData = {}, failRead?: string) {
   const api = fakeApi(overrides);
+  if (failRead) {
+    const getSetting = api.getSetting;
+    api.getSetting = async (key) => { if (key === failRead) throw new Error("socket closed"); return getSetting(key); };
+  }
   const store = createAppStore(api);
   await store.getState().boot();
   render(<StoreContext.Provider value={store}><SettingsPage item={pageItem} visible /></StoreContext.Provider>);
@@ -59,6 +63,12 @@ describe("Install updates automatically", () => {
     expect(screen.getByRole("switch", { name: AUTO_INSTALL })).not.toBeChecked();
     expect(api.calls).toContain("setAutoInstallUpdates:false");
     expect(api.calls).not.toContain("setAutoInstallUpdates:true");
+  });
+
+  it("tells main nothing when the stored value could not be read", async () => {
+    // MUTANT: read a failure as an unset key, and a stored "off" reaches main as on.
+    const { api } = await general({ settings: { [UPDATES_AUTO_INSTALL_KEY]: false } }, UPDATES_AUTO_INSTALL_KEY);
+    expect(api.calls.filter((c) => c.startsWith("setAutoInstallUpdates"))).toEqual([]);
   });
 });
 

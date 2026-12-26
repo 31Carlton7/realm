@@ -5710,7 +5710,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
-          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY), read(UPDATES_AUTO_INSTALL_KEY),
+          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
+          // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
+          api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null),
         ]);
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
@@ -5733,8 +5735,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
         void api.setPreventSleep(awake === true).catch(() => {});
-        set({ autoInstallUpdates: autoInstallUpdates(autoInstall) });
-        void api.setAutoInstallUpdates(autoInstallUpdates(autoInstall)).catch(() => {});
+        if (autoInstall) {
+          set({ autoInstallUpdates: autoInstallUpdates(autoInstall.value) });
+          void api.setAutoInstallUpdates(autoInstallUpdates(autoInstall.value)).catch(() => {});
+        }
         // On unless turned off: only an explicit `false` stops Realm opening meetings.
         const opensMeetings = opensMeetingsPref !== false;
         set({ opensMeetings });

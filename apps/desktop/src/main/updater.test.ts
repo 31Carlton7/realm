@@ -276,6 +276,7 @@ describe("Restart and update", () => {
     // still running it — what the relaunched app found, busy or stuck, on 2026-10-26.
     const r = rig();
     const up = new RealmUpdater(r.opts);
+    up.setAutoInstall(true);
     await r.downloaded(up);
     const installing = up.install();
     await Promise.resolve();
@@ -293,6 +294,7 @@ describe("Restart and update", () => {
     // all. MUTANT: stop the server before this wait, and a failed hand-off also stops every agent.
     const r = rig();
     const up = new RealmUpdater(r.opts);
+    up.setAutoInstall(true);
     await r.downloaded(up);
     const installing = up.install();
     r.advance(INSTALL_HANDOFF_WAIT_MS);
@@ -342,7 +344,7 @@ describe("Restart and update", () => {
   });
 
   describe("Install updates automatically", () => {
-    it("is on until told otherwise, and electron-updater follows the setting, at load and after", async () => {
+    it("electron-updater follows the setting, at load and after", async () => {
       // MUTANT: leave electron-updater at its own default, and turning the setting off does nothing.
       const r = rig();
       const up = new RealmUpdater(r.opts);
@@ -353,7 +355,18 @@ describe("Restart and update", () => {
       expect(r.fake.autoInstallOnAppQuit).toBe(true);
       up.setAutoInstall(false);
       expect(r.fake.autoInstallOnAppQuit).toBe(false);
-      expect(new RealmUpdater(r.opts).autoInstall).toBe(true);
+    });
+
+    it("installs nothing on a quit until the setting has been read", async () => {
+      // MUTANT: start at on, and a stored "off" that could not be read at boot installs anyway.
+      const r = rig();
+      const up = new RealmUpdater(r.opts);
+      await r.downloaded(up);
+      expect(r.fake.autoInstallOnAppQuit).toBe(false);
+      r.squirrel();
+      expect(up.installsOnQuit()).toBe(false);
+      up.setAutoInstall(true);
+      expect(up.installsOnQuit()).toBe(true);
     });
 
     it("turned on with a download held back, hands that download to macOS's installer at once", async () => {
@@ -389,6 +402,7 @@ describe("Restart and update", () => {
     it("a quit installs only with the setting on and the update in the installer's hands", async () => {
       const r = rig();
       const up = new RealmUpdater(r.opts);
+      up.setAutoInstall(true);
       expect(up.installsOnQuit()).toBe(false);
       await r.downloaded(up);
       expect(up.installsOnQuit()).toBe(false); // electron-updater has the file; Squirrel does not yet

@@ -145,8 +145,9 @@ export class RealmUpdater {
   private handOffWaiters: (() => void)[] = [];
   /** Between "Restart and update" and Realm going, or the install failing. */
   private installing = false;
-  /** Settings ▸ General ▸ Updates' "Install updates automatically", as main last heard it. */
-  autoInstall = true;
+  /** Settings ▸ General ▸ Updates' "Install updates automatically", as main last heard it. Null until
+   *  someone has read it, which installs nothing on a quit: a stored "off" nobody could read is not on. */
+  autoInstall: boolean | null = null;
   private stallTimer: unknown = null;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (t: unknown) => void;
@@ -236,7 +237,7 @@ export class RealmUpdater {
   /** Whether ⌘Q may quit for real instead of going to the menu bar: the setting is on and Squirrel
    *  holds the update, so the process ending installs it. */
   installsOnQuit(): boolean {
-    return this.autoInstall && this.state.kind === "downloaded" && this.handedOff;
+    return this.autoInstall === true && this.state.kind === "downloaded" && this.handedOff;
   }
 
   /** Start the download again, only from `available` — the one state where a version is known and
@@ -284,7 +285,7 @@ export class RealmUpdater {
     if (!this.d.native || this.handedOff) return Promise.resolve(true);
     // With the setting off electron-updater kept the download back, and `quitAndInstall` would only
     // hand it over after this wait gave up.
-    if (!this.autoInstall) this.d.native.checkForUpdates();
+    if (this.autoInstall !== true) this.d.native.checkForUpdates();
     return new Promise((resolve) => {
       const wake = (): void => { this.clearTimer(timer); resolve(true); };
       const timer = this.setTimer(() => {
@@ -308,7 +309,7 @@ export class RealmUpdater {
     if (this.updater) return this.updater;
     const u = await this.d.load();
     u.autoDownload = true;
-    u.autoInstallOnAppQuit = this.autoInstall;
+    u.autoInstallOnAppQuit = this.autoInstall === true;
     u.on("update-downloaded", (info) => {
       this.set({ kind: "downloaded", version: info.version });
       this.d.onDownloaded?.(info.version);

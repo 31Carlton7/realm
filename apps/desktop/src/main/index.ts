@@ -21,7 +21,8 @@ import { closeDaemonLog, daemonLogPath, launcherLog, openDaemonLog } from "./dae
 import { DaemonSupervisor, type DaemonUiState } from "./daemon-supervisor";
 import { SessionTray, traySessions, type TraySession } from "./session-tray";
 import { trayIconPath } from "./tray-icon";
-import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitInstallsUpdate, quitOnSignals } from "./quit-policy";
+import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals, updateOnQuit, type DaemonCounts } from "./quit-policy";
+import { clearResidentRelaunch, markResidentRelaunch, takeResidentRelaunch } from "./resident-relaunch";
 import { askAppModal, askInSheet } from "./message-box";
 import { showLaunchWait } from "./launch-wait";
 import { BROWSER_KEEP_HIDDEN_DEFAULT, RESOURCES_ADAPTIVE_DEFAULT, RESOURCES_ADAPTIVE_KEY, WINDOW_UNLOAD_IDLE_DEFAULT, WINDOW_UNLOAD_IDLE_KEY, WINDOWS_OPENED_AT_LAUNCH, DOUBLE_TAP_MODIFIER_DEFAULT, isDoubleTapModifier, isHoldKey, isLinksOpenIn, KEYS_ASSISTANT_DEFAULT, KEYS_ASSISTANT_KEY, KEYS_ASSISTANT_TAKES_TYPING_DEFAULT, KEYS_ASSISTANT_TAKES_TYPING_KEY, KEYS_DOUBLE_TAP_DEFAULT, KEYS_DOUBLE_TAP_KEY, KEYS_DOUBLE_TAP_SIDE_KEY, KEYS_HOLD_KEY, LINKS_OPEN_IN_DEFAULT, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, MEETING_CONSENT_KEY, MEETINGS_OPEN_KEY, meetingConsentAccepted, NOTIFICATIONS_DESKTOP_KEY, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, type LinksOpenIn } from "@realm/contracts";
@@ -315,7 +316,7 @@ const sessionTray = new SessionTray({
 /** The counts the tray shows, asked of the daemon. Null when the bridge is down, which the callers
  *  read as "we do not know" rather than as zero — claiming nothing is running is the one wrong answer
  *  here, because it is the answer that makes a quit look safe. */
-async function daemonCounts(): Promise<{ working: number; needsYou: number; activeRuns: number } | null> {
+async function daemonCounts(): Promise<DaemonCounts | null> {
   try {
     // Bounded: a server that has stopped answering can leave the bridge's socket open, and unbounded,
     // the tray's Quit Realm & stop agents waited on it forever — the one quit that frees Realm.app.
@@ -323,9 +324,9 @@ async function daemonCounts(): Promise<{ working: number; needsYou: number; acti
       bridgeClient?.call("daemon.info", {}),
       new Promise((_, reject) => setTimeout(() => reject(new Error("daemon.info timed out")), 3_000)),
     ]);
-    const r = info as { working?: unknown; needsYou?: unknown; activeRuns?: unknown } | undefined;
+    const r = info as { working?: unknown; needsYou?: unknown; activeRuns?: unknown; programs?: unknown } | undefined;
     if (typeof r?.working !== "number" || typeof r.needsYou !== "number" || typeof r.activeRuns !== "number") return null;
-    return { working: r.working, needsYou: r.needsYou, activeRuns: r.activeRuns };
+    return { working: r.working, needsYou: r.needsYou, activeRuns: r.activeRuns, ...(typeof r.programs === "number" ? { programs: r.programs } : {}) };
   } catch { return null; }
 }
 
@@ -2302,6 +2303,8 @@ updater = new RealmUpdater({
   beforeInstall: () => stopServerForUpdate(),
   onInstallFailed: (message, { reopen }) => {
     console.error(`[update] the install did not go through: ${message}`);
+    // A launch after a failed install shows a window, so the failure can be read.
+    clearResidentRelaunch(app.getPath("userData"));
     if (reopen) { reopenAfterFailedInstall(message); return; }
     // A sheet, or nothing when no window is on screen: Settings → General says the same.
     void askInSheet(BrowserWindow.getFocusedWindow() ?? windows.primary(), { type: "warning", message: "Realm couldn't install the update", detail: message, buttons: ["OK"] });
@@ -2340,27 +2343,25 @@ updater = new RealmUpdater({
 async function readUpdatesPreference() {
   try {
     const stored = await bridgeClient?.call("settings.get", { key: UPDATES_AUTO_INSTALL_KEY });
-    updater.setAutoInstall(autoInstallUpdates((stored as { value?: unknown } | null)?.value));
+    if (stored) updater.setAutoInstall(autoInstallUpdates((stored as { value?: unknown }).value));
   } catch { /* the bridge dropped mid-ask; the next connect asks again */ }
 }
 
 /**
- * ⌘Q went to the menu bar with an update in Squirrel's hands: if nothing is working, Realm stops its
- * server and quits for real, and Squirrel installs as the process ends. Realm does not reopen itself;
- * the next launch is the new version. Anything working, or a window back by the time the server
- * answers, and Realm stays where ⌘Q put it.
+ * ⌘Q went to the menu bar with an update in Squirrel's hands: with nothing working, Realm installs it
+ * as Restart and update does, and the Realm Squirrel relaunches starts in the menu bar
+ * (`resident-relaunch.ts`), so ⌘Q ends where it always did. Anything working, or a window back by the
+ * time the server answers, and Realm stays where ⌘Q put it.
  */
-async function quitIfUpdateWaits(): Promise<void> {
-  if (!updater.installsOnQuit()) return;
-  const counts = await daemonCounts();
-  if (!quitInstallsUpdate({ updateWaits: updater.installsOnQuit(), work: counts })) return;
-  if (BrowserWindow.getAllWindows().some((w) => w.isVisible())) return;
-  try { await stopServerForUpdate(); }
-  catch (e) { launchLog("[update] stopping realm-server to install on quit:", e); return; }
-  quittingForReal = true;
-  detachOnQuit = true;
-  app.quit();
-}
+const quitIfUpdateWaits = updateOnQuit({
+  installsOnQuit: () => updater.installsOnQuit(),
+  counts: daemonCounts,
+  windowShown: () => BrowserWindow.getAllWindows().some((w) => w.isVisible()),
+  install: async () => {
+    markResidentRelaunch(app.getPath("userData"), Date.now());
+    await updater.install();
+  },
+});
 
 /** What a launch after a failed install was told about it (`reopenAfterFailedInstall`). */
 const INSTALL_FAILED_ARG = "--realm-update-failed=";
@@ -3036,6 +3037,8 @@ function quitWhenTold() {
 
 app.whenReady().then(async () => {
   quitWhenTold();
+  const startResident = takeResidentRelaunch(app.getPath("userData"), Date.now());
+  if (startResident && process.platform === "darwin") app.dock?.hide();
   try {
     // Nothing Realm draws asks for the camera, and nothing it shows may: the camera grant is the
     // phone's picture's (capture-guard.ts says why), and the browser partition refuses the same. The
@@ -3082,7 +3085,8 @@ app.whenReady().then(async () => {
     // Sweep once at launch; saveTempAttachment sweeps again on every paste, so a session that never
     // restarts the app is bounded too.
     void sweepTempFilesAtLaunch(info.home).catch(() => {});
-    await restoreWindows(info);
+    if (startResident) goResident();
+    else await restoreWindows(info);
     launchedWindows = true;
     closeLaunchWait?.();
     // Disabled builds return their existing state without loading electron-updater. Signed packaged
