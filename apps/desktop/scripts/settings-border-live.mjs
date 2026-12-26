@@ -15,6 +15,12 @@
  * Sky Canyon), each in light and dark. His dark theme is one he imported, so dark runs the default.
  * Rows: the pane's top and left line each within a small distance of the sidebar's top line. Captures
  * of the whole window go to LIVE_OUT_DIR.
+ *
+ * Reported 12-26 too: along the pane's top-left corner, between the line and the picture, a run of
+ * pixels read far darker than either (117 between 219 and 227 in his light look). So each of the
+ * sheet's four corners is read as well, on Settings and on a session beside the floating side panel:
+ * the darkest pixel in the corner's square, against the darkest of what legitimately lies there (the
+ * line past the curve, the ground just inside it, and the frame's colour outside the curve).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -113,6 +119,74 @@ const READ = (b64, spots) => `(async () => {
 
 const dist = (a, b) => Math.round(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
 
+/** The sheet's line and corner, in CSS px. */
+const SHEET = `(() => {
+  const el = document.querySelector('.main'), r = el.getBoundingClientRect(), s = getComputedStyle(el, '::after');
+  return { left: r.left + parseFloat(s.left), top: r.top + parseFloat(s.top), right: r.right - parseFloat(s.right),
+    bottom: r.bottom - parseFloat(s.bottom), w: parseFloat(s.borderTopWidth), radius: parseFloat(s.borderTopLeftRadius) };
+})()`;
+
+/** Each corner of the sheet, read off a capture at 2x: the darkest pixel in the corner's square, and
+ *  what may lie there: the line just past the curve on both sides, the darkest of the ground just
+ *  inside it, and the frame's colour at the square's outer corner, outside the curve. */
+const CORNERS = (b64, g) => `(async () => {
+  const img = new Image(); img.src = "data:image/png;base64," + ${js(b64)}; await img.decode();
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+  const ctx = cv.getContext("2d"); ctx.drawImage(img, 0, 0);
+  const d = ctx.getImageData(0, 0, img.width, img.height).data;
+  const g = ${js(g)}, S = 2, w = Math.max(1, Math.round(g.w * S)), r = Math.ceil(g.radius * S);
+  const rgb = (x, y) => { const i = (y * img.width + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  const lum = (c) => (c[0] + c[1] + c[2]) / 3;
+  const L = Math.round(g.left * S), T = Math.round(g.top * S), R = Math.round(g.right * S) - 1, B = Math.round(g.bottom * S) - 1;
+  const out = {};
+  for (const [name, ox, oy, sx, sy] of [["topLeft", L, T, 1, 1], ["topRight", R, T, -1, 1], ["bottomLeft", L, B, 1, -1], ["bottomRight", R, B, -1, -1]]) {
+    const at = (i, j) => rgb(ox + sx * i, oy + sy * j);
+    let darkest = null;
+    for (let i = 0; i < r + 2; i++) for (let j = 0; j < r + 2; j++) {
+      const c = at(i, j); if (!darkest || lum(c) < lum(darkest.rgb)) darkest = { rgb: c, x: ox + sx * i, y: oy + sy * j };
+    }
+    const avg = (cells) => cells.reduce((a, c) => a.map((v, k) => v + c[k] / cells.length), [0, 0, 0]).map(Math.round);
+    const past = [], across = [], ground = [];
+    for (let k = 0; k < 16; k++) for (let m = 0; m < w; m++) { past.push(at(r + 4 + k, m)); across.push(at(m, r + 4 + k)); }
+    for (let k = 0; k < 16; k++) for (let m = 0; m < 6; m++) { ground.push(at(r + 4 + k, w + 1 + m)); ground.push(at(w + 1 + m, r + 4 + k)); }
+    const groundMin = ground.reduce((a, c) => (lum(c) < lum(a) ? c : a));
+    const refs = { line: avg(past), lineAcross: avg(across), ground: groundMin, frame: at(0, 0) };
+    const ref = Object.values(refs).reduce((a, c) => (lum(c) < lum(a) ? c : a));
+    out[name] = { darkest, refs, ref, below: Math.round(lum(ref) - lum(darkest.rgb)) };
+  }
+  return out;
+})()`;
+
+async function measureCorners(tag, where) {
+  await evalIn(`document.activeElement?.blur?.(), true`);
+  await sleep(300);
+  const g = await evalIn(SHEET);
+  const shot = await app.page.send("Page.captureScreenshot", { format: "png" });
+  const file = path.join(OUT_DIR, `${tag}-corners.png`);
+  fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
+  console.log(`SCREENSHOT ${file}`);
+  console.log(`  ${tag} sheet: ${js(g)}`);
+  const c = await evalIn(CORNERS(shot.data, g));
+  for (const [name, v] of Object.entries(c)) {
+    check(`${tag}: ${where}, the ${name.replace(/[A-Z]/, (m) => ` ${m.toLowerCase()}`)} corner has nothing darker than its line or ground`, v.below <= NEAR, v);
+  }
+}
+
+/** Settings put away, and a new tab opened in the floating side panel beside the session (⌘⇧B). */
+async function openPanel() {
+  if (await evalIn(`!!document.querySelector('.page-overlay')`)) {
+    for (const type of ["keyDown", "keyUp"]) await app.page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+    await until(() => evalIn(`!document.querySelector('.page-overlay')`), 10_000, "Settings put away");
+  }
+  if (await evalIn(`!!document.querySelector('.panehost[data-panel="beside"]')`)) return;
+  await evalIn(`(() => { const p = document.querySelector('.panehost .view-main .panel'); p?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.activeElement?.blur?.(); return true; })()`);
+  for (const type of ["keyDown", "keyUp"]) {
+    await app.page.send("Input.dispatchKeyEvent", { type, modifiers: (process.platform === "darwin" ? 4 : 2) | 8, key: "B", code: "KeyB", windowsVirtualKeyCode: 66, nativeVirtualKeyCode: 66 });
+  }
+  await until(() => evalIn(`!!document.querySelector('.panehost[data-panel="beside"] .panel[data-rim-right]')`), 10_000, "the side panel beside the session");
+  await sleep(600);
+}
+
 async function measure(tag) {
   await evalIn(`document.activeElement?.blur?.(), true`);
   await sleep(300);
@@ -163,16 +237,21 @@ async function main() {
     const banner = () => document.getElementById('live-scratch-banner')?.remove(); banner(); new MutationObserver(banner).observe(document.body, { childList: true }); return true; })()`);
 
   await openSettings("devices");
-  for (const mode of ["light", "dark"]) { await theme(mode); await measure(`defaults-${mode}`); }
+  for (const mode of ["light", "dark"]) { await theme(mode); await measure(`defaults-${mode}`); await measureCorners(`defaults-${mode}`, "on Settings"); }
+  await openPanel();
+  for (const mode of ["light", "dark"]) { await theme(mode); await measureCorners(`defaults-${mode}-panel`, "beside the side panel"); }
 
   for (const [key, value] of Object.entries(HIS_LOOK)) await api.call("settings.set", { key, value });
   await sleep(800);
+  for (const mode of ["light", "dark"]) { await theme(mode); await measureCorners(`his-${mode}-panel`, "beside the side panel"); }
+  await openSettings("devices");
   for (const mode of ["light", "dark"]) {
     await theme(mode);
     const look = await evalIn(`(() => { const s = getComputedStyle(document.documentElement); return { pane: s.getPropertyValue('--pane-ground').trim(), mode: document.documentElement.dataset.mode }; })()`);
     console.log(`  his-${mode}: ${js(look)}`);
     check(`his-${mode}: the pane is see-through, as his is`, /transparent/.test(look.pane), look.pane);
     await measure(`his-${mode}`);
+    await measureCorners(`his-${mode}`, "on Settings");
   }
 }
 
