@@ -14,16 +14,14 @@ fs.mkdirSync(OUT, { recursive: true });
 const ORDER = process.env.LIVE_ORDER.split(",");
 const SESSIONS = 30;
 const ROW = '.item:not([data-actions="0"]) > .item-row', TITLE = `${ROW} :is(.item-title, .item-where)`;
+const NOVEIL = `${ROW} { transition-property: background-color, color, --sq-fill !important; }`;
+const END = "calc(var(--acts-w) - var(--item-end-padding, 8px))";
 const PARTS = {
   none: "",
-  "row-no-veil": `${ROW} { transition-property: background-color, color, --sq-fill !important; }`,
-  "row-no-color": `${ROW} { transition-property: background-color, --sq-fill, --item-veil !important; }`,
-  "row-no-sqfill": `${ROW} { transition-property: background-color, color, --item-veil !important; }`,
-  "row-off": `${ROW} { transition: none !important; }`,
-  "swap-off": `.item-trail, .item-actions { transition: none !important; }`,
-  "no-mask": `${TITLE} { mask-image: none !important; }`,
-  "title-veil": `@property --item-veil { syntax: "<number>"; inherits: false; initial-value: 0; } ${ROW} { transition-property: background-color, color, --sq-fill !important; } ${TITLE} { transition: --item-veil 160ms var(--ease-out) !important; } .item:not([data-actions="0"]):hover > .item-row :is(.item-title, .item-where) { --item-veil: 1; }`,
-  "all-off": `${ROW}, ${TITLE}, .item-trail, .item-actions { transition: none !important; }`,
+  "row-no-veil": NOVEIL,
+  slide: `${NOVEIL} ${TITLE} { mask-image: linear-gradient(to left, transparent ${END}, #000 calc(${END} + var(--sp-3))) !important; mask-size: calc(100% + ${END} + var(--sp-3)) 100% !important; mask-repeat: no-repeat !important; mask-position: 0 0; transition: mask-position 160ms var(--ease-out) !important; }
+    .item:not([data-actions="0"]):hover > .item-row :is(.item-title, .item-where) { mask-position: 100% 0; }`,
+  steps: `${ROW} { transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out), --item-veil var(--dur-hover) steps(4) !important; }`,
 };
 const js = JSON.stringify;
 const results = { order: ORDER, launches: [] };
@@ -140,17 +138,17 @@ async function launch(build, n) {
       return { ...s, style: sum("UpdateLayoutTree"), layout: sum("Layout"), prePaint: sum("PrePaint"), paint: sum("Paint"), task: sum("ThreadControllerImpl::RunTask"), elements: style.reduce((a, b) => a + b, 0) };
     };
     const wear = (name) => page.eval(`(() => { document.getElementById('hover-part')?.remove(); const s = document.createElement('style'); s.id = 'hover-part'; s.textContent = ${js(PARTS[name])}; document.head.append(s);
-      const r = document.querySelector('.item-list .item:not([data-actions="0"]) > .item-row'), c = (q) => getComputedStyle(r.parentElement.querySelector(q)).transitionProperty; return { row: getComputedStyle(r).transitionProperty, title: c('.item-title'), actions: c('.item-actions') }; })()`);
+      const r = document.querySelector('.item-list .item:not([data-actions="0"]) > .item-row'), c = (q) => getComputedStyle(r.parentElement.querySelector(q)).transitionProperty; return { row: getComputedStyle(r).transitionProperty, title: c('.item-title'), actions: c('.item-actions'), mask: getComputedStyle(r.querySelector('.item-title')).maskSize, at: getComputedStyle(r.querySelector('.item-title')).maskPosition }; })()`);
     const names = build[0] === "a" ? ["none"] : Object.keys(PARTS);
     await sweep();
-    for (let round = 0; round < 2; round++) for (let k = 0; k < names.length; k++) {
-      const part = names[(k + n * 2 + round * 5) % names.length];
+    for (let round = 0; round < 4; round++) for (let k = 0; k < names.length; k++) {
+      const part = names[(k + n * 2 + round * 3) % names.length];
       const on = await wear(part);
       await sleep(300);
       L.traced.push({ part, round, on, ...(await traced([])) });
     }
     L.selectors = {};
-    for (const part of build[0] === "a" ? ["none"] : ["none", "title-veil", "all-off"]) {
+    for (const part of build[0] === "a" ? ["none"] : ["none", "slide"]) {
       await wear(part);
       await sleep(300);
       await traced(["disabled-by-default-blink.debug"]);
