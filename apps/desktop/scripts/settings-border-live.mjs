@@ -212,7 +212,10 @@ const EDGES = (b64, g) => `(async () => {
   return out;
 })()`;
 
-async function measureEdges(tag, where) {
+/** `wall`: the pane lays its own wall, which covers the edge, so what is read there is not the `--page`
+ *  band showing through. Where the wall differs from `--page` 12 to 20 px in, that is the whole check;
+ *  where it does not, there is nothing to tell them apart by and the edge is held to the wall instead. */
+async function measureEdges(tag, where, wall = false) {
   await evalIn(`document.activeElement?.blur?.(), true`);
   await sleep(300);
   const g = await evalIn(SHEET);
@@ -222,8 +225,14 @@ async function measureEdges(tag, where) {
   console.log(`SCREENSHOT ${file}`);
   const page = await evalIn(`getComputedStyle(document.documentElement).getPropertyValue('--page').trim()`);
   const e = await evalIn(EDGES(shot.data, g));
+  const pageRgb = wall ? await evalIn(`(() => { const c = document.createElement("canvas").getContext("2d"); c.fillStyle = ${js(page)}; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); })()`) : null;
   for (const [name, v] of Object.entries(e)) {
-    check(`${tag}: ${where}, just inside the ${name} line is the pane's own ground, not the line's (${page})`, v.worst <= EDGE_NEAR, v);
+    if (wall && dist(v.ground, pageRgb) > EDGE_NEAR) {
+      const worst = Math.min(...v.inside.map((c) => dist(c, pageRgb)));
+      check(`${tag}: ${where}, just inside the ${name} line is the wall, not the page band (${page}) showing through`, worst > EDGE_NEAR, { ...v, pageRgb, worst });
+    } else {
+      check(`${tag}: ${where}, just inside the ${name} line is the pane's own ground, not the line's (${page})`, v.worst <= EDGE_NEAR, v);
+    }
   }
 }
 
@@ -251,6 +260,8 @@ async function measureBare(look) {
   await until(() => evalIn(`!document.querySelector('.panehost .view-main .session-tui') && !!document.querySelector('.panehost .view-main .session-pane')`), 15_000, "back to Chat view");
   const back = await evalIn(`document.querySelector('.panehost .view-main .panel[data-item]')?.hasAttribute('data-over-wall') ?? null`);
   check(`${look}: back in Chat view, the session lays its own wall again`, back === false, back);
+  await sleep(600);
+  await measureEdges(`${look}-dark-chat`, "a session back in Chat view", true);
 
   for (const [name, settle] of [["notes.txt", ".media-viewer-stage"], ["README.md", ".media-viewer-stage"], ["tone.wav", ".media-viewer-stage"]]) {
     const file = path.join(app.home, name);

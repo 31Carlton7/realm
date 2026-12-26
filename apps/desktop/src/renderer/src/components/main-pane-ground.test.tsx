@@ -239,6 +239,18 @@ describe("a session in Native terminal stands on the canvas the other panes do (
     expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
   });
 
+  // THE MUTANT: the peek clause reverted, so a peeked session in Native terminal, which shows the
+  // transcript and lays its own wall, still took the canvas under it.
+  it("a peeked session in Native terminal lays its wall, and takes the canvas again when not peeked", async () => {
+    const { store, leadId } = await mountView("native", "sky-and-cliffs");
+    const lead = store.getState().items.find((i) => i.id === leadId)!;
+    expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
+    await act(async () => { store.setState({ peek: { item: lead, owner: "i-machine" } }); });
+    expect(groundsUnder(leadId, ".view-main")).toEqual([]);
+    await act(async () => { store.setState({ peek: null }); });
+    expect(groundsUnder(leadId, ".view-main")).toEqual([["var(--canvas)"]]);
+  });
+
   it("a session in Chat view or Terminal view lays its own wall: nothing is painted under it", async () => {
     for (const view of ["chat", "terminal"] as const) {
       const { leadId } = await mountView(view, "sky-and-cliffs");
