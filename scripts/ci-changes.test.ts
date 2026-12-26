@@ -18,7 +18,7 @@ describe("touchesDesktop", () => {
     for (const f of [
       "apps/desktop/src/renderer/src/App.tsx", "apps/server/src/main.ts", "packages/contracts/src/platform.ts",
       "services/relay/src/core.ts", "scripts/release.mjs", ".github/workflows/build-desktop.yml",
-      ".github/actions/setup/action.yml", "package.json", "pnpm-lock.yaml", "tsconfig.base.json", "vitest.config.ts",
+      ".github/actions/setup/action.yml", "package.json", "pnpm-lock.yaml", "tsconfig.base.json", "vitest.config.mts",
     ]) expect(touchesDesktop([f]), f).toBe(true);
   });
 
