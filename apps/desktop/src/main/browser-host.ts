@@ -1332,13 +1332,11 @@ export class BrowserPaneHost {
   /** The person's own navigation — Return in the address bar, Back, Forward, Reload, a row of the
    *  history menu: the keyboard goes to the page, as a browser hands it over. Pages never take it on
    *  a load of their own (`focusOnNavigation`), so an agent's navigation, which never comes here,
-   *  leaves it where the person is. A view not on screen yet (a blank tab's first page) takes it
-   *  when it is shown. */
+   *  leaves it where the person is. Now or never: a focus queued for later (`focusWhenShown`) would
+   *  land whenever the view next came on screen — after a failed load, on an agent's navigation —
+   *  long after the person had gone back to typing somewhere else. */
   focusPage(id: string): void {
-    if (!this.live(id)) return;
-    const v = this.views.get(id)!;
-    if (v.visible && !v.reviving) v.handle.focus();
-    else v.focusWhenShown = true;
+    if (this.live(id)) this.views.get(id)!.handle.focus();
   }
 
   /**
