@@ -90,7 +90,7 @@ export const overflows = (scrollWidth: number, clientWidth: number): boolean => 
 
 /**
  * Whether any of a strip's scrollers runs past its room, which is when Show all tabs appears. The
- * tabs' own widths are the stylesheet's (an even share between the minimum and maximum tokens), so a
+ * tabs' own widths are the stylesheet's (an even share of the strip, down to the minimum), so a
  * resize needs no script; this only reads each scroller's two widths, on its resize and when the
  * tabs in them change (`tabs`, a key of each scroller's ids), never a tab's box.
  */

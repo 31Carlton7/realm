@@ -303,7 +303,9 @@ try {
   }
   // The Documents row's file tab, whose menu hands the keyboard back by the same code.
   await showDocs();
-  await mouse(await centre(`${PANE}.querySelectorAll('.documents-tabs-scroll .documents-tab .documents-tab-label')[1]`), "right");
+  const fileTab = `${PANE}?.querySelectorAll('.documents-tabs-scroll .documents-tab .documents-tab-label')[1]`;
+  await until(() => ev(`!!${fileTab}`), 8000, "a file tab");
+  await mouse(await centre(fileTab), "right");
   await until(() => ev(`!!document.querySelector('.menu[role=menu]')`), 3000, "the file tab's menu");
   await key("Escape", "Escape", 27);
   await sleep(300);

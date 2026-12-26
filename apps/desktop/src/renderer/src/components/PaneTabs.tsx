@@ -85,9 +85,9 @@ import { prKeyOfItem, prTabTitle } from "../panes/pull-request/pr-item";
  * goes and its title in italic, because it is the one tab here that will not be here tomorrow — and
  * it does not drag, since an edge would make it part of an arrangement it was never written into.
  *
- * The tabs share the strip evenly, as Safari's do (the owner, 12-25): each as wide as the one cap both
- * strips share while there is room, all narrowing together as more open, down to the minimum. The
- * stylesheet does it, so a tab follows a resize with no script. Past the minimum the strip scrolls
+ * The tabs fill the strip and share it evenly, as Safari's do (the owner, 12-25), all narrowing
+ * together as more open, down to the minimum. The stylesheet does it, so a tab follows a resize with
+ * no script. Past the minimum the strip scrolls
  * sideways, dissolving at whichever end has more of it past the edge, and Show all tabs comes in at
  * its end: every tab in a list, to show or close one. The "+" and the bar's own buttons are outside
  * the scroller, so they stay crisp beside it.
