@@ -147,7 +147,10 @@
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
    floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
    inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
-   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. */
+   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. Its line is
+   laid over the rim's ground, `--page`, as the sidebar's and the side panel's are: over the see-through
+   pane ground alone, a pane at 0 showed the window's material through the line, near black along the
+   top and left where no page or picture lies under it. */
 @property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
 .main::before, .main::after {
@@ -156,7 +159,7 @@
   border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 .main::before {
-  background: var(--pane-ground);
+  background: var(--pane-ground); border: var(--frame-border) solid var(--page);
   box-shadow: var(--shadow-pane-ground);
   clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) 0);
 }
