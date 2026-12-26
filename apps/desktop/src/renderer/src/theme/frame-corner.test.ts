@@ -143,6 +143,27 @@ describe("a picture at the pane's corner", () => {
     }
     expect(rule(".page-overlay .page-wall-host")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
   });
+
+  it("leaves nothing see-through between the picture's corner and the line's, on each side inside the line", () => {
+    // THE MUTANT: a box's seat dropped (or the top-right one declared after the first pane's, which then
+    // loses its left side): between the picture's corner and the line's inner edge the see-through pane
+    // ground shows the window's material, a dark arc at Pane translucency 0 (12-26).
+    expect(token("--shadow-seat-left")).toBe("calc(0px - var(--frame-border)) 0 var(--page)");
+    expect(token("--shadow-seat-top")).toBe("0 calc(0px - var(--frame-border)) var(--page)");
+    expect(token("--shadow-seat-corner")).toBe("calc(0px - var(--frame-border)) calc(0px - var(--frame-border)) var(--page)");
+    const both = "box-shadow: var(--shadow-seat-corner), var(--shadow-seat-top), var(--shadow-seat-left);";
+    for (const box of [".panel[data-first-leaf] > .panel-body", ".view-panel[data-full] > .panel > .panel-body", ".page-overlay .page-wall-host"]) {
+      expect(rule(box), box).toContain(both);
+    }
+    for (const box of [".panel[data-top-right] > .panel-body", ".panel[data-rim-right] > .panel-body"]) {
+      expect(rule(box), box).toContain("box-shadow: var(--shadow-seat-top);");
+    }
+    for (const box of [".panehost > .view-main", ".panehost > .view-panel[data-full]"]) {
+      expect(rule(box), box).toContain("box-shadow: var(--shadow-seat-left);");
+    }
+    // One pane is both the first and the top right: its top-left keeps both sides.
+    expect(css.indexOf(both)).toBeGreaterThan(css.indexOf("box-shadow: var(--shadow-seat-top); }"));
+  });
 });
 
 describe("the bar under the window's top-right buttons", () => {
