@@ -739,6 +739,9 @@ export class CodexAdapter implements AgentAdapter {
           cwd: opts.cwd,
           approvalPolicy,
           sandbox, // a SandboxMode STRING here; the structured object is turn/start's `sandboxPolicy` (§8 gotcha 5)
+          // Codex 0.180 routes approvals to its own reviewer by default for eligible accounts, which would
+          // approve requests without Realm's card. Sent in every mode: the reviewer is fixed when the thread starts.
+          approvalsReviewer: "user",
           ...(opts.model ? { model: opts.model } : {}),
           ...(config ? { config } : {}),
         };
