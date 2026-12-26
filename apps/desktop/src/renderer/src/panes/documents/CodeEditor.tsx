@@ -261,13 +261,11 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
     if (text === lastEmitted.current) return;
     const current = v.state.doc.toString();
     if (text === current) return;
-    const { anchor, head } = v.state.selection.main;
     v.dispatch({
-      changes: { from: 0, to: current.length, insert: text },
-      // Clamped rather than reset: a clean buffer reloading after an agent edited the file elsewhere
-      // should leave the reader roughly where they were, and a shorter file must not leave the
-      // selection past the end.
-      selection: { anchor: Math.min(anchor, text.length), head: Math.min(head, text.length) },
+      /* Only the span that differs is replaced. Replacing the whole document mapped the scroll anchor
+         and the selection to its start, so every agent edit threw the reader back to line 1. Mapped
+         through the narrower change, both stay where the reader was. */
+      changes: changedSpan(current, text),
       /* Not undoable. ⌘Z after an outside reload would otherwise restore a version of the file that
          no longer exists on disk, and the next save would write it back over the agent's work —
          which is the exact failure `baseHash` exists to prevent, reintroduced through the keyboard.
@@ -277,6 +275,16 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
   }, [text]);
 
   return <div className="documents-code" ref={host} />;
+}
+
+/** The one replacement that turns `a` into `b`: everything between their common start and end. */
+export function changedSpan(a: string, b: string): { from: number; to: number; insert: string } {
+  const max = Math.min(a.length, b.length);
+  let from = 0;
+  while (from < max && a.charCodeAt(from) === b.charCodeAt(from)) from++;
+  let endA = a.length, endB = b.length;
+  while (endA > from && endB > from && a.charCodeAt(endA - 1) === b.charCodeAt(endB - 1)) { endA--; endB--; }
+  return { from, to: endA, insert: b.slice(from, endB) };
 }
 
 /** Grammars whose files are read as prose rather than as columns. Not `text`: what reaches the code

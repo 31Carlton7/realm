@@ -19,7 +19,8 @@ export function ViewerNotebook({ path, version, onBackdrop, fallback }: {
   onBackdrop: () => void;
   fallback: ReactNode;
 }) {
-  const key = `${path}:${version ?? ""}`;
+  // The file alone: a new version is read with the old page still up, so the scroll stays put.
+  const key = path;
   const [read, setRead] = useState<{ key: string; text: string | null } | null>(null);
   const [slow, setSlow] = useState(false);
   const [source, setSource] = useState(false);
@@ -30,7 +31,7 @@ export function ViewerNotebook({ path, version, onBackdrop, fallback }: {
     const t = setTimeout(() => { if (live) setSlow(true); }, LOADER_AFTER_MS);
     void readText(path).catch(() => null).then((r) => { if (live) setRead({ key, text: r?.ok ? r.text : null }); });
     return () => { live = false; clearTimeout(t); setSlow(false); };
-  }, [path, key]);
+  }, [path, key, version]);
   if (source) return <ViewerText path={path} view="code" version={version} onBackdrop={onBackdrop} fallback={fallback} />;
   if (!read || read.key !== key) {
     return <div className="media-viewer-stage" onClick={onBackdrop}>{slow && <Spinner size={24} />}</div>;

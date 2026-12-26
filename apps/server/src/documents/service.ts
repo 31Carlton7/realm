@@ -338,8 +338,9 @@ export class DocumentService {
     const abs = this.resolveReadable(this.rootOf(ws), path, ws);
     const r = await readDocument(abs, { refuseBinary: true });
     // Reading is what a tab opening does, so it is also the moment the watcher must learn this file's
-    // current content — otherwise the first outside edit is compared against nothing.
-    this.watcher.noteWrite(abs, r.hash);
+    // current content — otherwise the first outside edit is compared against nothing. A read that
+    // finds content newer than the watcher knew also tells the other panes (`noteRead`).
+    this.watcher.noteRead(abs, r.hash);
     return r;
   }
 
@@ -357,7 +358,7 @@ export class DocumentService {
   async readInSpace(spaceId: string, path: string): Promise<{ text: string; hash: string }> {
     const abs = this.inSpaceFolder(spaceId, path);
     const r = await readDocument(abs, { refuseBinary: true });
-    this.watcher.noteWrite(abs, r.hash);
+    this.watcher.noteRead(abs, r.hash);
     return r;
   }
 

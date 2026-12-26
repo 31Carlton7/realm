@@ -60,14 +60,16 @@ function ViewerCode({ path, version, onBackdrop, fallback }: {
   fallback: ReactNode;
 }) {
   const [read, setRead] = useState<{ key: string; text: string | null } | null>(null);
-  const key = `${path}:${version ?? ""}`;
+  /* Keyed on the file alone: a new version is read again with the old one still up, and the editor
+     takes the new text in place (CodeEditor's "disk moved under us"), so the scroll stays put. */
+  const key = path;
   useEffect(() => {
     let live = true;
     const readText = window.realm?.files?.readText;
     if (!readText) { setRead({ key, text: null }); return; }
     void readText(path).catch(() => null).then((r) => { if (live) setRead({ key, text: r?.ok ? r.text : null }); });
     return () => { live = false; };
-  }, [path, key]);
+  }, [path, key, version]);
   if (!read || read.key !== key) return <div className="media-viewer-stage" onClick={onBackdrop} />;
   if (read.text === null) return <>{fallback}</>;
   return (
