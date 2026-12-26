@@ -92,7 +92,8 @@ async function launch(build, n) {
     await page.send("Animation.enable");
     const ROW = `[...document.querySelectorAll('.item-list .item:not([data-active])')].filter((e) => e.getBoundingClientRect().height > 0)[3]`;
     for (const theme of ["light", "dark"]) {
-      await page.eval(`(async () => { await ${STORE}.getState().setTheme(${js(theme)}); return true; })()`);
+      await page.eval(`(async () => { await ${STORE}.getState().setThemePref(${js(theme)}); return true; })()`);
+      await until(() => page.eval(`document.documentElement.dataset.mode === ${js(theme)}`), 10_000, theme);
       await sleep(1200);
       for (const way of ["in", "out"]) {
         const box = await page.eval(`(() => { const r = ${ROW}.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
@@ -106,7 +107,7 @@ async function launch(build, n) {
           const seen = await page.eval(`(() => { const row = ${ROW}; const as = row.getAnimations({ subtree: true }).filter((a) => a.transitionProperty);
             for (const a of as) { a.pause(); a.currentTime = ${at}; }
             const t = row.querySelector('.item-title'); return { props: [...new Set(as.map((a) => a.transitionProperty))].sort(), veil: getComputedStyle(t).getPropertyValue('--item-veil'), mask: getComputedStyle(t).maskImage,
-              actions: getComputedStyle(row.querySelector('.item-actions')).opacity, dark: getComputedStyle(document.documentElement).colorScheme }; })()`);
+              actions: getComputedStyle(row.querySelector('.item-actions')).opacity, mode: document.documentElement.dataset.mode }; })()`);
           await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
           const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { ...box, scale: 2 } });
           fs.writeFileSync(path.join(OUT, `${theme}-${way}-${String(at).padStart(3, "0")}-${build[0]}.png`), Buffer.from(shot.data, "base64"));
