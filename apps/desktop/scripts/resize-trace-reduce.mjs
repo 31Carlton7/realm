@@ -15,32 +15,13 @@
 import fs from "node:fs";
 import zlib from "node:zlib";
 
-/** Stream the objects of the top-level traceEvents array, without holding the file as one string. */
+/** The trace's events: the file is a JSON array of events or an object with traceEvents. */
 function* events(file) {
-  const fd = fs.openSync(file, "r");
-  const buf = Buffer.alloc(1 << 22);
-  let depth = 0, inStr = false, esc = false, start = -1, carry = "", arrayOpen = false, done = false;
-  while (!done) {
-    const n = fs.readSync(fd, buf, 0, buf.length, null);
-    if (!n) break;
-    const s = carry + buf.toString("utf8", 0, n);
-    carry = "";
-    let from = 0;
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
-      if (c === '"') { inStr = true; continue; }
-      if (!arrayOpen) { if (c === "[") arrayOpen = true; continue; }
-      if (c === "{") { if (depth === 0) start = i; depth++; }
-      else if (c === "}") { depth--; if (depth === 0 && start >= 0) { yield JSON.parse(s.slice(start, i + 1)); start = -1; from = i + 1; } }
-      else if (c === "]" && depth === 0) { done = true; break; }
-    }
-    if (done) break;
-    if (start >= 0) { carry = s.slice(start); start = -1; } else carry = "";
-    // keep the string state consistent: the carried text is re-scanned from an object start
-    if (carry) { depth = 0; inStr = false; esc = false; }
-  }
-  fs.closeSync(fd);
+  const text = fs.readFileSync(file, "utf8");
+  let doc;
+  try { doc = JSON.parse(text); }
+  catch { doc = JSON.parse(text.trimEnd().replace(/,\s*$/, "") + (text.trimStart().startsWith("[") ? "]" : "]}")); }
+  yield* (Array.isArray(doc) ? doc : doc.traceEvents ?? []);
 }
 
 const median = (xs) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };

@@ -289,6 +289,7 @@ async function launchOnce(build, li, recFlag) {
       R.traceMB = fs.existsSync(traceFile) ? +(fs.statSync(traceFile).size / 1e6).toFixed(1) : 0;
       R.mainSizes = mainLog.filter((x) => x[0] === "resize").length; R.pageTicks = ticks.length;
       console.log(`launch ${li} ${build} rec=${recFlag}: trace ${R.traceMB} MB, ${R.mainSizes} window sizes, ${R.pageTicks} page frames`);
+      try { const fd = fs.openSync(traceFile, "r"); const b = Buffer.alloc(2048); fs.readSync(fd, b, 0, 2048, 0); fs.closeSync(fd); R.traceHead = b.toString("utf8"); } catch {}
       try {
         const keepTo = !recFlag && !kept.has(build) ? path.join(OUT, `trace-${build}-${li}.json.gz`) : null;
         const t = Date.now();
