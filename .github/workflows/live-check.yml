@@ -62,6 +62,7 @@ on:
           - doc-readonly-strip-live.mjs
           - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
+          - docs-live-reload-live.mjs
           - docs-nav-live.mjs
           - docs-tabs-viewer-live.mjs
           - documents-open-live.mjs
