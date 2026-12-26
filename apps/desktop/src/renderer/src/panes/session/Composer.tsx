@@ -965,7 +965,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const groupedAgents = new Set(waitingGroups.flatMap((group) => group.members.map((member) => member.sessionId)));
   const rowAgents = groupedAgents.size === 0 ? agents : agents.filter((agent) => !groupedAgents.has(agent.id));
   const showReview = !compact && hasChanges(changes);
-  const showWork = !compact && status === "running";
+  // One row, under (Settings ▸ General ▸ Prompter layout) draws no Working pill: send turned Stop and
+  // the session's row already say a turn is running.
+  const showWork = !compact && status === "running" && (onboardingReady || prompterLayout !== "one-row-below");
   const plusRef = useRef<HTMLButtonElement>(null);
   /** Token start Esc was pressed on: that token stays closed until it is left or retyped. */
   const [mentionDismissed, setMentionDismissed] = useState<number | null>(null);
@@ -1806,12 +1808,26 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   /* One row (Settings ▸ General ▸ Prompter layout): the card is "+", the words, the mic and send,
      and everything that sets how the message runs moves to a second row in a fixed order — the model,
      the access and the mode it sets aside, the computer and its checkout — with the context meter at
-     the far end. The row is the same in both places it can stand: inside the card under the words, or
-     under the card on the pane's ground where the strip was. The fixed controls keep their own elements
-     and handlers, so a pick there is the pick it is in Classic. */
+     the far end, inside the card under the words. The fixed controls keep their own elements and
+     handlers, so a pick there is the pick it is in Classic. */
   const oneRow = lifted && prompterLayout !== "classic";
-  const settingsRow = oneRow && (
-    <div className="composer-understrip composer-settings" data-place={prompterLayout === "one-row" ? "card" : "ground"}>
+  /* Under the card, on the pane's ground where the strip was, the row is two groups: what the send
+     may do and where it runs on the left, from under the "+", and the model beside the meter on the
+     right, ending under send. The checkout and its pull request are not on it. */
+  const settingsRow = oneRow && (prompterLayout === "one-row-below" ? (
+    <div className="composer-understrip composer-settings" data-place="ground">
+      {permissionChip}
+      {bypassConfirm}
+      {modeWord}
+      {machineChip}
+      {speechModelNote}
+      <div className="understrip-end">
+        {modelPicker}
+        {contextMeter}
+      </div>
+    </div>
+  ) : (
+    <div className="composer-understrip composer-settings" data-place="card">
       {modelPicker}
       {permissionChip}
       {bypassConfirm}
@@ -1825,7 +1841,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
         {contextMeter}
       </div>
     </div>
-  );
+  ));
 
   const dock = (
     <div ref={dockRef} className="composer-dock" data-layout={lifted ? "lifted" : undefined} data-prompter={oneRow ? prompterLayout : undefined}>

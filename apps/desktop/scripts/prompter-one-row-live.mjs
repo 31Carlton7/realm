@@ -5,17 +5,22 @@
  *
  * The built app, hidden, on a scratch home with the scripted agent standing in for Claude. One session
  * with a finished turn, so the card sits at the pane's foot. For each face (light, dark), each pane
- * width (wide, and LIVE_NARROW px, 420 by default) and each layout (Classic, One row with its second row
- * in the card, One row with it under the card), the prompter is shot empty, with three lines typed, with
- * a file attached and while a turn runs. The context meter is given a reading and the session runs on
- * this Mac, so every control of the second row is drawn.
+ * width (wide, and LIVE_NARROW px, 420 by default) and each layout in LIVE_LAYOUTS (Classic and One
+ * row under the card by default; "one-row" adds the second row in the card), the prompter is shot
+ * empty, with three lines typed, with a file attached and while a turn runs. The context meter is given
+ * a reading and the session runs on this Mac, so every control of the second row is drawn. Then the
+ * under-card row is swept from 640px to 340px, and shot again under the owner's look: One by day,
+ * Atomize by night, the Sky Canyon picture and the pane at 0.
  *
- * The rows measured: Classic has no one-row parts; the first row is one control tall when empty, with the
- * "+", the words' line and send on one centre line; with three lines the "+" and send sit on the last line;
- * the second row runs model, access, computer, then the meter at the far right edge, ending where send
- * ends; and nothing on the second row is cut at any width.
+ * The rows measured: Classic has no one-row parts and shows the Working pill while a turn runs; the
+ * first row is one control tall when empty, with the "+", the words' line and send on one centre line;
+ * with three lines the "+" and send sit on the last line. In the card the second row runs model,
+ * access, computer, then the meter at the far right edge. Under the card it is two groups on one centre
+ * line: the access then the computer from under the "+", the model then the meter ending under send,
+ * with no checkout, no pull request and no Working pill while a turn runs. Nothing on the second row is
+ * cut at any width.
  *
- * LIVE_PARTS: "light", "dark", "wide", "narrow" narrow what runs (default all).
+ * LIVE_PARTS: "light", "dark", "wide", "narrow", "look" narrow what runs (default all).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -25,11 +30,11 @@ import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
 
 const OUT = process.env.LIVE_OUT_DIR ?? path.join(os.tmpdir(), "realm-prompter-one-row-live");
-const PARTS = (process.env.LIVE_PARTS ?? "light,dark,wide,narrow").split(",").map((p) => p.trim()).filter(Boolean);
+const PARTS = (process.env.LIVE_PARTS ?? "light,dark,wide,narrow,look").split(",").map((p) => p.trim()).filter(Boolean);
 const NARROW = Number(process.env.LIVE_NARROW ?? 420);
 const MODES = ["light", "dark"].filter((m) => PARTS.includes(m));
 const WIDTHS = ["wide", "narrow"].filter((w) => PARTS.includes(w));
-const LAYOUTS = ["classic", "one-row", "one-row-below"];
+const LAYOUTS = (process.env.LIVE_LAYOUTS ?? "classic,one-row-below").split(",").map((l) => l.trim()).filter(Boolean);
 const STATES = ["empty", "lines", "file", "running"];
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -59,6 +64,18 @@ function rpc(port, token) {
     close: () => ws.close(),
   };
 }
+
+/** The owner's look, and the one theme in it that is his own import rather than one Realm ships. */
+const LOOK = {
+  "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
+  "ui.paneAlpha": 0, "ui.groundAlpha": 55, "ui.backgroundOriginal": false,
+};
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
 
 const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "realm-one-row-home-"));
 const W = 1440, H = 900;
@@ -136,7 +153,8 @@ const measure = () => ev(`(() => {
   const taBox = box(ta);
   const order = settings ? [...settings.querySelectorAll(".model-chip, [aria-label='Permission mode'], .strip-machine, .session-usage")]
     .filter((n) => n.getBoundingClientRect().width > 0)
-    .map((n) => ({ what: n.matches(".model-chip") ? "model" : n.matches(".strip-machine") ? "computer" : n.matches(".session-usage") ? "context" : "access", ...box(n) })) : [];
+    .map((n) => ({ what: n.matches(".model-chip") ? "model" : n.matches(".strip-machine") ? "computer" : n.matches(".session-usage") ? "context" : "access",
+      end: !!n.closest(".understrip-end"), ...box(n) })) : [];
   const cut = settings ? [...settings.querySelectorAll(".ghost-chip")].filter((n) => n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().right > settings.getBoundingClientRect().right + 1).map((n) => n.textContent.trim()) : [];
   const sp = settings ? parseFloat(getComputedStyle(settings).paddingRight) : 0;
   return {
@@ -148,12 +166,15 @@ const measure = () => ev(`(() => {
     plus: box(card?.querySelector(".composer-opts .composer-attach")), send: box(card?.querySelector(".composer-send")), mic: box(card?.querySelector(".composer-dictate")),
     text: taBox ? { ...taBox, lh, firstCy: Math.round((taBox.t + pt + lh / 2) * 10) / 10, lastCy: Math.round((taBox.b - pb - lh / 2) * 10) / 10 } : null,
     order, cut,
+    checkout: settings ? !!settings.querySelector("[aria-label='Workspace'], [aria-label='Project'], .composer-settings-where") : !!dock.querySelector("[aria-label='Workspace'], [aria-label='Project']"),
+    prSlot: !!dock.querySelector(".understrip-pr-slot"),
+    working: [...dock.querySelectorAll(".composer-status")].some((n) => n.getBoundingClientRect().width > 0),
   };
 })()`);
 
 /** The dock and room above it for the card to grow into, at one size per pane width so a sheet's cells line up. */
-async function shoot(file) {
-  await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
+async function shoot(file, { keepGround = false } = {}) {
+  if (!keepGround) await ev(`(() => { const r = document.documentElement; r.style.background = r.dataset.mode === "light" ? "#e9e9ec" : "#17181b"; return true; })()`);
   await stub();
   const b = await ev(`(() => { const d = [...document.querySelectorAll(".session-pane .composer-dock")].find((e) => e.getBoundingClientRect().width > 0); const r = d?.getBoundingClientRect();
     if (!r) return null; return { x: Math.max(0, Math.round(r.left - 16)), y: Math.round(r.bottom + 12 - 236), width: Math.round(r.width + 32), height: 236 }; })()`);
@@ -170,8 +191,11 @@ function judge(tag, lay, state, m) {
   if (lay === "classic") {
     if (state === "empty") row(`${tag}: Classic draws its own bar and strip and none of the one-row parts`,
       m.prompter === "classic" && m.classicBar && m.understrip && !m.line && !m.settings, { prompter: m.prompter, bar: m.classicBar, strip: m.understrip, line: !!m.line, settings: !!m.settings });
+    if (state === "running") row(`${tag}: Classic shows the Working pill while a turn runs`, m.working, { working: m.working });
     return;
   }
+  const below = lay === "one-row-below";
+  if (below && state === "running") row(`${tag}: no Working pill while a turn runs`, !m.working, { working: m.working });
   const inCard = lay === "one-row";
   if (state === "empty") {
     row(`${tag}: the first row is one control tall when empty`, m.line && m.text && near(m.text.h, 32) && near(m.line.h, 48),
@@ -182,9 +206,18 @@ function judge(tag, lay, state, m) {
       { settings: m.settings, card: m.card });
     const names = m.order.map((o) => o.what);
     const sorted = [...m.order].sort((a, b) => a.l - b.l).map((o) => o.what);
-    const want = ["model", "access", "computer", "context"].filter((w) => names.includes(w));
-    row(`${tag}: the second row runs model, access, computer, then context`, names.includes("model") && names.includes("access") && names.includes("context") && js(sorted) === js(want),
+    const want = (below ? ["access", "computer", "model", "context"] : ["model", "access", "computer", "context"]).filter((w) => names.includes(w));
+    row(`${tag}: the second row runs ${want.join(", ")}`, names.includes("model") && names.includes("access") && names.includes("context") && js(sorted) === js(want),
       { order: sorted });
+    if (below) {
+      const at = (w) => m.order.find((o) => o.what === w);
+      const left = m.order.filter((o) => !o.end).map((o) => o.what), right = m.order.filter((o) => o.end).map((o) => o.what);
+      row(`${tag}: the left group is the access then the computer, the right group the model then the meter`,
+        js(left) === js(["access", "computer"].filter((w) => names.includes(w))) && js(right) === js(["model", "context"]), { left, right });
+      row(`${tag}: the left group starts under the "+"`, near(at("access")?.l, m.plus?.l, 1.5), { access: at("access")?.l, plus: m.plus?.l });
+      row(`${tag}: both groups stand on one centre line`, m.order.every((o) => near(o.cy, at("access")?.cy, 1)), { cy: m.order.map((o) => [o.what, o.cy]) });
+      row(`${tag}: no checkout chip and no pull request on the row`, !m.checkout && !m.prSlot, { checkout: m.checkout, pr: m.prSlot });
+    }
     const ctx = m.order.find((o) => o.what === "context");
     row(`${tag}: the context meter ends at the row's far right edge, under send's end`, !!ctx && near(ctx.r, m.settings.r - m.settings.padR, 1.5) && near(ctx.r, m.send.r, 1.5),
       { context: ctx?.r, rowEnd: m.settings ? m.settings.r - m.settings.padR : null, send: m.send?.r });
@@ -250,7 +283,7 @@ try {
   // The yielding order, swept on one layout: what each step leaves on the second row.
   if (MODES.length) {
     await face(MODES.at(-1));
-    for (const lay of ["one-row", "one-row-below"]) {
+    for (const lay of LAYOUTS.filter((l) => l !== "classic")) {
       await layout(lay);
       for (const px of [640, 560, 500, 460, 420, 380, 340]) {
         await narrow(px);
@@ -258,12 +291,50 @@ try {
         const m = await measure();
         const shown = await ev(`(() => { const s = document.querySelector(".composer-settings"); if (!s) return null;
           return [...s.querySelectorAll(".ghost-chip, .understrip-pr")].filter((n) => n.getBoundingClientRect().width > 0).map((n) => n.textContent.trim() || n.getAttribute("aria-label")); })()`);
-        console.log(`YIELD ${lay} ${px} ${js(shown)}`);
+        console.log(`YIELD ${lay} ${px} ${js(shown)} ${js(m?.order.map((o) => [o.what, o.l, o.r]))}`);
         row(`${lay} at a ${px}px pane: nothing on the second row is cut`, !!m?.settings && m.cut.length === 0 && !m.settings.over, { shown, cut: m?.cut });
+        const ctx = m?.order.find((o) => o.what === "context");
+        row(`${lay} at a ${px}px pane: the model and the meter are still there, the meter under send's end`,
+          !!ctx && m.order.some((o) => o.what === "model") && near(ctx.r, m.send?.r, 1.5), { order: m?.order.map((o) => o.what), context: ctx?.r, send: m?.send?.r });
         await shoot(`yield-${MODES.at(-1)}-${lay}-${px}.png`);
       }
     }
     await narrow(0);
+  }
+  // The owner's own look: One by day, Atomize by night, Sky Canyon behind the panes and the pane at 0.
+  if (PARTS.includes("look") && LAYOUTS.includes("one-row-below")) {
+    fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+    fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+    for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+    await page.send("Page.reload", {});
+    await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the look's reload");
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
+    await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
+      new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
+    await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("One row"))`), 20_000, "the session's row after the reload");
+    await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("One row")).click(); return true; })()`);
+    await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the prompter after the reload");
+    await sleep(1500);
+    for (const mode of ["light", "dark"]) {
+      await face(mode);
+      const names = await ev(`(() => { const s = ${STORE}.getState(); return { theme: s.themeNames, background: s.background, pane: s.paneAlpha }; })()`);
+      console.log(`LOOK ${mode} ${js(names)}`);
+      row(`the look in ${mode}: ${mode === "light" ? "One" : "Atomize"}, Sky Canyon and the pane at 0`,
+        names?.theme?.[mode] === LOOK[`ui.themeName.${mode}`] && JSON.stringify(names?.background).includes("sky-canyon") && names?.pane === 0, names);
+      for (const width of WIDTHS) {
+        await narrow(width === "wide" ? 0 : NARROW);
+        await layout("one-row-below");
+        await sleep(400);
+        for (const state of STATES) {
+          await enter(state);
+          const m = await measure();
+          judge(`look ${mode} ${width} one-row-below ${state}`, "one-row-below", state, m);
+          await shoot(`look-${mode}-${width}-one-row-below-${state}.png`, { keepGround: true });
+        }
+      }
+      await narrow(0);
+    }
   }
   await layout("classic");
 } catch (err) {

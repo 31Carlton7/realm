@@ -1503,21 +1503,35 @@
   corner-shape: superellipse(var(--sq-k));
 }
 
-/* What gives way as the pane narrows, in order. The checkout's name shortens first, as it takes the
-   slack. The computer's name goes to its mark at 520px, by the strip's own rule (connections.css);
-   the access goes to its short word and the mode word leaves (the card's tint still says the mode, as
-   in Classic); the model's level and bolt go; the computer leaves the row at 420px for a session on
-   this Mac, again by the strip's rule (one on another computer keeps its mark, the row's only sign of
-   where it runs); then the pull request leaves and the meter keeps its ring without the figure. The
-   first row never changes. */
+/* One row, under: the access and the computer stand from the "+" and the model and the meter from
+   send, two groups on one line. The model's name is the right group's one unbounded name, so it is
+   what shortens once the row runs out. */
+.composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
+.composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
+
+/* What gives way as the pane narrows, in order. In the card (`one-row`) the checkout's name shortens
+   first, as it takes the slack. The computer's name goes to its mark at 520px, by the strip's own
+   rule (connections.css); the access goes to its short word and the mode word leaves (the card's tint
+   still says the mode, as in Classic); the model's level and bolt go; the computer leaves the row at
+   420px for a session on this Mac, again by the strip's rule (one on another computer keeps its mark,
+   the row's only sign of where it runs); then the pull request leaves and the meter keeps its ring
+   without the figure. Under the card (`one-row-below`) the left group gives way the same way, and the
+   model and the meter only after the computer has left: the level and bolt at 380px, the meter's
+   figure at 360px, then the model's name shortens. The first row never changes. */
 @container (max-width: 500px) {
   .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
   .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
 }
 @container (max-width: 440px) {
-  .composer-dock[data-prompter] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
+  .composer-dock[data-prompter="one-row"] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
 }
 @container (max-width: 400px) {
-  .composer-dock[data-prompter] .composer-settings .understrip-pr-slot { display: none; }
-  .composer-dock[data-prompter] .composer-settings .usage-pct { display: none; }
+  .composer-dock[data-prompter="one-row"] .composer-settings .understrip-pr-slot { display: none; }
+  .composer-dock[data-prompter="one-row"] .composer-settings .usage-pct { display: none; }
+}
+@container (max-width: 380px) {
+  .composer-dock[data-prompter="one-row-below"] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
+}
+@container (max-width: 360px) {
+  .composer-dock[data-prompter="one-row-below"] .composer-settings .usage-pct { display: none; }
 }
