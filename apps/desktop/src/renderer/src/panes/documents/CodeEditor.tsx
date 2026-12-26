@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Transaction, type Extension, type StateEffect } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, Transaction, type Extension, type StateEffect } from "@codemirror/state";
 import {
   EditorView, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter,
   highlightSpecialChars, keymap, lineNumbers, rectangularSelection,
@@ -165,7 +165,9 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
             rememberCaret(scrollKey, { anchor, head });
           }),
           EditorView.updateListener.of((u) => {
-            if (!u.docChanged) return;
+            // The disk's text arriving is not the reader typing: emitted, a CRLF file's LF copy read
+            // as an edit, and autosave wrote it over the agent's file.
+            if (!u.docChanged || u.transactions.some((t) => t.annotation(fromDisk))) return;
             const next = u.state.doc.toString();
             lastEmitted.current = next;
             handlers.current.onChange(next);
@@ -260,22 +262,41 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
     // collapse the selection and put an identical change on the undo stack, once per keystroke.
     if (text === lastEmitted.current) return;
     const current = v.state.doc.toString();
-    if (text === current) return;
+    /* Compared and diffed as the editor holds it: CodeMirror keeps "\n" whatever the file's line
+       endings, so a CRLF file never equals its document, and a span cut through a "\r\n" pair came
+       back as an extra blank line. */
+    const next = text.replace(/\r\n?/g, "\n");
+    // From here the editor is at this text: a later return to what the reader last typed is a change.
+    lastEmitted.current = text;
+    if (next === current) return;
+    const span = changedSpan(current, next);
+    // The line at the top of the view, before the change. Inside the replaced span (an edit at both
+    // ends of the file) it would map to the span's start, so then the same line NUMBER is put back at
+    // the top instead.
+    const topLine = v.lineBlockAtHeight(v.scrollDOM.scrollTop).from;
+    const topNumber = v.state.doc.lineAt(topLine).number;
     v.dispatch({
       /* Only the span that differs is replaced. Replacing the whole document mapped the scroll anchor
          and the selection to its start, so every agent edit threw the reader back to line 1. Mapped
          through the narrower change, both stay where the reader was. */
-      changes: changedSpan(current, text),
+      changes: span,
       /* Not undoable. ⌘Z after an outside reload would otherwise restore a version of the file that
          no longer exists on disk, and the next save would write it back over the agent's work —
          which is the exact failure `baseHash` exists to prevent, reintroduced through the keyboard.
          Taking or discarding an outside change is what the pane's conflict bar is for. */
-      annotations: Transaction.addToHistory.of(false),
+      annotations: [Transaction.addToHistory.of(false), fromDisk.of(true)],
     });
+    if (topLine > span.from && topLine < span.to) {
+      const line = v.state.doc.line(Math.min(topNumber, v.state.doc.lines));
+      v.dispatch({ effects: EditorView.scrollIntoView(line.from, { y: "start" }) });
+    }
   }, [text]);
 
   return <div className="documents-code" ref={host} />;
 }
+
+/** Marks the transaction that puts the disk's text into the editor. */
+const fromDisk = Annotation.define<boolean>();
 
 /** The one replacement that turns `a` into `b`: everything between their common start and end. */
 export function changedSpan(a: string, b: string): { from: number; to: number; insert: string } {

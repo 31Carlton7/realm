@@ -104,6 +104,9 @@ export function RichTextEditor({ text, onChange, scrollKey = null, readOnly = fa
     // Our own emission echoing back through the buffer: re-parsing it would replace every node object
     // and destroy the identity the preserved source is keyed on, for no visible change.
     if (text === lastEmitted.current) return;
+    // From here the editor holds this text, so a later return to what the reader last typed — an agent
+    // reverting its own edit — is a change to draw, not an echo to skip.
+    lastEmitted.current = text;
     // Parsed against the EDITOR's schema: TipTap builds its own Schema instance, and ProseMirror
     // will not accept a node created against another one — it drops it, leaving a blank document.
     const doc = parseMarkdown(text, editor.schema);
