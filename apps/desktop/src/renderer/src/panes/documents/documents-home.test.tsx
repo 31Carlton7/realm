@@ -1241,10 +1241,53 @@ describe("the pane's one Back and Forward, through folders and files", () => {
     await namesIn("Files");
     fireEvent.click(rowFor("q2.md"));
     await waitFor(() => expect(shownFile()).toBe("q2"));
-    expect(headCrumb()).toEqual(["yooo", "reports", "old"]);
+    expect(headCrumb()).toEqual(["Library", "reports", "old"]);
     fireEvent.click(screen.getByRole("button", { name: "reports" }));
     await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
     fireEvent.click(back());
     await waitFor(() => expect(shownFile()).toBe("q2"));
+  });
+
+  it("starts the file's crumb at the Library, which opens the home's top on the Library side", async () => {
+    // THE MUTANTS: the first step named for the space's folder ("yooo"), or its click leaving the home
+    // on This session.
+    await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/q3.md": "# Q3" } });
+    await showSide("Library");
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    await namesIn("Files");
+    fireEvent.click(rowFor("q3.md"));
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    expect(headCrumb()).toEqual(["Library", "reports"]);
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    await showSide("This session");
+    fireEvent.click(back());
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    fireEvent.click(within(document.querySelector<HTMLElement>(".documents-crumb")!).getByRole("button", { name: "Library" }));
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    expect(await namesIn("Library")).toEqual(["plan.md"]);
+  });
+});
+
+describe("the home's crumb in a deep folder", () => {
+  beforeEach(() => { forgetHomeBrowses(); forgetDocumentViews(); });
+  const DEEP: Record<string, DocumentEntry[]> = {
+    "": [dir("lectures")],
+    lectures: [dir("lectures/2024")],
+    "lectures/2024": [dir("lectures/2024/fall")],
+    "lectures/2024/fall": [file("lectures/2024/fall/notes.md")],
+  };
+
+  it("folds the folders between into …, a menu of them, as the file's crumb does", async () => {
+    // THE MUTANT: the home drawing every folder itself, as it did, which cut each to a letter or two.
+    await mount({ entries: DEEP, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    await showSide("Library");
+    for (const name of ["lectures", "2024", "fall"]) fireEvent.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(crumb()).toEqual(["Library", "…", "fall"]));
+    const fold = screen.getByRole("button", { name: "2 more folders" });
+    fireEvent.click(fold);
+    const menu = await screen.findByRole("menu", { name: "Folders" });
+    expect(within(menu).getAllByRole("menuitem").map((r) => r.querySelector(".menu-label")!.textContent)).toEqual(["lectures", "2024"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "2024" }));
+    await waitFor(() => expect(crumb()).toEqual(["Library", "lectures", "2024"]));
   });
 });
