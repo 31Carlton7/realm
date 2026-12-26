@@ -188,6 +188,13 @@ try {
       const shown = on && { name: on.textContent.trim().slice(0, 40), from: Math.round((t.left - box.left) * 100) / 100, to: Math.round((box.right - t.right) * 100) / 100 };
       return { n: tabs.length, widths, room: sc.clientWidth, short, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all'), shown }; })()`);
   };
+  /** A strip's read once its shown tab is wholly in view, or after 2.5 s: the strip brings it in a beat after it stops resizing. */
+  const readSettled = async (which) => {
+    const end = Date.now() + 2500;
+    let r = await read(which);
+    while (r?.shown && (r.shown.from < -0.5 || r.shown.to < -0.5) && Date.now() < end) { await sleep(100); r = await read(which); }
+    return r;
+  };
   const judge = (which, label, r) => {
     if (!r || r.n === 0) { console.log("SKIP", which, label, "no strip drawn", js(r)); return; }
     const lo = Math.min(...r.widths), hi = Math.max(...r.widths);
@@ -245,8 +252,8 @@ try {
     for (const [label, s] of [["wide", WIDE], ["narrow", NARROW]]) {
       await size(s);
       await sleep(600);
-      judge("pane", `${n} tabs, ${label}`, await read("pane"));
-      judge("docs", `${n} files, ${label}`, await read("docs"));
+      judge("pane", `${n} tabs, ${label}`, await readSettled("pane"));
+      judge("docs", `${n} files, ${label}`, await readSettled("docs"));
       if (n === 2 && label === "wide") for (const which of ["pane", "docs"]) {
         const c = await centring(which);
         for (const t of c) check(`${which}: a wide ${t.active ? "shown" : "hidden"} tab's glyph and name are centred in it`, Math.abs(t.off) <= 2, t);
@@ -262,7 +269,7 @@ try {
   await sleep(400);
   await size(NARROW);
   await sleep(600);
-  const last = await read("pane");
+  const last = await readSettled("pane");
   check("pane 20 tabs: the last tab, shown wide, is wholly in the strip's view once narrowed", !!last?.shown && last.shown.from >= -0.5 && last.shown.to >= -0.5, last?.shown);
   await size(WIDE);
   await sleep(400);
@@ -367,8 +374,7 @@ try {
   await key("Tab", "Tab", 9);
   await sleep(200);
   rings.tabKey = await ring();
-  // A menu the keyboard opens (the menu key sends a contextmenu with no pointer) goes back to the tab, also
-  // after a click on a tab: the click's press must not outlive it.
+  // A keyboard-opened menu (a contextmenu with no pointer) returns to the tab, even after a click on it.
   const keyboardMenu = async (what, label) => {
     await mouse(await centre(label));
     await sleep(300);
