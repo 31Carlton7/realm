@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { findHiddenChar } from "@realm/contracts";
 import { clip } from "./tool-result";
 
 describe("clip", () => {
@@ -24,5 +25,11 @@ describe("clip", () => {
     }
   });
 
+  it("never leaves an emoji's joiner with nothing to join, at any budget", () => {
+    // THE MUTANT: keep a trailing U+200D. A clipped 👩‍💻 on a card would then be refused as hidden.
+    const s = "pair 👩🏽‍💻 and 🏳️‍🌈 now";
+    expect(findHiddenChar(s)).toBeNull();
+    for (let n = 1; n <= s.length; n++) expect(findHiddenChar(clip(s, n)), `at ${n}: ${JSON.stringify(clip(s, n))}`).toBeNull();
+  });
 });
 

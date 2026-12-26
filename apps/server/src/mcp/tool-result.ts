@@ -4,13 +4,14 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 export const ok = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: false });
 export const err = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
 
-/** The first `n` characters of `s`, or one fewer where the `n`th would split an emoji in two: half
- *  of one is text no tokenizer or strict decoder will take (MEASURED: 125 rows of a Laya training set,
- *  and the run refused them all). */
+/** The first `n` characters of `s`, or fewer where the `n`th would split an emoji in two: half of
+ *  one is text no tokenizer or strict decoder will take (MEASURED: 125 rows of a Laya training set,
+ *  and the run refused them all). A joiner left with nothing to join goes too, or a clipped 👩‍💻
+ *  would end in a bare U+200D that an approval card refuses as hidden. */
 export const head = (s: string, n: number): string => {
   if (s.length <= n) return s;
   const last = s.charCodeAt(n - 1);
-  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n);
+  return s.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n).replace(/\u200D+$/u, "");
 };
 
 /** Clips to `n` INCLUDING the ellipsis, so a clipped string never exceeds the caller's budget. */

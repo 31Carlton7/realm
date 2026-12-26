@@ -644,3 +644,30 @@ describe("BrowserPermissionBroker.invite", () => {
     expect(broker.invite("s1", "agent_signins", "t")).toBe(true);
   });
 });
+
+describe("BrowserPermissionBroker.gate, a card with an invisible formatting character", () => {
+  // The tools that put a page's or an app's own words on a card (browser_act's element label, say)
+  // are covered by the title; the end-to-end refusals per tool are mcp/card-hidden-chars.test.ts.
+  it("refuses a title that carries the character when the input does not, raising no card", async () => {
+    const { broker, events } = setup();
+    const r = await broker.gate("s1", "browser_act", "Click \u202Etxt.exe on example.com", { ref: 7 });
+    expect(r).toEqual({ allowed: false, reason: expect.stringMatching(/^refused: the card's title contains an invisible formatting character \(U\+202E\)/) });
+    expect(events).toEqual([]);
+  });
+
+  it("names the field inside nested input, as browser_batch sends its actions", async () => {
+    const { broker } = setup();
+    const r = await broker.gate("s1", "browser_batch", "Run 2 browser action(s)", { actions: [{ tool: "browser_read" }, { tool: "browser_act", text: "hi\u2029there" }] });
+    expect(!r.allowed && r.reason).toMatch(/^refused: the card's actions\[1\]\.text contains an invisible formatting character \(U\+2029\)/);
+  });
+
+  it("raises no refusal where no card goes up: Full access, or a tool allowed always", async () => {
+    const { broker, events, setMode } = setup("bypassPermissions");
+    expect(await broker.gate("s1", "browser_act", "Click \u200Bx", {})).toEqual({ allowed: true });
+    setMode("default");
+    const first = broker.gate("s1", "browser_act", "Click x", {});
+    broker.resolve(requestIdOf(events), "allow_always");
+    expect(await first).toEqual({ allowed: true });
+    expect(await broker.gate("s1", "browser_act", "Click \u200Bx", {})).toEqual({ allowed: true });
+  });
+});
