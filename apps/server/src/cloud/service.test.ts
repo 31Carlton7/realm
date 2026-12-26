@@ -9,7 +9,7 @@ import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
 import type { MachineDriverFactory } from "../computers/driver";
-import { cloudDrivers } from "../computers/drivers";
+import { cloudDrivers, OFFERED_IN_ADD } from "../computers/drivers";
 import { AwsProvider, type Aws } from "./aws";
 import { BlaxelProvider } from "./blaxel";
 import { GcpProvider, type Gcloud } from "./gcp";
@@ -77,8 +77,11 @@ function setup(answers: Answers = {}, more: MachineDriverFactory[] = []) {
   return { cloud, settings, store, db, calls, blaxel, blaxelCalls, awsCalls, keyAsks, keyDeletes };
 }
 
+/** Add leaves Blaxel out in 3.2, so a test that makes a sandbox on purpose offers it first. */
+const offerBlaxel = () => vi.spyOn(OFFERED_IN_ADD, "blaxel").mockReturnValue(true);
+
 describe("CloudService", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("reports no AWS row and asks the aws CLI nothing unless REALM_AWS_HOSTS=1", async () => {
     const { cloud, awsCalls } = setup();
@@ -157,6 +160,7 @@ describe("CloudService", () => {
   });
 
   it("adds a Blaxel sandbox with its volume and preview, and lists it with the preview as its endpoint", async () => {
+    offerBlaxel();
     const { cloud, blaxelCalls } = setup();
     const after = await cloud.add("blaxel", null);
     expect(after.hosts).toMatchObject([{ provider: "blaxel", lastState: "running", endpoint: { kind: "preview", url: "https://h.preview.bl.run" } }]);
@@ -164,6 +168,7 @@ describe("CloudService", () => {
   });
 
   it("adds a Blaxel sandbox of the shape chosen, then changes what Blaxel allows changing", async () => {
+    offerBlaxel();
     const { cloud, blaxel } = setup();
     const chosen = { ...DEFAULT_CLOUD_HOST_SPECS.blaxel, region: "eu-fra-1", size: "4096", diskGb: 10 };
     const [made] = (await cloud.add("blaxel", null, chosen)).hosts;
@@ -204,7 +209,7 @@ describe("CloudService", () => {
 });
 
 describe("CloudService disconnecting a CLI account", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("stops using the gcloud account, never signs gcloud out, and remembers it after a restart", async () => {
     const path = join(tempDir("realm-cloud-"), "realm.db");
@@ -228,6 +233,7 @@ describe("CloudService disconnecting a CLI account", () => {
   });
 
   it("refuses to add or change a machine on the disconnected account, but not on another one the CLI signs in to", async () => {
+    offerBlaxel();
     const answers: Answers = { blaxelWorkspace: "ws-one" };
     const { cloud, blaxelCalls, blaxel } = setup(answers);
     const [first] = (await cloud.add("blaxel", null)).hosts;
@@ -285,13 +291,34 @@ describe("CloudService disconnecting a CLI account", () => {
 });
 
 describe("computers.drivers", () => {
-  afterEach(() => { vi.unstubAllEnvs(); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
-  it("leaves AWS out unless REALM_AWS_HOSTS=1", () => {
+  it("offers Add a computer you have and Google Cloud, AWS only with REALM_AWS_HOSTS=1, and never Blaxel in 3.2", () => {
     vi.stubEnv("REALM_AWS_HOSTS", undefined);
-    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp", "blaxel"]);
+    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp"]);
     vi.stubEnv("REALM_AWS_HOSTS", "1");
-    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp", "aws", "blaxel"]);
+    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp", "aws"]);
+  });
+
+  it("refuses to make a Blaxel sandbox through cloud.add, asking Blaxel nothing", async () => {
+    const { cloud, blaxelCalls } = setup();
+    await expect(cloud.add("blaxel", null)).rejects.toMatchObject({ code: "CLOUD_PROVIDER_UNAVAILABLE" });
+    expect(blaxelCalls).toEqual([]);
+    expect((await cloud.status()).hosts).toEqual([]);
+  });
+
+  it("still lists and removes a Blaxel sandbox made before Add stopped offering Blaxel", async () => {
+    const { cloud, blaxel } = setup();
+    offerBlaxel();
+    const [made] = (await cloud.add("blaxel", null)).hosts;
+    vi.restoreAllMocks();
+    expect(cloud.drivers().map((d) => d.id)).not.toContain("blaxel");
+    expect((await cloud.status()).hosts).toMatchObject([{ id: made!.id, provider: "blaxel", driver: { name: "Blaxel", logo: "blaxel" } }]);
+    const destroy = vi.fn(async () => {});
+    blaxel.destroy = destroy;
+    blaxel.state = async () => null;
+    expect((await cloud.remove(made!.id)).hosts).toEqual([]);
+    expect(destroy).toHaveBeenCalledWith(made!.providerRef);
   });
 
   it("lists a driver added in this file alone, and makes and removes a machine with it", async () => {
@@ -364,7 +391,7 @@ describe("computers.drivers", () => {
   it("says each driver links the way its endpoint is dialled today", () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))
-      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "tailnet", blaxel: "preview" });
+      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "tailnet" });
   });
 
   it("refuses a driver this build does not have, by name", async () => {

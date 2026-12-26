@@ -47,6 +47,7 @@ import { nextMicLevel, useDictation, type DictationPort } from "../../voice/use-
 import { heardPieces, paintRange, placeDictation, spliceRun } from "../../voice/dictation-draft";
 import { prefersReducedMotion } from "../../reduced-motion";
 import { MachineChip } from "./MachineChip";
+import { usePlaceholderFit } from "./placeholder-fit";
 
 /** Stable default for the `usage` prop — a fresh object per render would make the under-strip's ring
  *  re-render on every keystroke for no change. No `contextTokens`, so it draws no ring at all. */
@@ -63,6 +64,7 @@ const NO_ICONS: Readonly<Record<string, string | null>> = {};
  *  21ms) at a height of its own, so a syllable runs across them instead of lifting all four as one. */
 const MIC_BARS = [{ lag: 4, gain: 0.6 }, { lag: 0, gain: 1 }, { lag: 2, gain: 0.8 }, { lag: 6, gain: 0.65 }] as const;
 const MIC_HISTORY = 7;
+const HERO_PLACEHOLDER = "Ask anything, @ for files, / for skills";
 /** "Messages", "Messages and Mail", "Messages, Mail and Notes". */
 const listNames = (names: readonly string[]): string =>
   names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
@@ -761,6 +763,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   selectInRealm?: { onSelect: () => void; kbd?: string };
 }) {
   const ta = useRef<HTMLTextAreaElement>(null);
+  const heroPlaceholder = usePlaceholderFit(ta, hero && placeholder === "Ask anything" ? [HERO_PLACEHOLDER, placeholder, ""] : [placeholder]);
   const firstSessionScroll = useRef<HTMLDivElement>(null);
   const running = status === "running" || status === "waiting_permission";
   const kind = session.agentKind;
@@ -1774,7 +1777,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
               <span className="visually-hidden">Press Tab to fill in this suggested prompt.</span>
             </div>
           )}
-          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : hero && placeholder === "Ask anything" ? "Ask anything, @ for files, / for skills" : placeholder} rows={1}
+          <textarea ref={ta} className="composer-input" aria-label="Message" placeholder={hint ? "" : goalMode === "armed" ? "Describe the goal to work toward" : heroPlaceholder} rows={1}
             value={dictating?.text ?? draft} readOnly={dictate.live !== null} onChange={(e) => { onDraftChange(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setSelEnd(e.target.selectionEnd ?? e.target.value.length); setMentionActive(0); setSlashActive(""); setSlashChosen(false); setHotChip(null); }}
             onSelect={(e) => { setCaret(e.currentTarget.selectionStart ?? 0); setSelEnd(e.currentTarget.selectionEnd ?? 0); }}
             onClick={onClickChip} onMouseMove={onHoverChip} onMouseLeave={leaveChip}

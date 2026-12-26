@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { FakeCloudProvider } from "../cloud/fake";
 import { CloudHostService } from "../cloud/hosts";
 import { CloudProviders } from "../cloud/provider";
+import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { ComputerSetupStore } from "../store/computer-setup";
@@ -243,6 +244,17 @@ describe("ComputerEdits", () => {
     expect(gcp.machines.size).toBe(0);
     expect(store.computer(made.id)).toBeNull();
     expect(forgotten).toEqual([made.id]);
+  });
+
+  it("lists what Remove deletes without asking the provider, for a machine whose provider does not answer", async () => {
+    const { hosts, gcp, edits } = setup({ held: { key: true, token: false } });
+    const made = await hosts.add("gcp", null);
+    gcp.state = async () => { throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to Google Cloud. Run gcloud auth login."); };
+    await expect(edits.state(made.id)).rejects.toThrow("Not signed in to Google Cloud");
+    expect(await edits.state(made.id, false)).toMatchObject({
+      name: made.name, status: null,
+      removes: [{ what: "machine" }, { what: "disk" }, { what: "key" }],
+    });
   });
 
   it("leaves a computer the person has alone on Remove, and says what stays", async () => {

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { BlaxelSandboxOptionsSchema, DEFAULT_CLOUD_HOST_SPECS, type CloudHostSpec } from "@realm/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CtlError } from "../ctl/errors";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
@@ -152,16 +152,36 @@ describe("CloudHostService", () => {
     expect(hosts.list()).toEqual([]);
   });
 
+  it("keeps a Google Cloud machine's row as it was when gcloud is signed out, and says what to run", async () => {
+    const asked: string[] = [];
+    const signedOut: Gcloud = async (args) => {
+      asked.push(args.join(" "));
+      if (args[0] === "auth") return [];
+      throw new CtlError("CLOUD_PROVIDER_FAILED", "You do not currently have an active account selected.");
+    };
+    const store = new CloudHostsStore(openDatabase(join(tempDir("realm-cloud-"), "realm.db")));
+    const hosts = new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp: new GcpProvider(signedOut, () => "realm-hosts") })), () => 7);
+    store.insert({ id: "h1", spaceId: null, name: "build-box", spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account: null, accountId: null });
+    store.setCreated("h1", "realm-hosts/us-central1-a/build-box", null, null);
+    store.setState("h1", "failed", 1);
+    await expect(hosts.remove("h1")).rejects.toMatchObject({
+      code: "CLOUD_SIGNED_OUT",
+      message: "Realm could not delete build-box, so it stays here and may still be billing. Not signed in to Google Cloud. Run gcloud auth login. Then remove it again.",
+    });
+    expect(hosts.list()).toMatchObject([{ id: "h1", lastState: "failed", removeUnfinished: null }]);
+    expect(asked.some((a) => a.includes("delete"))).toBe(false);
+  });
+
   it("says a row is being removed, not unfinished, while its Remove is still running", async () => {
     const gcp = new FakeCloudProvider("gcp");
     const { hosts } = setup(gcp);
     const made = await hosts.add("gcp", null);
-    let finish = () => {};
+    let finish = null as (() => void) | null;
     gcp.destroy = (ref) => new Promise((resolve) => { finish = () => { gcp.machines.delete(ref); resolve(); }; });
     const removing = hosts.remove(made.id);
-    await Promise.resolve();
+    await vi.waitFor(() => expect(finish).not.toBeNull());
     expect(hosts.list()).toMatchObject([{ lastState: "destroying", removeUnfinished: null }]);
-    finish();
+    finish!();
     await removing;
   });
 

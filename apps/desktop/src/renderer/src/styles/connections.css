@@ -193,7 +193,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    moment you want them, and three lit buttons over a sentence is a toolbar. */
 .composer-goal-actions { display: flex; align-items: center; gap: 1px; margin-left: auto; opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out); }
-.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; transition-duration: var(--dur-instant); }
+.composer-goal:hover .composer-goal-actions, .composer-goal:focus-within .composer-goal-actions { opacity: 1; }
 /* Two lines, clamped. Enough to recognise a goal you set; the transcript holds the whole of it. */
 .composer-goal-objective { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink);
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -263,7 +263,9 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
   border-radius: var(--r-pill); corner-shape: round; background: var(--fill-1); color: var(--ink-2); }
 /* On the strip: the chip's own fill over the strip's ground, so the cut-out matches at rest and under
    the pointer alike. */
-.active-agent .active-agent-badge { background: linear-gradient(var(--fill), var(--fill)), var(--page); }
+.active-agent .active-agent-badge { background: var(--page); isolation: isolate; }
+.active-agent .active-agent-badge::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); border-radius: inherit;
+  background-color: var(--fill); transition: background-color var(--dur-hover) var(--ease-out); }
 .active-agent-badge .status-dot { width: 6px; height: 6px; }
 /* The sidebar's dot, without its ping (`.item-status::after`): the strip under the transcript already
    pings for these same agents, and two rings moving for one fact is the sidebar's reason not to. */
@@ -295,9 +297,10 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
    (z-index 1 on .composer keeps the card on top). Drawn unconditionally — where a session runs is
    standing context, not a streaming state. In normal flow inside .composer-dock, so the hero→docked
    transform carries it untouched. ── */
-/* What the strip drops as it narrows. The machine label goes first: Realm runs agents on this Mac
-   and no other, so at a narrow width the laptop glyph says everything the name does, and the name
-   is on the tooltip. Then the glyph itself.
+/* What the strip drops as it narrows. The machine label goes first: at a narrow width the computer's
+   mark says what the name does, and the name is on the tooltip and the chip's accessible name. Then
+   the chip itself, but only for a session on this Mac. A session on another computer keeps its mark
+   at every width, because it is the only sign on the strip of where that session runs.
    There is no `--branch-reserved` here any more — the branch group has the over-strip above the
    card, and with it went the only string on this row whose length was user data. What is left is a
    machine name, a space name and a meter, so the yielding order is these two steps and nothing has
@@ -306,7 +309,7 @@ details[open] > summary > .disclosure-mark { rotate: 90deg; }
   .composer-understrip .strip-machine .chip-label { display: none; }
 }
 @container (max-width: 420px) {
-  .composer-understrip .strip-machine { display: none; }
+  .composer-understrip .strip-machine:not(.strip-elsewhere) { display: none; }
 }
 .understrip-end { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 

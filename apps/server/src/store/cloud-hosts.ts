@@ -66,6 +66,16 @@ export class CloudHostsStore {
       .run(input.id, input.driver, input.driver, input.spaceId, input.name, JSON.stringify(input.ssh), input.hostKeyFp.join(","), t, t);
   }
 
+  /** The computer the person has, added with `driver`, that Realm logs in to as `target`'s user at its
+   *  host and port: the oldest, should two have been added before Add looked. */
+  attachedAt(driver: string, target: SshTarget): string | null {
+    const rows = this.db.prepare("SELECT id, ssh_json FROM cloud_hosts WHERE driver = ? AND ssh_json IS NOT NULL ORDER BY created_at, id").all(driver) as { id: string; ssh_json: string }[];
+    return rows.find((r) => {
+      const t = SshTargetSchema.safeParse(JSON.parse(r.ssh_json));
+      return t.success && t.data.host === target.host && t.data.port === target.port && t.data.user === target.user;
+    })?.id ?? null;
+  }
+
   account(id: string): string | null {
     const r = this.db.prepare("SELECT account FROM cloud_hosts WHERE id = ?").get(id) as { account: string | null } | undefined;
     return r?.account ?? null;
@@ -178,6 +188,10 @@ export class CloudHostsStore {
 
   rename(id: string, name: string): void {
     this.db.prepare("UPDATE cloud_hosts SET name = ?, updated_at = ? WHERE id = ?").run(name, now(), id);
+  }
+
+  setSpace(id: string, spaceId: string | null): void {
+    this.db.prepare("UPDATE cloud_hosts SET space_id = ?, updated_at = ? WHERE id = ?").run(spaceId, now(), id);
   }
 
   /** Realm's own labels on it; a row with none has `{}`. */

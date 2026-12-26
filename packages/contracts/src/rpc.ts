@@ -2345,8 +2345,9 @@ export const Methods = {
   /** Where a computer's own log file is (`~/Realm/logs/computers/<id>.log`). */
   "computers.log": { params: z.object({ id: IdSchema }), result: z.object({ path: z.string() }) },
   /** What Edit shows about a computer now: its provider asked afresh, its setup, labels and price, and
-   *  exactly what Remove would delete. Edit asks again every few seconds while it is open. */
-  "computers.state": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },
+   *  exactly what Remove would delete. Edit asks again every few seconds while it is open. `ask: false`
+   *  asks the provider nothing and answers a null status, for Remove's confirm. */
+  "computers.state": { params: z.object({ id: IdSchema, ask: z.boolean().optional() }), result: ComputerStateSchema },
   /** Start and Stop, for a driver that can stop its computers. Each is only ever the person's click,
    *  and answers once the provider has done it. */
   "computers.start": { params: z.object({ id: IdSchema }), result: ComputerStateSchema },

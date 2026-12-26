@@ -34,7 +34,7 @@ button.cc-row:hover:not(:disabled) { background: var(--fill-2); }
 button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { background: var(--fill-3); }
 .cc-row[data-on] { background: var(--accent-tint); }
 :is(button.cc-row:hover:not(:disabled), .cc-row[data-on])::before,
-:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { display: none; }
+:is(button.cc-row:hover:not(:disabled), .cc-row[data-on]) + .cc-row::before { opacity: 0; }
 .cc-row:disabled { opacity: .55; }
 .cc-mk { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink); }
 .cc-glyph { display: grid; place-items: center; flex: none; width: 28px; height: 28px; color: var(--ink-2); }
@@ -42,6 +42,9 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
 .cc-nm { font: var(--t-weight-medium) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-neu { font-weight: var(--t-weight-regular); color: var(--ink-3); }
 .cc-ln { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* A row that cannot add yet says what to do instead, often a command to run, so its line wraps
+   rather than cutting the command off. */
+.cc-blocked .cc-ln { white-space: normal; text-wrap: pretty; }
 .cc-end { display: flex; align-items: center; gap: var(--sp-2); flex: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-3); }
 
 /* A status row: a glyph in its state's ink, the sentence in body ink, one action. */

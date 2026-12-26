@@ -53,6 +53,7 @@ import { PaneFor } from "./panes/registry";
 import { useApplyTheme } from "./theme/useTheme";
 import { useZoom } from "./theme/zoom";
 import { installRubberBand } from "./rubber-band";
+import { installNavKeys } from "./nav-keys";
 import { installPressTracking } from "./press-tracking";
 import { installTooltips } from "./tooltips";
 import { installCaret } from "./caret";
@@ -332,9 +333,14 @@ export function ScrollbarStyleBridge() {
   return null;
 }
 
-/** A held button's highlight follows the pointer (press-tracking.ts). */
+/** A held button's highlight follows the pointer (press-tracking.ts), and a highlight the arrow keys
+ *  move goes without the pointer's ease (nav-keys.ts). */
 export function PressTrackingBridge() {
-  useEffect(() => installPressTracking(document), []);
+  useEffect(() => {
+    const unpress = installPressTracking(document);
+    const unkeys = installNavKeys(document);
+    return () => { unpress(); unkeys(); };
+  }, []);
   return null;
 }
 

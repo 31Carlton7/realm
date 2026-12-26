@@ -1324,8 +1324,8 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
     computerSetup: async (id, from) => { calls.push(`computerSetup:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerSetupGet: async (id) => { calls.push(`computerSetupGet:${id}`); return { hostId: id, state: "not-set-up", steps: [] }; },
     computerLog: async (id) => { calls.push(`computerLog:${id}`); return { path: `/scratch/logs/computers/${id}.log` }; },
-    computerState: async (id) => {
-      calls.push(`computerState:${id}`);
+    computerState: async (id, ask) => {
+      calls.push(`computerState:${id}${ask === false ? ":stored" : ""}`);
       const state = data.computerStates[id];
       if (!state) throw new RpcError("NOT_FOUND", `no computer ${id}`);
       return state;
@@ -1349,6 +1349,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       calls.push(`computerRemove:${id}`);
       delete data.computerStates[id];
       data.cloud.hosts = data.cloud.hosts.filter((h) => h.id !== id);
+      data.hosts = data.hosts.filter((h) => h.id !== id);
     },
     computerUpdate: async (id, from) => { calls.push(`computerUpdate:${id}:${from ?? ""}`); return { hostId: id, state: "setting-up", steps: [] }; },
     computerVersion: async (id) => { calls.push(`computerVersion:${id}`); return data.computerRealm[id] ?? { version: "3.2.0", protocol: 2, fit: "same" }; },

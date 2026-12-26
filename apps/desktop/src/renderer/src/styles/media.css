@@ -155,6 +155,14 @@ body[data-media-viewer] .main > :not(.media-viewer), body[data-media-viewer] .qu
    the panes have rather than the head's canvas painted across it (the owner, 12-24). */
 body[data-media-viewer] .workspace-frame::before, body[data-media-viewer] .workspace-frame::after,
 body[data-media-viewer] .main::after { z-index: var(--z-media-viewer-chrome); }
+/* Over a split the panes are two sheets, the chat's and the side panel's, but the viewer is one file:
+   its sheet runs the whole column to the window's gap, as a page's does (sidebar.css), and its ground is
+   the theme's canvas, so a video or a sound stands on the face a picture does rather than on the
+   window's material. The viewer keeps inside that sheet, and its head and stage take its corners
+   (12-25: the chat's rim, its corner and the strip beside it were drawn across the video). */
+body[data-media-viewer] .main::before, body[data-media-viewer] .main::after { --sheet-end: calc(var(--pane-gap) - var(--frame-border)); }
+body[data-media-viewer] .main::before { background: var(--canvas); }
+.main > .media-viewer { inset: 0 calc(var(--pane-gap) - var(--frame-border)) var(--pane-gap) 0; }
 /* The window's back and forward stay in view: they are the title bar's, and the viewer's crumb starts after them. */
 body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 /* The title bar's row (30-image-viewer .crumb): the window's back and forward ride above it, so it starts after them. */
@@ -169,7 +177,7 @@ body[data-media-viewer] .window-lead { z-index: var(--z-media-viewer-chrome); }
 /* Opaque, on the canvas the picture stands on, so the head and the stage read as one sheet and nothing
    of the window shows through the row (the owner, 12-05: no transparent surfaces for now). */
 .media-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; height: 52px; background: var(--canvas);
-  padding: 0 12px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
+  border-radius: var(--pane-corner) var(--pane-corner) 0 0; corner-shape: var(--corner-frame); padding: 0 12px; user-select: none; -webkit-user-select: none; -webkit-app-region: drag; }
 .media-viewer-head button { -webkit-app-region: no-drag; }
 /* The name is the one item of unbounded length in the row, so it alone yields; the count and the
    size beside it are a few characters that always fit. */
@@ -188,7 +196,8 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0; }
 /* The file takes whatever the prompter and its exchange leave. No floor: a floor taller than what a
    short window leaves pushed the prompter off the window's foot, and the picture fits any box. */
-.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; padding-bottom: calc(var(--viewer-chat-h) + 8px); }
+.media-viewer-stagewrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; padding-bottom: calc(var(--viewer-chat-h) + 8px);
+  border-radius: 0 0 var(--pane-corner) var(--pane-corner); corner-shape: var(--corner-frame); overflow: clip; }
 /* A picture's canvas runs on under the prompter, which floats over it. */
 .media-viewer-stagewrap:has(.media-viewer-picture) { padding-bottom: 0; }
 .media-viewer-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center;
@@ -266,7 +275,7 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-zoom { min-width: 48px; height: 28px; padding: 0; border: none; border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); background: none;
   font-size: var(--t-small); line-height: var(--t-small-line); font-variant-numeric: tabular-nums; color: var(--ink);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
-.media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); transition: none; }
+.media-viewer-zoom:hover:not(:disabled) { background: var(--fill-2); }
 .media-viewer-tools-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
 /* The zoom bar and, while marking, the markup bar beside it; on a narrow stage the second wraps under,
    and at the window's floor its own tools wrap too, clear of the window's edges. */
@@ -289,8 +298,8 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-swatch { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: none; background: none;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .media-viewer-swatch > span { width: 14px; height: 14px; border-radius: var(--r-pill); box-shadow: var(--shadow-edge-inset-strong); }
-.media-viewer-swatch > span { transition: transform var(--dur-hover) var(--ease-out); }
-.media-viewer-swatch:hover > span { transform: scale(1.1); }
+.media-viewer-swatch { transition: background-color var(--dur-hover) var(--ease-out); }
+.media-viewer-swatch:hover { background: var(--fill-2); }
 .media-viewer-swatch[aria-pressed="true"] > span { outline: 1.5px solid var(--ink-2); outline-offset: 2px; }
 .media-viewer-markup-act { height: 28px; padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
 /* Where a text mark is typed: on the picture, at the size and in the ink it will be drawn, its
@@ -307,11 +316,21 @@ span.media-viewer-from { align-self: center; }
 .media-viewer-version[data-on] { background: var(--fill-3); color: var(--ink); font-weight: var(--t-weight-medium); }
 .media-viewer-new-dot { width: 6px; height: 6px; margin-left: 6px; border-radius: var(--r-pill); background: var(--accent); }
 /* A video or a sound keeps the transcript's own player, given the window's width. Resting, so no
-   shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face. */
-.media-viewer-player { display: flex; justify-content: center; width: min(1200px, 100%); max-height: 100%; }
-.media-viewer-player .media-video { width: auto; max-width: 100%; max-height: 100%; background: transparent; }
-.media-viewer-player .media-el { max-height: calc(100vh - 260px); max-width: 100%; width: auto; background: transparent; }
+   shadow: the raised stack drew a dark halo the size of the window round a clip on the dark face.
+   A video is fitted to the stage by its own ratio (`--video-ratio`, VideoPlayer), never by the size
+   of what it shows: laid out by that, it was 300 × 150 before it loaded, the poster's size until it
+   played and the frame's after, so the player jumped in size as it started (12-25). Until the clip
+   says its ratio it is not shown. */
+.media-viewer-player { flex: 1 1 auto; align-self: stretch; min-height: 0; display: flex; align-items: center; justify-content: center;
+  container-type: size; }
+.media-viewer-player .media-video { width: min(1200px, 100cqw, 100cqh * var(--video-ratio)); max-width: none; max-height: none; background: transparent; }
+.media-viewer-player .media-video:not([data-ratio], .video-failed) { opacity: 0; }
+.media-viewer-player .media-el { width: 100%; max-width: none; max-height: none; aspect-ratio: var(--video-ratio); background: transparent; }
 .media-viewer-player .media-audio { width: min(560px, 100%); background: var(--fill-1); }
+/* The rule above gives every .media-el the player's full width, which left the name no room and cut it
+   to "tone…". The sound's element takes what the name leaves; the name is cut only when it cannot fit. */
+.media-viewer-player .media-audio .media-el { width: auto; flex: 1 1 200px; }
+.media-viewer-player .media-audio-name { flex: 0 1 auto; }
 
 /* The quick chat about the file: its exchange, where its questions go, and the prompter — on the
    prompter's own column, so the answer reads where the next question is typed. */
@@ -390,6 +409,9 @@ span.media-viewer-from { align-self: center; }
    nothing: the frames are behind a full-window overlay. Scoped to the app's own tree, because the
    viewer's exchange is a transcript too and its frames are the point. */
 body[data-media-viewer] .app .media-el { visibility: hidden; }
+/* The viewer is portalled into the frame's own content box (`main.main`, inside `.app`), so its own
+   player is shown back: hidden, a video in the viewer was its controls over an empty stage (12-25). */
+body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }
 
 /* An embedded ![](…) sits in the prose that referred to it, so it keeps a paragraph's rhythm rather
    than the strip's. The placeholder span is display:block for the same reason — it holds a frame. */

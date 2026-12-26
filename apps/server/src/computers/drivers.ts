@@ -7,6 +7,22 @@ import type { MachineDriverFactory } from "./driver";
 /** AWS stays behind REALM_AWS_HOSTS=1 until an add and a remove have run against real AWS. */
 export const awsHostsOn = () => process.env.REALM_AWS_HOSTS === "1";
 
+/**
+ * Which kinds of computer Add offers in this release, one switch each, so a kind comes back by its line
+ * here alone. 3.2 offers a Linux computer the person has and Google Cloud; AWS waits on its gate, and
+ * Blaxel on 3.2.x. A kind switched off still lists, edits and removes the computers already made with
+ * it. Another Mac is not a kind yet: checking a computer the person has refuses one.
+ */
+export const OFFERED_IN_ADD: Record<string, () => boolean> = {
+  existing: () => true,
+  gcp: () => true,
+  aws: awsHostsOn,
+  blaxel: () => false,
+};
+
+/** Whether Add offers the kind `id`. One this list does not name yet, such as a test's, is offered. */
+export const offeredInAdd = (id: string): boolean => OFFERED_IN_ADD[id]?.() ?? true;
+
 /** How long a computer waits with no turn and no client before it stops itself. Its switch is never. */
 export const IDLE_STOP_CHOICES = [
   { value: "15", label: "15 minutes" }, { value: "30", label: "30 minutes" }, { value: "60", label: "1 hour" },

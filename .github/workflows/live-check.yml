@@ -75,6 +75,7 @@ on:
           - floating-pane-live.mjs
           - frame-edge-live.mjs
           - header-prompter-live.mjs
+          - hover-all-live.mjs
           - hover-audit-live.mjs
           - hover-fade-live.mjs
           - hover-reveal-live.mjs
@@ -94,6 +95,7 @@ on:
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
           - page-entrance-live.mjs
+          - pane-top-band-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
@@ -132,6 +134,7 @@ on:
           - transcript-fade-live.mjs
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
+          - viewer-over-split-live.mjs
           - waiting-line-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs

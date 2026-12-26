@@ -11,7 +11,7 @@
 /* The card's actions, pushed right and quiet until the card is under the pointer — a plan is
    something to READ first, and three glyphs at full strength beside its title compete with it. */
 .plan-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
-.plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; transition-duration: var(--dur-instant); }
+.plan-card:hover .plan-actions, .plan-actions:focus-within { opacity: 1; }
 /* Its glyph and words on one line at the icon buttons' height, as every quiet button with a glyph is. */
 .plan-implement-with { --btn-h: var(--h-sm); display: inline-flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
 .plan-implement-with > svg { flex: none; }

@@ -614,7 +614,8 @@
    control too, laid out in equal columns (`.mp-seg`). */
 .seg { --seg-h: 26px; display: inline-flex; gap: var(--sp-0-5); margin: 0; min-height: var(--seg-h); padding: var(--seg-pad); border: none;
   border-radius: var(--r-md); corner-shape: var(--corner-md); background: var(--fill-2); }
-/* No transition: a segment is a choice, and a choice changes instantly both ways (design.md). */
+/* A segment's fill takes no transition: it is the choice, and a choice changes instantly both ways
+   (design.md). Only its hover ink eases (styles/motion.css). */
 .seg-opt {
   min-height: calc(var(--seg-h) - 2 * var(--seg-pad)); padding: 3px 9px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2);
   border-radius: var(--r-sm); corner-shape: var(--corner-sm); white-space: nowrap;

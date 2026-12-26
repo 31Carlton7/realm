@@ -103,11 +103,19 @@
 /* The time is in the secondary ink: the tertiary measured 3.35:1 on the dark canvas, under the floor
    every ink tier has to clear (design.md, "Quiet text is text"). */
 /* A row's own controls, under the pointer or the keyboard (or while a delete waits on its second
-   ask): they take the mark's place at the far end, and the time stays. The state words give way. */
-.space-sessions-actions { position: relative; z-index: var(--z-local-overlay); flex: none; display: none; align-items: center; gap: 2px; margin-right: -4px; }
+   ask): they stand over the far end of the row and cross-fade there with the time and the mark, on
+   the hover timing, so nothing moves. Where they reach past the time, the snippet's end fades out
+   under them on the same timing: a registered number in a mask that is on at rest. */
+.space-sessions-actions { position: absolute; z-index: var(--z-local-overlay); right: 4px; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 2px;
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease-out); }
 .space-sessions-actions .btn { --btn-h: 28px; padding: 0 10px; }
-.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]) .space-sessions-actions { display: flex; }
-.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]):has(.space-sessions-actions) .space-sessions-dot { display: none; }
+.space-sessions-time, .space-sessions-dot { transition: opacity var(--dur-hover) var(--ease-out); }
+@property --sessions-veil { syntax: "<number>"; inherits: true; initial-value: 0; }
+.space-sessions-row { transition: background-color var(--dur-hover) var(--ease-out), --sessions-veil var(--dur-hover) var(--ease-out); }
+.space-sessions-snippet { mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--sessions-veil))) var(--sp-8), #000 calc(var(--sp-8) + var(--sp-3))); }
+.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]) .space-sessions-actions { opacity: 1; pointer-events: auto; }
+.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]):has(.space-sessions-actions) { --sessions-veil: 1; }
+.space-sessions-row:is(:hover, :has(:focus-visible), [data-armed]):has(.space-sessions-actions) :is(.space-sessions-time, .space-sessions-dot) { opacity: 0; }
 .space-sessions-row .rename { flex: 1; min-width: 0; }
 .space-sessions-none { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .space-sessions-start { margin-top: 12px; }
