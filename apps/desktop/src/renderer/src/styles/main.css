@@ -137,9 +137,9 @@ button.panel-title:hover { background: var(--fill-2); }
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
 /* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
-   panes show when they are see-through. */
+   panes show when they are see-through. The tab showing is the fill step in both faces: light's canvas
+   is the row's own colour there, and a tab spanning the strip then read as the window's title. */
 .panel[data-tabbed] { --tabs-ground: var(--chrome-ground); --tab-on: var(--fill-3); }
-:root[data-mode="light"] .panel[data-tabbed] { --tab-on: var(--canvas); }
 /* A top pane's bar IS the window's title row, the side panel's tabs included (the owner, 12-04: "move
    the tabs up here"): it stands on the row's ground and moves the window between its controls, and
    what the pane shows starts under the rim, a row higher than when the tabs had a row of their own. */

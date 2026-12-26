@@ -3979,6 +3979,17 @@ describe("the side panel's surfaces", () => {
     for (const body of grounds) expect(body).toMatch(/--tabs-ground: var\(--(chrome-ground|page)\)/);
   });
 
+  it("fills the tab showing in both faces, a step off the strip's ground", () => {
+    /* In light the tab showing took the canvas, which is the strip's own colour there: one tab spanning
+       the strip read as the window's title, and of two nobody could tell which showed (12-25). It takes
+       the fill step the Documents row's chosen file takes. THE MUTANTS: the light face given the canvas
+       again, or the panel's chosen fill dropped so the light token's canvas comes through. */
+    expect(bodiesFor(".panel[data-tabbed]").join(" ")).toContain("--tab-on: var(--fill-3)");
+    expect(bodiesFor(".pane-tab[data-active]").join(" ")).toContain("background: var(--tab-on)");
+    const canvas = RULES.filter((r) => r.selectors.some((x) => /\.panel|\.pane-tab|\.documents-tab/.test(x)) && /--tab-on: var\(--canvas\)/.test(r.body));
+    expect(canvas.map((r) => r.selectors.join(", "))).toEqual([]);
+  });
+
   it("rings a painted tab on the curve it is painted with, never round its square box", () => {
     /* Under the painter a documents tab's box is square (`border-radius: 0`) and its fill is the
        curve, so the lift's ring — a box-shadow — traced square corners round a round pill (09). The

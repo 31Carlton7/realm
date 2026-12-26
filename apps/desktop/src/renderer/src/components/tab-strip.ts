@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * What a tab menu's Close others and Close to the right take from a strip, read in the order the strip
@@ -11,21 +11,39 @@ export function tabsToClose<T>(shown: readonly T[], at: T, which: "others" | "ri
 }
 
 /**
- * The tab showing is brought clear of the strip's dissolve when it CHANGES (chosen, or opened past the
- * strip's end), so it is never the one selected under the fade or off the edge. Only then: a strip
- * someone has scrolled by hand stays where they put it.
+ * Where a strip scrolls to so a tab `width` wide at `left` (in the strip's content) stands clear of its
+ * dissolve, `band` deep at each end; null when it already does. A tab wider than the room between the
+ * bands lines up its start, where its title reads from.
  */
-export function useActiveTabInView(strip: RefObject<HTMLElement | null>, active: string | null, selector: string): void {
-  useLayoutEffect(() => {
+export function scrollToShow(left: number, width: number, scrollLeft: number, clientWidth: number, maxScroll: number, band: number): number | null {
+  const to = left < scrollLeft + band || width > clientWidth - 2 * band ? left - band
+    : left + width > scrollLeft + clientWidth - band ? left + width - clientWidth + band
+    : scrollLeft;
+  const clamped = Math.min(Math.max(to, 0), Math.max(maxScroll, 0));
+  return clamped === scrollLeft ? null : clamped;
+}
+
+/**
+ * The tab showing is brought clear of the strip's dissolve when it CHANGES (chosen, or opened past the
+ * strip's end), and on whatever the returned function is called for: the strip starting to run over,
+ * and its size settling after a resize (`useStripOverflows`). A strip someone has scrolled by hand
+ * otherwise stays where they put it. It reads the shown tab's offsets and the strip's scroll box, and
+ * writes only when the tab is out of view.
+ */
+export function useActiveTabInView(strip: RefObject<HTMLElement | null>, active: string | null, selector: string): () => void {
+  const band = useRef<number | null>(null);
+  const bring = useCallback(() => {
     const el = strip.current;
     const tab = el?.querySelector<HTMLElement>(selector);
     if (!el || !tab) return;
-    const band = parseFloat(getComputedStyle(el).getPropertyValue("--fade-w")) || 0;
-    const s = el.getBoundingClientRect(), t = tab.getBoundingClientRect();
-    // A tab wider than the room left between the bands lines up its start, where its title reads from.
-    if (t.left < s.left + band || t.width > s.width - 2 * band) el.scrollLeft -= s.left + band - t.left;
-    else if (t.right > s.right - band) el.scrollLeft += t.right - (s.right - band);
-  }, [active]);
+    band.current ??= parseFloat(getComputedStyle(el).getPropertyValue("--fade-w")) || 0;
+    // offsetLeft ignores the strip's scroll; it is measured from the strip only when the strip positions it.
+    const left = tab.offsetParent === el ? tab.offsetLeft : tab.offsetLeft - el.offsetLeft - el.clientLeft;
+    const to = scrollToShow(left, tab.offsetWidth, el.scrollLeft, el.clientWidth, el.scrollWidth - el.clientWidth, band.current);
+    if (to !== null) el.scrollLeft = to;
+  }, [strip, selector]);
+  useLayoutEffect(bring, [active, bring]);
+  return bring;
 }
 
 /** Pixels one notch of a wheel that reports in lines moves, as Chromium scrolls a line. */
@@ -88,24 +106,37 @@ export function usePinsCrowd(strip: RefObject<HTMLElement | null>, pins: number)
  *  slack, because a tab's width is fractional and the scroll width is rounded. */
 export const overflows = (scrollWidth: number, clientWidth: number): boolean => scrollWidth - clientWidth > 1;
 
+/** How long a strip's size stays still before a resize counts as settled. */
+export const SETTLE_MS = 200;
+
 /**
  * Whether any of a strip's scrollers runs past its room, which is when Show all tabs appears. The
  * tabs' own widths are the stylesheet's (an even share of the strip, down to the minimum), so a
  * resize needs no script; this only reads each scroller's two widths, on its resize and when the
- * tabs in them change (`tabs`, a key of each scroller's ids), never a tab's box.
+ * tabs in them change (`tabs`, a key of each scroller's ids), never a tab's box. `settled` runs once
+ * when the strip starts to run over and once after each resize settles, never per frame of one.
  */
-export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | null>[], tabs: string): boolean {
+export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | null>[], tabs: string, settled?: () => void): boolean {
   const [over, setOver] = useState(false);
+  const onSettled = useRef(settled);
+  onSettled.current = settled;
   useLayoutEffect(() => {
     const els = scrollers.map((r) => r.current).filter((el): el is HTMLElement => !!el);
     const measure = () => setOver(els.some((el) => overflows(el.scrollWidth, el.clientWidth)));
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      measure();
+      clearTimeout(timer);
+      timer = setTimeout(() => onSettled.current?.(), SETTLE_MS);
+    });
     for (const el of els) ro.observe(el);
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; which tabs each holds is what moves
   }, [tabs]);
+  // After the render that brings Show all tabs in, which takes its width from the scroller.
+  useLayoutEffect(() => { if (over) onSettled.current?.(); }, [over]);
   return over;
 }
 

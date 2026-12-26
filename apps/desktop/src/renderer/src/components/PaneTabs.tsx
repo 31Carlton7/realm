@@ -147,7 +147,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const addBtn = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   // Chosen from the sidebar, or opened by an agent past the strip's end.
-  useActiveTabInView(strip, activeId, ".pane-tab[data-active]");
+  const bringStrip = useActiveTabInView(strip, activeId, ".pane-tab[data-active]");
   useWheelScrollsSideways(strip);
   /* The pinned tabs take their share of the strip at most (`--tab-pins-share`) and scroll past it,
      keeping their glyphs alone once their names would crowd the rest: the "+" and a tab that scrolls
@@ -155,10 +155,11 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const bar = useRef<HTMLDivElement>(null);
   const pinGroup = useRef<HTMLDivElement>(null);
   const pinsCrowd = usePinsCrowd(bar, pinned.length);
-  useActiveTabInView(pinGroup, activeId, ".pane-tab[data-active]");
+  const bringPins = useActiveTabInView(pinGroup, activeId, ".pane-tab[data-active]");
   useWheelScrollsSideways(pinGroup, pinned.length > 0);
-  /* Past their minimum width the tabs scroll, and Show all tabs comes in at the strip's end. */
-  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.map((t) => t.id).join()}|${loose.map((t) => t.id).join()}`);
+  /* Past their minimum width the tabs scroll, and Show all tabs comes in at the strip's end. The tab
+     showing stays in view as the strip starts to run over and once a resize settles. */
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.map((t) => t.id).join()}|${loose.map((t) => t.id).join()}`, () => { bringStrip(); bringPins(); });
   const ids = tabs.map((t) => t.id);
   /** The tabs in the scroller, which is where a drag along the strip reorders. */
   const looseIds = loose.map((t) => t.id);

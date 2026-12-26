@@ -5,7 +5,8 @@
  *   1. The side panel's tabs and the Documents row's files at 1, 2, 4, 8 and 20 tabs, in a wide window
  *      and a narrow one: every tab the same width within a pixel and none under the minimum; until
  *      the minimum the tabs and the "+" fill the strip to its end; past it the strip scrolls and Show
- *      all tabs is there. A wide tab's glyph and name are centred in it.
+ *      all tabs is there. A wide tab's glyph and name are centred in it. The tab showing is wholly in
+ *      its scroller's view, and in both faces its fill stands off the strip's ground.
  *   2. The list: every tab in the strip's order, a row's click shows its tab and puts the list away,
  *      a row's × closes its tab with the list left up, Escape puts it away. A page's tab is muted from
  *      birth under quiet mode, so its row wears the muted mark (an audible page needs sound, which
@@ -24,6 +25,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { inflateSync } from "node:zlib";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
@@ -62,6 +64,31 @@ function rpc(port, token) {
     close: () => ws.close(),
   };
 }
+
+/** RGBA or RGB, 8 bits a channel: what Page.captureScreenshot writes. */
+function decodePng(buf) {
+  let p = 8, w = 0, h = 0, bpp = 0;
+  const idat = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p), type = buf.toString("ascii", p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + len);
+    if (type === "IHDR") { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bpp = { 2: 3, 6: 4 }[d[9]]; }
+    else if (type === "IDAT") idat.push(d);
+    else if (type === "IEND") break;
+    p += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = w * bpp, px = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? px[o + x - bpp] : 0, b = y ? px[o - stride + x] : 0, c = x >= bpp && y ? px[o - stride + x - bpp] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      px[o + x] = (raw[src + x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f]) & 255;
+    }
+  }
+  return { w, h, bpp, px };
+}
+/** The mean of a pixel's three channels: the grey level a fill comes to. */
+const grey = (img, x, y) => { const o = (Math.round(y) * img.w + Math.round(x)) * img.bpp; return (img.px[o] + img.px[o + 1] + img.px[o + 2]) / 3; };
 
 /** One quiet page, for a tab that is a real page (its sound state comes from its webContents). */
 const site = await new Promise((resolve) => {
@@ -156,7 +183,10 @@ try {
       const bar = (${js(which)} === 'pane' ? host.querySelector('.pane-strip') : host.querySelector('.documents-tabs'));
       const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
       const short = Math.round((end - sc.nextElementSibling.getBoundingClientRect().right) * 100) / 100;
-      return { n: tabs.length, widths, room: sc.clientWidth, short, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all') }; })()`);
+      const on = host.querySelector(${js(s.tab + "[data-active]:not(.documents-home-tab)")});
+      const box = on?.parentElement.getBoundingClientRect(), t = on?.getBoundingClientRect();
+      const shown = on && { name: on.textContent.trim().slice(0, 40), from: Math.round((t.left - box.left) * 100) / 100, to: Math.round((box.right - t.right) * 100) / 100 };
+      return { n: tabs.length, widths, room: sc.clientWidth, short, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all'), shown }; })()`);
   };
   const judge = (which, label, r) => {
     if (!r || r.n === 0) { console.log("SKIP", which, label, "no strip drawn", js(r)); return; }
@@ -167,6 +197,7 @@ try {
     if (r.over) check(`${at}: the strip scrolls only once its tabs are at the minimum`, lo <= min + 0.5, { lo, min });
     else check(`${at}: the tabs and the "+" fill the strip, no empty bar`, Math.abs(r.short) <= 3, { short: r.short, lo });
     check(`${at}: Show all tabs is there exactly when the strip scrolls`, r.showAll === r.over, { showAll: r.showAll, over: r.over });
+    if (r.shown) check(`${at}: the tab showing is wholly in the strip's view`, r.shown.from >= -0.5 && r.shown.to >= -0.5, r.shown);
   };
   /** In each tab of a strip, how far its glyph-and-name group's centre is off the centre of the room
    *  the tab gives it: the label, which the tab's close stands beside when it is in the row. */
@@ -180,9 +211,21 @@ try {
   /** Both strips, as one picture: the side panel's bar, the Documents row and the head under it. */
   const stripsBox = () => ev(`(() => { const s = ${SIDE}.getBoundingClientRect(); const d = ${PANE}.querySelector('.documents-tabs').getBoundingClientRect();
     return { x: s.left, y: s.top, width: s.width, height: d.bottom - s.top + 8 }; })()`);
+  /** The side panel's tab showing against the strip's ground, sampled off a capture: the tab's fill
+   *  inside its left padding, beside its glyph, and the strip's padding just over it. Light's canvas
+   *  is 9 levels off its page, so a margin of 12 tells the fill step from it. */
+  const shownFill = async (label, face) => {
+    const t = await ev(`(() => { const r = ${SIDE}.querySelector('.pane-tab[data-active]')?.getBoundingClientRect(); return r && { x: r.left, y: r.top - 3, width: 12, height: r.height + 3 }; })()`);
+    if (!t) return;
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { ...t, scale: 1 } });
+    const img = decodePng(Buffer.from(data, "base64")), k = img.w / t.width;
+    const ground = grey(img, 6 * k, 0.5 * k), fill = grey(img, 6 * k, (3 + (t.height - 3) / 2) * k);
+    check(`pane ${label}, ${face}: the tab showing stands off the strip's ground`, Math.abs(fill - ground) >= 12, { fill: Math.round(fill), ground: Math.round(ground) });
+  };
   const shoot = async (name, box) => {
     for (const face of ["dark", "light"]) {
       await theme(face);
+      if (!box) await shownFill(name, face);
       const file = path.join(SHOTS, `${TAG}-${name}-${face}.png`);
       await app.screenshot(file, box ?? (await stripsBox()));
       console.log("SHOT", file);

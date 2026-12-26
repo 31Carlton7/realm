@@ -677,7 +677,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
 }) {
   const strip = useRef<HTMLDivElement>(null);
   useDissolve(strip, "x");
-  useActiveTabInView(strip, active, ".documents-tab[data-active]");
+  const bringStrip = useActiveTabInView(strip, active, ".documents-tab[data-active]");
   useWheelScrollsSideways(strip);
   const [menuAt, setMenuAt] = useState<{ path: string; x: number; y: number } | null>(null);
   const press = useTabPress();
@@ -686,12 +686,13 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   const pinGroup = useRef<HTMLDivElement>(null);
   const pinsCrowd = usePinsCrowd(row, pinned.length);
   useDissolve(pinGroup, "x");
-  useActiveTabInView(pinGroup, active, ".documents-tab[data-active]");
+  const bringPins = useActiveTabInView(pinGroup, active, ".documents-tab[data-active]");
   useWheelScrollsSideways(pinGroup, pinned.length > 0);
   const loose = tabs.filter((p) => !pinned.includes(p));
   const shown = [...pinned, ...loose];
-  // Past their minimum width the files scroll, and Show all tabs comes in after New.
-  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`);
+  // Past their minimum width the files scroll, and Show all tabs comes in after New. The file showing
+  // stays in view as the row starts to run over and once a resize settles.
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`, () => { bringStrip(); bringPins(); });
   /* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and the
      extension is what chose the editor — so its tab keeps it. A document's is its name. */
   const nameOf = (path: string) => documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path);

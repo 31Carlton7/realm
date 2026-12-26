@@ -1654,7 +1654,9 @@ state change.
   tab's glyph and the start of its name. A cap per tab left empty bar beside two tabs in a wide pane,
   the thing the owner's shot showed. A tab's glyph and name stand centred in it, as Safari's titles do,
   since a name at the left of a wide tab sits far from its close; a name too long for its tab fills it
-  and ends in an ellipsis. Past the minimum the strip scrolls sideways (12-21: "horizontally
+  and ends in an ellipsis. The tab showing is the fill step in both faces: light's canvas is the
+  strip's own colour, and a tab spanning the strip on it read as the window's title (12-25). It stays
+  in view as the strip starts to run over and once a resize settles, not only when it changes. Past the minimum the strip scrolls sideways (12-21: "horizontally
   scrollable") and Show all tabs, a chevron for the list it drops, comes in at its end: every tab with
   its speaker and its close. Narrowing tabs by their own widths squeezed some to a letter while a long
   title kept its width beside them, which an equal share down to one minimum cannot do. The split is
