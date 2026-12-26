@@ -79,6 +79,30 @@ describe("the Documents row's Library", () => {
   });
 });
 
+describe("a file tab's menu", () => {
+  it("hands the keyboard back past the tab when the pointer opened it, so no ring lands on the tab", async () => {
+    /* The panel's own tabs' rule (pane-tabs.test.tsx), on the same code: a right-click focuses the
+       tab's label, and a menu that gave the keyboard back to it on Escape had the browser ring it as
+       keyboard focus. THE MUTANT: the Documents menu returning focus to what had it when it opened. */
+    await mount();
+    const field = document.body.appendChild(document.createElement("textarea"));
+    for (const from of [field, null]) {
+      if (from) from.focus(); else (document.activeElement as HTMLElement | null)?.blur();
+      const tab = screen.getByTitle("todo.md").closest<HTMLElement>(".documents-tab")!;
+      const label = within(tab).getByTitle("todo.md");
+      fireEvent.pointerDown(label, { button: 2 });
+      label.focus();
+      fireEvent.contextMenu(label);
+      expect(screen.getByRole("menu", { name: "Tab todo.md" })).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab todo.md" })).toBeNull());
+      expect(document.activeElement).not.toBe(label);
+      if (from) expect(document.activeElement).toBe(field);
+    }
+    field.remove();
+  });
+});
+
 describe("pinned files", () => {
   it("stand on the Library's side of the hairline, outside the scroller, and are still there after a relaunch", async () => {
     // THE MUTANTS: the pin drawn in the scroller, or never written to the strip's row.

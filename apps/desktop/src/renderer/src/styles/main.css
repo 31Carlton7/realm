@@ -109,15 +109,14 @@ button.panel-title:hover { background: var(--fill-2); }
   .panel-crumb-name, .panel-crumb-sep > [aria-hidden] { display: none; }
   .panel-crumb-sep { display: contents; }
 }
-/* A side pane's tab strip, in the title's place (PaneTabs). The tabs share the strip evenly, as
-   Safari's do (the owner, 12-25): each starts at the cap and they shrink together, so equal widths
-   come from the flex and a resize needs no script, down to the minimum, past which the strip scrolls
-   sideways (12-21: "horizontally scrollable") and Show all tabs comes in. The "+" rides at the end of
-   the tabs, not at the bar's far edge, and stays put while they scroll, as the pinned tabs before the
-   hairline do: each sits outside the scroller, which is the only way a control beside scrolled
-   content stays whole. */
+/* A side pane's tab strip, in the title's place (PaneTabs). The tabs fill the strip and share it
+   evenly, as Safari's do (the owner, 12-25): an equal basis and an equal grow, so equal widths come
+   from the flex and a resize needs no script, down to the minimum, past which the strip scrolls
+   sideways (12-21: "horizontally scrollable") and Show all tabs comes in. The "+" rides after the last
+   tab, at the strip's end, and stays put while they scroll, as the pinned tabs before the hairline do:
+   each sits outside the scroller, which is the only way a control beside scrolled content stays whole. */
 .pane-strip { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-left: -3px; }
-.pane-tabs { display: flex; align-items: center; gap: 4px; padding: 3px; flex: 0 1 auto; min-width: 0;
+.pane-tabs { display: flex; align-items: center; gap: 4px; padding: 3px; flex: 1 1 auto; min-width: 0;
   overflow-x: auto; scrollbar-width: none; }
 /* Its ends dissolve where it scrolls (`ScrollFadesX`), and the dissolve's own rule hands a scroller
    its bar back on a Mac that draws classic ones — under a 28px row of tabs that bar would be the
@@ -133,8 +132,8 @@ button.panel-title:hover { background: var(--fill-2); }
    are, the "+" and a tab that scrolls stay in reach. */
 .pane-tabs-pinned { display: flex; align-items: center; gap: 4px; padding: 3px; flex: none;
   max-width: calc(var(--tab-pins-share) * 100%); overflow-x: auto; scrollbar-width: none; }
-.pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto;
-  width: var(--tab-w-max); min-width: var(--tab-w-min); height: var(--h-sm); padding: 0 6px 0 10px;
+.pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0;
+  min-width: var(--tab-w-min); height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
 /* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
@@ -202,7 +201,9 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-label { gap: 0; justify-content: center; }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] .pane-tab-title { max-width: 0; }
 .pane-strip[data-pins-crowd] .pane-tab[data-pinned] :is(.pane-tab-close, .pane-tab-sound) { display: none; }
-.pane-tab-label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
+/* The glyph and the name are centred in the tab, as Safari's titles are; a name too long for the tab
+   fills it and ends in an ellipsis. A pin is as wide as its name, so it has nothing to centre in. */
+.pane-tab-label { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2); text-align: left; }
 .pane-tab-label > svg { color: var(--ink-3); }
 /* The whole tab takes the label's click (#1241): the label's own layer fills the tab, so a press on its

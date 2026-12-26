@@ -8,7 +8,7 @@ import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
-import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useWheelScrollsSideways } from "../../components/tab-strip";
+import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "../../components/tab-strip";
 import { ShowAllTabs } from "../../components/ShowAllTabs";
 import { fileSize } from "../session/SessionFiles";
 import { useDissolve } from "../../components/ScrollFades";
@@ -680,6 +680,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   useActiveTabInView(strip, active, ".documents-tab[data-active]");
   useWheelScrollsSideways(strip);
   const [menuAt, setMenuAt] = useState<{ path: string; x: number; y: number } | null>(null);
+  const press = useTabPress();
   // The pinned files as the panel's own strip's pins (PaneTabs): their share of the row, then they scroll.
   const row = useRef<HTMLDivElement>(null);
   const pinGroup = useRef<HTMLDivElement>(null);
@@ -699,7 +700,8 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
     return (
       <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
         data-active={path === active || undefined} data-pinned={pin || undefined}
-        onContextMenu={(e) => { e.preventDefault(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
+        onPointerDown={press.down}
+        onContextMenu={(e) => { e.preventDefault(); press.menuOpened(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
         <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
           <FileMark path={path} size={14} />
           <span>{nameOf(path)}</span>
@@ -756,7 +758,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
         tabs={shown.map((p) => ({ id: p, title: nameOf(p), icon: <FileMark path={p} size={14} />, closeLabel: `Close ${baseName(p)}` }))}
         onShow={onSelect} onClose={onClose} />
       {menuAt && tabs.includes(menuAt.path) && (
-        <Menu at={{ x: menuAt.x, y: menuAt.y }} label={`Tab ${baseName(menuAt.path)}`} onClose={() => setMenuAt(null)} items={menuItems(menuAt.path)} />
+        <Menu at={{ x: menuAt.x, y: menuAt.y }} label={`Tab ${baseName(menuAt.path)}`} returnFocusRef={press.menuBack} onClose={() => setMenuAt(null)} items={menuItems(menuAt.path)} />
       )}
     </div>
   );

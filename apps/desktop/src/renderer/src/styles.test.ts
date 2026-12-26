@@ -3861,39 +3861,44 @@ describe("a side pane's tab strip", () => {
     }
   });
 
-  it("splits a strip evenly between its tabs, from one cap down to one minimum, and scrolls past it", () => {
+  it("fills a strip with its tabs, split evenly down to one minimum, and scrolls past it", () => {
     /* The owner, 12-25: tabs that "expand to fill as much of the area available as possible and then
-       keep on evenly splitting it", Safari's. Every tab starts at the cap and they shrink alike, so the
-       widths come out equal from the flex alone; at the minimum the strip scrolls. The owner, 12-21,
-       before it: a computer tab squeezed to "C…" beside a long title at full width, which a shared
-       minimum and an equal start cannot do. THE MUTANTS: a tab sized to its label (`width: auto`, or
-       `flex: none`), no minimum or a literal one, a basis of its own for the shown tab, or a pin
-       taking a share. */
+       keep on evenly splitting it", Safari's. Every tab takes an equal basis and an equal grow, so the
+       widths come out equal from the flex alone and they span the strip; at the minimum the strip
+       scrolls. The owner, 12-21, before it: a computer tab squeezed to "C…" beside a long title at full
+       width, which a shared minimum and an equal start cannot do. THE MUTANTS: a tab sized to its label
+       (`width: auto`, or `flex: none`), a cap that leaves bar empty beside two tabs, a scroller that
+       does not grow, no minimum or a literal one, a basis of its own for the shown tab, or a pin taking
+       a share. */
     const tab = bodiesFor(".pane-tab").join(" ");
-    expect(tab).toMatch(/(?:^|;)\s*flex: 0 1 auto/);
-    expect(tab).toMatch(/(?:^|;)\s*width: var\(--tab-w-max\)/);
+    expect(tab).toMatch(/(?:^|;)\s*flex: 1 1 0/);
+    expect(tab).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
     expect(tab).toContain("min-width: var(--tab-w-min)");
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).not.toMatch(/(?:^|;)\s*(?:flex|width|min-width)\s*:/);
     expect(tokensCss).toMatch(/--tab-w-min: var\(--tab-w-pinned\)/);
     const pin = bodiesFor(".pane-tab[data-pinned]").join(" ");
     expect(pin).toMatch(/(?:^|;)\s*flex: none/);
     expect(pin).toContain("max-width: var(--tab-w-pinned)");
-    // The Documents row's files split the same way, from the same two tokens; its Library tab and its
-    // pins keep their own widths.
+    // The Documents row's files split the same way, from the same token; its Library tab and its pins
+    // keep their own widths.
     const doc = bodiesFor(".documents-tab").join(" ");
-    expect(doc).toMatch(/(?:^|;)\s*flex: 0 1 auto/);
-    expect(doc).toMatch(/(?:^|;)\s*width: var\(--tab-w-max\)/);
+    expect(doc).toMatch(/(?:^|;)\s*flex: 1 1 0/);
+    expect(doc).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
     expect(doc).toContain("min-width: var(--tab-w-min)");
     expect(bodiesFor(".documents-tab-label").join(" ")).toMatch(/(?:^|;)\s*flex: 1/);
     for (const own of [".documents-tab[data-pinned]", ".documents-home-tab"]) {
       expect(bodiesFor(own).join(" "), own).toMatch(/(?:^|;)\s*flex: none/);
       expect(bodiesFor(own).join(" "), own).toContain("min-width: 0");
     }
-    expect(tokensCss).toMatch(/--tab-w-max: \d+px/);
     for (const scroller of [".pane-tabs", ".documents-tabs-scroll"]) {
       const body = bodiesFor(scroller).join(" ");
+      expect(body, scroller).toMatch(/(?:^|;)\s*flex: 1 1 auto/);
       expect(body, scroller).toContain("overflow-x: auto");
       expect(body, scroller).toContain("min-width: 0");
+    }
+    // The glyph and the name stand centred in the tab, Safari's titles; a pin has nothing to centre in.
+    for (const label of [".pane-tab-label", ".documents-tab-label"]) {
+      expect(bodiesFor(label).join(" "), label).toContain("justify-content: center");
     }
     // The strip's status yields before any tab does.
     expect(bodiesFor(".pane-strip ~ .panel-meta").join(" ")).toContain("flex: 0 1000 auto");

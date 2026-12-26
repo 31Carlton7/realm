@@ -1649,11 +1649,14 @@ state change.
   so they keep the width and the shown item's own actions go to its menu; its status gives way
   before any tab does (four tabs once read "Do…" and "Ag…" beside a "● not connected" at full width).
   The tabs share their strip evenly, as Safari's do (the owner, 12-25: "expand to fill as much of
-  the area available as possible and then keep on evenly splitting it"): each as wide as one cap both
-  strips share while there is room, narrowing together as more open, never past one minimum that
-  keeps a tab's glyph and the start of its name. Past it the strip scrolls sideways (12-21:
-  "horizontally scrollable") and Show all tabs comes in at its end, a list of every tab with its
-  speaker and its close. Narrowing tabs by their own widths squeezed some to a letter while a long
+  the area available as possible and then keep on evenly splitting it"): they span the whole strip,
+  one tab as much as twenty, narrowing together as more open, never past one minimum that keeps a
+  tab's glyph and the start of its name. A cap per tab left empty bar beside two tabs in a wide pane,
+  the thing the owner's shot showed. A tab's glyph and name stand centred in it, as Safari's titles do,
+  since a name at the left of a wide tab sits far from its close; a name too long for its tab fills it
+  and ends in an ellipsis. Past the minimum the strip scrolls sideways (12-21: "horizontally
+  scrollable") and Show all tabs, a chevron for the list it drops, comes in at its end: every tab with
+  its speaker and its close. Narrowing tabs by their own widths squeezed some to a letter while a long
   title kept its width beside them, which an equal share down to one minimum cannot do. The split is
   the stylesheet's, so tabs follow a resize with no script; only whether the strip runs over is
   measured. What must stay put stands outside the

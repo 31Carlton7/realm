@@ -16,7 +16,7 @@ import { ShellGlyph } from "./ShellGlyph";
 import { Spinner } from "./Spinner";
 import { ScrollFadesX } from "./ScrollFades";
 import { OwnerCueContext } from "./owner-cue";
-import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useWheelScrollsSideways } from "./tab-strip";
+import { isField, tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useTabPress, useWheelScrollsSideways } from "./tab-strip";
 import { ShowAllTabs } from "./ShowAllTabs";
 import { usePrReadings } from "../panes/code-review/pr-live";
 import { prKeyOfItem, prTabTitle } from "../panes/pull-request/pr-item";
@@ -142,11 +142,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   for (const t of tabs) if (!seen.current.has(t.id)) { seen.current.add(t.id); entering.current.add(t.id); }
   /** The tab a drag is over, and which side of it the dragged tab would land on. */
   const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
-  /** What had the keyboard when a tab was pressed — the prompter it goes back to once the tab shows. */
-  const caret = useRef<HTMLElement | null>(null);
-  /** Where the keyboard goes when a tab's menu closes; unset for a menu the keyboard opened, which
-   *  hands it back to the tab. */
-  const menuBack = useRef<HTMLElement | null>(null);
+  const press = useTabPress();
   const [adding, setAdding] = useState(false);
   const addBtn = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -282,12 +278,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         onPointerEnter={() => cue(owner ?? null)}
         onContextMenu={(e) => {
           e.preventDefault();
-          // A menu the pointer opened hands the keyboard back to the field that had it before the
-          // press, as a tab's click does, or to nothing: given to the tab's label, an Escape out of
-          // the menu ringed the tab (the owner's shot, 12-25).
-          const back = caret.current;
-          caret.current = null;
-          menuBack.current = !back ? null : back.matches("textarea, input, [contenteditable='true']") ? back : document.body;
+          press.menuOpened();
           setMenuArmed(null);
           setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } });
         }}
@@ -314,12 +305,12 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           data-tip={peek || whose || isIncognito || prTip ? undefined : "clipped"}
           draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; if (!pin) beginDrag(t.id); }}
           onDragEnd={() => setDrag(null)}
-          onPointerDown={() => { caret.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
+          onPointerDown={press.down}
           onClick={() => {
             // The caret goes back where it was: choosing a tab is looking at it, not typing in it.
-            const back = caret.current;
-            caret.current = null;
-            if (back && back !== document.body && back.matches("textarea, input, [contenteditable='true']")) back.focus({ preventScroll: true });
+            const back = press.from.current;
+            press.from.current = null;
+            if (isField(back)) back.focus({ preventScroll: true });
             if (!active) run(() => openItem(t.id, leafId));
           }}
           onDoubleClick={active && !peek && !isIncognito ? onRename : undefined}>
@@ -392,7 +383,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={newTabItems} />
       )}
       {menu && menuTab && (
-        <Menu at={menu.at} label={`Tab ${menuTab.title}`} returnFocusRef={menuBack} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
+        <Menu at={menu.at} label={`Tab ${menuTab.title}`} returnFocusRef={press.menuBack} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
           ...(menuTab.kind === "browser" && pages[menuTab.refId]?.url ? [{
             label: "Duplicate", icon: <Icon name="copy" size={14} />, onSelect: () => run(() => openLinkInBrowser(pages[menuTab.refId]!.url)),
           }, ...(sounds.get(menuTab.refId)?.muted

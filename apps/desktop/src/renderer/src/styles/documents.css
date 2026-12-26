@@ -36,13 +36,12 @@
 .documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
-.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
+.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-/* The open files share the row evenly, as the panel's own tabs do (main.css, `.pane-tab`): each starts
-   at the cap and they narrow together to the minimum, past which the row scrolls and Show all tabs
-   comes in after New. */
-.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; height: var(--btn-h);
-  width: var(--tab-w-max); min-width: var(--tab-w-min); padding: 0 6px 0 10px;
+/* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
+   down to the minimum, past which the row scrolls and Show all tabs comes in. */
+.documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; height: var(--btn-h);
+  min-width: var(--tab-w-min); padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
@@ -61,8 +60,9 @@
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label { gap: 0; }
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-label > span:not(.file-mark, .documents-dot) { max-width: 0; }
 .documents-tabs[data-pins-crowd] .documents-tab[data-pinned] .documents-tab-close { display: none; }
+/* Centred, as the panel's own tabs' are. */
 .documents-tab-label {
-  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; min-width: 0; height: 100%;
   font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink-2);
 }
 .documents-tab[data-active] .documents-tab-label { color: var(--ink); }

@@ -54,7 +54,7 @@ export function ShowAllTabs({ shown, tabs, activeId, onShow, onClose }: {
           caret.current = el instanceof HTMLElement && el.matches("textarea, input, [contenteditable='true']") ? el : null;
         }}
         onClick={() => setOpen((v) => !v)}>
-        <Icon name="listView" size={16} />
+        <Icon name="chevronDown" size={16} />
       </button>
       {open && (
         <TabList anchorRef={button} returnTo={caret.current ? caret : button} tabs={tabs} activeId={activeId}

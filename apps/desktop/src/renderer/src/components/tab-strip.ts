@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * What a tab menu's Close others and Close to the right take from a strip, read in the order the strip
@@ -107,4 +107,31 @@ export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | nu
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; which tabs each holds is what moves
   }, [tabs]);
   return over;
+}
+
+/** A field the keyboard was typing in, which a press on a tab hands back rather than keeping. */
+export const isField = (el: Element | null): el is HTMLElement => el instanceof HTMLElement && el.matches("textarea, input, [contenteditable='true']");
+
+/**
+ * What a press on a tab does with the keyboard, for both strips. `from` is what had it when the press
+ * began (a tab's click gives it back to a field there). A right-click menu hands it back the same way
+ * when it closes, to that field or to nothing: given back to the tab's label, which the right-click
+ * focused, an Escape out of the menu ringed the tab as keyboard focus (the owner's shot, 12-25). A menu
+ * the keyboard opened had no press, so `menuBack` stays unset and it goes back to the tab.
+ */
+export function useTabPress() {
+  const from = useRef<HTMLElement | null>(null);
+  const menuBack = useRef<HTMLElement | null>(null);
+  return {
+    from,
+    menuBack,
+    /** The tab's pointerdown, which comes before the press moves the focus. */
+    down: () => { from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; },
+    /** The tab's contextmenu. */
+    menuOpened: () => {
+      const back = from.current;
+      from.current = null;
+      menuBack.current = !back ? null : isField(back) ? back : document.body;
+    },
+  };
 }
