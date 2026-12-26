@@ -12,8 +12,9 @@
  * the gutter right of the text column, and fails on:
  *
  *   - top     the pane's first rows (under the rim) not the canvas: a dot of the wall, or anything else
- *   - reach   over a wall, the rows just past `--fade-top-h` holding less than half the body's dots: the
- *             wall must have come back in by the dissolve's depth
+ *   - reach   over a wall, the rows just past `--fade-top-h`, or the body, changing when the wash over
+ *             the wall is taken away: the wall is back whole by the dissolve's depth, and the body is
+ *             the wall as it was
  *   - opaque  the band or the body showing what is behind the window: the material is not in a CDP
  *             capture, so the html is painted with stripes, and each strip must read the same at two
  *             stripe positions
@@ -81,6 +82,8 @@ const LOOKS = [
   { name: "light-off", mode: "light", theme: "one", background: "off", paneAlpha: 60, wall: false },
   { name: "dark-wave-pane0", mode: "dark", theme: "rosepine", background: "wave", paneAlpha: 0, wall: true },
 ];
+/** The grey the owner's screen showed through, for the crops. */
+const GREY = "rgb(77, 75, 73)";
 const STRIPES = (shift) => `repeating-linear-gradient(45deg, #ff1f5a 0 24px, #00d9ff 24px 48px, #ffe600 48px 72px, #2a1bff 72px 96px) ${shift}px 0 / auto fixed`;
 
 const app = await launchLiveApp({
@@ -100,8 +103,12 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
   for (let n; (n = w.nextNode());) n.nodeValue = n.nodeValue.replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, "ada@example.com").replace(/^[^\\n]*?[\\u2019']s (.*?Mac(?:Book)?(?: Pro| Air)?)/, "MacBook Pro")
     .replace(/\\/Users\\/[^/\\s]+/g, "/Users/ada").replace(/\\/home\\/[^/\\s]+/g, "/Users/ada").replace(/\\/var\\/folders\\/[^\\s]+/g, "/Users/ada/tmp");
   return true; })()`);
-/** The window's material, which a CDP capture does not have: stripes at `shift`, or null for none. */
-const material = (shift) => ev(`(() => { document.documentElement.style.background = ${shift === null ? `""` : js(STRIPES(shift))}; return true; })()`);
+/** The window's material, which a CDP capture does not have: stripes at a shift, the grey, or null for none. */
+const material = (shift) => ev(`(() => { document.documentElement.style.background = ${shift === null ? `""` : js(shift === "grey" ? GREY : STRIPES(shift))}; return true; })()`);
+/** Takes the wash over the wall away, or puts it back. */
+const wash = (on) => ev(`(() => { let st = document.getElementById("pt-no-wash");
+  if (on) st?.remove(); else if (!st) { st = document.createElement("style"); st.id = "pt-no-wash"; st.textContent = ".transcript-wrap { background: none !important; }"; document.head.append(st); }
+  return true; })()`);
 
 async function emulate() {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -155,14 +162,16 @@ const strips = (png, other, list, want) => ev(`(async () => {
 })()`);
 
 async function open(title) {
-  await until(() => ev(`(() => { const row = [...document.querySelectorAll('.item-row')].find((b) => b.textContent.includes(${js(title)})); row?.click(); return !!row; })()`), 15_000, `${title}'s row`);
+  // Each split makes a new session, so the seeded ones can fold under Show all.
+  await until(() => ev(`(() => { const row = [...document.querySelectorAll('.item-row')].find((b) => b.textContent.includes(${js(title)})); row?.click();
+    if (!row) [...document.querySelectorAll('button')].find((b) => /^Show all/.test(b.textContent.trim()))?.click(); return !!row; })()`), 15_000, `${title}'s row`);
   await sleep(900);
 }
 const scrollMid = () => ev(`[...document.querySelectorAll('.session-pane')].filter((p) => p.checkVisibility()).map((p) => {
   const sc = p.querySelector('.transcript'); if (!sc) return null; sc.scrollTop = Math.round((sc.scrollHeight - sc.clientHeight) * 0.5); sc.dispatchEvent(new Event('scroll')); return sc.scrollTop; })`);
 const look = async (l) => {
   await ev(`(async () => { const s = ${S}; await s.setThemeName(${js(l.mode)}, ${js(l.theme)}); await s.setThemePref(${js(l.mode)});
-    await s.setBackground(${js(l.background)}); await s.setPaneAlpha(${l.paneAlpha}); return true; })()`);
+    await s.setBackground(${js(l.background)}); await s.setPaneAlpha(${l.paneAlpha}); await s.setBackgroundMotion?.(false); return true; })()`);
   await until(() => ev(`document.documentElement.dataset.mode === ${js(l.mode)}`), 10_000, l.name);
   await sleep(1200);
 };
@@ -202,11 +211,16 @@ async function check(l, layout) {
   await material(48);
   await sleep(250);
   const b = await capture();
+  await material(0);
+  await wash(false);
+  await sleep(250);
+  const c = await capture();
+  await wash(true);
   await material(null);
   fs.writeFileSync(path.join(OUT, `${tag}.png`), Buffer.from(a, "base64"));
   for (const [i, p] of list.entries()) {
     const clip = { x: p.left, y: Math.max(0, p.top - 36), width: Math.min(p.right - p.left, 900), height: 150, scale: 2 };
-    await material(0);
+    await material("grey");
     const { data } = await page.send("Page.captureScreenshot", { format: "png", clip });
     await material(null);
     fs.writeFileSync(path.join(OUT, `${tag}-pane${i}-top.png`), Buffer.from(data, "base64"));
@@ -214,16 +228,16 @@ async function check(l, layout) {
     const x0 = (p.colRight ?? p.right - 40) + 8, x1 = p.right - 10;
     const f = p.fade || 40;
     const at = (name, y0, y1) => ({ name, x0, x1, y0: p.top + y0, y1: p.top + y1 });
-    const s = Object.fromEntries((await strips(a, b, [
-      at("top", 3, 7), at("band", 3, f), at("reach", f + 1, f + 13), at("body", f + 60, f + 120),
-    ], want)).map((x) => [x.name, x]));
+    const list2 = [at("top", 2, 5), at("band", 2, f), at("reach", f, f + 12), at("body", f + 60, f + 120)];
+    const s = Object.fromEntries((await strips(a, b, list2, want)).map((x) => [x.name, x]));
+    const bare = Object.fromEntries((await strips(a, c, list2, want)).map((x) => [x.name, x]));
     const name = `${tag} pane ${i + 1}`;
     const seen = { canvas: want, wall: p.wall, fade: p.fade, dissolve: p.dissolve, gutter: [Math.round(x0), Math.round(x1)], wrapGround: p.wrapGround, ...s };
     if (x1 - x0 < 4) { row(`${name}: gutter`, false, { ...seen, why: "no gutter beside the column to sample" }); continue; }
     if (l.wall && !p.wall) { row(`${name}: wall drawn`, false, seen); continue; }
     row(`${name}: top is the canvas`, s.top.dots <= 0.02, seen);
-    if (l.wall) row(`${name}: the wall is back by the dissolve's depth`, s.body.dots < 0.02 ? null : s.reach.dots >= 0.5 * s.body.dots,
-      { reach: s.reach.dots, body: s.body.dots });
+    if (l.wall) row(`${name}: the wall is back by the dissolve's depth, and the body is the wall`, bare.reach.moved <= 2 && bare.body.moved <= 2,
+      { reach: bare.reach.moved, body: bare.body.moved, topWithoutWash: bare.top.moved });
     else row(`${name}: band is the body's ground`, Math.max(...s.band.mean.map((v, c) => Math.abs(v - s.body.mean[c]))) <= 3 && s.band.dots <= 0.02,
       { band: s.band.mean, body: s.body.mean, dots: s.band.dots });
     row(`${name}: band and body are opaque`, s.band.moved <= 2 && s.body.moved <= 2, { band: s.band.moved, body: s.body.moved });
@@ -273,7 +287,7 @@ try {
   await stub();
   const page0 = await ev(`(() => { const r = document.querySelector('.page-wall-host')?.getBoundingClientRect(); return r ? { left: r.left, top: r.top, width: r.width } : null; })()`);
   if (page0) {
-    await material(0);
+    await material("grey");
     const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: page0.left, y: Math.max(0, page0.top - 36), width: Math.min(page0.width, 900), height: 150, scale: 2 } });
     fs.writeFileSync(path.join(OUT, "dark-wave-settings-top.png"), Buffer.from(data, "base64"));
     const full = await capture();
