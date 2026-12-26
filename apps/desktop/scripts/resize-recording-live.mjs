@@ -49,6 +49,22 @@ const swift = path.join(work, "drag.swift"), dragBin = path.join(work, "drag");
 fs.writeFileSync(swift, String.raw`import ApplicationServices
 import Foundation
 let args = CommandLine.arguments
+if args.count > 1 && args[1] == "modes" {
+  let opts = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+  let d = CGMainDisplayID()
+  let modes = (CGDisplayCopyAllDisplayModes(d, opts) as? [CGDisplayMode]) ?? []
+  for m in modes { print("mode \(m.width)x\(m.height) px \(m.pixelWidth)x\(m.pixelHeight) hz \(m.refreshRate)") }
+  if args.count > 2 && args[2] == "set" {
+    let best = modes.filter { $0.pixelWidth == $0.width && $0.width <= 2048 }.max { $0.width * $0.height < $1.width * $1.height }
+    if let b = best, b.width > CGDisplayPixelsWide(d) {
+      var cfg: CGDisplayConfigRef?
+      CGBeginDisplayConfiguration(&cfg)
+      CGConfigureDisplayWithDisplayMode(cfg, d, b, nil)
+      print("set \(b.width)x\(b.height) -> \(CGCompleteDisplayConfiguration(cfg, .forSession).rawValue)")
+    }
+  }
+  exit(0)
+}
 if args.count > 1 && args[1] == "check" {
   print("trusted=\(AXIsProcessTrusted()) postAccess=\(CGPreflightPostEventAccess()) screenAccess=\(CGPreflightScreenCaptureAccess())")
   exit(0)
@@ -77,6 +93,10 @@ print("end \(Date().timeIntervalSince1970 * 1000)")
 results.swiftc = sh("swiftc", ["-O", "-o", dragBin, swift]) || "ok";
 results.grants = sh(dragBin, ["check"]);
 console.log("swiftc", results.swiftc, "grants", results.grants);
+results.modes = sh(dragBin, ["modes", "set"]);
+console.log(results.modes);
+results.dock = sh("/bin/sh", ["-c", "defaults write com.apple.dock autohide -bool true && defaults write com.apple.dock autohide-delay -float 1000 && killall Dock && echo hidden"]);
+execFileSync("sleep", ["3"]);
 const drag = (lines) => { const f = path.join(work, "plan.txt"); fs.writeFileSync(f, lines.map((l) => l.join(" ")).join("\n")); return sh(dragBin, [f]); };
 
 /* ── the chat ── */
@@ -118,7 +138,7 @@ const WIN = `require("electron").BrowserWindow.getAllWindows().sort((a, b) => b.
 const app = await launchLiveApp({
   name: "resize-rec", inspect: true, timeoutMs: 90_000,
   visible: "the window's own backing is only in a recording of the screen",
-  env: { REALM_HTML_MENUS: "1", REALM_LIVE_SCRATCH: "1", REALM_FAKE_SCRIPT: scriptFile, REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" },
+  env: { REALM_HTML_MENUS: "1", REALM_FAKE_SCRIPT: scriptFile, REALM_LIVE_SEEN_OK: "a CI runner, with nobody at it" },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page, main } = app;
@@ -127,13 +147,15 @@ try {
   await main.eval(`(globalThis.__rw = ${WIN}, true)`);
   const display = await main.eval(`(() => { const d = require("electron").screen.getPrimaryDisplay(); return { bounds: d.bounds, workArea: d.workArea, scale: d.scaleFactor, hz: d.displayFrequency }; })()`);
   results.display = display;
-  const X0 = display.workArea.x + 40, Y0 = display.workArea.y + 30;
-  const W0 = 1000, H0 = 640;
-  const W1 = Math.min(1600, display.workArea.x + display.workArea.width - 60 - X0);
-  const H1 = Math.min(1000, display.workArea.y + display.workArea.height - 60 - Y0);
-  results.path = { X0, Y0, W0, H0, W1, H1, legMs: 1000, stepsPerLeg: 60, holdMs: 1800 };
+  // The scene is sized in page px: 1000 x 640 (the Computer panel scrolls) up to 1600 x 1000. A small
+  // screen gets the same scene at a page zoom that fits.
+  const S0 = [1000, 640], S1 = [1600, 1000];
+  const X0 = display.workArea.x + 12, Y0 = display.workArea.y + 8;
+  const ZOOM = +Math.min(1, (display.workArea.width - 24) / S1[0], (display.workArea.height - 24) / S1[1]).toFixed(3);
+  const W0 = Math.round(S0[0] * ZOOM), H0 = Math.round(S0[1] * ZOOM), W1 = Math.round(S1[0] * ZOOM), H1 = Math.round(S1[1] * ZOOM);
+  results.path = { X0, Y0, W0, H0, W1, H1, zoom: ZOOM, legMs: 1000, stepsPerLeg: 60, holdMs: 1800 };
   console.log("display", js(display), "path", js(results.path));
-  await main.eval(`(() => { const w = globalThis.__rw; w.setBounds({ x: ${X0}, y: ${Y0}, width: ${W0}, height: ${H0} }); w.show(); w.focus(); return true; })()`);
+  await main.eval(`(() => { const w = globalThis.__rw; w.setBounds({ x: ${X0}, y: ${Y0}, width: ${W0}, height: ${H0} }); w.show(); w.focus(); w.webContents.setZoomFactor(${ZOOM}); return true; })()`);
 
   await setupLiveSpace(page, "Realm");
   api = rpc(app.ports.server, await daemonToken(app.home));
@@ -162,6 +184,8 @@ try {
     sidePanel: await sidePanel(),
     computer: await page.eval(`!![...document.querySelectorAll('.tm-computer, section.tm-section[aria-label="Now"]')].find((e) => e.getBoundingClientRect().width > 0)`),
     wall: await page.eval(`!![...document.querySelectorAll('canvas[data-wall]')].find((e) => e.getBoundingClientRect().width > 0)`),
+    zoom: await main.eval(`globalThis.__rw.webContents.getZoomFactor()`),
+    inner: await page.eval(`({ w: innerWidth, h: innerHeight })`),
     theme: await page.eval(`document.documentElement.dataset.theme ?? document.documentElement.className`),
   };
   console.log("scene", js(results.scene));
