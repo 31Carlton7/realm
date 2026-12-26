@@ -791,6 +791,8 @@ describe("the person's messages and other agents'", () => {
     expect(queued.map((q: Any) => [q.text, q.from?.title])).toEqual([
       ["mine", undefined], ["From @cto: the build is green", "@cto"], ["From @design: the icon is ready", "@design"],
     ]);
+    // Whose messages wait anywhere: what holds an asking session's "done" notification.
+    expect([app.sessions.queuedFrom(new Set([cto.sessionId])), app.sessions.queuedFrom(new Set([session.id, "s-other"]))]).toEqual([true, false]);
 
     await releaseTurn(c, session.id);
     await waitFor(() => fake.sent.length === 2);
@@ -823,6 +825,18 @@ describe("the person's messages and other agents'", () => {
     await releaseTurn(c, session.id);
     await waitFor(() => fake.sent.length === 2);
     expect(fake.sent[1]).toBe("From @cto: the build is green\n\n[Realm] NOTE");
+  });
+
+  it("an agent's question steered into a running turn joins it; one into an idle session starts a turn", async () => {
+    // THE MUTANT: leave `joined` off the steered one, and the asker takes over the person's turn.
+    const { c, session } = await boot(hears());
+    await holdTurn(c, session.id);
+    await app.sessions.deliverInterjection(session.id, { text: "From @cto: which file?", from: cto }, { interruptFirst: false });
+    const idle = (await c.call("sessions.create", { spaceId: app.sessions.get(session.id).spaceId, agentKind: "fake" })).result.session;
+    await app.sessions.deliverInterjection(idle.id, { text: "From @cto: which file?", from: cto }, { interruptFirst: false });
+    const asked = (id: string) => app.sessions.events(id, 0, 500).map((e) => e.event)
+      .flatMap((e) => (e.type === "user_message" && e.payload.from ? [e.payload.joined] : []));
+    expect([asked(session.id), asked(idle.id)]).toEqual([[true], [undefined]]);
   });
 
   it("holds an agent's message being edited, and what is behind it, while the ones ahead go", async () => {

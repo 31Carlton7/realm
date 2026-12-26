@@ -423,8 +423,10 @@ export class SessionService {
      *  it stood BEFORE the event (so a status event carries its previous status implicitly); it is
      *  called from `onEvent` — the pump and `emitExternal` alike — and from `markStaleOnBoot`'s
      *  synthetic denies, so the feed reconciles on every path an answer can travel. `probeResults`
-     *  feeds CLI availability regressions. Optional — a harness without it behaves exactly as before. */
-    notifications?: { handleSessionEvent(session: Session, ev: SessionEvent): void; probeResults(results: ProbeResult[]): void };
+     *  feeds CLI availability regressions. `workChanged` is told a queued message was dropped or a
+     *  session deleted, which may be the last of the work another session waits on. Optional — a
+     *  harness without it behaves exactly as before. */
+    notifications?: { handleSessionEvent(session: Session, ev: SessionEvent): void; probeResults(results: ProbeResult[]): void; workChanged?(sessionId: string): void };
     /** Upgrades the heuristic first-line title (`maybeTitleFrom`) to a short model-written summary.
      *  Optional and OFF by default: it is a real, billed LLM call on every session's first message,
      *  so only `main.ts`'s real server process wires it, and only with the scripted agent off
@@ -1122,6 +1124,11 @@ export class SessionService {
    *  user has typed something: their message is the next turn, and the goal picks up behind it. */
   queuedFor(id: string): QueuedMessage[] { return (this.queued.get(id) ?? []).filter((w) => !w.prompt.restored && !w.msg.fyi); }
 
+  /** Whether a message one of `senders` wrote is waiting in any session's queue. */
+  queuedFrom(senders: ReadonlySet<string>): boolean {
+    return [...this.queued.keys()].some((id) => this.queuedFor(id).some((w) => senders.has(w.msg.from?.sessionId ?? "")));
+  }
+
   /**
    * Take the other agents' messages off the queue for the turn that is running, which is about to read
    * them (`agent_wait`). Each goes on the transcript here, as it would have when its own turn began,
@@ -1254,6 +1261,7 @@ export class SessionService {
     this.broadcastQueue(id);
     // Dropped while held: what was waiting behind it is next, and owed the drain it was stopping.
     this.letGoQueued(id, queuedId);
+    this.d.notifications?.workChanged?.(id);
   }
 
   /**
@@ -1678,9 +1686,11 @@ export class SessionService {
     this.refuseDuringDesign(id);
     // This turn is the peer's, so failover has nothing of the user's to replay if it fails.
     this.d.failover?.cancel(id);
-    const fyis = this.turnActive(id) ? { read: [], old: [] } : this.waitingFyis(id);
+    // Steered into a turn already going, it starts none: that turn stays whoever's it was.
+    const joined = this.turnActive(id);
+    const fyis = joined ? { read: [], old: [] } : this.waitingFyis(id);
     this.notePersonTurn(id, false);
-    this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from }));
+    this.onEvent(id, sessionEvent("user_message", { text: msg.text, attachments: [], from: msg.from, ...(joined ? { joined } : {}) }));
     this.sayFyis(id, fyis);
     await handle.send({ text: msg.text + fyiNote(fyis) + ((isFromSomeone(msg) && this.d.uncollectedNote?.(id)) || ""), attachments: [] });
     this.tellMessage(id, msg, false);
@@ -2487,6 +2497,7 @@ export class SessionService {
       if (tab) this.d.items.delete(tab.id);
     }
     this.d.sessions.delete(id);
+    this.d.notifications?.workChanged?.(id);
     this.d.rpc.broadcast("items.changed", { spaceId: s.spaceId });
   }
   /** Delete every session in the space (used before space deletion). */
