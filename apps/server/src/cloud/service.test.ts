@@ -287,11 +287,23 @@ describe("CloudService disconnecting a CLI account", () => {
 describe("computers.drivers", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
-  it("leaves AWS out unless REALM_AWS_HOSTS=1", () => {
+  it("offers Add a computer you have and Google Cloud, AWS only with REALM_AWS_HOSTS=1, and never Blaxel in 3.2", () => {
     vi.stubEnv("REALM_AWS_HOSTS", undefined);
-    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp", "blaxel"]);
+    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp"]);
     vi.stubEnv("REALM_AWS_HOSTS", "1");
-    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp", "aws", "blaxel"]);
+    expect(setup().cloud.drivers().map((d) => d.id)).toEqual(["existing", "gcp", "aws"]);
+  });
+
+  it("still lists and removes a Blaxel sandbox made before Add stopped offering Blaxel", async () => {
+    const { cloud, blaxel } = setup();
+    const [made] = (await cloud.add("blaxel", null)).hosts;
+    expect(cloud.drivers().map((d) => d.id)).not.toContain("blaxel");
+    expect((await cloud.status()).hosts).toMatchObject([{ id: made!.id, provider: "blaxel", driver: { name: "Blaxel", logo: "blaxel" } }]);
+    const destroy = vi.fn(async () => {});
+    blaxel.destroy = destroy;
+    blaxel.state = async () => null;
+    expect((await cloud.remove(made!.id)).hosts).toEqual([]);
+    expect(destroy).toHaveBeenCalledWith(made!.providerRef);
   });
 
   it("lists a driver added in this file alone, and makes and removes a machine with it", async () => {
@@ -364,7 +376,7 @@ describe("computers.drivers", () => {
   it("says each driver links the way its endpoint is dialled today", () => {
     vi.stubEnv("REALM_AWS_HOSTS", "1");
     expect(Object.fromEntries(setup().cloud.drivers().map((d) => [d.id, d.capabilities.link])))
-      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "tailnet", blaxel: "preview" });
+      .toEqual({ existing: "ssh-tunnel", gcp: "ssh-tunnel", aws: "tailnet" });
   });
 
   it("refuses a driver this build does not have, by name", async () => {

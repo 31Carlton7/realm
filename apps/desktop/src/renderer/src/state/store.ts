@@ -1183,7 +1183,7 @@ export type Sheet =
    *  With `hostId`, the window opens on that computer's setup. */
   | { kind: "add-computer"; hostId?: string; name?: string }
   /** Edit computer: what is true of it now, and what its driver lets change. */
-  | { kind: "edit-computer"; hostId: string }
+  | { kind: "edit-computer"; hostId: string; remove?: boolean }
   /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
    *  what `computers.version` said of it. */
   | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }

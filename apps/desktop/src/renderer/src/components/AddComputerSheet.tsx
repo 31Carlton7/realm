@@ -1,39 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import type { CloneSource, CloudHostSpec, CloudStatus, ComputerAgent, ComputerDriver, ComputerRealm, ComputerSetup, ComputerState, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
+import type { CloneSource, CloudHostSpec, ComputerAgent, ComputerDriver, ComputerRealm, ComputerSetup, ComputerState, ExistingCheck, SetupStep, SetupStepId, SshConfigHost, SshTarget } from "@realm/contracts";
 import { useApp, useAppStore } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { BlaxelSandboxSheet } from "../panes/settings/BlaxelSandboxSheet";
-import { cloudAccount, cloudAddCopy, defaultStoredAccount, isCloudAddProvider, isDisconnected, type CloudAddProvider } from "../panes/settings/cloud-add";
+import { cloudAddCopy, defaultStoredAccount, isCloudAddProvider, rowAction, sandboxOptions, vmSpec, type CloudAddProvider } from "../panes/settings/cloud-add";
 import { RemoveConfirm } from "./EditComputerSheet";
 import { IdleStopRow } from "./IdleStopRow";
 import { RadioMark } from "./Radio";
 import { useDissolve } from "./ScrollFades";
 import { Sheet } from "./Sheet";
 import { Spinner } from "./Spinner";
-
-const LINE: Record<CloudAddProvider, string> = {
-  gcp: "A VM in your own project, from your gcloud sign-in.",
-  aws: "An EC2 instance, from your aws sign-in.",
-  blaxel: "A sandbox in your own workspace that pauses by itself when idle.",
-};
-
-/** What a provider's row says and offers: Add once its sign-in is good, or the step that comes first. */
-type RowAction = { line: string; action: "add" | "check" | "settings" };
-
-function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
-  const stored = defaultStoredAccount(cloud, provider);
-  if (stored) {
-    if (stored.disconnected) return { line: `Disconnected from ${stored.name}. Reconnect it in Settings.`, action: "settings" };
-    if (cloudAddCopy(cloud, provider, stored) !== null) return { line: `On ${stored.name}, your default account.`, action: "add" };
-    return { line: "Give its default account a project in Settings first.", action: "settings" };
-  }
-  if (isDisconnected(cloud, provider)) return { line: `Disconnected from ${cloudAccount(cloud, provider)}. Reconnect it in Settings.`, action: "settings" };
-  if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
-  if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
-  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : cloud.blaxel.problem;
-  return { line: problem ?? LINE[provider], action: "check" };
-}
 
 /** Each setup step's name, and what it does while it waits or runs (SPEC 2). */
 const STEPS: Record<SetupStepId, { name: string; line: string }> = {
@@ -562,7 +539,7 @@ function MachineConfirm({ provider, onBack, onMade }: { provider: CloudAddProvid
   const drivers = useApp((s) => s.computerDrivers);
   const run = useApp((s) => s.run);
   const copy = cloud === null ? null : cloudAddCopy(cloud, provider, defaultStoredAccount(cloud, provider));
-  const base = cloud === null ? null : provider === "gcp" ? cloud.gcp.spec : provider === "aws" ? cloud.aws?.spec ?? null : null;
+  const base = cloud === null ? null : vmSpec(cloud, provider);
   // Only a computer that stops itself (SPEC 1); its setting reaches Realm there when it is set up.
   const driver = drivers?.find((d) => d.id === provider);
   const idleOption = driver?.capabilities.idleStop === "host" ? driver.options.find((o) => o.key === "idleStopMinutes") ?? null : null;
@@ -581,10 +558,8 @@ function MachineConfirm({ provider, onBack, onMade }: { provider: CloudAddProvid
     run(() => addCloudHost(provider, spec).then(done));
   };
   if (copy === null || cloud === null) return null;
-  const workspace = defaultStoredAccount(cloud, "blaxel")?.name ?? cloud.blaxel.workspace;
-  if (provider === "blaxel" && workspace) {
-    return <BlaxelSandboxSheet base={cloud.blaxel.spec} workspace={workspace} cancelLabel="Back" onClose={onBack} onConfirm={add} />;
-  }
+  const sandbox = sandboxOptions(cloud, provider);
+  if (sandbox) return <BlaxelSandboxSheet base={sandbox.base} workspace={sandbox.workspace} cancelLabel="Back" onClose={onBack} onConfirm={add} />;
   return (
     <Sheet title={copy.title} onClose={onBack} width={420} tone="confirm"
       footer={<>

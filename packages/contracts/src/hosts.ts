@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DriverIdSchema, DriverMetaSchema, type DriverId } from "./computers";
+import { DriverIdSchema, DriverMetaSchema, SetupStateSchema, type DriverId } from "./computers";
 import { LOCAL_HOST } from "./entities";
 
 /** What kind of computer a host is: this Mac, or a machine made by one of the drivers (`cloud_hosts`). */
@@ -27,6 +27,8 @@ export const HostSchema = z.object({
   /** Whether a session can run its turns here today. False for every cloud host until Realm can
    *  forward a turn to one. */
   available: z.boolean(),
+  /** Where setting Realm up on it is, as `computers.setup.get` says; null for a Mac. */
+  setup: SetupStateSchema.nullable().optional(),
 });
 export type Host = z.infer<typeof HostSchema>;
 

@@ -65,10 +65,38 @@ export function defaultStoredAccount(cloud: CloudStatus, provider: CloudAddProvi
   return cloud.accounts.find((a) => a.id === cloud.defaultAccounts[provider] && a.provider === provider);
 }
 
-/** Who a machine was made as, for the heading of its group: a stored account's name, or the CLI's. */
-export function hostAccountLabel(cloud: CloudStatus, host: CloudStatus["hosts"][number]): string {
-  const stored = host.accountId === null ? undefined : cloud.accounts.find((a) => a.id === host.accountId);
-  if (stored) return stored.name;
-  const signedIn = isCloudAddProvider(host.provider) ? cloudAccount(cloud, host.provider) : null;
-  return host.account ?? signedIn ?? "Signed-in account";
+const LINE: Record<CloudAddProvider, string> = {
+  gcp: "A VM in your own project, from your gcloud sign-in.",
+  aws: "An EC2 instance, from your aws sign-in.",
+  blaxel: "A sandbox in your own workspace that pauses by itself when idle.",
+};
+
+/** What a provider's row in Add says and offers: Add once its sign-in is good, or the step that comes first. */
+export type RowAction = { line: string; action: "add" | "check" | "settings" };
+
+export function rowAction(cloud: CloudStatus, provider: CloudAddProvider): RowAction {
+  const stored = defaultStoredAccount(cloud, provider);
+  if (stored) {
+    if (stored.disconnected) return { line: `Disconnected from ${stored.name}. Reconnect it in Settings.`, action: "settings" };
+    if (cloudAddCopy(cloud, provider, stored) !== null) return { line: `On ${stored.name}, your default account.`, action: "add" };
+    return { line: "Give its default account a project in Settings first.", action: "settings" };
+  }
+  if (isDisconnected(cloud, provider)) return { line: `Disconnected from ${cloudAccount(cloud, provider)}. Reconnect it in Settings.`, action: "settings" };
+  if (cloudAddCopy(cloud, provider) !== null) return { line: LINE[provider], action: "add" };
+  if (provider === "gcp" && cloud.gcp.account !== null) return { line: "Choose its billing account and project in Settings first.", action: "settings" };
+  const problem = provider === "gcp" ? cloud.gcp.problem : provider === "aws" ? cloud.aws?.problem : cloud.blaxel.problem;
+  return { line: problem ?? LINE[provider], action: "check" };
+}
+
+/** The shape a new VM takes, which Add's confirm can give its stop-when-idle; null for a sandbox,
+ *  whose own sheet holds its shape. */
+export function vmSpec(cloud: CloudStatus, provider: CloudAddProvider): CloudHostSpec | null {
+  return provider === "gcp" ? cloud.gcp.spec : provider === "aws" ? cloud.aws?.spec ?? null : null;
+}
+
+/** For a provider whose options are a sheet of their own (a Blaxel sandbox's), the shape it starts
+ *  from and the workspace it goes in; null for the rest. */
+export function sandboxOptions(cloud: CloudStatus, provider: CloudAddProvider): { base: CloudHostSpec; workspace: string } | null {
+  const workspace = defaultStoredAccount(cloud, "blaxel")?.name ?? cloud.blaxel.workspace;
+  return provider === "blaxel" && workspace ? { base: cloud.blaxel.spec, workspace } : null;
 }

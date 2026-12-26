@@ -62,18 +62,19 @@ type Draft = { name: string; labels: string; options: Record<string, string>; id
  */
 export function EditComputerSheet() {
   const sheet = useApp((s) => s.sheet);
-  const hostId = sheet?.kind === "edit-computer" ? sheet.hostId : null;
-  return hostId ? <EditComputer hostId={hostId} /> : null;
+  const opened = sheet?.kind === "edit-computer" ? sheet : null;
+  return opened ? <EditComputer hostId={opened.hostId} remove={opened.remove ?? false} /> : null;
 }
 
-function EditComputer({ hostId }: { hostId: string }) {
+/** `remove` opens straight on Remove's confirm, whose Cancel then closes the window. */
+function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
   const readComputer = useApp((s) => s.readComputer);
   const closeSheet = useApp((s) => s.closeSheet);
   const run = useApp((s) => s.run);
   const [computer, setComputer] = useState<ComputerState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [removing, setRemoving] = useState(false);
+  const [removing, setRemoving] = useState(remove);
 
   useEffect(() => {
     let live = true;
@@ -91,7 +92,7 @@ function EditComputer({ hostId }: { hostId: string }) {
       ? <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />
       : <Status tone="neu" glyph={<Spinner size={16} />} title="Asking for its state…" />} />;
   }
-  if (removing) return <RemoveConfirm computer={computer} onCancel={() => setRemoving(false)} />;
+  if (removing) return <RemoveConfirm computer={computer} onCancel={remove ? closeSheet : () => setRemoving(false)} />;
   return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onClose={closeSheet} run={run} />;
 }
 
