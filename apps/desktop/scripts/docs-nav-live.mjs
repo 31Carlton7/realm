@@ -211,7 +211,7 @@ try {
     check("the file's crumb starts at the Library", s?.crumb[0] === "Library", s?.crumb);
     await page.eval(`(() => { const b = ${PANE}.querySelector('.documents-crumb button.seg'); b?.click(); return !!b; })()`);
     s = await showing({ home: "Library" });
-    const side = await page.eval(`!!${PANE}?.querySelector('section[aria-label=Folders]')`);
+    const side = await until(() => page.eval(`(() => { const r = [...(${PANE}?.querySelectorAll('input[type=radio]') ?? [])].find((x) => x.checked); return r?.value === "library" ? true : null; })()`), 5000, "the Library side").catch(() => false);
     check("the file crumb's Library opens the home's top, on the Library side", !!s && side, { s, side });
     await step("9b-library");
     await press("Back");
@@ -236,7 +236,7 @@ try {
     }
     await theme("dark");
     await page.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Folders]'); const r = [...m.querySelectorAll('[role^=menuitem]')].find((x) => x.textContent.trim() === "2024"); r?.click(); return !!r; })()`);
-    const s = await showing({ home: "Library/…/2024" });
+    const s = await showing({ home: "Library/lectures/2024" });
     check("a folded folder opens from the menu", !!s, s);
     await press("Back");
     await showing({ file: "notes" });
