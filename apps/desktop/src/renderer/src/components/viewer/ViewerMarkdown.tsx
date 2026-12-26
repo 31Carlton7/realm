@@ -67,13 +67,15 @@ export function ViewerMarkdown({ path, version, spaceId, onWarn = NOOP, fallback
     void inSpace.then((r) => {
       if (!live) return;
       setRead((prev) => {
-        if (!prev || prev.key !== key || prev.text === null || r.text === null) return r;
+        if (!prev || prev.key !== key || prev.text === null) return r;
         /* The version moved under the page on screen. The person's typing is never replaced: while an
-           edit waits to be written, or is being written, the page stays theirs, and that save's
-           lost-update guard says when disk has moved on. Nor is it replaced by itself — the viewer's
-           own save moves the version too, and redrawing the editor for it would throw the caret out
-           of a sentence being typed. Anything else is somebody else's edit, and is shown. */
+           edit waits to be written, or is being written, the page stays theirs — even if the file can
+           no longer be read — and that save's lost-update guard says when disk has moved on. Nor is it
+           replaced by itself — the viewer's own save moves the version too, and redrawing the editor
+           for it would throw the caret out of a sentence being typed. Anything else is somebody
+           else's edit, and is shown. */
         if (pending.current || saving.current) return prev;
+        if (r.text === null) return r;
         // Adopted in place: the editor takes new text without remounting, so the page keeps its scroll.
         return (r.hash !== null ? r.hash === hash.current : r.text === prev.text) ? prev : r;
       });
@@ -88,7 +90,14 @@ export function ViewerMarkdown({ path, version, spaceId, onWarn = NOOP, fallback
     saving.current = true;
     const res = await rpc().call("documents.writeInSpace", { spaceId, path, text, baseHash: hash.current })
       .finally(() => { saving.current = false; });
-    if (res.ok) { hash.current = res.hash; return; }
+    if (res.ok) {
+      hash.current = res.hash;
+      /* The page now holds what was written, so the next re-read is compared with that. Left on the
+         text first read, an agent putting that text back changed nothing the editor could see, and the
+         next keystroke wrote over the revert. Not while newer typing waits: that save records it. */
+      if (!pending.current) setRead((prev) => (prev && prev.key === key ? { key, text, hash: res.hash } : prev));
+      return;
+    }
     onWarn(`${basenameOf(path)} changed on disk, so your last edit was not saved.`);
     hash.current = res.currentHash;
     setRead({ key, text: res.currentText, hash: res.currentHash });
