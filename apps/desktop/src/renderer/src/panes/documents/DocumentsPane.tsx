@@ -658,9 +658,10 @@ export function DocumentsPane({ item }: PaneProps) {
  *
  * The home and the pinned files stand before a hairline, outside the scroller, so they stay put while
  * the rest scroll; New stays put at the end. The files share the row evenly down to the tabs' minimum,
- * past which they scroll and Show all tabs lists them, as the panel's own strip does. A pinned file keeps its mark and the start of its name, because a strip of Markdown files
- * would be a row of one mark. A right-click is the file's menu: Pin or Unpin, the three closes, Show in
- * Finder and Copy path. No Duplicate: one file is open once.
+ * past which they scroll and Show all tabs lists them, as the panel's own strip does. A pinned file
+ * keeps its mark and the start of its name, because a strip of Markdown files would be a row of one
+ * mark. A right-click is the file's menu: Pin or Unpin, the three closes, Show in Finder and Copy path.
+ * No Duplicate: one file is open once.
  */
 function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCloseMany, pinned, onPin, onDisk, menu, nav }: {
   tabs: string[]; active: string | null; buffers: Record<string, Buffer>;
