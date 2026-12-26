@@ -1222,6 +1222,57 @@ describe("the pane's one Back and Forward, through folders and files", () => {
     await waitFor(() => expect(shownFile()).toBe("plan"));
   });
 
+  it("leaves ⌘[ and ⌘] to the window when there is no stop to go to, and takes them when there is", async () => {
+    // THE MUTANTS: preventDefault before looking for a stop (the chord is swallowed on a fresh pane and at
+    // either end, so the window's pane.navBack never runs), or the stop check dropped (the chord
+    // is let through even where the pane can walk).
+    await walkIn();
+    const pane = document.querySelector<HTMLElement>(".documents-pane")!;
+    const reached: boolean[] = [];
+    const onWindow = (e: KeyboardEvent) => { reached.push(e.defaultPrevented); };
+    window.addEventListener("keydown", onWindow);
+    try {
+      const press = (key: "[" | "]") => fireEvent.keyDown(pane, { key, code: key === "[" ? "BracketLeft" : "BracketRight", metaKey: true });
+      // At the forward end: ] has no stop, so it is not taken and reaches the window.
+      expect(press("]")).toBe(true);
+      expect(reached).toEqual([false]);
+      // [ has a stop: taken, and the window sees it already handled.
+      expect(press("[")).toBe(false);
+      expect(reached).toEqual([false, true]);
+      await waitFor(() => expect(crumb()).toEqual(["Library"]));
+      // Walk to the first stop: [ passes through there too.
+      for (let i = 0; i < 6 && !back().hasAttribute("disabled"); i++) fireEvent.click(back());
+      expect(back()).toBeDisabled();
+      reached.length = 0;
+      expect(press("[")).toBe(true);
+      expect(reached).toEqual([false]);
+    } finally { window.removeEventListener("keydown", onWindow); }
+  });
+
+  it("passes ⌘[ and ⌘] through on a fresh pane with a single stop", async () => {
+    // THE MUTANT: preventDefault before looking for a stop.
+    await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "plan.md": "# Plan" } });
+    await showSide("Library");
+    const pane = document.querySelector<HTMLElement>(".documents-pane")!;
+    expect(fireEvent.keyDown(pane, { key: "[", code: "BracketLeft", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(pane, { key: "]", code: "BracketRight", metaKey: true })).toBe(true);
+  });
+
+  it("keeps the history's stop on a file through its rename", async () => {
+    // THE MUTANT: `setHistory(renameStops(...))` dropped from the rename, leaving the stop on a name
+    // that no longer exists, so Forward steps over the file.
+    await walkIn();
+    fireEvent.click(await screen.findByTitle(/click to rename/));
+    const field = screen.getByLabelText("Document name");
+    fireEvent.change(field, { target: { value: "roadmap" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(shownFile()).toBe("roadmap"));
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    fireEvent.click(forward());
+    await waitFor(() => expect(shownFile()).toBe("roadmap"));
+  });
+
   it("steps over a file whose tab was closed", async () => {
     // THE MUTANT: Back landing on a closed file, reopening a tab the reader closed.
     await walkIn();

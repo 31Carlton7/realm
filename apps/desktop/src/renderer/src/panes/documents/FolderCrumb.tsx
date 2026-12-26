@@ -10,8 +10,8 @@ import { folderCrumbs, type Crumb } from "./pane-history";
  * crumb is not, and ends in a chevron toward the file's name. Short of room the folders between give
  * way first and the deepest last; "Library" and "…" never do.
  */
-export function FolderCrumb({ folder, here, onFolder, className }: {
-  folder: string; here: boolean; onFolder: (folder: string) => void; className?: string;
+export function FolderCrumb({ folder, here, onFolder, className, label = "Folder" }: {
+  folder: string; here: boolean; onFolder: (folder: string) => void; className?: string; label?: string;
 }) {
   const { shown: [top, ...below], hidden } = folderCrumbs(folder);
   const deepest = below.at(-1);
@@ -21,7 +21,7 @@ export function FolderCrumb({ folder, here, onFolder, className }: {
     ? <span className="seg" aria-current="page" title={c.name}>{c.name}</span>
     : <button type="button" className="seg" title={c.name} onClick={() => onFolder(c.folder)}>{c.name}</button>;
   return (<>
-    <nav className={className ? `lib-crumb ${className}` : "lib-crumb"} aria-label="Folder">
+    <nav className={className ? `lib-crumb ${className}` : "lib-crumb"} aria-label={label}>
       {seg(top!)}
       {hidden.length > 0 && (
         <span className="step lib-crumb-fold">
