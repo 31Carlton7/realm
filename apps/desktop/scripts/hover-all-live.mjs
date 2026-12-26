@@ -350,20 +350,39 @@ async function menuResting(tag) {
   const items = '.menu [role^="menuitem"]';
   await until(() => ev(`document.querySelectorAll(${js(items)}).length >= 3`), 5000, "the row's menu");
   await sleep(300);
-  try { await restingKeys(tag, "a menu", items, 0); } finally { await key("Escape", "Escape", 27); await sleep(300); }
+  try { await restingKeys(tag, "a menu", items, 0); } finally {
+    await key("Escape", "Escape", 27);
+    // Escape hands focus back to the row, which would hold its actions up for the checks after this.
+    await ev(`(() => { document.activeElement?.blur(); return true; })()`);
+    await sleep(300);
+  }
 }
 
 async function pickerResting(tag) {
-  const input = `document.querySelector(".composer-input")`;
+  const input = `[...document.querySelectorAll(".composer-input")].find((e) => e.getBoundingClientRect().height > 0)`;
   await mustFind(input, "prompter");
-  await ev(`(() => { ${input}.focus(); return true; })()`);
-  await page.send("Input.insertText", { text: "@" });
+  const c = await center(input);
+  await mouse("mousePressed", c.x, c.y, { button: "left", buttons: 1, clickCount: 1 });
+  await mouse("mouseReleased", c.x, c.y, { button: "left", buttons: 0, clickCount: 1 });
+  await until(() => ev(`document.activeElement === ${input}`), 3000, "the prompter's focus");
   const rows = ".mention-row";
-  await until(() => ev(`document.querySelectorAll(${js(rows)}).length >= 2`), 5000, "the @ picker's rows");
+  const count = () => ev(`document.querySelectorAll(${js(rows)}).length`);
+  // "@" lists files, agents and tabs; a scratch space may have too few, so "/" (skills) is the fallback.
+  let trigger = null;
+  for (const t of ["@", "/"]) {
+    await page.send("Input.insertText", { text: t });
+    try { await until(async () => (await count()) >= 2, 3000, `the ${t} picker's rows`); trigger = t; break; } catch {
+      await key("Escape", "Escape", 27);
+      await key("Backspace", "Backspace", 8);
+      await sleep(200);
+    }
+  }
+  if (!trigger) throw new Error(`neither @ nor / listed two rows (${await count()})`);
   await sleep(300);
-  try { await restingKeys(tag, "the @ picker (data-active)", rows, 1); } finally {
+  try { await restingKeys(tag, `the ${trigger} picker (data-active)`, rows, 1); } finally {
     await key("Escape", "Escape", 27);
     await key("Backspace", "Backspace", 8);
+    await ev(`(() => { document.activeElement?.blur(); return true; })()`);
     await sleep(300);
     await park();
   }
