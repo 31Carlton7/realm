@@ -3918,6 +3918,12 @@ describe("a side pane's tab strip", () => {
     }
   });
 
+  /* A loose strip holding exactly two tabs lets the minimum give way to half the scroller, down to a
+     floor, so both sit side by side before it scrolls; past two the base minimum stands. THE MUTANTS:
+     no two-tab rule, which left one tab showing and blank bar before it with two files open; and the
+     formula on the base rule, which squeezed eight tabs to two cut to a letter each. */
+  const HALF_STRIP_MIN = "min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2)))";
+
   it("fills a strip with its tabs, split evenly down to one minimum, and scrolls past it", () => {
     /* The owner, 12-25: tabs that "expand to fill as much of the area available as possible and then
        keep on evenly splitting it", Safari's. Every tab takes an equal basis and an equal grow, so the
@@ -3931,8 +3937,13 @@ describe("a side pane's tab strip", () => {
     expect(tab).toMatch(/(?:^|;)\s*flex: 1 1 0/);
     expect(tab).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
     expect(tab).toContain("min-width: var(--tab-w-min)");
+    expect(tab).not.toContain("--tab-w-floor");
+    for (const two of [".pane-tabs > .pane-tab:first-of-type:nth-last-of-type(2)", ".pane-tabs > .pane-tab:nth-of-type(2):last-of-type"]) {
+      expect(bodiesFor(two).join(" "), two).toContain(HALF_STRIP_MIN);
+    }
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).not.toMatch(/(?:^|;)\s*(?:flex|width|min-width)\s*:/);
     expect(tokensCss).toMatch(/--tab-w-min: var\(--tab-w-pinned\)/);
+    expect(tokensCss).toMatch(/--tab-w-floor: \d+px/);
     const pin = bodiesFor(".pane-tab[data-pinned]").join(" ");
     expect(pin).toMatch(/(?:^|;)\s*flex: none/);
     expect(pin).toContain("max-width: var(--tab-w-pinned)");
@@ -3942,6 +3953,10 @@ describe("a side pane's tab strip", () => {
     expect(doc).toMatch(/(?:^|;)\s*flex: 1 1 0/);
     expect(doc).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
     expect(doc).toContain("min-width: var(--tab-w-min)");
+    expect(doc).not.toContain("--tab-w-floor");
+    for (const two of [".documents-tabs-scroll > .documents-tab:first-of-type:nth-last-of-type(2)", ".documents-tabs-scroll > .documents-tab:nth-of-type(2):last-of-type"]) {
+      expect(bodiesFor(two).join(" "), two).toContain(HALF_STRIP_MIN);
+    }
     expect(bodiesFor(".documents-tab-label").join(" ")).toMatch(/(?:^|;)\s*flex: 1/);
     for (const own of [".documents-tab[data-pinned]", ".documents-home-tab"]) {
       expect(bodiesFor(own).join(" "), own).toMatch(/(?:^|;)\s*flex: none/);

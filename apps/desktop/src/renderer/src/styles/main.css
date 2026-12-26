@@ -116,7 +116,7 @@ button.panel-title:hover { background: var(--fill-2); }
    tab, at the strip's end, and stays put while they scroll, as the pinned tabs before the hairline do:
    each sits outside the scroller, which is the only way a control beside scrolled content stays whole. */
 .pane-strip { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; margin-left: -3px; }
-.pane-tabs { display: flex; align-items: center; gap: 4px; padding: 3px; flex: 1 1 auto; min-width: 0;
+.pane-tabs { display: flex; align-items: center; gap: var(--tab-gap); padding: 3px; flex: 1 1 auto; min-width: 0;
   overflow-x: auto; scrollbar-width: none; }
 /* Its ends dissolve where it scrolls (`ScrollFadesX`), and the dissolve's own rule hands a scroller
    its bar back on a Mac that draws classic ones — under a 28px row of tabs that bar would be the
@@ -136,6 +136,9 @@ button.panel-title:hover { background: var(--fill-2); }
   min-width: var(--tab-w-min); height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
+/* The same for two tabs: half the strip, down to the floor, and the minimum from three on. */
+.pane-tabs > .pane-tab:first-of-type:nth-last-of-type(2),
+.pane-tabs > .pane-tab:nth-of-type(2):last-of-type { min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); }
 /* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
    panes show when they are see-through. The tab showing is the fill step in both faces: light's canvas
    is the row's own colour there, and a tab spanning the strip then read as the window's title. */

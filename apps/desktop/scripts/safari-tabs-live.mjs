@@ -140,7 +140,8 @@ try {
   if (!(await ev(`getComputedStyle(document.documentElement).getPropertyValue('--tab-w-min').trim() !== ''`))) TAG = "before";
   console.log("BUILD", TAG);
   const min = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-w-min')) || 0`);
-  console.log("MIN", min);
+  const floor = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-w-floor')) || 0`);
+  console.log("MIN", min, "FLOOR", floor);
 
   /** A new tab in the side panel, as ⌘⇧B makes one; `url` loads a page in it. */
   const newTab = async (url = null) => {
@@ -186,7 +187,8 @@ try {
       const on = host.querySelector(${js(s.tab + "[data-active]:not(.documents-home-tab)")});
       const box = on?.parentElement.getBoundingClientRect(), t = on?.getBoundingClientRect();
       const shown = on && { name: on.textContent.trim().slice(0, 40), from: Math.round((t.left - box.left) * 100) / 100, to: Math.round((box.right - t.right) * 100) / 100 };
-      return { n: tabs.length, widths, room: sc.clientWidth, short, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all'), shown }; })()`);
+      const cs = getComputedStyle(sc), inner = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), gap = parseFloat(cs.columnGap) || 0;
+      return { n: tabs.length, widths, room: sc.clientWidth, inner, gap, wholly: tabs.every((t) => { const b = t.getBoundingClientRect(), c = sc.getBoundingClientRect(); return b.left >= c.left - 0.5 && b.right <= c.right + 0.5; }), short, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all'), shown }; })()`);
   };
   /** A strip's read once its shown tab is wholly in view, or after 2.5 s: the strip brings it in a beat after it stops resizing. */
   const readSettled = async (which) => {
@@ -195,14 +197,20 @@ try {
     while (r?.shown && (r.shown.from < -0.5 || r.shown.to < -0.5) && Date.now() < end) { await sleep(100); r = await read(which); }
     return r;
   };
+  const fullMin = min;
   const judge = (which, label, r) => {
     if (!r || r.n === 0) { console.log("SKIP", which, label, "no strip drawn", js(r)); return; }
     const lo = Math.min(...r.widths), hi = Math.max(...r.widths);
     const at = `${which} ${label}`;
+    // The minimum a strip's tabs give way to: half its scroller less half the gap, never under the floor.
+    // Only a strip of exactly two tabs gives way; from three on the minimum stands.
+    const min = r.n === 2 ? Math.max(floor, Math.min(fullMin, (r.inner - r.gap) / 2)) : fullMin;
     check(`${at}: the tabs are one width`, hi - lo <= 1, r);
     check(`${at}: none is under the minimum`, lo >= min - 0.5, { lo, min });
     if (r.over) check(`${at}: the strip scrolls only once its tabs are at the minimum`, lo <= min + 0.5, { lo, min });
     else check(`${at}: the tabs and the "+" fill the strip, no empty bar`, Math.abs(r.short) <= 3, { short: r.short, lo });
+    if (r.n === 2 && label.endsWith("narrow")) check(`${at}: both tabs are wholly in view and the strip doesn't scroll`, r.wholly && !r.over, r);
+    if (r.n >= 8 && label.endsWith("narrow")) check(`${at}: every tab is at least the minimum wide, not squeezed to a letter`, lo >= fullMin - 0.5, { lo, fullMin });
     check(`${at}: Show all tabs is there exactly when the strip scrolls`, r.showAll === r.over, { showAll: r.showAll, over: r.over });
     if (r.shown) check(`${at}: the tab showing is wholly in the strip's view`, r.shown.from >= -0.5 && r.shown.to >= -0.5, r.shown);
   };
