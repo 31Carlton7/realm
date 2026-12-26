@@ -253,7 +253,7 @@ try {
       const frames = [];
       const onFrame = (f) => { frames.push(f); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); };
       page.on("Page.screencastFrame", onFrame);
-      await page.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
+      await page.send("Page.startScreencast", { format: "jpeg", quality: 90, maxWidth: 2880, maxHeight: 1800, everyNthFrame: 1 });
       await sleep(600);
       await walk({ first: false, shots: false });
       await sleep(900);
@@ -269,10 +269,13 @@ try {
         return `file '${name}'\nduration ${Math.max(0.02, next - f.metadata.timestamp).toFixed(3)}`;
       });
       fs.writeFileSync(path.join(dir, "list.txt"), `${list.join("\n")}\nfile 'f${String(take.length - 1).padStart(4, "0")}.jpg'\n`);
-      const pane = await page.eval(`(() => { const r = ${PANE}.getBoundingClientRect(); return { x: r.left / innerWidth, w: r.width / innerWidth }; })()`);
+      // The pane's top bar, head and the first of its page, as shares of the frame's own viewport.
+      const { deviceWidth: vw, deviceHeight: vh } = take.at(-1).metadata;
+      const r = await page.eval(`(() => { const r = ${PANE}.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 420) }; })()`);
+      const share = (n, of) => (n / of).toFixed(4);
       const mp4 = path.join(clips, `docs-nav-${face}.mp4`);
       execFileSync("ffmpeg", ["-v", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
-        "-vf", `crop=iw*${pane.w.toFixed(4)}:ih*0.62:iw*${pane.x.toFixed(4)}:0,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
+        "-vf", `crop=iw*${share(r.w, vw)}:ih*${share(r.h, vh)}:iw*${share(r.x, vw)}:ih*${share(r.y, vh)},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
         "-r", "30", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", "-y", mp4]);
       console.log("CLIP", mp4, take.length, "frames");
       check(`the ${face} clip was filmed`, take.length > 10 && fs.statSync(mp4).size > 10_000, take.length);
