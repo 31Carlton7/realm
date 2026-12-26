@@ -314,6 +314,18 @@ describe("Add a computer: one you already have", () => {
     expect(setup.getByText("You can close this. Setup carries on.")).toBeInTheDocument();
   });
 
+  it("says the server's reason when it refuses a computer already in Realm, and stays on the step", async () => {
+    const refused = "This computer is already in Realm as lab, and is still being set up.";
+    const { store } = await mount({ sshHosts: HOSTS }, (api) => { api.computerAdd = async () => { throw new Error(refused); }; });
+    fireEvent.click(await screen.findByText("From your SSH config"));
+    fireEvent.click(screen.getByRole("radio", { name: /homelab/ }));
+    await screen.findByText("homelab answered with your key");
+    fireEvent.click(screen.getByRole("button", { name: "Set up homelab" }));
+    await waitFor(() => expect(store.getState().toasts).toMatchObject([{ tone: "error", text: refused }]));
+    expect(screen.queryByRole("dialog", { name: /^Setting up/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set up homelab" })).toBeEnabled();
+  });
+
   it("never logs in to a computer it has not seen before until you trust its host key", async () => {
     const trusted: ExistingCheck = { ...SCANNED, answered: true, keySource: "trusted", system: "Linux aarch64" };
     const { api } = await mount({ sshHosts: HOSTS, computerCheck: (_ssh, hostKeys) => (hostKeys ? trusted : SCANNED) });

@@ -316,8 +316,8 @@ export type Api = TeammatesApi & {
   computerSetup(id: string, from?: SetupStepId): Promise<ComputerSetup>;
   computerSetupGet(id: string): Promise<ComputerSetup>;
   computerLog(id: string): Promise<{ path: string }>;
-  /** `computers.state`: what Edit shows about a computer now, its provider asked afresh. */
-  computerState(id: string): Promise<ComputerState>;
+  /** `computers.state`: what Edit shows about a computer now, its provider asked afresh unless `ask` is false. */
+  computerState(id: string, ask?: boolean): Promise<ComputerState>;
   computerStart(id: string): Promise<ComputerState>;
   computerStop(id: string): Promise<ComputerState>;
   /** `sessions.held`: what a session on another computer holds for it. Null for one on this Mac. */
@@ -2485,8 +2485,8 @@ export type AppState = TeammatesSlice & {
   retryComputerSetup(id: string, from: SetupStepId): Promise<void>;
   /** Opens the computer's log file in Documents. */
   openComputerLog(id: string): Promise<void>;
-  /** What Edit shows about a computer now, read afresh each time. */
-  readComputer(id: string): Promise<ComputerState>;
+  /** What Edit shows about a computer now, read afresh each time. `ask` false asks its provider nothing. */
+  readComputer(id: string, ask?: boolean): Promise<ComputerState>;
   /** Start, Stop and Save from the Edit window. Each answers the computer's state after it, and reads
    *  the lists that name it again. */
   powerComputer(id: string, to: "start" | "stop"): Promise<ComputerState>;
@@ -7061,7 +7061,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ sheet: null });
         await get().openDocumentPath(path);
       },
-      readComputer: (id) => api.computerState(id),
+      readComputer: (id, ask) => api.computerState(id, ask),
       async powerComputer(id, to) {
         const state = await (to === "start" ? api.computerStart(id) : api.computerStop(id));
         await get().loadCloud();

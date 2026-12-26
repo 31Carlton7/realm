@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync 
 import { join } from "node:path";
 import { CloudStoredAccountSchema, newId } from "@realm/contracts";
 import { tempDir } from "@realm/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase } from "../db/database";
 import { CloudHostsStore } from "../store/cloud-hosts";
 import { SettingsStore } from "../store/settings";
@@ -94,15 +94,16 @@ function setup(opts: { awsAccount?: string | null } = {}) {
   const gcp = new GcpProvider(cliGcloud, () => "cli-project");
   const ec2 = new AwsProvider(async () => ({ Account: "000000000000" }));
   const blaxel = new BlaxelProvider(async () => ({ workspace: "stub-workspace", token: "cli-token" }), http);
+  const standIns = new Set<string>();
   const cloud = new CloudService({
     gcloud: cliGcloud, aws: async () => ({ Account: "000000000000" }), settings, gcp, ec2, blaxel, blaxelWorkspace: () => "stub-workspace",
-    disconnected: new DisconnectedAccounts(settings), accounts,
+    disconnected: new DisconnectedAccounts(settings), accounts, standIn: (p) => standIns.has(p),
     hosts: new CloudHostService(store, new CloudProviders(cloudDrivers({ gcp, aws: ec2, blaxel }, (id) => {
       const a = accounts.get(id);
       return a ? accounts.provider(a) : undefined;
     }))),
   });
-  return { home, accounts, keys, securityCalls, calls, logins, cloud, cliCalls, blaxelCalls, store };
+  return { home, accounts, keys, securityCalls, calls, logins, cloud, cliCalls, blaxelCalls, store, standIns };
 }
 
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
@@ -260,6 +261,9 @@ describe("browserLogin", () => {
 });
 
 describe("CloudService with stored accounts", () => {
+  // Add leaves Blaxel out in 3.2; these make sandboxes on purpose, on stored keys.
+  beforeEach(() => { vi.spyOn(OFFERED_IN_ADD, "blaxel").mockReturnValue(true); });
+
   it("makes a machine as the account picked, or as the default, with that account's config and project", async () => {
     const { cloud, accounts, calls, cliCalls, home } = setup();
     const account = await accounts.add({ provider: "gcp", method: "browser", project: "stub-project" });
@@ -307,8 +311,6 @@ describe("CloudService with stored accounts", () => {
     expect(blaxelCalls.length).toBeGreaterThan(0);
     expect(blaxelCalls.every((c) => c.endsWith("Bearer stub-key-2"))).toBe(true);
     expect(store.list().map((h) => h.accountId)).toEqual([one.id, two.id]);
-    // Add leaves Blaxel out in 3.2; its accounts list the same once it is offered again.
-    vi.spyOn(OFFERED_IN_ADD, "blaxel").mockReturnValue(true);
     expect(cloud.drivers().find((d) => d.id === "blaxel")?.accounts).toEqual([
       { id: null, label: "CLI sign-in" }, { id: one.id, label: "stub-workspace-1" }, { id: two.id, label: "stub-workspace-2" },
     ]);
@@ -349,6 +351,26 @@ describe("CloudService with stored accounts", () => {
     fail(new Error("no capacity"));
     await expect(adding).rejects.toThrow("no capacity");
     expect((await cloud.removeAccount(account.id)).accounts).toEqual([]);
+  });
+
+  it("refuses a sandbox on a stored Blaxel key while Add does not offer Blaxel, before the account is looked up", async () => {
+    const { cloud, accounts, blaxelCalls } = setup();
+    const account = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace", secret: "stub-key" });
+    vi.restoreAllMocks();
+    const get = vi.spyOn(accounts, "get");
+    await expect(cloud.add("blaxel", null, undefined, account.id)).rejects.toMatchObject({ code: "CLOUD_PROVIDER_UNAVAILABLE" });
+    expect([get.mock.calls, blaxelCalls]).toEqual([[], []]);
+    expect((await cloud.status()).hosts).toEqual([]);
+  });
+
+  it("lets a stand-in make a Blaxel sandbox for the CLI sign-in alone, never on a stored key it does not stand in for", async () => {
+    const { cloud, accounts, blaxelCalls, standIns } = setup();
+    const account = await accounts.add({ provider: "blaxel", method: "key", keyId: "stub-workspace", secret: "stub-key" });
+    vi.restoreAllMocks();
+    standIns.add("blaxel");
+    await expect(cloud.add("blaxel", null, undefined, account.id)).rejects.toMatchObject({ code: "CLOUD_PROVIDER_UNAVAILABLE" });
+    expect(blaxelCalls).toEqual([]);
+    expect((await cloud.add("blaxel", null)).hosts).toMatchObject([{ provider: "blaxel", accountId: null }]);
   });
 
   it("adds no AWS account without REALM_AWS_HOSTS=1", async () => {

@@ -64,4 +64,34 @@ describe("adding a Google Cloud machine", () => {
       c.close();
     }
   });
+
+  it("opens Remove on one whose setup failed with gcloud signed out, and keeps its row, saying what to run", async () => {
+    let signedIn = true;
+    const deletes: string[] = [];
+    const gcloud: Gcloud = async (args) => {
+      const said = args.join(" ");
+      if (said.startsWith("auth list")) return signedIn ? [{ account: "someone@example.com", status: "ACTIVE" }] : [];
+      if (said.startsWith("compute instances delete")) deletes.push(said);
+      if (said.startsWith("compute instances describe")) {
+        throw new CtlError("CLOUD_PROVIDER_FAILED", signedIn ? "ERROR: (gcloud.compute.instances.describe) The resource 'x' was not found" : "ERROR: (gcloud.compute.instances.describe) You do not currently have an active account selected.");
+      }
+      return null;
+    };
+    app = await createApp({ home: tempDir("realm-gcp-app-"), port: 0, gcloud, computerSecrets: memorySecrets() });
+    const c = await client(app.port);
+    try {
+      await c.call("cloud.gcp.choose", { billingAccount: "000000-AAAAAA-000000", project: "realm-hosts" });
+      const hostId = (await c.call("cloud.hosts.add", { provider: "gcp", spaceId: null })).hosts[0].id as string;
+      await waitFor(async () => (await c.call("computers.setup.get", { id: hostId })).state === "failed", { timeout: 10_000 });
+      signedIn = false;
+
+      await expect(c.call("computers.state", { id: hostId })).rejects.toThrow(/active account/);
+      expect(await c.call("computers.state", { id: hostId, ask: false })).toMatchObject({ status: null, removes: [{ what: "machine" }, { what: "disk" }, { what: "key" }] });
+      await expect(c.call("computers.remove", { id: hostId })).rejects.toThrow(/could not delete realm-\S+, so it stays here and may still be billing\. Not signed in to Google Cloud\. Run gcloud auth login\. Then remove it again\./);
+      expect(deletes).toEqual([]);
+      expect((await c.call("cloud.status", {})).hosts).toMatchObject([{ id: hostId, lastState: expect.not.stringMatching(/destroying/), removeUnfinished: null }]);
+    } finally {
+      c.close();
+    }
+  });
 });

@@ -1048,6 +1048,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     realmKey: (provider) => cloudSpend.hasRealmKey(provider),
     keyName: (provider) => cloudSpend.service(provider),
     deleteRealmKey: (provider) => cloudSpend.disconnect(provider),
+    standIn: (provider) => fakeCloud.has(provider),
     hosts: cloudHostService,
     setup: (hostId) => computerSetup.setup(hostId).state,
   });
@@ -1205,27 +1206,41 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     const command = [SSH, ...sshArgv(link, ["-t"], `sh -c ${shellQuote(signInCommand(what))}`)].map(shellQuote).join(" ");
     return terminals.open({ spaceId, cols: 100, rows: 30, command });
   };
+  /** The computers an add is recording right now, by where Realm logs in to them, since making the
+   *  key waits and a second add of the same one must not get past the check before the first inserts. */
+  const addingExisting = new Set<string>();
   /** Records a computer the person has, pins the host keys they saw, and starts setting it up. One
-   *  added before whose setup never finished is set up again under the same row and key; one Realm
-   *  already runs on is refused, so no second row or key is made for it. */
+   *  added before whose setup failed is set up again under the same row and key; one Realm already
+   *  runs on, or one still being added or set up, is refused, so no second row or key is made for it. */
   const addExisting = async (input: { name: string; spaceId: string | null; ssh: SshTarget; hostKeys: string[] }): Promise<ComputerSetup> => {
     const known = cloudHosts.attachedAt(EXISTING_DRIVER.id, input.ssh);
+    const name = (known && cloudHosts.computer(known)?.name) ?? "another computer";
     if (known && realmRuns(computerSetup.setup(known).state)) {
-      throw new CtlError("COMPUTER_EXISTS", `This computer is already in Realm as ${cloudHosts.computer(known)?.name ?? "another computer"}.`);
+      throw new CtlError("COMPUTER_EXISTS", `This computer is already in Realm as ${name}.`);
     }
-    const id = known ?? newId();
-    const hostKeyFp = input.hostKeys.map(fingerprint);
-    // Without a Keychain there is no key to make, and Add Realm's key says so.
-    if (computerSecrets && !(known && await computerSecrets.has(sshKeyService(id)))) await makeSshKey(id, computerSecrets);
-    if (known) {
-      cloudHosts.rename(id, input.name);
-      cloudHosts.setSsh(id, input.ssh, hostKeyFp);
-    } else {
-      cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp });
+    const at = `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`;
+    if (addingExisting.has(at) || (known && computerSetup.setup(known).state === "setting-up")) {
+      throw new CtlError("COMPUTER_EXISTS", `This computer is already in Realm as ${name}, and is still being set up.`);
     }
-    knownHosts.pin(id, input.hostKeys);
-    computerLog.write(id, `${known ? "added again" : "added"} ${input.name}: ${input.ssh.alias ?? `${input.ssh.user}@${input.ssh.host}:${input.ssh.port}`}, host keys ${hostKeyFp.join(", ")}`);
-    return setupRunner.start(id, "attach");
+    addingExisting.add(at);
+    try {
+      const id = known ?? newId();
+      const hostKeyFp = input.hostKeys.map(fingerprint);
+      // Without a Keychain there is no key to make, and Add Realm's key says so.
+      if (computerSecrets && !(known && await computerSecrets.has(sshKeyService(id)))) await makeSshKey(id, computerSecrets);
+      if (known) {
+        cloudHosts.rename(id, input.name);
+        cloudHosts.setSpace(id, input.spaceId);
+        cloudHosts.setSsh(id, input.ssh, hostKeyFp);
+      } else {
+        cloudHosts.insertAttached({ id, spaceId: input.spaceId, name: input.name, driver: EXISTING_DRIVER.id, ssh: input.ssh, hostKeyFp });
+      }
+      knownHosts.pin(id, input.hostKeys);
+      computerLog.write(id, `${known ? "added again" : "added"} ${input.name}: ${input.ssh.alias ?? at}, host keys ${hostKeyFp.join(", ")}`);
+      return setupRunner.start(id, "attach");
+    } finally {
+      addingExisting.delete(at);
+    }
   };
   sessionsStore.catchUpReadMarksOnce(settings);
   /* The Seatbelt policy an agent CLI or a shell is spawned under — one instance, shared by the two

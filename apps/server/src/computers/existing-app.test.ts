@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { createApp, type App } from "../app";
@@ -10,7 +11,14 @@ import { memorySecrets } from "./secrets";
 import { sshKeyService } from "./ssh-keys";
 
 let app: App | null = null;
-afterEach(async () => { await app?.close(); app = null; });
+let silent: { server: Server; sockets: Set<Socket> } | null = null;
+afterEach(async () => {
+  await app?.close();
+  app = null;
+  for (const s of silent?.sockets ?? []) s.destroy();
+  await new Promise((res) => (silent ? silent.server.close(res) : res(null)));
+  silent = null;
+});
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -26,6 +34,35 @@ async function client(port: number) {
     ws.send(JSON.stringify({ id, method, params }));
   });
   return { call, close: () => ws.close() };
+}
+
+const row = (id: string) => app!.db.prepare("SELECT name, space_id, ssh_json, host_key_fp, setup_state FROM cloud_hosts WHERE id = ?").get(id) as Any;
+const rowCount = () => (app!.db.prepare("SELECT COUNT(*) AS n FROM cloud_hosts WHERE driver = 'existing'").get() as { n: number }).n;
+const sshKeys = (secrets: ReturnType<typeof memorySecrets>) => [...secrets.items.keys()].filter((k) => k.includes("ssh"));
+
+/** A port that takes a connection and never says anything, so a login to it waits. */
+async function silentPort(): Promise<number> {
+  const sockets = new Set<Socket>();
+  const server = createServer((s) => { sockets.add(s); });
+  silent = { server, sockets };
+  await new Promise<void>((res) => server.listen(0, "127.0.0.1", res));
+  return (server.address() as { port: number }).port;
+}
+
+function hostKeys(home: string, ...names: string[]): string[] {
+  return names.map((n) => {
+    execFileSync("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(home, n)]);
+    return readFileSync(join(home, `${n}.pub`), "utf8").trim();
+  });
+}
+
+async function start(secrets: ReturnType<typeof memorySecrets>) {
+  const home = tempDir("realm-existing-app-");
+  const user = join(home, "user");
+  mkdirSync(join(user, ".ssh"), { recursive: true });
+  mkdirSync(join(home, "realm"), { recursive: true });
+  app = await createApp({ home: join(home, "realm"), port: 0, userHome: user, computerSecrets: secrets });
+  return { home, c: await client(app.port) };
 }
 
 /** Adds an unreachable computer the person has and waits for its setup to stop. */
@@ -44,8 +81,8 @@ async function addUnreachable(secrets: ReturnType<typeof memorySecrets> | undefi
     await waitFor(async () => (setup = await c.call("computers.setup.get", { id: added.hostId })).state === "failed", { timeout: 20_000 });
     const log = readFileSync(join(home, "realm", "logs", "computers", `${added.hostId}.log`), "utf8");
     const { hosts } = await c.call("hosts.list", {});
-    const again = async () => {
-      const second = await c.call("computers.add", { name: "lab again", spaceId: null, ssh: { host: "127.0.0.1", port: 1, user: "dev" }, hostKeys: [hostKey] });
+    const again = async (spaceId: string | null = null) => {
+      const second = await c.call("computers.add", { name: "lab again", spaceId, ssh: { host: "127.0.0.1", port: 1, user: "dev" }, hostKeys: [hostKey] });
       await waitFor(async () => (await c.call("computers.setup.get", { id: second.hostId })).state === "failed", { timeout: 20_000 });
       return { hostId: second.hostId as string, hosts: (await c.call("hosts.list", {})).hosts };
     };
@@ -56,7 +93,7 @@ async function addUnreachable(secrets: ReturnType<typeof memorySecrets> | undefi
     const space = await c.call("spaces.create", { profileId: (await c.call("profiles.create", { name: "W" })).id, name: "S" });
     const { session } = await c.call("sessions.create", { spaceId: space.id, agentKind: "claude" });
     const moved = await c.call("sessions.setHost", { id: session.id, host: added.hostId, project: null });
-    return { home, hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts, moved, again, remove };
+    return { home, hostId: added.hostId as string, connect: setup.steps.find((s: Any) => s.step === "connect"), log, hosts, moved, again, remove, spaceId: space.id as string, call: c.call, hostKey };
   } catch (e) {
     c.close();
     throw e;
@@ -80,13 +117,59 @@ describe("computers.add for a computer the person has", () => {
 
   it("sets up a computer whose setup never finished again under its own row and key when it is added again", async () => {
     const secrets = memorySecrets();
-    const { hostId, again } = await addUnreachable(secrets);
+    const { hostId, again, spaceId } = await addUnreachable(secrets);
     const key = secrets.items.get(sshKeyService(hostId));
-    const second = await again();
+    const second = await again(spaceId);
     expect(second.hostId).toBe(hostId);
+    expect(row(hostId).space_id).toBe(spaceId);
     expect(second.hosts.filter((h: Any) => h.kind === "existing")).toMatchObject([{ id: hostId, name: "lab again" }]);
     expect([...secrets.items.keys()].filter((k) => k.includes("ssh"))).toEqual([sshKeyService(hostId)]);
     expect(secrets.items.get(sshKeyService(hostId))).toBe(key);
+  });
+
+  it("refuses a computer still being set up, and leaves its row, key, host keys and setup as they were", async () => {
+    const secrets = memorySecrets();
+    const { home, c } = await start(secrets);
+    try {
+      const port = await silentPort();
+      const [first, other] = hostKeys(home, "hk1", "hk2");
+      const space = await c.call("spaces.create", { profileId: (await c.call("profiles.create", { name: "W" })).id, name: "S" });
+      const added = await c.call("computers.add", { name: "lab", spaceId: null, ssh: { host: "127.0.0.1", port, user: "dev" }, hostKeys: [first] });
+      expect(added.state).toBe("setting-up");
+      const before = { row: row(added.hostId), keys: [...secrets.items], pinned: readFileSync(join(home, "realm", "ssh", "known_hosts"), "utf8") };
+      await expect(c.call("computers.add", { name: "lab again", spaceId: space.id, ssh: { host: "127.0.0.1", port, user: "dev", alias: "lab-alias" }, hostKeys: [other] }))
+        .rejects.toThrow("This computer is already in Realm as lab, and is still being set up.");
+      expect({ row: row(added.hostId), keys: [...secrets.items], pinned: readFileSync(join(home, "realm", "ssh", "known_hosts"), "utf8") }).toEqual(before);
+      expect(before.row).toMatchObject({ name: "lab", space_id: null, setup_state: "setting-up" });
+      expect(rowCount()).toBe(1);
+    } finally {
+      c.close();
+    }
+  });
+
+  it("makes one row and one key when the same computer is added twice at once", async () => {
+    const secrets = memorySecrets();
+    const { home, c } = await start(secrets);
+    try {
+      const [hostKey] = hostKeys(home, "hk");
+      const add = (name: string) => c.call("computers.add", { name, spaceId: null, ssh: { host: "127.0.0.1", port: 1, user: "dev" }, hostKeys: [hostKey] });
+      const both = await Promise.allSettled([add("lab"), add("lab twice")]);
+      expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: { message: expect.stringContaining("still being set up") } });
+      expect([rowCount(), sshKeys(secrets).length]).toEqual([1, 1]);
+    } finally {
+      c.close();
+    }
+  });
+
+  it("refuses a computer Realm already runs on, with no second row or key", async () => {
+    const secrets = memorySecrets();
+    const { hostId, call, hostKey } = await addUnreachable(secrets);
+    app!.db.prepare("UPDATE cloud_hosts SET setup_state = 'ready' WHERE id = ?").run(hostId);
+    await expect(call("computers.add", { name: "lab again", spaceId: null, ssh: { host: "127.0.0.1", port: 1, user: "dev" }, hostKeys: [hostKey] }))
+      .rejects.toThrow("This computer is already in Realm as lab.");
+    expect(row(hostId)).toMatchObject({ name: "lab", setup_state: "ready" });
+    expect([rowCount(), sshKeys(secrets)]).toEqual([1, [sshKeyService(hostId)]]);
   });
 
   it("removes a computer whose setup never finished with its key", async () => {
