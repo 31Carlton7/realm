@@ -130,6 +130,12 @@ try {
       await until(() => app.main.eval(`require("electron").webContents.getAllWebContents().some((w) => w.getURL() === ${js(url)} && !w.isLoading())`), 15_000, url);
     }
   };
+  /** The side panel back on its Documents tab, which a new page's tab takes the front from. */
+  const showDocs = async () => {
+    await ev(`(() => { const t = [...(${SIDE}?.querySelectorAll('.pane-tab') ?? [])].find((x) => /^Documents/.test(x.querySelector('.pane-tab-title')?.textContent ?? ''));
+      if (t && !t.hasAttribute('data-active')) t.querySelector('.pane-tab-label').click(); return !!t; })()`);
+    await until(() => ev(`!!${PANE}?.querySelector('.documents-tabs')`), 8000, "the Documents tab in front");
+  };
   const openFile = async (rel) => {
     await api.call("documents.openPath", { spaceId: space.id, path: rel });
     await until(() => ev(`[...(${PANE}?.querySelectorAll('.documents-tab:not(.documents-home-tab)') ?? [])].some((t) => t.querySelector('button')?.title === ${js(rel)})`), 8000, rel);
@@ -177,6 +183,7 @@ try {
     while (files < n) await openFile(FILES[files++]);
     // The first page is a real one, which quiet mode mutes from birth: its tab and its row say so.
     while (pages < n) { await newTab(pages === 1 ? SITE : null); pages++; }
+    await showDocs();
     await sleep(500);
     for (const [label, s] of [["wide", WIDE], ["narrow", NARROW]]) {
       await size(s);
@@ -201,6 +208,7 @@ try {
   const openList = (which) => ev(`(() => { const b = ${STRIPS[which].host}?.querySelector('.tabs-show-all'); if (!b) return false; if (b.getAttribute('aria-expanded') !== 'true') b.click(); return true; })()`);
   const key = async (k, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
   for (const which of ["pane", "docs"]) {
+    await showDocs();
     if (!(await openList(which))) { check(`${which}: Show all tabs is there at 20 tabs in a narrow window`, false); continue; }
     const rows = await until(list, 3000, "the list").catch(() => null);
     const strip = await order(which);
@@ -301,6 +309,7 @@ try {
         await sleep(120);
       }
     };
+    await showDocs();
     for (const face of ["dark", "light"]) {
       await theme(face);
       await closeAllFiles();
