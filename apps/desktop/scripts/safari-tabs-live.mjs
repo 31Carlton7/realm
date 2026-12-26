@@ -203,12 +203,14 @@ try {
     const lo = Math.min(...r.widths), hi = Math.max(...r.widths);
     const at = `${which} ${label}`;
     // The minimum a strip's tabs give way to: half its scroller less half the gap, never under the floor.
-    const min = Math.max(floor, Math.min(fullMin, (r.inner - r.gap) / 2));
+    // Only a strip of exactly two tabs gives way; from three on the minimum stands.
+    const min = r.n === 2 ? Math.max(floor, Math.min(fullMin, (r.inner - r.gap) / 2)) : fullMin;
     check(`${at}: the tabs are one width`, hi - lo <= 1, r);
     check(`${at}: none is under the minimum`, lo >= min - 0.5, { lo, min });
     if (r.over) check(`${at}: the strip scrolls only once its tabs are at the minimum`, lo <= min + 0.5, { lo, min });
     else check(`${at}: the tabs and the "+" fill the strip, no empty bar`, Math.abs(r.short) <= 3, { short: r.short, lo });
     if (r.n === 2 && label.endsWith("narrow")) check(`${at}: both tabs are wholly in view and the strip doesn't scroll`, r.wholly && !r.over, r);
+    if (r.n >= 8 && label.endsWith("narrow")) check(`${at}: every tab is at least the minimum wide, not squeezed to a letter`, lo >= fullMin - 0.5, { lo, fullMin });
     check(`${at}: Show all tabs is there exactly when the strip scrolls`, r.showAll === r.over, { showAll: r.showAll, over: r.over });
     if (r.shown) check(`${at}: the tab showing is wholly in the strip's view`, r.shown.from >= -0.5 && r.shown.to >= -0.5, r.shown);
   };

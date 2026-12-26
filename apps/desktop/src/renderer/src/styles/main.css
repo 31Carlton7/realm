@@ -133,9 +133,12 @@ button.panel-title:hover { background: var(--fill-2); }
 .pane-tabs-pinned { display: flex; align-items: center; gap: 4px; padding: 3px; flex: none;
   max-width: calc(var(--tab-pins-share) * 100%); overflow-x: auto; scrollbar-width: none; }
 .pane-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0;
-  min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); height: var(--h-sm); padding: 0 6px 0 10px;
+  min-width: var(--tab-w-min); height: var(--h-sm); padding: 0 6px 0 10px;
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab:hover { background: var(--fill-2); }
+/* The same for two tabs: half the strip, down to the floor, and the minimum from three on. */
+.pane-tabs > .pane-tab:first-of-type:nth-last-of-type(2),
+.pane-tabs > .pane-tab:nth-of-type(2):last-of-type { min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); }
 /* The strip is chrome, on the title row's ground: in the theme's hue, and never the bare material the
    panes show when they are see-through. The tab showing is the fill step in both faces: light's canvas
    is the row's own colour there, and a tab spanning the strip then read as the window's title. */

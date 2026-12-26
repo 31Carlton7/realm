@@ -41,11 +41,15 @@
 /* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
    down to the minimum, past which the row scrolls and Show all tabs comes in. */
 .documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; height: var(--btn-h);
-  min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); padding: 0 6px 0 10px;
+  min-width: var(--tab-w-min); padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .documents-tab { color: var(--ink-2); }
+/* Two files give way to half the row, down to the floor, so both show before it scrolls. Past two the
+   minimum stands: one name you can read beats two cut to a letter. */
+.documents-tabs-scroll > .documents-tab:first-of-type:nth-last-of-type(2),
+.documents-tabs-scroll > .documents-tab:nth-of-type(2):last-of-type { min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); }
 .documents-tab:hover { --fill: var(--fill-2); }
 .documents-tab[data-active] { --fill: var(--tab-on); box-shadow: var(--shadow-tab); color: var(--ink); }
 .documents-tab[data-pinned] { flex: none; width: auto; min-width: 0; max-width: var(--tab-w-pinned); }
