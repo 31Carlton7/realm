@@ -3918,6 +3918,11 @@ describe("a side pane's tab strip", () => {
     }
   });
 
+  /* The minimum gives way to half the scroller, down to a floor, so two tabs sit side by side in a
+     narrow strip before it scrolls. THE MUTANT: a bare `var(--tab-w-min)`, which left one tab showing
+     and blank bar before it with two files open. */
+  const HALF_STRIP_MIN = "min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2)))";
+
   it("fills a strip with its tabs, split evenly down to one minimum, and scrolls past it", () => {
     /* The owner, 12-25: tabs that "expand to fill as much of the area available as possible and then
        keep on evenly splitting it", Safari's. Every tab takes an equal basis and an equal grow, so the
@@ -3930,9 +3935,10 @@ describe("a side pane's tab strip", () => {
     const tab = bodiesFor(".pane-tab").join(" ");
     expect(tab).toMatch(/(?:^|;)\s*flex: 1 1 0/);
     expect(tab).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
-    expect(tab).toContain("min-width: var(--tab-w-min)");
+    expect(tab).toContain(HALF_STRIP_MIN);
     expect(bodiesFor(".pane-tab[data-active]").join(" ")).not.toMatch(/(?:^|;)\s*(?:flex|width|min-width)\s*:/);
     expect(tokensCss).toMatch(/--tab-w-min: var\(--tab-w-pinned\)/);
+    expect(tokensCss).toMatch(/--tab-w-floor: \d+px/);
     const pin = bodiesFor(".pane-tab[data-pinned]").join(" ");
     expect(pin).toMatch(/(?:^|;)\s*flex: none/);
     expect(pin).toContain("max-width: var(--tab-w-pinned)");
@@ -3941,7 +3947,7 @@ describe("a side pane's tab strip", () => {
     const doc = bodiesFor(".documents-tab").join(" ");
     expect(doc).toMatch(/(?:^|;)\s*flex: 1 1 0/);
     expect(doc).not.toMatch(/(?:^|;)\s*(?:width|max-width)\s*:/);
-    expect(doc).toContain("min-width: var(--tab-w-min)");
+    expect(doc).toContain(HALF_STRIP_MIN);
     expect(bodiesFor(".documents-tab-label").join(" ")).toMatch(/(?:^|;)\s*flex: 1/);
     for (const own of [".documents-tab[data-pinned]", ".documents-home-tab"]) {
       expect(bodiesFor(own).join(" "), own).toMatch(/(?:^|;)\s*flex: none/);

@@ -41,7 +41,7 @@
 /* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
    down to the minimum, past which the row scrolls and Show all tabs comes in. */
 .documents-tab { --btn-h: var(--h-sm); position: relative; display: inline-flex; align-items: center; gap: 8px; flex: 1 1 0; height: var(--btn-h);
-  min-width: var(--tab-w-min); padding: 0 6px 0 10px;
+  min-width: max(var(--tab-w-floor), min(var(--tab-w-min), calc(50% - var(--tab-gap) / 2))); padding: 0 6px 0 10px;
   border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   --fill: transparent; background: var(--fill);
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
