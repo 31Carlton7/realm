@@ -381,6 +381,7 @@ try {
   };
   await keyboardMenu("side panel tab", tabLabel(1));
   await showDocs();
+  await until(() => ev(`!!${fileTab}`), 8000, "a file tab for the keyboard menu");
   await keyboardMenu("file tab", fileTab);
   console.log("RINGS", js(rings));
   for (const [how, r] of Object.entries(rings)) {
