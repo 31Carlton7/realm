@@ -1318,13 +1318,21 @@ ipcMain.handle("browser:destroy", async (_e, id: string) => {
 // The pane went away without the browser being closed — a space or pane-group switch. The view
 // keeps running, hidden, until the pane comes back or the off-screen budget evicts it.
 ipcMain.handle("browser:retain", (e, id: string) => { const pane = senderPane(e.sender); pane?.host.retain(String(id)); pane?.devtools.hide(String(id)); });
-ipcMain.handle("browser:navigate", (e, id: string, input: string): string | null => paneFor(String(id), e.sender)?.host.navigate(String(id), input) ?? null);
+/** The address bar's Return, and its "Search the web" row: the person's navigation, so the page they
+ *  asked for takes the keyboard (`focusPage`). An agent's goes through `navigate` alone. */
+const personNavigates = (sender: WebContents, id: string, input: string): string | null => {
+  const host = paneFor(id, sender)?.host;
+  const url = host?.navigate(id, input) ?? null;
+  if (url !== null) host?.focusPage(id);
+  return url;
+};
+ipcMain.handle("browser:navigate", (e, id: string, input: string): string | null => personNavigates(e.sender, String(id), input));
 ipcMain.handle("browser:nav", (e, id: string, action: "back" | "forward" | "reload" | "stop") => { paneFor(String(id), e.sender)?.host.navAction(String(id), action); });
 /** The suggestion list's "Search the web" row (Plan 26 W7c): the typed text as a search, even when it
  *  looks like an address — which is the only reason to pick that row over Return. The same allowlist
  *  and normalization as every other navigation, because it goes through the same `navigate`. */
 ipcMain.handle("browser:search", (e, id: string, query: unknown): string | null =>
-  typeof query === "string" && query.trim() !== "" ? paneFor(String(id), e.sender)?.host.navigate(String(id), searchUrl(query.trim())) ?? null : null);
+  typeof query === "string" && query.trim() !== "" ? personNavigates(e.sender, String(id), searchUrl(query.trim())) : null);
 /** How many rows a back menu offers. Safari shows a dozen or so and then stops; a trail of 300 is a
  *  scroll, not a menu, and nobody navigates by it. */
 const HISTORY_MENU_MAX = 12;

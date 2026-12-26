@@ -1327,6 +1327,13 @@ export class BrowserPaneHost {
     return url;
   }
 
+  /** The person's own navigation, from the address bar: the keyboard goes to the page, as a browser
+   *  hands it over on Return. Pages never take it on a load of their own (`focusOnNavigation`), so
+   *  an agent's navigation, which never comes here, leaves it where the person is. */
+  focusPage(id: string): void {
+    if (this.live(id)) this.views.get(id)!.handle.focus();
+  }
+
   /**
    * The back/forward trail, split at where the view is standing.
    *

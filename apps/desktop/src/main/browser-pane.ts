@@ -128,6 +128,14 @@ export function electronViewFactory(
       // ticks at full rate and still reads as visible to the page. Off only to start: a pane hidden
       // past its grace with nothing holding it awake is throttled (throttling-holds.ts).
       backgroundThrottling: false,
+      /* Never take the keyboard on a page load. Electron focuses a view's page whenever a navigation
+         in it commits (`SetInitialFocus` in `ReadyToCommitNavigation`), and an agent's
+         browser_open, browser_navigate or click on a link is a navigation like any other: each one
+         pulled the keys out of the prompter the person was typing in. The keyboard moves into a page
+         only on the person's own input: their click in it, their Return in the address bar
+         (`focusPage`), a tab or popup they pressed for. Chromium's page for a new tab is made with
+         these preferences too (`hostedTab`). */
+      focusOnNavigation: false,
     };
     // A new tab's page is the one Chromium made for it (`hostedTab`), with these same preferences,
     // already on its way to the page it was opened on.
@@ -258,12 +266,12 @@ export function electronViewFactory(
         },
       };
     };
-    const adoptPopup = (popup: BrowserWindow) => {
+    const adoptPopup = (opener: WebContents) => (popup: BrowserWindow) => {
       popups.add(popup);
       popup.once("closed", () => popups.delete(popup));
       const popupWc = popup.webContents;
       popupWc.setWindowOpenHandler(openWindow(popupWc));
-      popupWc.on("did-create-window", adoptPopup);
+      popupWc.on("did-create-window", adoptPopup(popupWc));
       popupWc.on("will-navigate", guard);
       popupWc.on("will-redirect", guard);
       attachTextContextMenu(popupWc, { page: true });
@@ -271,14 +279,15 @@ export function electronViewFactory(
       popup.on("page-title-updated", (e) => { e.preventDefault(); retitle(); });
       popupWc.on("did-navigate", retitle);
       popupWc.on("did-navigate-in-page", retitle);
-      // Shown here rather than on creation, so one opened while Realm is not the app in front — a
-      // page's timer, an agent working in a pane off screen — does not take the keyboard from whatever
-      // the person is typing into.
-      if (win.isFocused()) popup.show();
+      // Shown here rather than on creation, and key only when the person opened it: their press, on
+      // the page that had their keyboard, in the window in front. A popup an agent's click opened, a
+      // page's timer or one opened while Realm is not the app in front comes up behind the keyboard,
+      // which stays where the person is typing (the prompter, as often as not).
+      if (win.isFocused() && opener.isFocused() && activation.personPressed(Date.now())) popup.show();
       else popup.showInactive();
     };
     wc.setWindowOpenHandler(openWindow(wc));
-    wc.on("did-create-window", adoptPopup);
+    wc.on("did-create-window", adoptPopup(wc));
     // Guard 2: page-initiated navigations (and per-hop redirects) consult the per-space allowlist.
     const guard = (e: { preventDefault(): void }, url: string) => { if (!hooks.allowNavigate(url)) e.preventDefault(); };
     wc.on("will-navigate", guard);
@@ -501,7 +510,9 @@ function linkBubble(win: BrowserWindow): { status: LinkStatus<WebContents>; setS
   const parked = { x: 0, y: 0, width: 0, height: 0 };
   const run = (code: string) => { if (view && !view.webContents.isDestroyed()) void view.webContents.executeJavaScript(code).catch(() => null); };
   const make = (): WebContentsView => {
-    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+    // Its own page load must not take the keyboard either: the "focus" handler below would hand it on
+    // to the page under the pointer, which is the agent's page as often as the person's.
+    const v = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, focusOnNavigation: false } });
     v.setBackgroundColor("#00000000");
     v.setBounds(parked);
     win.contentView.addChildView(v);
