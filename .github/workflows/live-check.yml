@@ -105,6 +105,7 @@ on:
           - plan-implement-narrow-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
+          - prompter-one-row-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - realm-menus-live.mjs

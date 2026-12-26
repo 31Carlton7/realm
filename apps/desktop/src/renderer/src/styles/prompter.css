@@ -1427,3 +1427,97 @@
 .composer-host-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 0 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-host-note > svg { flex: none; color: var(--ink-3); }
 .composer-host-note > .btn { flex: none; white-space: nowrap; }
+
+/* ── One row (Settings ▸ General ▸ Prompter layout) ─────────────────────
+   A concept beside Classic, off by default. The card's first row is the message alone: the "+", the
+   words, the mic and send, one line tall when empty. As the draft grows the card grows upward and the
+   "+", the mic and send stay on its last line, as Messages holds them. The second row is everything
+   that sets how the message runs, in one order: the model, the access and the mode it sets aside, the
+   computer and its checkout, and the context meter at the far end. It is the under-strip's quiet row
+   wherever it stands: inside the card under the words (`one-row`), with no rule between them since the
+   card holds none, or under the card on the pane's ground (`one-row-below`), where the strip was. */
+.composer-dock[data-prompter] .composer-line {
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: var(--sp-2);
+}
+/* Each end is one control tall and centres its buttons, so the 28px "+" and mic and the 32px send
+   share a centre line with the draft's line beside them. */
+.composer-dock[data-prompter] .composer-line > :is(.composer-opts, .composer-actions) {
+  flex: none;
+  height: var(--h-md);
+  align-items: center;
+}
+.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach { margin-inline-start: 0; }
+/* The text box is exactly a control tall on one line: its inset is what the line leaves of the send's
+   height, so the first line's centre is the buttons' centre. The scroll fade keeps the same depth. */
+.composer-dock[data-prompter] .composer-line > .composer-editor {
+  --composer-text-inset: calc((var(--h-md) - var(--t-read-line) - 1em * var(--lh-shift)) / 2);
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+.composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint) {
+  padding: var(--composer-text-inset) var(--sp-1-5);
+}
+
+/* The second row runs the card's full width in both places, so the meter ends on the same line as
+   send, and its chips start one gap in, where the "+" does. */
+.composer-dock[data-prompter] .composer-settings {
+  align-self: stretch;
+  height: auto;
+  min-height: var(--composer-foot-height);
+  gap: 2px;
+  padding: 0 var(--sp-2);
+}
+.composer-dock[data-prompter] .composer-settings > * { flex: none; }
+/* The checkout (and its pull request) is the row's name of unbounded length: it takes the slack and
+   gives it back first, then the model's name does. Everything else keeps its width until its step
+   below. */
+.composer-dock[data-prompter] .composer-settings > .composer-settings-where {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+.composer-dock[data-prompter] .composer-settings-where > .ghost-chip:first-child { flex: 0 1 auto; min-width: 0; }
+.composer-dock[data-prompter] .composer-settings > .model-chip { flex: 0 1 auto; min-width: 0; }
+.composer-dock[data-prompter] .composer-settings .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-dock[data-prompter] .composer-settings > .understrip-end { margin-left: auto; }
+.composer-dock[data-prompter] .composer-settings .composer-dictation-fetching { flex: none; margin: 0; padding: 0 6px; font-size: var(--t-meta); }
+/* Inside the card the row is part of the card's face, with the card's padding under it. Over a
+   picture it takes none of the strip's capsule, ground or blur, since the card is already the ground
+   it stands on, and its chips keep the card's squircle. */
+.composer-dock[data-prompter] .composer-settings[data-place="card"] { padding-bottom: var(--sp-2); }
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter] .composer .composer-settings[data-place="card"] {
+  background: none;
+  backdrop-filter: none;
+  border-radius: 0;
+  padding: 0 var(--sp-2) var(--sp-2);
+}
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter] .composer .composer-settings[data-place="card"] .ghost-chip {
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+
+/* What gives way as the pane narrows, in order. The checkout's name shortens first, as it takes the
+   slack. The computer's name goes to its mark at 520px, by the strip's own rule (connections.css);
+   the access goes to its short word and the mode word leaves (the card's tint still says the mode, as
+   in Classic); the model's level and bolt go; the computer leaves the row at 420px for a session on
+   this Mac, again by the strip's rule (one on another computer keeps its mark, the row's only sign of
+   where it runs); then the pull request leaves and the meter keeps its ring without the figure. The
+   first row never changes. */
+@container (max-width: 500px) {
+  .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
+  .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
+}
+@container (max-width: 440px) {
+  .composer-dock[data-prompter] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
+}
+@container (max-width: 400px) {
+  .composer-dock[data-prompter] .composer-settings .understrip-pr-slot { display: none; }
+  .composer-dock[data-prompter] .composer-settings .usage-pct { display: none; }
+}
