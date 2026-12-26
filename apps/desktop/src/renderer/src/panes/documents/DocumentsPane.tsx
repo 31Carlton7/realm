@@ -176,10 +176,9 @@ export function DocumentsPane({ item }: PaneProps) {
         const row = await getDocuments(documentsId);
         if (cancelled) return;
         /* The watches come back with the pane. Unmounting dropped them (`detach`, below), and nothing
-           else re-registered them until the strip next changed: a pane brought back by a space or
-           session switch showed every later agent edit only once a tab was closed and reopened. The
-           stored strip is written back as it is, which is what puts the watches on it again. */
-        void setDocumentTabs(documentsId, row.openPaths, row.activePath).catch(() => {});
+           else re-registered them until the strip next changed: a pane closed and opened again showed
+           every later agent edit only once a tab was closed and reopened. The strip is written back
+           below, which is what puts the watches on it again. */
         setWs(row);
         setActive(row.activePath);
         /* What the reader typed and the pane had not got onto disk when it last went (kept-typing.ts)
@@ -188,6 +187,10 @@ export function DocumentsPane({ item }: PaneProps) {
            the reader's typing, and nothing else would show it to them. */
         const held = keptTyping(documentsId);
         const paths = [...row.openPaths, ...[...held.keys()].filter((p) => !row.openPaths.includes(p))];
+        // Every tab about to be shown is watched, a kept one included — or, if the server refuses one
+        // of those, the stored strip at least.
+        void setDocumentTabs(documentsId, paths, row.activePath)
+          .catch(() => setDocumentTabs(documentsId, row.openPaths, row.activePath)).catch(() => {});
         /* The strip keeps `paths` order however the reads finish; a tab the reader opened meanwhile
            stays after them. */
         const place = (path: string, b: Buffer) => setBuffers((prev) => {

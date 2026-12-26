@@ -219,20 +219,38 @@ try {
     await shot(`pane-${kind}`);
   }
 
-  // An agent's edit in two places (line 1 and the last line) keeps the reader where they were too.
+  /* An agent's edit in two places: 30 lines added at the top and the last line changed. The reader
+     must still see the same line at the top of the view, and the caret on the line it was on — one
+     replaced span from the first change to the last threw both to its start. */
   {
     await api.call("documents.openPath", { spaceId: space.id, path: files.code });
     await seen(paneProbe.code, shows("code", 3), 10_000);
     const scroller = SCROLLER(`${PANE} .cm-content`);
     await ev(`(() => { const s = ${scroller}; if (s) s.scrollTop = Math.round(s.scrollHeight / 3); return true; })()`);
     await sleep(300);
-    const before = await ev(`${scroller}?.scrollTop ?? null`);
-    WAYS["atomic rename"](files.code, `${code(4)}// end-4\n`);
-    // Only what is in view is in the DOM, so the first line's marker is what is waited for.
-    const got = await seen(paneProbe.code, shows("code", 4));
+    // The first line in view: its text, and the number the gutter gives it.
+    const TOP = `(() => { const s = ${scroller}; if (!s) return null; const top = s.getBoundingClientRect().top;
+      const l = [...document.querySelectorAll('${PANE} .cm-line')].find((x) => x.getBoundingClientRect().bottom > top + 1);
+      if (!l) return null; const y = l.getBoundingClientRect().top + 2;
+      const g = [...document.querySelectorAll('${PANE} .cm-lineNumbers .cm-gutterElement')].find((x) => { const r = x.getBoundingClientRect(); return r.height > 0 && r.top <= y && r.bottom > y; });
+      return { text: l.textContent, no: Number(g?.textContent) }; })()`;
+    const CARET = `document.querySelector('${PANE} .cm-activeLine')?.textContent ?? null`;
+    // The caret on the line at the top of the view, as a reader's click puts it.
+    await ev(`(() => { const s = ${scroller}; const top = s.getBoundingClientRect().top;
+      const l = [...document.querySelectorAll('${PANE} .cm-line')].find((x) => x.getBoundingClientRect().bottom > top + 1);
+      document.querySelector('${PANE} .cm-content').focus({ preventScroll: true });
+      const r = document.createRange(); r.setStart(l.firstChild ?? l, 0); r.collapse(true);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); return true; })()`);
     await sleep(300);
-    const after = await ev(`${scroller}?.scrollTop ?? null`);
-    row("pane: code keeps its scroll through an edit at both ends", got.ms !== null && before !== null && after !== null && Math.abs(after - before) < 120, { ms: got.ms, before, after });
+    const before = { top: await ev(TOP), caret: await ev(CARET) };
+    const added = Array.from({ length: 30 }, (_, i) => `// added ${i}`).join("\n");
+    WAYS["atomic rename"](files.code, `${added}\n${code(4).replace(/export const line159 = 159;/, "export const line159 = 'end';")}`);
+    // Only what is in view is in the DOM: the reload shows as the same text 30 lines further down.
+    const got = await seen(TOP, (v) => v && before.top && v.no === before.top.no + 30);
+    await sleep(400);
+    const after = { top: await ev(TOP), caret: await ev(CARET) };
+    row("pane: an edit in two places keeps the same line at the top, and the caret on its line",
+      got.ms !== null && after.top?.text === before.top?.text && after.caret === before.caret, { ms: got.ms, before, after });
   }
 
   /* A CRLF file. The editor holds "\n", so a span cut through "\r\n" came back as an extra blank line,
@@ -266,6 +284,8 @@ try {
     await until(() => ev(`!!document.querySelector('${PANE} .cm-content')`), 20_000, "the pane to come back");
     const how = (await ev(`document.querySelector('${PANE}')?.dataset.liveProbe !== "first"`)) ? "closed and reopened" : null;
     row("the pane was put away and remounted", how !== null, { how });
+    // It comes back where the reader left it; the marker is on line 1.
+    await ev(`(() => { const s = ${SCROLLER(`${PANE} .cm-content`)}; if (s) s.scrollTop = 0; return true; })()`);
     await sleep(800);
     WAYS["in place"](files.code, code(5));
     const got = await seen(paneProbe.code, shows("code", 5));
