@@ -107,7 +107,7 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
 const material = (shift) => ev(`(() => { document.documentElement.style.background = ${shift === null ? `""` : js(shift === "grey" ? GREY : STRIPES(shift))}; return true; })()`);
 /** Takes the wash over the wall away, or puts it back. */
 const wash = (on) => ev(`(() => { let st = document.getElementById("pt-no-wash");
-  if (on) st?.remove(); else if (!st) { st = document.createElement("style"); st.id = "pt-no-wash"; st.textContent = ".transcript-wrap { background: none !important; }"; document.head.append(st); }
+  if (${on}) st?.remove(); else if (!st) { st = document.createElement("style"); st.id = "pt-no-wash"; st.textContent = ".transcript-wrap { background: none !important; }"; document.head.append(st); }
   return true; })()`);
 
 async function emulate() {
@@ -197,7 +197,7 @@ async function arrange(layout) {
   }
 }
 
-/** One look and layout: shoot it twice over shifted stripes, sample every pane, and assert. */
+/** One look and layout: shoot it over two stripe positions and once without the wash, sample every pane, and assert. */
 async function check(l, layout) {
   const tag = `${l.name}-${layout}`;
   await scrollMid();
@@ -228,9 +228,9 @@ async function check(l, layout) {
     const x0 = (p.colRight ?? p.right - 40) + 8, x1 = p.right - 10;
     const f = p.fade || 40;
     const at = (name, y0, y1) => ({ name, x0, x1, y0: p.top + y0, y1: p.top + y1 });
-    const list2 = [at("top", 2, 5), at("band", 2, f), at("reach", f, f + 12), at("body", f + 60, f + 120)];
-    const s = Object.fromEntries((await strips(a, b, list2, want)).map((x) => [x.name, x]));
-    const bare = Object.fromEntries((await strips(a, c, list2, want)).map((x) => [x.name, x]));
+    const samples = [at("top", 2, 5), at("band", 2, f), at("reach", f, f + 12), at("body", f + 60, f + 120)];
+    const s = Object.fromEntries((await strips(a, b, samples, want)).map((x) => [x.name, x]));
+    const bare = Object.fromEntries((await strips(a, c, samples, want)).map((x) => [x.name, x]));
     const name = `${tag} pane ${i + 1}`;
     const seen = { canvas: want, wall: p.wall, fade: p.fade, dissolve: p.dissolve, gutter: [Math.round(x0), Math.round(x1)], wrapGround: p.wrapGround, ...s };
     if (x1 - x0 < 4) { row(`${name}: gutter`, false, { ...seen, why: "no gutter beside the column to sample" }); continue; }
