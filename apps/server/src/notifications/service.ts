@@ -293,6 +293,7 @@ export class NotificationsService {
     const owner = this.working.get(sessionId);
     if (owner === undefined) return false;
     this.working.delete(sessionId);
+    this.held.delete(sessionId);
     if (this.whenDone() !== "done") return true;
     const session = this.d.sessions?.get(owner);
     if (session && session.status === "idle" && !this.keepsGoing(owner, false) && !this.handBack(owner)) this.workDone(session);

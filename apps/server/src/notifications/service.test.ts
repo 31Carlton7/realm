@@ -561,6 +561,19 @@ describe("NotificationsService — a team's work is done once", () => {
     expect(done()).toEqual([["Lead", "Finished a turn"]]);
   });
 
+  it("a teammate held for its sub-agent, once handed back, leaves no row of its own on a later recheck", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    rows[CHILD] = session({ id: CHILD, title: "Child", status: "running", dispatchedBy: { kind: "agent_run", sessionId: FIXES } });
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[CHILD]!, "idle"); rows[CHILD] = { ...rows[CHILD]!, status: "idle" };
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+    svc.workChanged(CHILD);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
   it("the lead settling after its teammate failed is told", () => {
     start(LEAD);
     start(FIXES, LEAD);
