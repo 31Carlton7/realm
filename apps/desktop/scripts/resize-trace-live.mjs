@@ -13,7 +13,7 @@
  * from main at 60 steps a second instead, and results.json says which ran.
  *
  * Path: from W0 x H0, grow to W1 x H1 in 1 s, hold, shrink back in 1 s, hold, twice; 60 steps a leg.
- * Traced (resize-trace-live): each launch has one drag under an Electron contentTracing trace, reduced on the runner
+ * Traced (resize-trace-live): each launch has one drag under a CDP trace (Tracing.start from the page, all processes), reduced on the runner
  * by resize-trace-reduce.mjs; LIVE_ORDER entries are <build>:<rec|off>, off = no screen recording.
  * Paired: both builds on this one runner. The job builds each into apps/desktop/out-<build> and
  * apps/server/dist-<build>; launches alternate (LIVE_ORDER, default before,after,after,before,before,
@@ -258,8 +258,12 @@ async function launchOnce(build, li, recFlag) {
         return true; })()`);
       // page: every frame and its size, on the page's clock
       await page.eval(`(() => { const st = window.__tk = { on: true, t: [] }; const f = (t) => { if (st.on) st.t.push([t, innerWidth, innerHeight]); if (st.on) requestAnimationFrame(f); }; requestAnimationFrame(f); return true; })()`);
-      const traceFile = path.join(os.tmpdir(), `rz-trace-${li}.json`);
-      await main.eval(`(async (req) => { await req("electron").contentTracing.startRecording({ included_categories: ${js(CATS)}, excluded_categories: ["*"], record_mode: "record-as-much-as-possible" }); return true; })(require)`);
+      // CDP tracing from the page: JSON events for the browser, GPU and page processes (contentTracing writes Perfetto protobuf here)
+      const traceEvents = []; let traceDone = null;
+      if (!page.__rzHooked) { page.__rzHooked = true; page.on("Tracing.dataCollected", (p) => page.__rzSink?.push(...p.value)); page.on("Tracing.tracingComplete", () => page.__rzDone?.()); }
+      page.__rzSink = traceEvents;
+      const completed = new Promise((res) => { page.__rzDone = res; });
+      await page.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { recordMode: "recordAsMuchAsPossible", includedCategories: CATS, excludedCategories: ["*"] } });
       await sleep(400);
       const markPerfNow = await page.eval(`(performance.mark("rzsync"), performance.getEntriesByName("rzsync").at(-1).startTime)`);
       const mainHrAtMark = await main.eval(`process.hrtime.bigint().toString()`);
@@ -282,22 +286,22 @@ async function launchOnce(build, li, recFlag) {
         R.error = "posted drag did not resize; no stepped fallback in the trace run";
       }
       await sleep(1500);
-      await main.eval(`(async (req) => { await req("electron").contentTracing.stopRecording(${js(traceFile)}); return true; })(require)`);
+      await page.send("Tracing.end");
+      await Promise.race([completed, sleep(60_000)]);
       await recDone;
       const mainLog = await main.eval(`globalThis.__rzlog`);
       const ticks = await page.eval(`(window.__tk.on = false, window.__tk.t)`);
-      R.traceMB = fs.existsSync(traceFile) ? +(fs.statSync(traceFile).size / 1e6).toFixed(1) : 0;
+      R.traceEvents = traceEvents.length;
       R.mainSizes = mainLog.filter((x) => x[0] === "resize").length; R.pageTicks = ticks.length;
-      console.log(`launch ${li} ${build} rec=${recFlag}: trace ${R.traceMB} MB, ${R.mainSizes} window sizes, ${R.pageTicks} page frames`);
-      try { const fd = fs.openSync(traceFile, "r"); const b = Buffer.alloc(2048); fs.readSync(fd, b, 0, 2048, 0); fs.closeSync(fd); R.traceHead = b.toString("utf8"); } catch {}
+      console.log(`launch ${li} ${build} rec=${recFlag}: trace ${R.traceEvents} events, ${R.mainSizes} window sizes, ${R.pageTicks} page frames`);
       try {
         const keepTo = !recFlag && !kept.has(build) ? path.join(OUT, `trace-${build}-${li}.json.gz`) : null;
         const t = Date.now();
-        R.summary = reduceTrace(traceFile, { mainLog, ticks, markPerfNow, mainHrAtMark, keepTo });
+        R.summary = reduceTrace(traceEvents, { mainLog, ticks, markPerfNow, mainHrAtMark, keepTo });
         if (keepTo) { kept.add(build); R.kept = path.basename(keepTo); }
         console.log(`reduced in ${Date.now() - t} ms: ${js({ sameClock: R.summary.sameClock, legs: R.summary.legs?.map((l) => [l.pageNewSizes, l.stripPx?.mean]) , error: R.summary.error })}`);
       } catch (e) { R.reduceError = String(e?.stack ?? e); console.log("reduce failed", R.reduceError); }
-      fs.rmSync(traceFile, { force: true });
+      traceEvents.length = 0;
       fs.writeFileSync(path.join(OUT, `summary-${li}-${build}.json`), JSON.stringify({ ...R, mainLog, ticks }, null, 1));
       L.recordings.push(R);
       write();

@@ -17,6 +17,7 @@ import zlib from "node:zlib";
 
 /** The trace's events: the file is a JSON array of events or an object with traceEvents. */
 function* events(file) {
+  if (Array.isArray(file)) { yield* file; return; }
   const text = fs.readFileSync(file, "utf8");
   let doc;
   try { doc = JSON.parse(text); }
