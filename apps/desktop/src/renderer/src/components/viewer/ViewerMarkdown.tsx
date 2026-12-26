@@ -48,7 +48,11 @@ export function ViewerMarkdown({ path, version, spaceId, onWarn = NOOP, fallback
   const [reloads, setReloads] = useState(0);
   const stage = useRef<HTMLDivElement>(null);
   useDissolve(stage);
-  const key = `${path}:${version ?? ""}`;
+  // The file, not its version: a re-read of the file on screen keeps the page up until it lands.
+  const key = path;
+  const hash = useRef<string | null>(null);
+  const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const saving = useRef(false);
   useEffect(() => {
     let live = true;
     const viaBridge = () => {
@@ -60,17 +64,30 @@ export function ViewerMarkdown({ path, version, spaceId, onWarn = NOOP, fallback
     const inSpace = spaceId
       ? Promise.resolve().then(() => rpc().call("documents.readInSpace", { spaceId, path })).then((r): Read => ({ key, text: r.text, hash: r.hash }), viaBridge)
       : viaBridge();
-    void inSpace.then((r) => { if (live) setRead(r); });
+    void inSpace.then((r) => {
+      if (!live) return;
+      setRead((prev) => {
+        if (!prev || prev.key !== key || prev.text === null || r.text === null) return r;
+        /* The version moved under the page on screen. The person's typing is never replaced: while an
+           edit waits to be written, or is being written, the page stays theirs, and that save's
+           lost-update guard says when disk has moved on. Nor is it replaced by itself — the viewer's
+           own save moves the version too, and redrawing the editor for it would throw the caret out
+           of a sentence being typed. Anything else is somebody else's edit, and is shown. */
+        if (pending.current || saving.current) return prev;
+        // Adopted in place: the editor takes new text without remounting, so the page keeps its scroll.
+        return (r.hash !== null ? r.hash === hash.current : r.text === prev.text) ? prev : r;
+      });
+    });
     return () => { live = false; };
-  }, [path, key, spaceId]);
+  }, [path, key, version, spaceId]);
 
-  const hash = useRef<string | null>(null);
-  const pending = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   useEffect(() => { hash.current = read && read.text !== null ? read.hash : null; }, [read]);
 
   const save = useCallback(async (text: string) => {
     if (!spaceId || hash.current === null) return;
-    const res = await rpc().call("documents.writeInSpace", { spaceId, path, text, baseHash: hash.current });
+    saving.current = true;
+    const res = await rpc().call("documents.writeInSpace", { spaceId, path, text, baseHash: hash.current })
+      .finally(() => { saving.current = false; });
     if (res.ok) { hash.current = res.hash; return; }
     onWarn(`${basenameOf(path)} changed on disk, so your last edit was not saved.`);
     hash.current = res.currentHash;
