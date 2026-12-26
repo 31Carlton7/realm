@@ -722,7 +722,7 @@ describe("§6 motion table", () => {
       ".msg-action:hover:not(:disabled)", ".tool-copy:hover", ".permission-option:hover", ".question-option:hover",
       ".delegation-row:hover", ".delegation-item:hover", ".composer-queue .queue-fold:hover:not(:disabled)",
       ".attachment-more:hover", ".memory-row:hover", ".settings-link-row:hover", ".sm-group > summary:hover",
-      ".sp-engine-open:hover", ".docs-lib .lib-crumb button.seg:hover",
+      ".sp-engine-open:hover", ".lib-crumb button.seg:hover",
     ]) expect(bodiesFor(hovered).join(" "), hovered).not.toMatch(/transition(-duration)?:/);
     expect(RULES.some((r) => partsOf(r).includes(".composer-actions .composer-dictate:is(:hover, :active, [data-press-tracking])"))).toBe(false);
   });

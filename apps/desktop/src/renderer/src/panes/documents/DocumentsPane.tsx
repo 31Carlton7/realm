@@ -1,7 +1,7 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
 import {
-  documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, ownerOfTab, refineDocumentKind,
+  chordFromEvent, documentExtension, documentKindFor, documentStem, documentTemplate, freeFileName, isNotebookPath, isPictureFile, ownerOfTab, refineDocumentKind,
   type DocumentEntry, type DocumentKind, type DocumentWorkspace,
 } from "@realm/contracts";
 import { rpc } from "../../rpc/client";
@@ -20,7 +20,7 @@ import {
   binaryChanged, canRecreate, canSave, edited, externalChange, isBinaryKind, keepMine, mayWrite, opened, saved, takeTheirs,
   writeRejected, type Buffer,
 } from "./buffers";
-import { DocumentsHome } from "./DocumentsHome";
+import { DocumentsHome, showLibrarySide } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
@@ -32,6 +32,9 @@ import { VideoView } from "./VideoView";
 import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
 import { FileManagerMark, fileManagerRowIcon } from "../../components/FileManagerMark";
+import { isEditableTarget } from "../../keys/commands";
+import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
+import { FolderCrumb } from "./FolderCrumb";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -117,8 +120,12 @@ export function DocumentsPane({ item }: PaneProps) {
    *  not on the strip's row: the server keeps an open file active, and the home is a view of the pane,
    *  not a tab that outlives it. */
   const [home, setHome] = useState(() => recallDocumentsView(documentsId)?.home ?? false);
+  /** The home's folder, "" for its own lists: a stop of the pane's history like a file is. */
+  const [folder, setFolder] = useState(() => recallDocumentsView(documentsId)?.folder ?? "");
+  /** Every place the pane has shown, the home's folders and the open files, for Back and Forward. */
+  const [history, setHistory] = useState<History>(() => recallDocumentsView(documentsId)?.history ?? EMPTY_HISTORY);
   // Kept as it changes, for the pane that comes back after a switch away (view-memory.ts).
-  useEffect(() => { rememberDocumentsView(documentsId, { mode, home }); }, [documentsId, mode, home]);
+  useEffect(() => { rememberDocumentsView(documentsId, { mode, home, folder, history }); }, [documentsId, mode, home, folder, history]);
   /** Bumped by ⌘P for the home to take the keyboard into its search. */
   const [searchAsk, setSearchAsk] = useState(0);
   /** A line asked for from outside (`openDocumentPath(…, { line })`), for the code editor to go to. */
@@ -240,9 +247,10 @@ export function DocumentsPane({ item }: PaneProps) {
     run(async () => { const row = await setDocumentTabs(documentsId, paths, activePath); setWs(row); });
   }, [setDocumentTabs, documentsId, run]);
 
+  /* The home stays up until the file has been read, so what is on screen goes from the home to the file
+     and never by way of the file that was open before. */
   const openPath = useCallback(async (path: string) => {
     setPicking(false);
-    setHome(false);
     if (!buffersRef.current[path]) {
       if (isBinaryKind(path)) {
         setBuffers((prev) => ({ ...prev, [path]: opened(path, "", "") }));
@@ -257,6 +265,7 @@ export function DocumentsPane({ item }: PaneProps) {
         }
       }
     }
+    setHome(false);
     setActive(path);
     const paths = [...new Set([...Object.keys(buffersRef.current), path])];
     persistTabs(paths, path);
@@ -397,7 +406,7 @@ export function DocumentsPane({ item }: PaneProps) {
     const entries = await listDocumentEntries(documentsId, "").catch(() => [] as DocumentEntry[]);
     return new Set(entries.map((e) => e.name.toLowerCase()));
   }, [listDocumentEntries, documentsId]);
-  const folder = root ? folderName(root) : null;
+  const rootName = root ? folderName(root) : null;
 
   // ---- rename ------------------------------------------------------------------------------------
   // The extension is never the user's to type: they edit a NAME, and the kind is already decided.
@@ -422,6 +431,7 @@ export function DocumentsPane({ item }: PaneProps) {
       return { ...rest, [path]: untouched ? edited({ ...b, path }, documentTemplate(kind, stem.trim())) : { ...b, path } };
     });
     setActive((cur) => (cur === from ? path : cur));
+    setHistory((h) => renameStops(h, from, path));
   }), [run, renameDocumentFile, documentsId]);
 
   // The file on screen still being read is not a reason to show the home in its place (#1058).
@@ -480,6 +490,51 @@ export function DocumentsPane({ item }: PaneProps) {
   /* The file on screen, for the head's Show in Finder and the pane's menu (Reveal in Finder, and a
      PDF's Open in Preview and Share) — which is drawn by the pane's bar, outside this component. */
   const shownPath = buf && !showingHome ? onDisk(buf.path) : null;
+
+  /* One history for the pane, as a Finder window has one. Whatever the pane comes to show — a file
+     opened from anywhere, another tab, the home or one of its folders — is a stop, recorded here rather
+     than at each of the many ways in; Back and Forward set the place they land on as current first, so
+     arriving there adds nothing. A file still being read is not yet a place. */
+  const reachable = useCallback((stop: Stop) => stop.kind === "home" || stop.path in buffersRef.current, []);
+  const place: Stop | null = !ws || loadingActive ? null
+    : showingHome ? { kind: "home", folder } : buf ? { kind: "file", path: buf.path } : null;
+  const placeKey = place && (place.kind === "home" ? `home:${place.folder}` : `file:${place.path}`);
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  useEffect(() => {
+    const here = placeRef.current;
+    if (here) setHistory((h) => arrive(h, here, reachable));
+  }, [placeKey, reachable]);
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const walk = useCallback((by: -1 | 1) => {
+    const h = historyRef.current;
+    const i = stepTarget(h, by, reachable);
+    if (i === null) return;
+    const stop = h.stops[i]!;
+    setHistory({ ...h, at: i });
+    setPicking(false);
+    setRenaming(false);
+    if (stop.kind === "home") { setHome(true); setFolder(stop.folder); return; }
+    setHome(false);
+    setActive(stop.path);
+    persistTabs(Object.keys(buffersRef.current), stop.path);
+  }, [persistTabs, reachable]);
+  const canBack = stepTarget(history, -1, reachable) !== null;
+  const canForward = stepTarget(history, 1, reachable) !== null;
+  const openFolder = (path: string) => { setPicking(false); setRenaming(false); setFolder(path); setHome(true); };
+  /* ⌘[ and ⌘], as in the Finder, from anywhere in the pane but text: the code editor keeps them for
+     indenting and a field for its own, so they never reach the window's "Back in this pane" either. */
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.defaultPrevented || isEditableTarget(e.target)) return;
+    const chord = chordFromEvent(e.nativeEvent, window.realm?.platform);
+    if (chord !== "mod+[" && chord !== "mod+]") return;
+    const by = chord === "mod+[" ? -1 : 1;
+    // With nowhere to go the chord is left alone, so the window's own Back and Forward still see it.
+    if (stepTarget(historyRef.current, by, reachable) === null) return;
+    e.preventDefault();
+    walk(by);
+  };
   useEffect(() => publishShownFile(item.id, shownPath ? { path: shownPath, kind } : null), [item.id, shownPath, kind]);
   useEffect(() => () => publishShownFile(item.id, null), [item.id]);
   /* The open files are a second row of tabs under the panel's strip, as a page's toolbar sits under
@@ -487,15 +542,24 @@ export function DocumentsPane({ item }: PaneProps) {
   const strip = (
     <TabStrip
       tabs={tabs} active={showingHome ? null : active} buffers={buffers} home={showingHome}
-      onHome={() => { setRenaming(false); setHome(true); }}
+      onHome={() => openFolder("")}
       onSelect={(p) => { setRenaming(false); setHome(false); setActive(p); persistTabs(tabs, p); }}
       onClose={closeTab} onCloseMany={closeTabs} pinned={pinned} onPin={pin} onDisk={onDisk}
-      menu={<NewMenu variant="strip" folder={folder} onNewKind={createNew} onNewFile={createNamed}
+      menu={<NewMenu variant="strip" folder={rootName} onNewKind={createNew} onNewFile={createNamed}
         onOpenExisting={() => setPicking(true)} taken={takenNames} />}
+      nav={<>
+        <button type="button" className="icon-btn" aria-label="Back" title="Back (⌘[)" disabled={!canBack} onClick={() => walk(-1)}>
+          <Icon name="chevronLeft" size={16} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="Forward" title="Forward (⌘])" disabled={!canForward} onClick={() => walk(1)}>
+          <Icon name="chevronRight" size={16} />
+        </button>
+      </>}
     />
   );
   return (
-    <div className="documents-pane">
+    <div className="documents-pane" tabIndex={-1} onKeyDown={onKeyDown}
+      onMouseUp={(e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); walk(e.button === 3 ? -1 : 1); } }}>
       {/* The picker hangs off the strip rather than off the pane, so "just below the tabs" is a
           layout fact rather than a pixel constant that drifts the moment a tab gets taller. With
           nothing open there is no strip at all: the home's own head carries search and New, and a
@@ -516,6 +580,7 @@ export function DocumentsPane({ item }: PaneProps) {
           buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
           renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
           onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
+          onFolder={(f) => { if (f === "") showLibrarySide(documentsId, sessionId); openFolder(f); }}
         />
       )}
 
@@ -526,6 +591,7 @@ export function DocumentsPane({ item }: PaneProps) {
 
         {showingHome && ws && (
           <DocumentsHome spaceId={item.spaceId} documentsId={documentsId} root={root} sessionId={sessionId} searchAsk={searchAsk}
+            folder={folder} onFolder={openFolder}
             onOpen={(p) => run(() => openPath(p))} onNewKind={createNew} onNewFile={createNamed}
             onBrowse={() => setPicking(true)} taken={takenNames} />
         )}
@@ -599,7 +665,7 @@ export function DocumentsPane({ item }: PaneProps) {
  * would be a row of one mark. A right-click is the file's menu: Pin or Unpin, the three closes, Show in
  * Finder and Copy path. No Duplicate: one file is open once.
  */
-function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCloseMany, pinned, onPin, onDisk, menu }: {
+function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCloseMany, pinned, onPin, onDisk, menu, nav }: {
   tabs: string[]; active: string | null; buffers: Record<string, Buffer>;
   home: boolean; onHome: () => void;
   onSelect: (p: string) => void; onClose: (p: string) => void; onCloseMany: (paths: string[], from: string) => void;
@@ -607,6 +673,8 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   /** The file's absolute path, for Show in Finder and Copy path; null until the space's folder is known. */
   onDisk: (p: string) => string | null;
   menu: ReactNode;
+  /** Back and Forward, at the row's start as the Finder has them at its toolbar's. */
+  nav: ReactNode;
 }) {
   const strip = useRef<HTMLDivElement>(null);
   useDissolve(strip, "x");
@@ -667,6 +735,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   };
   return (
     <div className="documents-tabs" ref={row} data-pins-crowd={pinsCrowd || undefined}>
+      <div className="documents-nav">{nav}</div>
       <div className="documents-tabs-anchored" role="tablist" aria-label="Library and pinned documents">
         {/* The Library: the book alone, whether it or a file is in front. */}
         <div className="documents-tab documents-home-tab" role="tab" aria-selected={home} data-active={home || undefined}>
@@ -695,7 +764,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
  * a third time. What a person actually wants from a document's chrome is the name (and the ability to
  * change it) and the answer to "is my work safe" — so that is what is here, and nothing else.
  */
-function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta }: {
+function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta, onFolder }: {
   buffer: Buffer; kind: DocumentKind; mode: "rich" | "source"; onSetMode: (m: "rich" | "source") => void;
   renaming: boolean; onRenaming: (v: boolean) => void; onRename: (stem: string) => void;
   onToolsSlot: (el: HTMLElement | null) => void;
@@ -703,6 +772,8 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   meta: string;
   /** The file on disk, absolute, for Show in Finder; null until the space's folder has loaded. */
   filePath: string | null;
+  /** Open one of the file's folders in the home. */
+  onFolder: (folder: string) => void;
 }) {
   const structured = structuredViewFor(kind);
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
@@ -713,6 +784,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
+      {!readOnly && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}

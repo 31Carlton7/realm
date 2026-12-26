@@ -18,7 +18,7 @@ import { fakeApi, item, session } from "../../state/store.test-fakes";
 import { exited } from "../../components/popover-exit.test-fakes";
 import { MediaViewer } from "../../components/viewer/MediaViewer";
 import { resetCardPreviews } from "./card-preview";
-import { forgetHomeBrowses, recallHomeBrowse } from "./view-memory";
+import { forgetDocumentViews, forgetHomeBrowses, recallHomeBrowse } from "./view-memory";
 import { DocumentsHome, forgetHomeSections } from "./DocumentsHome";
 import { cascaded } from "../../test-utils/cascade";
 
@@ -764,6 +764,7 @@ describe("the documents home's folders, opened in place", () => {
     // THE MUTANTS: the Folders head taking the labels again, or using up the first head so the files
     // below get none. A folder's count would then read as a Modified value.
     for (const at of ["reports", "reports/old"]) {
+      forgetDocumentViews();
       const { ui } = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], settings: { "ui.documentsView": "list" } });
       await showSide("Library");
       fireEvent.click(await screen.findByRole("button", { name: "reports" }));
@@ -993,7 +994,7 @@ describe("the documents home's switch between this session and the Library", () 
     cleanup();
     const home = (sessionId: string) => (
       <StoreContext.Provider value={store}>
-        <DocumentsHome spaceId="s1" documentsId="docs1" root={ROOT} sessionId={sessionId} searchAsk={0} onOpen={() => {}} onNewKind={() => {}}
+        <DocumentsHome spaceId="s1" documentsId="docs1" root={ROOT} sessionId={sessionId} searchAsk={0} folder="" onFolder={() => {}} onOpen={() => {}} onNewKind={() => {}}
           onNewFile={() => {}} onBrowse={() => {}} taken={async () => new Set()} />
       </StoreContext.Provider>
     );
@@ -1164,5 +1165,180 @@ describe("the documents home's Show all through a refresh", () => {
     await waitFor(() => expect(keysIn()).toHaveLength(200));
     expect(keysIn().slice(0, 100)).toEqual(first);
     expect(keysIn().slice(100)).toEqual(files.slice(100, 200).map((a) => a.id).reverse());
+  });
+});
+
+describe("the pane's one Back and Forward, through folders and files", () => {
+  beforeEach(() => { forgetHomeBrowses(); forgetDocumentViews(); });
+  const shownFile = () => document.querySelector(".documents-head .documents-name")?.textContent ?? null;
+  const headCrumb = () => [...document.querySelectorAll(".documents-crumb .seg")].map((n) => n.textContent);
+  const back = () => screen.getByRole("button", { name: "Back" });
+  const forward = () => screen.getByRole("button", { name: "Forward" });
+  /** home → reports → q3.md → the home's top → plan.md */
+  const walkIn = async () => {
+    const mounted = await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/q3.md": "# Q3", "plan.md": "# Plan" } });
+    await showSide("Library");
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    await namesIn("Files");
+    fireEvent.click(rowFor("q3.md"));
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    await showSide("Library");
+    fireEvent.click(rowFor("plan.md"));
+    await waitFor(() => expect(shownFile()).toBe("plan"));
+    return mounted;
+  };
+
+  it("walks back through a file, a folder of the home and the home, and forward again", async () => {
+    // THE MUTANTS: the home's folders kept out of the pane's history, a second pair of buttons in the
+    // home, or a new place after Back keeping the stops that were ahead.
+    await walkIn();
+    expect(screen.getAllByRole("button", { name: "Back" })).toHaveLength(1);
+    expect(forward()).toBeDisabled();
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    fireEvent.click(back());
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
+    fireEvent.click(forward());
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    expect(forward()).not.toBeDisabled();
+    // Somewhere new from here drops the home and plan.md that were ahead.
+    fireEvent.click(screen.getByRole("button", { name: "reports" }));
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
+    expect(forward()).toBeDisabled();
+  });
+
+  it("takes ⌘[ and ⌘] from the pane, and leaves them to a field", async () => {
+    // THE MUTANTS: the keys not handled, or handled inside text, where the code editor indents.
+    await walkIn();
+    const pane = document.querySelector<HTMLElement>(".documents-pane")!;
+    fireEvent.keyDown(pane, { key: "[", code: "BracketLeft", metaKey: true });
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search files" }), { key: "]", code: "BracketRight", metaKey: true });
+    expect(crumb()).toEqual(["Library"]);
+    fireEvent.keyDown(pane, { key: "]", code: "BracketRight", metaKey: true });
+    await waitFor(() => expect(shownFile()).toBe("plan"));
+  });
+
+  it("leaves ⌘[ and ⌘] to the window when there is no stop to go to, and takes them when there is", async () => {
+    // THE MUTANTS: preventDefault before looking for a stop (the chord is swallowed on a fresh pane and at
+    // either end, so the window's pane.navBack never runs), or the stop check dropped (the chord
+    // is let through even where the pane can walk).
+    await walkIn();
+    const pane = document.querySelector<HTMLElement>(".documents-pane")!;
+    const reached: boolean[] = [];
+    const onWindow = (e: KeyboardEvent) => { reached.push(e.defaultPrevented); };
+    window.addEventListener("keydown", onWindow);
+    try {
+      const press = (key: "[" | "]") => fireEvent.keyDown(pane, { key, code: key === "[" ? "BracketLeft" : "BracketRight", metaKey: true });
+      // At the forward end: ] has no stop, so it is not taken and reaches the window.
+      expect(press("]")).toBe(true);
+      expect(reached).toEqual([false]);
+      // [ has a stop: taken, and the window sees it already handled.
+      expect(press("[")).toBe(false);
+      expect(reached).toEqual([false, true]);
+      await waitFor(() => expect(crumb()).toEqual(["Library"]));
+      // Walk to the first stop: [ passes through there too.
+      for (let i = 0; i < 6 && !back().hasAttribute("disabled"); i++) fireEvent.click(back());
+      expect(back()).toBeDisabled();
+      reached.length = 0;
+      expect(press("[")).toBe(true);
+      expect(reached).toEqual([false]);
+    } finally { window.removeEventListener("keydown", onWindow); }
+  });
+
+  it("passes ⌘[ and ⌘] through on a fresh pane with a single stop", async () => {
+    // THE MUTANT: preventDefault before looking for a stop.
+    await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "plan.md": "# Plan" } });
+    await showSide("Library");
+    const pane = document.querySelector<HTMLElement>(".documents-pane")!;
+    expect(fireEvent.keyDown(pane, { key: "[", code: "BracketLeft", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(pane, { key: "]", code: "BracketRight", metaKey: true })).toBe(true);
+  });
+
+  it("keeps the history's stop on a file through its rename", async () => {
+    // THE MUTANT: `setHistory(renameStops(...))` dropped from the rename, leaving the stop on a name
+    // that no longer exists, so Forward steps over the file.
+    await walkIn();
+    fireEvent.click(await screen.findByTitle(/click to rename/));
+    const field = screen.getByLabelText("Document name");
+    fireEvent.change(field, { target: { value: "roadmap" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(shownFile()).toBe("roadmap"));
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    fireEvent.click(forward());
+    await waitFor(() => expect(shownFile()).toBe("roadmap"));
+  });
+
+  it("steps over a file whose tab was closed", async () => {
+    // THE MUTANT: Back landing on a closed file, reopening a tab the reader closed.
+    await walkIn();
+    fireEvent.click(screen.getByRole("button", { name: "Close q3.md" }));
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
+  });
+
+  it("says where a file lives, and opens its folders in the home", async () => {
+    // THE MUTANTS: no crumb, a crumb that opens the wrong folder, or a crumb click that leaves no stop.
+    await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/old/q2.md": "# Q2" } });
+    await showSide("Library");
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    fireEvent.click(await screen.findByRole("button", { name: "old" }));
+    await namesIn("Files");
+    fireEvent.click(rowFor("q2.md"));
+    await waitFor(() => expect(shownFile()).toBe("q2"));
+    expect(headCrumb()).toEqual(["Library", "reports", "old"]);
+    fireEvent.click(screen.getByRole("button", { name: "reports" }));
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
+    fireEvent.click(back());
+    await waitFor(() => expect(shownFile()).toBe("q2"));
+  });
+
+  it("starts the file's crumb at the Library, which opens the home's top on the Library side", async () => {
+    // THE MUTANTS: the first step named for the space's folder ("yooo"), or its click leaving the home
+    // on This session.
+    await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/q3.md": "# Q3" } });
+    await showSide("Library");
+    fireEvent.click(await screen.findByRole("button", { name: "reports" }));
+    await namesIn("Files");
+    fireEvent.click(rowFor("q3.md"));
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    expect(headCrumb()).toEqual(["Library", "reports"]);
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
+    await showSide("This session");
+    fireEvent.click(back());
+    await waitFor(() => expect(shownFile()).toBe("q3"));
+    fireEvent.click(within(document.querySelector<HTMLElement>(".documents-crumb")!).getByRole("button", { name: "Library" }));
+    await waitFor(() => expect(crumb()).toEqual(["Library"]));
+    expect(await namesIn("Library")).toEqual(["plan.md"]);
+  });
+});
+
+describe("the home's crumb in a deep folder", () => {
+  beforeEach(() => { forgetHomeBrowses(); forgetDocumentViews(); });
+  const DEEP: Record<string, DocumentEntry[]> = {
+    "": [dir("lectures")],
+    lectures: [dir("lectures/2024")],
+    "lectures/2024": [dir("lectures/2024/fall")],
+    "lectures/2024/fall": [file("lectures/2024/fall/notes.md")],
+  };
+
+  it("folds the folders between into …, a menu of them, as the file's crumb does", async () => {
+    // THE MUTANT: the home drawing every folder itself, as it did, which cut each to a letter or two.
+    await mount({ entries: DEEP, artifacts: [art("a1", "lead", "plan.md", 100)] });
+    await showSide("Library");
+    for (const name of ["lectures", "2024", "fall"]) fireEvent.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(crumb()).toEqual(["Library", "…", "fall"]));
+    const fold = screen.getByRole("button", { name: "2 more folders" });
+    fireEvent.click(fold);
+    const menu = await screen.findByRole("menu", { name: "Folders" });
+    expect(within(menu).getAllByRole("menuitem").map((r) => r.querySelector(".menu-label")!.textContent)).toEqual(["lectures", "2024"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "2024" }));
+    await waitFor(() => expect(crumb()).toEqual(["Library", "lectures", "2024"]));
   });
 });
