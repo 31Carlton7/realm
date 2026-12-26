@@ -157,13 +157,8 @@ async function shoot(file) {
   await stub();
   const b = await ev(`(() => { const d = [...document.querySelectorAll(".session-pane .composer-dock")].find((e) => e.getBoundingClientRect().width > 0); const r = d?.getBoundingClientRect();
     if (!r) return null; return { x: Math.max(0, Math.round(r.left - 16)), y: Math.round(r.bottom + 12 - 236), width: Math.round(r.width + 32), height: 236 }; })()`);
-  const png = b && await Promise.race([
-    main.eval(`(async (require) => { const w = require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable());
-      return (await w.webContents.capturePage(${js(b)})).toPNG().toString("base64"); })(require)`),
-    sleep(5000).then(() => null),
-  ]).catch(() => null);
-  if (png) fs.writeFileSync(path.join(OUT, file), Buffer.from(png, "base64"));
-  else if (b) await app.screenshot(path.join(OUT, file), b);
+  // The page's own capture, at the emulated 2x, so the sheets read at the size the app draws.
+  if (b) await app.screenshot(path.join(OUT, file), b);
   await ev(`(() => { document.documentElement.style.background = ""; return true; })()`);
   console.log(`SHOT ${file}`);
 }

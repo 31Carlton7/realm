@@ -1817,7 +1817,9 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
       {bypassConfirm}
       {modeWord}
       {machineChip}
-      {workspaceChips}
+      {/* The checkout and its pull request are the row's one run of names nobody bounds, so they
+          take the slack and give it back first. */}
+      <div className="composer-settings-where">{workspaceChips}</div>
       <div className="understrip-end">
         {speechModelNote}
         {contextMeter}

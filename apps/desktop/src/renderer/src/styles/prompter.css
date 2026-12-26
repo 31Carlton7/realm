@@ -1473,9 +1473,18 @@
   padding: 0 var(--sp-2);
 }
 .composer-dock[data-prompter] .composer-settings > * { flex: none; }
-/* The two names of unbounded length take the slack and give it back first: the checkout, then the
-   model's own name. Everything else keeps its width until its step below. */
-.composer-dock[data-prompter] .composer-settings > :is(.model-chip, [aria-label="Workspace"], .strip-host-project) { flex: 0 1 auto; min-width: 0; }
+/* The checkout (and its pull request) is the row's name of unbounded length: it takes the slack and
+   gives it back first, then the model's name does. Everything else keeps its width until its step
+   below. */
+.composer-dock[data-prompter] .composer-settings > .composer-settings-where {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+.composer-dock[data-prompter] .composer-settings-where > .ghost-chip:first-child { flex: 0 1 auto; min-width: 0; }
+.composer-dock[data-prompter] .composer-settings > .model-chip { flex: 0 1 auto; min-width: 0; }
 .composer-dock[data-prompter] .composer-settings .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-dock[data-prompter] .composer-settings > .understrip-end { margin-left: auto; }
 .composer-dock[data-prompter] .composer-settings .composer-dictation-fetching { flex: none; margin: 0; padding: 0 6px; font-size: var(--t-meta); }
@@ -1487,20 +1496,19 @@
 
 /* What gives way as the pane narrows, in order. The computer's name goes to its mark; the access goes
    to its short word and the mode word leaves (the card's tint still says the mode, as in Classic);
-   the model's level and bolt go, and the checkout goes to its mark; then the computer leaves the row
+   the model's level and bolt go; then the computer leaves the row
    for a session on this Mac (one on another computer keeps its mark, the row's only sign of where it
    runs), the pull request leaves, and the meter keeps its ring without the figure. The first row
    never changes. */
 @container (max-width: 560px) {
-  .composer-dock[data-prompter] .composer-settings .strip-machine .chip-label { display: none; }
+  .composer-dock[data-prompter] .composer-settings .strip-machine :is(.chip-label, .chip-caret) { display: none; }
 }
 @container (max-width: 500px) {
   .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
   .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
 }
-@container (max-width: 460px) {
+@container (max-width: 440px) {
   .composer-dock[data-prompter] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
-  .composer-dock[data-prompter] .composer-settings :is([aria-label="Workspace"], .strip-host-project) .chip-label { display: none; }
 }
 @container (max-width: 400px) {
   .composer-dock[data-prompter] .composer-settings .strip-machine:not(.strip-elsewhere) { display: none; }
