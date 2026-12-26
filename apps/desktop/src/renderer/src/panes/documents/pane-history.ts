@@ -46,15 +46,15 @@ export function renameStops(h: History, from: string, to: string): History {
 
 /**
  * Where an open file lives under the space's folder, as the Finder's path bar draws it: the space's
- * folder, then each folder down to the file's, each opening that folder in the home. A trail longer
- * than `keep` folders below the space's folder keeps the last `keep` and folds the rest into `hidden`,
- * which the crumb lists in a menu behind "…".
+ * folder, then each folder down to the file's, each opening that folder in the home. Past `most`
+ * folders the trail keeps only the file's own folder and folds the rest into `hidden`, which the crumb
+ * lists in a menu behind "…": a side pane has room for the head's name and actions and little more.
  */
 export type Crumb = { name: string; folder: string };
-export function fileCrumbs(path: string, rootName: string, keep = 2): { shown: Crumb[]; hidden: Crumb[] } {
+export function fileCrumbs(path: string, rootName: string, most = 2): { shown: Crumb[]; hidden: Crumb[] } {
   const parts = path.split("/").slice(0, -1);
   const folders = parts.map((name, i) => ({ name, folder: parts.slice(0, i + 1).join("/") }));
   const root = { name: rootName, folder: "" };
-  if (folders.length <= keep) return { shown: [root, ...folders], hidden: [] };
-  return { shown: [root, ...folders.slice(-keep)], hidden: folders.slice(0, -keep) };
+  if (folders.length <= most) return { shown: [root, ...folders], hidden: [] };
+  return { shown: [root, folders.at(-1)!], hidden: folders.slice(0, -1) };
 }
