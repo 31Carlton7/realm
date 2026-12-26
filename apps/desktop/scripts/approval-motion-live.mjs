@@ -10,7 +10,8 @@
  *   1. one request arriving, its Allow always scope line opening, and the answer;
  *   2. three requests arriving one on another, then answered in turn: ⌥⌘↵ with the pointer away (the
  *      one behind comes forward), then a click on each;
- *   3. the stack fanning out under the pointer and folding back;
+ *   3. the stack fanning out under the pointer and folding back, then a request arriving over them,
+ *      pressed the moment the pointer reaches its Allow: the front card holds still as the stack fans;
  *   4. one request over a browser page that fills the window, answered: the page's native view must
  *      stay off the corner until the card has left (its bounds sampled through the exit);
  *   5. Reduce motion on: one request arriving and answered.
@@ -383,7 +384,32 @@ try {
     row(`${tag}: the pointer fans the stack out, the older two on a line each`, fanned !== null, fanned);
     const folded = await stackState();
     row(`${tag}: and it folds back to two peeks`, folded?.minis === 0 && folded?.behind === 2, folded);
-    for (let k = 0; k < 3; k++) { await allowFrontKey(); await sleep(400); }
+    // A request arriving over the others, pressed just after the pointer reaches its Allow, as a quick
+    // person does. The pointer fans the stack, and the front card holds still through it: when the fan
+    // restarted its arrival, it dropped and faded in again under the pointer, and the press missed.
+    await ask("Lint the API", acme.id, "AP lint");
+    await until(async () => { const s = await stackState(); return s?.front.includes("pnpm lint --fix") && s.leaving === 0 && s.behind === 2 ? s : null; }, 15_000, "the fourth in front");
+    await sleep(700); // past the card's arming window, which holds a click on a card just come forward
+    // Near Allow's top edge: a press anywhere on the button must answer it.
+    const at = await ev(`(() => { const b = [...document.querySelectorAll('section.ap .ap-front > .ap-card:not(.behind):not([data-leaving]) .ap-btns button')].find((x) => x.textContent === 'Allow');
+      const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 5 }; })()`);
+    const still = ev(`(async () => { const seen = []; const t0 = performance.now(); let pressed = false;
+      document.addEventListener('pointerdown', () => { pressed = true; }, { capture: true, once: true });
+      while (!pressed && performance.now() - t0 < 400) { const b = [...document.querySelectorAll('section.ap .ap-front > .ap-card:not(.behind):not([data-leaving]) .ap-btns button')].find((x) => x.textContent === 'Allow');
+        const hit = document.elementFromPoint(${at.x}, ${at.y});
+        seen.push({ t: Math.round(performance.now() - t0), y: b ? Math.round(b.getBoundingClientRect().y * 10) / 10 : null, opacity: b ? Number(getComputedStyle(b.closest('.ap-card')).opacity) : null, onAllow: !!b && b.contains(hit) });
+        await new Promise((r) => requestAnimationFrame(r)); }
+      return seen; })()`);
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    await sleep(40); // a quick press: on the button a few frames before the finger comes down
+    await clickAt(at);
+    const frames = await still;
+    const answered = await until(async () => { const s = await stackState(); return s && !s.front.includes("pnpm lint --fix") ? s : null; }, 3_000, "the press answered").catch(() => null);
+    // Sampled up to the press, which lands on the last frame's state.
+    const ys = new Set(frames.map((fr) => fr.y));
+    row(`${tag}: a press on Allow as the pointer arrives answers the front card, which holds still as the stack fans`,
+      answered !== null && frames.length > 0 && ys.size === 1 && frames.every((fr) => fr.onAllow), { answered: answered !== null, ys: [...ys], frames });
+    for (let k = 0; k < (answered ? 3 : 4); k++) { await allowFrontKey(); await sleep(400); }
     console.log("STEP 3: answered");
     await stackGone();
   }
