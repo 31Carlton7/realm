@@ -285,11 +285,11 @@ try {
     await face(MODES.at(-1));
     for (const lay of LAYOUTS.filter((l) => l !== "classic")) {
       await layout(lay);
-      for (const px of [640, 560, 500, 460, 420, 380, 340]) {
+      for (const px of [640, 560, 500, 460, 420, 380, 360, 340]) {
         await narrow(px);
         await enter("empty");
         const m = await measure();
-        const shown = await ev(`(() => { const s = document.querySelector(".composer-settings"); if (!s) return null;
+        const shown = await ev(`(() => { const s = [...document.querySelectorAll(".session-pane .composer-settings")].find((e) => e.getBoundingClientRect().width > 0); if (!s) return null;
           return [...s.querySelectorAll(".ghost-chip, .understrip-pr")].filter((n) => n.getBoundingClientRect().width > 0).map((n) => n.textContent.trim() || n.getAttribute("aria-label")); })()`);
         console.log(`YIELD ${lay} ${px} ${js(shown)} ${js(m?.order.map((o) => [o.what, o.l, o.r]))}`);
         row(`${lay} at a ${px}px pane: nothing on the second row is cut`, !!m?.settings && m.cut.length === 0 && !m.settings.over, { shown, cut: m?.cut });

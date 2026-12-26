@@ -1508,6 +1508,8 @@
    what shortens once the row runs out. */
 .composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
 .composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
+/* The level stays past Classic's 440px here, so the name keeps its tight join to the dot there too. */
+.composer-dock[data-prompter="one-row-below"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
 
 /* What gives way as the pane narrows, in order. In the card (`one-row`) the checkout's name shortens
    first, as it takes the slack. The computer's name goes to its mark at 520px, by the strip's own
@@ -1516,8 +1518,8 @@
    420px for a session on this Mac, again by the strip's rule (one on another computer keeps its mark,
    the row's only sign of where it runs); then the pull request leaves and the meter keeps its ring
    without the figure. Under the card (`one-row-below`) the left group gives way the same way, and the
-   model and the meter only after the computer has left: the level and bolt at 380px, the meter's
-   figure at 360px, then the model's name shortens. The first row never changes. */
+   model and the meter only after the computer has left: the level and bolt at 360px, the meter's
+   figure at 340px, then the model's name shortens. The first row never changes. */
 @container (max-width: 500px) {
   .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
   .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
@@ -1529,9 +1531,9 @@
   .composer-dock[data-prompter="one-row"] .composer-settings .understrip-pr-slot { display: none; }
   .composer-dock[data-prompter="one-row"] .composer-settings .usage-pct { display: none; }
 }
-@container (max-width: 380px) {
+@container (max-width: 360px) {
   .composer-dock[data-prompter="one-row-below"] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
 }
-@container (max-width: 360px) {
+@container (max-width: 340px) {
   .composer-dock[data-prompter="one-row-below"] .composer-settings .usage-pct { display: none; }
 }
