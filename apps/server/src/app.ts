@@ -80,7 +80,7 @@ import { CloudAccounts } from "./cloud/accounts";
 import { CloudHostService } from "./cloud/hosts";
 import { DisconnectedAccounts } from "./cloud/disconnected";
 import { CloudProviders, type CloudProvider } from "./cloud/provider";
-import { fakeProvider } from "./cloud/fake";
+import { fakeCloudProviders, fakeProvider } from "./cloud/fake";
 import { ATTACH_DRIVERS, cloudDrivers, EXISTING_DRIVER } from "./computers/drivers";
 import { ComputerEdits } from "./computers/edit";
 import { checkExisting, fingerprint, remoteSuggestions, scannedKeys, sshConfigHosts } from "./computers/existing";
@@ -1034,7 +1034,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     return account ? cloudAccounts.provider(account) : undefined;
   };
   // A live check names the providers it wants stood in for by machines that make and bill nothing.
-  const fakeCloud = new Set((process.env.REALM_FAKE_CLOUD ?? "").split(",").map((p) => p.trim()));
+  const fakeCloud = fakeCloudProviders(process.env);
   const standIn = <P extends CloudProvider>(id: string, real: P): CloudProvider => (fakeCloud.has(id) ? fakeProvider(id, process.env.REALM_FAKE_CLOUD_TROUBLE) : real);
   const cloudProviders = new CloudProviders(cloudDrivers({ gcp: standIn("gcp", gcp), aws: standIn("aws", ec2), blaxel: standIn("blaxel", blaxel) }, storedProvider));
   // Without a Keychain there is no key to make, so a machine is made as before and not set up.

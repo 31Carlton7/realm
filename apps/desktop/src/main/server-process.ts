@@ -41,6 +41,17 @@ export class ReadyLineParser {
 }
 
 /**
+ * The environment the server starts from. A packaged app drops REALM_FAKE_CLOUD and
+ * REALM_FAKE_CLOUD_TROUBLE, which only live checks set: a stood-in provider says a real machine is
+ * already gone, so Remove would forget a machine that keeps billing.
+ */
+export function inheritedEnv(d: { packaged: boolean; env: NodeJS.ProcessEnv }): NodeJS.ProcessEnv {
+  if (!d.packaged) return d.env;
+  const { REALM_FAKE_CLOUD: _providers, REALM_FAKE_CLOUD_TROUBLE: _trouble, ...env } = d.env;
+  return env;
+}
+
+/**
  * Where `realm-server`'s bundle lives. Dev: `apps/server/dist/main.js`, built by `pnpm dev` /
  * `pnpm build` (appPath is `apps/desktop`). Packaged: `Resources/server/dist/main.js`, staged by
  * `apps/desktop/scripts/stage-pack.mjs` into electron-builder's `extraResources` — real files on
@@ -91,7 +102,7 @@ function handOver(child: ChildProcess, appToken: string): void {
  */
 export function spawnDaemon(d: { home: string; logFd: number; appToken: string }): ChildProcess {
   const entry = serverEntry();
-  const env = { ...process.env, ...phoneScreenEnv(), ...quietAppEnv(), ...storageEnv(), ...videoMetadataEnv(), REALM_HOME: d.home, [APP_TOKEN_STDIN_ENV]: "1" };
+  const env = { ...inheritedEnv({ packaged: app.isPackaged, env: process.env }), ...phoneScreenEnv(), ...quietAppEnv(), ...storageEnv(), ...videoMetadataEnv(), REALM_HOME: d.home, [APP_TOKEN_STDIN_ENV]: "1" };
   const stdio: ["pipe", number, number] = ["pipe", d.logFd, d.logFd];
   const nodeBin = process.env.REALM_NODE;
   const child = nodeBin
@@ -112,7 +123,7 @@ export function startServer(opts: { home?: string; appToken: string }): { child:
   // agent CLIs spawned downstream never inherit it. REALM_NODE stays as an escape hatch: point it at
   // a specific node binary and the old spawn shape is used unchanged.
   const nodeBin = process.env.REALM_NODE;
-  const env = { ...process.env, ...phoneScreenEnv(), ...quietAppEnv(), ...storageEnv(), ...videoMetadataEnv(), ...(opts.home ? { REALM_HOME: opts.home } : {}), [APP_TOKEN_STDIN_ENV]: "1" };
+  const env = { ...inheritedEnv({ packaged: app.isPackaged, env: process.env }), ...phoneScreenEnv(), ...quietAppEnv(), ...storageEnv(), ...videoMetadataEnv(), ...(opts.home ? { REALM_HOME: opts.home } : {}), [APP_TOKEN_STDIN_ENV]: "1" };
   const child = nodeBin
     ? spawn(nodeBin, [entry], { env, stdio: ["pipe", "pipe", "inherit"], windowsHide: true })
     : spawn(process.execPath, [entry], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["pipe", "pipe", "inherit"], windowsHide: true });

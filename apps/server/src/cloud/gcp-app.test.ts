@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
@@ -10,7 +10,7 @@ import { CtlError } from "../ctl/errors";
 import type { Gcloud } from "./gcp";
 
 let app: App | null = null;
-afterEach(async () => { await app?.close(); app = null; });
+afterEach(async () => { await app?.close(); app = null; vi.unstubAllEnvs(); });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -90,6 +90,46 @@ describe("adding a Google Cloud machine", () => {
       await expect(c.call("computers.remove", { id: hostId })).rejects.toThrow(/could not delete realm-\S+, so it stays here and may still be billing\. Not signed in to Google Cloud\. Run gcloud auth login\. Then remove it again\./);
       expect(deletes).toEqual([]);
       expect((await c.call("cloud.status", {})).hosts).toMatchObject([{ id: hostId, lastState: expect.not.stringMatching(/destroying/), removeUnfinished: null }]);
+    } finally {
+      c.close();
+    }
+  });
+});
+
+describe("REALM_FAKE_CLOUD", () => {
+  const signedInGcloud = (calls: string[]): Gcloud => async (args) => {
+    calls.push(args.join(" "));
+    return args[0] === "auth" ? [{ account: "someone@example.com", status: "ACTIVE" }] : null;
+  };
+  const noBlaxel = { auth: async () => null, workspace: () => null, http: (() => { throw new Error("no network here"); }) as typeof fetch };
+
+  it("is ignored by a server not booted as a harness: Add goes to the real provider", async () => {
+    vi.stubEnv("REALM_FAKE_CLOUD", "gcp,blaxel");
+    vi.stubEnv("REALM_ENABLE_FAKE_AGENT", "");
+    const calls: string[] = [];
+    app = await createApp({ home: tempDir("realm-gcp-app-"), port: 0, gcloud: signedInGcloud(calls), blaxel: noBlaxel });
+    const c = await client(app.port);
+    try {
+      await c.call("cloud.gcp.choose", { billingAccount: "000000-AAAAAA-000000", project: "realm-hosts" });
+      await c.call("cloud.hosts.add", { provider: "gcp", spaceId: null });
+      expect(calls.some((said) => said.startsWith("compute instances create"))).toBe(true);
+      await expect(c.call("cloud.hosts.add", { provider: "blaxel", spaceId: null })).rejects.toThrow(/cannot run hosts on blaxel/);
+    } finally {
+      c.close();
+    }
+  });
+
+  it("stands a provider in for a live check, which makes nothing at the real one", async () => {
+    vi.stubEnv("REALM_FAKE_CLOUD", "gcp");
+    vi.stubEnv("REALM_ENABLE_FAKE_AGENT", "1");
+    const calls: string[] = [];
+    app = await createApp({ home: tempDir("realm-gcp-app-"), port: 0, gcloud: signedInGcloud(calls), blaxel: noBlaxel });
+    const c = await client(app.port);
+    try {
+      await c.call("cloud.gcp.choose", { billingAccount: "000000-AAAAAA-000000", project: "realm-hosts" });
+      const { hosts } = await c.call("cloud.hosts.add", { provider: "gcp", spaceId: null });
+      expect(hosts).toHaveLength(1);
+      expect(calls.filter((said) => said.startsWith("compute"))).toEqual([]);
     } finally {
       c.close();
     }
