@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_HISTORY, arrive, fileCrumbs, renameStops, stepTarget, type History, type Stop } from "./pane-history";
+import { EMPTY_HISTORY, arrive, folderCrumbs, renameStops, stepTarget, type History, type Stop } from "./pane-history";
 
 const home = (folder = ""): Stop => ({ kind: "home", folder });
 const file = (path: string): Stop => ({ kind: "file", path });
@@ -73,19 +73,21 @@ describe("the documents pane's history", () => {
   });
 });
 
-describe("the open file's crumb", () => {
-  it("is the space's folder and then each folder down to the file", () => {
-    expect(fileCrumbs("notes/week 1/a.md", "realm")).toEqual({
-      shown: [{ name: "realm", folder: "" }, { name: "notes", folder: "notes" }, { name: "week 1", folder: "notes/week 1" }],
+describe("a folder's crumb", () => {
+  it("is the Library and then each folder down", () => {
+    // THE MUTANT: the first step named for the space's folder, as the file's crumb once was.
+    expect(folderCrumbs("notes/week 1")).toEqual({
+      shown: [{ name: "Library", folder: "" }, { name: "notes", folder: "notes" }, { name: "week 1", folder: "notes/week 1" }],
       hidden: [],
     });
-    expect(fileCrumbs("a.md", "realm")).toEqual({ shown: [{ name: "realm", folder: "" }], hidden: [] });
+    expect(folderCrumbs("")).toEqual({ shown: [{ name: "Library", folder: "" }], hidden: [] });
   });
 
-  it("past two folders keeps the file's own and folds the rest into a menu", () => {
-    expect(fileCrumbs("a/b/x.ts", "realm").hidden).toEqual([]);
-    const { shown, hidden } = fileCrumbs("a/b/c/x.ts", "realm");
-    expect(shown).toEqual([{ name: "realm", folder: "" }, { name: "c", folder: "a/b/c" }]);
+  it("past two folders keeps the deepest and folds the rest into a menu", () => {
+    // THE MUTANT: `<= most` as `<= most + 1`, which draws a third folder whole beside the others.
+    expect(folderCrumbs("a/b").hidden).toEqual([]);
+    const { shown, hidden } = folderCrumbs("a/b/c");
+    expect(shown).toEqual([{ name: "Library", folder: "" }, { name: "c", folder: "a/b/c" }]);
     expect(hidden).toEqual([{ name: "a", folder: "a" }, { name: "b", folder: "a/b" }]);
   });
 });

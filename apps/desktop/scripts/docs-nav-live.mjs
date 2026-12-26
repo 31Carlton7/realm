@@ -4,8 +4,9 @@
  *
  *   1. Home → a folder → a file in it → a second, deeper file; then Back three times and Forward once,
  *      with what the pane shows and the buttons' disabled state read at every step.
- *   2. The deep file's crumb: the space's folder, "…" folding all but the file's own folder (its menu
- *      lists them), and a click on a folder opening it in the home as a stop Back returns from.
+ *   2. The deep file's crumb: "Library", "…" folding all but the file's own folder (its menu lists
+ *      them), a click on a folder opening it in the home as a stop Back returns from, and "Library"
+ *      opening the home's top. The home's crumb in that deep folder folds the same way, nothing cut.
  *   3. ⌘[ and ⌘] from the pane walk the same history; inside the code editor ⌘] indents instead.
  *   4. The top bar and head shot at each step in dark and light, and the walk filmed in each face from
  *      CDP screencast frames, cropped to the pane, into an mp4 (LIVE_OUT/clips).
@@ -76,7 +77,6 @@ try {
   write("lectures/demo.ts", "export const greet = (name: string) => `hi ${name}`;\nconsole.log(greet(\"there\"));\n");
   write("lectures/2024/fall/week 3/notes.md", "# Week 3\n\nNotes from the third week.\n");
   const DEEP = "lectures/2024/fall/week 3/notes.md";
-  const TOP = path.basename(root);
 
   const theme = async (face) => {
     await page.eval(`(() => { if (!document.querySelector(".palette input")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ${MOD_KEY}: true, bubbles: true })); return true; })()`);
@@ -161,11 +161,11 @@ try {
     await step("2-folder");
     await openRow("intro.md");
     s = await showing({ file: "intro" });
-    check("a file from the folder opens, its crumb the space's folder and the folder", s?.crumb.join("/") === `${TOP}/lectures` && s.back === true && s.forward === false, s);
+    check("a file from the folder opens, its crumb the Library and the folder", s?.crumb.join("/") === "Library/lectures" && s.back === true && s.forward === false, s);
     await step("3-file");
     await api.call("documents.openPath", { spaceId: space.id, path: DEEP });
     s = await showing({ file: "notes" });
-    check("a second, deeper file folds its crumb's top folders into …", s?.crumb.join("/") === `${TOP}/…/week 3`, s);
+    check("a second, deeper file folds its crumb's top folders into …", s?.crumb.join("/") === "Library/…/week 3", s);
     // One row: every chevron and folder of the crumb centred on the name's line, none cut short.
     const row = await page.eval(`(() => { const p = ${PANE}; const name = p.querySelector('.documents-name').getBoundingClientRect();
       const mid = (r) => Math.round(r.top + r.height / 2); const parts = [...p.querySelectorAll('.documents-crumb svg, .documents-crumb .seg')];
@@ -193,12 +193,30 @@ try {
     await press("Forward"); s = await showing({ file: "notes" });
     check("Forward to the end: the deep file, Forward disabled", s?.forward === false, s);
     await page.eval(`(() => { const b = [...${PANE}.querySelectorAll('.documents-crumb button.seg')].find((x) => x.textContent === "week 3"); b?.click(); return !!b; })()`);
-    s = await showing({ home: "Library/lectures/2024/fall/week 3" });
+    s = await showing({ home: "Library/…/week 3" });
     check("a crumb's folder opens in the home", !!s, s);
+    // The home's crumb in the deep folder: the folders between folded into "…", no step cut short.
+    const home = await page.eval(`(() => { const c = ${PANE}.querySelector('.docs-home .lib-crumb');
+      return { cut: [...c.querySelectorAll('.seg')].filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent), fold: !!c.querySelector('button[aria-haspopup=menu]') }; })()`);
+    check("the home's crumb in the deep folder folds into …, and no step is cut", home.cut.length === 0 && home.fold, home);
     await step("9-crumb");
+    await page.eval(`(() => { const b = ${PANE}.querySelector('.docs-home .lib-crumb button[aria-haspopup=menu]'); b?.click(); return !!b; })()`);
+    const folded = await until(() => page.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Folders]'); return m ? [...m.querySelectorAll('[role^=menuitem]')].map((r) => r.textContent.trim()) : null; })()`), 3000, "the home's folded folders").catch(() => null);
+    check("the home's … opens a menu of the folded folders", folded?.join("/") === "lectures/2024/fall", folded);
+    await page.eval(`(() => { document.querySelector('[role=menu][aria-label=Folders]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
+    await until(() => page.eval(`!document.querySelector('[role=menu][aria-label=Folders]')`), 3000, "the menu closed").catch(() => null);
     await press("Back");
     s = await showing({ file: "notes" });
     check("Back from the crumb's folder comes back to the file", !!s, s);
+    check("the file's crumb starts at the Library", s?.crumb[0] === "Library", s?.crumb);
+    await page.eval(`(() => { const b = ${PANE}.querySelector('.documents-crumb button.seg'); b?.click(); return !!b; })()`);
+    s = await showing({ home: "Library" });
+    const side = await page.eval(`!!${PANE}?.querySelector('section[aria-label=Folders]')`);
+    check("the file crumb's Library opens the home's top, on the Library side", !!s && side, { s, side });
+    await step("9b-library");
+    await press("Back");
+    s = await showing({ file: "notes" });
+    check("Back from the Library comes back to the file", !!s, s);
   };
 
   await walk({ first: true, shots: true });
@@ -218,7 +236,7 @@ try {
     }
     await theme("dark");
     await page.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Folders]'); const r = [...m.querySelectorAll('[role^=menuitem]')].find((x) => x.textContent.trim() === "2024"); r?.click(); return !!r; })()`);
-    const s = await showing({ home: "Library/lectures/2024" });
+    const s = await showing({ home: "Library/…/2024" });
     check("a folded folder opens from the menu", !!s, s);
     await press("Back");
     await showing({ file: "notes" });

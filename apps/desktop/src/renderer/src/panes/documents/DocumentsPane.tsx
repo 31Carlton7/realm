@@ -20,7 +20,7 @@ import {
   binaryChanged, canRecreate, canSave, edited, externalChange, isBinaryKind, keepMine, mayWrite, opened, saved, takeTheirs,
   writeRejected, type Buffer,
 } from "./buffers";
-import { DocumentsHome } from "./DocumentsHome";
+import { DocumentsHome, showLibrarySide } from "./DocumentsHome";
 import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
@@ -33,7 +33,8 @@ import { recallDocumentsView, rememberDocumentsView } from "./view-memory";
 import { forgetKeptTyping, holdOpenBuffers, keepTyping, keptTyping } from "./kept-typing";
 import { FileManagerMark, fileManagerRowIcon } from "../../components/FileManagerMark";
 import { isEditableTarget } from "../../keys/commands";
-import { EMPTY_HISTORY, arrive, fileCrumbs, renameStops, stepTarget, type Crumb, type History, type Stop } from "./pane-history";
+import { EMPTY_HISTORY, arrive, renameStops, stepTarget, type History, type Stop } from "./pane-history";
+import { FolderCrumb } from "./FolderCrumb";
 
 /** How long the editor stays quiet before autosaving. Long enough not to write on every keystroke,
  *  short enough that an agent asked to read the file right after you stop typing sees your text. */
@@ -576,7 +577,7 @@ export function DocumentsPane({ item }: PaneProps) {
           buffer={buf} kind={unshown[buf.path] ? "unsupported" : kind} mode={mode} onSetMode={setMode}
           renaming={renaming} onRenaming={setRenaming} filePath={shownPath}
           onRename={(stem) => renameActive(buf.path, stem)} onToolsSlot={setHeadSlot} meta={pdfMeta}
-          rootName={rootName} onFolder={openFolder}
+          onFolder={(f) => { if (f === "") showLibrarySide(documentsId, sessionId); openFolder(f); }}
         />
       )}
 
@@ -760,7 +761,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
  * a third time. What a person actually wants from a document's chrome is the name (and the ability to
  * change it) and the answer to "is my work safe" — so that is what is here, and nothing else.
  */
-function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta, rootName, onFolder }: {
+function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onRename, onToolsSlot, filePath, meta, onFolder }: {
   buffer: Buffer; kind: DocumentKind; mode: "rich" | "source"; onSetMode: (m: "rich" | "source") => void;
   renaming: boolean; onRenaming: (v: boolean) => void; onRename: (stem: string) => void;
   onToolsSlot: (el: HTMLElement | null) => void;
@@ -768,8 +769,6 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   meta: string;
   /** The file on disk, absolute, for Show in Finder; null until the space's folder has loaded. */
   filePath: string | null;
-  /** The space's folder's name, the crumb's first step; null until it has loaded. */
-  rootName: string | null;
   /** Open one of the file's folders in the home. */
   onFolder: (folder: string) => void;
 }) {
@@ -782,7 +781,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
-      {!readOnly && rootName && <FileCrumb path={buffer.path} rootName={rootName} onFolder={onFolder} />}
+      {!readOnly && <FolderCrumb className="documents-crumb library-items" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
@@ -835,34 +834,6 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
       </span>
     </div>
   );
-}
-
-/**
- * Where the file lives, as the Finder's path bar says it: the space's folder, then each folder down to
- * the file's, each opening that folder in the home. The file's own name follows it in the head, last
- * and not a link. Past two folders all but the file's own fold into "…", a menu of them. Short of
- * room, the space's folder gives way first and the file's folder last; the name and "…" never do.
- */
-function FileCrumb({ path, rootName, onFolder }: { path: string; rootName: string; onFolder: (folder: string) => void }) {
-  const { shown: [top, ...below], hidden } = fileCrumbs(path, rootName);
-  const fold = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const seg = (c: Crumb) => <button type="button" className="seg" title={c.name} onClick={() => onFolder(c.folder)}>{c.name}</button>;
-  return (<>
-    <nav className="lib-crumb documents-crumb library-items" aria-label="Folder">
-      {seg(top!)}
-      {hidden.length > 0 && (
-        <span className="step documents-crumb-fold">
-          <Icon name="chevronRight" size={12} />
-          <button ref={fold} type="button" className="seg" aria-label={`${hidden.length} more folders`} title={hidden.map((c) => c.name).join(" › ")}
-            aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>…</button>
-        </span>
-      )}
-      {below.map((c) => <span key={c.folder} className="step"><Icon name="chevronRight" size={12} />{seg(c)}</span>)}
-      <Icon name="chevronRight" size={12} />
-    </nav>
-    {open && <Menu anchorRef={fold} label="Folders" items={hidden.map((c) => ({ label: c.name, onSelect: () => onFolder(c.folder) }))} onClose={() => setOpen(false)} />}
-  </>);
 }
 
 /** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with

@@ -9,6 +9,7 @@ import { Menu, type MenuItem } from "../../components/Menu";
 import { useDissolve } from "../../components/ScrollFades";
 import { SEARCH_DEBOUNCE_MS } from "../../components/CommandPalette";
 import { CodeFilePrompt, NEW_KINDS, NewMenu } from "./NewMenu";
+import { FolderCrumb } from "./FolderCrumb";
 import { folderOffer, nameList } from "../../state/library-add";
 import { canReveal, revealPath, showInLabel } from "./shown-file";
 import { capabilities } from "../../platform";
@@ -41,7 +42,10 @@ const DATE_LABELS: Record<Exclude<HomeDate, "any">, string> = { today: "Today", 
 type HomeSection = "session" | "library";
 /** The side each pane was last switched to, by its workspace and session, for as long as the window is up. */
 const sectionPicks = new Map<string, HomeSection>();
+const paneKeyOf = (documentsId: string, sessionId: string | null): string => `${documentsId}\n${sessionId ?? ""}`;
 export const forgetHomeSections = (): void => sectionPicks.clear();
+/** The home next shown at its top opens on the Library side: where a crumb's "Library" goes. */
+export const showLibrarySide = (documentsId: string, sessionId: string | null): void => { sectionPicks.set(paneKeyOf(documentsId, sessionId), "library"); };
 /** A folder of the space's checkout, by its path from the root, and how much is in it. */
 type Folder = { name: string; path: string; items: number | null };
 /** What one open folder holds: its folders, then its files. */
@@ -136,7 +140,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
 
   const [query, setQuery] = useState("");
   const [browse, setBrowse] = useState<HomeBrowse>(() => recallHomeBrowse(spaceId) ?? DEFAULT_BROWSE);
-  const paneKey = `${documentsId}\n${sessionId ?? ""}`;
+  const paneKey = paneKeyOf(documentsId, sessionId);
   // Read each render, so a tab moved into another session's run shows that session's pick, not this one's.
   const homeSection = sectionPicks.get(paneKey) ?? null;
   const [, setPicks] = useState(0);
@@ -596,29 +600,16 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
   );
   /* What the Finder is handed: the folder on screen, or the checkout from the Library's own lists. */
   const shownDir = root ? (inFolder ? `${root.replace(/\/+$/, "")}/${folder}` : root) : null;
-  const crumbs = inFolder ? folder.split("/").map((name, i, all) => ({ name, path: all.slice(0, i + 1).join("/") })) : [];
 
   return (
     <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}>
       <div className="lib-bar">
-        <nav className="lib-crumb" aria-label="Folder">
-          {inFolder
-            ? <button type="button" className="seg" onClick={() => onFolder("")}>Library</button>
-            : <span className="seg" aria-current="page">Library</span>}
-          {crumbs.map((c, i) => (
-            <span key={c.path} className="step">
-              <Icon name="chevronRight" size={12} />
-              {i === crumbs.length - 1
-                ? <span className="seg" aria-current="page" title={c.name}>{c.name}</span>
-                : <button type="button" className="seg" title={c.name} onClick={() => onFolder(c.path)}>{c.name}</button>}
-            </span>
-          ))}
-        </nav>
+        <FolderCrumb folder={folder} here onFolder={(f) => { if (f === "") pickSection("library"); onFolder(f); }} />
         <span className="meta">{nothing ? "Empty" : `${count.toLocaleString()} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
         {!nothing && (
           <div className="desktop-search">
             <label className="search-glass"><Icon name="search" size={16} />
-              <input ref={search} type="search" aria-label={inFolder ? `Search ${crumbs[crumbs.length - 1]!.name}` : "Search files"} placeholder="Search"
+              <input ref={search} type="search" aria-label={inFolder ? `Search ${folder.split("/").at(-1)}` : "Search files"} placeholder="Search"
                 value={query} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
               {chord && !query && <kbd className="library-kbd" aria-hidden="true">{displayKeyChord(chord)}</kbd>}
             </label>
