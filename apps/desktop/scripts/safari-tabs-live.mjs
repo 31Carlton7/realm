@@ -1,16 +1,17 @@
 /**
- * Live check for tabs that share their strip evenly, and Show all tabs (run with:
+ * Live check for tabs that fill their strip and share it evenly, and Show all tabs (run with:
  * node apps/desktop/scripts/safari-tabs-live.mjs, after `pnpm build`).
  *
- *   1. The side panel's tabs and the Documents row's files at 2, 4, 8 and 20 tabs (and 1 file), in a
- *      wide window and a narrow one: every tab the same width within a pixel, inside the two tokens,
- *      no scrolling until the tabs reach the minimum, and Show all tabs there exactly when they do.
+ *   1. The side panel's tabs and the Documents row's files at 1, 2, 4, 8 and 20 tabs, in a wide window
+ *      and a narrow one: every tab the same width within a pixel and none under the minimum; until
+ *      the minimum the tabs and the "+" fill the strip to its end; past it the strip scrolls and Show
+ *      all tabs is there. A wide tab's glyph and name are centred in it.
  *   2. The list: every tab in the strip's order, a row's click shows its tab and puts the list away,
  *      a row's × closes its tab with the list left up, Escape puts it away. A page's tab is muted from
  *      birth under quiet mode, so its row wears the muted mark (an audible page needs sound, which
  *      quiet mode's --mute-audio refuses; audio-indicators-live.mjs proves the strip's speaker).
- *   3. The blue ring: which of a click, a right-click menu closed by the mouse or by Escape, a pick
- *      from the list, and Tab leave a tab's label (or the list's button) at :focus-visible.
+ *   3. The blue ring: which of a click, a right-click menu closed by the mouse or by Escape (on both
+ *      strips), a pick from the list, and Tab leave a tab's label at :focus-visible.
  *   4. The two strips shot at each count and width in dark and light, and a clip in each face of the
  *      Documents row filling until Show all tabs comes in, the list opened, a file closed from it and
  *      another picked (LIVE_OUT/clips).
@@ -111,8 +112,8 @@ try {
   await until(() => ev(`!!${PANE}?.querySelector('.documents-tabs')`), 20_000, "the documents row");
   if (!(await ev(`getComputedStyle(document.documentElement).getPropertyValue('--tab-w-min').trim() !== ''`))) TAG = "before";
   console.log("BUILD", TAG);
-  const tokens = await ev(`(() => { const s = getComputedStyle(document.documentElement); return { min: parseFloat(s.getPropertyValue('--tab-w-min')) || 0, max: parseFloat(s.getPropertyValue('--tab-w-max')) }; })()`);
-  console.log("TOKENS", js(tokens));
+  const min = await ev(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tab-w-min')) || 0`);
+  console.log("MIN", min);
 
   /** A new tab in the side panel, as ⌘⇧B makes one; `url` loads a page in it. */
   const newTab = async (url = null) => {
@@ -141,7 +142,8 @@ try {
     await until(() => ev(`[...(${PANE}?.querySelectorAll('.documents-tab:not(.documents-home-tab)') ?? [])].some((t) => t.querySelector('button')?.title === ${js(rel)})`), 8000, rel);
   };
 
-  /** A strip as laid out: each scrolling tab's width, whether it runs past its room, and Show all tabs. */
+  /** A strip as laid out: each scrolling tab's width, whether it runs past its room, how far the "+"
+   *  after the tabs stops short of the strip's end, and Show all tabs. */
   const STRIPS = {
     pane: { host: SIDE, scroller: ".pane-tabs", tab: ".pane-tab" },
     docs: { host: PANE, scroller: ".documents-tabs-scroll", tab: ".documents-tab" },
@@ -152,17 +154,29 @@ try {
       const tabs = [...sc.querySelectorAll(':scope > ${s.tab}')];
       const widths = tabs.map((t) => Math.round(t.getBoundingClientRect().width * 100) / 100);
       const bar = (${js(which)} === 'pane' ? host.querySelector('.pane-strip') : host.querySelector('.documents-tabs'));
-      return { n: tabs.length, widths, room: sc.clientWidth, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all') }; })()`);
+      const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+      const short = Math.round((end - sc.nextElementSibling.getBoundingClientRect().right) * 100) / 100;
+      return { n: tabs.length, widths, room: sc.clientWidth, short, over: sc.scrollWidth - sc.clientWidth > 1, showAll: !!bar?.querySelector('.tabs-show-all') }; })()`);
   };
   const judge = (which, label, r) => {
     if (!r || r.n === 0) { console.log("SKIP", which, label, "no strip drawn", js(r)); return; }
     const lo = Math.min(...r.widths), hi = Math.max(...r.widths);
     const at = `${which} ${label}`;
     check(`${at}: the tabs are one width`, hi - lo <= 1, r);
-    check(`${at}: each between the min and the max`, lo >= tokens.min - 0.5 && hi <= tokens.max + 0.5, { lo, hi, ...tokens });
-    check(`${at}: the strip scrolls only once its tabs are at the minimum`, !r.over || lo <= tokens.min + 0.5, { over: r.over, lo });
+    check(`${at}: none is under the minimum`, lo >= min - 0.5, { lo, min });
+    if (r.over) check(`${at}: the strip scrolls only once its tabs are at the minimum`, lo <= min + 0.5, { lo, min });
+    else check(`${at}: the tabs and the "+" fill the strip, no empty bar`, Math.abs(r.short) <= 3, { short: r.short, lo });
     check(`${at}: Show all tabs is there exactly when the strip scrolls`, r.showAll === r.over, { showAll: r.showAll, over: r.over });
   };
+  /** In each tab of a strip, how far its glyph-and-name group's centre is off the centre of the room
+   *  the tab gives it: the label, which the tab's close stands beside when it is in the row. */
+  const centring = (which) => ev(`(() => { const s = ${js(STRIPS[which])}; const sc = ${STRIPS[which].host}.querySelector(s.scroller);
+    return [...sc.querySelectorAll(':scope > ' + s.tab)].map((t) => {
+      const label = t.querySelector(${js(which === "pane" ? ".pane-tab-label" : ".documents-tab-label")});
+      const parts = [...label.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
+      const l = label.getBoundingClientRect(), from = Math.min(...parts.map((r) => r.left)), to = Math.max(...parts.map((r) => r.right));
+      return { active: t.hasAttribute('data-active'), off: Math.round(((from + to) / 2 - (l.left + l.right) / 2) * 100) / 100, group: Math.round(to - from), room: Math.round(l.width) };
+    }); })()`);
   /** Both strips, as one picture: the side panel's bar, the Documents row and the head under it. */
   const stripsBox = () => ev(`(() => { const s = ${SIDE}.getBoundingClientRect(); const d = ${PANE}.querySelector('.documents-tabs').getBoundingClientRect();
     return { x: s.left, y: s.top, width: s.width, height: d.bottom - s.top + 8 }; })()`);
@@ -190,6 +204,10 @@ try {
       await sleep(600);
       judge("pane", `${n} tabs, ${label}`, await read("pane"));
       judge("docs", `${n} files, ${label}`, await read("docs"));
+      if (n === 2 && label === "wide") for (const which of ["pane", "docs"]) {
+        const c = await centring(which);
+        for (const t of c) check(`${which}: a wide ${t.active ? "shown" : "hidden"} tab's glyph and name are centred in it`, Math.abs(t.off) <= 2, t);
+      }
       if (n === 1 || n === 2 || n === 8 || n === 20) await shoot(`${String(n).padStart(2, "0")}-${label}`);
     }
     await size(WIDE);
@@ -283,6 +301,13 @@ try {
     await sleep(400);
     rings.listMouse = await ring();
   }
+  // The Documents row's file tab, whose menu hands the keyboard back by the same code.
+  await showDocs();
+  await mouse(await centre(`${PANE}.querySelectorAll('.documents-tabs-scroll .documents-tab .documents-tab-label')[1]`), "right");
+  await until(() => ev(`!!document.querySelector('.menu[role=menu]')`), 3000, "the file tab's menu");
+  await key("Escape", "Escape", 27);
+  await sleep(300);
+  rings.docsMenuEscape = await ring();
   await mouse(await centre(tabLabel(0)));
   await key("Tab", "Tab", 9);
   await sleep(200);
