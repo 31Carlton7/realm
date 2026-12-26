@@ -102,6 +102,7 @@ on:
           - prompter-stack-live.mjs
           - real-screen-live.mjs
           - resize-recording-paired-live.mjs
+          - resize-trace-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
@@ -240,7 +241,7 @@ jobs:
 
       # Temporary: the paired resize recording runs this commit and the one before the fix, both built here.
       - name: Build the commit before the fix beside this one
-        if: contains(matrix.checks, 'resize-recording-paired-live.mjs')
+        if: contains(matrix.checks, 'resize-recording-paired-live.mjs') || contains(matrix.checks, 'resize-trace-live.mjs')
         run: |
           mv apps/desktop/out apps/desktop/out-after
           mv apps/server/dist apps/server/dist-after
