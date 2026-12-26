@@ -122,6 +122,11 @@ describe("every hover eases in and out", () => {
   it("eases a menu row under the pointer and moves it instantly under the arrow keys", () => {
     const row = parsedRules().filter((p) => p.alt === ".list-row");
     expect(easedDuration(resolveTransition(row), "background-color")).toBe("var(--dur-hover)");
+    // A ⌘K row is `.list-row.palette-opt`, and under the squircle gate its fill is `--sq-fill`.
+    // `.list-row` states its transition after `.palette-opt` at the same weight, so its list is the
+    // one the row runs: without `--sq-fill` there, the row's fill snapped.
+    const palette = parsedRules().filter((p) => p.alt === ".list-row" || p.alt === ".palette-opt");
+    expect(easedDuration(resolveTransition(palette), "--sq-fill")).toBe("var(--dur-hover)");
     const keys = parsedRules().filter((p) => p.alt === ':root[data-nav-keys] .list-row');
     expect(keys.map((p) => p.rule.decls)).toContainEqual([["transition-duration", "var(--dur-instant)"]]);
     // The pointer's ease is never zeroed outside the keys' mark.

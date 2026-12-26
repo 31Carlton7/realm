@@ -202,8 +202,12 @@
 /* A row in a menu or a list lights under the pointer on the same ease as any control, in and out (the
    owner, 12-25). The arrow keys move that highlight instantly both ways: the highlight there is the
    current choice, and a trail behind it reads as a lag in the selection itself. `nav-keys.ts` marks
-   the root while the keyboard last moved a highlight and clears it when the pointer moves. */
-.list-row, .mp-row, .mention-row, .skill-picker-row { transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+   the root while the keyboard last moved a highlight and clears it when the pointer moves.
+   `--sq-fill` rides along because a painted row draws its fill from it: without it the ⌘K row
+   snapped while its unpainted neighbours faded. */
+.list-row, .mp-row, .mention-row, .skill-picker-row {
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
+}
 :root[data-nav-keys] :is(.list-row, .palette-opt, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row, .seg-opt) { transition-duration: var(--dur-instant); }
 
 /* Everything else the pointer lightens, colours or reveals rides the hover rung too, from one list:
