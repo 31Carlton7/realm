@@ -175,6 +175,11 @@ export function DocumentsPane({ item }: PaneProps) {
       try {
         const row = await getDocuments(documentsId);
         if (cancelled) return;
+        /* The watches come back with the pane. Unmounting dropped them (`detach`, below), and nothing
+           else re-registered them until the strip next changed: a pane brought back by a space or
+           session switch showed every later agent edit only once a tab was closed and reopened. The
+           stored strip is written back as it is, which is what puts the watches on it again. */
+        void setDocumentTabs(documentsId, row.openPaths, row.activePath).catch(() => {});
         setWs(row);
         setActive(row.activePath);
         /* What the reader typed and the pane had not got onto disk when it last went (kept-typing.ts)
@@ -214,7 +219,7 @@ export function DocumentsPane({ item }: PaneProps) {
       } catch (e) { if (!cancelled) setError(String(e)); }
     })();
     return () => { cancelled = true; };
-  }, [getDocuments, readDocument, documentsId]);
+  }, [getDocuments, readDocument, setDocumentTabs, documentsId]);
 
   // ---- release watches when the pane unmounts ---------------------------------------------------
   // Closing a pane is layout-only (Plan 4), so the tab strip must survive it — `detach` drops the
