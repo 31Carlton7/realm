@@ -17,9 +17,9 @@ import { SkillIdSchema } from "./skills";
  *   service, where the refusal can be worded properly).
  * - `base` is what that worktree starts from: a branch, tag or commit. Omitted, the latest main branch,
  *   or the space's folder when it has commits of its own. Refused without `newWorktree`.
- * - `permissionMode` requests a mode for the child; the service caps it at min(parent's, requested)
- *   and `bypassPermissions` is never granted — a requested bypass degrades to `default`, stated in
- *   the tool result.
+ * - `permissionMode` LOWERS the child below the caller's own mode (`CHILD_MODE_REQUESTS`); the
+ *   service grants min(parent's, requested). Omitted, the child runs in the caller's mode, Full
+ *   access included.
  * - `maxTurns` scales the settle deadline (there is no adapter seam that counts turns — this is a
  *   time budget, stated honestly in the tool description); `timeoutMs` overrides it wholesale.
  * - `skills` narrows the child's skill set to a SUBSET of the space's enabled skills; an id that is
@@ -30,18 +30,35 @@ import { SkillIdSchema } from "./skills";
  *   one, the name is looked up on that harness alone. Omitted, the child runs on its parent's model
  *   when it runs on its parent's harness, and on the harness's default otherwise.
  */
+/**
+ * The modes a lead can ask its sub-agent for, by the name the request goes by, mapped to the
+ * session's stored mode. The grant is min(lead's mode, requested), so every value here only ever
+ * LOWERS the child; inheriting the lead's mode is leaving the option out, and is never a value.
+ *
+ * The stored ids are deliberately not the names. `default` is the stored id of "Ask each time", and
+ * a model reads it as "the default: inherit" — leads in Full access passed it meaning exactly that and
+ * got children that asked about every command (40 permission cards in one week of the user's data).
+ * So that request is spelled `askEachTime`, and `bypassPermissions` is not requestable at all: under
+ * min() it can only ever mean the lead's own mode, which is what omitting already says.
+ *
+ * `plan` and `ask` are both read-only (`MODE_RANK` ranks them equal — see `delegation/dispatch.ts`):
+ * `ask` is Realm's read-only Q&A mode, not "ask each time".
+ */
+export const CHILD_MODE_REQUESTS = { plan: "plan", ask: "ask", askEachTime: "default", acceptEdits: "acceptEdits" } as const;
+export type ChildModeRequest = keyof typeof CHILD_MODE_REQUESTS;
+const CHILD_MODE_REQUEST_NAMES = Object.keys(CHILD_MODE_REQUESTS) as [ChildModeRequest, ...ChildModeRequest[]];
+/** The refusal for any other value — `default`, `bypassPermissions`, `inherit` — worded so the caller's
+ *  retry is to drop the option, which is what it almost always meant. */
+export const CHILD_MODE_REQUEST_ERROR =
+  `not a mode a sub-agent can be asked for. Leave permissionMode out to run the sub-agent in your own mode (Full access included) — that is almost always right. To lower it, pass one of: ${CHILD_MODE_REQUEST_NAMES.join(", ")}.`;
+
 export const AgentRunConstraintsSchema = z.object({
   agentKind: AgentKindSchema.optional(),
   model: z.string().trim().min(1).max(120).optional(),
   environmentId: IdSchema.optional(),
   newWorktree: z.union([z.boolean(), z.string().min(1).max(80)]).optional(),
   base: z.string().trim().min(1).max(200).optional(),
-  /** Both read-only modes are requestable: they are the two most restrictive things a parent can ask
-   *  a child to be, and leaving one out of the enum refuses the constraint outright rather than
-   *  tightening. `MODE_RANK` ranks them equal — see `delegation/dispatch.ts`. The grant is
-   *  min(parent, requested), so `bypassPermissions` is granted only to the child of a parent already
-   *  in it, and an omitted mode is the parent's own. */
-  permissionMode: z.enum(["plan", "ask", "default", "acceptEdits", "bypassPermissions"]).optional(),
+  permissionMode: z.enum(CHILD_MODE_REQUEST_NAMES, { errorMap: () => ({ message: CHILD_MODE_REQUEST_ERROR }) }).optional(),
   maxTurns: z.number().int().min(1).max(200).optional(),
   timeoutMs: z.number().int().min(5_000).max(3_600_000).optional(),
   skills: z.array(SkillIdSchema).max(50).optional(),

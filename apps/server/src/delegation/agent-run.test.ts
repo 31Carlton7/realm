@@ -293,11 +293,61 @@ describe("the child's mode — min(parent, requested), Full access included", ()
     expect(text(result)).toContain("It runs in Full access, the same as you.");
   });
 
-  it("holds a requested Full access to the lead's mode, and says it was capped", async () => {
+  it("holds a request above the lead's mode to the lead's, and says it was capped", async () => {
     const { spaceId, parentId } = await boot({ parentMode: "default" });
-    const result = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go", constraints: { permissionMode: "bypassPermissions" } });
+    const result = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go", constraints: { permissionMode: "acceptEdits" } });
     expect(childOf(spaceId, parentId).permissionMode).toBe("default");
-    expect(text(result)).toContain("Full access was requested; capped at your mode, Ask each time.");
+    expect(text(result)).toContain("Accept edits was requested; capped at your mode, Ask each time.");
+    await app.agentRuns.wait({ sessionId: parentId, spaceId }, {});
+  });
+
+  // THE MUTANT: `default` back in the requestable enum. It is the stored id of "Ask each time", leads
+  // in Full access passed it meaning "inherit", and their Claude children asked about every command
+  // (40 cards in a week of the user's data). `bypassPermissions` can only ever mean the lead's own
+  // mode, so it is no value either: omitting is how a child inherits.
+  it.each(["default", "bypassPermissions", "inherit"])("refuses %s from a Full access lead, tells it to leave the option out, and starts nothing", async (value) => {
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions" });
+    const result = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go", constraints: { permissionMode: value } });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain("Leave permissionMode out to run the sub-agent in your own mode (Full access included)");
+    expect(app.sessions.list(spaceId).filter((s) => s.id !== parentId)).toHaveLength(0);
+  });
+
+  it.each([["plan", "plan"], ["ask", "ask"], ["askEachTime", "default"], ["acceptEdits", "acceptEdits"]] as const)(
+    "lowers a Full access lead's child on purpose: %s runs it in %s", async (requested, stored) => {
+      const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions" });
+      const result = await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go", constraints: { permissionMode: requested } });
+      expect(result.isError).toBe(false);
+      const child = childOf(spaceId, parentId);
+      expect(child.permissionMode).toBe(stored);
+      expect(app.agentRuns.record(child.id)?.mode).toEqual({ requested: stored, granted: stored, inherited: false });
+      await app.agentRuns.wait({ sessionId: parentId, spaceId }, {});
+    });
+
+  it("through the REAL gateway, a Full access lead sees only lowering values, is refused `default`, and its children inherit or lower", async () => {
+    const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions" });
+    const cfg = app.gateway.register(parentId, spaceId) as Extract<McpServerConfig, { url: string }>;
+    const lead = new Client({ name: "t", version: "1.0.0" }, { capabilities: {} });
+    await lead.connect(new StreamableHTTPClientTransport(new URL(cfg.url), { requestInit: { headers: cfg.headers } }));
+    const start = (constraints?: Record<string, unknown>) =>
+      lead.callTool({ name: `realm-agent__${AGENT_START_TOOL_NAME}`, arguments: { goal: "go", ...(constraints ? { constraints } : {}) } }) as Promise<CallToolResult>;
+    const kids = () => app.sessions.list(spaceId).filter((s) => s.id !== parentId);
+
+    const tool = (await lead.listTools()).tools.find((t) => t.name === `realm-agent__${AGENT_START_TOOL_NAME}`)!;
+    const mode = (tool.inputSchema.properties!.constraints as { properties: { permissionMode: { enum: string[]; description: string } } }).properties.permissionMode;
+    expect(mode.enum).toEqual(["plan", "ask", "askEachTime", "acceptEdits"]);
+    expect(mode.description).toMatch(/^Leave this out to give the sub-agent your own mode \(Full access included\)/);
+
+    const refused = await start({ permissionMode: "default" });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain("Leave permissionMode out");
+    expect(kids()).toHaveLength(0);
+
+    expect((await start()).isError).toBe(false);
+    expect(kids().map((k) => k.permissionMode)).toEqual(["bypassPermissions"]);
+    expect((await start({ permissionMode: "plan" })).isError).toBe(false);
+    expect(kids().map((k) => k.permissionMode).sort()).toEqual(["bypassPermissions", "plan"]);
+    await lead.close();
     await app.agentRuns.wait({ sessionId: parentId, spaceId }, {});
   });
 

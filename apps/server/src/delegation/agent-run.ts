@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, MAX_DELEGATION_DEPTH, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type Session } from "@realm/contracts";
+import { AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, AgentKindSchema, AgentRunConstraintsSchema, CHILD_MODE_REQUESTS, MAX_DELEGATION_DEPTH, type AgentKind, type AgentRunConstraints, type DelegableModel, type DelegationOutcome, type Session } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { fenceAgentOutput, sessionLink } from "@realm/contracts";
 import { placeInLine } from "@realm/view";
@@ -552,7 +552,8 @@ export class AgentRunService {
     // refused a read-only child and written as `default` otherwise (`childPermissionMode`). A
     // teammate's task runs in the teammate's mode, whatever its chat's chip was left on.
     const leadMode = teammate?.permissionMode ?? parent.permissionMode;
-    const granted = childPermissionMode(leadMode, constraints?.permissionMode, agentKind);
+    const requested = constraints?.permissionMode ? CHILD_MODE_REQUESTS[constraints.permissionMode] : undefined;
+    const granted = childPermissionMode(leadMode, requested, agentKind);
     if (!granted.ok) return err(granted.message);
     const permissionMode = granted.mode;
 
@@ -599,7 +600,7 @@ export class AgentRunService {
     // child's first tools/list — the record must exist first.
     const record: AgentChildRecord = {
       parentSessionId: ctx.sessionId, goal, skills: skillIds, depth: this.depthOf(ctx.sessionId) + 1, startedAt: Date.now(), budgetMs,
-      mode: { granted: permissionMode, inherited: granted.inherited, ...(constraints?.permissionMode ? { requested: constraints.permissionMode } : {}) },
+      mode: { granted: permissionMode, inherited: granted.inherited, ...(requested ? { requested } : {}) },
       ...(waits ? { waiting: true } : {}),
     };
     this.d.settings.set(childKey(childId), record);
@@ -608,7 +609,7 @@ export class AgentRunService {
     this.d.rpc.broadcast("session.agentOpened", { spaceId: ctx.spaceId, sessionId: childId, itemId: created.itemId });
 
     const spawned: Omit<Spawned, "run"> = {
-      spawned: true, childId, title: created.session.title, budgetMs, mode: modeSentence(granted, leadMode, constraints?.permissionMode, agentKind),
+      spawned: true, childId, title: created.session.title, budgetMs, mode: modeSentence(granted, leadMode, requested, agentKind),
       ...(start ? { start: startSentence(start) } : {}), on: `${AGENT_META[agentKind].label} · ${modelLabel}`,
     };
     const graceMs = t.graceMs ?? DEFAULT_GRACE_MS;
@@ -1241,7 +1242,7 @@ const MODELS_BY_NAME =
 
 /** The mode rule, as both spawn tools say it. */
 const SAME_MODE =
-  "The sub-agent runs in your permission mode — Full access included — unless you ask for less with constraints.permissionMode; when it needs permission, the user answers it from your Agents tab.";
+  "The sub-agent runs in your permission mode — Full access included — when you leave constraints.permissionMode out, and that is almost always right; pass it only to give the sub-agent LESS than you have. When it needs permission, the user answers it from your Agents tab.";
 /** Only the main session orchestrates — the depth rule, as both spawn tools say it. */
 const NO_NESTING = "A sub-agent cannot start sub-agents of its own; you stay the one who coordinates.";
 /** The `title` argument, as every spawn tool describes it. */
@@ -1286,7 +1287,7 @@ function spawnInputSchema(menu: readonly string[]): Tool["inputSchema"] {
           environmentId: { type: "string", description: "Run in this EXISTING environment of the caller's space. Mutually exclusive with newWorktree." },
           newWorktree: { type: ["boolean", "string"], description: "Create a fresh git worktree for the child: true titles it from the goal, a string titles it verbatim. Mutually exclusive with environmentId. It starts from the latest main branch, or from the space's folder when that has commits of its own; uncommitted changes are not carried. Give PARALLEL agents separate worktrees — several agents editing one checkout will clobber each other." },
           base: { type: "string", description: "With newWorktree: the branch, tag or commit the worktree starts from, instead of the default above." },
-          permissionMode: { type: "string", enum: ["plan", "ask", "default", "acceptEdits", "bypassPermissions"], description: "Requested mode; granted = min(yours, requested). Omitted: yours, Full access included. `plan` and `ask` are both read-only." },
+          permissionMode: { type: "string", enum: Object.keys(CHILD_MODE_REQUESTS), description: "Leave this out to give the sub-agent your own mode (Full access included) — almost always right. Every value LOWERS it (granted = min(yours, requested)): `plan` and `ask` are read-only, `askEachTime` asks the user before each command or edit, `acceptEdits` edits files freely and asks before commands." },
           maxTurns: { type: "number", description: "Scales the child's budget of working time (default 20; there is no per-turn counter — this is a time scale). Time spent waiting on the user does not count." },
           timeoutMs: { type: "number", description: "Absolute budget of working time in ms (5s–1h); overrides maxTurns scaling. Time spent waiting on the user does not count." },
           skills: { type: "array", items: { type: "string" }, description: "Narrow the child to this SUBSET of the space's enabled skills. An id not enabled in the space refuses the call." },

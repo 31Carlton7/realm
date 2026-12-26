@@ -45,8 +45,8 @@ export type RunAttemptOutcome = z.infer<typeof RunAttemptOutcomeSchema>;
  * because a run outlives the process that started it and a relative budget does not survive that),
  * and no `bypassPermissions` in the mode enum AT ALL.
  *
- * That last one is the safety line and it is stricter than delegation's. `agent_run` degrades a
- * requested bypass to `default`; a run cannot even ask. A run is by definition unattended — the human
+ * That last one is the safety line. `agent_run` cannot name bypass either, but its child inherits a
+ * Full access lead's mode; a run has no lead to inherit from. A run is by definition unattended — the human
  * who would answer the prompts that bypass skips is not there — so the mode is rejected at the schema
  * edge rather than quietly downgraded, and the caller finds out at `runs.create` instead of
  * discovering later that their run was not running as they asked.
