@@ -5610,6 +5610,24 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(bodiesFor(".chip-base").join(" ")).toContain("align-items: center");
   });
 
+  /* A narrow pane dropped the whole machine chip, which was fine while every session ran on this Mac.
+     On a cloud session it was the only sign of where the session runs. THE MUTANTS: the 420px rule
+     reaching a chip on another computer again, or another rule hiding that chip or its mark. */
+  it("keeps the mark of a session on another computer at every width, and drops only this Mac's chip", () => {
+    expect(blockAfter("@container (max-width: 520px)")).toContain(".composer-understrip .strip-machine .chip-label { display: none; }");
+    expect(blockAfter("@container (max-width: 420px)")).toContain(".composer-understrip .strip-machine:not(.strip-elsewhere) { display: none; }");
+    const hides = RULES.filter((r) => /display: none/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /\.strip-(machine|elsewhere)\b/.test(sel));
+    expect(hides).toEqual([".composer-understrip .strip-machine .chip-label", ".composer-understrip .strip-machine:not(.strip-elsewhere)"]);
+  });
+
+  /* Add a computer cut every row's line to one line, so signed out of Google Cloud it read "Run gcloud
+     auth logi…". THE MUTANTS: the wrap rule gone, or reaching every row's line. */
+  it("lets only a row that cannot add wrap its line in Add a computer", () => {
+    expect(bodiesFor(".cc-ln").join(" ")).toContain("white-space: nowrap");
+    expect(bodiesFor(".cc-blocked .cc-ln").join(" ")).toContain("white-space: normal");
+  });
+
   it("stacked above the plan, the over-strip gives up its top corners rather than reaching up for them", () => {
     // Two tabs on one fill read as one band, and the corners belong to whichever is on top. The join
     // is drawn from the strip that arrives underneath — a rule reaching back into `.composer-todos`

@@ -197,6 +197,19 @@ describe("Add a computer sheet", () => {
     await waitFor(() => expect(api.calls.filter((c) => c === "cloudStatus")).toHaveLength(2));
   });
 
+  // The line is cut to one line on every other row (computers.css, pinned in styles.test.ts); a row
+  // that cannot add wraps its own, so the command to run shows whole.
+  it("signed out of Google Cloud: lets the line with the command wrap, and leaves the other rows on one line", async () => {
+    const base = fakeApi().data.cloud;
+    const cloud: CloudStatus = { ...base, gcp: { ...base.gcp, account: null, problem: "Not signed in to Google Cloud. Run gcloud auth login." } };
+    await mount({ cloud });
+    await screen.findByText("Not signed in to Google Cloud. Run gcloud auth login.");
+    expect(rowEl("Google Cloud").classList.contains("cc-blocked")).toBe(true);
+    await waitFor(() => expect(rowEl("Blaxel")).toBeEnabled());
+    expect(rowEl("Blaxel").classList.contains("cc-blocked")).toBe(false);
+    expect(rowEl("From your SSH config").classList.contains("cc-blocked")).toBe(false);
+  });
+
   it("offers no Add on a disconnected account, only the way to reconnect it", async () => {
     const base = fakeApi().data.cloud;
     const { store } = await mount({ cloud: { ...base, disconnectedAccounts: [{ provider: "blaxel", account: "your-team", disconnectedAt: 1 }] } });
