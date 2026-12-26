@@ -988,7 +988,7 @@
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
   --composer-picture-blur: blur(32px) saturate(1.15);
 }
-:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip:where(:not([data-place="card"])) {
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
@@ -1001,12 +1001,12 @@
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 /* Over a picture the strip is a capsule, so its chips are capsules seated one gap in from its ends,
    the gap they stand from its top and foot, and a chip lit at either end follows the strip's curve. */
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:where(:not([data-place="card"])) {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
   --understrip-icon: var(--ink-2);
   border-radius: var(--r-pill);
   padding: 0 3px;
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:where(:not([data-place="card"])) .ghost-chip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip {
   border-radius: var(--r-pill);
   corner-shape: round;
 }
@@ -1428,7 +1428,7 @@
 .composer-host-note > svg { flex: none; color: var(--ink-3); }
 .composer-host-note > .btn { flex: none; white-space: nowrap; }
 
-/* ── One row (Settings ▸ Appearance ▸ Prompter layout) ─────────────────────
+/* ── One row (Settings ▸ General ▸ Prompter layout) ─────────────────────
    A concept beside Classic, off by default. The card's first row is the message alone: the "+", the
    words, the mic and send, one line tall when empty. As the draft grows the card grows upward and the
    "+", the mic and send stay on its last line, as Messages holds them. The second row is everything
@@ -1488,21 +1488,28 @@
 .composer-dock[data-prompter] .composer-settings .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-dock[data-prompter] .composer-settings > .understrip-end { margin-left: auto; }
 .composer-dock[data-prompter] .composer-settings .composer-dictation-fetching { flex: none; margin: 0; padding: 0 6px; font-size: var(--t-meta); }
-.composer-dock[data-prompter] .composer-settings .strip-machine svg[data-brand="apple"] { translate: 0 -1px; }
 /* Inside the card the row is part of the card's face, with the card's padding under it. Over a
-   picture it takes none of the strip's capsule (the hero rules above skip it), since the card is
-   already the ground it stands on. */
+   picture it takes none of the strip's capsule, ground or blur, since the card is already the ground
+   it stands on, and its chips keep the card's squircle. */
 .composer-dock[data-prompter] .composer-settings[data-place="card"] { padding-bottom: var(--sp-2); }
-
-/* What gives way as the pane narrows, in order. The computer's name goes to its mark; the access goes
-   to its short word and the mode word leaves (the card's tint still says the mode, as in Classic);
-   the model's level and bolt go; then the computer leaves the row
-   for a session on this Mac (one on another computer keeps its mark, the row's only sign of where it
-   runs), the pull request leaves, and the meter keeps its ring without the figure. The first row
-   never changes. */
-@container (max-width: 560px) {
-  .composer-dock[data-prompter] .composer-settings .strip-machine :is(.chip-label, .chip-caret) { display: none; }
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter] .composer .composer-settings[data-place="card"] {
+  background: none;
+  backdrop-filter: none;
+  border-radius: 0;
+  padding: 0 var(--sp-2) var(--sp-2);
 }
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter] .composer .composer-settings[data-place="card"] .ghost-chip {
+  border-radius: var(--sq-sm);
+  corner-shape: superellipse(var(--sq-k));
+}
+
+/* What gives way as the pane narrows, in order. The checkout's name shortens first, as it takes the
+   slack. The computer's name goes to its mark at 520px, by the strip's own rule (connections.css);
+   the access goes to its short word and the mode word leaves (the card's tint still says the mode, as
+   in Classic); the model's level and bolt go; the computer leaves the row at 420px for a session on
+   this Mac, again by the strip's rule (one on another computer keeps its mark, the row's only sign of
+   where it runs); then the pull request leaves and the meter keeps its ring without the figure. The
+   first row never changes. */
 @container (max-width: 500px) {
   .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
   .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
@@ -1511,7 +1518,6 @@
   .composer-dock[data-prompter] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
 }
 @container (max-width: 400px) {
-  .composer-dock[data-prompter] .composer-settings .strip-machine:not(.strip-elsewhere) { display: none; }
   .composer-dock[data-prompter] .composer-settings .understrip-pr-slot { display: none; }
   .composer-dock[data-prompter] .composer-settings .usage-pct { display: none; }
 }

@@ -695,7 +695,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   pendingMove?: { to: string; onCancel: () => void } | null;
   /** A line under the card about the session's computer, such as that it is stopped. */
   hostNote?: ReactNode;
-  /** Settings ▸ Appearance ▸ Prompter layout. Classic is the card with its control row and the strip
+  /** Settings ▸ General ▸ Prompter layout. Classic is the card with its control row and the strip
    *  under it. One row keeps the card to "+", the words, the mic and send, and moves the model, the
    *  access, the computer and the context meter to a second row: inside the card, or under it on the
    *  pane's ground. Only the session's lifted prompter reads it. */
@@ -1803,7 +1803,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
     </>)
   );
   const contextMeter = <SessionUsage usage={usage} contextWindow={contextWindow} />;
-  /* One row (Settings ▸ Appearance ▸ Prompter layout): the card is "+", the words, the mic and send,
+  /* One row (Settings ▸ General ▸ Prompter layout): the card is "+", the words, the mic and send,
      and everything that sets how the message runs moves to a second row in a fixed order — the model,
      the access and the mode it sets aside, the computer and its checkout — with the context meter at
      the far end. The row is the same in both places it can stand: inside the card under the words, or

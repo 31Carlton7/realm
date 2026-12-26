@@ -4,7 +4,7 @@ import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_META, AGENT_SUPPOR
 import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
 import { useBypassConfirm } from "../session/Composer";
-import { useApp, type SubmitKey } from "../../state/store";
+import { useApp, type PrompterLayout, type SubmitKey } from "../../state/store";
 import { Signature } from "./Signature";
 import { capabilities } from "../../platform";
 
@@ -83,6 +83,13 @@ function OpenLinksInRow() {
   );
 }
 
+/** Classic is today's prompter. One row keeps the card to the "+", the words, the mic and send, with a
+ *  second row for the model, access, computer and context, in the card or under it. */
+const PROMPTER_LAYOUT_CHOICES: { pref: PrompterLayout; label: string }[] = [
+  { pref: "classic", label: "Classic" },
+  { pref: "one-row", label: "One row" },
+  { pref: "one-row-below", label: "One row, under" },
+];
 const SUBMIT_KEY_CHOICES: { pref: SubmitKey; label: string }[] = [
   { pref: "enter", label: "Enter" }, { pref: "cmdEnter", label: "⌘/Ctrl+Enter" },
 ];
@@ -101,6 +108,8 @@ const MID_TURN_CHOICES: { mode: MidTurnMode; label: string }[] = [
 export function GeneralTab() {
   const submitKey = useApp((s) => s.submitKey);
   const setSubmitKey = useApp((s) => s.setSubmitKey);
+  const prompterLayout = useApp((s) => s.prompterLayout);
+  const setPrompterLayout = useApp((s) => s.setPrompterLayout);
   const prefs = useApp((s) => s.settingsPrefs);
   const refreshSettingsPrefs = useApp((s) => s.refreshSettingsPrefs);
   const setDefaultPermissionMode = useApp((s) => s.setDefaultPermissionMode);
@@ -146,6 +155,22 @@ export function GeneralTab() {
               <label key={k.pref} className="settings-tab" data-selected={submitKey === k.pref || undefined}>
                 <input type="radio" name="settings-submit-key" value={k.pref} checked={submitKey === k.pref}
                   onChange={() => run(() => setSubmitKey(k.pref))} />
+                {k.label}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <div className="settings-row" data-setting="prompter-layout"
+          title="Classic is the prompter as it is. One row keeps the card to the add button, your words, the mic and send, and puts the model, access, computer and context on a second row, inside the card or under it.">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Prompter layout</span>
+            <span className="settings-row-detail">One row moves the model, access and computer under your words</span>
+          </div>
+          <fieldset className="settings-tabs" aria-label="Prompter layout">
+            {PROMPTER_LAYOUT_CHOICES.map((k) => (
+              <label key={k.pref} className="settings-tab" data-selected={prompterLayout === k.pref || undefined}>
+                <input type="radio" name="settings-prompter-layout" value={k.pref} checked={prompterLayout === k.pref}
+                  onChange={() => run(() => setPrompterLayout(k.pref))} />
                 {k.label}
               </label>
             ))}
