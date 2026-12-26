@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { spawnDaemon, startServer } from "./server-process";
 
-vi.mock("electron", () => ({ app: { isPackaged: false, getAppPath: () => "/nowhere" } }));
+const electronApp = vi.hoisted(() => ({ isPackaged: false, getAppPath: () => "/nowhere" }));
+vi.mock("electron", () => ({ app: electronApp }));
 // Off Electron there is no `process.resourcesPath` to look for the helper in, and the shell a test
 // runs from may or may not name one: neither has anything to do with the token.
 vi.mock("./phone-screen", () => ({ phoneScreenEnv: () => ({}) }));
@@ -37,6 +38,8 @@ beforeEach(() => {
   process.env.FAKE_SERVER_OUT = join(dir, "seen.json");
 });
 afterEach(() => {
+  electronApp.isPackaged = false;
+  vi.unstubAllEnvs();
   for (const [k, v] of Object.entries({ REALM_SERVER_ENTRY: saved.entry, REALM_NODE: saved.node, FAKE_SERVER_OUT: saved.out })) {
     if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
@@ -66,5 +69,29 @@ describe("handing realm-server the app's token", () => {
     const fd = openSync(join(dir, "server.log"), "a");
     try { spawnDaemon({ home: dir, logFd: fd, appToken: TOKEN }); } finally { closeSync(fd); }
     expectOnlyOnThePipe(await seen());
+  });
+});
+
+describe("a live check's stand-in clouds", () => {
+  const startBoth = async () => {
+    await startServer({ home: dir, appToken: TOKEN }).ready;
+    const started = await seen();
+    rmSync(join(dir, "seen.json"));
+    const fd = openSync(join(dir, "server.log"), "a");
+    try { spawnDaemon({ home: dir, logFd: fd, appToken: TOKEN }); } finally { closeSync(fd); }
+    return [started.env, (await seen()).env];
+  };
+
+  it("reach the server of an unpackaged app, child or daemon", async () => {
+    vi.stubEnv("REALM_FAKE_CLOUD", "gcp");
+    vi.stubEnv("REALM_FAKE_CLOUD_TROUBLE", "gcp:orphan");
+    for (const env of await startBoth()) expect([env.REALM_FAKE_CLOUD, env.REALM_FAKE_CLOUD_TROUBLE]).toEqual(["gcp", "gcp:orphan"]);
+  });
+
+  it("never reach the server of a packaged app, child or daemon", async () => {
+    electronApp.isPackaged = true;
+    vi.stubEnv("REALM_FAKE_CLOUD", "gcp");
+    vi.stubEnv("REALM_FAKE_CLOUD_TROUBLE", "gcp:orphan");
+    for (const env of await startBoth()) expect([env.REALM_FAKE_CLOUD, env.REALM_FAKE_CLOUD_TROUBLE]).toEqual([undefined, undefined]);
   });
 });
