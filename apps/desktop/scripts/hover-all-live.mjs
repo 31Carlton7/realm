@@ -12,6 +12,10 @@
  *  - section: a section's add button fades in with its head.
  *  - menu: a ⌘K row's fill eases in under the pointer and back out; the arrow keys move the highlight
  *    in one frame, and the pointer's next move eases again.
+ *  - waiting dot: a Sessions row that needs you keeps its amber dot under the pointer, the actions
+ *    standing just before it.
+ *  - resting: the pointer rests on a lit row of a Menu (lit by focus) and of the @ picker (lit by
+ *    data-active), and the arrow keys walk off it and back; one row is lit in every frame.
  *  - Reduce Motion: each of those is at its end value on the first frame.
  *  - sweep: the pointer runs down and up the sidebar; frame intervals are read.
  *
@@ -259,6 +263,112 @@ async function menu(tag) {
   await closePalette();
 }
 
+/** Per frame, the rows of `sel` with a fill showing at all (a fade part way counts as lit). */
+function litSampler() {
+  const clear = (v) => v === "" || v === "transparent" || /[,/]\s*0\)$/.test(v);
+  window.__lit = (sel, ms) => new Promise((done) => {
+    const rows = [...document.querySelectorAll(sel)];
+    const lit = () => rows.flatMap((r, i) => {
+      const cs = getComputedStyle(r);
+      return clear(cs.backgroundColor) && clear(cs.getPropertyValue("--sq-fill").trim()) ? [] : [i];
+    });
+    const frames = [];
+    const t0 = performance.now();
+    const tick = (ts) => {
+      frames.push({ t: +(ts - t0).toFixed(1), lit: lit() });
+      if (performance.now() - t0 < ms) requestAnimationFrame(tick); else done({ rows: rows.length, frames });
+    };
+    requestAnimationFrame(tick);
+  });
+  return true;
+}
+
+/** The pointer rests on a lit row of `sel` (row `at`), and the arrow keys walk the highlight off it and
+ *  back. A row lit by focus or `data-active` has no `:hover` fill of its own, so every frame shows one
+ *  row lit at most: a row the keys left that faded out while the next snapped on was two. */
+async function restingKeys(tag, what, sel, at) {
+  const n = await ev(`document.querySelectorAll(${js(sel)}).length`);
+  if (n < 2) throw new Error(`${what}: ${n} rows`);
+  const c = await center(`document.querySelectorAll(${js(sel)})[${at}]`);
+  await mouse("mouseMoved", c.x - 6, c.y);
+  await sleep(60);
+  await mouse("mouseMoved", c.x, c.y);
+  await sleep(450);
+  await ev(`(${litSampler.toString()})()`);
+  const before = await ev(`window.__lit(${js(sel)}, 30)`);
+  const steps = n >= 3 ? ["ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp"] : ["ArrowDown", "ArrowUp"];
+  const sampling = ev(`window.__lit(${js(sel)}, ${steps.length * 320 + 400})`);
+  await sleep(60);
+  for (const k of steps) { await key(k, k, k === "ArrowDown" ? 40 : 38); await sleep(320); }
+  const s = await sampling;
+  const most = Math.max(...s.frames.map((f) => f.lit.length));
+  const twice = s.frames.filter((f) => f.lit.length > 1);
+  const walked = [...new Set(s.frames.flatMap((f) => f.lit))];
+  const last = s.frames.at(-1).lit;
+  row(`${tag}: ${what}: the pointer rests on a lit row and the arrow keys walk off it and back, one row lit in every frame`,
+    BEFORE || (before.frames.at(-1).lit.join() === String(at) && most <= 1 && walked.length >= 2 && last.join() === String(at)),
+    { rows: n, restingLit: before.frames.at(-1).lit, steps, frames: s.frames.length, mostLit: most, framesWithTwo: twice.length, firstTwo: twice.slice(0, 4), walked, endLit: last });
+}
+
+/** A row in Sessions that needs you keeps its amber dot under the pointer, and its actions stand just
+ *  before the dot rather than over it. The dot is put on a real row's trail by hand, as SignalTrail
+ *  draws it, since the scripted agent asks for nothing. */
+async function waitingDot(tag) {
+  const R = `[...document.querySelectorAll('.sb-sessions .item-list .item:not([data-active]):not([data-actions="0"])')].filter((e) => e.getBoundingClientRect().height > 0)[3]`;
+  await mustFind(R, "row in Sessions");
+  await ev(`(() => { const d = document.createElement("span"); d.className = "status-dot item-status"; d.dataset.status = "waiting_permission"; d.id = "live-waiting";
+    ${R}.querySelector(".item-trail").append(d); return true; })()`);
+  try {
+    await sleep(200);
+    const at = await center(`${R}.querySelector(".item-title")`);
+    const watch = { trail: [`${R}.querySelector(".item-trail")`, "opacity"], acts: [`${R}.querySelector(".item-actions")`, "opacity"] };
+    const fixed = [R, `${R}.querySelector(".item-trail")`, `${R}.querySelector(".item-title")`];
+    const { enter } = await cycle(watch, fixed, at);
+    await mouse("mouseMoved", at.x, at.y);
+    await sleep(450);
+    const shown = await ev(`(() => { const r = ${R}; const box = (e) => e.getBoundingClientRect();
+      const t = box(r.querySelector(".item-trail")), a = box(r.querySelector(".item-actions")), d = box(document.getElementById("live-waiting"));
+      return { trail: getComputedStyle(r.querySelector(".item-trail")).opacity, acts: getComputedStyle(r.querySelector(".item-actions")).opacity,
+        actsRight: +a.right.toFixed(1), trailLeft: +t.left.toFixed(1), dotX: +d.x.toFixed(1), dotW: d.width }; })()`);
+    const trail = curve(enter, "trail");
+    row(`${tag}: a row that needs you keeps its amber dot under the pointer, its actions just before it, nothing moving`,
+      BEFORE || (trail.end === "1" && trail.values.every((v) => v === "1") && shown.acts === "1" && shown.actsRight <= shown.trailLeft && shown.dotW > 0 && steady(enter)),
+      { trail, shown, shifts: enter.shifts });
+  } finally {
+    await ev(`(() => { document.getElementById("live-waiting")?.remove(); return true; })()`);
+    await park();
+  }
+}
+
+async function menuResting(tag) {
+  await mustFind(ROW, "sidebar row");
+  const at = await center(`${ROW}.querySelector(".item-title")`);
+  await mouse("mouseMoved", at.x, at.y);
+  await sleep(200);
+  await mouse("mousePressed", at.x, at.y, { button: "right", buttons: 2, clickCount: 1 });
+  await mouse("mouseReleased", at.x, at.y, { button: "right", buttons: 0, clickCount: 1 });
+  const items = '.menu [role^="menuitem"]';
+  await until(() => ev(`document.querySelectorAll(${js(items)}).length >= 3`), 5000, "the row's menu");
+  await sleep(300);
+  try { await restingKeys(tag, "a menu", items, 0); } finally { await key("Escape", "Escape", 27); await sleep(300); }
+}
+
+async function pickerResting(tag) {
+  const input = `document.querySelector(".composer-input")`;
+  await mustFind(input, "prompter");
+  await ev(`(() => { ${input}.focus(); return true; })()`);
+  await page.send("Input.insertText", { text: "@" });
+  const rows = ".mention-row";
+  await until(() => ev(`document.querySelectorAll(${js(rows)}).length >= 2`), 5000, "the @ picker's rows");
+  await sleep(300);
+  try { await restingKeys(tag, "the @ picker (data-active)", rows, 1); } finally {
+    await key("Escape", "Escape", 27);
+    await key("Backspace", "Backspace", 8);
+    await sleep(300);
+    await park();
+  }
+}
+
 async function reduced(tag) {
   await motion(true);
   await sleep(300);
@@ -406,6 +516,9 @@ try {
     await part(`${t} row`, () => rowFade(t));
     await part(`${t} section`, () => sectionFade(t));
     await part(`${t} menu`, () => menu(t));
+    await part(`${t} waiting dot`, () => waitingDot(t));
+    await part(`${t} menu resting`, () => menuResting(t));
+    await part(`${t} picker resting`, () => pickerResting(t));
   }
   await part("reduced", () => reduced("dark"));
   await part("sweep", sweep);
