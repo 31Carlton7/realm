@@ -219,9 +219,9 @@ try {
     await showing({ file: "notes" });
   }
 
-  // ⌘[ and ⌘] from the pane.
+  // ⌘[ and ⌘] from the pane. The folder just left is ahead now, so back is the first file.
   await chord("[");
-  let s = await showing({ home: "Library/lectures/2024" });
+  let s = await showing({ file: "intro" });
   check("⌘[ goes back", !!s, s);
   await chord("]");
   s = await showing({ file: "notes" });
