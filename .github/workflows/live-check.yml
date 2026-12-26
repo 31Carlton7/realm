@@ -101,6 +101,7 @@ on:
           - pr-tab-live.mjs
           - prompter-stack-live.mjs
           - real-screen-live.mjs
+          - resize-recording-paired-live.mjs
           - running-sessions-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
@@ -155,7 +156,7 @@ env:
   # Unsigned: never go looking for a signing identity in the runner's keychain.
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   # How long one check may take.
-  CHECK_MINUTES: "12"
+  CHECK_MINUTES: "45"
   # The checks auto runs on Linux.
   LINUX_CHECKS: >-
     add-computer-live.mjs
@@ -236,6 +237,18 @@ jobs:
           if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
 
       - run: pnpm build
+
+      # Temporary: the paired resize recording runs this commit and the one before the fix, both built here.
+      - name: Build the commit before the fix beside this one
+        if: contains(matrix.checks, 'resize-recording-paired-live.mjs')
+        run: |
+          mv apps/desktop/out apps/desktop/out-after
+          mv apps/server/dist apps/server/dist-after
+          git apply .github/paired-before.patch
+          pnpm build
+          mv apps/desktop/out apps/desktop/out-before
+          mv apps/server/dist apps/server/dist-before
+          git apply -R .github/paired-before.patch
 
       # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
       # runs in, and Electron exits at launch without them.

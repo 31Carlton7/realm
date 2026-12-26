@@ -1,0 +1,652 @@
+diff --git a/apps/desktop/src/renderer/src/caret.test.ts b/apps/desktop/src/renderer/src/caret.test.ts
+index daabf65b5..0a21c1c49 100644
+--- a/apps/desktop/src/renderer/src/caret.test.ts
++++ b/apps/desktop/src/renderer/src/caret.test.ts
+@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { CARET_DEFAULT, type CaretPrefs } from "@realm/contracts";
+ import { caretField, installCaret, registerCaretSource, textPoint, type CaretLayer } from "./caret";
+ import type { CaretSupport } from "./caret-geometry";
+-import { SETTLE_MS } from "./window-resize";
+ 
+ /**
+  * The layer, against jsdom. jsdom lays nothing out, so where the caret is drawn is checked against
+@@ -326,7 +325,7 @@ describe("where it is drawn", () => {
+     expect(drawn()).toMatchObject({ left: 140, top: 20 });
+   });
+ 
+-  it("steps aside for a selection, a window that is not in front, and anything drawn over the field", async () => {
++  it("steps aside for a selection, a window that is not in front, and anything drawn over the field", () => {
+     stubGeometry();
+     install();
+     const input = boxed(field("<input>")) as HTMLInputElement;
+@@ -344,12 +343,8 @@ describe("where it is drawn", () => {
+     flush();
+     expect(drawn().shown).toBe(true);
+     vi.spyOn(document, "elementFromPoint" as never).mockImplementation((() => document.body) as never);
+-    // Asked again once the window's size settles, not at each step of the resize.
+     window.dispatchEvent(new Event("resize"));
+     flush();
+-    expect(drawn().shown).toBe(true);
+-    await new Promise((r) => setTimeout(r, SETTLE_MS + 20));
+-    flush();
+     expect(drawn().shown).toBe(false);
+     vi.spyOn(document, "elementFromPoint" as never).mockImplementation((() => input) as never);
+     vi.spyOn(document, "hasFocus").mockReturnValue(false);
+diff --git a/apps/desktop/src/renderer/src/caret.ts b/apps/desktop/src/renderer/src/caret.ts
+index 044640da6..45ac07516 100644
+--- a/apps/desktop/src/renderer/src/caret.ts
++++ b/apps/desktop/src/renderer/src/caret.ts
+@@ -1,5 +1,4 @@
+ import type { CaretPrefs } from "@realm/contracts";
+-import { afterWindowResize, windowResizing } from "./window-resize";
+ import { atSoftWrap, caretBox, contains, drawnCaret, intersect, nativeCaret, spotBetween, type Box, type CaretSpot, type CaretSupport, type CharBox } from "./caret-geometry";
+ 
+ /**
+@@ -233,19 +232,10 @@ export function installCaret(doc: Document, initial: CaretPrefs, opts: { support
+   };
+ 
+   /** Something is drawn over the field where the caret would stand — a popover, a sheet, a toast. */
+-  let wasCovered = false;
+-  let waiting = () => {};
+-  /* A hit test lays the page out, and while the window is resized nothing new opens over the field:
+-     the last answer stands, and the caret is placed again once the size settles. */
+   const covered = (el: HTMLElement, x: number, y: number): boolean => {
+-    if (windowResizing()) {
+-      waiting = afterWindowResize(onPlace);
+-      return wasCovered;
+-    }
+     const hit = doc.elementFromPoint?.(x, y);
+     const owner = sources.get(el)?.host ?? el;
+-    wasCovered = !hit || !(owner === hit || owner.contains(hit));
+-    return wasCovered;
++    return !hit || !(owner === hit || owner.contains(hit));
+   };
+ 
+   /** The soft-wrap question, answered from the last gesture: End or ⌘→ meant the end of the line, and a
+@@ -488,7 +478,6 @@ export function installCaret(doc: Document, initial: CaretPrefs, opts: { support
+       if (raf) win.cancelAnimationFrame(raf);
+       raf = 0;
+       nudge = null;
+-      waiting();
+       ro?.disconnect();
+       quietWatch.disconnect();
+       lockWatch.disconnect();
+diff --git a/apps/desktop/src/renderer/src/components/ScrollFades.tsx b/apps/desktop/src/renderer/src/components/ScrollFades.tsx
+index 784dae91d..5b402e528 100644
+--- a/apps/desktop/src/renderer/src/components/ScrollFades.tsx
++++ b/apps/desktop/src/renderer/src/components/ScrollFades.tsx
+@@ -1,6 +1,5 @@
+ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+ import { attachEdgeBlur } from "./edge-blur";
+-import { afterWindowResize, windowResizing } from "../window-resize";
+ 
+ /**
+  * The two ends of a scroller, dissolved when there is something under them.
+@@ -61,14 +60,10 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, axis: "y" | "
+     el.addEventListener("scroll", measure, { passive: true });
+     // Content arriving (a list loading, a card unfolding) changes whether there is anything below
+     // without any scrolling happening.
+-    // Reading scrollHeight lays the column out, so while the window is resized the ends wait for it to
+-    // settle: every row reports each new width, and the ends do not change with it.
+-    let waiting = () => {};
+-    const sized = () => { if (windowResizing()) waiting = afterWindowResize(measure); else measure(); };
+-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sized);
++    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+     ro?.observe(el);
+     for (const child of Array.from(el.children)) ro?.observe(child);
+-    attached.current = { el, axis, measure, off: () => { el.removeEventListener("scroll", measure); ro?.disconnect(); waiting(); } };
++    attached.current = { el, axis, measure, off: () => { el.removeEventListener("scroll", measure); ro?.disconnect(); } };
+   });
+   useEffect(() => () => { attached.current?.off(); attached.current = null; }, []);
+   return edges;
+diff --git a/apps/desktop/src/renderer/src/components/edge-blur.test.tsx b/apps/desktop/src/renderer/src/components/edge-blur.test.tsx
+index bdd194446..fc82421b5 100644
+--- a/apps/desktop/src/renderer/src/components/edge-blur.test.tsx
++++ b/apps/desktop/src/renderer/src/components/edge-blur.test.tsx
+@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
+ import { act, fireEvent, render } from "@testing-library/react";
+ import { PageScroll } from "./ScrollFades";
+ import { attachEdgeBlur, buildEdgeBlur, radiiFor, radiusAt, weightAt } from "./edge-blur";
+-import { SETTLE_MS } from "../window-resize";
+ 
+ const NEAR = 2, FAR = 6;
+ const NS = "http://www.w3.org/2000/svg";
+@@ -369,86 +368,3 @@ describe("where it is worn", () => {
+     expect(rule).not.toMatch(/initial-value/);
+   });
+ });
+-
+-describe("a scroller wearing it while the window is resized", () => {
+-  it("builds its filter again only once the size settles, and opens the filter's region meanwhile", async () => {
+-    canvases();
+-    const observers: (() => void)[] = [];
+-    vi.stubGlobal("ResizeObserver", class {
+-      constructor(cb: () => void) { observers.push(cb); }
+-      observe() {}
+-      unobserve() {}
+-      disconnect() {}
+-    });
+-    let width = 700;
+-    let scrollReads = 0;
+-    const el = document.createElement("div");
+-    Object.defineProperties(el, { clientWidth: { get: () => width }, clientHeight: { value: 800 },
+-      scrollHeight: { get: () => { scrollReads++; return 3000; } }, scrollTop: { value: 1000 } });
+-    document.body.append(el);
+-    const blur = attachEdgeBlur(el);
+-    blur.set(true, true);
+-    await frames();
+-    const filter = document.getElementById(el.style.getPropertyValue("--edge-blur").slice(5, -1))!;
+-    const builds = vi.spyOn(filter, "replaceChildren");
+-    scrollReads = 0;
+-
+-    for (const w of [720, 760, 800, 840]) {
+-      window.dispatchEvent(new Event("resize"));
+-      width = w;
+-      for (const fire of observers) fire();
+-    }
+-    expect(builds).not.toHaveBeenCalled();
+-    expect(scrollReads).toBe(0);
+-    expect(+filter.getAttribute("width")!).toBe(window.screen.width);
+-
+-    await new Promise((r) => setTimeout(r, SETTLE_MS + 20));
+-    expect(builds).toHaveBeenCalledTimes(1);
+-    expect(+filter.getAttribute("width")!).toBe(840);
+-    blur.stop();
+-    vi.unstubAllGlobals();
+-  });
+-
+-  it("moves its foot band with the scroller's height through a resize, and is built again only once it settles", async () => {
+-    canvases();
+-    let fire: (entries: ResizeObserverEntry[]) => void = () => {};
+-    vi.stubGlobal("ResizeObserver", class {
+-      constructor(cb: (entries: ResizeObserverEntry[]) => void) { fire = cb; }
+-      observe() {}
+-      unobserve() {}
+-      disconnect() {}
+-    });
+-    let height = 800;
+-    const el = document.createElement("div");
+-    Object.defineProperties(el, { clientWidth: { value: 700 }, clientHeight: { get: () => height }, scrollHeight: { value: 3000 }, scrollTop: { value: 1000 } });
+-    document.body.append(el);
+-    el.style.setProperty("--fade-h", "68px");
+-    el.style.setProperty("--fade-blur-far", "6px");
+-    el.style.setProperty("--dur-fast", "0ms");
+-    const blur = attachEdgeBlur(el);
+-    blur.set(true, true);
+-    await frames();
+-    const filter = document.getElementById(el.style.getPropertyValue("--edge-blur").slice(5, -1))!;
+-    const builds = vi.spyOn(filter, "replaceChildren");
+-    const footImages = () => [...filter.querySelectorAll('feImage[result^="bottom-"]')].map((i) => +i.getAttribute("y")!);
+-    const footBlurs = () => [...filter.querySelectorAll('feGaussianBlur[result^="bottom-"]')].map((b) => +b.getAttribute("y")!);
+-    expect(footImages()).toEqual(Array(5).fill(800 - 68));
+-
+-    for (const h of [820, 860, 900]) {
+-      window.dispatchEvent(new Event("resize"));
+-      height = h;
+-      fire([{ target: el, contentRect: { height: h } } as unknown as ResizeObserverEntry]);
+-      expect(footImages()).toEqual(Array(5).fill(h - 68));
+-      expect(footBlurs()).toEqual(Array(5).fill(h - 68 - 18));
+-    }
+-    expect(builds).not.toHaveBeenCalled();
+-    expect([...filter.querySelectorAll("feImage")].every((i) => i.getAttribute("width") === String(window.screen.width))).toBe(true);
+-
+-    await new Promise((r) => setTimeout(r, SETTLE_MS + 20));
+-    expect(builds).toHaveBeenCalledTimes(1);
+-    expect(footImages()).toEqual(Array(5).fill(900 - 68));
+-    expect(+filter.getAttribute("height")!).toBe(900);
+-    blur.stop();
+-    vi.unstubAllGlobals();
+-  });
+-});
+diff --git a/apps/desktop/src/renderer/src/components/edge-blur.ts b/apps/desktop/src/renderer/src/components/edge-blur.ts
+index 923d4d002..e9a55b745 100644
+--- a/apps/desktop/src/renderer/src/components/edge-blur.ts
++++ b/apps/desktop/src/renderer/src/components/edge-blur.ts
+@@ -10,8 +10,6 @@
+  * out: the thumb is chrome.
+  */
+ 
+-import { afterWindowResize, windowResizing } from "../window-resize";
+-
+ const NS = "http://www.w3.org/2000/svg";
+ const SCROLLBAR = 10;
+ /** Where the near radius is reached, from the band's inner edge. */
+@@ -153,17 +151,13 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
+   };
+ 
+   /** What `place` last wrote, so a render that moves neither band writes nothing. */
+-  let placed: { images: Images; top: number; bottom: number; height: number } | null = null;
+-  /** The height the bands stand at: the filter's own, or the latest step of a window resize. */
+-  let height = 0;
+-  /** The scroller's vertical padding, to turn its observed content box into `clientHeight`. */
+-  let padding = 0;
++  let placed: { images: Images; top: number; bottom: number } | null = null;
+   const place = () => {
+     if (!images || !shape) return;
+-    if (placed?.images === images && placed.top === shown.top && placed.bottom === shown.bottom && placed.height === height) return;
+-    placed = { images, top: shown.top, bottom: shown.bottom, height };
++    if (placed?.images === images && placed.top === shown.top && placed.bottom === shown.bottom) return;
++    placed = { images, top: shown.top, bottom: shown.bottom };
+     for (const img of images.top) img.setAttribute("y", String(-shape.top * (1 - shown.top)));
+-    for (const img of images.bottom) img.setAttribute("y", String(height - shape.bottom * shown.bottom));
++    for (const img of images.bottom) img.setAttribute("y", String(shape.height - shape.bottom * shown.bottom));
+     if (shown.top > 0 || shown.bottom > 0) el.style.setProperty("--edge-blur", `url(#${filter.id})`);
+     else el.style.removeProperty("--edge-blur");
+   };
+@@ -172,8 +166,6 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
+     const next: EdgeBlurShape = { width: el.clientWidth, height: el.clientHeight, top: px(style, "--fade-top-h", 40), bottom: px(style, "--fade-h", 68), near: px(style, "--fade-blur-near", 2), far: px(style, "--fade-blur-far", 6) };
+     if (shape && Object.entries(next).every(([k, v]) => shape![k as keyof EdgeBlurShape] === v)) return;
+     shape = next;
+-    height = next.height;
+-    padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+     images = next.width > 0 && next.height > 0 ? buildEdgeBlur(filter, next) : null;
+     place();
+   };
+@@ -208,45 +200,8 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
+   // Drawn the first time an end opens, so a scroller that never moves builds nothing. The content is
+   // watched as well: content growing under a scroller held short of its end puts more past the bar
+   // with no scroll, and the band stayed where the last scroll left it.
+-  // While the window is resized the filter is not built again at each size, only stretched: at the
+-  // first step its region and every band are widened to the screen (content outside a filter's region
+-  // is not drawn at all, and a ramp is one pixel wide either way), and at each step the bottom band
+-  // moves with the scroller's foot. The height is the observer's, so nothing lays the page out. The
+-  // filter is built to the new size once it settles.
+-  let waiting: (() => void) | null = null;
+-  let footBlurs: Element[] = [];
+-  let widened: Images | null = null;
+-  const widen = () => {
+-    widened = images;
+-    const width = String(window.screen.width);
+-    filter.setAttribute("width", width);
+-    filter.setAttribute("height", String(window.screen.height));
+-    for (const node of Array.from(filter.querySelectorAll("feGaussianBlur, feImage"))) node.setAttribute("width", width);
+-    footBlurs = Array.from(filter.querySelectorAll('feGaussianBlur[result^="bottom-"]'));
+-  };
+-  const follow = (next: number) => {
+-    if (!shape || next === height) return;
+-    height = next;
+-    for (const blur of footBlurs) blur.setAttribute("y", String(next - shape.bottom - shape.far * 3));
+-    place();
+-  };
+-  const settled = () => {
+-    waiting = null;
+-    if (shape) shape = { ...shape, width: 0 };
+-    resized();
+-  };
+-  const resized = (entries?: ResizeObserverEntry[]) => {
+-    if (windowResizing()) {
+-      if (images && widened !== images) widen();
+-      waiting ??= afterWindowResize(settled);
+-      const own = images && entries?.find((entry) => entry.target === el);
+-      if (own) follow(own.contentRect.height + padding);
+-      return;
+-    }
+-    if (shape) fit();
+-    scrolled();
+-  };
+-  const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => resized(entries));
++  const resized = () => { if (shape) fit(); scrolled(); };
++  const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+   // By its border box: padding or a border grows a child's share of the column and not its content box.
+   const watch = (child: Element) => sized?.observe(child, { box: "border-box" });
+   sized?.observe(el);
+@@ -276,7 +231,6 @@ export function attachEdgeBlur(el: HTMLElement): { set: (start: boolean, end: bo
+     },
+     stop() {
+       if (frame) cancelAnimationFrame(frame);
+-      waiting?.();
+       sized?.disconnect();
+       mounted?.disconnect();
+       el.removeEventListener("scroll", scrolled);
+diff --git a/apps/desktop/src/renderer/src/components/pane-bar-fit.ts b/apps/desktop/src/renderer/src/components/pane-bar-fit.ts
+index ea9cff603..55318ed4b 100644
+--- a/apps/desktop/src/renderer/src/components/pane-bar-fit.ts
++++ b/apps/desktop/src/renderer/src/components/pane-bar-fit.ts
+@@ -54,14 +54,13 @@ export function actionsThatFit(width: number): number {
+  * width when a SPLIT moves or a sidebar collapses, and neither of those is a window resize.
+  */
+ export function useActionBudget(ref: RefObject<HTMLElement | null>): number {
+-  // The count, not the width: a bar that changes width but still fits as many does not render again.
+-  const [fit, setFit] = useState(() => actionsThatFit(0));
++  const [width, setWidth] = useState(0);
+   useEffect(() => {
+     const el = ref.current;
+     if (!el || typeof ResizeObserver === "undefined") return;
+-    const ro = new ResizeObserver(([entry]) => setFit(actionsThatFit(entry?.contentRect.width ?? 0)));
++    const ro = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+     ro.observe(el);
+     return () => ro.disconnect();
+   }, [ref]);
+-  return fit;
++  return actionsThatFit(width);
+ }
+diff --git a/apps/desktop/src/renderer/src/components/scroll-fades.test.tsx b/apps/desktop/src/renderer/src/components/scroll-fades.test.tsx
+index c508ccf75..23e99726d 100644
+--- a/apps/desktop/src/renderer/src/components/scroll-fades.test.tsx
++++ b/apps/desktop/src/renderer/src/components/scroll-fades.test.tsx
+@@ -1,8 +1,7 @@
+-import { describe, expect, it, vi } from "vitest";
++import { describe, expect, it } from "vitest";
+ import { act, render } from "@testing-library/react";
+ import { useRef, useState } from "react";
+ import { ScrollFades, ScrollFadesX, useDissolve, useScrollEdges } from "./ScrollFades";
+-import { SETTLE_MS } from "../window-resize";
+ 
+ /** jsdom lays nothing out, so a scroller's metrics have to be stated. These are the four numbers the
+  *  hook reads — the point of the test is that the horizontal band reads the OTHER two. */
+@@ -110,32 +109,3 @@ describe("the dissolve's marking", () => {
+     watch.disconnect();
+   });
+ });
+-
+-describe("the ends while the window is resized", () => {
+-  it("are measured once the size settles, not at each new size", async () => {
+-    const observers: (() => void)[] = [];
+-    vi.stubGlobal("ResizeObserver", class {
+-      constructor(cb: () => void) { observers.push(cb); }
+-      observe() {}
+-      disconnect() {}
+-    });
+-    let reads = 0;
+-    let scroller!: HTMLDivElement;
+-    function Harness() {
+-      const ref = useRef<HTMLDivElement>(null);
+-      return <div><ScrollFades scroller={ref} /><div ref={(n) => { ref.current = n; if (n) scroller = n; }}><p /><p /></div></div>;
+-    }
+-    render(<Harness />);
+-    Object.defineProperties(scroller, { scrollHeight: { get: () => { reads++; return 500; } }, clientHeight: { value: 100 } });
+-    reads = 0;
+-    for (let i = 0; i < 5; i++) {
+-      window.dispatchEvent(new Event("resize"));
+-      act(() => { for (const fire of observers) fire(); });
+-    }
+-    expect(reads).toBe(0);
+-    await act(() => new Promise((r) => setTimeout(r, SETTLE_MS + 20)));
+-    expect(reads).toBe(1);
+-    expect(scroller.dataset.dissolve).toBe("end");
+-    vi.unstubAllGlobals();
+-  });
+-});
+diff --git a/apps/desktop/src/renderer/src/components/tab-strip.ts b/apps/desktop/src/renderer/src/components/tab-strip.ts
+index ddcffcc4f..5b30daa93 100644
+--- a/apps/desktop/src/renderer/src/components/tab-strip.ts
++++ b/apps/desktop/src/renderer/src/components/tab-strip.ts
+@@ -1,5 +1,4 @@
+ import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+-import { afterWindowResize, windowResizing } from "../window-resize";
+ 
+ /**
+  * What a tab menu's Close others and Close to the right take from a strip, read in the order the strip
+@@ -78,11 +77,9 @@ export function usePinsCrowd(strip: RefObject<HTMLElement | null>, pins: number)
+     };
+     measure();
+     if (typeof ResizeObserver === "undefined") return;
+-    // The computed style is a forced recalc at each width of a window resize: asked once it settles.
+-    let waiting = () => {};
+-    const ro = new ResizeObserver(() => { if (windowResizing()) waiting = afterWindowResize(measure); else measure(); });
++    const ro = new ResizeObserver(measure);
+     ro.observe(el);
+-    return () => { ro.disconnect(); waiting(); };
++    return () => ro.disconnect();
+   }, [strip, pins]);
+   return crowd;
+ }
+diff --git a/apps/desktop/src/renderer/src/panes/session/WallBackdrop.tsx b/apps/desktop/src/renderer/src/panes/session/WallBackdrop.tsx
+index da1d383f5..eac32bfd9 100644
+--- a/apps/desktop/src/renderer/src/panes/session/WallBackdrop.tsx
++++ b/apps/desktop/src/renderer/src/panes/session/WallBackdrop.tsx
+@@ -4,7 +4,6 @@ import { readPalette, type Palette } from "./hero-backdrop";
+ import { loopMayRun, type Backdrop } from "./backdrop-gallery";
+ import { THREAD_LOOK, WallRenderer, wallLevels, wallSample, wallTones, type WallLook } from "./wall-gl";
+ import { pictureFor } from "./backdrop-picture";
+-import { afterWindowResize, windowResizing } from "../../window-resize";
+ 
+ /** A frame every 1/12 s is plenty for a drift on a 24 s loop (effect.js's driftWallpaper). */
+ const DRIFT_FPS = 12;
+@@ -92,10 +91,9 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
+       if (canvas.width !== W || canvas.height !== H) {
+         canvas.width = W;
+         canvas.height = H;
++        canvas.style.width = `${W / dpr}px`;
++        canvas.style.height = `${H / dpr}px`;
+       }
+-      const cssW = `${W / dpr}px`, cssH = `${H / dpr}px`;
+-      if (canvas.style.width !== cssW) canvas.style.width = cssW;
+-      if (canvas.style.height !== cssH) canvas.style.height = cssH;
+       const clip = `inset(${(H - h) / dpr}px 0px 0px ${(W - w) / dpr}px)`;
+       if (canvas.style.clipPath !== clip) canvas.style.clipPath = clip;
+       return { w, h, dpr };
+@@ -137,20 +135,10 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
+         settled();
+       }
+     };
+-    /** While the window is resized the last frame is held, stretched to cover the pane, and drawn
+-     *  again once the size settles: a new size each frame would resize the canvas and redraw it. */
+-    let held = false;
+-    let waiting = () => {};
+-    const release = () => {
+-      held = false;
+-      canvas.style.objectFit = "";
+-      painted = "";
+-      paint(performance.now());
+-    };
+     const tick = (now: number) => {
+       raf = 0;
+       if (disposed || !drifting()) return;
+-      if (!held && now - last >= 1000 / DRIFT_FPS - 1) { last = now; paint(now); }
++      if (now - last >= 1000 / DRIFT_FPS - 1) { last = now; paint(now); }
+       raf = requestAnimationFrame(tick);
+     };
+     // Draws what changed (a size, a theme, a picture) once, and starts the drift if it may run.
+@@ -159,7 +147,6 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
+       if (disposed || queued) return;
+       queued = requestAnimationFrame(() => {
+         queued = 0;
+-        if (held) return;
+         const box = pane.getBoundingClientRect();
+         const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting()]);
+         if (key !== painted || drifting()) { painted = key; paint(performance.now()); }
+@@ -192,17 +179,6 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
+     const resize = new ResizeObserver(() => {
+       const { w, h } = paneSize();
+       if (w === fitted.w && h === fitted.h) return;
+-      // A divider dragged moves the clip below; a window resized holds the picture until it settles.
+-      if (windowResizing() && !wide && canvas.hasAttribute("data-drawn")) {
+-        if (!held) {
+-          held = true;
+-          canvas.style.width = "100%";
+-          canvas.style.height = "100%";
+-          canvas.style.objectFit = "cover";
+-        }
+-        waiting = afterWindowResize(release);
+-        return;
+-      }
+       wide = true;
+       window.clearTimeout(narrow);
+       narrow = window.setTimeout(() => { wide = false; painted = ""; refresh(); }, WALL_SETTLE_MS);
+@@ -221,7 +197,6 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
+       cancelAnimationFrame(queued);
+       window.clearTimeout(timer);
+       window.clearTimeout(narrow);
+-      waiting();
+       resize.disconnect();
+       watch.disconnect();
+       reduce?.removeEventListener?.("change", refresh);
+diff --git a/apps/desktop/src/renderer/src/panes/session/wall-backdrop-resize.test.tsx b/apps/desktop/src/renderer/src/panes/session/wall-backdrop-resize.test.tsx
+index 5d02ac014..311ba56f5 100644
+--- a/apps/desktop/src/renderer/src/panes/session/wall-backdrop-resize.test.tsx
++++ b/apps/desktop/src/renderer/src/panes/session/wall-backdrop-resize.test.tsx
+@@ -1,7 +1,6 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { act, cleanup, render } from "@testing-library/react";
+ import { WALL_SETTLE_MS, WallBackdrop } from "./WallBackdrop";
+-import { SETTLE_MS } from "../../window-resize";
+ import { wallSample } from "./wall-gl";
+ import type { Backdrop } from "./backdrop-gallery";
+ import { StoreContext, createAppStore } from "../../state/store";
+@@ -116,33 +115,3 @@ describe("the wallpaper while its pane changes size", () => {
+     expect(draws.length).toBe(drawn);
+   });
+ });
+-
+-describe("the wallpaper while the window is resized", () => {
+-  it("holds its last frame over the whole pane, and is sized and drawn once when the size settles", async () => {
+-    const store = createAppStore(fakeApi({}));
+-    const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
+-    const { container } = render(<StoreContext.Provider value={store}><WallBackdrop backdrop={backdrop} /></StoreContext.Provider>);
+-    await act(async () => {});
+-    flush();
+-    const canvas = container.querySelector("canvas[data-wall]") as HTMLCanvasElement;
+-    const drawn = draws.length;
+-    const sizes: number[] = [];
+-    const set = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width")!.set!;
+-    vi.spyOn(canvas, "width", "set").mockImplementation(function (this: HTMLCanvasElement, v: number) { sizes.push(v); set.call(this, v); });
+-
+-    for (const w of [1050, 1100, 1150, 1100, 1200]) {
+-      window.dispatchEvent(new Event("resize"));
+-      resizeTo(w);
+-      vi.advanceTimersByTime(16);
+-    }
+-    expect(sizes).toEqual([]);
+-    expect(draws.length).toBe(drawn);
+-    expect([canvas.style.width, canvas.style.height, canvas.style.objectFit]).toEqual(["100%", "100%", "cover"]);
+-
+-    vi.advanceTimersByTime(SETTLE_MS);
+-    flush();
+-    expect(sizes).toEqual([1200]);
+-    expect(draws.slice(drawn)).toEqual([{ w: 1200, h: 800 }]);
+-    expect([canvas.style.width, canvas.style.height, canvas.style.objectFit]).toEqual(["1200px", "800px", ""]);
+-  });
+-});
+diff --git a/apps/desktop/src/renderer/src/panes/session/width-skip.ts b/apps/desktop/src/renderer/src/panes/session/width-skip.ts
+index 8c53d6132..bf79d41f6 100644
+--- a/apps/desktop/src/renderer/src/panes/session/width-skip.ts
++++ b/apps/desktop/src/renderer/src/panes/session/width-skip.ts
+@@ -1,5 +1,3 @@
+-import { SETTLE_MS, windowResizing } from "../../window-resize";
+-
+ /**
+  * While a divider is dragged or the window resized, the rows far off screen are skipped:
+  * `content-visibility: auto` at the height they had, so each new width lays out only the rows near the
+@@ -18,6 +16,8 @@ import { SETTLE_MS, windowResizing } from "../../window-resize";
+  * message or to the end.
+  */
+ 
++/** How long the width stays still before it counts as settled. */
++const SETTLE_MS = 200;
+ /** Rows within this many view heights of the view are left alone. */
+ const NEAR_VIEWS = 1;
+ /** The catch-up's share of a frame. */
+@@ -46,6 +46,9 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+   /** The offset this hold last left the scroller at: a scroll to anywhere else was someone else's. */
+   let written = 0;
+   let hidden = false;
++  /** The window is being resized: a width change that comes many times, like a drag. */
++  let resizing = false;
++  let resized: ReturnType<typeof setTimeout> | undefined;
+   /** A one-off width change is under way: the place is held, nothing is skipped. */
+   let placing = false;
+ 
+@@ -174,7 +177,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     }
+     width = scroller.clientWidth;
+     begin();
+-    const dragged = holding || windowResizing();
++    const dragged = holding || resizing;
+     if (!dragged) {
+       // Paused, not restarted: a catch-up under way goes on once this width has settled.
+       cancelAnimationFrame(frame);
+@@ -214,7 +217,14 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     holding = false;
+     moved();
+   };
++  // Dispatched before the frame's layout, so the observer already knows the window is resizing.
++  const onResize = () => {
++    resizing = true;
++    clearTimeout(resized);
++    resized = setTimeout(() => { resizing = false; }, SETTLE_MS);
++  };
+   document.addEventListener("pointerdown", onDown, true);
++  window.addEventListener("resize", onResize);
+   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.addEventListener(type, onUp, true);
+   window.addEventListener("blur", onUp);
+ 
+@@ -222,8 +232,10 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
+     ro.disconnect();
+     finding.disconnect();
+     clearTimeout(settle);
++    clearTimeout(resized);
+     cancelAnimationFrame(frame);
+     document.removeEventListener("pointerdown", onDown, true);
++    window.removeEventListener("resize", onResize);
+     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.removeEventListener(type, onUp, true);
+     window.removeEventListener("blur", onUp);
+     scroller.removeEventListener("scroll", onScroll);
+diff --git a/apps/desktop/src/renderer/src/window-resize.ts b/apps/desktop/src/renderer/src/window-resize.ts
+deleted file mode 100644
+index 3eccc4db0..000000000
+--- a/apps/desktop/src/renderer/src/window-resize.ts
++++ /dev/null
+@@ -1,41 +0,0 @@
+-/**
+- * Whether the window is being resized: true from its first 'resize' event until none has come for
+- * SETTLE_MS. A window dragged by its edge fires one per frame, and each frame the page has to lay out
+- * at the new size before it can draw it. Work that only refines what is already on screen (a fade's
+- * ends, a filter's width, a picture's pixels) waits for the size to settle and runs once then.
+- *
+- * The event is dispatched before the frame's ResizeObservers run, so an observer that asks already
+- * knows. A divider dragged or a sidebar folded changes a pane's size without resizing the window, and
+- * is not this.
+- */
+-
+-/** How long the window's size stays still before it counts as settled. */
+-export const SETTLE_MS = 200;
+-
+-let resizing = false;
+-let timer: ReturnType<typeof setTimeout> | undefined;
+-const waiting = new Set<() => void>();
+-
+-const onResize = () => {
+-  resizing = true;
+-  clearTimeout(timer);
+-  timer = setTimeout(settle, SETTLE_MS);
+-};
+-
+-function settle() {
+-  resizing = false;
+-  const due = [...waiting];
+-  waiting.clear();
+-  for (const run of due) run();
+-}
+-
+-if (typeof window !== "undefined") window.addEventListener("resize", onResize);
+-
+-export const windowResizing = (): boolean => resizing;
+-
+-/** Runs `run` once the window's size settles; the same function asked for twice runs once. Returns
+- *  the cancel. */
+-export function afterWindowResize(run: () => void): () => void {
+-  waiting.add(run);
+-  return () => waiting.delete(run);
+-}
+diff --git a/packages/contracts/src/keybindings.ts b/packages/contracts/src/keybindings.ts
+index d7b3436fa..f948922aa 100644
+--- a/packages/contracts/src/keybindings.ts
++++ b/packages/contracts/src/keybindings.ts
+@@ -197,15 +197,9 @@ export function formatKeyChord(chord: KeyChord): string {
+ /** Any accepted spelling → the canonical one, or null when it is not a chord. The one function every
+  *  comparison goes through; comparing two `key` strings directly is the rule-1 bug. */
+ export function normalizeKeyChord(text: string): string | null {
+-  // Every render of a bar that names its shortcuts asks again for the same few strings.
+-  if (normalized.has(text)) return normalized.get(text)!;
+   const chord = parseKeyChord(text);
+-  const canonical = chord === null ? null : formatKeyChord(chord);
+-  if (normalized.size >= 1024) normalized.clear();
+-  normalized.set(text, canonical);
+-  return canonical;
++  return chord === null ? null : formatKeyChord(chord);
+ }
+-const normalized = new Map<string, string | null>();
+ 
+ /** Glyphs for the keys that have one. Everything else shows its own character, uppercased. */
+ const DISPLAY_KEYS: Readonly<Record<string, string>> = {
