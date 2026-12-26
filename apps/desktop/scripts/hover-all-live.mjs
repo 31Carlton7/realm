@@ -289,6 +289,8 @@ function litSampler() {
 async function restingKeys(tag, what, sel, at) {
   const n = await ev(`document.querySelectorAll(${js(sel)}).length`);
   if (n < 2) throw new Error(`${what}: ${n} rows`);
+  // With two rows the keys go down and back up, so the walk starts on the first.
+  if (n < 3) at = 0;
   const c = await center(`document.querySelectorAll(${js(sel)})[${at}]`);
   await mouse("mouseMoved", c.x - 6, c.y);
   await sleep(60);
