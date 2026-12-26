@@ -31,15 +31,14 @@ export function scrollToShow(left: number, width: number, scrollLeft: number, cl
  * writes only when the tab is out of view.
  */
 export function useActiveTabInView(strip: RefObject<HTMLElement | null>, active: string | null, selector: string): () => void {
-  const band = useRef<number | null>(null);
   const bring = useCallback(() => {
     const el = strip.current;
     const tab = el?.querySelector<HTMLElement>(selector);
     if (!el || !tab) return;
-    band.current ??= parseFloat(getComputedStyle(el).getPropertyValue("--fade-w")) || 0;
+    const band = parseFloat(getComputedStyle(el).getPropertyValue("--fade-w")) || 0;
     // offsetLeft ignores the strip's scroll; it is measured from the strip only when the strip positions it.
     const left = tab.offsetParent === el ? tab.offsetLeft : tab.offsetLeft - el.offsetLeft - el.clientLeft;
-    const to = scrollToShow(left, tab.offsetWidth, el.scrollLeft, el.clientWidth, el.scrollWidth - el.clientWidth, band.current);
+    const to = scrollToShow(left, tab.offsetWidth, el.scrollLeft, el.clientWidth, el.scrollWidth - el.clientWidth, band);
     if (to !== null) el.scrollLeft = to;
   }, [strip, selector]);
   useLayoutEffect(bring, [active, bring]);
