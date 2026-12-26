@@ -8,7 +8,7 @@
  *      lists them), and a click on a folder opening it in the home as a stop Back returns from.
  *   3. ⌘[ and ⌘] from the pane walk the same history; inside the code editor ⌘] indents instead.
  *   4. The top bar and head shot at each step in dark and light, and the walk filmed in each face from
- *      CDP screencast frames into an mp4 (LIVE_OUT/clips).
+ *      back-to-back captures of the pane into an mp4 (LIVE_OUT/clips).
  *
  * On a build without the pane's Back and Forward (main, for the "before" shots) the walk is shot as far
  * as it goes and the rows that need the new controls do not fail the run. Quiet window, scratch
@@ -166,6 +166,11 @@ try {
     await api.call("documents.openPath", { spaceId: space.id, path: DEEP });
     s = await showing({ file: "notes" });
     check("a second, deeper file folds its crumb's top folders into …", s?.crumb.join("/") === `${TOP}/…/week 3`, s);
+    // One row: every chevron and folder of the crumb centred on the name's line, none cut short.
+    const row = await page.eval(`(() => { const p = ${PANE}; const name = p.querySelector('.documents-name').getBoundingClientRect();
+      const mid = (r) => Math.round(r.top + r.height / 2); const parts = [...p.querySelectorAll('.documents-crumb svg, .documents-crumb .seg')];
+      return { off: parts.filter((n) => Math.abs(mid(n.getBoundingClientRect()) - mid(name)) > 2).length, cut: parts.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent) }; })()`);
+    check("the crumb is one row with the name, and at this width nothing in it is cut", row.off === 0 && row.cut.length === 0, row);
     await step("4-deep-file");
     await press("Back");
     s = await showing({ file: "intro" });
@@ -248,37 +253,40 @@ try {
   if (TAG === "after") {
     const clips = path.join(OUT, "clips");
     fs.mkdirSync(clips, { recursive: true });
+    // Frames of the pane's top bar, head and the first of its page, taken back to back while the walk
+    // runs. A screencast would not do: it films the native window, which is narrower than the viewport
+    // the run lays out, and the side panel falls outside it.
+    const r = await page.eval(`(() => { const r = ${PANE}.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 420) }; })()`);
     for (const face of ["dark", "light"]) {
       await theme(face);
       const frames = [];
-      const onFrame = (f) => { frames.push(f); page.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {}); };
-      page.on("Page.screencastFrame", onFrame);
-      await page.send("Page.startScreencast", { format: "jpeg", quality: 90, maxWidth: 2880, maxHeight: 1800, everyNthFrame: 1 });
+      let filming = true;
+      const film = (async () => {
+        while (filming) {
+          const { data } = await page.send("Page.captureScreenshot", { format: "jpeg", quality: 90, clip: { ...r, scale: 1 } });
+          frames.push({ t: Date.now(), data });
+        }
+      })();
       await sleep(600);
       await walk({ first: false, shots: false });
       await sleep(900);
-      await page.send("Page.stopScreencast");
-      const take = frames.splice(0);
+      filming = false;
+      await film;
       const dir = path.join(clips, `frames-${face}`);
       fs.mkdirSync(dir, { recursive: true });
       // Each frame held until the next one came, so the clip runs at the walk's own pace.
-      const list = take.map((f, i) => {
+      const list = frames.map((f, i) => {
         const name = `f${String(i).padStart(4, "0")}.jpg`;
         fs.writeFileSync(path.join(dir, name), Buffer.from(f.data, "base64"));
-        const next = take[i + 1]?.metadata.timestamp ?? f.metadata.timestamp + 0.9;
-        return `file '${name}'\nduration ${Math.max(0.02, next - f.metadata.timestamp).toFixed(3)}`;
+        const next = frames[i + 1]?.t ?? f.t + 900;
+        return `file '${name}'\nduration ${Math.max(0.02, (next - f.t) / 1000).toFixed(3)}`;
       });
-      fs.writeFileSync(path.join(dir, "list.txt"), `${list.join("\n")}\nfile 'f${String(take.length - 1).padStart(4, "0")}.jpg'\n`);
-      // The pane's top bar, head and the first of its page, as shares of the frame's own viewport.
-      const { deviceWidth: vw, deviceHeight: vh } = take.at(-1).metadata;
-      const r = await page.eval(`(() => { const r = ${PANE}.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: Math.min(r.height, 420) }; })()`);
-      const share = (n, of) => (n / of).toFixed(4);
+      fs.writeFileSync(path.join(dir, "list.txt"), `${list.join("\n")}\nfile 'f${String(frames.length - 1).padStart(4, "0")}.jpg'\n`);
       const mp4 = path.join(clips, `docs-nav-${face}.mp4`);
       execFileSync("ffmpeg", ["-v", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "list.txt"),
-        "-vf", `crop=iw*${share(r.w, vw)}:ih*${share(r.h, vh)}:iw*${share(r.x, vw)}:ih*${share(r.y, vh)},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
-        "-r", "30", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", "-y", mp4]);
-      console.log("CLIP", mp4, take.length, "frames");
-      check(`the ${face} clip was filmed`, take.length > 10 && fs.statSync(mp4).size > 10_000, take.length);
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p", "-r", "30", "-c:v", "libx264", "-crf", "20", "-movflags", "+faststart", "-y", mp4]);
+      console.log("CLIP", mp4, frames.length, "frames");
+      check(`the ${face} clip was filmed`, frames.length > 10 && fs.statSync(mp4).size > 10_000, frames.length);
     }
     await theme("dark");
   }

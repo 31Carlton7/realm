@@ -852,7 +852,7 @@ function FileCrumb({ path, rootName, onFolder }: { path: string; rootName: strin
     <nav className="lib-crumb documents-crumb library-items" aria-label="Folder">
       {seg(top!)}
       {hidden.length > 0 && (
-        <span className="step fold">
+        <span className="step documents-crumb-fold">
           <Icon name="chevronRight" size={12} />
           <button ref={fold} type="button" className="seg" aria-label={`${hidden.length} more folders`} title={hidden.map((c) => c.name).join(" › ")}
             aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>…</button>
