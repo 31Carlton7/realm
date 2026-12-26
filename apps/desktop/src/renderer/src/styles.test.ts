@@ -1872,6 +1872,8 @@ describe("Plan 9 W1 — the BUI bridge", () => {
       // The video scrubber's fill (MediaView.tsx): the played fraction, set inline per frame so the
       // track and the knob are one box and cannot drift out of register.
       "--media-progress",
+      // A clip's width over its height (VideoPlayer.tsx), set inline once it loads: the viewer fits the player by it.
+      "--video-ratio",
       // The height the prompter's row of squares stood at when its last square left (Composer.tsx's
       // AttachmentRow), set inline for the fold to start from.
       "--fold-from",
@@ -2688,10 +2690,25 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
     for (const over of [".popover", ".toasts", ".tooltip"]) expect(z(over), over).toBeGreaterThan(z(".media-viewer"));
     expect(bodiesFor(".media-viewer").join(" ")).not.toMatch(/backdrop-filter/);
     expect(css).toContain("body[data-media-viewer] .app .media-el { visibility: hidden; }");
+    // …but not the viewer's own, which is portalled inside `.app` (12-25: its video was controls over nothing).
+    expect(css).toContain("body[data-media-viewer] .app .media-viewer .media-el { visibility: visible; }");
+    /* A clip on the stage is fitted by its ratio, not by what it shows (12-25): sized by that, the
+       player was 300 × 150, then the poster's size, then the frame's once it played. */
+    expect(bodiesFor(".media-viewer-player .media-video").join(" ")).toMatch(/width: min\(1200px, 100cqw, 100cqh \* var\(--video-ratio\)\)/);
+    expect(bodiesFor(".media-viewer-player .media-el").join(" ")).toContain("aspect-ratio: var(--video-ratio)");
+    expect(bodiesFor(".media-viewer-player").join(" ")).toContain("container-type: size");
     // The frame's rim and corners stay over it: under it, the head's canvas covered the rim's top line (12-24).
     for (const rim of [".workspace-frame::before", ".workspace-frame::after", ".main::after"]) {
       expect(z(`body[data-media-viewer] ${rim}`), rim).toBeGreaterThan(z(".media-viewer"));
     }
+    /* Over a split it is one sheet on the canvas (12-25): THE mutants are the chat's rim ending at the
+       side panel inside the viewer, the stage on the panes' see-through ground, and the viewer running
+       past the sheet into the gaps (viewer-over-split-live.mjs). */
+    const sheetEnd = "--sheet-end: calc(var(--pane-gap) - var(--frame-border))";
+    expect(bodiesFor("body[data-media-viewer] .main::before").join(";")).toContain(sheetEnd);
+    expect(bodiesFor("body[data-media-viewer] .main::after").join(";")).toContain(sheetEnd);
+    expect(bodiesFor("body[data-media-viewer] .main::before").join(";")).toMatch(/(^|;)\s*background: var\(--canvas\)/);
+    expect(bodiesFor(".main > .media-viewer").join(" ")).toContain(bodiesFor(".main > .page-overlay").join(" "));
   });
 
   it("keeps the media viewer's answer and prompter inside the window at its narrowest", () => {

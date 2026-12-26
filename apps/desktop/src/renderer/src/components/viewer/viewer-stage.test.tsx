@@ -7,20 +7,20 @@ import { fakeApi } from "../../state/store.test-fakes";
 import { ViewerStage } from "./ViewerStage";
 
 beforeAll(async () => { await import("../../panes/documents/CodeEditor"); }, 60_000);
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const sales = readFileSync(join(__dirname, "..", "notebook", "fixtures", "sales.ipynb"), "utf8");
 
-function stage(path: string, files: Record<string, string>) {
+function stage(path: string, files: Record<string, string>, onBackdrop: () => void = () => {}, media?: { mime: string; kind: "video" | "audio" }) {
   const readText = vi.fn(async (p: string) => (p in files ? { ok: true, text: files[p]! } : { ok: false }));
   vi.stubGlobal("realm", {
     files: { readText, preview: vi.fn(async () => null), stat: vi.fn(async () => ({ path, size: 10, mtimeMs: 1 })) },
-    media: { stat: vi.fn(async (c: readonly string[]) => c.map(() => null)), poster: vi.fn(async () => null) },
+    media: { stat: vi.fn(async (c: readonly string[]) => c.map((p) => (media ? { path: p, size: 10, ...media } : null))), poster: vi.fn(async () => null) },
   });
   const store = createAppStore(fakeApi({}));
   const ui = render(
     <StoreContext.Provider value={store}>
-      <ViewerStage file={{ path }} gone={false} version={1} onBackdrop={() => {}} />
+      <ViewerStage file={{ path }} gone={false} version={1} onBackdrop={onBackdrop} />
     </StoreContext.Provider>,
   );
   return { ui, readText };
@@ -47,5 +47,20 @@ describe("the viewer's stage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show source" }));
     await waitFor(() => expect(ui.container.querySelector('.media-viewer-doc[data-view="code"] .cm-editor')).not.toBeNull(), { timeout: 4000 });
     expect(ui.container.textContent).toContain('{"cells": [');
+  });
+
+  it.each([
+    ["a video", "/work/clip.mp4", { mime: "video/mp4", kind: "video" as const }, "video"],
+    ["a sound", "/work/tone.m4a", { mime: "audio/mp4", kind: "audio" as const }, "audio"],
+  ])("closes on a click on the canvas round %s, not on the clip", async (_, path, media, tag) => {
+    // THE MUTANT: the player div has no click handler, so the empty canvas inside it, which fills the stage, does nothing.
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    const onBackdrop = vi.fn();
+    const { ui } = stage(path, {}, onBackdrop, media);
+    await waitFor(() => expect(ui.container.querySelector(".media-viewer-player")).not.toBeNull());
+    fireEvent.click(ui.container.querySelector(`.media-viewer-player ${tag}`)!);
+    expect(onBackdrop).not.toHaveBeenCalled();
+    fireEvent.click(ui.container.querySelector(".media-viewer-player")!);
+    expect(onBackdrop).toHaveBeenCalledTimes(1);
   });
 });
