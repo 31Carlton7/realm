@@ -214,10 +214,11 @@
 :root[data-nav-keys] :is(.list-row, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row):not(.palette-opt) {
   transition-duration: var(--dur-instant);
 }
-/* A ⌘K row and a segment's ink are lit by `:hover` itself, so the row under the pointer is left out:
-   the move that enters it sets `:hover`, and Chromium recalculates style before the `pointermove`
-   that clears the mark, so the first row the pointer took after the keys snapped. */
-:root[data-nav-keys] :is(.palette-opt, .seg-opt):not(:hover) {
+/* A ⌘K row, a find hit, a session row matching a search and a segment's ink are lit by `:hover`
+   itself, so the row under the pointer is left out: the move that enters it sets `:hover`, and
+   Chromium recalculates style before the `pointermove` that clears the mark, so the first row the
+   pointer took after the keys snapped. */
+:root[data-nav-keys] :is(.palette-opt, .find-hit, .space-sessions-row, .seg-opt):not(:hover) {
   transition-duration: var(--dur-instant);
 }
 /* A segment eases its ink under the pointer and nothing else: its fill is the choice, and a choice is

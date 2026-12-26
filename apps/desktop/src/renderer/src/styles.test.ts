@@ -880,7 +880,7 @@ describe("§6 motion table", () => {
     }
     // A ⌘K row is a ListRow too; its own `:hover` fill is what keeps the hovered one out of the zero.
     const hovered = keys.filter((s) => s.includes(":not(:hover)"));
-    expect(hovered.join(", ")).toContain(".palette-opt");
+    for (const sel of [".palette-opt", ".find-hit", ".space-sessions-row"]) expect(hovered.join(", "), sel).toContain(sel);
     for (const s of hovered) expect(s).not.toMatch(/\.list-row|menuitem|\.mp-row|\.mention-row|\.skill-picker-row/);
     expect(keys.some((s) => s.includes(".list-row") && s.endsWith(":not(.palette-opt)"))).toBe(true);
   });
