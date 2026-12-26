@@ -109,7 +109,6 @@ async function press(find) {
   await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 }
 const button = (label, scope = "document") => `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)} || b.getAttribute('aria-label') === ${js(label)})`;
-const menuItem = (label) => `[...document.querySelectorAll('.menu [role=menuitem]')].find((m) => m.querySelector('.menu-label')?.textContent.trim() === ${js(label)})`;
 
 /** The sheet's own box, in each face, on his look. */
 async function shots(tag, name) {
@@ -137,13 +136,12 @@ async function openSettings(tab) {
   await evalIn(`document.querySelector('input[name="settings-page-tab"][value=${js(tab)}]').click(), true`);
 }
 
-/** Edit, from the machine's ⋯ in Settings ▸ Devices, once its window says what is true now. */
+/** Edit, from the computer's row in Settings ▸ Devices, once its window says what is true now. */
 async function openEdit(name) {
   await openSettings("devices");
-  await until(() => evalIn(`!!${button(`More for ${name}`)}`), 15_000, `${name}'s row`);
-  await press(button(`More for ${name}`));
-  await until(() => evalIn(`!!${menuItem("Edit…")}`), 5_000, "the machine's menu");
-  await press(menuItem("Edit…"));
+  const row = `document.querySelector('ul[aria-label="Computers"] li[aria-label=${js(name)}]')`;
+  await until(() => evalIn(`!!${row} && !!${button("Edit", row)}`), 15_000, `${name}'s row`);
+  await press(button("Edit", row));
   await until(() => evalIn(`!!${dialog(name)}?.querySelector('.cc-facts')`), 15_000, `${name}'s Edit window`);
 }
 
@@ -210,7 +208,7 @@ async function main() {
   check("Realm on build-box has no idle stop of its own yet", (await told()) === undefined || (await told()) === null, await told());
   await openEdit("build-box");
   const row = await evalIn(`${ROW("build-box")}?.textContent ?? ""`);
-  check("edit: the Stop when idle row, what idle means, after 30 minutes", ["Stop when idle", "No session running, no terminal busy and no one connected."].every((t) => row.includes(t))
+  check("edit: the Stop when idle row, what idle means, after 30 minutes", ["Stop when idle", "No turn running or waiting on you, and no terminal busy. A session left open does not count."].every((t) => row.includes(t))
     && (await evalIn(`${ROW("build-box")}.querySelector('select').value`)) === "30", row);
   check("edit: its switch is on", await evalIn(`${ROW("build-box")}.querySelector('[role=switch]').checked`));
   check("edit: idle stop is not on the read-only line", !(await evalIn(`${dialog("build-box")}.querySelector('.cc-rorow')?.textContent ?? ""`)).includes("idle"));
