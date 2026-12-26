@@ -1769,6 +1769,9 @@ export const Methods = {
     pid: z.number(), bootId: z.string(), protocol: z.number(), startedAt: z.number(),
     state: z.enum(["running", "draining"]),
     working: z.number(), needsYou: z.number(), activeRuns: z.number(),
+    /** Terminals with a program running in the foreground: a dev server or a build, which stopping
+     *  the daemon ends as surely as it ends a turn. */
+    programs: z.number(),
     /** Live adapter handles. A different question from `working`, and NOT a measure of activity: a
      *  session whose turn ended keeps its handle until the adapter's own stream ends, so a daemon
      *  anybody has used holds some forever. Reported for diagnosis — what a drain waits on, and what

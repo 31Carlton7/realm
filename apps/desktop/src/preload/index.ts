@@ -437,6 +437,7 @@ contextBridge.exposeInMainWorld("realm", {
     /** Start a download main knows of and is not running (`available`); any other state answers itself. */
     download: (): Promise<UpdateStatus> => ipcRenderer.invoke("updates:download"),
     install: (): Promise<void> => ipcRenderer.invoke("updates:install"),
+    setAutoInstall: (on: boolean): Promise<void> => ipcRenderer.invoke("updates:auto-install", on),
     /** Every change of the updater's state — a download's progress included. */
     onChanged: (cb: (status: UpdateStatus) => void): (() => void) => {
       const handler = (_e: IpcRendererEvent, status: UpdateStatus) => cb(status);

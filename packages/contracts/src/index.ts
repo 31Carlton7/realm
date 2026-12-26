@@ -80,6 +80,7 @@ export * from "./motion";
 export * from "./backgrounds";
 export * from "./power";
 export * from "./meetings";
+export * from "./updates";
 export * from "./global-keys";
 export * from "./security-codes";
 export * from "./agent-signins";

@@ -242,7 +242,7 @@ export function registerMethods(d: Deps): void {
       pid: process.pid, bootId: BOOT_ID, protocol: DAEMON_PROTOCOL, startedAt: STARTED_AT,
       state: draining ? ("draining" as const) : ("running" as const),
       working: counts.working, needsYou: counts.needsYou,
-      activeRuns: d.runs.activeCount(), liveHandles: d.sessions.liveCount(),
+      activeRuns: d.runs.activeCount(), programs: Object.keys(d.terminals.programs()).length, liveHandles: d.sessions.liveCount(),
     };
   });
   reg("daemon.stop", () => {
