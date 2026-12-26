@@ -248,6 +248,26 @@ describe("Edit computer sheet", () => {
     expect(api.calls).toContain("computerRemove:h1");
   });
 
+  it("opens Remove from the row without asking the provider, and says what to run when it cannot delete the machine", async () => {
+    const signedOut = "Realm could not delete build-box, so it stays here and may still be billing. Not signed in to Google Cloud. Run gcloud auth login. Then remove it again.";
+    const api = fakeApi({ computerStates: { h1: computer({ status: null, setup: "failed" }) } });
+    const stored = api.computerState;
+    api.computerState = async (id, ask) => {
+      if (ask !== false) { api.calls.push(`computerState:${id}`); throw new Error("Not signed in to Google Cloud. Run gcloud auth login."); }
+      return stored(id, ask);
+    };
+    api.computerRemove = async (id) => { api.calls.push(`computerRemove:${id}`); throw new Error(signedOut); };
+    const store = createAppStore(api);
+    await store.getState().boot();
+    store.getState().openSheet({ kind: "edit-computer", hostId: "h1", remove: true });
+    render(<StoreContext.Provider value={store}><EditComputerSheet /></StoreContext.Provider>);
+    const confirm = within(await screen.findByRole("dialog", { name: "Remove build-box?" }));
+    expect(api.calls.filter((c) => c.startsWith("computerState"))).toEqual(["computerState:h1:stored"]);
+    fireEvent.click(confirm.getByRole("button", { name: "Remove build-box" }));
+    await waitFor(() => expect(store.getState().toasts).toMatchObject([{ tone: "error", text: signedOut }]));
+    expect(screen.getByRole("dialog", { name: "Remove build-box?" })).toBeInTheDocument();
+  });
+
   it("goes back to Edit from Remove's Cancel, removing nothing", async () => {
     const { api, sheet } = await mount(computer());
     fireEvent.click(sheet.getByRole("button", { name: "Remove…" }));

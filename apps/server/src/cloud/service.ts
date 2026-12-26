@@ -52,6 +52,8 @@ export class CloudService {
     accounts?: CloudAccounts;
     /** Where setting Realm up on a host is. */
     setup?: (hostId: string) => SetupState;
+    /** Whether REALM_FAKE_CLOUD stands in for the provider, which then makes nothing and bills nothing. */
+    standIn?: (provider: string) => boolean;
   }) {}
 
   async status(): Promise<CloudStatus> {
@@ -207,10 +209,13 @@ export class CloudService {
 
   /** Makes a machine on `accountId`, or on the provider's default account when none is given. */
   async add(provider: string, spaceId: string | null, spec?: CloudHostSpec, accountId?: string): Promise<CloudStatus> {
-    // The same gate as the AWS row, so an RPC caller can't make an instance Settings doesn't show.
-    if (!this.d.hosts.providers.offers(provider)) throw new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run hosts on ${provider} yet`);
+    // The same gates as the Add list, so an RPC caller cannot make a machine of a kind Add does not
+    // offer. A live check still makes one where a stand-in takes the CLI sign-in's place: it bills nothing.
+    const unavailable = new CtlError("CLOUD_PROVIDER_UNAVAILABLE", `Realm cannot run hosts on ${provider} yet`);
+    if (!this.d.hosts.providers.offers(provider)) throw unavailable;
     const defaults: Record<string, string> | undefined = this.d.accounts?.defaults();
     const on = accountId ?? defaults?.[provider] ?? CLI_CLOUD_ACCOUNT;
+    if (!offeredInAdd(provider) && !(on === CLI_CLOUD_ACCOUNT && this.d.standIn?.(provider))) throw unavailable;
     if (on !== CLI_CLOUD_ACCOUNT) {
       const stored = this.stored(provider, on);
       if (this.d.disconnected.has(provider, stored.name, stored.id)) throw disconnectedError(provider, stored.name);

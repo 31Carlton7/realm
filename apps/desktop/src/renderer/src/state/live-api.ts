@@ -98,7 +98,7 @@ export const liveApi = (): Api => ({
   computerSetup: (id, from) => rpc().call("computers.setup", { id, ...(from ? { from } : {}) }),
   computerSetupGet: (id) => rpc().call("computers.setup.get", { id }),
   computerLog: (id) => rpc().call("computers.log", { id }),
-  computerState: (id) => rpc().call("computers.state", { id }),
+  computerState: (id, ask) => rpc().call("computers.state", { id, ...(ask === false ? { ask } : {}) }),
   computerStart: (id) => rpc().call("computers.start", { id }),
   computerStop: (id) => rpc().call("computers.stop", { id }),
   sessionHeld: (id) => rpc().call("sessions.held", { id }),

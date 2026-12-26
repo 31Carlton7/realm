@@ -38,12 +38,14 @@ export class ComputerEdits {
     clock?: () => number;
   }) {}
 
-  async state(id: string): Promise<ComputerState> {
+  /** With `ask` false the provider is asked nothing and `status` is null, so Remove's confirm opens on
+   *  a machine whose provider does not answer, such as one whose CLI is signed out. */
+  async state(id: string, ask = true): Promise<ComputerState> {
     const { computer: was, driver } = this.get(id);
     const made = driver.kind === "machine" && was.spec !== null;
     let status: ComputerStatus | null = null;
     if (made && was.providerRef === null) status = "not-found";
-    else if (made && was.providerRef !== null) {
+    else if (made && was.providerRef !== null && ask) {
       const state = await this.provider(was).state(was.providerRef);
       if (state !== null) this.d.store.observe(id, state, this.now());
       status = statusOf(state);
