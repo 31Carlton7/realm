@@ -78,14 +78,15 @@ function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
 
   useEffect(() => {
     let live = true;
-    const read = () => readComputer(hostId).then(
+    // Remove's confirm needs only what Realm keeps, so it opens even where the provider does not answer.
+    const read = () => readComputer(hostId, !remove).then(
       (c) => { if (!live) return; setComputer(c); setProblem(null); setDraft((d) => d ?? draftOf(c)); },
       (e: unknown) => { if (live) setProblem(e instanceof Error ? e.message : String(e)); },
     );
     void read();
     const t = setInterval(() => void read(), EDIT_POLL_MS);
     return () => { live = false; clearInterval(t); };
-  }, [hostId, readComputer]);
+  }, [hostId, remove, readComputer]);
 
   if (computer === null || draft === null) {
     return <Frame title="Edit computer" body={problem

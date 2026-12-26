@@ -159,6 +159,13 @@ export class CloudHostService {
       return;
     }
     const p = this.providers.get(host.provider, host.accountId);
+    // A provider whose CLI is signed out can delete nothing, so the row stays as it was and says what
+    // to run. Any other trouble connecting is left to the delete, which reports it.
+    await p.connect().catch((e: unknown) => {
+      if (e instanceof CtlError && e.code === "CLOUD_SIGNED_OUT") {
+        throw new CtlError("CLOUD_SIGNED_OUT", `Realm could not delete ${host.name}, so it stays here and may still be billing. ${e.message} Then remove it again.`);
+      }
+    });
     const ref = host.providerRef;
     this.store.setState(id, "destroying", this.clock());
     this.removing.add(id);

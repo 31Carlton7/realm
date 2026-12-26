@@ -1555,7 +1555,7 @@ export function registerMethods(d: Deps): void {
     if (!d.computerEdits) throw new RpcError("UNAVAILABLE", "this server cannot edit a computer");
     return d.computerEdits;
   };
-  reg("computers.state", (p) => edits().state(p.id));
+  reg("computers.state", (p) => edits().state(p.id, p.ask ?? true));
   reg("computers.start", async (p) => {
     const state = await edits().start(p.id);
     d.held?.started(p.id);

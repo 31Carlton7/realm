@@ -190,6 +190,10 @@ export class CloudHostsStore {
     this.db.prepare("UPDATE cloud_hosts SET name = ?, updated_at = ? WHERE id = ?").run(name, now(), id);
   }
 
+  setSpace(id: string, spaceId: string | null): void {
+    this.db.prepare("UPDATE cloud_hosts SET space_id = ?, updated_at = ? WHERE id = ?").run(spaceId, now(), id);
+  }
+
   /** Realm's own labels on it; a row with none has `{}`. */
   labels(id: string): ComputerLabels {
     const r = this.db.prepare("SELECT labels_json FROM cloud_hosts WHERE id = ?").get(id) as { labels_json: string | null } | undefined;
