@@ -73,7 +73,7 @@ async function launch(build, n) {
     await api.ready;
     const [space] = await api.call("spaces.list", {});
     let last;
-    for (let i = 0; i < SESSIONS; i++) last = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", permissionMode: "bypassPermissions", title: `Task ${i + 1}: retry the loader twice, then write every result beside its source file` });
+    for (let i = 0; i < SESSIONS; i++) last = await api.call("sessions.create", { spaceId: space.id, agentKind: "fake", permissionMode: "bypassPermissions", title: "Retry the loader twice, then write every result beside its source file" });
     for (const s of await api.call("sessions.list", { spaceId: space.id })) if (s.agentKind !== "fake") await api.call("sessions.delete", { id: s.id });
     await until(() => page.eval(`!!${STORE} && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the normal shell");
     await page.eval(`(async () => { const s = ${STORE}.getState(); await s.setBackground(${js(build.split(":")[1])}); await s.setReduceMotion('off'); await s.openItem(${js(last.itemId)}); return true; })()`);
