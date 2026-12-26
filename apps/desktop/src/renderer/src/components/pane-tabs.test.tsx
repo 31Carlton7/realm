@@ -265,7 +265,7 @@ describe("a side pane's tab strip", () => {
     await mount();
     const label = strip().getByRole("tab", { name: "Agent: apply" });
     fireEvent.pointerDown(label);
-    fireEvent.dragStart(label, { dataTransfer: { setData: () => {}, effectAllowed: "" } });
+    fireEvent.dragStart(label, { dataTransfer: { types: [], setData: () => {}, effectAllowed: "" } });
     fireEvent.dragEnd(label);
     label.focus();
     fireEvent.contextMenu(label);
