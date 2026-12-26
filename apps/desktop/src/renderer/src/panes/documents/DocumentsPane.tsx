@@ -8,7 +8,8 @@ import { rpc } from "../../rpc/client";
 import { useApp } from "../../state/store";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { downloadPdfItems, revealFile } from "../../components/file-menu";
-import { tabsToClose, useActiveTabInView, usePinsCrowd, useWheelScrollsSideways } from "../../components/tab-strip";
+import { tabsToClose, useActiveTabInView, usePinsCrowd, useStripOverflows, useWheelScrollsSideways } from "../../components/tab-strip";
+import { ShowAllTabs } from "../../components/ShowAllTabs";
 import { fileSize } from "../session/SessionFiles";
 import { useDissolve } from "../../components/ScrollFades";
 import { EmptyState } from "../../components/EmptyState";
@@ -656,8 +657,8 @@ export function DocumentsPane({ item }: PaneProps) {
  * Chosen, it takes the same flat fill as a chosen file.
  *
  * The home and the pinned files stand before a hairline, outside the scroller, so they stay put while
- * the rest scroll; New stays put at the end. A file's tab never narrows: past the row's room the files
- * scroll. A pinned file keeps its mark and the start of its name, because a strip of Markdown files
+ * the rest scroll; New stays put at the end. The files share the row evenly down to the tabs' minimum,
+ * past which they scroll and Show all tabs lists them, as the panel's own strip does. A pinned file keeps its mark and the start of its name, because a strip of Markdown files
  * would be a row of one mark. A right-click is the file's menu: Pin or Unpin, the three closes, Show in
  * Finder and Copy path. No Duplicate: one file is open once.
  */
@@ -686,6 +687,11 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   useWheelScrollsSideways(pinGroup, pinned.length > 0);
   const loose = tabs.filter((p) => !pinned.includes(p));
   const shown = [...pinned, ...loose];
+  // Past their minimum width the files scroll, and Show all tabs comes in after New.
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`);
+  /* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and the
+     extension is what chose the editor — so its tab keeps it. A document's is its name. */
+  const nameOf = (path: string) => documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path);
   const tab = (path: string, pin: boolean) => {
     const b = buffers[path];
     return (
@@ -694,9 +700,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
         onContextMenu={(e) => { e.preventDefault(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
         <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
           <FileMark path={path} size={14} />
-          {/* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and
-              the extension is what chose the editor — so its tab keeps it. A document's is its name. */}
-          <span>{documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path)}</span>
+          <span>{nameOf(path)}</span>
           {/* One dot for "not yet on disk", so the tab strip answers "is my work saved?" at a
               glance. A conflicted tab is marked differently — it needs a decision, not a wait — and
               so is one whose file was deleted under the reader's typing, which nothing will save. */}
@@ -746,6 +750,9 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
         {loose.map((p) => tab(p, false))}
       </div>
       {menu}
+      <ShowAllTabs shown={overflowing} activeId={home ? null : active}
+        tabs={shown.map((p) => ({ id: p, title: nameOf(p), icon: <FileMark path={p} size={14} />, closeLabel: `Close ${baseName(p)}` }))}
+        onShow={onSelect} onClose={onClose} />
       {menuAt && tabs.includes(menuAt.path) && (
         <Menu at={{ x: menuAt.x, y: menuAt.y }} label={`Tab ${baseName(menuAt.path)}`} onClose={() => setMenuAt(null)} items={menuItems(menuAt.path)} />
       )}

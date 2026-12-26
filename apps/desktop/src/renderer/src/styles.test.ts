@@ -3878,9 +3878,17 @@ describe("a side pane's tab strip", () => {
     const pin = bodiesFor(".pane-tab[data-pinned]").join(" ");
     expect(pin).toMatch(/(?:^|;)\s*flex: none/);
     expect(pin).toContain("max-width: var(--tab-w-pinned)");
+    // The Documents row's files split the same way, from the same two tokens; its Library tab and its
+    // pins keep their own widths.
     const doc = bodiesFor(".documents-tab").join(" ");
-    expect(doc).toMatch(/(?:^|;)\s*flex: none/);
-    expect(doc).toContain("max-width: var(--tab-w-max)");
+    expect(doc).toMatch(/(?:^|;)\s*flex: 0 1 auto/);
+    expect(doc).toMatch(/(?:^|;)\s*width: var\(--tab-w-max\)/);
+    expect(doc).toContain("min-width: var(--tab-w-min)");
+    expect(bodiesFor(".documents-tab-label").join(" ")).toMatch(/(?:^|;)\s*flex: 1/);
+    for (const own of [".documents-tab[data-pinned]", ".documents-home-tab"]) {
+      expect(bodiesFor(own).join(" "), own).toMatch(/(?:^|;)\s*flex: none/);
+      expect(bodiesFor(own).join(" "), own).toContain("min-width: 0");
+    }
     expect(tokensCss).toMatch(/--tab-w-max: \d+px/);
     for (const scroller of [".pane-tabs", ".documents-tabs-scroll"]) {
       const body = bodiesFor(scroller).join(" ");
@@ -7520,8 +7528,8 @@ describe("hover", () => {
     expect(chips.length).toBeGreaterThan(0);
     for (const r of chips) expect(r.body).not.toContain("box-shadow");
     // A tab's × had no fill under the pointer at all, only a darker glyph.
-    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close)::before").join(" ")).toContain("background: var(--fill-2)");
-    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close):hover::before").join(" ")).toContain("opacity: 1");
+    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close, .tabs-list-close)::before").join(" ")).toContain("background: var(--fill-2)");
+    expect(bodiesFor(":is(.pane-tab-close, .documents-tab-close, .tabs-list-close):hover::before").join(" ")).toContain("opacity: 1");
   });
 
   /* A pull request's checks (PrChecks.tsx) are list rows: lit a step under the pointer and nothing else,
