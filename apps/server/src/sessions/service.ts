@@ -1122,6 +1122,11 @@ export class SessionService {
    *  user has typed something: their message is the next turn, and the goal picks up behind it. */
   queuedFor(id: string): QueuedMessage[] { return (this.queued.get(id) ?? []).filter((w) => !w.prompt.restored && !w.msg.fyi); }
 
+  /** Whether a message one of `senders` wrote is waiting in any session's queue. */
+  queuedFrom(senders: ReadonlySet<string>): boolean {
+    return [...this.queued.keys()].some((id) => this.queuedFor(id).some((w) => senders.has(w.msg.from?.sessionId ?? "")));
+  }
+
   /**
    * Take the other agents' messages off the queue for the turn that is running, which is about to read
    * them (`agent_wait`). Each goes on the transcript here, as it would have when its own turn began,

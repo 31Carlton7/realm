@@ -1266,6 +1266,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // Late-bound: the goal loop and the session service's queue are built further down.
     goals: { get: (id: string) => goals.get(id) },
     queued: (id: string) => (sessionService?.queuedFor(id).length ?? 0) > 0,
+    queuedFrom: (senders: ReadonlySet<string>) => sessionService?.queuedFrom(senders) ?? false,
     awaitsGoal: (id: string) => delegationEngine.awaitsGoal(id),
     relay: new NotificationRelay({ settings, transport: realTransport, log: (line) => console.error(line),
       phone: { wants: () => phonePushes?.wants() ?? false, send: (n) => phonePushes?.send(n) } }) });
