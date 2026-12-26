@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { cdp, launchLiveApp, sleep, until } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { overlayWorld } from "./lib/overlay-world.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 
 const out = process.env.LIVE_OUT_DIR;
@@ -156,6 +157,7 @@ try {
   await page.eval(submit(".browser-pane input[aria-label=Address]", site));
   const target = await until(async () => (await app.targets()).find((t) => t.url === site), 20_000, "native browser");
   const browser = await cdp(target.webSocketDebuggerUrl);
+  const overlay = overlayWorld(browser);
   await until(async () => (await views()).some((v) => v.url === site), 20_000, "page view on screen");
   await themed("03-page");
 
@@ -181,7 +183,7 @@ try {
 
   console.log("the picker with DevTools open");
   await click("Pick an element");
-  await until(() => browser.eval("!!window.__realmPicker"), 10_000, "armed picker");
+  await until(() => overlay.eval("!!window.__realmPicker"), 10_000, "armed picker");
   await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
   for (const type of ["mousePressed", "mouseReleased"]) await browser.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
   const toast = await until(() => page.eval(`[...document.querySelectorAll(".toast-text")].map((t) => t.textContent).at(-1) ?? null`), 10_000, "the pick's receipt");

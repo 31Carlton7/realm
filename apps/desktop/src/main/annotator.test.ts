@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { srgbLuminance } from "@realm/contracts";
 import { ANNOTATE_ATTR, ANNOTATE_BINDING, annotatorScript } from "./browser-agent";
+import { input, press } from "./overlay-dom.test-util";
 
 /**
  * The annotator's page-side half, run as the page runs it — injected into a document and driven with
@@ -24,10 +25,8 @@ const count = () => toolbar()?.querySelector("span")?.textContent ?? null;
 /** Point at an element and click it, the way a hand does: the move first, then the click. */
 function clickOn(el: Element) {
   under = el;
-  window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
-  const click = new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true });
-  el.dispatchEvent(click);
-  return click;
+  input(window, new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+  return input(el, new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
 }
 
 let page: HTMLElement;
@@ -100,20 +99,45 @@ describe("the annotator, in the page", () => {
     expect(count()).toBe("That is as many as one message carries");
   });
 
+  it("reports nothing for a click, a toolbar press or an Escape the page's own script dispatched", () => {
+    // THE MUTANT: drop the `isTrusted` gates, and a page pins what it likes and presses Send itself.
+    arm();
+    clickOn(item("a"));
+    reports = [];
+    item("b").click();
+    item("c").dispatchEvent(new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
+    for (const name of ["Send", "Clear", "Hide pins", "Stop annotating"]) button(name).click();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(reports).toEqual([]);
+    expect(count()).toBe("Annotating · 1");
+  });
+
+  it("pins what the real pointer is over, not what a move the page dispatched pointed at", () => {
+    // THE MUTANT: let an untrusted move aim the annotator, and a page swaps the person's pin for its own.
+    arm();
+    under = item("a");
+    input(window, new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+    under = item("b");
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+    input(item("a"), new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
+    expect(item("a").hasAttribute(ANNOTATE_ATTR)).toBe(true);
+    expect(item("b").hasAttribute(ANNOTATE_ATTR)).toBe(false);
+  });
+
   it("the toolbar's own buttons work — the page's clicks are taken, never the toolbar's", () => {
     /* THE mutant: swallow every click, toolbar included. Send would then do nothing at all. */
     arm();
     clickOn(item("a"));
-    button("Send").click();
+    press(button("Send"));
     expect(reports.at(-1)).toEqual({ type: "send" });
-    button("Stop annotating").click();
+    press(button("Stop annotating"));
     expect(reports.at(-1)).toEqual({ type: "close" });
   });
 
   it("Clear takes every pin off the page, and the next one is number 1 again", () => {
     arm();
     clickOn(item("a")); clickOn(item("b"));
-    button("Clear").click();
+    press(button("Clear"));
     expect(reports.at(-1)).toEqual({ type: "clear" });
     expect(document.querySelectorAll(`[${ANNOTATE_ATTR}]`)).toHaveLength(0);
     expect(count()).toBe("Annotating · click to pin");
@@ -124,16 +148,16 @@ describe("the annotator, in the page", () => {
   it("Hide pins hides them and says how to bring them back", () => {
     arm();
     clickOn(item("a"));
-    button("Hide pins").click();
+    press(button("Hide pins"));
     expect(button("Show pins")).toBeDefined();
-    button("Show pins").click();
+    press(button("Show pins"));
     expect(button("Hide pins")).toBeDefined();
   });
 
   it("Escape is a close, not a key for the page", () => {
     arm();
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    document.body.dispatchEvent(esc);
+    input(document.body, esc);
     expect(esc.defaultPrevented).toBe(true);
     expect(reports).toEqual([{ type: "close" }]);
   });

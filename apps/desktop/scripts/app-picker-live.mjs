@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
+import { overlayWorld } from "./lib/overlay-world.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const UNTHROTTLED = ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"];
@@ -79,13 +80,16 @@ function cdp(wsUrl) {
   const ws = new WebSocket(wsUrl);
   let id = 0;
   const pending = new Map();
+  const handlers = new Map();
   const ready = new Promise((res) => ws.addEventListener("open", res));
   ws.addEventListener("message", (m) => {
     const msg = JSON.parse(m.data);
     if (msg.id !== undefined) pending.get(msg.id)?.(msg);
+    else for (const fn of handlers.get(msg.method) ?? []) fn(msg.params);
   });
   return {
     ready,
+    on: (event, fn) => { handlers.set(event, [...(handlers.get(event) ?? []), fn]); },
     send: (method, params) => new Promise((res, rej) => {
       const i = ++id;
       pending.set(i, (msg) => (msg.error ? rej(new Error(msg.error.message)) : res(msg.result)));
@@ -440,8 +444,9 @@ async function main() {
   await until(() => picking(c), 5_000, "picker up again");
   const pageTarget = await until(async () => (await targets()).find((t) => t.type === "page" && t.url.startsWith(SITE)), 10_000, "page target");
   const pc = cdp(pageTarget.webSocketDebuggerUrl); await pc.ready;
-  await pc.send("Runtime.enable");
-  const btn = await until(() => evalIn(pc, `(() => { const r = document.getElementById('submit').getBoundingClientRect(); return { cx: r.x + r.width / 2, cy: r.y + r.height / 2, armed: !!window.__realmPicker }; })()`)
+  // The picker's state is in Realm's world, not the page's (lib/overlay-world.mjs).
+  const overlay = overlayWorld(pc);
+  const btn = await until(() => overlay.eval(`(() => { const r = document.getElementById('submit').getBoundingClientRect(); return { cx: r.x + r.width / 2, cy: r.y + r.height / 2, armed: !!window.__realmPicker }; })()`)
     .then((b) => (b.armed ? b : null)), 10_000, "web picker armed in the page");
   await pc.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: btn.cx - 4, y: btn.cy, button: "none" });
   await sleep(80);

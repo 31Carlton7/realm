@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { srgbLuminance } from "@realm/contracts";
 import { DESIGN_SELECTION_HOST, PICKER_HOST, PICK_ATTR, PICK_BINDING, STOP_PICKER_JS, pickerScript } from "./browser-agent";
+import { input } from "./overlay-dom.test-util";
 
 /**
  * The user's picker, run as the page runs it — injected into a document and driven with real events.
@@ -33,12 +34,11 @@ function element(id: string, rect: { x: number; y: number; w: number; h: number 
 /** The pointer comes to rest over an element, as a hand's does before it clicks. */
 function hover(el: Element | null) {
   under = el;
-  window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+  input(window, new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
 }
+/** A person's press: trusted, as only the browser's own input is. */
 function press(el: Element, type: string) {
-  const e = new MouseEvent(type, { clientX: 5, clientY: 5, bubbles: true, cancelable: true });
-  el.dispatchEvent(e);
-  return e;
+  return input(el, new MouseEvent(type, { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
 }
 
 beforeEach(() => {
@@ -154,6 +154,33 @@ describe("the picker's outline", () => {
 });
 
 describe("picking", () => {
+  it("picks nothing for a click or an Escape the page's own script dispatched", () => {
+    // THE MUTANT: drop the `isTrusted` gate, and a page picks an element of its choosing as the person.
+    arm();
+    const el = element("bait", { x: 0, y: 0, w: 10, h: 10 });
+    hover(el);
+    el.dispatchEvent(new MouseEvent("click", { clientX: 5, clientY: 5, bubbles: true, cancelable: true }));
+    el.click();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(reports).toEqual([]);
+    expect(el.hasAttribute(PICK_ATTR)).toBe(false);
+    expect(hosts()).toHaveLength(1);
+  });
+
+  it("picks what the real pointer is over, not what a move the page dispatched pointed at", () => {
+    // THE MUTANT: let an untrusted move aim the picker, and a page swaps the person's pick for its own.
+    arm();
+    const meant = element("meant", { x: 0, y: 0, w: 10, h: 10 });
+    const bait = element("bait", { x: 0, y: 0, w: 10, h: 10 });
+    hover(meant);
+    under = bait;
+    window.dispatchEvent(new MouseEvent("mousemove", { clientX: 5, clientY: 5, bubbles: true }));
+    under = meant;
+    press(meant, "click");
+    expect(meant.getAttribute(PICK_ATTR)).toBe("1");
+    expect(bait.hasAttribute(PICK_ATTR)).toBe(false);
+  });
+
   it("picks the element under the pointer, stamps it, and reports where in it the click landed", () => {
     arm();
     const el = element("go", { x: 0, y: 0, w: 10, h: 10 });
@@ -206,7 +233,7 @@ describe("nothing left behind", () => {
   it("Escape cancels: reports nothing picked and takes the outline down at once", () => {
     arm();
     hover(element("a", { x: 0, y: 0, w: 10, h: 10 }));
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    input(window, new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(reports).toEqual([""]);
     expect(hosts()).toHaveLength(0);
   });
