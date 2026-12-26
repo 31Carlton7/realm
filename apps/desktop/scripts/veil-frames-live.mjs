@@ -106,7 +106,7 @@ async function launch(build, n) {
         for (const at of [0, 40, 80, 120, 159]) {
           const seen = await page.eval(`(() => { const row = ${ROW}; const as = row.getAnimations({ subtree: true }).filter((a) => a.transitionProperty);
             for (const a of as) { a.pause(); a.currentTime = ${at}; }
-            const t = row.querySelector('.item-title'); return { props: [...new Set(as.map((a) => a.transitionProperty))].sort(), veil: getComputedStyle(t).getPropertyValue('--item-veil'), mask: getComputedStyle(t).maskImage,
+            const t = row.querySelector('.item-title'); return { props: [...new Set(as.map((a) => a.transitionProperty))].sort(), veil: getComputedStyle(t).getPropertyValue('--item-veil'), mask: getComputedStyle(t).maskImage, pos: getComputedStyle(t).maskPosition,
               actions: getComputedStyle(row.querySelector('.item-actions')).opacity, mode: document.documentElement.dataset.mode }; })()`);
           await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
           const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { ...box, scale: 2 } });
