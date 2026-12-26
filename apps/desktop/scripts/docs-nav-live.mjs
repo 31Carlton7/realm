@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
@@ -122,13 +122,20 @@ try {
   const openRow = (name) => page.eval(`(() => { const b = [...(${PANE}?.querySelectorAll('.docs-home .library-open') ?? [])].find((x) => x.closest('[data-entry]')?.querySelector('.nm')?.textContent === ${JSON.stringify(name)}); if (!b) return false; b.click(); return true; })()`);
   const goHome = () => page.eval(`(() => { const b = ${PANE}?.querySelector('.documents-home-tab button'); if (!b) return false; b.click(); return true; })()`);
   const showLibrary = () => page.eval(`(() => { const r = [...(${PANE}?.querySelectorAll('[role=radio]') ?? [])].find((x) => /^Library/.test(x.getAttribute('aria-label') ?? x.textContent)); r?.click(); return !!r; })()`);
-  /** A real ⌘ chord through CDP, with the keyboard in `selector` (in the pane), or on the pane itself. */
+  /** A real ⌘ chord through CDP, with the keyboard in `selector` (in the pane), or on the pane itself.
+   *  What reached the window, and where the keyboard was, are logged with it. */
+  await page.eval(`(() => { globalThis.__keys = []; window.addEventListener("keydown", (e) => {
+    if (e.key === "[" || e.key === "]") __keys.push({ key: e.key, code: e.code, meta: e.metaKey, prevented: e.defaultPrevented, target: e.target?.className?.toString?.() ?? e.target?.nodeName });
+  }); return true; })()`);
   const chord = async (key, selector = null) => {
     await page.eval(`(() => { const p = ${PANE}; const t = ${selector ? `p.querySelector(${JSON.stringify(selector)})` : "p"}; t?.focus(); return !!t; })()`);
+    console.log("FOCUS", await page.eval(`document.activeElement?.className?.toString?.() ?? document.activeElement?.nodeName`));
     const code = key === "[" ? "BracketLeft" : "BracketRight";
     const base = { modifiers: 4, key, code, windowsVirtualKeyCode: key === "[" ? 219 : 221, nativeVirtualKeyCode: key === "[" ? 219 : 221 };
     await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base });
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    await sleep(100);
+    console.log("KEYS", JSON.stringify(await page.eval(`__keys.splice(0)`)));
   };
 
   await openSideTool(page, null, "Documents");
@@ -170,7 +177,8 @@ try {
     await step("6-back-2");
     await press("Back");
     s = await showing({ home: "Library" });
-    check("Back 3: the home", s?.forward === true && (first ? s.back === true : true), s);
+    // On a fresh history the home is the first stop, so Back has nowhere left to go.
+    check("Back 3: the home", s?.forward === true && (first ? s.back === false : s.back === true), s);
     await step("7-back-3");
     await press("Forward");
     s = await showing({ home: "Library/lectures" });
@@ -232,7 +240,11 @@ try {
   await chord("[", ".cm-content");
   await sleep(300);
 
-  // The clips: the same walk, filmed once in each face.
+  // The clips: the same walk, filmed once in each face. A runner without ffmpeg gets it from Homebrew.
+  if (spawnSync("ffmpeg", ["-version"]).status !== 0) {
+    const got = spawnSync("brew", ["install", "ffmpeg"], { stdio: "inherit", env: { ...process.env, HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_INSTALL_CLEANUP: "1" } });
+    console.log("BREW ffmpeg", got.status);
+  }
   if (TAG === "after") {
     const clips = path.join(OUT, "clips");
     fs.mkdirSync(clips, { recursive: true });
