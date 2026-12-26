@@ -7808,3 +7808,14 @@ describe("the Running tray", () => {
     expect(count - (near[0] + step + dot)).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("the session pane's top over its wall", () => {
+  it("is the canvas at the pane's edge and the wall by the depth the transcript dissolves in", () => {
+    // Mutants: the wash gone (the wall's dots run up to the pane bar and the last line dissolves into
+    // them), a depth other than the dissolve's (an edge where one ends before the other), or the rule
+    // without [data-drawn] (a solid strip over the see-through sheet when the wall could not draw).
+    expect(bodiesFor("canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap").join(" "))
+      .toContain("background: linear-gradient(var(--canvas), transparent var(--fade-top-h))");
+    expect(bodiesFor('[data-dissolve~="start"]').join(" ")).toContain("--dissolve-top: var(--fade-top-h");
+  });
+});

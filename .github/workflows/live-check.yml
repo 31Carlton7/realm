@@ -93,6 +93,7 @@ on:
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
           - page-entrance-live.mjs
+          - pane-top-band-live.mjs
           - pdf-bar-click-live.mjs
           - picker-about-hover-live.mjs
           - picker-contrast-live.mjs
