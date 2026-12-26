@@ -58,6 +58,7 @@ on:
           - close-tab-live.mjs
           - code-review-button-live.mjs
           - cloud-machines-live.mjs
+          - computers-section-live.mjs
           - doc-readonly-strip-live.mjs
           - docs-home-first-grid-live.mjs
           - docs-library-live.mjs
@@ -120,6 +121,7 @@ on:
           - space-pages-flat-live.mjs
           - space-team-icons-live.mjs
           - skipped-claude-live.mjs
+          - stopped-send-live.mjs
           - subagent-loading-live.mjs
           - subagent-tables-live.mjs
           - team-board-live.mjs
@@ -172,6 +174,7 @@ env:
     clone-signin-live.mjs
     cloud-accounts-live.mjs
     cloud-machines-live.mjs
+    computers-section-live.mjs
     docs-library-live.mjs
     documents-open-live.mjs
     idle-stop-live.mjs
@@ -182,6 +185,7 @@ env:
     settings-set-live.mjs
     sidebar-subagents-cap-live.mjs
     space-first-visit-live.mjs
+    stopped-send-live.mjs
     subagent-loading-live.mjs
 
 jobs:
