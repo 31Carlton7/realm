@@ -529,8 +529,11 @@ export function DocumentsPane({ item }: PaneProps) {
     if (e.defaultPrevented || isEditableTarget(e.target)) return;
     const chord = chordFromEvent(e.nativeEvent, window.realm?.platform);
     if (chord !== "mod+[" && chord !== "mod+]") return;
+    const by = chord === "mod+[" ? -1 : 1;
+    // With nowhere to go the chord is left alone, so the window's own Back and Forward still see it.
+    if (stepTarget(historyRef.current, by, reachable) === null) return;
     e.preventDefault();
-    walk(chord === "mod+[" ? -1 : 1);
+    walk(by);
   };
   useEffect(() => publishShownFile(item.id, shownPath ? { path: shownPath, kind } : null), [item.id, shownPath, kind]);
   useEffect(() => () => publishShownFile(item.id, null), [item.id]);
@@ -781,7 +784,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
-      {!readOnly && <FolderCrumb className="documents-crumb library-items" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
+      {!readOnly && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
