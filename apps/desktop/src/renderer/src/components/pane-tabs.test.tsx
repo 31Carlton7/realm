@@ -236,6 +236,27 @@ describe("a side pane's tab strip", () => {
     expect(tab.querySelectorAll("[role=tab]")).toHaveLength(1);
   });
 
+  it("hands the keyboard back past the tab when a menu the pointer opened is closed, so no ring lands on it", async () => {
+    /* The owner's shot, 12-25: a blue ring round a tab. A right-click focuses the tab's label, and the
+       menu gave the keyboard back to it on Escape, which the browser rings as keyboard focus. THE
+       MUTANT: the tab's menu returning focus to what had it when the menu opened (the label). */
+    await mount();
+    const field = document.body.appendChild(document.createElement("textarea"));
+    for (const from of [field, null]) {
+      if (from) from.focus(); else (document.activeElement as HTMLElement | null)?.blur();
+      const label = strip().getByRole("tab", { name: "Agent: apply" });
+      fireEvent.pointerDown(label, { button: 2 });
+      label.focus();
+      fireEvent.contextMenu(label);
+      expect(screen.getByRole("menu", { name: "Tab Agent: apply" })).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab Agent: apply" })).toBeNull());
+      expect(document.activeElement).not.toBe(label);
+      if (from) expect(document.activeElement).toBe(field);
+    }
+    field.remove();
+  });
+
   it("mutes and unmutes a page from its tab's menu", async () => {
     const { push, muted } = broadcastingBridge();
     await mount();

@@ -144,6 +144,9 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   const [over, setOver] = useState<{ id: string; after: boolean } | null>(null);
   /** What had the keyboard when a tab was pressed — the prompter it goes back to once the tab shows. */
   const caret = useRef<HTMLElement | null>(null);
+  /** Where the keyboard goes when a tab's menu closes; unset for a menu the keyboard opened, which
+   *  hands it back to the tab. */
+  const menuBack = useRef<HTMLElement | null>(null);
   const [adding, setAdding] = useState(false);
   const addBtn = useRef<HTMLButtonElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -277,7 +280,17 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         style={shift ? { transform: `translateX(${shift}px)` } : undefined}
         data-over={over?.id === t.id ? (over.after ? "after" : "before") : undefined}
         onPointerEnter={() => cue(owner ?? null)}
-        onContextMenu={(e) => { e.preventDefault(); setMenuArmed(null); setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } }); }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          // A menu the pointer opened hands the keyboard back to the field that had it before the
+          // press, as a tab's click does, or to nothing: given to the tab's label, an Escape out of
+          // the menu ringed the tab (the owner's shot, 12-25).
+          const back = caret.current;
+          caret.current = null;
+          menuBack.current = !back ? null : back.matches("textarea, input, [contenteditable='true']") ? back : document.body;
+          setMenuArmed(null);
+          setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } });
+        }}
         onDragOver={(e) => { if (!drag && carriesItem(e)) { e.preventDefault(); e.stopPropagation(); setOver({ id: t.id, after: sideOf(e) }); } }}
         onDragLeave={() => setOver((o) => (o?.id === t.id ? null : o))}
         onDrop={(e) => {
@@ -379,7 +392,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         <Menu anchorRef={addBtn} label="New tab" onClose={() => setAdding(false)} items={newTabItems} />
       )}
       {menu && menuTab && (
-        <Menu at={menu.at} label={`Tab ${menuTab.title}`} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
+        <Menu at={menu.at} label={`Tab ${menuTab.title}`} returnFocusRef={menuBack} onClose={() => { setMenu(null); setMenuArmed(null); }} items={[
           ...(menuTab.kind === "browser" && pages[menuTab.refId]?.url ? [{
             label: "Duplicate", icon: <Icon name="copy" size={14} />, onSelect: () => run(() => openLinkInBrowser(pages[menuTab.refId]!.url)),
           }, ...(sounds.get(menuTab.refId)?.muted

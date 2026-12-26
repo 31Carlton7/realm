@@ -209,6 +209,8 @@ try {
   const key = async (k, code, vk) => { for (const type of ["rawKeyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
   for (const which of ["pane", "docs"]) {
     await showDocs();
+    // The button follows the row's own measure, a frame after the pane is back in front.
+    await until(() => ev(`!!${STRIPS[which].host}?.querySelector('.tabs-show-all')`), 3000, "Show all tabs").catch(() => null);
     if (!(await openList(which))) { check(`${which}: Show all tabs is there at 20 tabs in a narrow window`, false); continue; }
     const rows = await until(list, 3000, "the list").catch(() => null);
     const strip = await order(which);
