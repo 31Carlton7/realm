@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_CLOUD_HOST_SPECS, type ComputerState, type DriverMeta } from "@realm/contracts";
@@ -306,7 +307,8 @@ async function refused(state: ComputerState, why = "Google Cloud refused it.") {
   const store = createAppStore(api);
   await store.getState().boot();
   store.getState().openSheet({ kind: "edit-computer", hostId: state.id, remove: true });
-  render(<StoreContext.Provider value={store}><EditComputerSheet /></StoreContext.Provider>);
+  // StrictMode, as the app mounts it: its rehearsed unmount must not read as the window closing.
+  render(<StrictMode><StoreContext.Provider value={store}><EditComputerSheet /></StoreContext.Provider></StrictMode>);
   const confirm = within(await screen.findByRole("dialog", { name: `Remove ${state.name}?` }));
   return { api, store, confirm };
 }

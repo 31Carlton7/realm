@@ -179,6 +179,7 @@ async function main() {
   check("refused: the window says it may still be billing once", (refusedText.match(/may still be billing/g) ?? []).length === 1, refusedText);
   check("refused: the window links to the machine on the provider",
     (await evalIn(`${removeWindow}.querySelector('a')?.href ?? ""`)).startsWith("https://console.fake.invalid/gcp/"));
+  check("refused: the link is the accent, not the line's grey", await evalIn(`(() => { const a = ${removeWindow}.querySelector('a'); return getComputedStyle(a).color !== getComputedStyle(a.parentElement).color; })()`));
   check("refused: Remove is still there to try again", await evalIn(`!!${button("Remove build-box", removeWindow)}`));
   await shots("refused-window", removeWindow);
   // Cancel closes it.

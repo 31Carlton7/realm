@@ -283,7 +283,7 @@ export function RemoveConfirm({ computer, onCancel }: { computer: ComputerState;
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const open = useRef(true);
-  useEffect(() => () => { open.current = false; }, []);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const region = typeof computer.options.region === "string" ? computer.options.region : null;
   const remove = () => {
     setRemoving(true);
