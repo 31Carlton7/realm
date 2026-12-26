@@ -368,7 +368,7 @@
 .cloud-add-row > .account-add { min-height: 48px; }
 /* A row that may still bill, and what a provider holds with Realm's label: its link sits in the caption's
    ink, and the confirm that removes an account lists those things one to a line. */
-.cloud-row .settings-row-desc a, .made-link { color: var(--accent); }
+.cloud-row .settings-row-desc a, .cc-status .cc-ln a, .made-link { color: var(--accent); }
 .made-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .made-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; font-size: var(--t-small); line-height: var(--t-small-line); }
 .made-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: var(--t-weight-medium); }

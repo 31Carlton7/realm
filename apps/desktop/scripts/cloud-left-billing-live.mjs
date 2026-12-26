@@ -162,14 +162,29 @@ async function main() {
   await shots("orphan", `${madeList}.closest('.settings-list')`);
 
   // unfinished
-  const machinesList = `document.querySelector('ul[aria-label="Cloud machines"]')`;
+  const machinesList = `document.querySelector('ul[aria-label="Computers"]')`;
   const rowOf = (name) => `[...${machinesList}.querySelectorAll('li')].find((li) => li.querySelector('.settings-row-name')?.textContent === ${js(name)})`;
-  await press(button("More for build-box"));
+  await press(button("More for build-box", rowOf("build-box")));
   await until(() => evalIn(`!!${menuItem("Remove")}`), 5_000, "the machine's menu");
   await press(menuItem("Remove"));
   await until(() => evalIn(`!!${dialog("Remove build-box?")}`), 5_000, "Remove's confirm");
-  await press(button("Remove machine", dialog("Remove build-box?")));
+  await press(button("Remove build-box", dialog("Remove build-box?")));
   await until(async () => (await evalIn(`${rowOf("build-box")}?.textContent ?? ""`)).includes("may still be billing"), 15_000, "the unfinished row");
+  // A Remove the provider refused leaves its confirm open, over the row, and says so there.
+  const removeWindow = dialog("Remove build-box?");
+  await until(async () => (await evalIn(`${removeWindow}?.textContent ?? ""`)).includes("Remove didn't finish"), 5_000, "the failure in Remove's window");
+  const refusedText = await evalIn(`${removeWindow}.textContent`);
+  check("refused: the window says Remove didn't finish and that it may still be billing",
+    refusedText.includes("Remove didn't finish") && refusedText.includes("build-box may still be billing."), refusedText);
+  check("refused: the window says it may still be billing once", (refusedText.match(/may still be billing/g) ?? []).length === 1, refusedText);
+  check("refused: the window links to the machine on the provider",
+    (await evalIn(`${removeWindow}.querySelector('a')?.href ?? ""`)).startsWith("https://console.fake.invalid/gcp/"));
+  check("refused: the link is the accent, not the line's grey", await evalIn(`(() => { const a = ${removeWindow}.querySelector('a'); return getComputedStyle(a).color !== getComputedStyle(a.parentElement).color; })()`));
+  check("refused: Remove is still there to try again", await evalIn(`!!${button("Remove build-box", removeWindow)}`));
+  await shots("refused-window", removeWindow);
+  // Cancel closes it.
+  await press(button("Cancel", dialog("Remove build-box?")));
+  await until(() => evalIn(`!document.querySelector('.cc-sheet')`), 5_000, "Remove's window closed");
   const unfinished = await evalIn(`${rowOf("build-box")}.textContent`);
   check("unfinished: the row stays and says it may still be billing", unfinished.includes("Removing may not have finished") && unfinished.includes("build-box may still be billing."), unfinished);
   check("unfinished: links to the machine on the provider", (await evalIn(`${rowOf("build-box")}.querySelector('a')?.href ?? ""`)).startsWith("https://console.fake.invalid/gcp/"));
@@ -187,11 +202,11 @@ async function main() {
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
   await openSettings("general");
   await openSettings("devices");
-  await until(async () => (await evalIn(`${rowOf("web-box")}?.textContent ?? ""`)).includes("setup failed"), 15_000, "web-box's failed setup");
+  await until(async () => (await evalIn(`${rowOf("web-box")}?.textContent ?? ""`)).includes("Not set up"), 15_000, "web-box's failed setup");
   const buttons = await evalIn(`[...${rowOf("web-box")}.querySelectorAll('button')].map((b) => b.textContent.trim() || b.getAttribute('aria-label'))`);
-  check("stranded: its row has Stop, Try again and Remove, Stop first", js(buttons) === js(["Stop", "Try again", "Remove", "More for web-box"]), buttons);
+  check("stranded: its row has Stop, Retry setup and Remove, Stop first", js(buttons) === js(["Stop", "Retry setup", "Remove"]), buttons);
   await shots("stranded-row", rowOf("web-box"));
-  await press(button("Try again", rowOf("web-box")));
+  await press(button("Retry setup", rowOf("web-box")));
   await until(() => evalIn(`!!${dialog("Setting up web-box")}?.querySelector('.cc-status')`), 15_000, "step 3 with its status");
   const step3 = await evalIn(`${dialog("Setting up web-box")}.querySelector('.cc-status').textContent`);
   check("stranded: step 3 says Running, $0.10 an hour", step3.includes("Running, $0.10 an hour"), step3);

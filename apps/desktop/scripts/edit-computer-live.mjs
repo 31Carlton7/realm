@@ -5,7 +5,7 @@
  * The BUILT app, quiet, on a scratch REALM_HOME and a scratch HOME, with REALM_FAKE_CLOUD=gcp,blaxel: the
  * Google Cloud and Blaxel drivers make their machines in a map in the server, so Add, Stop, Start, Save
  * and Remove run Realm's real code end to end and nothing reaches either provider or bills. Each window
- * is opened the way a person opens it, from the machine's ⋯ in Settings ▸ Devices.
+ * is opened the way a person opens it, from the row's Edit in Settings ▸ Devices.
  *
  *   running      a VM just renamed build-box and labelled in the window: up for, its price an hour with
  *                Usage, Realm on it, the fields its driver lets change and the line of what it does not.
@@ -83,7 +83,6 @@ async function press(find) {
   await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 }
 const button = (label, scope = "document") => `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${js(label)} || b.getAttribute('aria-label') === ${js(label)})`;
-const menuItem = (label) => `[...document.querySelectorAll('.menu [role=menuitem]')].find((m) => m.querySelector('.menu-label')?.textContent.trim() === ${js(label)})`;
 
 async function type(selector, text) {
   await evalIn(`(() => { const n = document.querySelector(${js(selector)}); n.focus(); n.select(); return true; })()`);
@@ -111,13 +110,12 @@ async function openSettings(tab) {
   await evalIn(`document.querySelector('input[name="settings-page-tab"][value=${js(tab)}]').click(), true`);
 }
 
-/** Edit, from the machine's ⋯ in Settings ▸ Devices, once its window says what is true now. */
+/** Edit, from the computer's row in Settings ▸ Devices, once its window says what is true now. */
 async function openEdit(name) {
   await openSettings("devices");
-  await until(() => evalIn(`!!${button(`More for ${name}`)}`), 15_000, `${name}'s row`);
-  await press(button(`More for ${name}`));
-  await until(() => evalIn(`!!${menuItem("Edit…")}`), 5_000, "the machine's menu");
-  await press(menuItem("Edit…"));
+  const row = `document.querySelector('ul[aria-label="Computers"] li[aria-label=${js(name)}]')`;
+  await until(() => evalIn(`!!${row} && !!${button("Edit", row)}`), 15_000, `${name}'s row`);
+  await press(button("Edit", row));
   await until(() => evalIn(`!!${dialog(name)}?.querySelector('.cc-facts')`), 15_000, `${name}'s Edit window`);
 }
 
@@ -166,7 +164,8 @@ async function main() {
   check("Save renames it in Realm and keeps its labels", saved.name === "build-box" && saved.labels.team === "web", { name: saved.name, labels: saved.labels });
   const running = await dialogText("build-box");
   check("running: up for, the price an hour with Usage, Realm on it", ["Up for", "$0.10", "Usage", "Realm on it", "Not set up"].every((t) => running.includes(t)), running);
-  check("running: what its driver fixes at create is one read-only line", ["Region us-central1", "Machine type e2-standard-4", "Disk 100 GB", "Set when it was made"].every((t) => running.includes(t)), running);
+  check("running: what its driver fixes at create is one read-only line", ["Region us-central1", "Disk 100 GB", "Set when it was made"].every((t) => running.includes(t)), running);
+  check("running: its machine type is a field, on what it was made with", await evalIn(`${dialog("build-box")}.querySelector('select').value`) === "e2-standard-4");
   check("running: no idle stop field until Realm is set up on it", !running.includes("Stop when idle"));
   check("running: Stop's icon is filled", await evalIn(`(() => { const p = ${button("Stop", dialog("build-box"))}.querySelector('svg path'); return getComputedStyle(p).fill !== 'none'; })()`));
   await shots("running", "build-box");
