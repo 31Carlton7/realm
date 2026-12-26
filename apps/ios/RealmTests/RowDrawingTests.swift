@@ -980,6 +980,27 @@ struct MarkTests {
         #expect(Color(hex: "#12345") == nil)
     }
 
+    /// A tile's glyph is picked from the colour each face fills it with: white on every preset, the
+    /// dark ink on a pale yellow, which keeps its lightness on both faces and hides a white glyph. A
+    /// paler cream is darkened enough on the light face (#dcca3d) to keep white, and not on the dark
+    /// one (#ebe293), so the two faces are asked apart.
+    @Test func aLightSpaceColourTakesTheDarkInkOnEachFace() {
+        func rgb(_ color: Color, dark: Bool) -> [Int] {
+            let resolved = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            resolved.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return [r, g, b].map { Int(($0 * 255).rounded()) }
+        }
+        #expect(rgb(SpaceTint.glyph("#f5f0c8"), dark: true) == [28, 28, 30])
+        #expect(rgb(SpaceTint.glyph("#f5f0c8"), dark: false) == [255, 255, 255])
+        for dark in [true, false] {
+            #expect(rgb(SpaceTint.glyph("#fff7c2"), dark: dark) == [28, 28, 30], "dark face: \(dark)")
+            for preset in TileGlyph.presets {
+                #expect(rgb(SpaceTint.glyph(preset), dark: dark) == [255, 255, 255], "\(preset), dark face: \(dark)")
+            }
+        }
+    }
+
     /// The link's glyph and tone: green only when connected, red only where something failed.
     @Test func theLinkWearsItsStatesToneOnly() {
         #expect(LinkStatus.Kind.connected.tone == .done)

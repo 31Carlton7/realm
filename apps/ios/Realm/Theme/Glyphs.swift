@@ -189,6 +189,8 @@ struct SpaceGlyph: View {
     let spaceId: String
     let icon: SpaceIcon
     let color: Color?
+    /// The glyph's colour on the tile: white, or the dark ink on a colour too light for white.
+    let ink: Color
     let tiled: Bool
     @ScaledMetric private var size: CGFloat
     @Environment(AppModel.self) private var model
@@ -197,6 +199,7 @@ struct SpaceGlyph: View {
         spaceId = space.id
         icon = SpaceIcon(space: space)
         color = space.color?.stringValue.flatMap(SpaceTint.color)
+        ink = space.color?.stringValue.map(SpaceTint.glyph) ?? .white
         self.tiled = tiled
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
     }
@@ -233,7 +236,7 @@ struct SpaceGlyph: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .foregroundStyle(tiled ? .white : (color ?? Palette.ink2))
+            .foregroundStyle(tiled ? ink : (color ?? Palette.ink2))
             .padding(tiled ? size * 0.20 : 0)
     }
 }

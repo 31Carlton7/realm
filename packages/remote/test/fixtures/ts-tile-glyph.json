@@ -1,0 +1,217 @@
+{
+ "presets": [
+  "#7c6cff",
+  "#3ddc97",
+  "#ffb454",
+  "#ff6b8b",
+  "#4cc9f0",
+  "#f4a261",
+  "#a3e635",
+  "#c084fc",
+  "#38bdf8",
+  "#fb7185"
+ ],
+ "dark": "#1c1c1e",
+ "glyphs": [
+  {
+   "color": "#fff7c2",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#ffee80",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#ffe11a",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#1e3a8a",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#4269d6",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#203e93",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#111111",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#8c8c8c",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#595959",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#000000",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#ffffff",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#bfbfbf",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#fff",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#f5f0c8",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#ebe293",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#dcca3d",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#e0f7fa",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#91e3ed",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#39ccdf",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#808080",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#ffff00",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#ffff1a",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#00ffff",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#1affff",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#d9f99d",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#d0f887",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#abf227",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#fef3c7",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#fde482",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#fbcf1e",
+   "glyph": "#1c1c1e"
+  },
+  {
+   "color": "#7c6cff",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#321aff",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#3ddc97",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#ffb454",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#ff9a1a",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#ff6b8b",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#ff1a4b",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#4cc9f0",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#2bbfed",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#f4a261",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#f08128",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#a3e635",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#a2e633",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#c084fc",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#bf83fc",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#8c1ffa",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#38bdf8",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#21b5f7",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#fb7185",
+   "glyph": "#ffffff"
+  },
+  {
+   "color": "#f9203f",
+   "glyph": "#ffffff"
+  }
+ ]
+}

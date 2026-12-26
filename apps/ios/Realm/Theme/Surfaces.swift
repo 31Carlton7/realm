@@ -1,4 +1,5 @@
 import SwiftUI
+import RealmKit
 import UIKit
 
 /// The radius ladder (design.md ▸ Shape) on the phone's continuous corner. A card in the transcript
@@ -335,6 +336,16 @@ enum SpaceTint {
         return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? pair.0 : pair.1 })
     }
 
+    /// The glyph on a tile filled with the colour, for whichever face is showing: white, or the dark
+    /// ink where the face's colour is lighter than every preset (`TileGlyph`, the desktop's rule). It
+    /// is asked of each face's own colour, because that is the one the tile is filled with.
+    static func glyph(_ stored: String) -> Color {
+        let dark = hex(stored, dark: true).map(TileGlyph.on) ?? .white
+        let light = hex(stored, dark: false).map(TileGlyph.on) ?? .white
+        let pair = (UIColor(dark.color), UIColor(light.color))
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? pair.0 : pair.1 })
+    }
+
     private static func hsl(_ rgb: (Double, Double, Double)) -> (Double, Double, Double) {
         let (r, g, b) = rgb
         let high = max(r, g, b), low = min(r, g, b)
@@ -357,6 +368,10 @@ enum SpaceTint {
         }
         return "#\(channel(0))\(channel(8))\(channel(4))"
     }
+}
+
+extension TileGlyph {
+    var color: Color { Color(hex: rawValue) ?? .white }
 }
 
 extension View {
