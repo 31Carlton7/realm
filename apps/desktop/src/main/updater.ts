@@ -82,6 +82,9 @@ export type UpdateStatus = { version: string; state: UpdateState };
  *  gate (a disabled updater must never load the module at all) without Electron in the room. */
 export type UpdaterLike = {
   autoDownload: boolean;
+  /** On the Mac, whether a finished download goes straight to Squirrel, which then installs it
+   *  whenever Realm's process ends. Off, Squirrel gets it only from `quitAndInstall`. */
+  autoInstallOnAppQuit: boolean;
   checkForUpdates(): Promise<{ isUpdateAvailable: boolean; updateInfo: { version: string } } | null>;
   downloadUpdate(): Promise<unknown>;
   on(event: "update-downloaded", cb: (info: { version: string }) => void): unknown;
@@ -117,7 +120,12 @@ export const INSTALL_STALL_MS = 30_000;
 
 /** Electron's own autoUpdater — Squirrel.Mac — whose `update-downloaded` is the installer holding the
  *  update. Not electron-updater's event of the same name, which comes first. */
-export type NativeUpdaterLike = { on(event: "update-downloaded", cb: () => void): unknown };
+export type NativeUpdaterLike = {
+  on(event: "update-downloaded", cb: () => void): unknown;
+  /** Fetch the download from electron-updater's proxy, which `MacUpdater` points Squirrel's feed at
+   *  whether or not it hands the download over itself. */
+  checkForUpdates(): void;
+};
 
 export function scheduleUpdateChecks(u: { checkIfStale(maxAgeMs: number): Promise<unknown> }, hooks: {
   every: (fn: () => void, ms: number) => unknown;
@@ -137,6 +145,8 @@ export class RealmUpdater {
   private handOffWaiters: (() => void)[] = [];
   /** Between "Restart and update" and Realm going, or the install failing. */
   private installing = false;
+  /** Settings ▸ General ▸ Updates' "Install updates automatically", as main last heard it. */
+  autoInstall = true;
   private stallTimer: unknown = null;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
   private readonly clearTimer: (t: unknown) => void;
@@ -214,6 +224,21 @@ export class RealmUpdater {
     return this.check();
   }
 
+  /** The setting changed. Turned on with a download already held back, that download goes to
+   *  Squirrel now, since electron-updater only hands one over as it finishes. Turned off after
+   *  Squirrel has one, that one still installs when the process ends: Squirrel has no way to cancel. */
+  setAutoInstall(on: boolean): void {
+    this.autoInstall = on;
+    if (this.updater) this.updater.autoInstallOnAppQuit = on;
+    if (on && this.state.kind === "downloaded" && !this.handedOff) this.d.native?.checkForUpdates();
+  }
+
+  /** Whether ending the process now would install the downloaded update: the setting is on and
+   *  Squirrel holds the update. What lets ⌘Q quit for real instead of going to the menu bar. */
+  installsOnQuit(): boolean {
+    return this.autoInstall && this.state.kind === "downloaded" && this.handedOff;
+  }
+
   /** Start the download again, only from `available` — the one state where a version is known and
    *  nothing is fetching it. Anything else answers its state unchanged. */
   async download(): Promise<UpdateStatus> {
@@ -257,6 +282,9 @@ export class RealmUpdater {
   /** Whether Squirrel holds the update, waiting for it up to `INSTALL_HANDOFF_WAIT_MS`. */
   private installerHasIt(): Promise<boolean> {
     if (!this.d.native || this.handedOff) return Promise.resolve(true);
+    // With the setting off electron-updater kept the download back, and `quitAndInstall` would only
+    // hand it over after this wait gave up.
+    if (!this.autoInstall) this.d.native.checkForUpdates();
     return new Promise((resolve) => {
       const wake = (): void => { this.clearTimer(timer); resolve(true); };
       const timer = this.setTimer(() => {
@@ -280,6 +308,7 @@ export class RealmUpdater {
     if (this.updater) return this.updater;
     const u = await this.d.load();
     u.autoDownload = true;
+    u.autoInstallOnAppQuit = this.autoInstall;
     u.on("update-downloaded", (info) => {
       this.set({ kind: "downloaded", version: info.version });
       this.d.onDownloaded?.(info.version);

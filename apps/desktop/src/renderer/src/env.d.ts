@@ -332,6 +332,8 @@ interface Window {
       /** Start the download of an `available` update; any other state answers itself unchanged. */
       download(): Promise<UpdateStatus>;
       install(): Promise<void>;
+      /** Settings ▸ General ▸ Updates' "Install updates automatically", as it changes. */
+      setAutoInstall(on: boolean): Promise<void>;
       /** Every change of the updater's state, a download's progress included. */
       onChanged(cb: (status: UpdateStatus) => void): () => void;
     };

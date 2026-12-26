@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { FILES_OPEN_IN_KEY, LINKS_OPEN_IN_KEY, MEETING_AUTO_START_KEY, MEETINGS_OPEN_KEY, PAGE_REF_IDS, POWER_PREVENT_SLEEP_KEY, TERMINALS_DOCK_KEY, platformCapabilities } from "@realm/contracts";
+import { FILES_OPEN_IN_KEY, LINKS_OPEN_IN_KEY, MEETING_AUTO_START_KEY, MEETINGS_OPEN_KEY, PAGE_REF_IDS, POWER_PREVENT_SLEEP_KEY, TERMINALS_DOCK_KEY, UPDATES_AUTO_INSTALL_KEY, platformCapabilities } from "@realm/contracts";
 import { SettingsPage } from "./SettingsPage";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
@@ -34,6 +34,31 @@ describe("Keep the Mac awake while agents work", () => {
     const { api } = await general({ settings: { [POWER_PREVENT_SLEEP_KEY]: true } });
     expect(screen.getByRole("switch", { name: AWAKE })).toBeChecked();
     expect(api.calls).toContain("setPreventSleep:true");
+  });
+});
+
+const AUTO_INSTALL = "Install updates automatically";
+
+describe("Install updates automatically", () => {
+  it("is on for a home that never chose, and main hears so when the window boots", async () => {
+    const { api } = await general();
+    expect(screen.getByRole("switch", { name: AUTO_INSTALL })).toBeChecked();
+    expect(api.calls).toContain("setAutoInstallUpdates:true");
+  });
+
+  it("turning it off is stored and reaches main at once", async () => {
+    const { api, store } = await general();
+    fireEvent.click(screen.getByRole("switch", { name: AUTO_INSTALL }));
+    await waitFor(() => expect(store.getState().autoInstallUpdates).toBe(false));
+    expect(api.calls).toContain(`setSetting:${UPDATES_AUTO_INSTALL_KEY}=false`);
+    expect(api.calls).toContain("setAutoInstallUpdates:false");
+  });
+
+  it("stays off when it was saved off", async () => {
+    const { api } = await general({ settings: { [UPDATES_AUTO_INSTALL_KEY]: false } });
+    expect(screen.getByRole("switch", { name: AUTO_INSTALL })).not.toBeChecked();
+    expect(api.calls).toContain("setAutoInstallUpdates:false");
+    expect(api.calls).not.toContain("setAutoInstallUpdates:true");
   });
 });
 

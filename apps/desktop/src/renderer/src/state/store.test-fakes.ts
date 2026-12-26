@@ -2161,6 +2161,7 @@ export function fakeApi(overrides: FakeData = {}): FakeApi {
       return { ...data.updateStatus };
     },
     installUpdate: async () => { calls.push("installUpdate"); },
+    setAutoInstallUpdates: async (on) => { calls.push(`setAutoInstallUpdates:${on}`); },
     onUpdateStatus: (cb) => { updateWatchers.add(cb); return () => { updateWatchers.delete(cb); }; },
     // Mirrors main's gate exactly (notify.ts): a focused window suppresses the toast, and the call is
     // logged either way — so a test can tell "the renderer never asked" from "main said no".

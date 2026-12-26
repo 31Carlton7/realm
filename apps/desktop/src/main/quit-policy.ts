@@ -1,3 +1,5 @@
+import type { DaemonWork } from "./handoff-policy";
+
 /**
  * What ⌘Q means once the work outlives the window.
  *
@@ -87,6 +89,17 @@ export function beforeQuitStep(flags: QuitFlags): "detach" | "go-resident" | "st
   if (flags.detachOnQuit) return "detach";
   if (decideQuit({ trigger: "quit", working: 0 }).kind === "go-resident" && !flags.quittingForReal) return "go-resident";
   return "stop-server";
+}
+
+/**
+ * Whether ⌘Q quits for real so a downloaded update installs (Settings ▸ General ▸ Updates). Squirrel
+ * installs when Realm's process ends, and ⌘Q otherwise keeps it running in the menu bar, so an update
+ * would wait for the tray's Quit Realm & stop agents or a shutdown. Only with nothing working, because
+ * the server has to stop before its Realm.app is replaced, and a server that will not say what it is
+ * running counts as busy, as it does for the launch's handoff.
+ */
+export function quitInstallsUpdate(d: { updateWaits: boolean; work: DaemonWork }): boolean {
+  return d.updateWaits && d.work !== null && d.work.working === 0 && d.work.activeRuns === 0;
 }
 
 /**

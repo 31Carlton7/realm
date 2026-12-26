@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitOnSignals, type QuitTrigger } from "./quit-policy";
+import { beforeQuitStep, confirmQuitCopy, decideQuit, lastWindowClosedStep, quitFlagsFor, quitInstallsUpdate, quitOnSignals, type QuitTrigger } from "./quit-policy";
 
 describe("decideQuit", () => {
   const cell = (trigger: QuitTrigger, working: number) => decideQuit({ trigger, working }).kind;
@@ -49,6 +49,25 @@ describe("before-quit", () => {
   it("is the tray's quit after Quit Realm & stop agents, and an update's detach after one", () => {
     expect(beforeQuitStep({ quittingForReal: true, detachOnQuit: false })).toBe("stop-server");
     expect(beforeQuitStep({ quittingForReal: true, detachOnQuit: true })).toBe("detach");
+  });
+});
+
+describe("⌘Q with an update waiting", () => {
+  const idle = { working: 0, activeRuns: 0 };
+
+  it("quits for real, so macOS's installer can put the update in place, when nothing is working", () => {
+    expect(quitInstallsUpdate({ updateWaits: true, work: idle })).toBe(true);
+  });
+
+  it("stays resident while a session or a task is working, or when the server will not say", () => {
+    // MUTANT: count only sessions, and ⌘Q ends a scheduled task nobody is watching.
+    expect(quitInstallsUpdate({ updateWaits: true, work: { working: 1, activeRuns: 0 } })).toBe(false);
+    expect(quitInstallsUpdate({ updateWaits: true, work: { working: 0, activeRuns: 1 } })).toBe(false);
+    expect(quitInstallsUpdate({ updateWaits: true, work: null })).toBe(false);
+  });
+
+  it("stays resident with no update waiting", () => {
+    expect(quitInstallsUpdate({ updateWaits: false, work: idle })).toBe(false);
   });
 });
 
