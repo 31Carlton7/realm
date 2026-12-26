@@ -204,11 +204,15 @@
    current choice, and a trail behind it reads as a lag in the selection itself. `nav-keys.ts` marks
    the root while the keyboard last moved a highlight and clears it when the pointer moves.
    `--sq-fill` rides along because a painted row draws its fill from it: without it the ⌘K row
-   snapped while its unpainted neighbours faded. */
+   snapped while its unpainted neighbours faded. The row under the pointer is left out of the keys'
+   zero: the move that enters it sets `:hover`, and Chromium recalculates style before the
+   `pointermove` that clears the mark, so the first row the pointer took after the keys snapped. */
 .list-row, .mp-row, .mention-row, .skill-picker-row {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
-:root[data-nav-keys] :is(.list-row, .palette-opt, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row, .seg-opt) { transition-duration: var(--dur-instant); }
+:root[data-nav-keys] :is(.list-row, .palette-opt, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row, .seg-opt):not(:hover) {
+  transition-duration: var(--dur-instant);
+}
 
 /* Everything else the pointer lightens, colours or reveals rides the hover rung too, from one list:
    a fill, an ink, an edge, or a control's fade in and out in place. `:where()` keeps it at no weight,

@@ -127,7 +127,9 @@ describe("every hover eases in and out", () => {
     // one the row runs: without `--sq-fill` there, the row's fill snapped.
     const palette = parsedRules().filter((p) => p.alt === ".list-row" || p.alt === ".palette-opt");
     expect(easedDuration(resolveTransition(palette), "--sq-fill")).toBe("var(--dur-hover)");
-    const keys = parsedRules().filter((p) => p.alt === ':root[data-nav-keys] .list-row');
+    // The keys' zero leaves out the row under the pointer: the move that enters a row sets `:hover`
+    // before the `pointermove` that clears the mark, and a zero there snapped the pointer's first row.
+    const keys = parsedRules().filter((p) => p.alt === ":root[data-nav-keys] .list-row:not(:hover)");
     expect(keys.map((p) => p.rule.decls)).toContainEqual([["transition-duration", "var(--dur-instant)"]]);
     // The pointer's ease is never zeroed outside the keys' mark.
     const zeroed = parsedRules().filter((p) => p.alt.endsWith(".list-row") && !p.alt.includes("[data-nav-keys]")
