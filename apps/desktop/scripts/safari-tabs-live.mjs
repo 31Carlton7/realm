@@ -316,8 +316,10 @@ try {
       await theme(face);
       await closeAllFiles();
       await sleep(500);
+      // Wide enough on the left for the list, which hangs from the button at the panel's right end.
       const r = await ev(`(() => { const s = ${SIDE}.getBoundingClientRect(); const d = ${PANE}.querySelector('.documents-tabs').getBoundingClientRect();
-        return { x: s.left, y: s.top, width: s.width, height: Math.min(d.bottom - s.top + 380, window.innerHeight - s.top) }; })()`);
+        const x = Math.max(0, Math.min(s.left, s.right - 460));
+        return { x, y: s.top, width: s.right - x, height: Math.min(d.bottom - s.top + 380, window.innerHeight - s.top) }; })()`);
       const frames = [];
       let filming = true;
       const film = (async () => {
@@ -336,12 +338,13 @@ try {
       }
       for (let i = 0; i < 2 && opened < FILES.length; i++) { await openFile(FILES[opened++]); await sleep(350); }
       await sleep(600);
-      await openList("docs");
+      // With the mouse, as a person would: the browser rings what the keyboard reaches, not this.
+      await mouse(await centre(`${PANE}.querySelector('.documents-tabs .tabs-show-all')`));
       await until(list, 3000, "the clip's list");
       await sleep(900);
-      await ev(`(() => { const o = [...document.querySelectorAll('[role=listbox][aria-label=Tabs] [role=option]')].at(-1); o?.querySelector('.tabs-list-close')?.click(); return true; })()`);
+      await mouse(await centre(`[...document.querySelectorAll('[role=listbox][aria-label=Tabs] [role=option]')].at(-1).querySelector('.tabs-list-close')`));
       await sleep(900);
-      await ev(`(() => { const o = document.querySelectorAll('[role=listbox][aria-label=Tabs] [role=option]')[1]; o?.click(); return true; })()`);
+      await mouse(await centre(`document.querySelectorAll('[role=listbox][aria-label=Tabs] [role=option]')[1]`));
       await sleep(1200);
       filming = false;
       await film;
