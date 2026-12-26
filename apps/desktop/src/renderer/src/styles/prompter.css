@@ -1508,8 +1508,11 @@
    what shortens once the row runs out. */
 .composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
 .composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
-/* The level stays past Classic's 440px here, so the name keeps its tight join to the dot there too. */
-.composer-dock[data-prompter="one-row-below"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
+/* The level stays past Classic's 440px here, so the name keeps its tight join to the dot until the
+   level leaves at 360px. */
+@container (min-width: 361px) {
+  .composer-dock[data-prompter="one-row-below"] .model-chip .chip-label:has(+ .chip-effort) { margin-inline-end: -6px; }
+}
 
 /* What gives way as the pane narrows, in order. In the card (`one-row`) the checkout's name shortens
    first, as it takes the slack. The computer's name goes to its mark at 520px, by the strip's own
