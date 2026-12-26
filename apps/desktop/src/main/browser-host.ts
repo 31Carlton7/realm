@@ -426,6 +426,8 @@ export class UserActivation {
     this.agentInputs++;
     try { return await dispatch(); } finally { this.agentInputs--; }
   }
+  /** Whether an input event arriving now is the agent's: one of its `Input.*` commands is in flight. */
+  agentActing(): boolean { return this.agentInputs > 0; }
   /** Whether a tab opening now was the person's press, and may take the keyboard: not while the agent
    *  is pressing, nor while the press that lets it open is the agent's. */
   personPressed(now: number): boolean {
@@ -1327,11 +1329,16 @@ export class BrowserPaneHost {
     return url;
   }
 
-  /** The person's own navigation, from the address bar: the keyboard goes to the page, as a browser
-   *  hands it over on Return. Pages never take it on a load of their own (`focusOnNavigation`), so
-   *  an agent's navigation, which never comes here, leaves it where the person is. */
+  /** The person's own navigation — Return in the address bar, Back, Forward, Reload, a row of the
+   *  history menu: the keyboard goes to the page, as a browser hands it over. Pages never take it on
+   *  a load of their own (`focusOnNavigation`), so an agent's navigation, which never comes here,
+   *  leaves it where the person is. A view not on screen yet (a blank tab's first page) takes it
+   *  when it is shown. */
   focusPage(id: string): void {
-    if (this.live(id)) this.views.get(id)!.handle.focus();
+    if (!this.live(id)) return;
+    const v = this.views.get(id)!;
+    if (v.visible && !v.reviving) v.handle.focus();
+    else v.focusWhenShown = true;
   }
 
   /**

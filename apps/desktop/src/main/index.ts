@@ -1327,7 +1327,11 @@ const personNavigates = (sender: WebContents, id: string, input: string): string
   return url;
 };
 ipcMain.handle("browser:navigate", (e, id: string, input: string): string | null => personNavigates(e.sender, String(id), input));
-ipcMain.handle("browser:nav", (e, id: string, action: "back" | "forward" | "reload" | "stop") => { paneFor(String(id), e.sender)?.host.navAction(String(id), action); });
+ipcMain.handle("browser:nav", (e, id: string, action: "back" | "forward" | "reload" | "stop") => {
+  const host = paneFor(String(id), e.sender)?.host;
+  host?.navAction(String(id), action);
+  if (action !== "stop") host?.focusPage(String(id));
+});
 /** The suggestion list's "Search the web" row (Plan 26 W7c): the typed text as a search, even when it
  *  looks like an address — which is the only reason to pick that row over Return. The same allowlist
  *  and normalization as every other navigation, because it goes through the same `navigate`. */
@@ -1379,7 +1383,7 @@ ipcMain.handle("browser:history-menu", (e, id: string, dir: "back" | "forward", 
     // menu is a list of places, so each row is cut to something scannable rather than allowed to set
     // the menu's width from the worst page in the trail.
     label: row.label.length > 64 ? `${row.label.slice(0, 63)}…` : row.label,
-    click: () => host?.goToIndex(id, row.index),
+    click: () => { host?.goToIndex(id, row.index); host?.focusPage(id); },
   }));
   Menu.buildFromTemplate(template).popup({ window: win, x: Math.round(at.x), y: Math.round(at.y) });
 });
@@ -1432,7 +1436,8 @@ ipcMain.handle("browser:open-external", async (e, id: string): Promise<boolean> 
   return true;
 });
 ipcMain.handle("browser:go-to-index", (e, id: string, index: unknown) => {
-  if (Number.isInteger(index)) paneFor(String(id), e.sender)?.host.goToIndex(String(id), index as number);
+  const host = paneFor(String(id), e.sender)?.host;
+  if (Number.isInteger(index)) { host?.goToIndex(String(id), index as number); host?.focusPage(String(id)); }
 });
 ipcMain.handle("browser:find", (e, id: string, query: unknown, step: unknown) => {
   paneFor(String(id), e.sender)?.host.find(String(id), typeof query === "string" ? query : "", step === "next" || step === "previous" ? step : "start");

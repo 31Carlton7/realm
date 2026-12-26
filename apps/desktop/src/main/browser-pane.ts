@@ -154,7 +154,10 @@ export function electronViewFactory(
     // A page gets the menu a browser gives it: the text and link commands, and Back/Forward/Reload
     // on empty page. Electron gives a view none of these on its own.
     attachTextContextMenu(wc, {
-      page: true, openIncognito: (url) => { if (!win.isDestroyed()) win.webContents.send("links:open-in-realm", url, { incognito: true }); },
+      page: true,
+      // A right-click the agent made opens no menu: a native menu takes the keys the person is typing.
+      byPerson: () => activation.personPressed(Date.now()),
+      openIncognito: (url) => { if (!win.isDestroyed()) win.webContents.send("links:open-in-realm", url, { incognito: true }); },
       ...(devtools ? { inspect: (x: number, y: number) => devtools.inspect(id, x, y) } : {}),
     });
     onView?.(id, wc, view);
@@ -279,10 +282,11 @@ export function electronViewFactory(
       popup.on("page-title-updated", (e) => { e.preventDefault(); retitle(); });
       popupWc.on("did-navigate", retitle);
       popupWc.on("did-navigate-in-page", retitle);
-      // Shown here rather than on creation, and key only when the person opened it: their press, on
-      // the page that had their keyboard, in the window in front. A popup an agent's click opened, a
-      // page's timer or one opened while Realm is not the app in front comes up behind the keyboard,
-      // which stays where the person is typing (the prompter, as often as not).
+      // Shown here rather than on creation, and key only when the page that opened it had the
+      // person's keyboard, in the window in front, and the last press on it was not the agent's. A
+      // popup an agent's click opened, one from a page the person is not typing in (they are in the
+      // prompter, as often as not) or one opened while Realm is not the app in front comes up behind
+      // the keyboard, which stays where it is.
       if (win.isFocused() && opener.isFocused() && activation.personPressed(Date.now())) popup.show();
       else popup.showInactive();
     };
@@ -356,6 +360,9 @@ export function electronViewFactory(
     // window's, so this is the only place it can be heard; taken from the page so a site's own ⌘F
     // handler (or Chromium's, which there is none of here) does not also run.
     wc.on("before-input-event", (e, input) => {
+      // The agent's keys are the page's: its Meta+f or Meta+w is a key pressed in the site, never
+      // Realm's find (which takes the keyboard) or a closed tab.
+      if (activation.agentActing()) return;
       if (isFindShortcut(input, process.platform)) { e.preventDefault(); hooks.findShortcut(); }
       else if (isCloseShortcut(input, process.platform)) { e.preventDefault(); hooks.closeShortcut(); }
       else if (devtools && isDevToolsShortcut(input, process.platform)) { e.preventDefault(); devtools.toggle(id); }
