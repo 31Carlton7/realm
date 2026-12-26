@@ -170,7 +170,17 @@ async function main() {
   await until(() => evalIn(`!!${dialog("Remove build-box?")}`), 5_000, "Remove's confirm");
   await press(button("Remove build-box", dialog("Remove build-box?")));
   await until(async () => (await evalIn(`${rowOf("build-box")}?.textContent ?? ""`)).includes("may still be billing"), 15_000, "the unfinished row");
-  // A Remove the provider refused leaves its confirm open, over the row; Cancel closes it.
+  // A Remove the provider refused leaves its confirm open, over the row, and says so there.
+  const removeWindow = dialog("Remove build-box?");
+  await until(async () => (await evalIn(`${removeWindow}?.textContent ?? ""`)).includes("Remove didn't finish"), 5_000, "the failure in Remove's window");
+  const refusedText = await evalIn(`${removeWindow}.textContent`);
+  check("refused: the window says Remove didn't finish and that it may still be billing",
+    refusedText.includes("Remove didn't finish") && refusedText.includes("build-box may still be billing."), refusedText);
+  check("refused: the window links to the machine on the provider",
+    (await evalIn(`${removeWindow}.querySelector('a')?.href ?? ""`)).startsWith("https://console.fake.invalid/gcp/"));
+  check("refused: Remove is still there to try again", await evalIn(`!!${button("Remove build-box", removeWindow)}`));
+  await shots("refused-window", removeWindow);
+  // Cancel closes it.
   await press(button("Cancel", dialog("Remove build-box?")));
   await until(() => evalIn(`!document.querySelector('.cc-sheet')`), 5_000, "Remove's window closed");
   const unfinished = await evalIn(`${rowOf("build-box")}.textContent`);
