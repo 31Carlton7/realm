@@ -233,8 +233,8 @@ export class RealmUpdater {
     if (on && this.state.kind === "downloaded" && !this.handedOff) this.d.native?.checkForUpdates();
   }
 
-  /** Whether ending the process now would install the downloaded update: the setting is on and
-   *  Squirrel holds the update. What lets ⌘Q quit for real instead of going to the menu bar. */
+  /** Whether ⌘Q may quit for real instead of going to the menu bar: the setting is on and Squirrel
+   *  holds the update, so the process ending installs it. */
   installsOnQuit(): boolean {
     return this.autoInstall && this.state.kind === "downloaded" && this.handedOff;
   }

@@ -366,7 +366,6 @@ describe("Restart and update", () => {
       expect(r.handOffs()).toBe(0);
       up.setAutoInstall(true);
       expect(r.handOffs()).toBe(1);
-      // Once the installer has it there is nothing more to hand over.
       r.squirrel();
       up.setAutoInstall(false);
       up.setAutoInstall(true);
