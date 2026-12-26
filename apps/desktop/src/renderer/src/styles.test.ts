@@ -5113,7 +5113,7 @@ describe("row and control layout", () => {
     expect(bodiesFor(".item:has(:focus-visible)").join(" ")).toContain("--item-focus: 1");
     expect(bodiesFor(".item:has([data-confirming])").join(" ")).toContain("--item-confirm: 1");
     expect(bodiesFor('.item:has(.item-act[aria-expanded="true"])').join(" ")).toContain("--item-menu: 1");
-    expect(bodiesFor(".item").join(" ")).toContain("--item-focus: 0; --item-confirm: 0; --item-menu: 0");
+    expect(bodiesFor(".item").join(" ")).toContain("--item-focus: 0; --item-confirm: 0; --item-menu: 0; --item-waiting: 0");
     const held = blockAfter("@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1)");
     expect(held).toMatch(/\.item:not\(\[data-actions="0"\]\) \.item-actions \{[^}]*opacity: 1/);
     expect(held).toMatch(/\.item:not\(\[data-actions="0"\]\) \.item-trail \{[^}]*opacity: 0/);
@@ -5130,10 +5130,18 @@ describe("row and control layout", () => {
        every row's parts in the sidebar on ANY insertion or removal anywhere in the window — each key
        typed in the prompter, each word an agent streamed: 700 elements, about 4 ms a time on a
        175-row sidebar (the 2026-10-12 power audit). The states are flagged on the row by a `:has()`
-       that IS the subject, and its parts answer through style queries. THE mutant: any of the old
-       descendant forms back. */
-    const nonSubjectHas = /:has\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)[^\s>+~,]*\s*[>+~]?\s*[.#[:\w]/;
-    const offenders = RULES.flatMap(partsOf).filter((p) => /^(\.sb-card)?\.item\b/.test(p) && p.includes(":has(") && nonSubjectHas.test(p));
+       that IS the subject, and its parts answer through style queries. THE mutants: any of the old
+       descendant forms back, bare or under a list (`:is(.sb-sessions, …) .item:has(…) > .item-actions`). */
+    const beforeSubject = (sel: string): string => {
+      let depth = 0, cut = 0;
+      for (let i = 0; i < sel.length; i++) {
+        if (sel[i] === "(" || sel[i] === "[") depth++;
+        else if (sel[i] === ")" || sel[i] === "]") depth--;
+        else if (depth === 0 && /[\s>+~]/.test(sel[i]!)) cut = i + 1;
+      }
+      return sel.slice(0, cut);
+    };
+    const offenders = RULES.flatMap(partsOf).filter((sel) => /\.item\b[^\s>+~]*:has\(/.test(beforeSubject(sel)));
     expect(offenders).toEqual([]);
   });
 
@@ -5185,8 +5193,8 @@ describe("row and control layout", () => {
     expect(held.replace(/\s+/g, " ")).toContain(`${lists} .item ${waiting} { opacity: 1; }`);
     // The actions stand before the dot, off the trail's own edge, in place of over it.
     expect(bodiesFor(`${lists} .item:not(.sb-card) ${waiting}`).join(" ")).toContain("anchor-name: --item-trail");
-    expect(bodiesFor(`${lists} .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"]) > .item-actions`).join(" "))
-      .toContain("right: calc(anchor(--item-trail left) + 4px)");
+    expect(bodiesFor(`${lists} .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"])`).join(" ")).toContain("--item-waiting: 1");
+    expect(blockAfter("@container style(--item-waiting: 1)")).toContain(".item > .item-actions { right: calc(anchor(--item-trail left) + 4px); }");
   });
 
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {

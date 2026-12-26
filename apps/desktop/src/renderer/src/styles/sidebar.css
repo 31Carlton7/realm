@@ -617,14 +617,15 @@ input.sb-space-name { flex: 1; }
 .item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where) {
   mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--item-veil))) calc(var(--acts-w) - var(--item-end-padding, 8px)), #000 calc(var(--acts-w) - var(--item-end-padding, 8px) + var(--sp-3))); }
 /* …and while a menu one of them opened is up, so the control that opened it is still where it was.
-   Those three states are read off the row by `:has()` ONCE, onto the row itself, as flags its
-   descendants answer through style queries. Written the direct way — `.item:has(:focus-visible)
-   .item-row` — a `:has()` that is not the subject of its selector cannot be traced back from what
-   changed, so Blink restyled every row's parts in the sidebar on ANY insertion or removal anywhere in
-   the window: each key typed in the prompter, each word an agent streamed — 700 elements and about
-   4 ms a time on a 175-row sidebar (the 2026-10-12 power audit). A `:has()` that IS the subject is
-   found by walking up from the change, which never reaches the sidebar from the prompter. */
-.item { --item-focus: 0; --item-confirm: 0; --item-menu: 0; }
+   Those states, and a waiting row's below, are read off the row by `:has()` ONCE, onto the row
+   itself, as flags its descendants answer through style queries. Written the direct way —
+   `.item:has(:focus-visible) .item-row` — a `:has()` that is not the subject of its selector cannot
+   be traced back from what changed, so Blink restyled every row's parts in the sidebar on ANY
+   insertion or removal anywhere in the window: each key typed in the prompter, each word an agent
+   streamed — 700 elements and about 4 ms a time on a 175-row sidebar (the 2026-10-12 power audit).
+   A `:has()` that IS the subject is found by walking up from the change, which never reaches the
+   sidebar from the prompter. */
+.item { --item-focus: 0; --item-confirm: 0; --item-menu: 0; --item-waiting: 0; }
 .item:has(:focus-visible) { --item-focus: 1; }
 .item:has([data-confirming]) { --item-confirm: 1; }
 .item:has(.item-act[aria-expanded="true"]) { --item-menu: 1; }
@@ -644,7 +645,10 @@ input.sb-space-name { flex: 1; }
    title's end clears under them as on any row, since it ends where the trail begins. */
 :is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card) { anchor-scope: --item-trail; }
 :is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card) .item-trail:has(.item-status[data-status="waiting_permission"]) { anchor-name: --item-trail; }
-:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"]) > .item-actions { right: calc(anchor(--item-trail left) + 4px); }
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"]) { --item-waiting: 1; }
+@container style(--item-waiting: 1) {
+  .item > .item-actions { right: calc(anchor(--item-trail left) + 4px); }
+}
 :is(.sb-sessions, .sb-needs, .sb-team) .item:hover .item-trail:has(.item-status[data-status="waiting_permission"]) { opacity: 1; }
 @container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
   :is(.sb-sessions, .sb-needs, .sb-team) .item .item-trail:has(.item-status[data-status="waiting_permission"]) { opacity: 1; }
