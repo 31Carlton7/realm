@@ -1662,8 +1662,10 @@ state change.
   The tabs share their strip evenly, as Safari's do (the owner, 12-25: "expand to fill as much of
   the area available as possible and then keep on evenly splitting it"): they span the whole strip,
   one tab as much as twenty, narrowing together as more open, never past one minimum that keeps a
-  tab's glyph and the start of its name. A strip holding exactly two tabs too narrow for them at that minimum lets it give way to half the strip, down to a floor, so both sit side by side; from three on it stands, because one name you can read beats two cut to a letter. A cap per tab left empty bar beside two tabs in a wide pane,
-  the thing the owner's shot showed. A tab's glyph and name stand centred in it, as Safari's titles do,
+  tab's glyph and the start of its name. With exactly two tabs in a strip too narrow for both at that
+  minimum, it gives way to half the strip, down to a floor, so they sit side by side; from three on it
+  holds, since one name you can read beats two cut to a letter. A cap per tab left empty bar beside
+  two tabs in a wide pane, the thing the owner's shot showed. A tab's glyph and name stand centred in it, as Safari's titles do,
   since a name at the left of a wide tab sits far from its close; a name too long for its tab fills it
   and ends in an ellipsis. The tab showing is the fill step in both faces: light's canvas is the
   strip's own colour, and a tab spanning the strip on it read as the window's title (12-25). It stays

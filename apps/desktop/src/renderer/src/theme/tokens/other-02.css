@@ -188,7 +188,7 @@
   --tab-w-pinned: 120px;
   --tab-w-min: var(--tab-w-pinned);
   /* The least a strip of exactly two tabs gives way to so both fit side by side: its padding, glyph and
-     close, and the start of a name. The gap is the strip's, which half-strip widths leave room for. */
+     close, and the start of a name. */
   --tab-w-floor: 72px;
   --tab-gap: 4px;
   /* The share of a strip its pinned tabs may take before they scroll, and keep their glyphs alone. */

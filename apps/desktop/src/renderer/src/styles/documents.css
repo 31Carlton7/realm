@@ -36,7 +36,7 @@
 .documents-tabs-pinned { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .documents-tabs-divider { flex: none; width: var(--hairline-w); height: 16px; background: var(--line-strong); }
-.documents-tabs-scroll { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; height: 100%;
+.documents-tabs-scroll { display: flex; align-items: center; gap: var(--tab-gap); flex: 1 1 auto; min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 /* The open files fill the row and share it evenly, as the panel's own tabs do (main.css, `.pane-tab`),
    down to the minimum, past which the row scrolls and Show all tabs comes in. */
