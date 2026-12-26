@@ -82,9 +82,10 @@ describe("the open file's crumb", () => {
     expect(fileCrumbs("a.md", "realm")).toEqual({ shown: [{ name: "realm", folder: "" }], hidden: [] });
   });
 
-  it("folds the folders past the last two into a menu", () => {
-    const { shown, hidden } = fileCrumbs("a/b/c/d/x.ts", "realm");
-    expect(shown.map((c) => c.name)).toEqual(["realm", "c", "d"]);
+  it("past two folders keeps the file's own and folds the rest into a menu", () => {
+    expect(fileCrumbs("a/b/x.ts", "realm").hidden).toEqual([]);
+    const { shown, hidden } = fileCrumbs("a/b/c/x.ts", "realm");
+    expect(shown).toEqual([{ name: "realm", folder: "" }, { name: "c", folder: "a/b/c" }]);
     expect(hidden).toEqual([{ name: "a", folder: "a" }, { name: "b", folder: "a/b" }]);
   });
 });

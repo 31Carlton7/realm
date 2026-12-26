@@ -89,6 +89,11 @@
    where the name's did, and the name after it keeps every letter while the folders give way. */
 .documents-crumb { flex: 0 1 auto; margin-left: -6px; }
 .documents-crumb ~ .documents-name { flex-shrink: 0; }
+/* Short of room the space's folder yields first (its shrink is the home crumb's), then the folders
+   between, then the file's own folder; the "…" keeps its glyph. The trail ends in its chevron. */
+.documents-crumb .step { flex-shrink: 1000; }
+.documents-crumb .step:nth-last-child(2) { flex-shrink: 1; }
+.documents-crumb .step.fold { flex: none; }
 /* The name is a BUTTON, because it is the rename affordance: it has to invite a click on hover
    without looking like a control at rest. */
 .documents-name {

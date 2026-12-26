@@ -4,7 +4,7 @@
  *
  *   1. Home → a folder → a file in it → a second, deeper file; then Back three times and Forward once,
  *      with what the pane shows and the buttons' disabled state read at every step.
- *   2. The deep file's crumb: the space's folder, "…" folding the folders past the last two (its menu
+ *   2. The deep file's crumb: the space's folder, "…" folding all but the file's own folder (its menu
  *      lists them), and a click on a folder opening it in the home as a stop Back returns from.
  *   3. ⌘[ and ⌘] from the pane walk the same history; inside the code editor ⌘] indents instead.
  *   4. The top bar and head shot at each step in dark and light, and the walk filmed in each face from
@@ -165,7 +165,7 @@ try {
     await step("3-file");
     await api.call("documents.openPath", { spaceId: space.id, path: DEEP });
     s = await showing({ file: "notes" });
-    check("a second, deeper file folds its crumb's top folders into …", s?.crumb.join("/") === `${TOP}/…/fall/week 3`, s);
+    check("a second, deeper file folds its crumb's top folders into …", s?.crumb.join("/") === `${TOP}/…/week 3`, s);
     await step("4-deep-file");
     await press("Back");
     s = await showing({ file: "intro" });
@@ -187,8 +187,8 @@ try {
     await press("Forward"); await showing({ file: "intro" });
     await press("Forward"); s = await showing({ file: "notes" });
     check("Forward to the end: the deep file, Forward disabled", s?.forward === false, s);
-    await page.eval(`(() => { const b = [...${PANE}.querySelectorAll('.documents-crumb button.seg')].find((x) => x.textContent === "fall"); b?.click(); return !!b; })()`);
-    s = await showing({ home: "Library/lectures/2024/fall" });
+    await page.eval(`(() => { const b = [...${PANE}.querySelectorAll('.documents-crumb button.seg')].find((x) => x.textContent === "week 3"); b?.click(); return !!b; })()`);
+    s = await showing({ home: "Library/lectures/2024/fall/week 3" });
     check("a crumb's folder opens in the home", !!s, s);
     await step("9-crumb");
     await press("Back");
@@ -201,7 +201,7 @@ try {
   // The "…" lists the folded folders, and one of them opens.
   await page.eval(`(() => { const b = ${PANE}.querySelector('.documents-crumb button[aria-haspopup=menu]'); b?.click(); return !!b; })()`);
   const rows = await until(() => page.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Folders]'); return m ? [...m.querySelectorAll('[role^=menuitem]')].map((r) => r.textContent.trim()) : null; })()`), 3000, "the folded folders").catch(() => null);
-  check("the … menu lists the folded folders", rows?.join("/") === "lectures/2024", rows);
+  check("the … menu lists the folded folders", rows?.join("/") === "lectures/2024/fall", rows);
   if (rows) {
     const box = await barBox();
     const menu = await page.eval(`(() => { const r = document.querySelector('[role=menu][aria-label=Folders]').getBoundingClientRect(); return { b: r.bottom }; })()`);

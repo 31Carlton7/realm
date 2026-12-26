@@ -840,19 +840,19 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
 /**
  * Where the file lives, as the Finder's path bar says it: the space's folder, then each folder down to
  * the file's, each opening that folder in the home. The file's own name follows it in the head, last
- * and not a link. Past two folders the ones nearest the top fold into "…", a menu of them, so a deep
- * file's name is never what gives way.
+ * and not a link. Past two folders all but the file's own fold into "…", a menu of them. Short of
+ * room, the space's folder gives way first and the file's folder last; the name and "…" never do.
  */
 function FileCrumb({ path, rootName, onFolder }: { path: string; rootName: string; onFolder: (folder: string) => void }) {
   const { shown: [top, ...below], hidden } = fileCrumbs(path, rootName);
   const fold = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const seg = (c: Crumb) => <button type="button" className="seg" title={c.name} onClick={() => onFolder(c.folder)}>{c.name}</button>;
-  return (
+  return (<>
     <nav className="lib-crumb documents-crumb library-items" aria-label="Folder">
       {seg(top!)}
       {hidden.length > 0 && (
-        <span className="step">
+        <span className="step fold">
           <Icon name="chevronRight" size={12} />
           <button ref={fold} type="button" className="seg" aria-label={`${hidden.length} more folders`} title={hidden.map((c) => c.name).join(" › ")}
             aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(true)}>…</button>
@@ -860,9 +860,9 @@ function FileCrumb({ path, rootName, onFolder }: { path: string; rootName: strin
       )}
       {below.map((c) => <span key={c.folder} className="step"><Icon name="chevronRight" size={12} />{seg(c)}</span>)}
       <Icon name="chevronRight" size={12} />
-      {open && <Menu anchorRef={fold} label="Folders" items={hidden.map((c) => ({ label: c.name, onSelect: () => onFolder(c.folder) }))} onClose={() => setOpen(false)} />}
     </nav>
-  );
+    {open && <Menu anchorRef={fold} label="Folders" items={hidden.map((c) => ({ label: c.name, onSelect: () => onFolder(c.folder) }))} onClose={() => setOpen(false)} />}
+  </>);
 }
 
 /** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
