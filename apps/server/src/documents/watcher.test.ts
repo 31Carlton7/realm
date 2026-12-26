@@ -3,6 +3,7 @@ import { rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { waitFor } from "../test-utils";
+import { DOCUMENT_MAX_BYTES } from "@realm/contracts";
 import { hashText, writeAtomic } from "./files";
 import { DocumentWatcher } from "./watcher";
 
@@ -134,5 +135,49 @@ describe("DocumentWatcher", () => {
 
   it("does not throw when asked to watch inside a directory that does not exist", async () => {
     await expect(w.watch(join(dir, "gone", "a.md"))).resolves.toBeUndefined();
+  });
+
+  /* A picture or a PDF an agent re-renders. Hashing the text a lossy decode makes of its bytes turned
+     every invalid byte into the same U+FFFD, so an edit that moved only high bytes was no edit. */
+  it("reports a binary edit that changes only bytes that are not UTF-8", async () => {
+    const bytes = Buffer.concat([Buffer.from("\x89PNG\r\n"), Buffer.alloc(64, 0x90)]);
+    await writeFile(p("pic.png"), bytes);
+    await w.watch(p("pic.png"));
+    const edited = Buffer.from(bytes);
+    edited[20] = 0x91;
+    await writeFile(p("pic.png"), edited);
+    await settled(1);
+    expect(events.map((e) => e.path)).toEqual([p("pic.png")]);
+  });
+
+  /* A file past the 2 MB text ceiling (most PDFs, a retina screenshot) could not be read, so it was
+     never compared and never reported: the tab kept the first render for its whole life. */
+  it("reports a rewrite of a file past the text ceiling", async () => {
+    const big = (fill: number) => Buffer.alloc(DOCUMENT_MAX_BYTES + 1, fill);
+    await writeFile(p("big.pdf"), big(1));
+    await w.watch(p("big.pdf"));
+    await writeAtomic(p("big.pdf"), big(2).toString("latin1"));
+    await settled(1);
+    expect(events.map((e) => e.path)).toEqual([p("big.pdf")]);
+  });
+
+  /* The known-hash edge: a read that gets to an agent's edit before its event does must still tell the
+     panes, or the event finds nothing new and every other pane keeps the old text. */
+  it("reports a change that a read saw first", async () => {
+    await writeFile(p("a.md"), "H");
+    await w.watch(p("a.md"));
+    await writeFile(p("a.md"), "X");
+    w.noteRead(p("a.md"), hashText("X")); // a tab opening, or a message reading the open tabs
+    await settled(1);
+    await quiet();
+    expect(events).toEqual([{ path: p("a.md"), hash: hashText("X") }]);
+  });
+
+  it("stays silent for a read of what it already knew", async () => {
+    await writeFile(p("a.md"), "H");
+    await w.watch(p("a.md"));
+    w.noteRead(p("a.md"), hashText("H"));
+    await quiet();
+    expect(events).toEqual([]);
   });
 });
