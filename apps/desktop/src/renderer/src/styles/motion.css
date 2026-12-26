@@ -204,15 +204,26 @@
    current choice, and a trail behind it reads as a lag in the selection itself. `nav-keys.ts` marks
    the root while the keyboard last moved a highlight and clears it when the pointer moves.
    `--sq-fill` rides along because a painted row draws its fill from it: without it the ⌘K row
-   snapped while its unpainted neighbours faded. The row under the pointer is left out of the keys'
-   zero: the move that enters it sets `:hover`, and Chromium recalculates style before the
-   `pointermove` that clears the mark, so the first row the pointer took after the keys snapped. */
+   snapped while its unpainted neighbours faded. */
 .list-row, .mp-row, .mention-row, .skill-picker-row {
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out);
 }
-:root[data-nav-keys] :is(.list-row, .palette-opt, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row, .seg-opt):not(:hover) {
+/* A menu's row is lit by its focus and a picker's by `data-active`, never by `:hover`, so the row
+   under a resting pointer is lit by the keys like any other: the zero covers it too, or the keys
+   moving off it faded it out while the next one snapped on, two rows lit at once. */
+:root[data-nav-keys] :is(.list-row, .menu [role^="menuitem"], .mp-row, .mention-row, .skill-picker-row):not(.palette-opt) {
   transition-duration: var(--dur-instant);
 }
+/* A ⌘K row and a segment's ink are lit by `:hover` itself, so the row under the pointer is left out:
+   the move that enters it sets `:hover`, and Chromium recalculates style before the `pointermove`
+   that clears the mark, so the first row the pointer took after the keys snapped. */
+:root[data-nav-keys] :is(.palette-opt, .seg-opt):not(:hover) {
+  transition-duration: var(--dur-instant);
+}
+/* A segment eases its ink under the pointer and nothing else: its fill is the choice, and a choice is
+   a press, instant both ways (design.md). The fill changes after pointer-up, when the press's zero
+   is gone, so an ease on it would fade the old pill out and the new one in. */
+:where(.seg-opt, .settings-tab) { transition: color var(--dur-hover) var(--ease-out); }
 
 /* Everything else the pointer lightens, colours or reveals rides the hover rung too, from one list:
    a fill, an ink, an edge, or a control's fade in and out in place. `:where()` keeps it at no weight,
@@ -220,7 +231,7 @@
    given one. A row's divider that hides under a hovered row fades with the row's fill. */
 :where(.ap-btn, .conn-banner button, .caret-shape, .cr-fact-toggle, .cr-check, .cr-check-log, .diff-line-comment, .diff-band,
   .sched-modal-advanced, .agents-more, .cr-col-link, .cr-section-toggle, .cc-danger, .cc-row, .bypass-confirm, .composer-attach,
-  .cxr, .sdot, .cx-btn, .cx-side .sb-row, .tilec, .market-docs, .cx-import-row, .seg-opt, .sim-device, .diff-stage, .diff-row,
+  .cxr, .sdot, .cx-btn, .cx-side .sb-row, .tilec, .market-docs, .cx-import-row, .sim-device, .diff-stage, .diff-row,
   .docs-lib .lib-crumb button.seg, .docs-lib .lib-active .chip .x, .code-file-language, .pdf-link, .documents-tab-close,
   .fc-reveal, .fc.opens .end, .find-hit, .library-row-more, .library-items .when, .library-items .glass-more, .library-items .acts,
   .library-items .th > .sp, .pane-tab-close, button.panel-title, .media-viewer-target, .media-viewer-pick-row,
@@ -231,7 +242,7 @@
   .tool-raw, .tool-open-changes, button.edit-file, .tool-panel-copy, .tool-raw-toggle, .tool-expand, .edit-summary-quiet,
   .edit-summary-undo, .msg-goal-turn, .msg-sources-toggle, .msg-sources-list a, .md a, .ui-block tbody tr, .thinking-toggle, .subagent-ghost,
   .subagent-summary, .subagent-open, .subagent-inner-row, .subagents-pick, .subagent-view-result-chevron, .sm-cat > details > summary,
-  .sp-set, .sp-more > summary, .ram-cat > details > summary, .settings-tab, .cp-row, .ram-category > details > summary,
+  .sp-set, .sp-more > summary, .ram-cat > details > summary, .cp-row, .ram-category > details > summary,
   .settings-attribution-line a, .palette-opt, .confirm-info, .profile-add-link, .icon-choice, .sb-space-open, .sb-page-back,
   .sb-section-head > .icon-btn, .sb-team-link, .sb-team-chevron, .rail-update, .item-delete, .sim-duo-pose, .icon-picker-trigger,
   .ip-tab, .group-new, .skills-filter-toggle, .skills-details > summary, .new-space-cancel, .new-space-more, .space-sessions-agents,

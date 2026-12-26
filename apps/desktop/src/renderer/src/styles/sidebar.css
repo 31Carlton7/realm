@@ -638,6 +638,17 @@ input.sb-space-name { flex: 1; }
   .item:not([data-actions="0"]) .item-trail { opacity: 0; }
   .item:not([data-actions="0"]) > .item-row { --item-veil: 1; }
 }
+/* …except a row's amber dot in the lists that are about what needs you (Sessions, Needs you, the
+   Team): it stays put under the pointer and while the row's menu or confirm is up, and the actions
+   stand just before it instead of over it, placed off the trail by anchor so nothing moves. The
+   title's end clears under them as on any row, since it ends where the trail begins. */
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card) { anchor-scope: --item-trail; }
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card) .item-trail:has(.item-status[data-status="waiting_permission"]) { anchor-name: --item-trail; }
+:is(.sb-sessions, .sb-needs, .sb-team) .item:not(.sb-card):has(.item-trail .item-status[data-status="waiting_permission"]) > .item-actions { right: calc(anchor(--item-trail left) + 4px); }
+:is(.sb-sessions, .sb-needs, .sb-team) .item:hover .item-trail:has(.item-status[data-status="waiting_permission"]) { opacity: 1; }
+@container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
+  :is(.sb-sessions, .sb-needs, .sb-team) .item .item-trail:has(.item-status[data-status="waiting_permission"]) { opacity: 1; }
+}
 .item-close, .item-shelf, .item-delete, .item-disclose, .item-act { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--r-chip); corner-shape: var(--corner-sm); color: var(--ink-2); }
 .item-close:hover, .item-shelf:hover, .item-disclose:hover, .item-act:hover, .item-act[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
 /* The disclosure turns to say which way it is facing, on the shelf caret's timing. */
