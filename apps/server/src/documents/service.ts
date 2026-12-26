@@ -13,7 +13,7 @@ import type { EnvironmentsStore } from "../store/environments";
 import type { ItemsStore } from "../store/items";
 import type { SpacesStore } from "../store/spaces";
 import { NotFoundError, RpcError } from "../store/rows";
-import { hashText, readDocument, readIfExists, renameDocument, writeAtomic, writeDocument, type WriteOutcome } from "./files";
+import { fingerprint, hashText, readDocument, readIfExists, renameDocument, writeAtomic, writeDocument, type WriteOutcome } from "./files";
 import { readGuideProgress } from "./guide-progress";
 import { HIDDEN_DIRS, namedFile, relInRoot, resolveInRoot } from "./paths";
 import { DocumentWatcher } from "./watcher";
@@ -393,8 +393,8 @@ export class DocumentService {
     if (from === to) return { path: to };
     // The content did not change, so the hash the watcher holds for the old path is the right one
     // for the new path — carrying it over is what stops the rename reading as an outside edit.
-    const current = await readIfExists(absTo);
-    if (current) this.watcher.noteWrite(absTo, current.hash);
+    const current = await fingerprint(absTo).catch(() => null);
+    if (current) this.watcher.noteWrite(absTo, current);
     if (ws.openPaths.includes(from)) {
       const renamed = (p: string) => (p === from ? to : p);
       await this.setTabs(documentsId, ws.openPaths.map(renamed), ws.activePath === from ? to : ws.activePath, ws.pinnedPaths?.map(renamed));
