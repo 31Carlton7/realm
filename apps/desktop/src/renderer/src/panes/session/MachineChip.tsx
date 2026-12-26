@@ -32,12 +32,13 @@ export function machineMenuItems(hosts: readonly Host[], current: string, onAddC
 }
 
 /** The machine chip under the prompter: which computer this session's turns run on, and the others it
- *  could, picked from until the session has run. */
+ *  could, picked from until the session has run. A session on another computer keeps its chip on a
+ *  narrow pane (`strip-elsewhere`, connections.css), since nothing else on the strip says where it runs. */
 export function MachineChip({ hosts, current, onAddComputer, onPick }: { hosts: readonly Host[]; current: string; onAddComputer: () => void; onPick?: (hostId: string) => void }) {
   const here = hosts.find((h) => h.id === current);
   const name = here?.name ?? (current === LOCAL_HOST ? "This Mac" : "Another computer");
   return (
-    <ChipMenu ariaLabel="Computer" title={`Runs on ${name}`} className="strip-machine" menuClassName="machine-menu"
+    <ChipMenu ariaLabel={`Computer: ${name}`} title={`Runs on ${name}`} className={current === LOCAL_HOST ? "strip-machine" : "strip-machine strip-elsewhere"} menuClassName="machine-menu"
       icon={<HostMark logo={here ? markOf(here) : "apple"} size={12} />} label={name}
       items={machineMenuItems(hosts, current, onAddComputer, onPick)} />
   );

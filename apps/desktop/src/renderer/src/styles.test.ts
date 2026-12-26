@@ -5593,6 +5593,17 @@ describe("Plan 24 W1: inline UI in the transcript", () => {
     expect(bodiesFor(".chip-base").join(" ")).toContain("align-items: center");
   });
 
+  /* A narrow pane dropped the whole machine chip, which was fine while every session ran on this Mac.
+     On a cloud session it was the only sign of where the session runs. THE MUTANTS: the 420px rule
+     reaching a chip on another computer again, or a second rule hiding the chip with no exception. */
+  it("keeps the mark of a session on another computer at every width, and drops only this Mac's chip", () => {
+    expect(blockAfter("@container (max-width: 520px)")).toContain(".composer-understrip .strip-machine .chip-label { display: none; }");
+    expect(blockAfter("@container (max-width: 420px)")).toContain(".composer-understrip .strip-machine:not(.strip-elsewhere) { display: none; }");
+    const hidesChip = RULES.filter((r) => /display: none/.test(r.body))
+      .flatMap((r) => r.selectors).filter((sel) => /\.strip-(machine|elsewhere)/.test(leaf(sel)));
+    expect(hidesChip).toEqual([".composer-understrip .strip-machine:not(.strip-elsewhere)"]);
+  });
+
   it("stacked above the plan, the over-strip gives up its top corners rather than reaching up for them", () => {
     // Two tabs on one fill read as one band, and the corners belong to whichever is on top. The join
     // is drawn from the strip that arrives underneath — a rule reaching back into `.composer-todos`
