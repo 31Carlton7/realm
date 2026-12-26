@@ -25,7 +25,7 @@ import {
   forgetNavItems, navEntry, pushNav, reconcileNav, stepNav,
   SETTING_ACTIVE_SPACE, SETTING_SIDE_PANES_HIDDEN, viewSettingKey, SETTING_THEME, SETTING_SUBMIT_KEY, AGENT_SETTINGS,
   AGENT_META, AGENT_SKILL_SUPPORT, AGENT_SUPPORTS_PERMISSION_MODES, annotationChipLabel, basenameOf, elementChipLabel, elementChipToken, formatAttachmentSize, keepLiveChips, MAX_ELEMENT_CHIPS, MAX_ATTACHMENT_BYTES, mentionIds, mimeForPath, PAGE_REF_IDS,
-  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
+  AGENT_SIGNIN_DEFAULT, AGENT_SIGNIN_KEY, DEFAULT_NOTIFICATION_SOUND_VOLUME, DEFAULT_PERMISSION_MODE_KEY, MID_TURN_MODE_KEY, resolveMidTurnMode, type MidTurnMode, NOTIFICATIONS_DESKTOP_KEY, NOTIFICATIONS_DISABLED_KEY, NOTIFICATIONS_IMESSAGE_KEY, NOTIFICATIONS_SESSION_DONE_KEY, sessionDoneWhen, type SessionDoneWhen, NOTIFICATIONS_SLACK_WEBHOOK_KEY, NOTIFICATIONS_SOUND_KEY, NOTIFICATIONS_SOUND_VOLUME_KEY, NOTIFICATIONS_APPROVAL_POPUPS_KEY, NOTIFICATION_CATEGORIES, type AlwaysScope, PERMISSION_MODES, MODEL_FAVORITES_KEY, MODEL_DEFAULTS_KEY, MODEL_EFFORTS_KEY, MODEL_FAST_SUPPORT_KEY, readEffortSupport, readFastSupport, readModelDefaults, EDITOR_CURSOR_BLINK_KEY, TERMINALS_CURSOR_BLINK_DEFAULT, TERMINALS_CURSOR_BLINK_KEY, TERMINALS_CURSOR_STYLE_DEFAULT, TERMINALS_CURSOR_STYLE_KEY, terminalCaretShape, isTerminalColorScheme, TERMINALS_COLORS_DEFAULT, TERMINALS_COLORS_KEY, type TerminalColorScheme, TERMINALS_HISTORY_DEFAULT, TERMINALS_HISTORY_KEY, EVENT_RETENTION_DAYS_DEFAULT, EVENT_RETENTION_DAYS_KEY, parseRetentionDays, parseSpaceIcon, type ModelInfo, isReducedMotionPref, REDUCED_MOTION_DEFAULT, REDUCED_MOTION_KEY, type ReducedMotionPref, COMPUTER_PROVIDER_NAME, isTerminalDockEdge, TERMINALS_DOCK_DEFAULT, TERMINALS_DOCK_KEY, type TerminalDockEdge, isSessionView, sessionViewOverrides, SESSION_VIEW_DEFAULT, SESSION_VIEW_KEY, SESSION_VIEW_OVERRIDES_KEY, type SessionView, TERMINAL_PROMPTER_DEFAULT, TERMINAL_PROMPTER_KEY, terminalPrompterStyle, type TerminalPrompterStyle, POWER_PREVENT_SLEEP_DEFAULT, POWER_PREVENT_SLEEP_KEY, UPDATES_AUTO_INSTALL_DEFAULT, UPDATES_AUTO_INSTALL_KEY, autoInstallUpdates, MEETINGS_OPEN_DEFAULT, MEETINGS_OPEN_KEY, MEETING_AUTO_START_DEFAULT, MEETING_AUTO_START_KEY, type CalendarAccess, FILES_OPEN_IN_KEY, isOpenFilesIn, type OpenFilesIn, isLinksOpenIn, LINKS_OPEN_IN_DEFAULT, LINKS_OPEN_IN_KEY, type LinksOpenIn, type EditorId, type InstalledEditor,
   type DestinationPageKind, type NotificationCategory, type NavEntry, type PaneHistory, type DocumentEntry, type DocumentKind, type DocumentWorkspace,
   parseScriptCommandId, DEFAULT_KEYBINDINGS,
   type MoveOptions, type MoveTarget, type MoveWhen, type PendingMove,
@@ -698,6 +698,8 @@ export type Api = TeammatesApi & {
   downloadUpdate(): Promise<UpdateStatus>;
   /** Quit-and-install; main ignores it unless an update is actually downloaded. */
   installUpdate(): Promise<void>;
+  /** Tell main whether a downloaded update installs the next time Realm quits. */
+  setAutoInstallUpdates(on: boolean): Promise<void>;
   /** Every change of main's updater state, a download's progress included. Optional: a renderer
    *  with no preload bridge simply never hears one. */
   onUpdateStatus?(cb: (status: UpdateStatus) => void): () => void;
@@ -3383,6 +3385,9 @@ export type AppState = TeammatesSlice & {
   downloadUpdate(): Promise<void>;
   /** Restart into a downloaded update; a no-op in main unless one is actually downloaded. */
   installUpdate(): Promise<void>;
+  /** Install a downloaded update the next time Realm quits (Settings ▸ General ▸ Updates). On by default. */
+  autoInstallUpdates: boolean;
+  setAutoInstallUpdates(on: boolean): Promise<void>;
   /** Hold `updateStatus` to main's every change while the returned stop has not been called. */
   watchUpdateStatus(): () => void;
   /** Fetch the feed's first page (replacing what is held — sized to cover at least what was held, so
@@ -5574,7 +5579,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
       mcpCalls: [], mcpCallsFilter: {}, mcpCallsHasMore: false,
-      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
+      notifications: [], notificationsUnread: 0, desktopNotifications: true, terminalHistory: TERMINALS_HISTORY_DEFAULT, eventRetentionDays: EVENT_RETENTION_DAYS_DEFAULT, terminalCursorBlink: TERMINALS_CURSOR_BLINK_DEFAULT, terminalCursorStyle: TERMINALS_CURSOR_STYLE_DEFAULT, terminalColors: TERMINALS_COLORS_DEFAULT, terminalDock: TERMINALS_DOCK_DEFAULT, sessionViewDefault: SESSION_VIEW_DEFAULT, sessionViewOverrides: {}, terminalPrompter: TERMINAL_PROMPTER_DEFAULT, sessionTui: {}, preventSleep: POWER_PREVENT_SLEEP_DEFAULT, autoInstallUpdates: UPDATES_AUTO_INSTALL_DEFAULT, opensMeetings: MEETINGS_OPEN_DEFAULT, startsAssistant: MEETING_AUTO_START_DEFAULT, calendarAccess: null, linksOpenIn: LINKS_OPEN_IN_DEFAULT, openFilesIn: null, editors: [], caret: CARET_DEFAULT, soundCues: true, approvalPopups: true, approvalFront: null, notificationRelay: { imessage: "", slackWebhook: "" }, soundVolume: DEFAULT_NOTIFICATION_SOUND_VOLUME, paneHistory: {}, windowTrail: EMPTY_TRAIL, keyboardFor: null, iphoneNotifications: true, remote: null, remoteError: null, pairRequest: null,
 
       activeSpace() { const id = get().activeSpaceId; return id ? get().spaces.find((s) => s.id === id) : undefined; },
       profileSpaces() { const pid = get().activeProfileId; return pid === null ? [] : get().spaces.filter((s) => s.profileId === pid); },
@@ -5698,14 +5703,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
           read(TERMINALS_CURSOR_BLINK_KEY), read(TERMINALS_CURSOR_STYLE_KEY), read(CARET_KEY), read(TERMINALS_COLORS_KEY),
           read(TERMINALS_DOCK_KEY), read(POWER_PREVENT_SLEEP_KEY), read(MEETINGS_OPEN_KEY), read(MEETING_AUTO_START_KEY),
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
-          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
+          read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY), read(UPDATES_AUTO_INSTALL_KEY),
         ]);
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
@@ -5728,6 +5733,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // asked, and the battery is not ours to spend on a guess.
         set({ preventSleep: awake === true });
         void api.setPreventSleep(awake === true).catch(() => {});
+        set({ autoInstallUpdates: autoInstallUpdates(autoInstall) });
+        void api.setAutoInstallUpdates(autoInstallUpdates(autoInstall)).catch(() => {});
         // On unless turned off: only an explicit `false` stops Realm opening meetings.
         const opensMeetings = opensMeetingsPref !== false;
         set({ opensMeetings });
@@ -9954,6 +9961,10 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         set({ linksOpenIn: pref });
         api.setLinksOpenIn(pref);
         await api.setSetting(LINKS_OPEN_IN_KEY, pref);
+      },
+      async setAutoInstallUpdates(on) {
+        set({ autoInstallUpdates: on });
+        await Promise.all([api.setSetting(UPDATES_AUTO_INSTALL_KEY, on), api.setAutoInstallUpdates(on)]);
       },
       async setPreventSleep(on) {
         set({ preventSleep: on });

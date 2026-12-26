@@ -301,6 +301,7 @@ export const liveApi = (): Api => ({
   checkUpdates: () => window.realm.updates.check(),
   downloadUpdate: () => window.realm.updates.download(),
   installUpdate: () => window.realm.updates.install(),
+  setAutoInstallUpdates: (on) => window.realm.updates.setAutoInstall(on),
   onUpdateStatus: (cb) => window.realm.updates.onChanged(cb),
   showDesktopNotification: (input) => window.realm.notify.show(input),
   // cuelume builds nothing until the first `play`, so importing it costs no AudioContext. It then
