@@ -256,6 +256,16 @@ try {
     await size(WIDE);
     await sleep(400);
   }
+  // The side panel's last tab shown in the wide window, then the window narrowed: the Documents tab
+  // shows in every row above, at the strip's start, so this is the pane strip's resize.
+  await ev(`(() => { const t = [...${SIDE}.querySelectorAll('.pane-tabs > .pane-tab')].at(-1); t.querySelector('.pane-tab-label').click(); return true; })()`);
+  await sleep(400);
+  await size(NARROW);
+  await sleep(600);
+  const last = await read("pane");
+  check("pane 20 tabs: the last tab, shown wide, is wholly in the strip's view once narrowed", !!last?.shown && last.shown.from >= -0.5 && last.shown.to >= -0.5, last?.shown);
+  await size(WIDE);
+  await sleep(400);
 
   // 2. The list, on each strip at 20 tabs in the narrow window, where both scroll.
   await size(NARROW);
