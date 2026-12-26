@@ -466,6 +466,7 @@ describe("NotificationsService — a team's work is done once", () => {
   const LEAD = "01ARZ3NDEKTSV4RRFFQ69G5FL1";
   const FIXES = "01ARZ3NDEKTSV4RRFFQ69G5FT1";
   const REVIEW = "01ARZ3NDEKTSV4RRFFQ69G5FT2";
+  const CHILD = "01ARZ3NDEKTSV4RRFFQ69G5FC1";
   let rows: Record<string, Session>;
   let waiting: { to: string; from: string }[];
   let relayed: RelayedNotification[];
@@ -483,7 +484,7 @@ describe("NotificationsService — a team's work is done once", () => {
     rows = {}; waiting = []; relayed = [];
     svc = new NotificationsService({ store, settings, rpc: { broadcast: () => {} } as unknown as RpcServer,
       relay: { send: (n: RelayedNotification) => relayed.push(n) } as unknown as NotificationRelay,
-      sessions: { get: (id) => rows[id] ?? null, listDispatchedBy: () => [] },
+      sessions: { get: (id) => rows[id] ?? null, listDispatchedBy: (id) => Object.values(rows).filter((s) => s.dispatchedBy?.sessionId === id) },
       queued: (id) => waiting.some((w) => w.to === id),
       queuedFrom: (senders) => waiting.some((w) => senders.has(w.from)) });
   });
@@ -548,6 +549,76 @@ describe("NotificationsService — a team's work is done once", () => {
     start(FIXES, LEAD);
     settle(rows[FIXES]!, "error");
     expect(done()).toEqual([["Fixes", "Failed"]]);
+  });
+
+  it("a sub-agent the lead asks is still the lead's: the lead is told when it settles", () => {
+    start(LEAD);
+    rows[CHILD] = session({ id: CHILD, title: "Child", status: "idle", dispatchedBy: { kind: "agent_run", sessionId: LEAD } });
+    svc.handleSessionEvent(rows[CHILD]!, sessionEvent("user_message", { text: "which file?", attachments: [], from: { sessionId: LEAD, title: "Lead" } }));
+    rows[CHILD] = { ...rows[CHILD]!, status: "running" };
+    settle(rows[CHILD]!, "idle"); rows[CHILD] = { ...rows[CHILD]!, status: "idle" };
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the lead settling after its teammate failed is told", () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[FIXES]!, "error"); at(FIXES, "error");
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"], ["Fixes", "Failed"]]);
+  });
+
+  /** The lead is idle and held while FIXES works on its ask. */
+  const leadHeld = () => {
+    start(LEAD);
+    start(FIXES, LEAD);
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([]);
+  };
+
+  it("the person's message to a teammate, after its turn for the lead, tells the lead", () => {
+    leadHeld();
+    waiting = [{ to: FIXES, from: "person" }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([]);
+    waiting = [];
+    start(FIXES);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("another sender's turn taking the teammate over tells the lead", () => {
+    leadHeld();
+    waiting = [{ to: FIXES, from: REVIEW }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    waiting = [];
+    start(FIXES, REVIEW);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask read into a turn that is not the lead's tells the lead", () => {
+    start(LEAD);
+    waiting = [{ to: FIXES, from: LEAD }];
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    waiting = [];
+    svc.handleSessionEvent(at(FIXES, "running"), sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask dropped from the queue tells the lead", () => {
+    start(LEAD);
+    waiting = [{ to: FIXES, from: LEAD }];
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    waiting = [];
+    svc.workChanged(FIXES);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the teammate's session deleted mid-ask tells the lead", () => {
+    leadHeld();
+    delete rows[FIXES];
+    svc.workChanged(FIXES);
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
   });
 
   it("\"After every turn\" tells every teammate turn, as before", () => {
