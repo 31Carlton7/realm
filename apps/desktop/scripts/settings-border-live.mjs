@@ -156,6 +156,8 @@ async function main() {
   await app.page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 1000, deviceScaleFactor: 2, mobile: false });
   await app.page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await app.page.send("Emulation.setDefaultBackgroundColorOverride", { color: MATERIAL });
+  // A runner reports Reduce Transparency, which makes every pane solid and so hides what this measures.
+  await app.page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "no-preference" }] });
   await evalIn(`(() => { const r = document.documentElement; const hold = () => r.removeAttribute('data-window-inactive'); hold();
     new MutationObserver(hold).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] });
     const banner = () => document.getElementById('live-scratch-banner')?.remove(); banner(); new MutationObserver(banner).observe(document.body, { childList: true }); return true; })()`);
@@ -169,6 +171,7 @@ async function main() {
     await theme(mode);
     const look = await evalIn(`(() => { const s = getComputedStyle(document.documentElement); return { pane: s.getPropertyValue('--pane-ground').trim(), mode: document.documentElement.dataset.mode }; })()`);
     console.log(`  his-${mode}: ${js(look)}`);
+    check(`his-${mode}: the pane is see-through, as his is`, /transparent/.test(look.pane), look.pane);
     await measure(`his-${mode}`);
   }
 }
