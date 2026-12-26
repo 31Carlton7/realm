@@ -265,10 +265,12 @@ async function line(l) {
   const at = await ev(`(() => { const p = [...document.querySelectorAll('.session-pane')].find((x) => x.checkVisibility()); const sc = p?.querySelector('.transcript'); if (!sc) return null;
     const f = parseFloat(getComputedStyle(sc).getPropertyValue('--fade-top-h')) || 40, top = sc.getBoundingClientRect().top;
     const paras = [...sc.querySelectorAll('p')].filter((e) => e.textContent.includes('Search that keeps up'));
-    const mid = top + sc.clientHeight / 2;
-    const para = paras.sort((a, b) => Math.abs(a.getBoundingClientRect().top - mid) - Math.abs(b.getBoundingClientRect().top - mid))[0]; if (!para) return null;
-    const first = () => { const r = document.createRange(); r.selectNodeContents(para); return r.getClientRects()[0]; };
-    const r0 = first(); sc.scrollTop += Math.round(r0.top + r0.height / 2 - (top + f)); sc.dispatchEvent(new Event('scroll'));
+    // The first such line the scroller can bring to the band's foot.
+    const first = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects()[0]; };
+    const max = sc.scrollHeight - sc.clientHeight;
+    const to = (e) => { const r = first(e); return sc.scrollTop + Math.round(r.top + r.height / 2 - (top + f)); };
+    const para = paras.find((e) => to(e) >= 0 && to(e) <= max); if (!para) return null;
+    sc.scrollTop = to(para); sc.dispatchEvent(new Event('scroll'));
     para.dataset.ptLine = ""; return { f, top };
   })()`);
   if (!at) { row(`${tag}: the band under a half-hidden line has no dots`, false, { why: "no line to scroll" }); return; }
@@ -293,8 +295,9 @@ async function line(l) {
   const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x: p.left, y: Math.max(0, p.top - 36), width: Math.min(p.right - p.left, 900), height: 150, scale: 2 } });
   await material(null);
   fs.writeFileSync(path.join(OUT, `${tag}-top.png`), Buffer.from(data, "base64"));
-  row(`${tag}: the band under a half-hidden line has no dots`, under.dots <= 0.02 && inked.dots > 0.02,
-    { line: box, band: [at.top, at.top + at.f], dotsUnderLine: under.dots, inkInRegion: inked.dots, mean: under.mean, canvas: want });
+  const half = box.top < at.top + at.f && box.bottom > at.top + at.f;
+  row(`${tag}: the band under a half-hidden line has no dots`, half && under.dots <= 0.02 && inked.dots > 0.02,
+    { line: box, band: [at.top, at.top + at.f], half, dotsUnderLine: under.dots, inkInRegion: inked.dots, mean: under.mean, canvas: want });
 }
 
 try {
