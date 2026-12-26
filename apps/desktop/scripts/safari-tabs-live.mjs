@@ -367,6 +367,21 @@ try {
   await key("Tab", "Tab", 9);
   await sleep(200);
   rings.tabKey = await ring();
+  // A menu the keyboard opens (the menu key sends a contextmenu with no pointer) goes back to the tab, also
+  // after a click on a tab: the click's press must not outlive it.
+  const keyboardMenu = async (what, label) => {
+    await mouse(await centre(label));
+    await sleep(300);
+    await ev(`${label}.focus()`);
+    await ev(`${label}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+    await until(() => ev(`!!document.querySelector('.menu[role=menu]')`), 3000, `${what}'s keyboard menu`);
+    await key("Escape", "Escape", 27);
+    await sleep(300);
+    check(`${what}: Escape out of a menu the keyboard opened leaves the keyboard on its label`, await ev(`document.activeElement === ${label}`));
+  };
+  await keyboardMenu("side panel tab", tabLabel(1));
+  await showDocs();
+  await keyboardMenu("file tab", fileTab);
   console.log("RINGS", js(rings));
   for (const [how, r] of Object.entries(rings)) {
     if (how === "tabKey") console.log("INFO", "Tab from a tab", js(r));

@@ -258,6 +258,23 @@ describe("a side pane's tab strip", () => {
     field.remove();
   });
 
+  it("goes back to the tab when the keyboard opens its menu after a press that ended as a drag", async () => {
+    /* A press that turns into a reorder drag never clicks. THE MUTANT: the label's dragend leaving the
+       press's `from` set, so a later menu key (a contextmenu with no pointerdown) read the stale one
+       and Escape sent the keyboard to the body rather than back to the tab. */
+    await mount();
+    const label = strip().getByRole("tab", { name: "Agent: apply" });
+    fireEvent.pointerDown(label);
+    fireEvent.dragStart(label, { dataTransfer: { setData: () => {}, effectAllowed: "" } });
+    fireEvent.dragEnd(label);
+    label.focus();
+    fireEvent.contextMenu(label);
+    expect(screen.getByRole("menu", { name: "Tab Agent: apply" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab Agent: apply" })).toBeNull());
+    expect(document.activeElement).toBe(label);
+  });
+
   it("mutes and unmutes a page from its tab's menu", async () => {
     const { push, muted } = broadcastingBridge();
     await mount();

@@ -706,7 +706,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
         data-active={path === active || undefined} data-pinned={pin || undefined}
         onPointerDown={press.down}
         onContextMenu={(e) => { e.preventDefault(); press.menuOpened(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
-        <button className="documents-tab-label" onClick={() => onSelect(path)} title={path}>
+        <button className="documents-tab-label" onClick={() => { press.take(); onSelect(path); }} title={path}>
           <FileMark path={path} size={14} />
           <span>{nameOf(path)}</span>
           {/* One dot for "not yet on disk", so the tab strip answers "is my work saved?" at a

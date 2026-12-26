@@ -152,16 +152,21 @@ export const isField = (el: Element | null): el is HTMLElement => el instanceof 
 export function useTabPress() {
   const from = useRef<HTMLElement | null>(null);
   const menuBack = useRef<HTMLElement | null>(null);
-  return {
-    from,
+  const press = {
     menuBack,
     /** The tab's pointerdown, which comes before the press moves the focus. */
     down: () => { from.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; },
-    /** The tab's contextmenu. */
-    menuOpened: () => {
+    /** What had the keyboard when the press began, once: a press that ends without a menu (a click, a drag) is over. */
+    take: () => {
       const back = from.current;
       from.current = null;
+      return back;
+    },
+    /** The tab's contextmenu. */
+    menuOpened: () => {
+      const back = press.take();
       menuBack.current = !back ? null : isField(back) ? back : document.body;
     },
   };
+  return press;
 }

@@ -305,12 +305,11 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           title={peek ? `${t.title} — a peek, not kept in the view` : whose ? `${tip} — ${whose}` : isIncognito || prTip ? tip : undefined}
           data-tip={peek || whose || isIncognito || prTip ? undefined : "clipped"}
           draggable={!peek} onDragStart={peek ? undefined : (e) => { e.dataTransfer.setData(REALM_ITEM_TYPE, t.id); e.dataTransfer.effectAllowed = "move"; if (!pin) beginDrag(t.id); }}
-          onDragEnd={() => setDrag(null)}
+          onDragEnd={() => { press.take(); setDrag(null); }}
           onPointerDown={press.down}
           onClick={() => {
             // The caret goes back where it was: choosing a tab is looking at it, not typing in it.
-            const back = press.from.current;
-            press.from.current = null;
+            const back = press.take();
             if (isField(back)) back.focus({ preventScroll: true });
             if (!active) run(() => openItem(t.id, leafId));
           }}

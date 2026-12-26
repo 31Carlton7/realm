@@ -101,6 +101,23 @@ describe("a file tab's menu", () => {
     }
     field.remove();
   });
+
+  it("goes back to the tab when the keyboard opens it after an earlier click on a file tab", async () => {
+    /* A click on a tab switches files and ends its press. THE MUTANT: the label's click leaving the
+       press's `from` set, so a later menu key (a contextmenu with no pointerdown) read the stale one
+       and Escape sent the keyboard to the body rather than back to the tab. */
+    await mount();
+    const tab = screen.getByTitle("todo.md").closest<HTMLElement>(".documents-tab")!;
+    const label = within(tab).getByTitle("todo.md");
+    fireEvent.pointerDown(label);
+    fireEvent.click(label);
+    label.focus();
+    fireEvent.contextMenu(label);
+    expect(screen.getByRole("menu", { name: "Tab todo.md" })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Tab todo.md" })).toBeNull());
+    expect(document.activeElement).toBe(label);
+  });
 });
 
 describe("pinned files", () => {
