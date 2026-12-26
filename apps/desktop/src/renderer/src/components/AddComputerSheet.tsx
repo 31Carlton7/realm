@@ -150,7 +150,7 @@ function Choose({ drivers, attach, ssh, go }: {
                 );
               }
               return (
-                <div key={id} className="cc-row">
+                <div key={id} className="cc-row cc-blocked">
                   {inner}
                   <span className="cc-end">{row.action === "settings"
                     ? <button type="button" className="btn sm" onClick={() => { closeSheet(); openSettingsPage("devices"); }}>Open Settings</button>
