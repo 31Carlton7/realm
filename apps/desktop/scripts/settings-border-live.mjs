@@ -172,19 +172,19 @@ async function measureCorners(tag, where) {
   }
 }
 
-/** Settings put away, and a new tab opened in the floating side panel beside the session (⌘⇧B). */
+/** Settings put away, a new session, and a new tab beside it in the floating side panel. */
 async function openPanel() {
+  const command = (name) => app.main.eval(`require("electron").BrowserWindow.getAllWindows().find((w) => w.isResizable()).webContents.send("app:command", ${js(name)})`);
   if (await evalIn(`!!document.querySelector('.page-overlay')`)) {
     for (const type of ["keyDown", "keyUp"]) await app.page.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
     await until(() => evalIn(`!document.querySelector('.page-overlay')`), 10_000, "Settings put away");
   }
   if (await evalIn(`!!document.querySelector('.panehost[data-panel="beside"]')`)) return;
-  await evalIn(`(() => { const p = document.querySelector('.panehost .view-main .panel'); p?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.activeElement?.blur?.(); return true; })()`);
-  for (const type of ["keyDown", "keyUp"]) {
-    await app.page.send("Input.dispatchKeyEvent", { type, modifiers: (process.platform === "darwin" ? 4 : 2) | 8, key: "B", code: "KeyB", windowsVirtualKeyCode: 66, nativeVirtualKeyCode: 66 });
-  }
-  await until(() => evalIn(`!!document.querySelector('.panehost[data-panel="beside"] .panel[data-rim-right]')`), 10_000, "the side panel beside the session");
-  await sleep(600);
+  await command("session.new");
+  await until(() => evalIn(`!!document.querySelector('.panehost .view-main .session-pane')`), 15_000, "a session in the pane");
+  await command("pane.newTab");
+  await until(() => evalIn(`!!document.querySelector('.panehost[data-panel="beside"] .panel[data-rim-right]')`), 15_000, "the side panel beside the session");
+  await sleep(800);
 }
 
 async function measure(tag) {
