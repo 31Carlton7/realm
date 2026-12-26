@@ -36,6 +36,18 @@
    When the loop stops it goes in one frame and the still is back in the same one. */
 .hero-backdrop[data-loop]:not([data-drawn]) { opacity: 0; }
 .hero-backdrop[data-under-loop] { visibility: hidden; }
+/* Over the chat's wall the pane's top is its canvas, solid through the depth the transcript dissolves
+   in, so text under the pane bar runs out into the pane's ground, not the wall's dots (the owner,
+   12-25). Below that the wall eases in over the same depth, so it has no edge where it starts. A wash
+   rather than a mask on the wall: the wall is opaque on the canvas, and a mask would show what is under
+   the pane, the see-through sheet. Only over a drawn wall, since one that could not draw shows that
+   sheet. */
+canvas.hero-backdrop[data-wall][data-drawn] ~ .transcript-wrap {
+  background: linear-gradient(var(--canvas) var(--fade-top-h),
+    color-mix(in srgb, var(--canvas) 84%, transparent) calc(var(--fade-top-h) * 1.25),
+    color-mix(in srgb, var(--canvas) 50%, transparent) calc(var(--fade-top-h) * 1.5),
+    color-mix(in srgb, var(--canvas) 16%, transparent) calc(var(--fade-top-h) * 1.75),
+    transparent calc(var(--fade-top-h) * 2)); }
 
 /* Over a picture each face moves its ink, not the picture: quiet text goes halfway to body ink and
    links a step toward it too, so the picture is taken toward the ground far less to keep them
