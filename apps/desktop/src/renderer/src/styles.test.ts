@@ -5148,11 +5148,14 @@ describe("row and control layout", () => {
     expect(actions).toContain("opacity: 0");
     expect(actions).toContain("pointer-events: none");
     // 12-25: the state and the actions cross-fade in the one slot, and nothing moves: the title keeps
-    // its width and its end fades out under the actions on the same timing.
+    // its width and a fade slides in over its end, under the actions, on the same timing.
     const shown = '.item:not([data-actions="0"]):hover';
     expect(bodiesFor(`${shown} .item-actions`).join(" ")).toContain("opacity: 1");
     expect(bodiesFor(`${shown} .item-trail`).join(" ")).toContain("opacity: 0");
-    expect(bodiesFor(`${shown} > .item-row`).join(" ")).toContain("--item-veil: 1");
+    expect(bodiesFor(`${shown} > .item-row :is(.item-title, .item-where)`).join(" ")).toContain("mask-position: 100% 0");
+    expect(bodiesFor('.item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where)').join(" ")).toContain("transition: mask-position var(--dur-hover) var(--ease-out)");
+    // A custom property eased here is matched against every rule on each frame, for the whole row.
+    expect(bodiesFor('.item:not([data-actions="0"]) > .item-row').join(" ").match(/--[\w-]+(?= var\(--dur-hover\))/g)).toEqual(["--sq-fill"]);
     expect(actions).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
     expect(bodiesFor(".item-trail").join(" ")).toContain("transition: opacity var(--dur-hover) var(--ease-out)");
     expect(RULES.filter((r) => r.selectors.some((sel) => /\.item\b[^,]*:hover/.test(sel)) && /padding-right|display:/.test(r.body)).map((r) => r.selectors.join(", "))).toEqual([]);
