@@ -506,6 +506,8 @@ export function AppearanceTab() {
   const setReduceMotion = useApp((s) => s.setReduceMotion);
   const themeBubble = useApp((s) => s.themeBubble);
   const setThemeBubble = useApp((s) => s.setThemeBubble);
+  const prompterLayout = useApp((s) => s.prompterLayout);
+  const setPrompterLayout = useApp((s) => s.setPrompterLayout);
   const appIcon = useAppIcon();
   const run = useApp((s) => s.run);
 
@@ -638,6 +640,12 @@ export function AppearanceTab() {
           {tabs(SESSION_VIEW_COPY.label, "settings-session-view", sessionView, SESSION_VIEWS.map((v) => [v, SESSION_VIEW_COPY.segments[v]] as const), setSessionViewDefault)}
         </div>
         {sessionView === "terminal" && <div className="sp-row sp-session-preview"><TerminalPreview /></div>}
+        <div className="sp-row sp-set" data-setting="prompter-layout">
+          <div className="txt"><div className="lbl">Prompter layout</div><div className="cap">One row puts the model, access, computer and context on a row of their own.</div></div>
+          {tabs("Prompter layout", "settings-prompter-layout", prompterLayout,
+            [["classic", "Classic"], ["one-row", "One row"], ["one-row-below", "One row, under"]], setPrompterLayout,
+            "Classic is today's prompter. One row keeps the card to the add button, your words, the mic and send. Its second row sits inside the card, or under it on the pane.")}
+        </div>
         {/* Any session can be in Terminal view from its own menu, so this shows whatever the default. */}
         <div className="sp-row sp-set" data-setting="terminal-prompter">
           <div className="txt"><div className="lbl">{TERMINAL_PROMPTER_COPY.label}</div><div className="cap">{TERMINAL_PROMPTER_COPY.detail}</div></div>

@@ -988,7 +988,7 @@
   --composer-picture-fill: color-mix(in srgb, var(--canvas) 84%, transparent);
   --composer-picture-blur: blur(32px) saturate(1.15);
 }
-:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip {
+:root .session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-layout="lifted"] .composer-understrip:where(:not([data-place="card"])) {
   background: var(--composer-picture-fill);
   backdrop-filter: var(--composer-picture-blur);
 }
@@ -1001,12 +1001,12 @@
 .session-pane[data-composer="hero"] .composer-understrip { align-self: flex-start; }
 /* Over a picture the strip is a capsule, so its chips are capsules seated one gap in from its ends,
    the gap they stand from its top and foot, and a chip lit at either end follows the strip's curve. */
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:where(:not([data-place="card"])) {
   --understrip-icon: var(--ink-2);
   border-radius: var(--r-pill);
   padding: 0 3px;
 }
-.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip .ghost-chip {
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-understrip:where(:not([data-place="card"])) .ghost-chip {
   border-radius: var(--r-pill);
   corner-shape: round;
 }
@@ -1427,3 +1427,83 @@
 .composer-host-note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 0 12px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .composer-host-note > svg { flex: none; color: var(--ink-3); }
 .composer-host-note > .btn { flex: none; white-space: nowrap; }
+
+/* ── One row (Settings ▸ Appearance ▸ Prompter layout) ─────────────────────
+   A concept beside Classic, off by default. The card's first row is the message alone: the "+", the
+   words, the mic and send, one line tall when empty. As the draft grows the card grows upward and the
+   "+", the mic and send stay on its last line, as Messages holds them. The second row is everything
+   that sets how the message runs, in one order: the model, the access and the mode it sets aside, the
+   computer and its checkout, and the context meter at the far end. It is the under-strip's quiet row
+   wherever it stands: inside the card under the words (`one-row`), with no rule between them since the
+   card holds none, or under the card on the pane's ground (`one-row-below`), where the strip was. */
+.composer-dock[data-prompter] .composer-line {
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: var(--sp-2);
+}
+/* Each end is one control tall and centres its buttons, so the 28px "+" and mic and the 32px send
+   share a centre line with the draft's line beside them. */
+.composer-dock[data-prompter] .composer-line > :is(.composer-opts, .composer-actions) {
+  flex: none;
+  height: var(--h-md);
+  align-items: center;
+}
+.composer-dock[data-prompter] .composer-line .composer-opts .composer-attach { margin-inline-start: 0; }
+/* The text box is exactly a control tall on one line: its inset is what the line leaves of the send's
+   height, so the first line's centre is the buttons' centre. The scroll fade keeps the same depth. */
+.composer-dock[data-prompter] .composer-line > .composer-editor {
+  --composer-text-inset: calc((var(--h-md) - var(--t-read-line) - 1em * var(--lh-shift)) / 2);
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+.composer-dock[data-prompter] .composer-line :is(.composer-highlight, .composer-input, .composer-hint) {
+  padding: var(--composer-text-inset) var(--sp-1-5);
+}
+
+/* The second row runs the card's full width in both places, so the meter ends on the same line as
+   send, and its chips start one gap in, where the "+" does. */
+.composer-dock[data-prompter] .composer-settings {
+  align-self: stretch;
+  height: auto;
+  min-height: var(--composer-foot-height);
+  gap: 2px;
+  padding: 0 var(--sp-2);
+}
+.composer-dock[data-prompter] .composer-settings > * { flex: none; }
+/* The two names of unbounded length take the slack and give it back first: the checkout, then the
+   model's own name. Everything else keeps its width until its step below. */
+.composer-dock[data-prompter] .composer-settings > :is(.model-chip, [aria-label="Workspace"], .strip-host-project) { flex: 0 1 auto; min-width: 0; }
+.composer-dock[data-prompter] .composer-settings .chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-dock[data-prompter] .composer-settings > .understrip-end { margin-left: auto; }
+.composer-dock[data-prompter] .composer-settings .composer-dictation-fetching { flex: none; margin: 0; padding: 0 6px; font-size: var(--t-meta); }
+.composer-dock[data-prompter] .composer-settings .strip-machine svg[data-brand="apple"] { translate: 0 -1px; }
+/* Inside the card the row is part of the card's face, with the card's padding under it. Over a
+   picture it takes none of the strip's capsule (the hero rules above skip it), since the card is
+   already the ground it stands on. */
+.composer-dock[data-prompter] .composer-settings[data-place="card"] { padding-bottom: var(--sp-2); }
+
+/* What gives way as the pane narrows, in order. The computer's name goes to its mark; the access goes
+   to its short word and the mode word leaves (the card's tint still says the mode, as in Classic);
+   the model's level and bolt go, and the checkout goes to its mark; then the computer leaves the row
+   for a session on this Mac (one on another computer keeps its mark, the row's only sign of where it
+   runs), the pull request leaves, and the meter keeps its ring without the figure. The first row
+   never changes. */
+@container (max-width: 560px) {
+  .composer-dock[data-prompter] .composer-settings .strip-machine .chip-label { display: none; }
+}
+@container (max-width: 500px) {
+  .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
+  .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
+}
+@container (max-width: 460px) {
+  .composer-dock[data-prompter] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }
+  .composer-dock[data-prompter] .composer-settings :is([aria-label="Workspace"], .strip-host-project) .chip-label { display: none; }
+}
+@container (max-width: 400px) {
+  .composer-dock[data-prompter] .composer-settings .strip-machine:not(.strip-elsewhere) { display: none; }
+  .composer-dock[data-prompter] .composer-settings .understrip-pr-slot { display: none; }
+  .composer-dock[data-prompter] .composer-settings .usage-pct { display: none; }
+}
