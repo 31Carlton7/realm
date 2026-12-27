@@ -18,7 +18,7 @@ export const TERMINALS_HISTORY_DEFAULT = false;
 /** What Settings says, in the words design.md asks for: name the thing, not the feeling. */
 export const TERMINALS_HISTORY_COPY = {
   label: "Keep terminal scrollback",
-  detail: "Realm stores what your terminals printed so a pane comes back with its output after a restart. Terminal output is whatever your shell printed — including anything a command echoed. Turning this off deletes what has been kept.",
+  detail: "Realm keeps what your terminals printed, so a pane comes back with its output after a restart. That includes anything a command echoed. Turning this off deletes what has been kept.",
 } as const;
 
 /**
