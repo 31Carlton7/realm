@@ -150,7 +150,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     frame = 0;
     placing = false;
     if (!skipped.length) return;
-    // Find has just scrolled to its first match, before that scroll is reported: that is the place now.
+    // An offset written since the last hold and not reported yet (Find going to its match) is the place now.
     if (scroller.scrollTop !== written) scrolledAway = true;
     retake();
     for (const { row } of skipped) unskip(row);
@@ -196,7 +196,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
    * height (new since) is laid out.
    */
   const shown = () => {
-    // A catch-up still under way goes on as it is, from the place it holds.
+    // A catch-up still under way goes on from the place it holds; Find and a selection want every row.
     if (moving() || wrap?.hasAttribute("data-finding") || selected()) return;
     const end = atEnd();
     const rows = [...col.children];
@@ -207,20 +207,21 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     let y = 0;
     for (const row of rows) { tops.push(y); y += heights.get(row) ?? 0; }
     const top = from ? tops[left]! - from.at : y - view;
-    const found: Skipped[] = [];
+    const found: Array<Skipped & { height: number }> = [];
     rows.forEach((row, i) => {
-      if (!(row instanceof HTMLElement)) return;
       const height = heights.get(row);
-      if (height === undefined) return;
+      if (!(row instanceof HTMLElement) || height === undefined) return;
       const bottom = tops[i]! + height;
       const distance = bottom < top ? top - bottom : tops[i]! > top + view ? tops[i]! - (top + view) : 0;
-      if (distance <= view * NEAR_VIEWS) return;
+      if (distance > view * NEAR_VIEWS) found.push({ row, distance, height });
+    });
+    // A chat most of whose rows are near the reader is short: laying it all out costs little, so it is left as it is.
+    if (found.length * 2 <= rows.length) return;
+    for (const { row, height } of found) {
       row.style.setProperty("contain-intrinsic-block-size", `auto ${height}px`);
       row.style.setProperty("content-visibility", "auto");
-      found.push({ row, distance });
-    });
-    if (!found.length) return;
-    skipped = found;
+    }
+    skipped = found.map(({ row, distance }) => ({ row, distance }));
     held = from ?? { end: true };
     scrolledAway = false;
     moved();
@@ -262,12 +263,31 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   const finding = new MutationObserver(() => { if (wrap?.hasAttribute("data-finding")) finish(); });
   if (wrap) finding.observe(wrap, { attributes: true, attributeFilter: ["data-finding"] });
 
+  /**
+   * The view was moved during a catch-up by someone else (a jump to a message, the scroll track): the
+   * skipped rows near where it is now are laid out before it is drawn. The browser would draw them blank
+   * for a frame, as it only lays out a skipped row once it has seen it on screen.
+   */
+  const reveal = () => {
+    const box = scroller.getBoundingClientRect();
+    const margin = box.height * NEAR_VIEWS;
+    const near = skipped.filter(({ row }) => {
+      const r = row.getBoundingClientRect();
+      return r.bottom > box.top - margin && r.top < box.bottom + margin;
+    });
+    if (!near.length) return;
+    retake();
+    for (const { row } of near) unskip(row);
+    skipped = skipped.filter((s) => !near.includes(s));
+    hold();
+  };
+
   const onScroll = () => {
     // A scroll reported at a width the observer has not seen yet is the layout's: scroll anchoring keeps
     // a line inside the row, not the row. The observer puts the row back next.
     if (scroller.clientWidth !== width) return;
     if (!moving()) rest = place();
-    else if (scroller.scrollTop !== written) scrolledAway = true;
+    else if (scroller.scrollTop !== written) { scrolledAway = true; reveal(); }
   };
   const onSelect = () => { if (moving() && selected()) finish(); };
   document.addEventListener("selectionchange", onSelect);

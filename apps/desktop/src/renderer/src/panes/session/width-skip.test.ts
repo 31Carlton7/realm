@@ -658,6 +658,40 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     skip();
   });
 
+  it("marks nothing in a chat only one row of which is far: one tall reply under the prompt", () => {
+    const stage = stageChat([80, 850, 30, 40, 30, 15]);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    hide(stage);
+    showAgain(stage, skip);
+    expect(stage.rows.filter((r) => r.getAttribute("style"))).toEqual([]);
+    skip();
+  });
+
+  it("lays out the rows near where a jump lands during the catch-up, before it is drawn", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    hide(stage);
+    showAgain(stage, skip);
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    expect(stage.skipped()).toBeGreaterThan(100);
+    // The scroll track: the offset written, and its scroll reported before the next frame is drawn.
+    scrollTo(stage, 50000);
+    expect(nearRows(stage).filter((r) => r.style.getPropertyValue("content-visibility"))).toEqual([]);
+    const reader = readerRow(stage);
+    const there = stage.at(reader);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(there);
+    skip();
+  });
+
   it("marks nothing with Find open, or with chat text selected", () => {
     const stage = stageChat(LONG);
     const wrap = document.createElement("div");
