@@ -769,6 +769,30 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     skip();
   });
 
+  it("keeps where the reader scrolled during a catch-up through leaving and coming back again", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    hide(stage);
+    stage.rows[5]!.dataset.words = "2000";
+    showAgain(stage, skip);
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    scrollTo(stage, stage.scroller.scrollTop - 6000);
+    const reader = readerRow(stage);
+    const there = stage.at(reader);
+    hide(stage);
+    showAgain(stage, skip);
+    expect(stage.at(reader)).toBe(there);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(there);
+    skip();
+  });
+
   it("skips a row at the height it last had on screen, and never one it has not seen", () => {
     const stage = stageChat(LONG);
     const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
