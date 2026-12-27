@@ -200,6 +200,7 @@ try {
           JSON.stringify(shown) === JSON.stringify(WANT[view]) && seen.cols.every((c) => c.count === c.cards)
             && new Set(visible.map((c) => c.top)).size === 1 && seen.cols.every((c) => c.over <= 0 && c.titleLines <= 2 && c.gaps.length <= 1)
             && seen.pageOver <= 0 && seen.scrollLeft === 0, seen);
+        if (view === "stage" && width === "wide") row(`${look} wide stage: all five columns fit without scrolling`, seen.scrollWidth <= seen.stripWidth, { scrollWidth: seen.scrollWidth, stripWidth: seen.stripWidth });
         if (view === "stage") row(`${look} ${width} stage: the person's two cards are marked, in Working and In review`,
           seen.cols.find((c) => c.label === "Working").yours === 1 && seen.cols.find((c) => c.label === "In review").yours === 1, seen.cols.map((c) => [c.label, c.yours]));
         await shot(`${look}-${width}-${view}`);
