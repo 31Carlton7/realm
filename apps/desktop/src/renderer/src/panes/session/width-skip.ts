@@ -14,6 +14,12 @@
  * once the width is back where it was, every row is exactly where it was. The place is taken again
  * whenever the view scrolls by anything but this hold: the reader, the scroll track, a jump to a
  * message or to the end.
+ *
+ * Coming back to a chat that was hidden behind another does the same: its slot was `display: none`, so
+ * showing it would lay out every row at once. The rows far from where the reader left are skipped at the
+ * heights they last had, and caught up as above. Those heights come from an observer on the rows while
+ * the chat is on screen, so nothing is read on the way out, and they stay right as rows are added or
+ * grow. Nothing is skipped with find open or text selected, as in a drag.
  */
 
 /** How long the width stays still before it counts as settled. */
@@ -26,14 +32,16 @@ const BATCH = 6;
 
 type Skipped = { row: HTMLElement; distance: number };
 type Place = { end: true } | { end: false; row: Element; at: number };
+export type WidthSkip = (() => void) & { shown: () => void };
 
 /**
  * `atEnd` says whether the transcript is keeping its reader at the end. That reader's place is the
  * transcript's own `stick` to keep, after every layout, including the catch-up's: it alone knows a
  * folding permission card holds the end above the bottom.
  */
-export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement, wrap: HTMLElement | null, atEnd: () => boolean): () => void {
+export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement, wrap: HTMLElement | null, atEnd: () => boolean): WidthSkip {
   let width = scroller.clientWidth;
+  let view = scroller.clientHeight;
   let skipped: Skipped[] = [];
   let holding = false;
   let settle: ReturnType<typeof setTimeout> | undefined;
@@ -159,6 +167,61 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     written = scroller.scrollTop;
   };
 
+  /** Each row's height as it was last laid out on screen. */
+  const heights = new WeakMap<Element, number>();
+  const sizes = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const box = entry.borderBoxSize[0];
+      // A hidden chat's rows have no box: they keep the height they had.
+      if (box && box.inlineSize > 0) heights.set(entry.target, box.blockSize);
+    }
+  });
+  for (const row of col.children) sizes.observe(row);
+  const rowsChanged = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) if (node instanceof Element) sizes.observe(node);
+      for (const node of record.removedNodes) if (node instanceof Element) sizes.unobserve(node);
+    }
+  });
+  rowsChanged.observe(col, { childList: true });
+
+  /**
+   * The chat is shown again, before anything reads its layout. Where each row is comes from the kept
+   * heights, laid end to end from the row the reader left at the top of the view, or from the end. The
+   * gaps between rows are left out, so a row is never nearer than it looks here. A row with no kept
+   * height (new since) is laid out.
+   */
+  const shown = () => {
+    if (holding || wrap?.hasAttribute("data-finding") || selected()) return;
+    const end = atEnd();
+    const rows = [...col.children];
+    const from = !end && rest && !rest.end ? rest : null;
+    const left = from ? rows.indexOf(from.row) : -1;
+    if (!end && left < 0) return;
+    const tops: number[] = [];
+    let y = 0;
+    for (const row of rows) { tops.push(y); y += heights.get(row) ?? 0; }
+    const top = from ? tops[left]! - from.at : y - view;
+    const already = new Set(skipped.map((s) => s.row));
+    const found: Skipped[] = [];
+    rows.forEach((row, i) => {
+      if (!(row instanceof HTMLElement)) return;
+      const height = heights.get(row);
+      if (height === undefined || already.has(row)) return;
+      const bottom = tops[i]! + height;
+      const distance = bottom < top ? top - bottom : tops[i]! > top + view ? tops[i]! - (top + view) : 0;
+      if (distance <= view * NEAR_VIEWS) return;
+      row.style.setProperty("contain-intrinsic-block-size", `auto ${height}px`);
+      row.style.setProperty("content-visibility", "auto");
+      found.push({ row, distance });
+    });
+    if (!found.length) return;
+    skipped = [...skipped, ...found];
+    held = from ?? { end: true };
+    scrolledAway = false;
+    moved();
+  };
+
   const ro = new ResizeObserver(() => {
     // A hidden pane (another tab in front) has no layout to read: the catch-up waits, rows and place
     // as they were. Shown again at the width it had, it only goes on with what was left.
@@ -171,6 +234,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     }
     const back = hidden;
     hidden = false;
+    view = scroller.clientHeight;
     if (scroller.clientWidth === width) {
       if (back && (skipped.length || placing)) moved();
       return;
@@ -228,8 +292,10 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) window.addEventListener(type, onUp, true);
   window.addEventListener("blur", onUp);
 
-  return () => {
+  const stop = () => {
     ro.disconnect();
+    sizes.disconnect();
+    rowsChanged.disconnect();
     finding.disconnect();
     clearTimeout(settle);
     clearTimeout(resized);
@@ -243,4 +309,5 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     for (const { row } of skipped) unskip(row);
     skipped = [];
   };
+  return Object.assign(stop, { shown });
 }
