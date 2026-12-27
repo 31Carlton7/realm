@@ -290,12 +290,16 @@ function judgeFor(until: Until, startedAt: number, told: (sha: string) => Set<st
       // With no check required, any failure is worth reading at once. The jobs still going are named, so
       // their results are looked at too before a push, and the fixes go up together.
       const going = [...live.checks.filter((c) => c.phase !== "done").map((c) => word(c.name)), ...byHand.filter((r) => r.phase !== "done").map((r) => `${word(r.name)} (started by hand)`)];
-      const failed = [...live.checks.filter((c) => c.state === "failure").map((c) => word(c.name)), ...byHand.filter((r) => r.conclusion === "failure").map((r) => `${word(r.name)} (started by hand)`)];
+      // By run id for those started by hand: several at one head can share their workflow's name.
+      const failed = new Map([
+        ...live.checks.filter((c) => c.state === "failure").map((c) => [`check ${c.name}`, word(c.name)] as const),
+        ...byHand.filter((r) => r.conclusion === "failure").map((r) => [`run ${r.id}`, `${word(r.name)} (started by hand)`] as const),
+      ]);
       const early = told(live.headSha);
-      if (!live.checks.some((c) => c.required) && failed.some((n) => !early.has(n)) && going.length > 0) {
-        for (const n of failed) early.add(n);
+      if (!live.checks.some((c) => c.required) && [...failed.keys()].some((k) => !early.has(k)) && going.length > 0) {
+        for (const k of failed.keys()) early.add(k);
         const named = going.length > STILL_RUNNING_NAMED ? `${going.slice(0, STILL_RUNNING_NAMED).join(", ")} and ${going.length - STILL_RUNNING_NAMED} more` : going.join(", ");
-        return `${failed.join(", ")} failed, and ${going.length} ${going.length === 1 ? "job is" : "jobs are"} still running: ${named}. `
+        return `${[...failed.values()].join(", ")} failed, and ${going.length} ${going.length === 1 ? "job is" : "jobs are"} still running: ${named}. `
           + "Read the failure now, but before you push a fix, call pr_wait again and read how the others end, so every fix goes up in one push. "
           + "It returns early again only for a failure it has not told you of.";
       }
@@ -308,7 +312,7 @@ function judgeFor(until: Until, startedAt: number, told: (sha: string) => Set<st
       }
       if (going.length > 0) return null;
       if (live.checks.length > 0 ? !checksFinished(live) : live.checkedAt - head.since < NO_CHECKS_MS) return null;
-      return failed.length > 0 ? "Every check is done, and not all passed." : "Every check is done, and none failed.";
+      return failed.size > 0 ? "Every check is done, and not all passed." : "Every check is done, and none failed.";
     },
   };
 }

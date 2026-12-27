@@ -272,6 +272,19 @@ describe("pr_wait and the runs started by hand", () => {
     ]);
   });
 
+  it("returns early again when a second run of the same workflow fails", async () => {
+    // THE MUTANT: failures remembered by name. The second Live check would then not end the wait.
+    const going = byHand(9, { phase: "running", conclusion: null });
+    r.dispatch(HEAD, [byHand(7, { conclusion: "failure" }), byHand(8, { phase: "running", conclusion: null }), going]);
+    await r.wait().done;
+    const again = r.wait();
+    await tick(0);
+    expect(again.result).toBeNull();
+    r.dispatch(HEAD, [byHand(7, { conclusion: "failure" }), byHand(8, { conclusion: "failure" }), going]);
+    await tick(30_000);
+    expect(text(again.result!)).toContain("1 job is still running: Live check (started by hand).");
+  });
+
   it("does not count a run started by hand at an earlier head", async () => {
     r.answer(reading({ headSha: "bbb2222333" }));
     r.dispatch(HEAD, [byHand(7, { phase: "running", conclusion: null }), byHand(8, { conclusion: "failure" })]);
