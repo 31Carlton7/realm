@@ -103,12 +103,15 @@ const rect = (id) => ev(`(() => { const r = ${tabEl(id)}.getBoundingClientRect()
 /** Every drop and dragend in the window, seen first (capture), with where it went. */
 const listen = () => ev(`(() => { if (window.__dragLog) return true; window.__dragLog = [];
   const say = (el) => !el ? null : el.nodeType !== 1 ? "#" + el.nodeName : el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : "");
-  window.addEventListener("dragover", (e) => { window.__lastOver = { x: Math.round(e.clientX), target: say(e.target), inStrip: !!e.target?.closest?.(".panel[data-tabbed] .pane-tabs"), accepted: e.defaultPrevented }; });
+  const hit = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); return { hit: say(el), hitTab: el?.closest?.(".pane-tab")?.dataset.id ?? null }; };
+  window.addEventListener("dragover", (e) => { window.__overs = [...(window.__overs ?? []).slice(-3), { x: Math.round(e.clientX), target: say(e.target), tab: e.target?.closest?.(".pane-tab")?.dataset.id ?? null,
+    ...hit(e), accepted: e.defaultPrevented, dropEffect: e.dataTransfer?.dropEffect ?? null }]; });
+  for (const type of ["dragenter", "dragleave"]) window.addEventListener(type, (e) => window.__dragLog.push({ type, x: Math.round(e.clientX), target: say(e.target), tab: e.target?.closest?.(".pane-tab")?.dataset.id ?? null }), true);
   for (const type of ["dragstart", "drop", "dragend"]) window.addEventListener(type, (e) => window.__dragLog.push({ type, x: Math.round(e.clientX), y: Math.round(e.clientY),
     target: say(e.target), inStrip: !!e.target?.closest?.(".panel[data-tabbed] .pane-tabs"), tab: e.target?.closest?.(".pane-tab")?.dataset.id ?? null,
     dropEffect: e.dataTransfer?.dropEffect ?? null }), true);
   return true; })()`);
-const takeLog = () => ev(`(() => { const l = window.__dragLog ?? []; window.__dragLog = []; const o = window.__lastOver ?? null; window.__lastOver = null; return o ? [...l, { type: "lastDragover", ...o }] : l; })()`);
+const takeLog = () => ev(`(() => { const l = window.__dragLog ?? []; window.__dragLog = []; const o = window.__overs ?? []; window.__overs = []; return [...l, ...o.map((x) => ({ type: "dragover", ...x }))]; })()`);
 
 /** The order a drop after `target` leaves: `id` taken out, put back right after `target`. */
 const expectAfter = (order, id, target) => { const rest = order.filter((x) => x !== id); rest.splice(rest.indexOf(target) + 1, 0, id); return rest; };
