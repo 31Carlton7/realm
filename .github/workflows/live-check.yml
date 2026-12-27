@@ -251,7 +251,34 @@ jobs:
           sed -i.bak '/_authToken/d' ~/.npmrc && rm ~/.npmrc.bak
           if grep -q '_authToken' ~/.npmrc; then echo "::error::~/.npmrc still holds a token"; exit 1; fi
 
-      - run: pnpm build
+      # Another check of a commit already built here takes that build. ref may be a branch, so the key is
+      # the commit it stood at. Saved before the check runs, so nothing a check writes gets into it.
+      - id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore this commit's build
+        id: build
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            apps/desktop/out
+            apps/desktop/native/bin
+            apps/server/dist
+          key: live-build-${{ runner.os }}-${{ runner.arch }}-${{ steps.commit.outputs.sha }}
+
+      - name: Build
+        if: steps.build.outputs.cache-hit != 'true'
+        run: pnpm build
+
+      - name: Save this commit's build
+        if: steps.build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            apps/desktop/out
+            apps/desktop/native/bin
+            apps/server/dist
+          key: ${{ steps.build.outputs.cache-primary-key }}
 
       # Ubuntu's AppArmor keeps an unprivileged process from making the user namespaces Chromium's sandbox
       # runs in, and Electron exits at launch without them.
