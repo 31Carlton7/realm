@@ -144,7 +144,7 @@
 .tm-board-views { height: var(--h-sm); flex: none; }
 .tm-board-views > label { padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
 .tm-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(192px, 1fr); gap: var(--sp-3); align-items: start;
-  overflow-x: auto; scroll-snap-type: x mandatory; }
+  overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; }
 .tm-col { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; scroll-snap-align: start; }
 .tm-col-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-sm); margin: 0; padding: 0 var(--sp-1);
   font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
