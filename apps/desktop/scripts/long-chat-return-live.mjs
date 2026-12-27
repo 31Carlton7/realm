@@ -99,7 +99,7 @@ const PROBE = `(() => {
     const end = Math.round(t.scrollHeight - t.scrollTop - t.clientHeight);
     const row = rows.find((r) => r.getBoundingClientRect().bottom > v.top + 1);
     // A reply streaming in can be a few pixels past a reader who is at the end: the case says which it is.
-    st.t = t; st.row = row; st.atEnd = atEnd ?? end <= 1; st.pause = false; st.fresh = false; st.stale = null; st.kept = null;
+    st.t = t; st.row = row; st.atEnd = atEnd ?? end <= 1; st.pause = false; st.fresh = false; st.stale = null; st.kept = null; st.before = null; st.shift = null;
     // Every offset written to the chat, and every scroll it reports, from here: where a place went.
     st.writes = [];
     if (!t.__spied) {
@@ -134,6 +134,11 @@ const PROBE = `(() => {
     return { paused: st.pause, top: Math.round(t.scrollTop), viewTop: Math.round(v.top), viewHeight: t.clientHeight, pad: pad.paddingTop + ' ' + pad.paddingBottom, off: st.atEnd ? Math.round(t.scrollHeight - t.scrollTop - t.clientHeight) : st.row.isConnected ? +(st.row.getBoundingClientRect().top - v.top - st.place.at).toFixed(2) : null,
       height: t.scrollHeight, skipped, skippedInView, blank };
   };
+  st.layout = () => { const col = st.t.querySelector('.transcript-col'), top = col.getBoundingClientRect().top;
+    return [...col.children].map((row) => { const b = row.getBoundingClientRect(); return { row, top: b.top - top, height: b.height, skipped: row.style.contentVisibility === 'auto' }; }); };
+  const margins = (e) => { if (!e) return null; const c = getComputedStyle(e); return [c.marginTop, c.marginBottom, c.paddingTop, c.paddingBottom, c.display].join(' '); };
+  const describe = (now, was) => ({ cls: now.row.className, tag: now.row.tagName, height: now.height, wasHeight: was.height, wasSkipped: was.skipped, own: margins(now.row),
+    first: margins(now.row.firstElementChild), last: margins(now.row.lastElementChild), children: now.row.children.length, html: now.row.outerHTML.replace(/>[^<]+</g, '><').slice(0, 300) });
   st.watch = (limitMs = 8000) => new Promise((resolve) => {
     const frames = [], ch = new MessageChannel(), t0 = performance.now();
     let clearSince = null;
@@ -147,6 +152,7 @@ const PROBE = `(() => {
         // The heights rows were skipped at, against the heights they have once laid out.
         if (r.skipped && !st.kept) st.kept = new Map([...st.t.querySelector('.transcript-col').children].filter((row) => row.style.contentVisibility === 'auto')
           .map((row) => [row, parseFloat(row.style.containIntrinsicBlockSize.replace('auto', ''))]));
+        if (r.skipped && !st.before) st.before = st.layout();
         if (r.skipped === 0) { if (clearSince === null) clearSince = now; } else clearSince = null;
       }
       if (now > limitMs || (clearSince !== null && now - clearSince > 400 && frames.length > 3)) {
@@ -154,6 +160,18 @@ const PROBE = `(() => {
         st.stale = [...(st.kept ?? [])].filter(([row, h]) => Math.abs(row.getBoundingClientRect().height - h) > 0.5)
           .map(([row, h]) => ({ i: rows.indexOf(row), cls: row.className, kept: h, real: row.getBoundingClientRect().height }));
         st.kept = null;
+        // Where the chat's height went: each row's top in the column while rows were skipped, against once all are laid out.
+        if (st.before) {
+          const after = st.layout(), before = st.before;
+          st.shift = [];
+          for (let i = 1; i < after.length; i++) {
+            const a = before.find((b) => b.row === after[i].row), p = before.find((b) => b.row === after[i - 1].row);
+            if (!a || !p) continue;
+            const gap = (a.top - p.top) - (after[i].top - after[i - 1].top);
+            if (Math.abs(gap) > 0.5) st.shift.push({ i: i - 1, gap, prev: describe(after[i - 1], p), next: describe(after[i], a) });
+          }
+          st.before = null;
+        }
         return resolve(frames);
       }
       requestAnimationFrame(() => ch.port2.postMessage(0));
@@ -243,6 +261,7 @@ try {
     const frames = await watching;
     const writes = await page.eval(`window.__lcr.writes.slice(0, 30)`);
     const stale = await page.eval(`window.__lcr.stale ?? []`);
+    const shift = await page.eval(`window.__lcr.shift ?? []`);
     const after = await page.eval(`({ ...window.__lcr.read(), ticks: [...(window.__lcr.t.closest('.transcript-wrap')?.parentElement?.querySelectorAll('.track-tick') ?? [])].map((k) => k.style.top) })`);
     const why = [];
     const watched = frames.filter((f) => !f.paused);
@@ -262,11 +281,12 @@ try {
     if (check) why.push(...(await check()));
     const lastSkip = frames.findLastIndex((f) => f.skipped > 0);
     const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, place: { top: place.top, viewTop: place.viewTop, viewHeight: place.viewHeight, pad: place.pad }, frames: frames.length, firstSkipped,
-      caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), stale, ...(why.length ? { writes } : {}) };
+      caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), stale, shift, ...(why.length ? { writes } : {}) };
     results.cases.push(row);
     write();
     console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? ` — ${why.join("; ")}` : ""}`);
     if (!row.ok) failed = true;
+    for (const s of shift) console.log(`     row ${s.i} to ${s.i + 1}: ${s.gap} px more while skipped; ${js(s.prev)}; next ${js(s.next)}`);
     await sleep(300);
   }
 
