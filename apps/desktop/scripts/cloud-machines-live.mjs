@@ -223,7 +223,7 @@ async function main() {
   await until(() => evalIn(`!!${top}?.textContent.includes("Remove " + ${js(name)})`), 10_000, "the remove confirm");
   check("Remove asks first, naming the machine", (await evalIn(`${top}.textContent`)).includes(name));
   check("nothing is deleted before the confirm", !calls().some((c) => c.startsWith("compute instances delete")));
-  await shots("remove-confirm", { sel: '.sheet[role="dialog"]', after: async () => {
+  await shots("remove-confirm", { sel: '.cc-sheet[role="dialog"]', after: async () => {
     if (!(await evalIn(`!!${top}?.textContent.includes("Remove " + ${js(name)})`))) { await removeFrom(name); await until(() => evalIn(`!!${top}?.textContent.includes("Remove " + ${js(name)})`), 10_000, "confirm"); }
   } });
 
