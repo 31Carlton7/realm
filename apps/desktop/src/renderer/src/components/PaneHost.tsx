@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type JSX } from "react";
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle } from "react-resizable-panels";
-import { allItems, clampPanelShare, findLeaf, firstLeaf, minRoomOf, primaryLeaves, tabOwner, type Item, type Layout, type LayoutLeaf, type LayoutSplit, type Room } from "@realm/contracts";
+import { PANE_DIVIDER, allItems, clampPanelShare, findLeaf, firstLeaf, minRoomOf, primaryLeaves, tabOwner, type Item, type Layout, type LayoutLeaf, type LayoutSplit, type Room } from "@realm/contracts";
 import { useApp, type DropEdge } from "../state/store";
 import { useYourBackgrounds } from "../state/your-backgrounds";
 import { resolveBackdrop } from "../panes/session/backdrop-gallery";
@@ -359,33 +359,26 @@ export function PaneHost(p: PaneHostProps) {
     if (!sessionHeld && mainBox.current && mainBox.current.offsetWidth > 0) mainWidth.current = mainBox.current.offsetWidth;
     if (place.kind === "beside" && !move && !sessionHeld && column.current) restWidth.current = column.current.offsetWidth;
   });
-  /* Beside the panes the panel floats on the frame's colour, so the frame's rim ends where the main
-     panes do (sidebar.css, `--rim-end`). Written on the two boxes that draw the rim and the panes'
-     ground; the property is not inherited, so a drag restyles those two and nothing inside them. */
-  const floating = place.kind === "beside" && !!shownMain;
-  useLayoutEffect(() => {
-    const frame = host.current?.closest<HTMLElement>(".workspace-frame");
-    const ground = host.current?.closest<HTMLElement>(".main");
-    const mainEl = mainBox.current;
-    if (!frame || !ground) return;
-    const boxes = [frame, ground];
-    if (!floating || !mainEl) { for (const b of boxes) b.style.removeProperty("--rim-end"); return; }
-    const measure = () => {
-      const end = mainEl.getBoundingClientRect().right;
-      const rights = boxes.map((b) => b.getBoundingClientRect().right);
-      boxes.forEach((b, i) => b.style.setProperty("--rim-end", `${Math.max(0, rights[i]! - end)}px`));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(mainEl); ro.observe(frame);
-    return () => { ro.disconnect(); for (const b of boxes) b.style.removeProperty("--rim-end"); };
-  }, [floating]);
   const besideStyle: CSSProperties | undefined = place.kind === "beside" && !sessionAway
     ? (place.width > 0 ? { width: place.width } : { width: `${clampPanelShare(p.panelShare) * 100}%` })
     : undefined;
   const panelStyle = move
     ? { ...(move.dir === "open" && move.armed ? besideStyle : { width: 0 }), "--panel-w": `${move.w}px` } as CSSProperties
     : besideStyle;
+  /* Beside the panes the panel floats on the frame's colour, so the panes' rim ends where they do
+     (sidebar.css, `--rim-end`): the panel's width and its edge's in from the host's right, written on
+     the box that draws the rim in the same commit as the panel's own width. Put away, the session
+     leaves the panel the host's width and takes its edge. */
+  const floating = place.kind === "beside" && !!shownMain;
+  const panelWidth = panelStyle?.width;
+  const rimEnd = !floating ? undefined : sessionAway ? "100%" : typeof panelWidth === "number" ? `${panelWidth}px` : panelWidth;
+  useLayoutEffect(() => {
+    const ground = host.current?.closest<HTMLElement>(".main");
+    if (!ground || rimEnd === undefined) return;
+    ground.style.setProperty("--rim-end", rimEnd);
+    ground.style.setProperty("--rim-edge", sessionAway ? "0px" : `${PANE_DIVIDER}px`);
+    return () => { ground.style.removeProperty("--rim-end"); ground.style.removeProperty("--rim-edge"); };
+  }, [rimEnd, sessionAway]);
   return (
     <OwnerCueContext.Provider value={cue}>
       <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} data-session-back={sessionBack || undefined} data-panel-move={move?.dir} inert={p.covered || undefined}>

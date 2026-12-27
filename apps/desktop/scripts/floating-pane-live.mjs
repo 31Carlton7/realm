@@ -168,12 +168,14 @@ const CORNER = "13.68px";
 let GAP_END = 7;
 const near = (v, want, tol = 0.05) => Math.abs(parseFloat(v) - want) <= tol;
 
-/** The rim's boxes: the computed `right` of the frame's two and the sheet's two, and `--rim-end` on each. */
+/** The rim's boxes: the computed `right` of the frame's two and the sheet's two, and, beside the floating
+ *  panel, how far in from the frame's right and the sheet's box the chat ends, from the laid-out boxes. */
 const rimFacts = () => ev(`(() => { const f = document.querySelector(".workspace-frame"), m = document.querySelector(".main"), r = f.getBoundingClientRect();
   const right = (e, p) => getComputedStyle(e, p).right;
+  const v = document.querySelector('.panehost[data-panel="beside"] > .view-main')?.getBoundingClientRect();
   return { pageOpen: document.querySelector(".app").hasAttribute("data-page-open"), kind: ${S}.pageOverlay?.kind ?? null,
     frame: [right(f, "::before"), right(f, "::after")], sheet: [right(m, "::before"), right(m, "::after")],
-    rimEnd: parseFloat(f.style.getPropertyValue("--rim-end")) || 0, sheetEnd: parseFloat(m.style.getPropertyValue("--rim-end")) || 0,
+    rimEnd: v ? r.right - v.right : 0, sheetEnd: v ? m.getBoundingClientRect().right - v.right : 0,
     frameRight: r.right, bottom: r.bottom }; })()`);
 
 /** One row of a 2x capture at `y`: the column at `x0` against its neighbours 12 pt either side. */
@@ -577,7 +579,7 @@ try {
     await until(() => ev(`!${BODY}`), 5_000, "the panel closed").catch(() => {});
     await sleep(900);
     await shoot2x(`${TAG}-${look.name}-closed.png`);
-    const rim = await ev(`({ rimEnd: document.querySelector(".workspace-frame").style.getPropertyValue("--rim-end"), right: getComputedStyle(document.querySelector(".main"), "::after").right })`);
+    const rim = await ev(`({ rimEnd: document.querySelector(".main").style.getPropertyValue("--rim-end"), right: getComputedStyle(document.querySelector(".main"), "::after").right })`);
     console.log(`${look.name} closed via ${toggle}: ${js(rim)}`);
     if (AFTER) row(`${look.name}: closed, the sheet ends at the window's gap`, rim.rimEnd === "" && rim.right === "7px", rim);
     await ev(`(() => { document.querySelector('[aria-label="Show side panel"]')?.click(); return true; })()`);

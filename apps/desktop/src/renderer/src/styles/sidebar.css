@@ -63,7 +63,7 @@
    to buy four pixels is a stacking change the rest of the shell would have to live with. Placed
    rather than flowed, so the rows beside it lay out as though it were not there. */
 .sb-resize { position: absolute; inset-block: 0; inset-inline-end: 0; width: var(--sidebar-gap);
-  cursor: col-resize; touch-action: none; anchor-name: --sidebar-gap; }
+  cursor: col-resize; touch-action: none; }
 /* Under the pointer, while it is being dragged, and while the keyboard has it — a control with a
    value the arrows move has to say where it is, and one you can grab should admit it before you do.
    The accent, at the app's one "you are here" colour: the same line the pane dividers light.
@@ -107,10 +107,19 @@
    dark seam of whatever is behind the window along the corner. The rim's own edge is the opaque
    `--page` rather than `--chrome-ground` for now (12-05): it is the border beside the browser strip,
    and over a see-through pane it showed the desktop. The corners keep the chrome's ground.
-   The frame's rim is the sidebar's sheet: it ends where the column's gap begins (`.sb-resize`, the
-   anchor), stands the gap off the window's foot, and rounds all four corners. The ground's spread lays
-   the frame's colour into the gap beside it and the gap below. The panes beside it are a sheet with a
-   rim of their own (`.main`, below). */
+   The frame's rim is the sidebar's sheet: it ends where the column's gap begins, stands the gap off the
+   window's foot, and rounds all four corners. The ground's spread lays the frame's colour into the gap
+   beside it and the gap below. The panes beside it are a sheet with a rim of their own (`.main`, below).
+
+   Its end is the column's own numbers, not the column's laid-out edge: the width (`--rim-w`, which the
+   sidebar and its resizer write beside `--sidebar-w`) and a copy of `--sidebar-open` that runs on the
+   same curve from the same commit, so the two agree on every frame of a fold. Read off the column as
+   an anchor, the rim cost the side panel's drag a layout pass on every move. Both are kept off the
+   frame's children: not inherited, so a fold or a drag restyles the frame and nothing in it. */
+@property --rim-w { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --rim-open { syntax: "<number>"; inherits: false; initial-value: 1; }
+.workspace-frame { --rim-open: 1; transition: --rim-open var(--dur-move) var(--ease-in-out-strong); }
+.app[data-sidebar-collapsed] > .workspace-frame { --rim-open: 0; }
 .workspace-frame::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 var(--pane-gap);
   border: var(--frame-border) solid var(--page);
@@ -123,7 +132,9 @@
   border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
   box-shadow: var(--shadow-frame);
 }
-.workspace-frame::before, .workspace-frame::after { right: anchor(--sidebar-gap left, 0px); }
+.workspace-frame::before, .workspace-frame::after {
+  --rim-w: inherit; --rim-open: inherit;
+  right: calc(100% - var(--frame-border) - var(--rim-w) * var(--rim-open)); }
 .app[data-sidebar-folded] .workspace-frame::before, .app[data-sidebar-folded] .workspace-frame::after { display: none; }
 .sidebar::before, .main::before {
   content: ""; position: absolute; inset: var(--frame-top) 0 0;
@@ -145,16 +156,23 @@
    corners here and margins similar to the right side"): the pane's corner on all four, the frame's
    1 pt line and lift, and the gap below it and at the window's right edge, on the frame's colour. Its
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
-   floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
-   inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
+   floating panel it ends where the main panes do: the panel's width (`--rim-end`) and its edge's
+   (`--rim-edge`) in from the window's gap side, written by PaneHost and the edge's drag with the
+   panel's own width, and run on the panel's own transition (main.css), so the two move together. Not
+   measured after layout, which cost every move of the drag a second layout pass; not inherited, so
+   nothing inside is restyled as the panel is dragged. The ground's spread
    paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. Its line is
    laid over the rim's ground, `--page`, as the sidebar's and the side panel's are: over the see-through
    pane ground alone, a pane at 0 showed the window's material through the line, near black along the
    top and left where no page or picture lies under it. */
-@property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --rim-end { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@property --rim-edge { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
+.main:has(> .panehost[data-panel="beside"]) { transition: --rim-end var(--dur-move) var(--ease-drawer); }
+.main:has(> .panehost[data-session-away]) { transition-duration: var(--dur-enter); }
 .main::before, .main::after {
-  --rim-end: inherit; --sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));
+  --rim-end: inherit; --rim-edge: inherit;
+  --sheet-end: max(calc(var(--rim-end) + var(--rim-edge)), calc(var(--pane-gap) - var(--frame-border)));
   inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));
   border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
@@ -411,7 +429,7 @@ input.sb-space-name { flex: 1; }
 .panel[data-first-leaf] > .panel-bar, .page-overlay-bar { transition: padding-left var(--dur-move) var(--ease-in-out-strong); }
 .app[data-sidebar-collapsed] .panel[data-first-leaf]:not([data-tabbed]) > .panel-bar, .app[data-sidebar-collapsed] .page-overlay-bar {
   padding-left: calc(var(--lead-end) - var(--rail-w) - var(--frame-border)); }
-.app[data-sidebar-cut] .sidebar, .app[data-sidebar-cut] .panel[data-first-leaf] > .panel-bar,
+.app[data-sidebar-cut] .sidebar, .app[data-sidebar-cut] > .workspace-frame, .app[data-sidebar-cut] .panel[data-first-leaf] > .panel-bar,
 .app[data-sidebar-cut] .page-overlay-bar { transition: none; }
 .app[data-sidebar-cut] > .window-lead > .icon-btn { animation: none; }
 .rail-nav { display: flex; gap: 2px; }

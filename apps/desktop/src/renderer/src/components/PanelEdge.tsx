@@ -13,8 +13,8 @@ const STEP = 16, FINE_STEP = 1;
  * main panes go below theirs (`PANE_MIN`). What is remembered is the share of the main area the drag
  * ended on, so the panel keeps its proportion as the window and the sidebar change.
  *
- * The drag writes the column's width straight onto it and the store hears once, at the end — through
- * React every move would re-render every pane beside it. The views in the panel follow on their own
+ * The drag writes the column's width straight onto it, and onto the panes' rim beside it, and the
+ * store hears once, at the end — through React every move would re-render every pane beside it. The views in the panel follow on their own
  * resize observers, which is what keeps a browser's native view on its pane through the drag. Pointer
  * captured, so it survives the pointer crossing a native view or leaving the window, and the edge's
  * own col-resize cursor holds wherever the pointer goes. Nothing is set on the document for that: a
@@ -50,7 +50,10 @@ export function PanelEdge({ width, roomWidth, need, column, onResize }: {
     // The edge is the panel's LEFT edge: the pointer moving left widens it.
     const next = clamp(from.current.width - (e.clientX - from.current.x));
     from.current.at = next;
-    if (column.current) column.current.style.width = `${next}px`;
+    if (!column.current) return;
+    column.current.style.width = `${next}px`;
+    // The panes' rim ends at the panel (sidebar.css, `--rim-end`), and follows it on the same commit.
+    column.current.closest<HTMLElement>(".main")?.style.setProperty("--rim-end", `${next}px`);
   };
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;

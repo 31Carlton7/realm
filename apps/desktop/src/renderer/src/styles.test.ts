@@ -2376,9 +2376,9 @@ describe("Plan 9 W1 — the BUI bridge", () => {
        off the rule set, so a part given the column's timing later is held to the cut as well.
        THE MUTANTS: any one of them left moving, or the page that takes the sidebar with it still
        rising in over the panes taking its room. */
-    const onTheColumnsClock = RULES.filter((r) => /transition: (--sidebar-open|padding-left) var\(--dur-move\) var\(--ease-in-out-strong\)/.test(r.body))
+    const onTheColumnsClock = RULES.filter((r) => /transition: (--sidebar-open|--rim-open|padding-left) var\(--dur-move\) var\(--ease-in-out-strong\)/.test(r.body))
       .flatMap(partsOf);
-    expect(onTheColumnsClock).toEqual(expect.arrayContaining([".sidebar", ".panel[data-first-leaf] > .panel-bar", ".page-overlay-bar"]));
+    expect(onTheColumnsClock).toEqual(expect.arrayContaining([".sidebar", ".workspace-frame", ".panel[data-first-leaf] > .panel-bar", ".page-overlay-bar"]));
     for (const sel of onTheColumnsClock) {
       const cut = RULES.filter((r) => partsOf(r).some((p) => p === `.app[data-sidebar-cut] > ${sel}` || p === `.app[data-sidebar-cut] ${sel}`));
       expect(cut.map((r) => r.body).join(" "), sel).toContain("transition: none");

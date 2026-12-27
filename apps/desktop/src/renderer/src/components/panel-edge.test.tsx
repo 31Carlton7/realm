@@ -118,6 +118,18 @@ describe("the side panel's edge", () => {
       expect(column.current!.style.width).toBe("650px");
     });
 
+    it("moves the panes' rim with the panel on the same move, from the width it set rather than a measure", () => {
+      // THE MUTANT: the rim's end left to a measure after layout (a ResizeObserver on the panes), which
+      // cost every move of the drag a second layout pass; here the rim would stay where it was.
+      const column = createRef<HTMLDivElement>();
+      const { container } = render(<main className="main"><div ref={column} /></main>);
+      const { sep } = edge({ column });
+      pointer(sep, "pointerdown", 500);
+      pointer(sep, "pointermove", 450);
+      expect(column.current!.style.width).toBe("650px");
+      expect((container.querySelector(".main") as HTMLElement).style.getPropertyValue("--rim-end")).toBe("650px");
+    });
+
     it("commits once when the capture is lost after the release", () => {
       // Chromium sends lostpointercapture after every pointerup, so `end` runs twice per drag.
       const { sep, onResize } = edge();

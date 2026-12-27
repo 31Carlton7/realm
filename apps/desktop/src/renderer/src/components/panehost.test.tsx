@@ -532,6 +532,33 @@ describe("PaneHost's side panel", () => {
     expect(edge).toHaveAttribute("aria-valuenow", "640");
   });
 
+  it("ends the panes' rim at the panel from the width it is given, not one measured after layout", () => {
+    // THE MUTANT: the rim's end measured off the laid-out panes again, after layout, which cost the
+    // divider's drag a second layout pass on every move. jsdom lays nothing out, so a measure reads 0.
+    const ground = document.body.appendChild(Object.assign(document.createElement("main"), { className: "main" }));
+    const store = createAppStore(fakeApi({ items: { s1: [...items] } }));
+    const host = (over: Partial<PaneHostProps>) => (
+      <StoreContext.Provider value={store}>
+        <PaneHost layout={withPanel} items={items} focusedLeafId="L1" onFocus={vi.fn()} onClose={vi.fn()} onSplit={vi.fn()} {...over} />
+      </StoreContext.Provider>
+    );
+    const r = render(host({ panelPlace: { kind: "beside", width: 640 } }), { container: ground });
+    expect(ground.style.getPropertyValue("--rim-end")).toBe("640px");
+    expect(ground.style.getPropertyValue("--rim-edge")).toBe(`${PANE_DIVIDER}px`);
+    r.rerender(host({ panelPlace: { kind: "beside", width: 0 }, panelShare: 0.4 }));
+    expect(ground.style.getPropertyValue("--rim-end")).toBe("40%");
+    // Put away the session leaves the panel the host and takes its edge with it.
+    r.rerender(host({ panelPlace: { kind: "beside", width: 640 }, sessionHidden: true }));
+    expect(ground.style.getPropertyValue("--rim-end")).toBe("100%");
+    expect(ground.style.getPropertyValue("--rim-edge")).toBe("0px");
+    // No floating panel, no end of its own: the sheet runs to the window's gap.
+    r.rerender(host({ panelPlace: { kind: "aside" } }));
+    expect(ground.style.getPropertyValue("--rim-end")).toBe("");
+    expect(ground.style.getPropertyValue("--rim-edge")).toBe("");
+    r.unmount();
+    ground.remove();
+  });
+
   it("put away, stays mounted and draws nothing of itself, edge included — the main panes take the width", () => {
     // THE MUTANT: unmount the panel to hide it — a browser's view, a terminal's scrollback and an
     // agent's hold on the page would go with it.

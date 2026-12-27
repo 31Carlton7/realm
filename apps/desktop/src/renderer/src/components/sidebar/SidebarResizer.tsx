@@ -63,6 +63,7 @@ export function SidebarResizer() {
     const next = clampSidebarWidth(from.current.width + (e.clientX - from.current.x));
     from.current.at = next;
     e.currentTarget.closest<HTMLElement>(".sidebar")?.style.setProperty("--sidebar-w", `${next}px`);
+    e.currentTarget.closest<HTMLElement>(".workspace-frame")?.style.setProperty("--rim-w", `${next}px`);
   };
 
   const end = (e: PointerEvent<HTMLDivElement>) => {

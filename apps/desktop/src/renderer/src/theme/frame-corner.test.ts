@@ -90,7 +90,7 @@ describe("the panes' sheet", () => {
   it("stands the gap off the window's foot, and off its right edge unless the floating panel is there", () => {
     // THE MUTANT: the sheet's bottom inset back to 0, or its end left at `--rim-end` alone, so with the
     // panel away the sheet runs to the window's edge with no gap.
-    expect(rule(".main::before")).toContain("--sheet-end: max(var(--rim-end), calc(var(--pane-gap) - var(--frame-border)));");
+    expect(rule(".main::before")).toContain("--sheet-end: max(calc(var(--rim-end) + var(--rim-edge)), calc(var(--pane-gap) - var(--frame-border)));");
     expect(rule(".main::before")).toContain("inset: var(--frame-top) var(--sheet-end) var(--pane-gap) calc(0px - var(--frame-border));");
     // The frame's colour is laid into the gaps and the corner cutouts, inside `.main`'s own box.
     expect(rule(".main::before")).toContain("box-shadow: var(--shadow-pane-ground);");
@@ -104,9 +104,8 @@ describe("the panes' sheet", () => {
   it("leaves the sidebar a sheet of its own, ended where the column's gap begins", () => {
     // THE MUTANTS: the frame's rim back to the window's full width, so its line runs on across the chat's
     // top; or ended at the column's box, so the sidebar's sheet runs into the gap with no space to the chat.
-    expect(rule(".sb-resize")).toContain("anchor-name: --sidebar-gap;");
     for (const box of [".workspace-frame::before", ".workspace-frame::after"]) {
-      expect(rule(box), box).toContain("right: anchor(--sidebar-gap left, 0px);");
+      expect(rule(box), box).toContain("right: calc(100% - var(--frame-border) - var(--rim-w) * var(--rim-open));");
       expect(rule(box), box).toContain("inset: var(--frame-top) 0 var(--pane-gap);");
       expect(rule(`.app[data-sidebar-folded] ${box}`), box).toContain("display: none;");
     }
@@ -115,6 +114,45 @@ describe("the panes' sheet", () => {
     // The gap is the column's: its resize handle, with the lit line down the gap's middle.
     expect(rule(".sb-resize")).toContain("width: var(--sidebar-gap);");
     expect(rule(".sb-resize::after")).toContain("inset-inline-start: calc((var(--pane-gap) - 3px) / 2); width: 3px; border-radius: var(--r-pill);");
+  });
+});
+
+describe("the rims' ends, from numbers rather than from the laid-out boxes", () => {
+  it("has no anchor on either rim, which cost the side panel's drag a layout pass on every move", () => {
+    // THE MUTANT: the frame's rim ended at an anchor on the column's gap again, or the panes' at one on
+    // the chat: measured over eight launches, either kept a layout pass a move that both gone saves.
+    for (const box of [".workspace-frame::before", ".workspace-frame::after", ".main::before", ".main::after", ".sb-resize", ".panehost > .view-main"]) {
+      expect(css.includes(box) ? rule(box) : "", box).not.toMatch(/anchor/);
+    }
+    expect(css).not.toMatch(/anchor-name:\s*--sidebar-gap/);
+  });
+
+  it("folds the frame's rim on the column's own curve, from the column's width, without restyling inside the frame", () => {
+    // THE MUTANTS: the copy of the fold on another curve or length, so the rim and the column part mid-fold
+    // (the cut takes it with the column: styles.test.ts, "on the column's clock"); or either number
+    // inherited, so a fold or a sidebar drag restyles every element of a long chat.
+    const fold = /transition: --sidebar-open ([^;]+);/.exec(rule(".sidebar"))?.[1];
+    expect(fold).toBe("var(--dur-move) var(--ease-in-out-strong)");
+    expect(rule(".workspace-frame")).toContain(`transition: --rim-open ${fold};`);
+    expect(rule(".app[data-sidebar-collapsed] > .workspace-frame")).toContain("--rim-open: 0;");
+    for (const box of [".workspace-frame::before", ".workspace-frame::after"]) expect(rule(box), box).toContain("--rim-w: inherit; --rim-open: inherit;");
+    expect(css).toMatch(/@property --rim-w \{ syntax: "<length>"; inherits: false;/);
+    expect(css).toMatch(/@property --rim-open \{ syntax: "<number>"; inherits: false;/);
+  });
+
+  it("moves the panes' rim on the panel's own transition, and only while the panel floats beside them", () => {
+    // THE MUTANTS: the rim's end on another curve or length than the panel's width, so the chat's corner
+    // and the panel part mid-move; or run when the panel goes, so the sheet creeps to the gap instead of
+    // standing there at once; or its end inherited, so a drag restyles every element of a long chat.
+    const width = /transition: width ([^;]+);/.exec(rule(".panehost > .view-panel"))?.[1];
+    expect(width).toBe("var(--dur-move) var(--ease-drawer)");
+    expect(rule('.main:has(> .panehost[data-panel="beside"])')).toContain(`transition: --rim-end ${width};`);
+    expect(rule(".panehost[data-session-away] > .view-panel")).toContain("transition-duration: var(--dur-enter);");
+    expect(rule(".main:has(> .panehost[data-session-away])")).toContain("transition-duration: var(--dur-enter);");
+    expect(rule(".main")).not.toMatch(/transition/);
+    for (const box of [".main::before", ".main::after"]) expect(rule(box), box).toContain("--rim-end: inherit; --rim-edge: inherit;");
+    expect(css).toMatch(/@property --rim-end \{ syntax: "<length-percentage>"; inherits: false;/);
+    expect(css).toMatch(/@property --rim-edge \{ syntax: "<length>"; inherits: false;/);
   });
 });
 

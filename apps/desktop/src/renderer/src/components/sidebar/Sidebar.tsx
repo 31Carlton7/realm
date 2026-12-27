@@ -49,13 +49,21 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   // on the column. Not on `.app`: a custom property is inherited, and a new value there restyles every
   // element in the window, which in a long chat is a hundred thousand of them on every pixel of a drag.
   const width = useApp((s) => s.sidebarWidth);
+  // The frame's rim ends at the column's gap (sidebar.css, `--rim-w`), so the frame is told the width
+  // too, in a property its children do not inherit.
+  const column = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const frame = column.current?.parentElement;
+    frame?.style.setProperty("--rim-w", `${width}px`);
+    return () => frame?.style.removeProperty("--rim-w");
+  }, [width]);
   const rows = useProfileRows(state);
   const refresh = useAllItemsFresh();
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(scroller);
   usePrefetchNeighbours(scroller);
   return (
-    <aside id="app-sidebar" className="sidebar" data-collapsed={collapsed || undefined} inert={collapsed || undefined}
+    <aside id="app-sidebar" ref={column} className="sidebar" data-collapsed={collapsed || undefined} inert={collapsed || undefined}
       data-page-nav={page !== null || undefined} style={{ "--sidebar-w": `${width}px` } as CSSProperties}>
       <div className="sidebar-slide">
         <SidebarHeader />

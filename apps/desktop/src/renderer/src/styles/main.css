@@ -24,7 +24,8 @@
 /* The session put away (SidePaneToggle's left button): the panel takes the host's width — the pane
    primitive's motion, out over --dur-enter on --ease-drawer, back over --dur-move — and the session
    fades as it narrows, its content held at the width it had (`--session-w`, PaneHost) so it slides
-   out rather than reflowing. The pill that stands for it comes in a beat after (120ms). */
+   out rather than reflowing. The pill that stands for it comes in a beat after (120ms). The panes' rim
+   runs on the same transition and durations (sidebar.css, `--rim-end`). */
 .panehost > .view-panel { transition: width var(--dur-move) var(--ease-drawer); }
 .view-main { position: relative; overflow: hidden; transition: opacity var(--dur-pop) var(--ease-fade); }
 .panehost[data-session-away] > .view-panel { width: 100%; transition-duration: var(--dur-enter); }
