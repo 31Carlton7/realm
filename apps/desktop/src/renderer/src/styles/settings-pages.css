@@ -76,7 +76,7 @@ button.sp-set:hover, .sp-set.hover { background: var(--hover); }
 .sp-field input::placeholder { color: var(--ink-3); }
 
 .sp-hash { letter-spacing: normal; }
-.sp-mem .age { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); min-width: 26px; text-align: right; }
+.sp-mem .age { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); min-width: 26px; text-align: right; }
 .sp-hash { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-family: var(--font-mono); color: var(--ink-2); }
 
 .sp-meter { height: 6px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }

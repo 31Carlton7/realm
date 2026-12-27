@@ -254,8 +254,8 @@
    caption. The gap is 6px — the same one `.machine-route-marks` uses between a mark and what it
    labels, because it is the same relationship. */
 .sim-group-label { display: flex; align-items: center; gap: 6px; padding: 0 2px 5px; font-size: var(--t-meta);
-  font-weight: var(--t-weight-medium); color: var(--ink-3); }
-/* The glyph keeps its own colour and does not inherit the label's faint ink, which is the whole
+  font-weight: var(--t-weight-medium); color: var(--ink-2); }
+/* The glyph keeps its own colour and does not inherit the label's quiet ink, which is the whole
    point of drawing a logo rather than writing the word twice. Apple's mark declares no colour and
    so still takes the label's, which is correct: black on this ground would be nothing. */
 .sim-group-label svg { flex: none; }

@@ -229,7 +229,7 @@
 .task-lens-new-open .task-detail-note { margin: 0; }
 /* Prose keeps a readable measure whatever the column does. */
 .task-lens-list .env-empty { max-width: 62ch; }
-.task-lens-heading { margin: 0 0 4px; padding: 0 10px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+.task-lens-heading { margin: 0 0 4px; padding: 0 10px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .task-lens .page-row[data-selected] { background: var(--fill-2); }
 /* The state chip. Colour is the only thing that separates "needs you" from the rest at a glance, so
    `blocked` gets the accent and the failures get the warning tone; everything else stays quiet. */
@@ -574,7 +574,7 @@
 .library-sidebar .sb-row input { position: absolute; opacity: 0; pointer-events: none; }
 .library-sidebar .sb-row:has(input:focus-visible) { outline: var(--library-outline-focus); outline-offset: calc(-1 * var(--focus-width)); }
 .library-file-filters { display: flex; flex-direction: column; gap: 4px; flex: none; }
-.library-sidebar .sb-label { height: 28px; display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-3); flex: none; }
+.library-sidebar .sb-label { height: 28px; display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 6px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-2); flex: none; }
 .library-sidebar .sb-row .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
 .library-sidebar .library-sidebar-head .lib-glyph { width: 24px; height: 24px; display: grid; place-items: center; color: var(--library-ink); background: var(--library-fill-2); border-radius: var(--library-sq-sm); corner-shape: var(--library-corner); }
 
@@ -717,8 +717,8 @@
 .library-items { --library-wide-columns: 40px minmax(0, 1fr) 168px 136px 72px; }
 .library-items .lib-h.cols, .library-items .li.wide { grid-template-columns: var(--library-wide-columns); }
 .library-items .lib-scroll { flex: 1 0 auto; min-height: 0; position: relative; padding: 0 24px 24px 26px; }
-.library-items .lib-h { display: flex; align-items: flex-end; gap: 6px; height: 32px; padding: 0 12px 6px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-3); }
-.library-items .lib-h .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-variant-numeric: tabular-nums; }
+.library-items .lib-h { display: flex; align-items: flex-end; gap: 6px; height: 32px; padding: 0 12px 6px 14px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-weight: var(--t-weight-medium); color: var(--library-ink-2); }
+.library-items .lib-h .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; }
 .library-items .lib-h.cols { display: grid; gap: 12px; align-items: end; }
 .library-items .lib-h.cols .lbl { grid-column: 1 / 3; display: flex; align-items: flex-end; gap: 6px; }
 .library-items .lib-h.cols .c { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); font-weight: var(--t-weight-regular); color: var(--library-ink-3); white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
@@ -745,7 +745,7 @@
 .library-items .who .t { overflow: hidden; text-overflow: ellipsis; }
 .library-items .who .mk { width: 16px; height: 16px; flex: none; border-radius: var(--r-pill); display: grid; place-items: center; color: var(--library-media-ink); font: 600 9px/1 var(--font-ui); }
 .library-items .who .mk.person { background: var(--library-fill-3); color: var(--library-ink); }
-.library-items .when { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.library-items .when { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--library-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .library-items .spc { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); white-space: nowrap; }
 .library-items .spc .t { overflow: hidden; text-overflow: ellipsis; }
 .library-items .li {

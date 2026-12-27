@@ -69,7 +69,7 @@
 .sched-card-head { display: flex; align-items: flex-start; gap: 2px; margin: -4px -8px -6px 0; }
 .sched-card-name { flex: 1; min-width: 0; margin: 4px 0 0; font-size: var(--t-body); line-height: var(--t-body-line); font-weight: var(--t-weight-medium);
   color: var(--ink); overflow-wrap: anywhere; }
-.sched-card-when { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-3); }
+.sched-card-when { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
 .sched-card-goal { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 /* The one rule inside the card, between what the task is and what it works with — Codex's. */
