@@ -533,25 +533,32 @@ async function launch(build, n) {
       console.log(`${tag} traced per move ${js(L.traced.map((d) => d.perMove))}`);
     }
     if (DO.has("dragparts")) {
-      const NOANCHOR = `.workspace-frame::before, .workspace-frame::after { right: 1300px !important; } .sb-resize { anchor-name: none !important; }`;
+      // Suspects for the divider fix's dearer style passes, each switched off on its own in the fix's build.
       const PARTS = {
         none: "",
-        anchor: NOANCHOR,
-        rimEnd: `.main::before, .main::after { --rim-end: 0px !important; }`,
-        both: `${NOANCHOR} .main::before, .main::after { --rim-end: 0px !important; }`,
+        transition: `.main { transition: none !important; }`,
+        write: `.main { --rim-end: 0px !important; }`,
+        calc: `.main::before, .main::after { --rim-end: 0px !important; --rim-edge: 0px !important; }`,
+        has: "DROP-HAS",
       };
       const names = build[0] === "a" ? ["none"] : Object.keys(PARTS);
       L.parts = [];
       await tracedDrag(offset);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) {
         const turn = (n + i) % names.length;
         for (const part of [...names.slice(turn), ...names.slice(0, turn)]) {
-          await page.eval(`(() => { document.getElementById('drag-part')?.remove(); const s = document.createElement('style'); s.id = 'drag-part'; s.textContent = ${js(PARTS[part])}; document.head.append(s); })()`);
+          await page.eval(`(() => { document.getElementById('drag-part')?.remove();
+            for (const d of window.__dropped ?? []) d.sheet.insertRule(d.text, d.at); window.__dropped = [];
+            if (${js(PARTS[part])} === "DROP-HAS") { for (const sheet of document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; }
+              for (let k = rules.length - 1; k >= 0; k--) if (rules[k].selectorText?.includes(":has(> .panehost")) { window.__dropped.unshift({ sheet, at: k, text: rules[k].cssText }); sheet.deleteRule(k); } }
+              window.__droppedCount = window.__dropped.length; return; }
+            const s = document.createElement('style'); s.id = 'drag-part'; s.textContent = ${js(PARTS[part])}; document.head.append(s); })()`);
           await sleep(1000);
           const d = await tracedDrag(offset);
           L.parts.push({ part, movesPerSec: d.dividerMovesPerSec, wait: d.during.noFrameMs, ...d.perMove });
         }
       }
+      L.droppedHas = await page.eval(`window.__droppedCount ?? null`);
       await page.eval(`document.getElementById('drag-part')?.remove()`);
       console.log(`${tag} parts ${js(L.parts)}`);
     }
