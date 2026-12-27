@@ -1794,16 +1794,19 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const machineChip = (
     hosts.length > 0 && onAddComputer && <MachineChip hosts={hosts} current={session.host} onAddComputer={onAddComputer} onPick={canSwitchAgent ? onPickHost : undefined} />
   );
-  const workspaceChips = (
+  const checkoutChip = (
     session.host !== LOCAL_HOST ? (
       <ChipMenu ariaLabel="Project" icon="folder" iconSize={14} label={session.hostProject?.name ?? "No project yet"} items={hostProjectItems} className="strip-host-project"
         menuClassName="machine-menu" title={session.hostProject ? `Project on ${hostName}: ${session.hostProject.path}` : `No project on ${hostName} yet`} />
-    ) : (<>
-    <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
-      title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
-    {gitInfo && <UnderstripPr sessionId={session.id} cwd={session.cwd} environmentId={session.environmentId} />}
-    </>)
+    ) : (
+      <ChipMenu ariaLabel="Workspace" icon={envIcon} iconSize={14} label={envLabel} items={envItems} pending={workspacePending}
+        title={`Workspace: ${envLabel}${gitInfo && currentEnv?.kind !== "worktree" ? ` on ${gitInfo.branch}` : ""}${canSwitchAgent || movable ? "" : " — a session's checkout can only change before its first message"}`} />
+    )
   );
+  const workspaceChips = (<>
+    {checkoutChip}
+    {session.host === LOCAL_HOST && gitInfo && <UnderstripPr sessionId={session.id} cwd={session.cwd} environmentId={session.environmentId} />}
+  </>);
   const contextMeter = <SessionUsage usage={usage} contextWindow={contextWindow} />;
   /* One row (Settings ▸ General ▸ Prompter layout): the card is "+", the words, the mic and send,
      and everything that sets how the message runs moves to a second row in a fixed order — the model,
@@ -1813,13 +1816,14 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   const oneRow = lifted && prompterLayout !== "classic";
   /* Under the card, on the pane's ground where the strip was, the row is two groups: what the send
      may do and where it runs on the left, from under the "+", and the model beside the meter on the
-     right, ending under send. The checkout and its pull request are not on it. */
+     right, ending under send. The checkout joins the left group only before the first message. */
   const settingsRow = oneRow && (prompterLayout === "one-row-below" ? (
     <div className="composer-understrip composer-settings" data-place="ground">
       {permissionChip}
       {bypassConfirm}
       {modeWord}
       {machineChip}
+      {canSwitchAgent && <div className="composer-settings-where">{checkoutChip}</div>}
       {speechModelNote}
       <div className="understrip-end">
         {modelPicker}
