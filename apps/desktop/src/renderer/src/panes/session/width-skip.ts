@@ -148,6 +148,8 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     frame = 0;
     placing = false;
     if (!skipped.length) return;
+    // Find has just scrolled to its first match, before that scroll is reported: that is the place now.
+    if (scroller.scrollTop !== written) scrolledAway = true;
     retake();
     for (const { row } of skipped) unskip(row);
     skipped = [];

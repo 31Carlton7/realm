@@ -696,6 +696,30 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     skip();
   });
 
+  it("keeps the match Find scrolled to when it opens during the catch-up, before that scroll is reported", async () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    hide(stage);
+    stage.rows[5]!.dataset.words = "2000";
+    showAgain(stage, skip);
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    expect(stage.skipped()).toBeGreaterThan(0);
+    // The bar scrolls to its match and marks the chat in one go; the scroll event comes a frame later.
+    stage.scroller.scrollTop = 30000;
+    const match = readerRow(stage);
+    const there = stage.at(match);
+    wrap.setAttribute("data-finding", "");
+    await vi.waitFor(() => expect(stage.skipped()).toBe(0));
+    expect(stage.at(match)).toBe(there);
+    skip();
+  });
+
   it("waits when hidden again part way through the catch-up, and finishes it with the place held once back", () => {
     const stage = stageChat(LONG);
     const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
