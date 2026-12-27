@@ -99,6 +99,16 @@ const PROBE = `(() => {
     const end = Math.round(t.scrollHeight - t.scrollTop - t.clientHeight);
     const row = rows.find((r) => r.getBoundingClientRect().bottom > v.top + 1);
     st.t = t; st.row = row; st.atEnd = end <= 1; st.pause = false;
+    // Every offset written to the chat, and every scroll it reports, from here: where a place went.
+    st.writes = [];
+    if (!t.__spied) {
+      t.__spied = true;
+      const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+      const note = (how, v) => st.writes.push({ how, v: Math.round(v), was: Math.round(own.get.call(t)), stack: new Error().stack.split('\n').slice(2, 6).map((l) => l.trim()).join(' < ') });
+      Object.defineProperty(t, 'scrollTop', { get() { return own.get.call(this); }, set(v) { note('scrollTop', v); own.set.call(this, v); }, configurable: true });
+      for (const m of ['scrollTo', 'scrollBy']) { const f = t[m]; t[m] = function (...a) { note(m, typeof a[0] === 'object' ? a[0]?.top ?? NaN : a[1]); return f.apply(this, a); }; }
+      t.addEventListener('scroll', () => st.writes.push({ how: 'scroll event', v: Math.round(own.get.call(t)) }), { passive: true });
+    }
     st.place = { atEnd: st.atEnd, at: row.getBoundingClientRect().top - v.top, height: t.scrollHeight, rows: rows.length,
       ticks: [...(t.closest('.transcript-wrap')?.parentElement?.querySelectorAll('.track-tick') ?? [])].map((k) => k.style.top) };
     return st.place;
@@ -187,6 +197,9 @@ try {
       return true; })()`);
     await sleep(500);
   };
+  /** The reader moves the view: the place check pauses until `retake` takes the place again. */
+  const pause = () => page.eval(`(window.__lcr.pause = true)`);
+  const retake = async () => { await sleep(250); await page.eval(`(() => { window.__lcr.keep(); return true; })()`); };
   const wheel = async (deltaY) => {
     const at = await page.eval(`(() => { const r = window.__lcr.shown('.transcript').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await page.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY, pointerType: "mouse" });
@@ -206,6 +219,7 @@ try {
     const watching = page.eval(`(async () => { const w = window.__lcr.watch(); await ${STORE}.getState().openItem(${js(chats.long.itemId)}); return await w; })()`);
     if (during) await during();
     const frames = await watching;
+    const writes = await page.eval(`window.__lcr.writes.slice(0, 30)`);
     const after = await page.eval(`({ ...window.__lcr.read(), ticks: [...(window.__lcr.t.closest('.transcript-wrap')?.parentElement?.querySelectorAll('.track-tick') ?? [])].map((k) => k.style.top) })`);
     const why = [];
     const watched = frames.filter((f) => !f.paused);
@@ -225,7 +239,7 @@ try {
     if (check) why.push(...(await check()));
     const lastSkip = frames.findLastIndex((f) => f.skipped > 0);
     const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, frames: frames.length, firstSkipped,
-      caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3) };
+      caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), ...(why.length ? { writes } : {}) };
     results.cases.push(row);
     write();
     console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? ` — ${why.join("; ")}` : ""}`);
@@ -343,8 +357,6 @@ try {
   } });
 
   // 6. The reader scrolls, or jumps, during the catch-up: their new place is kept from then on.
-  const pause = () => page.eval(`(window.__lcr.pause = true)`);
-  const retake = async () => { await sleep(250); await page.eval(`(() => { window.__lcr.keep(); return true; })()`); };
   await scrollLong(0.4);
   await backToLong("reader scrolls during the catch-up", { during: async () => {
     await sleep(300);
