@@ -6591,6 +6591,14 @@ describe("Settings' search and grouped rail", () => {
     expect(bodiesFor(":root[data-squircle] .search-field").join(" ")).toContain("--sq-fill: var(--fill-2)");
   });
 
+  it("never clamps a settings caption", () => {
+    /* Two lines was a clamp on every caption in Settings, and Keep terminal scrollback lost the
+       sentence saying what turning it off deletes. THE mutant: the clamp back on either class. */
+    const captions = RULES.filter((r) => r.selectors.some((s) => /\.settings-row-(?:desc|detail)/.test(s)));
+    expect(captions.length).toBeGreaterThan(0);
+    for (const r of captions) expect(r.body, r.selectors.join(", ")).not.toMatch(/line-clamp|overflow:\s*hidden|white-space:\s*nowrap/);
+  });
+
   it("marks a landed row with an edge down its inside, never a ring", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
        of it. THE mutant: `inset 0 0 0 1.5px`. */

@@ -300,12 +300,11 @@ button.sp-kbds { text-align: start; border: 0; background: none; padding: 0; col
 .sp-tile28 { width: 28px; height: 28px; flex: none; display: grid; place-items: center; background: var(--fill-2); color: var(--ink-2);
   border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 
-/* The settings sweep (S7): the pages still on `.settings-row` take the new pages' row height, hold their
-   captions to two lines and draw their fields the way the new pages do, so no page reads as a different app.
+/* The settings sweep (S7): the pages still on `.settings-row` take the new pages' row height and
+   draw their fields the way the new pages do, so no page reads as a different app. A caption is never clamped:
+   one past two lines is rewritten shorter (design.md, Text).
    Scoped to the Settings pane, which is where `.settings-row` and the `.field` text box are one design. */
 .settings-page-pane .settings-row { min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
-.settings-page-pane .settings-row-desc:not([role="alert"]), .settings-page-pane .settings-row-detail:not([role="alert"]) {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .settings-page-pane .field input:not(.switch):not(.checkbox):not(.search-field, [type="radio"], [type="checkbox"]) {
   height: var(--h-lg); padding: 0 14px; border: 0; background: var(--fill-2);
   border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
