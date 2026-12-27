@@ -159,7 +159,8 @@ try {
     await api.call("settings.set", { key: `ui.themeName.${mode}`, value: name });
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && (document.documentElement.dataset.theme ?? "realm") === ${js(name)}`), 15_000, theme);
-    await ev(`(() => { ${STORE}.getState().openSession(${js(ids[0])}); return true; })()`);
+    await ev(`(() => { ${STORE}.getState().closePageOverlay(); return true; })()`);
+    await until(() => ev(`(() => { const b = [...document.querySelectorAll(".sb-sessions .item-row")].find((e) => e.textContent.includes(${js(TITLES[0])})); b?.click(); return !!b; })()`), 15_000, "the session's row");
     await until(() => ev(`!!${VISIBLE(".transcript-col .msg-user-row")}`), 20_000, "the chat");
     await sleep(1500);
 
@@ -182,6 +183,9 @@ try {
     await sleep(800);
     await shot(`${theme}-settings`);
   }
+} catch (e) {
+  await shot("stopped-here").catch(() => {});
+  throw e;
 } finally {
   await app.stop();
 }
