@@ -110,6 +110,7 @@ on:
           - real-screen-live.mjs
           - realm-menus-live.mjs
           - realm-menus-pixels-live.mjs
+          - report-line-live.mjs
           - running-sessions-live.mjs
           - safari-tabs-live.mjs
           - schedule-form-agent-live.mjs
@@ -190,6 +191,7 @@ env:
     picker-about-hover-live.mjs
     pr-tab-live.mjs
     settings-set-live.mjs
+    report-line-live.mjs
     sidebar-subagents-cap-live.mjs
     space-first-visit-live.mjs
     stopped-send-live.mjs

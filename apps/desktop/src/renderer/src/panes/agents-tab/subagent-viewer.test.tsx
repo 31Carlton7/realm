@@ -508,6 +508,12 @@ describe("a harness sub-agent's viewer", () => {
     expect(within(await viewer("Runner game")).queryByRole("region", { name: "What it reported" })).toBeNull();
   });
 
+  it("draws no report for a result that is only the CLI's tools-used line", async () => {
+    await mount({ shown: "t1", transcripts: { se1: [launch("t1", "Audit the mapper"), result("t1", "  <tools-used-before-summary>Read, Bash</tools-used-before-summary>\n  \n  ")] } });
+    // Mutant: pin any result that exists. The row would stand there with nothing in it.
+    expect(within(await viewer("Audit the mapper")).queryByRole("region", { name: "What it reported" })).toBeNull();
+  });
+
   it("answers a request one of its calls is waiting on, on the lead's session that holds it", async () => {
     const { api } = await mount({ shown: "t1", status: { se1: "waiting_permission" }, transcripts: { se1: [
       launch("t1", "Audit the mapper"),
