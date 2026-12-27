@@ -4,7 +4,8 @@ import { skipRowsWhileWidthMoves, type WidthSkip } from "./width-skip";
 
 /**
  * jsdom lays nothing out, so this stages a chat that does: each row's height follows the width
- * (`words * 1000 / width`), a skipped row keeps the height written on it, and the scroller clamps its
+ * (`words * 1000 / width`), plus its `pad` (padding, as a run of tool calls has), a skipped row keeps
+ * the height written on it, the padding on top as in a browser, and the scroller clamps its
  * offset the way a browser does. There is no scroll anchoring here, so every row the reader keeps is
  * kept by width-skip itself.
  */
@@ -24,10 +25,11 @@ function stageChat(words: number[], { view = 600, width = 800 } = {}) {
     return row;
   });
   const heightOf = (row: HTMLElement) => {
+    const pad = Number(row.dataset.pad ?? 0);
     if (row.style.getPropertyValue("content-visibility") === "auto") {
-      return Number(/auto (\d+(\.\d+)?)px/.exec(row.style.getPropertyValue("contain-intrinsic-block-size"))![1]);
+      return pad + Number(/auto (\d+(\.\d+)?)px/.exec(row.style.getPropertyValue("contain-intrinsic-block-size"))![1]);
     }
-    return Math.round((Number(row.dataset.words) * 1000) / chat.width);
+    return pad + Math.round((Number(row.dataset.words) * 1000) / chat.width);
   };
   const total = () => rows.reduce((sum, row) => sum + heightOf(row), 0);
   const clamp = () => { chat.top = Math.max(0, Math.min(chat.top, total() - view)); };
@@ -62,13 +64,14 @@ beforeEach(() => {
   observers = [];
   frames = [];
   vi.useFakeTimers();
-  // Each observer is told the border box of everything it watches, as the stage lays it out now.
+  // Each observer is told the boxes of everything it watches, as the stage lays it out now.
   vi.stubGlobal("ResizeObserver", class {
     private targets = new Set<Element>();
     constructor(private cb: (entries: unknown[]) => void) {
       observers.push(() => this.cb([...this.targets].map((target) => {
         const box = target.getBoundingClientRect();
-        return { target, borderBoxSize: [{ inlineSize: box.width, blockSize: box.height }] };
+        const pad = Number((target as HTMLElement).dataset.pad ?? 0);
+        return { target, borderBoxSize: [{ inlineSize: box.width, blockSize: box.height }], contentBoxSize: [{ inlineSize: box.width, blockSize: box.height - pad }] };
       })));
     }
     observe(target: Element) { this.targets.add(target); }
@@ -130,6 +133,22 @@ const release = () => window.dispatchEvent(new MouseEvent("pointerup"));
 const LONG = Array.from({ length: 200 }, (_, i) => 200 + ((i * 37) % 300));
 
 describe("skipping far rows while the chat's width moves", () => {
+  it("skips a padded row at its laid-out height in a drag, not that height plus its padding", () => {
+    const stage = stageChat(LONG);
+    stage.rows.forEach((row, i) => { if (i % 3 === 0) row.dataset.pad = "8"; });
+    const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    resize(stage, 800);
+    scrollTo(stage, 20000);
+    const far = stage.rows[0]!;
+    const height = far.getBoundingClientRect().height;
+    press(stage);
+    resize(stage, 700);
+    expect(far.style.getPropertyValue("content-visibility")).toBe("auto");
+    expect(far.getBoundingClientRect().height).toBe(height);
+    release();
+    stop();
+  });
+
   it("skips the far rows during a drag and none once it has settled", () => {
     const stage = stageChat(LONG);
     const stop = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
@@ -849,6 +868,25 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     settle();
     expect(stage.skipped()).toBe(0);
     expect(stage.at(reader)).toBe(there);
+    skip();
+  });
+
+  it("keeps a chat with padded rows at its height on every frame of the catch-up", () => {
+    const stage = stageChat(LONG);
+    stage.rows.forEach((row, i) => { if (i % 3 === 0) row.dataset.pad = "8"; });
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    const height = stage.scroller.scrollHeight;
+    hide(stage);
+    showAgain(stage, skip);
+    expect(stage.skipped()).toBeGreaterThan(150);
+    expect(stage.scroller.scrollHeight).toBe(height);
+    vi.advanceTimersByTime(250);
+    const run = frames;
+    frames = [];
+    for (const cb of run) cb(performance.now());
+    expect(stage.scroller.scrollHeight).toBe(height);
     skip();
   });
 

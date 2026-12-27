@@ -60,6 +60,15 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   /** A one-off width change is under way: the place is held, nothing is skipped. */
   let placing = false;
 
+  /** Each row's height as it was last laid out on screen, and how much of it is padding and border. */
+  const heights = new WeakMap<Element, number>();
+  const edges = new WeakMap<Element, number>();
+
+  /** The intrinsic size stands in for the row's content: its padding and border still come on top. */
+  const skip = (row: HTMLElement, height: number) => {
+    row.style.setProperty("contain-intrinsic-block-size", `auto ${height - (edges.get(row) ?? 0)}px`);
+    row.style.setProperty("content-visibility", "auto");
+  };
   const unskip = (row: HTMLElement) => {
     row.style.removeProperty("content-visibility");
     row.style.removeProperty("contain-intrinsic-block-size");
@@ -86,10 +95,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
       const distance = r.bottom < view.top ? view.top - r.bottom : r.top > view.bottom ? r.top - view.bottom : 0;
       if (distance > margin) found.push({ row, distance, height: r.height });
     }
-    for (const { row, height } of found) {
-      row.style.setProperty("contain-intrinsic-block-size", `auto ${height}px`);
-      row.style.setProperty("content-visibility", "auto");
-    }
+    for (const { row, height } of found) skip(row, height);
     skipped = [...skipped, ...found.map(({ row, distance }) => ({ row, distance }))];
   };
 
@@ -171,13 +177,13 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     written = scroller.scrollTop;
   };
 
-  /** Each row's height as it was last laid out on screen. */
-  const heights = new WeakMap<Element, number>();
   const sizes = new ResizeObserver((entries) => {
     for (const entry of entries) {
       const box = entry.borderBoxSize[0];
       // A hidden chat's rows have no box: they keep the height they had.
-      if (box && box.inlineSize > 0) heights.set(entry.target, box.blockSize);
+      if (!box || box.inlineSize === 0) continue;
+      heights.set(entry.target, box.blockSize);
+      edges.set(entry.target, box.blockSize - (entry.contentBoxSize[0]?.blockSize ?? box.blockSize));
     }
   });
   for (const row of col.children) sizes.observe(row);
@@ -217,10 +223,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     });
     // A chat most of whose rows are near the reader is short: laying it all out costs little, so it is left as it is.
     if (found.length * 2 <= rows.length) return;
-    for (const { row, height } of found) {
-      row.style.setProperty("contain-intrinsic-block-size", `auto ${height}px`);
-      row.style.setProperty("content-visibility", "auto");
-    }
+    for (const { row, height } of found) skip(row, height);
     skipped = found.map(({ row, distance }) => ({ row, distance }));
     held = from ?? { end: true };
     scrolledAway = false;
