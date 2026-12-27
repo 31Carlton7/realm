@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
+import { appendDelta, bareToolName, HARNESS_AGENT_TOOLS, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -432,7 +432,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return ahead ? { ...t, blocks, allowedAhead: t.allowedAhead!.filter((id) => id !== e.payload.toolUseId) } : { ...t, blocks };
     }
     case "tool_result": {
-      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
+      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: agentReportOf(b.name, e.payload.content), isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
         // Never over a background agent's stop, which can land first: that is when it really ended.
         ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) });
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
@@ -703,6 +703,14 @@ export function prependTranscript(older: Transcript, newer: Transcript, earlier:
 }
 
 /** Settle a call the transcript's blocks do not hold when it is one of its `earlierAgents`. */
+/** Claude CLI 2.1.354 opens an Agent call's result with a `<tools-used-before-summary>` line that is
+ *  for the model, not the reader. Dropped here, as the result is folded, so a stored session and a live
+ *  one read alike; the parent agent still receives the text as the CLI sent it. Only the very start. */
+const TOOLS_USED_HEAD = /^\s*<tools-used-before-summary>[^<]*<\/tools-used-before-summary>\s*/;
+function agentReportOf(toolName: string, content: string): string {
+  return (HARNESS_AGENT_TOOLS as readonly string[]).includes(bareToolName(toolName)) ? content.replace(TOOLS_USED_HEAD, "") : content;
+}
+
 function settleEarlierAgent(t: Transcript, toolUseId: string, settle: (b: ToolBlock) => ToolBlock): Transcript {
   const at = t.earlierAgents?.findIndex((b) => b.toolUseId === toolUseId) ?? -1;
   if (at < 0) return t;
