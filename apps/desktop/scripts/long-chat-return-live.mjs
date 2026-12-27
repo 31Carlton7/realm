@@ -99,7 +99,7 @@ const PROBE = `(() => {
     const end = Math.round(t.scrollHeight - t.scrollTop - t.clientHeight);
     const row = rows.find((r) => r.getBoundingClientRect().bottom > v.top + 1);
     // A reply streaming in can be a few pixels past a reader who is at the end: the case says which it is.
-    st.t = t; st.row = row; st.atEnd = atEnd ?? end <= 1; st.pause = false; st.fresh = false;
+    st.t = t; st.row = row; st.atEnd = atEnd ?? end <= 1; st.pause = false; st.fresh = false; st.stale = null; st.kept = null;
     // Every offset written to the chat, and every scroll it reports, from here: where a place went.
     st.writes = [];
     if (!t.__spied) {
@@ -144,9 +144,18 @@ const PROBE = `(() => {
       const r = st.read();
       if (r) {
         frames.push({ ms: Math.round(now), ...r });
+        // The heights rows were skipped at, against the heights they have once laid out.
+        if (r.skipped && !st.kept) st.kept = new Map([...st.t.querySelector('.transcript-col').children].filter((row) => row.style.contentVisibility === 'auto')
+          .map((row) => [row, parseFloat(row.style.containIntrinsicBlockSize.replace('auto', ''))]));
         if (r.skipped === 0) { if (clearSince === null) clearSince = now; } else clearSince = null;
       }
-      if (now > limitMs || (clearSince !== null && now - clearSince > 400 && frames.length > 3)) return resolve(frames);
+      if (now > limitMs || (clearSince !== null && now - clearSince > 400 && frames.length > 3)) {
+        const rows = [...st.t.querySelector('.transcript-col').children];
+        st.stale = [...(st.kept ?? [])].filter(([row, h]) => Math.abs(row.getBoundingClientRect().height - h) > 0.5)
+          .map(([row, h]) => ({ i: rows.indexOf(row), cls: row.className, kept: h, real: row.getBoundingClientRect().height }));
+        st.kept = null;
+        return resolve(frames);
+      }
       requestAnimationFrame(() => ch.port2.postMessage(0));
     };
     requestAnimationFrame(() => ch.port2.postMessage(0));
@@ -218,7 +227,14 @@ try {
    * change (rows came, or the width changed).
    */
   async function backToLong(name, { meanwhile, during, added = false, expectSkip = true, end = null, check } = {}) {
-    const place = await page.eval(`window.__lcr.keep(${js(end)})`);
+    // The place once it holds still: a row the chat lays out again after a scroll can still move under it.
+    let place = await page.eval(`window.__lcr.keep(${js(end)})`);
+    for (let n = 0; n < 6; n++) {
+      await sleep(400);
+      const now = await page.eval(`window.__lcr.read()`);
+      if (Math.abs(now.off ?? 1e9) <= 1 && now.height === place.height) break;
+      place = await page.eval(`window.__lcr.keep(${js(end)})`);
+    }
     await open(chats.short);
     await sleep(400);
     if (meanwhile) await meanwhile();
@@ -226,6 +242,7 @@ try {
     if (during) await during();
     const frames = await watching;
     const writes = await page.eval(`window.__lcr.writes.slice(0, 30)`);
+    const stale = await page.eval(`window.__lcr.stale ?? []`);
     const after = await page.eval(`({ ...window.__lcr.read(), ticks: [...(window.__lcr.t.closest('.transcript-wrap')?.parentElement?.querySelectorAll('.track-tick') ?? [])].map((k) => k.style.top) })`);
     const why = [];
     const watched = frames.filter((f) => !f.paused);
@@ -245,7 +262,7 @@ try {
     if (check) why.push(...(await check()));
     const lastSkip = frames.findLastIndex((f) => f.skipped > 0);
     const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, place: { top: place.top, viewTop: place.viewTop, viewHeight: place.viewHeight, pad: place.pad }, frames: frames.length, firstSkipped,
-      caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), ...(why.length ? { writes } : {}) };
+      caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), stale, ...(why.length ? { writes } : {}) };
     results.cases.push(row);
     write();
     console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? ` — ${why.join("; ")}` : ""}`);
@@ -373,9 +390,8 @@ try {
   await scrollLong(0.4);
   await backToLong("a jump during the catch-up", { during: async () => {
     await sleep(300);
-    await pause();
     // Written at once, as a jump to a message is.
-    await page.eval(`new Promise((done) => requestAnimationFrame(() => { const t = window.__lcr.t; t.scrollTo({ top: Math.round(t.scrollHeight * 0.15), behavior: 'instant' }); done(true); }))`);
+    await page.eval(`(() => { const st = window.__lcr; st.pause = st.fresh = true; st.t.scrollTo({ top: Math.round(st.t.scrollHeight * 0.15), behavior: 'instant' }); return true; })()`);
     await retake();
   } });
 
