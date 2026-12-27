@@ -574,12 +574,31 @@ async function launch(build, n) {
     if (DO.has("keep")) {
       const ALL = ".panel-body > .pane-slot:has(> .session-pane)", HID = ".panel-body > .pane-slot[hidden]:has(> .session-pane)";
       const stay = `${ALL} { position: absolute !important; inset: 0 !important; } @layer theme { ${HID} { display: flex !important; } }`;
-      const WAYS = {
-        main: "",
-        skip: `${stay} ${HID} { content-visibility: hidden !important; }`,
-        aside: `${stay} ${HID} { transform: translateX(-300vw) !important; }`,
-        unseen: `${stay} ${HID} { visibility: hidden !important; }`,
-      };
+      const WAYS = { main: "", rows: "", rowsStay: "" };
+      // The far rows are marked as the long chat is left, at the height they have, and laid out a few a
+      // frame once it is back ("rows"), or left marked ("rowsStay").
+      await page.eval(`(() => {
+        const col = () => { const t = window.__drag.shown('.transcript'); return [...t.querySelectorAll('*')].find((e) => e.children.length > 100); };
+        window.__rows = {
+          mark() {
+            const t = window.__drag.shown('.transcript'), v = t.getBoundingClientRect(), t0 = performance.now();
+            const far = [...col().children].map((row) => ({ row, r: row.getBoundingClientRect() })).filter(({ r }) => r.bottom < v.top - v.height || r.top > v.bottom + v.height);
+            for (const { row, r } of far) { row.style.setProperty('contain-intrinsic-block-size', 'auto ' + r.height + 'px'); row.style.setProperty('content-visibility', 'auto'); }
+            this.far = far.map((f) => f.row).reverse(); this.t = t; this.height = t.scrollHeight;
+            return { far: far.length, rows: col().children.length, ms: Math.round(performance.now() - t0) };
+          },
+          clear(row) { row.style.removeProperty('content-visibility'); row.style.removeProperty('contain-intrinsic-block-size'); },
+          catchUp() {
+            const left = [...this.far], t = this.t; let shown = 0; this.frames = 0; this.done = null; const t0 = performance.now();
+            const step = () => {
+              if (!t.clientWidth || shown++ < 2) return void requestAnimationFrame(step);
+              const at = performance.now(); this.frames++;
+              while (left.length && performance.now() - at < 6) { for (const row of left.splice(0, 6)) this.clear(row); t.scrollTop = t.scrollHeight; }
+              if (left.length) requestAnimationFrame(step); else this.done = Math.round(performance.now() - t0);
+            };
+            requestAnimationFrame(step);
+          },
+        }; return true; })()`);
       await page.eval(`(() => { window.__drag.shown = (q) => [...document.querySelectorAll(q)].find((e) => !e.closest('.pane-slot[hidden]') && e.getBoundingClientRect().width > 0) ?? null; return true; })()`);
       const cost = (events) => {
         const out = {};
@@ -596,13 +615,17 @@ async function launch(build, n) {
         await page.eval(`(() => { document.getElementById('keep-way')?.remove(); const s = document.createElement('style'); s.id = 'keep-way'; s.textContent = ${js(WAYS[way])}; document.head.append(s); return true; })()`);
         for (const chat of [chats.long, chats.bare, chats.short]) { await open(chat); await sleep(1200); }
         current = chats.short;
+        await page.eval(`(() => { for (const row of window.__rows.far ?? []) window.__rows.clear(row); window.__rows.far = []; return true; })()`);
         const hidden = await page.eval(`[...document.querySelectorAll('.panel-body > .pane-slot[hidden]')].filter((e) => e.querySelector('.session-pane')).map((e) => ({ display: getComputedStyle(e).display, w: Math.round(e.getBoundingClientRect().width) }))`);
-        for (let k = 0; k < 4; k++) {
-          const trace = k === 3;
+        for (let k = 0; k < 5; k++) {
+          const trace = k === 4;
           const go = async (to, from) => {
+            const marked = way !== "main" && from === chats.long ? await page.eval(`window.__rows.mark()`) : null;
+            if (way === "rows" && to === chats.long && k > 0) await page.eval(`(window.__rows.catchUp(), true)`);
             const r = trace ? await traced(() => measuredSwitch(to, from)) : { value: await measuredSwitch(to, from) };
             current = to;
-            L.keep.push({ way, trace, hidden, to: to.name, gapMs: r.value.longestGapMs, gapFrom: r.value.gapFrom, paintedMs: r.value.paintedMs, ...(trace ? cost(r.events) : {}) });
+            const caught = to === chats.long ? await page.eval(`({ frames: window.__rows.frames ?? null, done: window.__rows.done ?? null, height: window.__drag.shown('.transcript').scrollHeight, was: window.__rows.height ?? null, end: Math.round(window.__drag.shown('.transcript').scrollHeight - window.__drag.shown('.transcript').scrollTop - window.__drag.shown('.transcript').clientHeight) })`) : null;
+            L.keep.push({ way, trace, hidden, k, marked, caught, to: to.name, gapMs: r.value.longestGapMs, gapFrom: r.value.gapFrom, paintedMs: r.value.paintedMs, ...(trace ? cost(r.events) : {}) });
             await sleep(900);
           };
           await go(chats.long, chats.short);
