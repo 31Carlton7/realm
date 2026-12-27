@@ -125,7 +125,9 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
   };
   /** Puts the held place back after a layout. */
   const hold = () => {
-    if (held && !held.end) scroller.scrollTop += held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at;
+    const by = held && !held.end ? held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.at : 0;
+    // Any write to the offset, even of the one it has, stops a smooth scroll under way (the scroll track's jump).
+    if (by) scroller.scrollTop += by;
     written = scroller.scrollTop;
   };
 

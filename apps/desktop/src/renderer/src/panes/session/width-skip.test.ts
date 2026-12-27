@@ -711,6 +711,33 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     skip();
   });
 
+  it("writes no offset while a smooth jump glides during the catch-up, as any write stops the glide", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    hide(stage);
+    showAgain(stage, skip);
+    stage.chat.writes = 0;
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    // The scroll track's smooth jump: the browser moves the offset a step a frame, and reports each step.
+    for (let top = 20000; top > 5000; top -= 500) {
+      stage.chat.top = top;
+      stage.scroller.dispatchEvent(new Event("scroll"));
+      const run = frames;
+      frames = [];
+      for (const cb of run) cb(t);
+    }
+    expect(stage.chat.writes).toBe(0);
+    expect(stage.scroller.scrollTop).toBe(5500);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.chat.writes).toBe(0);
+    skip();
+  });
+
   it("marks nothing with Find open, or with chat text selected", () => {
     const stage = stageChat(LONG);
     const wrap = document.createElement("div");
