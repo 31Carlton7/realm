@@ -504,7 +504,7 @@ try {
     const written = writes.filter((w) => w.how === "scrollTop" && startMs !== null && w.ms > startMs - 17 && w.ms <= endMs);
     return { click, clickAfterShown: firstShown === null ? null : click - firstShown, from: before.top, to: end.top, glideMs: startMs === null ? 0 : endMs - startMs,
       midFrames: between.length, skippedFrames: glide.filter((f) => f.skipped > 0).length, catchUpSteps: steps, writes: written.length, writeSample: written.slice(0, 3),
-      tops: glide.map((f) => f.top) };
+      tops: glide.map((f) => f.top), afterClick: writes.filter((w) => w.ms >= click).slice(0, 12) };
   };
   const ticks = await page.eval(`window.__lcr.t.closest('.transcript-wrap').parentElement.querySelectorAll('.scroll-track .track-tick').length`);
   const promptRows = await page.eval(`window.__lcr.shown('.transcript').querySelectorAll('.msg-user-row').length`);
@@ -556,8 +556,8 @@ try {
   await smoothJump("smooth jump far down, during the catch-up", { top: far, tick: 1, clickAt: 350 });
   await smoothJump("smooth jump near up, during the catch-up", { top: "off(1) + 1.5 * view", tick: 1, clickAt: 350 });
   await smoothJump("smooth jump near down, during the catch-up", { top: "off(1) - 2.5 * view", tick: 1, clickAt: 350 });
-  await smoothJump("smooth jump far up, before the catch-up", { top: far, tick: 0, clickAt: 60 });
-  await smoothJump("smooth jump near down, before the catch-up", { top: "off(1) - 2.5 * view", tick: 1, clickAt: 60 });
+  await smoothJump("smooth jump far up, before the catch-up", { top: far, tick: 0, clickAt: 0 });
+  await smoothJump("smooth jump near down, before the catch-up", { top: "off(1) - 2.5 * view", tick: 1, clickAt: 0 });
 
   // 8. A permission card waiting at the end.
   await scrollLong("end");
