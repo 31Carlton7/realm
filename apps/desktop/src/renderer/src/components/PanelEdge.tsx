@@ -14,12 +14,12 @@ const STEP = 16, FINE_STEP = 1;
  * ended on, so the panel keeps its proportion as the window and the sidebar change.
  *
  * The drag writes the column's width straight onto it, and onto the panes' rim beside it, and the
- * store hears once, at the end — through React every move would re-render every pane beside it. The views in the panel follow on their own
- * resize observers, which is what keeps a browser's native view on its pane through the drag. Pointer
- * captured, so it survives the pointer crossing a native view or leaving the window, and the edge's
- * own col-resize cursor holds wherever the pointer goes. Nothing is set on the document for that: a
- * rule keyed on it that reaches every element restyled the whole of a long chat at press and at
- * release. Double-click puts it back to half.
+ * store hears once, at the end — through React every move would re-render every pane beside it. The
+ * views in the panel follow on their own resize observers, which is what keeps a browser's native view
+ * on its pane through the drag. Pointer captured, so it survives the pointer crossing a native view or
+ * leaving the window, and the edge's own col-resize cursor holds wherever the pointer goes. Nothing is
+ * set on the document for that: a rule keyed on it that reaches every element restyled the whole of a
+ * long chat at press and at release. Double-click puts it back to half.
  */
 export function PanelEdge({ width, roomWidth, need, column, onResize }: {
   /** The panel's drawn width. */

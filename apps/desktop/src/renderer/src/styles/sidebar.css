@@ -156,11 +156,11 @@
    corners here and margins similar to the right side"): the pane's corner on all four, the frame's
    1 pt line and lift, and the gap below it and at the window's right edge, on the frame's colour. Its
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
-   floating panel it ends where the main panes do: the panel's width (`--rim-end`) and its edge's
-   (`--rim-edge`) in from the window's gap side, written by PaneHost and the edge's drag with the
-   panel's own width, and run on the panel's own transition (main.css), so the two move together. Not
-   measured after layout, which cost every move of the drag a second layout pass; not inherited, so
-   nothing inside is restyled as the panel is dragged. The ground's spread
+   floating panel it ends where the main panes do, the panel's width (`--rim-end`) and its edge's
+   (`--rim-edge`) in from `.main`'s right: written by PaneHost and the edge's drag with the panel's own
+   width, and run on the panel's own transition (main.css), so the two move together. Not measured
+   after layout, which cost every move of the drag a second layout pass; not inherited, so nothing
+   inside is restyled as the panel is dragged. The ground's spread
    paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. Its line is
    laid over the rim's ground, `--page`, as the sidebar's and the side panel's are: over the see-through
    pane ground alone, a pane at 0 showed the window's material through the line, near black along the
