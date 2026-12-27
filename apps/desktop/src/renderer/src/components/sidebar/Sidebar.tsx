@@ -55,7 +55,7 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   useLayoutEffect(() => {
     const frame = column.current?.parentElement;
     frame?.style.setProperty("--rim-w", `${width}px`);
-    return () => frame?.style.removeProperty("--rim-w");
+    return () => { frame?.style.removeProperty("--rim-w"); };
   }, [width]);
   const rows = useProfileRows(state);
   const refresh = useAllItemsFresh();
