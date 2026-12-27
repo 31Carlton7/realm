@@ -702,7 +702,6 @@ export function prependTranscript(older: Transcript, newer: Transcript, earlier:
   };
 }
 
-/** Settle a call the transcript's blocks do not hold when it is one of its `earlierAgents`. */
 /** Claude CLI 2.1.354 opens an Agent call's result with a `<tools-used-before-summary>` line that is
  *  for the model, not the reader. Dropped here, as the result is folded, so a stored session and a live
  *  one read alike; the parent agent still receives the text as the CLI sent it. Only the very start. */
@@ -711,6 +710,7 @@ function agentReportOf(toolName: string, content: string): string {
   return (HARNESS_AGENT_TOOLS as readonly string[]).includes(bareToolName(toolName)) ? content.replace(TOOLS_USED_HEAD, "") : content;
 }
 
+/** Settle a call the transcript's blocks do not hold when it is one of its `earlierAgents`. */
 function settleEarlierAgent(t: Transcript, toolUseId: string, settle: (b: ToolBlock) => ToolBlock): Transcript {
   const at = t.earlierAgents?.findIndex((b) => b.toolUseId === toolUseId) ?? -1;
   if (at < 0) return t;
