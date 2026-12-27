@@ -1525,8 +1525,8 @@
    the row's only sign of where it runs); then the pull request leaves and the meter keeps its ring
    without the figure. Under the card (`one-row-below`) a new session's checkout shortens first, the
    left group then gives way the same way, and the model and the meter only after the computer has
-   left: the level and bolt at 360px, the meter's figure at 340px, then the model's name shortens. The
-   first row never changes. */
+   left: the checkout leaves at 400px, the level and bolt at 360px, the meter's figure at 340px, then
+   the model's name shortens. The first row never changes. */
 @container (max-width: 500px) {
   .composer-dock[data-prompter] .composer-settings .perm-long { display: none; }
   .composer-dock[data-prompter] .composer-settings .perm-short { display: inline; }
@@ -1537,6 +1537,11 @@
 @container (max-width: 400px) {
   .composer-dock[data-prompter="one-row"] .composer-settings .understrip-pr-slot { display: none; }
   .composer-dock[data-prompter="one-row"] .composer-settings .usage-pct { display: none; }
+}
+/* Under 400px a new session's checkout would hold only its mark and still cost the model its name, so
+   it leaves the row: the model and the meter are the last to give way. */
+@container (max-width: 400px) {
+  .composer-dock[data-prompter="one-row-below"] .composer-settings > .composer-settings-where { display: none; }
 }
 @container (max-width: 360px) {
   .composer-dock[data-prompter="one-row-below"] .composer-settings .model-chip :is(.chip-effort, .chip-fast) { display: none; }

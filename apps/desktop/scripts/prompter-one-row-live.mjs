@@ -166,7 +166,7 @@ const measure = () => ev(`(() => {
   const cut = settings ? [...settings.querySelectorAll(".ghost-chip")].filter((n) => n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().right > settings.getBoundingClientRect().right + 1).map((n) => n.textContent.trim()) : [];
   const sp = settings ? parseFloat(getComputedStyle(settings).paddingRight) : 0;
   const whereEl = settings?.querySelector(".composer-settings-where");
-  const clipped = (n) => !!n && n.scrollWidth > n.clientWidth + 1;
+  const clipped = (n) => !!n && [n, ...n.querySelectorAll("*")].some((e) => e.getBoundingClientRect().width > 0 && e.scrollWidth > e.clientWidth + 1);
   return {
     prompter: dock.dataset.prompter ?? "classic",
     pane: Math.round(document.querySelector(".session-pane").getBoundingClientRect().width),
@@ -178,8 +178,8 @@ const measure = () => ev(`(() => {
     order, cut,
     checkout: settings ? !!settings.querySelector("[aria-label='Workspace'], [aria-label='Project'], .composer-settings-where") : !!dock.querySelector("[aria-label='Workspace'], [aria-label='Project']"),
     prSlot: !!dock.querySelector(".understrip-pr-slot"),
-    where: whereEl ? { ...box(whereEl), end: !!whereEl.closest(".understrip-end"), label: whereEl.textContent.trim(), clipped: clipped(whereEl.querySelector(".chip-label")) } : null,
-    modelClipped: clipped(settings?.querySelector(".model-chip .chip-label")),
+    where: whereEl ? { ...box(whereEl), end: !!whereEl.closest(".understrip-end"), label: whereEl.textContent.trim(), clipped: clipped(whereEl) } : null,
+    modelClipped: clipped(settings?.querySelector(".model-chip")),
     working: [...dock.querySelectorAll(".composer-status")].some((n) => n.getBoundingClientRect().width > 0),
   };
 })()`);
@@ -386,7 +386,7 @@ try {
         row(`one-row-below new at a ${px}px pane: nothing cut, the model and the meter still there, the meter under send's end`,
           !!m?.settings && m.cut.length === 0 && !m.settings.over && !!ctx && m.order.some((o) => o.what === "model") && near(ctx.r, m.send?.r, 1.5),
           { shown, cut: m?.cut, context: ctx?.r, send: m?.send?.r });
-        row(`one-row-below new at a ${px}px pane: the checkout gives way before the model's name`, !m?.modelClipped || !m.where || m.where.clipped,
+        row(`one-row-below new at a ${px}px pane: the checkout gives way before the model's name`, !m?.modelClipped || !m.where,
           { where: m?.where && [m.where.label, m.where.l, m.where.r, m.where.clipped], model: m?.modelClipped });
         await shoot(`yield-${MODES.at(-1)}-one-row-below-new-${px}.png`);
       }
