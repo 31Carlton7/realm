@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { skipRowsWhileWidthMoves } from "./width-skip";
+import { skipRowsWhileWidthMoves, type WidthSkip } from "./width-skip";
 
 /**
  * jsdom lays nothing out, so this stages a chat that does: each row's height follows the width
@@ -62,10 +62,18 @@ beforeEach(() => {
   observers = [];
   frames = [];
   vi.useFakeTimers();
+  // Each observer is told the border box of everything it watches, as the stage lays it out now.
   vi.stubGlobal("ResizeObserver", class {
-    constructor(private cb: () => void) { observers.push(() => this.cb()); }
-    observe() {}
-    disconnect() {}
+    private targets = new Set<Element>();
+    constructor(private cb: (entries: unknown[]) => void) {
+      observers.push(() => this.cb([...this.targets].map((target) => {
+        const box = target.getBoundingClientRect();
+        return { target, borderBoxSize: [{ inlineSize: box.width, blockSize: box.height }] };
+      })));
+    }
+    observe(target: Element) { this.targets.add(target); }
+    unobserve(target: Element) { this.targets.delete(target); }
+    disconnect() { this.targets.clear(); }
   });
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; });
   vi.stubGlobal("cancelAnimationFrame", () => { frames = []; });
@@ -552,5 +560,228 @@ describe("skipping far rows while the chat's width moves", () => {
     expect(stage.skipped()).toBeGreaterThan(0);
     stop();
     expect(stage.skipped()).toBe(0);
+  });
+});
+
+/** A frame with the chat on screen: the observers see every box as it is. */
+const onScreen = () => { for (const fire of observers) fire(); };
+/** Another tab in front: the slot is `display: none`, so nothing has a box. */
+const hide = (stage: ReturnType<typeof stageChat>) => resize(stage, 0);
+/** Back in front: the transcript's effect marks the rows before anything is laid out, then the observers. */
+function showAgain(stage: ReturnType<typeof stageChat>, skip: WidthSkip, width = 800) {
+  stage.chat.width = width;
+  skip.shown();
+  for (const fire of observers) fire();
+}
+const readerRow = (stage: ReturnType<typeof stageChat>) => stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
+/** Rows in the view, or within a view of it, as the stage lays them out now. */
+const nearRows = (stage: ReturnType<typeof stageChat>) => stage.rows.filter((r) => {
+  const box = r.getBoundingClientRect();
+  return box.bottom > -600 && box.top < 1200;
+});
+
+describe("skipping far rows when a hidden chat is shown again", () => {
+  it("brings a chat at its end back with its far rows skipped at the heights they had, then lays them out", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    const height = stage.scroller.scrollHeight;
+    hide(stage);
+    showAgain(stage, skip);
+    expect(stage.skipped()).toBeGreaterThan(150);
+    expect(stage.scroller.scrollHeight).toBe(height);
+    expect(nearRows(stage).filter((r) => r.style.getPropertyValue("content-visibility"))).toEqual([]);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.scroller.scrollHeight).toBe(height);
+    skip();
+  });
+
+  it("keeps a scrolled-up reader's row where it was on return and on every frame of the catch-up, a row above it grown meanwhile", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    const reader = readerRow(stage);
+    const before = stage.at(reader);
+    hide(stage);
+    // A reply grown while the chat was hidden, far above the reader: drawn on return, at its old height.
+    stage.rows[5]!.dataset.words = "2000";
+    showAgain(stage, skip);
+    expect(stage.at(reader)).toBe(before);
+    expect(stage.skipped()).toBeGreaterThan(100);
+    expect(nearRows(stage).filter((r) => r.style.getPropertyValue("content-visibility"))).toEqual([]);
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    let seen = 0;
+    while (frames.length) {
+      const run = frames;
+      frames = [];
+      for (const cb of run) cb(t);
+      seen++;
+      expect(stage.at(reader)).toBe(before);
+    }
+    expect(seen).toBeGreaterThan(5);
+    expect(stage.skipped()).toBe(0);
+    skip();
+  });
+
+  it("keeps the reader's row from before it was hidden when the pane's width changed meanwhile", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    const reader = readerRow(stage);
+    const before = stage.at(reader);
+    hide(stage);
+    showAgain(stage, skip, 700);
+    expect(stage.at(reader)).toBe(before);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    skip();
+  });
+
+  it("marks nothing in a short chat", () => {
+    const stage = stageChat([200, 300, 250]);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    hide(stage);
+    stage.chat.writes = 0;
+    showAgain(stage, skip);
+    settle();
+    expect(stage.rows.filter((r) => r.getAttribute("style"))).toEqual([]);
+    expect(stage.chat.writes).toBe(0);
+    skip();
+  });
+
+  it("marks nothing with Find open, or with chat text selected", () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    hide(stage);
+    wrap.setAttribute("data-finding", "");
+    showAgain(stage, skip);
+    expect(stage.skipped()).toBe(0);
+    wrap.removeAttribute("data-finding");
+    stage.rows[3]!.textContent = "some words";
+    getSelection()!.selectAllChildren(stage.rows[3]!);
+    hide(stage);
+    showAgain(stage, skip);
+    expect(stage.skipped()).toBe(0);
+    getSelection()!.removeAllRanges();
+    skip();
+  });
+
+  it("lays every row out at once, the reader's row held, when Find opens during the catch-up", async () => {
+    const stage = stageChat(LONG);
+    const wrap = document.createElement("div");
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, wrap, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    const reader = readerRow(stage);
+    const before = stage.at(reader);
+    hide(stage);
+    stage.rows[5]!.dataset.words = "2000";
+    showAgain(stage, skip);
+    expect(stage.skipped()).toBeGreaterThan(0);
+    wrap.setAttribute("data-finding", "");
+    await vi.waitFor(() => expect(stage.skipped()).toBe(0));
+    expect(stage.at(reader)).toBe(before);
+    skip();
+  });
+
+  it("waits when hidden again part way through the catch-up, and finishes it with the place held once back", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    const reader = readerRow(stage);
+    const before = stage.at(reader);
+    hide(stage);
+    stage.rows[5]!.dataset.words = "2000";
+    showAgain(stage, skip);
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    const left = stage.skipped();
+    expect(left).toBeGreaterThan(0);
+    hide(stage);
+    settle();
+    expect(stage.skipped()).toBe(left);
+    showAgain(stage, skip);
+    expect(stage.at(reader)).toBe(before);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    skip();
+  });
+
+  it("follows the reader who scrolls during the catch-up after a return", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    hide(stage);
+    stage.rows[5]!.dataset.words = "2000";
+    showAgain(stage, skip);
+    vi.advanceTimersByTime(250);
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+    frames.shift()!(t);
+    expect(stage.skipped()).toBeGreaterThan(0);
+    scrollTo(stage, stage.scroller.scrollTop + 4000);
+    const reader = readerRow(stage);
+    const there = stage.at(reader);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(there);
+    skip();
+  });
+
+  it("skips a row at the height it last had on screen, and never one it has not seen", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    stage.rows[2]!.dataset.words = "900";
+    onScreen();
+    hide(stage);
+    // Added while hidden: the transcript draws it on return, before anything has seen its box.
+    const added = document.createElement("div");
+    added.dataset.words = "300";
+    stage.col.prepend(added);
+    stage.rows.unshift(added);
+    showAgain(stage, skip);
+    expect(stage.rows[3]!.style.getPropertyValue("contain-intrinsic-block-size")).toBe("auto 1125px");
+    expect(added.getAttribute("style")).toBeNull();
+    skip();
+  });
+
+  it("catches up a chat shown again without having lost its box", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    skip.shown();
+    expect(stage.skipped()).toBeGreaterThan(0);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    skip();
+  });
+
+  it("marks nothing in a chat that was never on screen", () => {
+    const stage = stageChat(LONG, { width: 0 });
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    onScreen();
+    showAgain(stage, skip);
+    expect(stage.skipped()).toBe(0);
+    skip();
   });
 });

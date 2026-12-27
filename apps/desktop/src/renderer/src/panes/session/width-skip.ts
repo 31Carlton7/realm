@@ -192,7 +192,8 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
    * height (new since) is laid out.
    */
   const shown = () => {
-    if (holding || wrap?.hasAttribute("data-finding") || selected()) return;
+    // A catch-up still under way goes on as it is, from the place it holds.
+    if (moving() || wrap?.hasAttribute("data-finding") || selected()) return;
     const end = atEnd();
     const rows = [...col.children];
     const from = !end && rest && !rest.end ? rest : null;
@@ -202,12 +203,11 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     let y = 0;
     for (const row of rows) { tops.push(y); y += heights.get(row) ?? 0; }
     const top = from ? tops[left]! - from.at : y - view;
-    const already = new Set(skipped.map((s) => s.row));
     const found: Skipped[] = [];
     rows.forEach((row, i) => {
       if (!(row instanceof HTMLElement)) return;
       const height = heights.get(row);
-      if (height === undefined || already.has(row)) return;
+      if (height === undefined) return;
       const bottom = tops[i]! + height;
       const distance = bottom < top ? top - bottom : tops[i]! > top + view ? tops[i]! - (top + view) : 0;
       if (distance <= view * NEAR_VIEWS) return;
@@ -216,7 +216,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
       found.push({ row, distance });
     });
     if (!found.length) return;
-    skipped = [...skipped, ...found];
+    skipped = found;
     held = from ?? { end: true };
     scrolledAway = false;
     moved();
