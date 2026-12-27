@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.2.1 - 2026-12-27
+
+<!-- tour: https://realm.computer/tour/3-2 -->
+
+Going back to a long chat no longer holds up the window, and an agent waiting on a pull request hears about a failed check right away.
+
+### Improved
+
+- An agent waiting on a pull request's checks hears about the first one that fails, where it used to wait for every other check to finish. It also waits for runs started by hand on the request's latest commit, such as live checks, which GitHub doesn't list on the request.
+
+### Faster
+
+- Going back to a very long chat held up the window for about 0.4 seconds. Now it's under a tenth of a second: rows far from where you left off are laid out a few at a time once the chat is showing.
+- Pointing at a row in the sessions sidebar takes less than half the style work it did. The end of the row's title now clears from right to left as its buttons appear.
+
 ## v3.2.0 - 2026-12-26
 
 <!-- tour: https://realm.computer/tour/3-2 -->
