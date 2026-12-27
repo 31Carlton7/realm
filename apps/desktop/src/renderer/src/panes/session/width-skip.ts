@@ -129,6 +129,8 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     skipped.sort((a, b) => a.distance - b.distance);
     const step = () => {
       frame = 0;
+      // Hidden since the last frame, and the observer has not said so yet: nothing here is laid out.
+      if (scroller.clientWidth === 0) { hidden = true; return; }
       const t0 = performance.now();
       while (skipped.length && performance.now() - t0 < FRAME_BUDGET_MS) {
         retake();

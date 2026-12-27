@@ -747,6 +747,31 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     skip();
   });
 
+  it("stops the catch-up in a frame that comes after the chat is hidden but before its observer runs", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
+    scrollTo(stage, 20000);
+    onScreen();
+    const reader = readerRow(stage);
+    const before = stage.at(reader);
+    hide(stage);
+    showAgain(stage, skip);
+    vi.advanceTimersByTime(250);
+    const left = stage.skipped();
+    // Another tab in front: the frames run before the observers are told.
+    stage.chat.width = 0;
+    stage.chat.writes = 0;
+    for (let n = 0; n < 5 && frames.length; n++) frames.shift()!(performance.now());
+    expect(stage.skipped()).toBe(left);
+    expect(stage.chat.writes).toBe(0);
+    onScreen();
+    showAgain(stage, skip);
+    settle();
+    expect(stage.skipped()).toBe(0);
+    expect(stage.at(reader)).toBe(before);
+    skip();
+  });
+
   it("follows the reader who scrolls during the catch-up after a return", () => {
     const stage = stageChat(LONG);
     const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);
