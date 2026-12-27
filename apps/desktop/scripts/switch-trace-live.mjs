@@ -570,6 +570,48 @@ async function launch(build, n) {
       }
       console.log(`${tag} switches ${js(L.switches.map((s) => [s.kind, s.paintedMs, s.longestGapMs, s.pageShownMs]))}`);
     }
+    // Ways to hide a kept chat without throwing its layout away, each put in as a style in the same launch.
+    if (DO.has("keep")) {
+      const ALL = ".panel-body > .pane-slot:has(> .session-pane)", HID = ".panel-body > .pane-slot[hidden]:has(> .session-pane)";
+      const stay = `${ALL} { position: absolute !important; inset: 0 !important; } @layer theme { ${HID} { display: flex !important; } }`;
+      const WAYS = {
+        main: "",
+        skip: `${stay} ${HID} { content-visibility: hidden !important; }`,
+        aside: `${stay} ${HID} { transform: translateX(-300vw) !important; }`,
+        unseen: `${stay} ${HID} { visibility: hidden !important; }`,
+      };
+      await page.eval(`(() => { window.__drag.shown = (q) => [...document.querySelectorAll(q)].find((e) => !e.closest('.pane-slot[hidden]') && e.getBoundingClientRect().width > 0) ?? null; return true; })()`);
+      const cost = (events) => {
+        const out = {};
+        for (const [key, names] of [["layout", ["Layout"]], ["style", ["UpdateLayoutTree", "RecalculateStyles"]], ["paint", ["Paint", "PrePaint", "Layerize"]]]) {
+          const all = events.filter((e) => e.ph === "X" && names.includes(e.name)).map((e) => (e.dur ?? 0) / 1000);
+          out[key] = Math.round(all.reduce((a, b) => a + b, 0)); out[`${key}Max`] = Math.round(Math.max(0, ...all));
+        }
+        return out;
+      };
+      const ways = Object.keys(WAYS);
+      L.keep = [];
+      for (let i = 0; i < ways.length; i++) {
+        const way = ways[(n + i) % ways.length];
+        await page.eval(`(() => { document.getElementById('keep-way')?.remove(); const s = document.createElement('style'); s.id = 'keep-way'; s.textContent = ${js(WAYS[way])}; document.head.append(s); return true; })()`);
+        for (const chat of [chats.long, chats.bare, chats.short]) { await open(chat); await sleep(1200); }
+        current = chats.short;
+        const hidden = await page.eval(`[...document.querySelectorAll('.panel-body > .pane-slot[hidden]')].filter((e) => e.querySelector('.session-pane')).map((e) => ({ display: getComputedStyle(e).display, w: Math.round(e.getBoundingClientRect().width) }))`);
+        for (let k = 0; k < 4; k++) {
+          const trace = k === 3;
+          const go = async (to, from) => {
+            const r = trace ? await traced(() => measuredSwitch(to, from)) : { value: await measuredSwitch(to, from) };
+            current = to;
+            L.keep.push({ way, trace, hidden, to: to.name, gapMs: r.value.longestGapMs, gapFrom: r.value.gapFrom, paintedMs: r.value.paintedMs, ...(trace ? cost(r.events) : {}) });
+            await sleep(900);
+          };
+          await go(chats.long, chats.short);
+          await go(chats.short, chats.long);
+        }
+      }
+      await page.eval(`document.getElementById('keep-way')?.remove()`);
+      console.log(`${tag} keep ${js(L.keep)}`);
+    }
     if (DO.has("strace")) {
       await show(chats.short);
       await sleep(900);
