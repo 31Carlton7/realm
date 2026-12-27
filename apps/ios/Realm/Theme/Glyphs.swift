@@ -128,6 +128,32 @@ struct AgentMark: View {
     }
 }
 
+/// A computer's mark, as the desktop's machine chip draws it: the Apple for a Mac, the logo of the
+/// driver that made it for the rest (Google Cloud in its own colours), and the cloud for a mark this
+/// phone does not have.
+struct ComputerMark: View {
+    let icon: String
+    @ScaledMetric private var size: CGFloat
+
+    init(mark: String, size: CGFloat = 12, relativeTo style: Font.TextStyle = .footnote) {
+        icon = Self.icon(mark)
+        _size = ScaledMetric(wrappedValue: size, relativeTo: style)
+    }
+
+    static func icon(_ mark: String) -> String {
+        Marks.computers.contains(mark) ? mark : "cloud"
+    }
+
+    var body: some View {
+        Image("Computers/\(icon)")
+            .renderingMode(Marks.computerArt.contains(icon) ? .original : .template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
 /// What a space's icon is, read as the desktop reads it: one of the picker's glyphs, an emoji, or a
 /// picture made for it. A Mac that says which (`iconKind`) is taken at its word; for one that sends only
 /// the stored string, the string is parsed as `parseSpaceIcon` in presets.ts does — a bare name is a

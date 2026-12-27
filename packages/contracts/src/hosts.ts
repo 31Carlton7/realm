@@ -45,6 +45,9 @@ function stateWords(h: Host): string | null {
   }
 }
 
+/** A host's mark: the Apple for a Mac, its driver's logo for the rest. */
+export const hostMark = (h: Pick<Host, "kind" | "driver">): string => (h.kind === "mac" ? "apple" : h.driver?.logo ?? "cloud");
+
 /** The line under a host's name: where it is and what it is doing ("Google Cloud · us-central1 · Running"). */
 export function hostLine(h: Host): string {
   if (h.kind === "mac") return h.machine ?? (h.id === LOCAL_HOST ? "This Mac" : "");

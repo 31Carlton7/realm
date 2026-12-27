@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import {
   AGENT_META, AGENT_SKILL_SUPPORT, parsePrRef, AgentKindSchema, DEFAULT_PERMISSION_MODE_KEY, defaultAccountId, documentKindFor, hasAccounts, isSecretPath, keepLiveRefs, LIBRARY_QUERY_MAX, MAC_SKILL_ID, mentionIds, mimeForPath, MID_TURN_MODE_KEY, MODEL_CATALOG_KEY, MODEL_EFFORTS_KEY, parseSpaceIcon, PERMISSION_MODES, readEffortSupport,
   nextFireOf, resolveMidTurnMode, runnableCommands, SEARCH_GROUP_LIMIT_MAX, SELECTABLE_AGENT_KINDS, TEAMMATE_CLOCK_PROMPT, TeammateIconSchema, withStreamed, type AgentKind, type DelegatedChild, type DelegatedRun, type IconAsset, type Item, type Machine, type MethodParams, type MethodResult, type ModelInfo,
-  type Goal, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
+  type Goal, type Host, LOCAL_HOST, type PendingMove, type QueuedPrompt, type Schedule, type Session, type Skill, type Space, type StoredSessionEvent, type Teammate, type TeammateIcon, type TurnChanges,
 } from "@realm/contracts";
 import { givenAttachmentName, tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
 import {
@@ -23,7 +23,7 @@ import { memoryCreate, memoryFile, memoryList, memoryOverview, MemoryRefused, me
 import { agentOptions, changesFor, ChoiceRefused, probeList, sessionModelLabel, type InitFacts, type OptionsInput, type ProbeRow } from "./options";
 import { fileData, filePreview, PreviewRefused, sipsDownscale, type Downscale } from "./preview";
 import { BROWSER_FRAME_EVERY_MS, browserPane, openPanes, paneOrder, terminalOutput, terminalPane } from "./panes";
-import { pendingMove, phoneTabCard, queuedMessage, SessionProjector, tilde } from "./rows";
+import { pendingMove, phoneTabCard, queuedMessage, sessionComputer, SessionProjector, tilde } from "./rows";
 import { RpcCallError, type RpcPort } from "./rpc-port";
 import { FRAME_MAX_BYTES, FRAME_QUALITY, frameSide, jpegSize, machineScreen, phoneMayWatch, SCREEN_DEADLINE_MS, screenFrame, screenOrder, simulatorScreen } from "./screens";
 import { checkUploads, saveUploads, UploadRefused, type Upload } from "./uploads";
@@ -165,9 +165,10 @@ function catalogOf(value: unknown): Map<string, ModelInfo> {
   return new Map(Array.isArray(rows) ? rows.filter((r): r is ModelInfo => typeof (r as ModelInfo)?.key === "string").map((r) => [r.key, r]) : []);
 }
 
-/** What realm-server knows, as one listing: every space, session and item, and the quick chat's
- *  session, which its window keeps in a setting. */
-type Lists = { spaces: Space[]; sessions: Session[]; items: Item[]; quickChatId: string | null };
+/** What realm-server knows, as one listing: every space, session and item, the quick chat's session,
+ *  which its window keeps in a setting, and the computers sessions run on, read only when one runs
+ *  on another computer. */
+type Lists = { spaces: Space[]; sessions: Session[]; items: Item[]; quickChatId: string | null; hosts: Host[] };
 
 type Probe = MethodResult<"agents.probe">;
 
@@ -178,7 +179,7 @@ type Probe = MethodResult<"agents.probe">;
  * the quick chat's setting. A server holds no window, so no profile is the window's own: every item
  * comes in through `allItems`, as another profile's would in the sidebar.
  */
-export function needsYouInput(l: Lists): NeedsYouState {
+export function needsYouInput(l: Omit<Lists, "hosts">): NeedsYouState {
   const by = <T>(f: (s: Session) => T): Record<string, T> => Object.fromEntries(l.sessions.map((s) => [s.id, f(s)]));
   return {
     spaces: l.spaces, activeProfileId: null, items: [], allItems: l.items,
@@ -490,7 +491,8 @@ export class MobileApi {
       rpc.call("items.listAll", {}),
       rpc.call("settings.get", { key: QUICK_CHAT_SETTING }),
     ]);
-    return { spaces, sessions, items, quickChatId: quickChatIdOf(quickChat.value) };
+    const hosts = sessions.some((s) => s.host !== LOCAL_HOST) ? (await rpc.call("hosts.list", {})).hosts : [];
+    return { spaces, sessions, items, quickChatId: quickChatIdOf(quickChat.value), hosts };
   }
 
   /** What the agents' probes last said, for the names of their models — when it answers at once. */
@@ -532,7 +534,7 @@ export class MobileApi {
   /** `item` is the session's sidebar row, for its title and pin; `need` is the ids Needs you lists, so a
    *  row says it is in that list exactly when it is. `ran` is the model the session's handshake
    *  reported, where it has been read. */
-  private row(s: Session, item: Pick<Item, "title" | "pinned"> | undefined, space: Space | undefined, need: ReadonlySet<string>, atWork: ReadonlySet<string>, probe: Probe, goal?: Goal | null, ran: string | null = null): SessionRow {
+  private row(s: Session, item: Pick<Item, "title" | "pinned"> | undefined, space: Space | undefined, need: ReadonlySet<string>, atWork: ReadonlySet<string>, probe: Probe, hosts: readonly Host[], goal?: Goal | null, ran: string | null = null): SessionRow {
     const meta = AGENT_META[s.agentKind as AgentKind] as { label: string; icon: string } | undefined;
     return {
       id: s.id, title: item?.title || s.title, spaceId: s.spaceId, spaceName: space?.name ?? "", agent: s.agentKind, model: s.model,
@@ -546,6 +548,7 @@ export class MobileApi {
       ...(s.teammateId ? { teammateId: s.teammateId } : {}),
       ...(s.teammateHome ? { teammateHome: true as const } : {}),
       ...(goal ? { goal: { status: goal.status, objective: goal.objective } } : {}),
+      ...(s.host !== LOCAL_HOST ? { computer: sessionComputer(s.host, hosts) } : {}),
     };
   }
 
@@ -570,14 +573,14 @@ export class MobileApi {
       .map((n) => [n.row.id, subagentsOn(n.agents.map((a) => a.session))]));
     const row = (s: Session, title?: string, spaceId = s.spaceId) => {
       const item = rows.get(s.id);
-      const own = this.row(s, title === undefined ? item : { title, pinned: item?.pinned ?? false }, spaceById.get(spaceId), need, atWork, probe, goalOf.get(s.id));
+      const own = this.row(s, title === undefined ? item : { title, pinned: item?.pinned ?? false }, spaceById.get(spaceId), need, atWork, probe, lists.hosts, goalOf.get(s.id));
       const agents = agentsOf.get(s.id);
       return agents ? { ...own, ...agents } : own;
     };
     const listedIds = new Set(listed.map((s) => s.id));
     const workUnread = (s: Session) => (s.teammateId ? s.lastEventSeq > s.seenSeq : isUnread(s)) && !atWork.has(s.id);
     const workRow = (s: Session) => s.teammateId
-      ? { ...this.row(s, rows.get(s.id), spaceById.get(s.spaceId), need, atWork, probe, goalOf.get(s.id)), unread: workUnread(s) }
+      ? { ...this.row(s, rows.get(s.id), spaceById.get(s.spaceId), need, atWork, probe, lists.hosts, goalOf.get(s.id)), unread: workUnread(s) }
       : row(s);
     const work = (includes: (session: Session) => boolean) => {
       const groups = new Map(WORK_SECTIONS.map((section) => [section, [] as Session[]]));
@@ -844,7 +847,7 @@ export class MobileApi {
       const all = entry.projector.all();
       const first = openingRow(all, limit, from);
       return {
-        session: this.row(session, item, lists.spaces.find((s) => s.id === session.spaceId), need, agentsAtWork(input), probe, goal, ran),
+        session: this.row(session, item, lists.spaces.find((s) => s.id === session.spaceId), need, agentsAtWork(input), probe, lists.hosts, goal, ran),
         rows: all.slice(first), hasMore: first > 0, hint: entry.projector.hint, queued: this.queuedMessages(queued),
         move: pendingMove(move), goal: phoneGoal(goal), todos: entry.projector.todos,
       };
@@ -1081,8 +1084,8 @@ export class MobileApi {
    *  or was sent, newest first, the newest mention of each — leaving out any `session.file` refuses. */
   private async info(rpc: RpcPort, id: string): Promise<MobileResult<"session.info">> {
     const s = await rpc.call("sessions.get", { id });
-    const [env, summary, made, sent] = await Promise.all([
-      rpc.call("environments.get", { id: s.environmentId }), rpc.call("usage.summary", { from: s.createdAt, to: Date.now(), spaceId: s.spaceId }),
+    const [runsOn, summary, made, sent] = await Promise.all([
+      this.runsOn(rpc, s), rpc.call("usage.summary", { from: s.createdAt, to: Date.now(), spaceId: s.spaceId }),
       this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "user_message"),
     ]);
     const totals = summary.sessions.find((r) => r.id === id)?.totals;
@@ -1101,10 +1104,22 @@ export class MobileApi {
       if (!isSecretPath(f.path) && !newest.has(f.path)) newest.set(f.path, f);
     }
     return {
-      runsOn: { machine: this.o.macName(), checkout: env.kind, folder: tildify(env.path, homedir()), branch: env.branch },
+      runsOn,
       ...(measured ? { usage: { costUsd: totals.costUsd, estimated: totals.estimatedUsd > 0, inputTokens, outputTokens: totals.outputTokens, turns: totals.turns } } : {}),
       files: [...newest.values()],
     };
+  }
+
+  /** The computer a session runs on and its folder there: on this Mac, its checkout; on another
+   *  computer, the project there, by that computer's path, as the desktop's project chip names it. */
+  private async runsOn(rpc: RpcPort, s: Session): Promise<NonNullable<MobileResult<"session.info">["runsOn"]>> {
+    if (s.host === LOCAL_HOST) {
+      const env = await rpc.call("environments.get", { id: s.environmentId });
+      const machine = this.o.macName();
+      return { machine, computer: { id: LOCAL_HOST, name: machine, kind: "mac", driver: null, mark: "apple" }, checkout: env.kind, folder: tildify(env.path, homedir()), branch: env.branch };
+    }
+    const computer = sessionComputer(s.host, (await rpc.call("hosts.list", {})).hosts);
+    return { machine: computer.name, computer, checkout: "primary", folder: s.hostProject?.path ?? "Realm's own folder", branch: null };
   }
 
   /** The Edit sheet's save, answered with the teammate as the Team list now names it. */
