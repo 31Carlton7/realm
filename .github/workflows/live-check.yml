@@ -57,6 +57,7 @@ on:
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
+          - dot-texture-live.mjs
           - cloud-machines-live.mjs
           - computers-section-live.mjs
           - doc-readonly-strip-live.mjs

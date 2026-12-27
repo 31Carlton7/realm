@@ -33,6 +33,14 @@ export const PAGE_LOOK = {
   light: { lift: 0.12, contrast: 1.8, cell: 1 },
 } satisfies Record<"dark" | "light", WallLook>;
 
+/**
+ * TEMPORARY, for the "calmer ground behind text" concept: which treatment the wall draws, from
+ * `data-wall-concept` on the root (or `realm.wallConcept` in localStorage). 0 is the shipped dither;
+ * 1 clears the dots over the reading column (`track`, in the pane's device px); 2 draws the same tone
+ * without the dither, the picture blurred by `blur` CSS px.
+ */
+export type WallConcept = { id: 0 | 1 | 2; track?: { x0: number; x1: number; feather: number }; blur?: number };
+
 /** The dither's density cap: a highlight is still a field of dots with holes, never a flat slab. */
 const DENSITY_CAP = 0.8;
 /** The drift's loop, in seconds. */
@@ -100,8 +108,8 @@ export const FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D u_img;
 uniform vec2 u_res, u_origin, u_grid, u_imgSize;
-uniform float u_time, u_lo, u_hi, u_contrast, u_invert, u_density, u_period;
-uniform vec3 u_bg, u_far;
+uniform float u_time, u_lo, u_hi, u_contrast, u_invert, u_density, u_period, u_concept, u_bias;
+uniform vec3 u_bg, u_far, u_track;
 out vec4 o;
 const float BAYER4[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
 void main() {
@@ -114,13 +122,23 @@ void main() {
   float scale = max(u_grid.x / u_imgSize.x, u_grid.y / u_imgSize.y) * breathe;
   vec2 pan = u_time > 0.0 ? vec2(sin(turn + 1.0) * u_grid.x * 0.006, cos(turn) * u_grid.y * 0.004) : vec2(0.0);
   vec2 uv = (at - (u_grid - u_imgSize * scale) * 0.5 - pan) / (u_imgSize * scale);
-  float L = dot(texture(u_img, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+  // Concept 2 reads the picture from the mip whose texel spans u_bias cells, a blur of that width.
+  vec3 rgb = u_concept == 2.0 ? textureLod(u_img, uv, log2(max(1.0, u_bias / scale))).rgb : texture(u_img, uv).rgb;
+  float L = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
   // levels: the 2nd to 98th percentile to 0..1, then a contrast curve round the middle.
   float v = clamp((L * 255.0 - u_lo) / (u_hi - u_lo), 0.0, 1.0);
   v = v < 0.5 ? 0.5 * pow(2.0 * v, u_contrast) : 1.0 - 0.5 * pow(2.0 * (1.0 - v), u_contrast);
   if (u_invert > 0.5) v = 1.0 - v;
+  float reach = min(v, u_density);
+  // Concept 1: no dots over the reading column, thinning out across the track's feather.
+  if (u_concept == 1.0 && u_track.z > 0.0) {
+    float d = max(u_track.x - frag.x, frag.x - u_track.y);
+    float s = clamp(d / u_track.z, 0.0, 1.0);
+    reach *= d <= 0.0 ? 0.0 : s * s * (3.0 - 2.0 * s);
+  }
   int k = int(mod(cell.y, 4.0)) * 4 + int(mod(cell.x, 4.0));
-  float on = min(v, u_density) > (BAYER4[k] + 0.5) / 16.0 ? 1.0 : 0.0;
+  // Concept 2: the same tone, continuous rather than dithered.
+  float on = u_concept == 2.0 ? reach : reach > (BAYER4[k] + 0.5) / 16.0 ? 1.0 : 0.0;
   o = vec4((u_bg + (u_far - u_bg) * on) / 255.0, 1.0);
 }`;
 
@@ -194,7 +212,7 @@ export class WallRenderer {
   /** One frame in the canvas's bottom-right `size` (the whole canvas by default). `dpr` maps the look's CSS cell
    *  onto it; `time` is seconds of drift, 0 for still. */
   draw(look: WallLook, tones: ReturnType<typeof wallTones>, levels: [number, number], dpr: number, time: number,
-    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }) {
+    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }, concept: WallConcept = { id: 0 }) {
     if (!this.ready) return;
     const gl = this.gl;
     const { w: W, h: H } = size;
@@ -213,6 +231,10 @@ export class WallRenderer {
     gl.uniform1f(this.u("u_density"), DENSITY_CAP);
     gl.uniform3fv(this.u("u_bg"), tones.bg);
     gl.uniform3fv(this.u("u_far"), tones.far);
+    gl.uniform1f(this.u("u_concept"), concept.id);
+    gl.uniform1f(this.u("u_bias"), (concept.blur ?? 0) / look.cell);
+    const t = concept.track;
+    gl.uniform3f(this.u("u_track"), t?.x0 ?? 0, t?.x1 ?? 0, t?.feather ?? 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

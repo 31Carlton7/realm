@@ -2,8 +2,31 @@ import { useEffect, useRef } from "react";
 import { useApp } from "../../state/store";
 import { readPalette, type Palette } from "./hero-backdrop";
 import { loopMayRun, type Backdrop } from "./backdrop-gallery";
-import { THREAD_LOOK, WallRenderer, wallLevels, wallSample, wallTones, type WallLook } from "./wall-gl";
+import { THREAD_LOOK, WallRenderer, wallLevels, wallSample, wallTones, type WallConcept, type WallLook } from "./wall-gl";
 import { pictureFor } from "./backdrop-picture";
+import { TRACK } from "./chat-backdrop";
+
+/** TEMPORARY (concept: calmer ground behind text). `realm.wallConcept` in localStorage carries the
+ *  choice across a reload; the root attribute is what the wall reads. */
+const CONCEPT_ATTR = "data-wall-concept";
+try {
+  const kept = window.localStorage?.getItem("realm.wallConcept");
+  if (kept && !document.documentElement.hasAttribute(CONCEPT_ATTR)) document.documentElement.setAttribute(CONCEPT_ATTR, kept);
+} catch { /* no storage */ }
+
+/** The reading column a pane holds: a session's transcript column or a page's content column. */
+const READING = ".transcript-col, .page-content";
+
+/** Which treatment the wall in `pane` draws, with the column's track in the canvas's device px. */
+function conceptFor(root: HTMLElement, pane: Element, dpr: number): WallConcept {
+  const id = Number(root.getAttribute(CONCEPT_ATTR));
+  if (id === 2) return { id, blur: parseFloat(getComputedStyle(root).getPropertyValue("--fade-blur-far")) || 0 };
+  if (id !== 1) return { id: 0 };
+  const box = pane.getBoundingClientRect();
+  const col = [...pane.querySelectorAll(READING)].find((e) => e.checkVisibility?.() ?? true)?.getBoundingClientRect();
+  if (!col?.width) return { id };
+  return { id, track: { x0: (col.left - box.left - TRACK.pad) * dpr, x1: (col.right - box.left + TRACK.pad) * dpr, feather: TRACK.feather * dpr } };
+}
 
 /** A frame every 1/12 s is plenty for a drift on a 24 s loop (effect.js's driftWallpaper). */
 const DRIFT_FPS = 12;
@@ -128,7 +151,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       const look = looks[pal.dark ? "dark" : "light"];
       levels = levelsFor(image.key, image.img, Math.max(1, Math.round((LEVELS_WIDTH * h) / w)));
       const s = profile ? performance.now() : 0;
-      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h });
+      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h }, conceptFor(root, pane, dpr));
       if (profile) { stats.frames++; stats.draws.push(performance.now() - s); }
       if (!canvas.hasAttribute("data-drawn")) {
         canvas.dataset.drawn = "";
@@ -148,7 +171,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       queued = requestAnimationFrame(() => {
         queued = 0;
         const box = pane.getBoundingClientRect();
-        const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting()]);
+        const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting(), conceptFor(root, pane, 1)]);
         if (key !== painted || drifting()) { painted = key; paint(performance.now()); }
         if (!raf && drifting()) raf = requestAnimationFrame(tick);
       });
@@ -186,7 +209,12 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
     });
     resize.observe(pane);
     const watch = new MutationObserver(() => { pal = readPalette(root); refresh(); void load().catch(() => {}); });
-    watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "data-quiet", "data-low-power-mode", "style"] });
+    watch.observe(root, { attributes: true, attributeFilter: ["data-mode", "data-theme", "data-quiet", "data-low-power-mode", "style", CONCEPT_ATTR] });
+    // The reading column can move without the pane resizing (a page's section, the sidebar).
+    const columns = new ResizeObserver(refresh);
+    for (const col of pane.querySelectorAll(READING)) columns.observe(col);
+    const added = new MutationObserver(() => { if (root.getAttribute(CONCEPT_ATTR) === "1") for (const col of pane.querySelectorAll(READING)) columns.observe(col); });
+    added.observe(pane, { childList: true, subtree: true });
     reduce?.addEventListener?.("change", refresh);
     document.addEventListener("visibilitychange", refresh);
     // A picture that will not decode leaves the plain ground, and the one under it goes with it.
@@ -199,6 +227,8 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       window.clearTimeout(narrow);
       resize.disconnect();
       watch.disconnect();
+      columns.disconnect();
+      added.disconnect();
       reduce?.removeEventListener?.("change", refresh);
       document.removeEventListener("visibilitychange", refresh);
       refreshRef.current = () => {};
