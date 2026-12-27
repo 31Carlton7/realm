@@ -10,6 +10,8 @@
 //   vendor vector (Hermes' caduceus, the scripted agent's bot).
 // - Every glyph a space can wear: SPACE_ICONS, through the name map in packages/ui/src/Icon.tsx, from
 //   the Hugeicons pack the desktop draws them with.
+// - Each computer's mark (COMPUTER_MARKS below): the Apple, or the logo of the driver that made it
+//   (apps/server/src/computers/drivers.ts), as the desktop's machine chip draws it.
 // - Every glyph the app's own views draw (APP_ICONS below), taken from Icon.tsx's own map, so a chevron or
 //   a clock is the one the Mac draws.
 //
@@ -133,6 +135,10 @@ export const APP_ICONS = [
   "video",
 ];
 
+/** The marks the desktop's machine chip draws for a computer (`hostMark`): the Apple for a Mac, each
+ *  driver's `logo`, and the cloud for one the Mac has no record of. marks.test.ts holds the drivers to it. */
+export const COMPUTER_MARKS = ["apple", "aws", "blaxel", "cloud", "googleCloud", "linux"];
+
 /** The ones the Mac draws solid, as the transport buttons and a saved turn's ribbon: a second image of the
  *  same glyph with its shape filled, named `<name>Filled`. */
 export const FILLED_ICONS = ["play", "pause", "stop", "saved"];
@@ -172,6 +178,23 @@ export function brandSvg(mark) {
     "",
   ].join("\n");
 }
+
+/** A vendor's mark in its own colours, as the machine chip draws it `colored`: each path in its fill. */
+export function filledSvg(mark) {
+  const viewBox = mark.viewBox ?? "0 0 24 24";
+  const [, , w, h] = viewBox.split(/[\s,]+/).map(Number);
+  const rule = mark.evenOdd ? ` fill-rule="evenodd"` : "";
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${num((GLYPH_POINTS * w) / h)}" height="${GLYPH_POINTS}" viewBox="${viewBox}">`,
+    ...mark.d.map((d, i) => `<path fill="${mark.fills[i]}"${rule} d="${d}"/>`),
+    "</svg>",
+    "",
+  ].join("\n");
+}
+
+/** A mark the chip draws in its vendor's colours alone: every path has a fill of its own. One with a
+ *  path left in `currentColor` (AWS's wordmark) is a silhouette here, as a template takes one colour. */
+const inColour = (mark) => Array.isArray(mark?.fills) && mark.fills.every(Boolean);
 
 /** A multicolour vendor mark as the SVG the Mac draws (packages/ui/src/BrandArt.tsx), for rasterizing. */
 export function artSvg(mark) {
@@ -330,6 +353,15 @@ export function build(s) {
     put(`Spaces/${name}.imageset/${name}.svg`, strokeSvg(icon));
   }
 
+  // Computers: the machine chip's marks, a vendor's in its colours where every part has one.
+  put("Computers/Contents.json", folder(true));
+  for (const name of COMPUTER_MARKS) {
+    const brand = s.brandMarks[name];
+    const svg = !brand ? strokeSvg(s.icons[name]) : inColour(brand) ? filledSvg(brand) : brandSvg(brand);
+    put(`Computers/${name}.imageset/Contents.json`, imageSet(`${name}.svg`, !inColour(brand)));
+    put(`Computers/${name}.imageset/${name}.svg`, svg);
+  }
+
   // The app's own glyphs, at the weight of the 14 to 18 pt rows and controls they sit in.
   put("Icons/Contents.json", folder(true));
   for (const name of APP_ICONS) {
@@ -385,6 +417,16 @@ function swift(s, agentIcons) {
     "    /// Every glyph a space's icon picker offers (SPACE_ICONS), drawn from `Spaces/<name>`.",
     "    static let spaces: Set<String> = [",
     ...s.SPACE_ICONS.map((name) => `        ${quote(name)},`),
+    "    ]",
+    "",
+    "    /// Every computer's mark the machine chip draws (`hostMark`), drawn from `Computers/<name>`.",
+    "    static let computers: Set<String> = [",
+    ...COMPUTER_MARKS.map((name) => `        ${quote(name)},`),
+    "    ]",
+    "",
+    "    /// Computer marks drawn in their vendor's colours rather than the text's.",
+    "    static let computerArt: Set<String> = [",
+    ...COMPUTER_MARKS.filter((name) => inColour(s.brandMarks[name])).map((name) => `        ${quote(name)},`),
     "    ]",
     "",
     "    /// Every glyph the app's own views draw (APP_ICONS, and a `Filled` image of each FILLED_ICONS), by its",

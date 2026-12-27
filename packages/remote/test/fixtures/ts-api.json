@@ -4236,6 +4236,13 @@
     "session.info": {
       "runsOn": {
         "machine": "MacBook Pro",
+        "computer": {
+          "id": "local",
+          "name": "MacBook Pro",
+          "kind": "mac",
+          "driver": null,
+          "mark": "apple"
+        },
         "checkout": "worktree",
         "folder": "/Users/me/Desktop/Deck",
         "branch": "theme-column"
