@@ -86,6 +86,7 @@ on:
           - incognito-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
+          - long-chat-return-live.mjs
           - markdown-math-live.mjs
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
