@@ -624,9 +624,9 @@ input.sb-space-name { flex: 1; }
    to full over the 12px before them. */
 .item { --acts-w: 26px; }
 .item[data-actions="2"] { --acts-w: 50px; }
-.item:not([data-actions="0"]) > .item-row { transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
+.item:not([data-actions="0"]) > .item-row { --title-fade: calc(var(--acts-w) - var(--item-end-padding, 8px));
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where) {
-  --title-fade: calc(var(--acts-w) - var(--item-end-padding, 8px));
   mask: linear-gradient(to left, transparent var(--title-fade), #000 calc(var(--title-fade) + var(--sp-3))) 0 0 / calc(100% + var(--title-fade) + var(--sp-3)) 100% no-repeat;
   transition: mask-position var(--dur-hover) var(--ease-out); }
 /* …and while a menu one of them opened is up, so the control that opened it is still where it was.
