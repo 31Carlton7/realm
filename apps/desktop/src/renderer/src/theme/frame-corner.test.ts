@@ -146,9 +146,9 @@ describe("the rims' ends, from numbers rather than from the laid-out boxes", () 
     // standing there at once; or its end inherited, so a drag restyles every element of a long chat.
     const width = /transition: width ([^;]+);/.exec(rule(".panehost > .view-panel"))?.[1];
     expect(width).toBe("var(--dur-move) var(--ease-drawer)");
-    expect(rule('.main:has(> .panehost[data-panel="beside"])')).toContain(`transition: --rim-end ${width};`);
+    expect(rule(".main[data-rim]")).toContain(`transition: --rim-end ${width};`);
     expect(rule(".panehost[data-session-away] > .view-panel")).toContain("transition-duration: var(--dur-enter);");
-    expect(rule(".main:has(> .panehost[data-session-away])")).toContain("transition-duration: var(--dur-enter);");
+    expect(rule('.main[data-rim="away"]')).toContain("transition-duration: var(--dur-enter);");
     expect(rule(".main")).not.toMatch(/transition/);
     for (const box of [".main::before", ".main::after"]) expect(rule(box), box).toContain("--rim-end: inherit; --rim-edge: inherit;");
     expect(css).toMatch(/@property --rim-end \{ syntax: "<length-percentage>"; inherits: false;/);

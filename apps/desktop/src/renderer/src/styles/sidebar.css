@@ -168,8 +168,8 @@
 @property --rim-end { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
 @property --rim-edge { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
-.main:has(> .panehost[data-panel="beside"]) { transition: --rim-end var(--dur-move) var(--ease-drawer); }
-.main:has(> .panehost[data-session-away]) { transition-duration: var(--dur-enter); }
+.main[data-rim] { transition: --rim-end var(--dur-move) var(--ease-drawer); }
+.main[data-rim="away"] { transition-duration: var(--dur-enter); }
 .main::before, .main::after {
   --rim-end: inherit; --rim-edge: inherit;
   --sheet-end: max(calc(var(--rim-end) + var(--rim-edge)), calc(var(--pane-gap) - var(--frame-border)));

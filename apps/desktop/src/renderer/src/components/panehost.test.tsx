@@ -545,16 +545,19 @@ describe("PaneHost's side panel", () => {
     const r = render(host({ panelPlace: { kind: "beside", width: 640 } }), { container: ground });
     expect(ground.style.getPropertyValue("--rim-end")).toBe("640px");
     expect(ground.style.getPropertyValue("--rim-edge")).toBe(`${PANE_DIVIDER}px`);
+    expect(ground.dataset.rim).toBe("beside");
     r.rerender(host({ panelPlace: { kind: "beside", width: 0 }, panelShare: 0.4 }));
     expect(ground.style.getPropertyValue("--rim-end")).toBe("40%");
     // Put away the session leaves the panel the host and takes its edge with it.
     r.rerender(host({ panelPlace: { kind: "beside", width: 640 }, sessionHidden: true }));
     expect(ground.style.getPropertyValue("--rim-end")).toBe("100%");
     expect(ground.style.getPropertyValue("--rim-edge")).toBe("0px");
+    expect(ground.dataset.rim).toBe("away");
     // No floating panel, no end of its own: the sheet runs to the window's gap.
     r.rerender(host({ panelPlace: { kind: "aside" } }));
     expect(ground.style.getPropertyValue("--rim-end")).toBe("");
     expect(ground.style.getPropertyValue("--rim-edge")).toBe("");
+    expect(ground.dataset.rim).toBeUndefined();
     r.unmount();
     ground.remove();
   });

@@ -377,7 +377,8 @@ export function PaneHost(p: PaneHostProps) {
     if (!ground || rimEnd === undefined) return;
     ground.style.setProperty("--rim-end", rimEnd);
     ground.style.setProperty("--rim-edge", sessionAway ? "0px" : `${PANE_DIVIDER}px`);
-    return () => { ground.style.removeProperty("--rim-end"); ground.style.removeProperty("--rim-edge"); };
+    ground.dataset.rim = sessionAway ? "away" : "beside";
+    return () => { ground.style.removeProperty("--rim-end"); ground.style.removeProperty("--rim-edge"); delete ground.dataset.rim; };
   }, [rimEnd, sessionAway]);
   return (
     <OwnerCueContext.Provider value={cue}>
