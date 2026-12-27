@@ -154,6 +154,11 @@ try {
     await settled(ids[0]);
   }
 
+  // Setup's Ready screen holds the window until a first send or a reload.
+  await page.send("Page.reload", {});
+  await sleep(1000);
+  await until(() => ev(`!!document.querySelector(".sb-sessions .item-row") && !document.querySelector("[data-onboarding-ready]")`), 30_000, "the window after a reload");
+
   for (const [mode, name] of THEMES) {
     const theme = `${name}-${mode}`;
     await api.call("settings.set", { key: `ui.themeName.${mode}`, value: name });
