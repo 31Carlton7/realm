@@ -106,6 +106,7 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
 let api;
 let sessionId;
 let startedId;
+let startedItem;
 async function face(mode) {
   await api.call("settings.set", { key: "ui.theme", value: mode });
   await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
@@ -197,17 +198,19 @@ async function shoot(file, { keepGround = false } = {}) {
 
 const near = (a, b, tol = 1) => a !== null && b !== null && a !== undefined && b !== undefined && Math.abs(a - b) <= tol;
 
+/** Opens a session's item in the pane through the store, since the sidebar folds its older rows. */
+async function open(itemId, id) {
+  await until(() => ev(`(async () => { const s = ${STORE}.getState(); if (!s.items.some((i) => i.id === ${js(itemId)})) return false; await s.openItem(${js(itemId)}); return true; })()`), 20_000, "the session's item");
+  sessionId = id;
+  await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the session's prompter");
+  await sleep(800);
+}
 /** A new session, opened, with nothing sent yet: the one time the checkout can be picked outright. */
 let fresh = 0;
 async function newSession() {
   const [space] = await api.call("spaces.list", {});
-  const title = `New ${++fresh}`;
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
-  sessionId = session.id;
-  await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the new session's row");
-  await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
-  await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the new session's prompter");
-  await sleep(800);
+  const made = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: `New ${++fresh}`, permissionMode: "default" });
+  await open(made.itemId, made.session.id);
 }
 async function sendFirst() {
   await api.call("sessions.send", { id: sessionId, text: "Show me the prompter in one row.", attachments: [], mentions: [] });
@@ -292,9 +295,10 @@ try {
   const [space] = await api.call("spaces.list", {});
   await api.call("agents.probe", { force: false });
   const title = "One row";
-  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
+  const { session, itemId } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
   sessionId = session.id;
   startedId = session.id;
+  startedItem = itemId;
   await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the session's row");
   await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
   await sleep(800);
@@ -400,11 +404,8 @@ try {
     await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: false });
     await ev(`(() => { const r = document.documentElement; r.removeAttribute("data-window-inactive");
       new MutationObserver(() => r.removeAttribute("data-window-inactive")).observe(r, { attributes: true, attributeFilter: ["data-window-inactive"] }); return true; })()`);
-    await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("One row"))`), 20_000, "the session's row after the reload");
-    await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("One row")).click(); return true; })()`);
-    await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the prompter after the reload");
-    sessionId = startedId;
-    await sleep(1500);
+    await open(startedItem, startedId);
+    await sleep(700);
     for (const mode of ["light", "dark"]) {
       await face(mode);
       const names = await ev(`(() => { const s = ${STORE}.getState(); return { theme: s.themeNames, background: s.background, pane: s.paneAlpha }; })()`);
@@ -418,10 +419,7 @@ try {
         await enter("empty");
         judgeNew(`look ${mode} ${width} one-row-below new`, await measure());
         await shoot(`look-${mode}-${width}-one-row-below-new.png`, { keepGround: true });
-        await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("One row")).click(); return true; })()`);
-        await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the started session again");
-        sessionId = startedId;
-        await sleep(800);
+        await open(startedItem, startedId);
         await sleep(400);
         for (const state of STATES) {
           await enter(state);

@@ -1507,6 +1507,9 @@
    send, two groups on one line. On a new session the checkout follows the computer until the first
    message, and as the row's unbounded name it shortens first; the model's name shortens after it. */
 .composer-dock[data-prompter="one-row-below"] .composer-settings > .understrip-end { flex: 0 1 auto; min-width: 0; gap: 2px; }
+/* Over a new session's picture the row is the strip's capsule, at the card's width; its chips keep the
+   row's own inset, so they still start under the "+" and the meter still ends under send. */
+.session-pane[data-composer="hero"]:has(> .hero-backdrop) .composer-dock[data-prompter="one-row-below"] .composer-settings { padding: 0 var(--sp-2); }
 .composer-dock[data-prompter="one-row-below"] .composer-settings .understrip-end > .model-chip { flex: 0 1 auto; min-width: 0; }
 /* The level stays past Classic's 440px here, so the name keeps its tight join to the dot until the
    level leaves at 360px. */
