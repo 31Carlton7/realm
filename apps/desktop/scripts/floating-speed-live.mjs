@@ -532,6 +532,32 @@ async function launch(build, n) {
       for (let i = 0; i < RUNS; i++) { L.traced.push(await tracedDrag(offset)); await sleep(800); }
       console.log(`${tag} traced per move ${js(L.traced.map((d) => d.perMove))}`);
     }
+    if (DO.has("dragparts")) {
+      const NOANCHOR = `.workspace-frame::before, .workspace-frame::after { right: 1300px !important; } .sb-resize { anchor-name: none !important; }`;
+      const PARTS = {
+        none: "",
+        anchor: NOANCHOR,
+        anchors: `${NOANCHOR} .item, .item-trail { anchor-scope: none !important; anchor-name: none !important; } .item-actions { right: 4px !important; }`,
+        clip: `.panehost > .view-main { overflow: visible !important; border-radius: 0 !important; }`,
+        margin: `.panehost > .view-main { margin-bottom: 0 !important; }`,
+        rim: `.main::before, .main::after { display: none !important; }`,
+        rimEnd: `.main::before, .main::after { --rim-end: 0px !important; }`,
+      };
+      const names = build[0] === "a" ? ["none"] : Object.keys(PARTS);
+      L.parts = [];
+      await tracedDrag(offset);
+      for (let i = 0; i < 2; i++) {
+        const turn = (n * 3 + i * 4) % names.length;
+        for (const part of [...names.slice(turn), ...names.slice(0, turn)]) {
+          await page.eval(`(() => { document.getElementById('drag-part')?.remove(); const s = document.createElement('style'); s.id = 'drag-part'; s.textContent = ${js(PARTS[part])}; document.head.append(s); })()`);
+          await sleep(1000);
+          const d = await tracedDrag(offset);
+          L.parts.push({ part, movesPerSec: d.dividerMovesPerSec, wait: d.during.noFrameMs, ...d.perMove });
+        }
+      }
+      await page.eval(`document.getElementById('drag-part')?.remove()`);
+      console.log(`${tag} parts ${js(L.parts)}`);
+    }
     // Where the rim ends against where the panes do, at rest after the drags.
     L.rim = await page.eval(`(() => { const m = document.querySelector('.view-main')?.getBoundingClientRect().right;
       return { writes: window.__rimWrites ?? null, corrections: window.__rimCorrections ?? null,
