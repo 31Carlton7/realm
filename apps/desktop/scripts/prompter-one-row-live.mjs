@@ -20,6 +20,12 @@
  * with no checkout, no pull request and no Working pill while a turn runs. Nothing on the second row is
  * cut at any width.
  *
+ * Then a new session, before its first message, in each face and width: under the card the checkout
+ * chip joins the left group after the computer, on the row's centre line, with no pull request; it is
+ * gone once the first message is sent. Classic and the in-card row are shot beside it. The sweep is
+ * run again on a new session, where the checkout is the first to give way and the model and the meter
+ * the last.
+ *
  * LIVE_PARTS: "light", "dark", "wide", "narrow", "look" narrow what runs (default all).
  */
 import fs from "node:fs";
@@ -34,7 +40,7 @@ const PARTS = (process.env.LIVE_PARTS ?? "light,dark,wide,narrow,look").split(",
 const NARROW = Number(process.env.LIVE_NARROW ?? 420);
 const MODES = ["light", "dark"].filter((m) => PARTS.includes(m));
 const WIDTHS = ["wide", "narrow"].filter((w) => PARTS.includes(w));
-const LAYOUTS = (process.env.LIVE_LAYOUTS ?? "classic,one-row-below").split(",").map((l) => l.trim()).filter(Boolean);
+const LAYOUTS = (process.env.LIVE_LAYOUTS ?? "classic,one-row,one-row-below").split(",").map((l) => l.trim()).filter(Boolean);
 const STATES = ["empty", "lines", "file", "running"];
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -99,6 +105,7 @@ const stub = () => ev(`(() => { const w = document.createTreeWalker(document.bod
 
 let api;
 let sessionId;
+let startedId;
 async function face(mode) {
   await api.call("settings.set", { key: "ui.theme", value: mode });
   await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
@@ -157,6 +164,8 @@ const measure = () => ev(`(() => {
       end: !!n.closest(".understrip-end"), ...box(n) })) : [];
   const cut = settings ? [...settings.querySelectorAll(".ghost-chip")].filter((n) => n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().right > settings.getBoundingClientRect().right + 1).map((n) => n.textContent.trim()) : [];
   const sp = settings ? parseFloat(getComputedStyle(settings).paddingRight) : 0;
+  const whereEl = settings?.querySelector(".composer-settings-where");
+  const clipped = (n) => !!n && n.scrollWidth > n.clientWidth + 1;
   return {
     prompter: dock.dataset.prompter ?? "classic",
     pane: Math.round(document.querySelector(".session-pane").getBoundingClientRect().width),
@@ -168,6 +177,8 @@ const measure = () => ev(`(() => {
     order, cut,
     checkout: settings ? !!settings.querySelector("[aria-label='Workspace'], [aria-label='Project'], .composer-settings-where") : !!dock.querySelector("[aria-label='Workspace'], [aria-label='Project']"),
     prSlot: !!dock.querySelector(".understrip-pr-slot"),
+    where: whereEl ? { ...box(whereEl), end: !!whereEl.closest(".understrip-end"), label: whereEl.textContent.trim(), clipped: clipped(whereEl.querySelector(".chip-label")) } : null,
+    modelClipped: clipped(settings?.querySelector(".model-chip .chip-label")),
     working: [...dock.querySelectorAll(".composer-status")].some((n) => n.getBoundingClientRect().width > 0),
   };
 })()`);
@@ -185,6 +196,39 @@ async function shoot(file, { keepGround = false } = {}) {
 }
 
 const near = (a, b, tol = 1) => a !== null && b !== null && a !== undefined && b !== undefined && Math.abs(a - b) <= tol;
+
+/** A new session, opened, with nothing sent yet: the one time the checkout can be picked outright. */
+let fresh = 0;
+async function newSession() {
+  const [space] = await api.call("spaces.list", {});
+  const title = `New ${++fresh}`;
+  const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
+  sessionId = session.id;
+  await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the new session's row");
+  await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
+  await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the new session's prompter");
+  await sleep(800);
+}
+async function sendFirst() {
+  await api.call("sessions.send", { id: sessionId, text: "Show me the prompter in one row.", attachments: [], mentions: [] });
+  await sleep(1500);
+  await until(() => ev(`${STORE}.getState().sessionStatus[${js(sessionId)}] !== "running"`), 30_000, "the first turn to end");
+  await sleep(1000);
+}
+
+/** Under the card on a new session: the checkout after the computer, before the model, on one line. */
+function judgeNew(tag, m) {
+  if (!m?.settings) { row(`${tag}: the second row is on screen`, false, m); return; }
+  const left = m.order.filter((o) => !o.end);
+  const model = m.order.find((o) => o.what === "model");
+  const lastLeft = left.at(-1);
+  row(`${tag}: the checkout chip is on the second row, in the left group`, !!m.where && !m.where.end && m.checkout, { where: m.where });
+  row(`${tag}: it follows ${lastLeft?.what ?? "the left group"} and ends before the model`,
+    !!m.where && !!lastLeft && m.where.l >= lastLeft.r - 0.5 && !!model && m.where.r <= model.l + 0.5,
+    { after: lastLeft && [lastLeft.what, lastLeft.r], where: m.where && [m.where.l, m.where.r], model: model?.l });
+  row(`${tag}: it stands on the row's centre line`, !!m.where && left.every((o) => near(o.cy, m.where.cy, 1)), { where: m.where?.cy, left: left.map((o) => [o.what, o.cy]) });
+  row(`${tag}: no pull request on the row, and nothing cut`, !m.prSlot && m.cut.length === 0 && !m.settings.over, { pr: m.prSlot, cut: m.cut, over: m.settings.over });
+}
 
 function judge(tag, lay, state, m) {
   if (!m) { row(`${tag}: the prompter is on screen`, false, null); return; }
@@ -250,6 +294,7 @@ try {
   const title = "One row";
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title, permissionMode: "default" });
   sessionId = session.id;
+  startedId = session.id;
   await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes(${js(title)}))`), 20_000, "the session's row");
   await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(title)})).click(); return true; })()`);
   await sleep(800);
@@ -280,6 +325,29 @@ try {
     }
     await narrow(0);
   }
+  // A new session before its first message, then after it, in each face and width.
+  for (const mode of MODES) {
+    await face(mode);
+    for (const width of WIDTHS) {
+      await narrow(width === "wide" ? 0 : NARROW);
+      await newSession();
+      for (const lay of LAYOUTS) {
+        await layout(lay);
+        await enter("empty");
+        const m = await measure();
+        console.log(`MEASURE ${mode} ${width} ${lay} new ${js(m)}`);
+        if (lay === "one-row-below") judgeNew(`${mode} ${width} one-row-below new`, m);
+        await shoot(`${mode}-${width}-${lay}-new.png`);
+      }
+      await layout("one-row-below");
+      await sendFirst();
+      await enter("empty");
+      const m = await measure();
+      row(`${mode} ${width} one-row-below sent: the checkout chip is gone once the first message is sent`, !!m?.settings && !m.where && !m.checkout, { where: m?.where, checkout: m?.checkout });
+      await shoot(`${mode}-${width}-one-row-below-sent.png`);
+    }
+    await narrow(0);
+  }
   // The yielding order, swept on one layout: what each step leaves on the second row.
   if (MODES.length) {
     await face(MODES.at(-1));
@@ -300,6 +368,26 @@ try {
       }
     }
     await narrow(0);
+    if (LAYOUTS.includes("one-row-below")) {
+      await layout("one-row-below");
+      await newSession();
+      for (const px of [640, 560, 500, 460, 420, 380, 360, 340]) {
+        await narrow(px);
+        await enter("empty");
+        const m = await measure();
+        const shown = await ev(`(() => { const s = [...document.querySelectorAll(".session-pane .composer-settings")].find((e) => e.getBoundingClientRect().width > 0); if (!s) return null;
+          return [...s.querySelectorAll(".ghost-chip")].filter((n) => n.getBoundingClientRect().width > 0).map((n) => n.textContent.trim() || n.getAttribute("aria-label")); })()`);
+        console.log(`YIELD new ${px} ${js(shown)} ${js(m?.where)} model clipped ${m?.modelClipped}`);
+        const ctx = m?.order.find((o) => o.what === "context");
+        row(`one-row-below new at a ${px}px pane: nothing cut, the model and the meter still there, the meter under send's end`,
+          !!m?.settings && m.cut.length === 0 && !m.settings.over && !!ctx && m.order.some((o) => o.what === "model") && near(ctx.r, m.send?.r, 1.5),
+          { shown, cut: m?.cut, context: ctx?.r, send: m?.send?.r });
+        row(`one-row-below new at a ${px}px pane: the checkout gives way before the model's name`, !m?.modelClipped || !m.where || m.where.clipped,
+          { where: m?.where && [m.where.label, m.where.l, m.where.r, m.where.clipped], model: m?.modelClipped });
+        await shoot(`yield-${MODES.at(-1)}-one-row-below-new-${px}.png`);
+      }
+      await narrow(0);
+    }
   }
   // The owner's own look: One by day, Atomize by night, Sky Canyon behind the panes and the pane at 0.
   if (PARTS.includes("look") && LAYOUTS.includes("one-row-below")) {
@@ -315,6 +403,7 @@ try {
     await until(() => ev(`[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("One row"))`), 20_000, "the session's row after the reload");
     await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("One row")).click(); return true; })()`);
     await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the prompter after the reload");
+    sessionId = startedId;
     await sleep(1500);
     for (const mode of ["light", "dark"]) {
       await face(mode);
@@ -325,6 +414,14 @@ try {
       for (const width of WIDTHS) {
         await narrow(width === "wide" ? 0 : NARROW);
         await layout("one-row-below");
+        await newSession();
+        await enter("empty");
+        judgeNew(`look ${mode} ${width} one-row-below new`, await measure());
+        await shoot(`look-${mode}-${width}-one-row-below-new.png`, { keepGround: true });
+        await ev(`(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("One row")).click(); return true; })()`);
+        await until(() => ev(`!!document.querySelector(".session-pane .composer-dock")`), 20_000, "the started session again");
+        sessionId = startedId;
+        await sleep(800);
         await sleep(400);
         for (const state of STATES) {
           await enter(state);
