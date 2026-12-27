@@ -5,8 +5,8 @@
  *   pnpm build && LIVE_OUT_DIR=<dir> node apps/desktop/scripts/label-contrast-live.mjs
  *
  * Boots the built app quietly on a scratch home with the scripted agent. In each theme it reads the
- * sidebar's section labels and session ages, the time under a message the pointer is on, and the
- * headings of Settings' column. The ink is the colour the cascade gives the words, and the ground is
+ * sidebar's section labels and session ages, the time a hovered message shows, and the headings
+ * of Settings' column. The ink is the colour the cascade gives the words, and the ground is
  * read off a composited capture of a few pixels beside them; the ratio is WCAG 2's. Rows go to
  * results.json, and a capture of the chat, the sidebar and Settings per theme beside it, in LIVE_OUT_DIR.
  */
@@ -154,10 +154,14 @@ try {
     await settled(ids[0]);
   }
 
+  // Off, a pane stands on the theme's canvas. With a picture it is clear where the runner draws none.
+  await api.call("settings.set", { key: "ui.background", value: "off" });
   // Setup's Ready screen holds the window until a first send or a reload.
   await page.send("Page.reload", {});
   await sleep(1000);
   await until(() => ev(`!!document.querySelector(".sb-sessions .item-row") && !document.querySelector("[data-onboarding-ready]")`), 30_000, "the window after a reload");
+  await page.send("DOM.enable", {});
+  await page.send("CSS.enable", {});
 
   for (const [mode, name] of THEMES) {
     const theme = `${name}-${mode}`;
@@ -169,15 +173,18 @@ try {
     await until(() => ev(`!!${VISIBLE(".transcript-col .msg-user-row")}`), 20_000, "the chat");
     await sleep(1500);
 
-    const bubble = await ev(`(() => { const all = [...document.querySelectorAll(".transcript-col .msg-user-row")].filter((e) => { const r = e.getBoundingClientRect(); return r.top > 60 && r.bottom < ${H - 220}; });
-      const r = all.at(-1).querySelector(".msg-user").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: bubble.x - 2, y: bubble.y });
-    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...bubble });
+    await ev(`(() => { const all = [...document.querySelectorAll(".transcript-col .msg-user-row")].filter((e) => { const r = e.getBoundingClientRect(); return r.top > 60 && r.bottom < ${H - 220}; });
+      all.at(-1).setAttribute("data-live-hover", ""); return true; })()`);
+    const { root } = await page.send("DOM.getDocument", {});
+    const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: "[data-live-hover]" });
+    await page.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] });
     await sleep(500);
-    await judge(theme, "the time under a message", ".transcript-col .msg-user-row:hover .msg-user-at");
+    await judge(theme, "the time under a message", "[data-live-hover] .msg-user-at");
     await judge(theme, "the sidebar's Sessions label", ".sb-sessions .group-label");
-    const age = await judge(theme, "a session's age", ".sb-sessions .item-age");
-    const title = await measure(".sb-sessions .item-title");
+    const age = await judge(theme, "a session's age", ".sb-sessions .sb-row:not([data-active]) .item-age");
+    const selected = await measure(".sb-sessions .sb-row[data-active] .item-age");
+    row(`${theme}: the selected row's age reads at 3:1 on its fill`, selected.ratio >= 3, selected);
+    const title = await measure(".sb-sessions .sb-row:not([data-active]) .item-title");
     row(`${theme}: the age is quieter than the title beside it`, age.ratio < title.ratio * 0.75, { age: age.ratio, title: title.ratio });
     await shot(`${theme}-chat`);
     const bar = await ev(`(() => { const r = document.querySelector(".sidebar").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, 520) }; })()`);
@@ -187,6 +194,7 @@ try {
     await judge(theme, "a heading in Settings' column", ".sb-page-nav .page-rail-head");
     await sleep(800);
     await shot(`${theme}-settings`);
+    await ev(`(() => { document.querySelector("[data-live-hover]")?.removeAttribute("data-live-hover"); return true; })()`);
   }
 } catch (e) {
   await shot("stopped-here").catch(() => {});
