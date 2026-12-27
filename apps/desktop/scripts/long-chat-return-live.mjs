@@ -104,7 +104,7 @@ const PROBE = `(() => {
     if (!t.__spied) {
       t.__spied = true;
       const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
-      const note = (how, v) => st.writes.push({ how, v: Math.round(v), was: Math.round(own.get.call(t)), stack: new Error().stack.split('\n').slice(2, 6).map((l) => l.trim()).join(' < ') });
+      const note = (how, v) => st.writes.push({ how, v: Math.round(v), was: Math.round(own.get.call(t)), stack: new Error().stack.split('\\n').slice(2, 6).map((l) => l.trim()).join(' < ') });
       Object.defineProperty(t, 'scrollTop', { get() { return own.get.call(this); }, set(v) { note('scrollTop', v); own.set.call(this, v); }, configurable: true });
       for (const m of ['scrollTo', 'scrollBy']) { const f = t[m]; t[m] = function (...a) { note(m, typeof a[0] === 'object' ? a[0]?.top ?? NaN : a[1]); return f.apply(this, a); }; }
       t.addEventListener('scroll', () => st.writes.push({ how: 'scroll event', v: Math.round(own.get.call(t)) }), { passive: true });
@@ -410,4 +410,4 @@ try {
   fs.rmSync(scriptDir, { recursive: true, force: true });
 }
 if (failed && !process.exitCode) process.exitCode = 1;
-console.log(failed ? "FAILED" : "passed");
+console.log(process.exitCode ? "FAILED" : "passed");
