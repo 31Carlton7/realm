@@ -800,6 +800,59 @@ describe("skipping far rows when a hidden chat is shown again", () => {
     skip();
   });
 
+  it("skips again the far rows the catch-up had laid out when the chat is left part way through it, over several quick switches", () => {
+    for (const end of [false, true]) {
+      const stage = stageChat(LONG);
+      const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => end);
+      scrollTo(stage, end ? 1e9 : 20000);
+      onScreen();
+      const reader = readerRow(stage);
+      const before = stage.at(reader);
+      const height = stage.scroller.scrollHeight;
+      hide(stage);
+      showAgain(stage, skip);
+      const marked = stage.skipped();
+      let t = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => (t += 4));
+      for (let n = 0; n < 3; n++) {
+        vi.advanceTimersByTime(250);
+        frames.shift()!(t);
+        onScreen();
+        expect(stage.skipped()).toBeLessThan(marked);
+        // Left and back: the slot was display: none, so the rows laid out since are not any more.
+        hide(stage);
+        showAgain(stage, skip);
+        expect(stage.skipped()).toBe(marked);
+        expect(nearRows(stage).filter((r) => r.style.getPropertyValue("content-visibility"))).toEqual([]);
+        expect(stage.scroller.scrollHeight).toBe(height);
+        expect(stage.at(reader)).toBe(before);
+      }
+      settle();
+      expect(stage.skipped()).toBe(0);
+      expect(stage.at(reader)).toBe(before);
+      skip();
+      vi.restoreAllMocks();
+      document.body.innerHTML = "";
+      observers = [];
+      frames = [];
+    }
+  });
+
+  it("asks about a selection only once the far rows are skipped, as reading it lays out the chat", () => {
+    const stage = stageChat(LONG);
+    const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => true);
+    scrollTo(stage, 1e9);
+    onScreen();
+    hide(stage);
+    const read = getSelection.bind(window);
+    const skippedWhenAsked: number[] = [];
+    vi.stubGlobal("getSelection", () => { skippedWhenAsked.push(stage.skipped()); return read(); });
+    showAgain(stage, skip);
+    expect(skippedWhenAsked.length).toBeGreaterThan(0);
+    expect(skippedWhenAsked[0]).toBeGreaterThan(150);
+    skip();
+  });
+
   it("stops the catch-up in a frame that comes after the chat is hidden but before its observer runs", () => {
     const stage = stageChat(LONG);
     const skip = skipRowsWhileWidthMoves(stage.scroller, stage.col, null, () => false);

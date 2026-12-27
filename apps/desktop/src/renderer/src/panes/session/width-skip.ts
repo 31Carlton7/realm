@@ -200,19 +200,23 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
    * heights, laid end to end from the row the reader left at the top of the view, or from the end. The
    * gaps between rows are left out, so a row is never nearer than it looks here. A row with no kept
    * height (new since) is laid out.
+   *
+   * Left again part way through a catch-up, every row it had laid out lost that layout while hidden: the
+   * far ones among them are skipped again, from the place the catch-up holds, and it goes on.
    */
   const shown = () => {
-    // A catch-up still under way goes on from the place it holds; Find and a selection want every row.
-    if (moving() || wrap?.hasAttribute("data-finding")) return;
-    const end = atEnd();
+    if (holding || wrap?.hasAttribute("data-finding")) return;
+    // `rest` is taken only with nothing under way. A reader who scrolled during the catch-up has a place
+    // nothing has read yet, so that chat is laid out as it is.
+    const from = moving() ? (scrolledAway ? null : held) : atEnd() ? { end: true as const } : rest?.end ? null : rest;
+    if (!from) return;
     const rows = [...col.children];
-    const from = !end && rest && !rest.end ? rest : null;
-    const left = from ? rows.indexOf(from.row) : -1;
-    if (!end && left < 0) return;
+    const left = from.end ? -1 : rows.indexOf(from.row);
+    if (!from.end && left < 0) return;
     const tops: number[] = [];
     let y = 0;
     for (const row of rows) { tops.push(y); y += heights.get(row) ?? 0; }
-    const top = from ? tops[left]! - from.at : y - view;
+    const top = from.end ? y - view : tops[left]! - from.at;
     const found: Array<Skipped & { height: number }> = [];
     rows.forEach((row, i) => {
       const height = heights.get(row);
@@ -223,14 +227,17 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     });
     // A chat most of whose rows are near the reader is short: laying it all out costs little, so it is left as it is.
     if (found.length * 2 <= rows.length) return;
-    for (const { row, height } of found) skip(row, height);
+    const already = new Set(skipped.map((s) => s.row));
+    const marked = found.filter(({ row }) => !already.has(row));
+    for (const { row, height } of marked) skip(row, height);
     // Asked only once the far rows are skipped: reading the selection lays the chat out first.
     if (selected()) {
-      for (const { row } of found) unskip(row);
+      for (const { row } of marked) unskip(row);
       return;
     }
-    skipped = found.map(({ row, distance }) => ({ row, distance }));
-    held = from ?? { end: true };
+    const far = new Set(found.map((f) => f.row));
+    skipped = [...found.map(({ row, distance }) => ({ row, distance })), ...skipped.filter((s) => !far.has(s.row))];
+    held = from;
     scrolledAway = false;
     moved();
   };
