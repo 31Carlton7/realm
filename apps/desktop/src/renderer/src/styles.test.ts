@@ -7270,7 +7270,7 @@ it("sets what is read in the reading tier, never the hint tier", () => {
 });
 
 /* `.group-label` was in the reading tier all along, and a heavier rule for the sidebar's own heads put
-   them back on `--ink-3`: 3.4:1 in dark. So the labels a second rule reaches are read off the cascade. */
+   them back on `--ink-3`: 3.1:1 in dark. So the labels a second rule reaches are read off the cascade. */
 it("keeps section labels and timestamps in the reading tier where a heavier rule reaches them", () => {
   const host = document.createElement("div");
   host.innerHTML = `
