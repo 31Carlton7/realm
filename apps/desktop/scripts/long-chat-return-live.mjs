@@ -18,8 +18,9 @@
  * panel hidden while it was hidden; Find open on leaving and Find opened during the catch-up (the
  * match must be in view, and every row laid out); text selected across rows on leaving, and copied
  * after; leaving again during the catch-up, and six quick switches; the reader scrolling, and a jump,
- * during the catch-up; a permission card waiting at the end; and a short chat, where nothing may be
- * skipped at all.
+ * during the catch-up; a smooth jump clicked on the scroll track during the catch-up and before it
+ * starts, near and far, up and down, which must land where the same jump lands with nothing to catch
+ * up; a permission card waiting at the end; and a short chat, where nothing may be skipped at all.
  *
  * LIVE_PARTS=today runs it on a build from before the change: the places are checked the same, and
  * nothing being skipped is no failure there. Otherwise a long chat brought back with nothing skipped
@@ -115,7 +116,7 @@ const PROBE = `(() => {
     if (!t.__spied) {
       t.__spied = true;
       const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
-      const note = (how, v) => st.writes.push({ how, v: Math.round(v), was: Math.round(own.get.call(t)), stack: new Error().stack.split('\\n').slice(2, 6).map((l) => l.trim()).join(' < ') });
+      const note = (how, v) => st.writes.push({ how, v: Math.round(v), was: Math.round(own.get.call(t)), at: performance.now(), stack: new Error().stack.split('\\n').slice(2, 6).map((l) => l.trim()).join(' < ') });
       Object.defineProperty(t, 'scrollTop', { get() { return own.get.call(this); }, set(v) { note('scrollTop', v); own.set.call(this, v); }, configurable: true });
       for (const m of ['scrollTo', 'scrollBy']) { const f = t[m]; t[m] = function (...a) { note(m, typeof a[0] === 'object' ? a[0]?.top ?? NaN : a[1]); return f.apply(this, a); }; }
       t.addEventListener('scroll', () => st.writes.push({ how: 'scroll event', v: Math.round(own.get.call(t)) }), { passive: true });
@@ -188,6 +189,39 @@ const PROBE = `(() => {
       requestAnimationFrame(() => ch.port2.postMessage(0));
     };
     requestAnimationFrame(() => ch.port2.postMessage(0));
+  });
+  /**
+   * A jump on the scroll track: the scroller's offset and how many rows are skipped after every frame,
+   * from now until a click has moved the view and it has stood still for 600 ms with no row skipped.
+   * shownFor(ms) resolves that long after the first frame the chat is on screen.
+   */
+  st.glide = (limitMs = 10000) => new Promise((resolve) => {
+    const frames = [], ch = new MessageChannel(), t0 = st.t0 = performance.now();
+    st.click = null; st.firstShown = null;
+    const onClick = () => { st.click = Math.round(performance.now() - t0); };
+    document.addEventListener('click', onClick, true);
+    let last = null, still = null;
+    ch.port1.onmessage = () => {
+      const now = performance.now() - t0, t = st.t;
+      if (t && !t.closest('.pane-slot[hidden]') && t.clientWidth > 0) {
+        st.firstShown ??= Math.round(now);
+        let skipped = 0;
+        for (const r of t.querySelector('.transcript-col').children) if (r.style.contentVisibility === 'auto') skipped++;
+        const top = t.scrollTop;
+        frames.push({ ms: Math.round(now), top: +top.toFixed(1), skipped });
+        if (st.click !== null) { still = last !== null && Math.abs(top - last) < 0.5 ? still ?? now : null; last = top; }
+      }
+      if (now > limitMs || (still !== null && now - still > 600 && frames.at(-1).skipped === 0)) {
+        document.removeEventListener('click', onClick, true);
+        return resolve({ frames, click: st.click, firstShown: st.firstShown, writes: st.writes.filter((w) => w.at >= t0).map(({ at, ...w }) => ({ ...w, ms: Math.round(at - t0) })) });
+      }
+      requestAnimationFrame(() => ch.port2.postMessage(0));
+    };
+    requestAnimationFrame(() => ch.port2.postMessage(0));
+  });
+  st.shownFor = (ms) => new Promise((resolve) => {
+    const wait = () => st.firstShown === null ? setTimeout(wait, 2) : setTimeout(resolve, Math.max(0, st.firstShown + ms - (performance.now() - st.t0)), true);
+    wait();
   });
   return true;
 })()`;
@@ -432,7 +466,100 @@ try {
     await retake();
   } });
 
-  // 7. A permission card waiting at the end.
+  // 7. A smooth jump on the scroll track, clicked while the rows catch up and in the 200 ms before they
+  // start: it lands where the same jump lands in the same chat with nothing to catch up. The catch-up
+  // writes the scroller's offset as it goes, and a write could stop the glide short.
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  results.reducedMotion = await page.eval(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+  const mouseTo = async (at, click = false) => {
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    if (click) for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  };
+  const clickTick = async (i) => mouseTo(await page.eval(`(() => { const t = window.__lcr.t;
+    const line = t.closest('.transcript-wrap').parentElement.querySelectorAll('.scroll-track .track-line')[${i}].getBoundingClientRect();
+    return { x: Math.round(line.left + 3), y: Math.round(line.top + line.height / 2) }; })()`), true);
+  const away = async () => mouseTo(await page.eval(`(() => { const r = window.__lcr.shown('.transcript').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`));
+  /** The reader put at `top` (an expression of `off(i)`, a prompt row's offset, and `view`), and the place kept once it holds. */
+  const startAt = async (top) => {
+    await until(() => page.eval(`(() => { const t = window.__lcr.shown('.transcript'); return !!t && ![...t.querySelector('.transcript-col').children].some((r) => r.style.contentVisibility === 'auto'); })()`), 10_000, "every row laid out");
+    const at = await page.eval(`(() => { const t = window.__lcr.shown('.transcript'), v = t.getBoundingClientRect(), view = t.clientHeight;
+      const rows = [...t.querySelectorAll('.msg-user-row')], off = (i) => rows[i].getBoundingClientRect().top - v.top + t.scrollTop;
+      t.scrollTop = Math.round(${top}); return t.scrollTop; })()`);
+    await sleep(600);
+    await page.eval(`(() => { window.__lcr.keep(); return true; })()`);
+    return at;
+  };
+  /** Where prompt row `i` stands below the view's top once the view has stood still. */
+  const landed = (i) => page.eval(`(() => { const t = window.__lcr.t; return +(t.querySelectorAll('.msg-user-row')[${i}].getBoundingClientRect().top - t.getBoundingClientRect().top).toFixed(1); })()`);
+  /** The frames of one jump: whether it glided, and what the catch-up did during the glide. */
+  const glided = ({ frames, click, firstShown, writes }) => {
+    const before = frames.filter((f) => f.ms < click).at(-1) ?? frames[0], end = frames.at(-1);
+    const after = frames.filter((f) => f.ms >= click);
+    const from = after.findIndex((f) => Math.abs(f.top - before.top) > 0.5);
+    const to = after.findIndex((f) => Math.abs(f.top - end.top) <= 0.5);
+    const glide = from >= 0 && to >= from ? after.slice(from, to + 1) : [];
+    const between = glide.filter((f) => Math.abs(f.top - before.top) > 0.5 && Math.abs(f.top - end.top) > 0.5);
+    const startMs = glide[0]?.ms ?? null, endMs = glide.at(-1)?.ms ?? null;
+    const steps = glide.filter((f, k) => k > 0 && f.skipped < glide[k - 1].skipped).length;
+    const written = writes.filter((w) => w.how === "scrollTop" && startMs !== null && w.ms > startMs - 17 && w.ms <= endMs);
+    return { click, clickAfterShown: firstShown === null ? null : click - firstShown, from: before.top, to: end.top, glideMs: startMs === null ? 0 : endMs - startMs,
+      midFrames: between.length, skippedFrames: glide.filter((f) => f.skipped > 0).length, catchUpSteps: steps, writes: written.length, writeSample: written.slice(0, 3),
+      tops: glide.map((f) => f.top) };
+  };
+  const ticks = await page.eval(`window.__lcr.t.closest('.transcript-wrap').parentElement.querySelectorAll('.scroll-track .track-tick').length`);
+  const promptRows = await page.eval(`window.__lcr.shown('.transcript').querySelectorAll('.msg-user-row').length`);
+  const trackRight = ticks >= 2 && ticks === promptRows;
+  if (!trackRight) {
+    results.cases.push({ name: "smooth jumps", ok: false, why: [`the scroll track has ${ticks} ticks for ${promptRows} prompts`] });
+    console.log(`FAIL smooth jumps: the scroll track has ${ticks} ticks for ${promptRows} prompts`);
+    failed = true;
+  }
+  async function smoothJump(name, { top, tick, clickAt }) {
+    if (!trackRight) return;
+    // With nothing to catch up: what the jump should do.
+    await startAt(top);
+    const control = page.eval(`window.__lcr.glide()`);
+    await sleep(100);
+    await clickTick(tick);
+    const without = glided(await control);
+    const expected = await landed(tick);
+    await away();
+    // The same jump after going back to the chat.
+    await startAt(top);
+    await open(chats.short);
+    await sleep(400);
+    const watching = page.eval(`(async () => { const g = window.__lcr.glide(); await ${STORE}.getState().openItem(${js(chats.long.itemId)}); return await g; })()`);
+    await page.eval(`window.__lcr.shownFor(${clickAt})`);
+    await clickTick(tick);
+    const raw = await watching;
+    const withCatchUp = glided(raw);
+    const actual = await landed(tick);
+    await away();
+    const why = [];
+    if (Math.abs(actual - expected) > 1) why.push(`landed ${actual} px below the view's top against ${expected} with nothing to catch up`);
+    if (without.midFrames < 3) why.push(`the jump with nothing to catch up did not glide (${without.midFrames} frames on the way)`);
+    if (withCatchUp.midFrames < 3) why.push(`the jump did not glide (${withCatchUp.midFrames} frames on the way)`);
+    if (!TODAY && !withCatchUp.skippedFrames) why.push("no row was skipped during the glide: it did not overlap the catch-up");
+    if (!TODAY && clickAt < 200 && withCatchUp.clickAfterShown >= 200) why.push(`clicked ${withCatchUp.clickAfterShown} ms after the chat showed, not before the catch-up`);
+    if (raw.frames.at(-1)?.skipped) why.push(`rows still skipped at the end: ${raw.frames.at(-1).skipped}`);
+    const row = { name, ok: why.length === 0, why, expected, actual, tick, without, withCatchUp };
+    results.cases.push(row);
+    write();
+    console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: landed ${actual} against ${expected}, ${withCatchUp.from} to ${withCatchUp.to} in ${withCatchUp.glideMs} ms (${withCatchUp.midFrames} frames on the way, `
+      + `${without.midFrames} with nothing to catch up), clicked ${withCatchUp.clickAfterShown} ms after showing, ${withCatchUp.skippedFrames} glide frames with rows skipped, `
+      + `${withCatchUp.catchUpSteps} catch-up steps and ${withCatchUp.writes} offset writes during the glide${why.length ? `: ${why.join("; ")}` : ""}`);
+    if (!row.ok) failed = true;
+    await sleep(300);
+  }
+  const far = "(t.scrollHeight - view) * 0.4";
+  await smoothJump("smooth jump far up, during the catch-up", { top: far, tick: 0, clickAt: 350 });
+  await smoothJump("smooth jump far down, during the catch-up", { top: far, tick: 1, clickAt: 350 });
+  await smoothJump("smooth jump near up, during the catch-up", { top: "off(1) + 1.5 * view", tick: 1, clickAt: 350 });
+  await smoothJump("smooth jump near down, during the catch-up", { top: "off(1) - 2.5 * view", tick: 1, clickAt: 350 });
+  await smoothJump("smooth jump far up, before the catch-up", { top: far, tick: 0, clickAt: 60 });
+  await smoothJump("smooth jump near down, before the catch-up", { top: "off(1) - 2.5 * view", tick: 1, clickAt: 60 });
+
+  // 8. A permission card waiting at the end.
   await scrollLong("end");
   await send(chats.long, "ASKFIRST");
   await until(() => page.eval(`!!window.__lcr.shown('.transcript-col .permission-card')`), 30_000, "the permission card").catch(() => {});
@@ -444,7 +571,7 @@ try {
     return shown === false ? ["the permission card is out of view"] : [];
   } });
 
-  // 8. A short chat: nothing skipped, ever.
+  // 9. A short chat: nothing skipped, ever.
   await open(chats.short);
   await sleep(600);
   await page.eval(`window.__lcr.keep()`);
