@@ -3,7 +3,7 @@ import { parsePrRef, prKey, type PrLive, type PrRef } from "@realm/contracts";
 import type { NotificationsService } from "../notifications/service";
 import type { RpcServer } from "../rpc/server";
 import { RpcError } from "../store/rows";
-import type { GhClient } from "./gh";
+import type { DispatchedRun, GhClient } from "./gh";
 import type { CodeReviewService } from "./service";
 
 /** How often a request is read again: while a check is queued or running (or GitHub is still working
@@ -23,7 +23,8 @@ export const FAST_POLL_MAX = 8;
  * The reads an hour the watcher keeps to, leaving the rest of the 5,000 to the person and to agents' own
  * `gh`. What is on screen spends first, and what only an agent or a ship holds shares what is left, each
  * read less often the more of them there are. Neither group is squeezed below `GROUP_READS_MIN`, so the
- * most it can spend is a full fast lane and both minimums: 2,880 + 600 + 600.
+ * most it can spend is a full fast lane and both minimums: 2,880 + 600 + 600. A `pr_wait` also reads the
+ * runs started by hand at the head, at most once an agent's pace, and those reads count in the agents' share.
  */
 export const HOURLY_READS = 3_000;
 const GROUP_READS_MIN = 600;
@@ -44,6 +45,9 @@ export const FINAL_ERRORS = new Set(["GH_MISSING", "GH_SIGNED_OUT", "PR_NOT_FOUN
 /** The required checks' names at one head, out of the checks that had been listed when it was asked. */
 type Required = { sha: string; asked: Set<string>; names: Set<string> };
 
+/** The runs started by hand at one head, when they were last read, and why the last read failed if it did. */
+export type HeadRuns = { sha: string; runs: DispatchedRun[]; readAt: number; error: string | null };
+
 type Watched = {
   ref: PrRef;
   /** Each holder and when it lets go on its own (Infinity until it unwatches). */
@@ -55,6 +59,9 @@ type Watched = {
   timer: ReturnType<typeof setTimeout> | null;
   reading: Promise<PrLive> | null;
   required: Required | null;
+  /** The holders that also wait on the runs started by hand at the head: a `pr_wait` for checks. */
+  runsFor: Set<string>;
+  runs: HeadRuns | null;
   /** The heads whose failing checks have been told. */
   failureTold: Set<string>;
 };
@@ -131,18 +138,20 @@ export class PrWatcher {
   }
 
   /** Hold `ref` live for `holder` and answer its reading. A holder new to it reads it now, unless it
-   *  takes one up to `maxAgeMs` old and there is one. */
-  async watch(ref: PrRef, holder: string, opts: { ttlMs?: number; client?: WatchClient | null; maxAgeMs?: number } = {}): Promise<PrLive> {
+   *  takes one up to `maxAgeMs` old and there is one. With `runs`, the runs started by hand at its
+   *  head are read too while this holder holds it (`runsAt`). */
+  async watch(ref: PrRef, holder: string, opts: { ttlMs?: number; client?: WatchClient | null; maxAgeMs?: number; runs?: boolean } = {}): Promise<PrLive> {
     if (this.closed) throw new RpcError("CLOSED", "the server is shutting down");
     holder = this.heldBy(holder, opts.client);
     const key = prKey(ref);
     let w = this.watched.get(key);
     if (!w) {
-      w = { ref, holders: new Map(), live: null, watchedAt: 0, failures: 0, timer: null, reading: null, required: this.kept.get(key)?.required ?? null, failureTold: new Set() };
+      w = { ref, holders: new Map(), live: null, watchedAt: 0, failures: 0, timer: null, reading: null, required: this.kept.get(key)?.required ?? null, runsFor: new Set(), runs: null, failureTold: new Set() };
       this.watched.set(key, w);
     }
     const fresh = !w.holders.has(holder);
     w.holders.set(holder, opts.ttlMs === undefined ? Infinity : this.now() + opts.ttlMs);
+    if (opts.runs) w.runsFor.add(holder);
     w.watchedAt = this.now();
     if (!fresh && w.live) return w.live;
     const kept = this.kept.get(key)?.live;
@@ -168,6 +177,7 @@ export class PrWatcher {
 
   private release(w: Watched, holder: string): void {
     w.holders.delete(holder);
+    w.runsFor.delete(holder);
     if (w.holders.size === 0) this.drop(w);
   }
 
@@ -197,6 +207,13 @@ export class PrWatcher {
   /** The last good reading of `ref`, however old. */
   lastReading(ref: PrRef): PrLive | null {
     return this.kept.get(prKey(ref))?.live ?? null;
+  }
+
+  /** The runs started by hand at `headSha` as last read for a holder that asked for them, or null when
+   *  none has been read at that head yet. */
+  runsAt(ref: PrRef, headSha: string): HeadRuns | null {
+    const runs = this.watched.get(prKey(ref))?.runs;
+    return runs?.sha === headSha ? runs : null;
   }
 
   /** When reads start again after GitHub's rate limit ran out, or null while nothing is stopping them. */
@@ -279,6 +296,7 @@ export class PrWatcher {
     }
     w.failures = 0;
     live = await this.withRequired(w, live);
+    await this.withRuns(w, live);
     const prev = w.live;
     const known = this.kept.has(key);
     this.kept.delete(key);
@@ -340,6 +358,17 @@ export class PrWatcher {
     return names.size === 0 ? live : { ...live, checks: live.checks.map((c) => (names.has(c.name) ? { ...c, required: true } : c)) };
   }
 
+  /** Reads the runs started by hand at the head for the holders that asked: at most once an agent's pace
+   *  however often a pane reads the request, and at once for a head not read yet. A failed read keeps
+   *  the runs it had and says why, so a wait is not held on a list it cannot get. */
+  private async withRuns(w: Watched, live: PrLive): Promise<void> {
+    if (w.runsFor.size === 0 || live.state !== "open") return;
+    const last = w.runs?.sha === live.headSha ? w.runs : null;
+    if (last && live.checkedAt - last.readAt < this.agentPaceMs()) return;
+    try { w.runs = { sha: live.headSha, runs: await this.d.gh!.dispatchedRuns(w.ref, live.headSha), readAt: live.checkedAt, error: null }; }
+    catch (e) { w.runs = { sha: live.headSha, runs: last?.runs ?? [], readAt: live.checkedAt, error: e instanceof Error ? e.message : String(e) }; }
+  }
+
   /**
    * The notifications. Each needs a reading before this one: a request first read already merged, or
    * already failing, is old news to whoever opened it.
@@ -383,7 +412,7 @@ export class PrWatcher {
   /** Lets go of the holders whose time is up, and of the request when none are left. */
   private holdersLeft(w: Watched): boolean {
     const now = this.now();
-    for (const [holder, until] of w.holders) if (until <= now) w.holders.delete(holder);
+    for (const [holder, until] of w.holders) if (until <= now) { w.holders.delete(holder); w.runsFor.delete(holder); }
     if (w.holders.size === 0) this.drop(w);
     return w.holders.size > 0;
   }
@@ -397,7 +426,8 @@ export class PrWatcher {
   private pace(w: Watched): number {
     if (this.seen(w)) return SETTLED_MS;
     const holds = (kind: string) => [...w.holders.keys()].some((h) => h.startsWith(kind));
-    const moving = !w.live || busy(w.live) || w.live.checks.length === 0;
+    const runsGoing = w.runsFor.size > 0 && w.live !== null && w.runs?.sha === w.live.headSha && w.runs.runs.some((r) => r.phase !== "done");
+    const moving = !w.live || busy(w.live) || w.live.checks.length === 0 || runsGoing;
     if (holds("agent:")) return moving ? AGENT_MS : SETTLED_MS;
     return holds("board:") && moving ? SETTLED_MS : UNSEEN_MS;
   }
@@ -407,14 +437,15 @@ export class PrWatcher {
     const fast = this.fastPolled();
     const slow = [...this.watched.values()].filter((w) => !fast.includes(w));
     const hourly = (ws: Watched[]) => ws.reduce((n, w) => n + HOUR_MS / this.pace(w), 0);
+    const runReads = [...this.watched.values()].filter((w) => w.runsFor.size > 0).length * (HOUR_MS / AGENT_MS);
     let left = HOURLY_READS - fast.length * (HOUR_MS / FAST_MS);
-    const share = (ws: Watched[]) => {
-      const want = hourly(ws);
+    const share = (ws: Watched[], also = 0) => {
+      const want = hourly(ws) + also;
       const room = Math.max(left, GROUP_READS_MIN);
       left -= Math.min(want, room);
       return Math.max(1, want / room);
     };
-    return { seen: share(slow.filter((w) => this.seen(w))), unseen: share(slow.filter((w) => !this.seen(w))) };
+    return { seen: share(slow.filter((w) => this.seen(w))), unseen: share(slow.filter((w) => !this.seen(w)), runReads) };
   }
 
   /** Held by a tab or a pane someone can see, not only by a ship, an agent or the team board. */

@@ -242,6 +242,28 @@ export function liveOf(ref: PrRef, d: DetailJson, checkedAt: number): PrLive {
   };
 }
 
+/**
+ * A workflow run started by hand (`gh workflow run`) at a request's head. GitHub does not list these
+ * among the request's checks. Its conclusion is null until it is done; a cancelled run, often one a
+ * newer run of the same workflow replaced, is neither a pass nor a failure.
+ */
+export type DispatchedRun = { id: number; name: string; url: string | null; phase: CheckPhase; conclusion: "success" | "failure" | "cancelled" | "skipped" | null };
+
+type RunJson = { id?: number; name?: string; html_url?: string; status?: string; conclusion?: string | null };
+
+export function dispatchedRunOf(r: RunJson): DispatchedRun | null {
+  if (typeof r.id !== "number") return null;
+  const status = lower(r.status);
+  const phase: CheckPhase = status === "completed" ? "done" : status === "in_progress" ? "running" : "queued";
+  const word = lower(r.conclusion);
+  const conclusion = phase !== "done" ? null
+    : word === "success" ? "success"
+    : word === "cancelled" || word === "stale" ? "cancelled"
+    : word === "skipped" || word === "neutral" ? "skipped"
+    : "failure";
+  return { id: r.id, name: str(r.name) || "Workflow run", url: str(r.html_url) || null, phase, conclusion };
+}
+
 /** GitHub's REST file statuses, in the contract's words. */
 const FILE_STATUS: Record<string, PrFileStatus> = {
   added: "added", modified: "modified", removed: "deleted", renamed: "renamed", copied: "copied", changed: "changed", unchanged: "modified",
@@ -340,6 +362,16 @@ export class GhClient {
       const rows = JSON.parse(r.stdout) as { name?: unknown }[];
       return Array.isArray(rows) ? rows.flatMap((c) => (typeof c.name === "string" ? [c.name] : [])) : [];
     } catch { throw new RpcError("GH_FAILED", "gh answered with something that is not JSON"); }
+  }
+
+  /**
+   * The runs started by hand at `sha`, in the request's repository: one REST call, from the core budget
+   * rather than the GraphQL one `live` spends. A re-run keeps its run's id, so each run is listed once,
+   * as its latest attempt.
+   */
+  async dispatchedRuns(ref: PrRef, sha: string): Promise<DispatchedRun[]> {
+    const body = json<{ workflow_runs?: RunJson[] }>(await this.run(["api", `${repoRoute(ref)}/actions/runs?event=workflow_dispatch&head_sha=${sha}&per_page=100`]));
+    return (body.workflow_runs ?? []).map(dispatchedRunOf).filter((r): r is DispatchedRun => r !== null);
   }
 
   /** The numbers of a repository's open requests. */
