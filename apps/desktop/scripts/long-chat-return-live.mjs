@@ -301,7 +301,7 @@ try {
       knownOff, caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), stale, shift, ...(why.length ? { writes } : {}) };
     results.cases.push(row);
     write();
-    console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, ${row.farLaidOut} far rows laid out, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? ` — ${why.join("; ")}` : ""}`);
+    console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, ${row.farLaidOut} far rows laid out, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? `: ${why.join("; ")}` : ""}`);
     if (!row.ok) failed = true;
     for (const s of shift) console.log(`     row ${s.i} to ${s.i + 1}: ${s.gap} px more while skipped; ${js(s.prev)}; next ${js(s.next)}`);
     await sleep(300);
