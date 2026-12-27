@@ -283,6 +283,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
           setMenuArmed(null);
           setMenu({ id: t.id, at: { x: e.clientX, y: e.clientY } });
         }}
+        onDragEnter={(e) => { if (!drag && carriesItem(e)) e.preventDefault(); }}
         onDragOver={(e) => { if (!drag && carriesItem(e)) { e.preventDefault(); e.stopPropagation(); setOver({ id: t.id, after: sideOf(e) }); } }}
         onDragLeave={() => setOver((o) => (o?.id === t.id ? null : o))}
         onDrop={(e) => {
@@ -349,6 +350,10 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
       )}
       <div className="pane-tabs" role="tablist" aria-label="Tabs" ref={strip} onPointerLeave={() => cue(null)}
         data-reordering={drag?.to != null || undefined}
+        /* Chromium takes the drop's verdict from the last event it sent, and when the pointer has just
+           come onto a new element that is a dragenter, not a dragover. The tabs slide under a resting
+           pointer as the drag opens its slot, so the drop itself often arrives as one. */
+        onDragEnter={(e) => { if (drag) e.preventDefault(); }}
         onDragOver={(e) => {
           if (!drag) return;
           e.preventDefault();
