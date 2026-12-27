@@ -146,7 +146,10 @@ async function contrast(picked) {
     const px = g.getImageData(0, 0, c.width, c.height).data;
     const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
     const lum = (r, gg, b) => 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b);
-    const [ir, ig, ib] = ${js(picked.ink)}.match(/[\\d.]+/g).map(Number);
+    // The ink as sRGB, whatever space the theme states it in (an imported theme's is oklch).
+    const one = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    one.fillStyle = ${js(picked.ink)}; one.fillRect(0, 0, 1, 1);
+    const [ir, ig, ib] = one.getImageData(0, 0, 1, 1).data;
     const li = lum(ir, ig, ib);
     const ratios = [], grounds = [];
     for (let i = 0; i < px.length; i += 4) { const l = lum(px[i], px[i + 1], px[i + 2]); grounds.push(l);
@@ -154,7 +157,7 @@ async function contrast(picked) {
     ratios.sort((a, b) => a - b); grounds.sort((a, b) => a - b);
     const at = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))];
     const r2 = (n) => Math.round(n * 100) / 100;
-    return { pixels: ratios.length, worst: r2(ratios[0]), p5: r2(at(ratios, 0.05)), median: r2(at(ratios, 0.5)),
+    return { ink: [ir, ig, ib], pixels: ratios.length, worst: r2(ratios[0]), p5: r2(at(ratios, 0.05)), median: r2(at(ratios, 0.5)),
       groundSpread: r2(at(grounds, 0.98) - at(grounds, 0.02)) };
   })()`);
 }
