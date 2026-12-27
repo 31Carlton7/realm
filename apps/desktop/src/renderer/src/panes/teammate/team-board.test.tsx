@@ -4,7 +4,7 @@ import { BOARD_PERSON, type BoardRow, type Teammate } from "@realm/contracts";
 import { StoreContext, createAppStore } from "../../state/store";
 import { boardRow, fakeApi, item, session, space, teammate } from "../../state/store.test-fakes";
 import { subscribeTeamBoard } from "../../App";
-import { boardGroups, boardMark, staleVerdict } from "./board-model";
+import { boardByNext, boardByStage, boardGroups, boardMark, staleVerdict } from "./board-model";
 import { SpacePage } from "../space/SpacePage";
 
 afterEach(cleanup);
@@ -157,5 +157,42 @@ describe("the board on the Team page", () => {
     expect(api.calls).not.toContain("teamBoard:s1");
     await act(() => store.getState().refreshTeammates());
     expect(api.calls).toContain("teamBoard:s1");
+  });
+});
+
+describe("the board as columns", () => {
+  const H = "b".repeat(40);
+  const rows = [
+    boardRow(1, "s1", { pr: pr(1), draft: true }),
+    boardRow(2, "s1", { pr: pr(2), checks: "running" }),
+    boardRow(3, "s1", { title: "Pick a name", next: BOARD_PERSON }),
+    boardRow(4, "s1", { pr: pr(4), checks: "passed", next: "cto" }),
+    boardRow(5, "s1", { pr: pr(5), checks: "failed", ownerId: "cto" }),
+    boardRow(6, "s1", { pr: pr(6), checks: "passed", conflicts: true, ownerId: "lead" }),
+    boardRow(7, "s1", { pr: pr(7), checks: "passed", verdict: "needs fixes", verdictHead: H, headSha: H, next: "cto" }),
+    boardRow(8, "s1", { pr: pr(8), checks: "passed", verdict: "ready", verdictHead: H, headSha: H, next: BOARD_PERSON }),
+    boardRow(9, "s1", { pr: pr(9), checks: "passed", verdict: "ready", verdictHead: "a".repeat(40), headSha: H }),
+    boardRow(10, "s1", { pr: pr(10), state: "merged", closedAt: ago(5) }),
+  ];
+  const ids = (cols: { id: string; rows: BoardRow[] }[]) => cols.map((c) => [c.id, c.rows.map((r) => r.id)]);
+
+  it("puts every state in exactly one stage, a stale verdict by its checks", () => {
+    expect(ids(boardByStage(rows))).toEqual([["working", [1, 2, 3]], ["review", [4, 9]], ["fixes", [5, 6, 7]], ["ready", [8]], ["done", [10]]]);
+  });
+
+  it("by who is next: the person, each teammate in order, nobody only while it holds rows, then done", () => {
+    expect(ids(boardByNext(rows, [lead, cto]))).toEqual([["person", [3, 8]], ["lead", [6]], ["cto", [4, 5, 7]], ["nobody", [1, 2, 9]], ["done", [10]]]);
+    expect(boardByNext([], [lead, cto]).map((c) => c.id)).toEqual(["person", "lead", "cto", "done"]);
+  });
+
+  it("switches from the list to columns and back, the list unchanged", async () => {
+    await mount(rows);
+    fireEvent.click(screen.getByRole("radio", { name: "Board" }));
+    expect(board().getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Working", "In review", "Needs fixes", "Ready to merge", "Done this week"]);
+    expect(board().getByRole("button", { name: /^Waiting on you, #8 / })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "By who’s next" }));
+    expect(board().getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["You", "Lead", "CTO", "Nobody next", "Done this week"]);
+    fireEvent.click(screen.getByRole("radio", { name: "List" }));
+    expect(shown()[0]![0]).toBe("Waiting on you");
   });
 });

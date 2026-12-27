@@ -12,7 +12,7 @@ import { IconPicker } from "../../components/IconPicker";
 import { ColourChoice } from "../../components/ColourPicker";
 import { MemoryPanel } from "../../components/settings/MemoryPanel";
 import type { PaneProps } from "../registry";
-import { TeamBoard } from "../teammate/TeamBoard";
+import { TeamBoard, type BoardView } from "../teammate/TeamBoard";
 import { TeamCost } from "../teammate/TeammateCost";
 import { PageRail } from "../../components/page-nav";
 import { usePageSection } from "../../components/page-entrance";
@@ -226,7 +226,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
 
 /** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
  *  its teammate, under the board of their work and over what they cost. The sidebar's Team header lands here. */
-function TeamTab({ spaceId }: { spaceId: string }) {
+function TeamTab({ spaceId, boardView, onBoardView }: { spaceId: string; boardView: BoardView; onBoardView: (view: BoardView) => void }) {
   const teammates = useApp((s) => s.teammates[spaceId]);
   const openTeammate = useApp((s) => s.openTeammate);
   const openSheet = useApp((s) => s.openSheet);
@@ -236,7 +236,7 @@ function TeamTab({ spaceId }: { spaceId: string }) {
   const members = teammates ?? [];
   return (
     <div className="sf-page space-team">
-      {members.length > 0 && <TeamBoard spaceId={spaceId} members={members} />}
+      {members.length > 0 && <TeamBoard spaceId={spaceId} members={members} view={boardView} onView={onBoardView} />}
       <div className="sf-sec">
         <span className="t">Team</span><span className="n">{members.length}</span>
         <span className="end"><button type="button" className="sf-btn ghost sm" onClick={() => openSheet({ kind: "teammate", spaceId })}>
@@ -709,6 +709,8 @@ export function SpacePage({ item }: PaneProps) {
   usePageSection(tab);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
+  // The team board as columns wants the pane's width, as the Tasks lens does.
+  const [boardView, setBoardView] = useState<BoardView>("list");
 
   if (!space) return <div className="pane-placeholder muted">This space no longer exists.</div>;
   const page = pageOfTab(tab);
@@ -727,7 +729,7 @@ export function SpacePage({ item }: PaneProps) {
           {WORK_PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
         </fieldset>
         </PageRail>
-        <PageScroll wide={page.id === "tasks"}>
+        <PageScroll wide={page.id === "tasks" || (page.id === "team" && boardView !== "list")}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
           {page.id !== "general" && (
@@ -742,7 +744,7 @@ export function SpacePage({ item }: PaneProps) {
             </header>
           )}
           {page.id === "general" && <GeneralTab spaceId={spaceId} />}
-          {page.id === "team" && <TeamTab spaceId={spaceId} />}
+          {page.id === "team" && <TeamTab spaceId={spaceId} boardView={boardView} onBoardView={setBoardView} />}
           {tab === "memory" && <MemoryPanel spaceId={spaceId} />}
           {/* Each skill's name opens the Library's one skill viewer: a skill reached from two lists
               has to open ONE way (design.md). */}

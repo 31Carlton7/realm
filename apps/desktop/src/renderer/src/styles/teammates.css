@@ -135,6 +135,48 @@
 .tm-board-closed { --fold-gap: 4px; margin-top: 8px; }
 .tm-board-closed > .tm-more { margin-top: 0; }
 
+/* The board as columns (a concept beside the list): the page takes the pane's width for it, and only
+   for it, so the Team list and the cost under it keep the reading measure. Columns share the width
+   down to a floor, and past it the strip scrolls sideways a column at a time, the first snapped to
+   the edge. Cards move on their own as checks and reviews change, so nothing here is a drag handle. */
+.sf-page.space-team:has(> .tm-board[data-view="columns"]) { max-width: none; }
+.sf-page.space-team:has(> .tm-board[data-view="columns"]) > :not(.tm-board) { max-width: 712px; }
+.tm-board-views { height: var(--h-sm); flex: none; }
+.tm-board-views > label { padding: 0 10px; font-size: var(--t-small); line-height: var(--t-small-line); white-space: nowrap; }
+.tm-cols { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(208px, 1fr); gap: var(--sp-3); align-items: start;
+  overflow-x: auto; scroll-snap-type: x mandatory; }
+.tm-col { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; scroll-snap-align: start; }
+.tm-col-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-sm); margin: 0; padding: 0 var(--sp-1);
+  font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.tm-col-head .n { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tm-col-empty { margin: 0; padding: var(--sp-3); font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
+/* A card is its fill and nothing round it, on the card rung. Its title wraps to two lines and stops. */
+.tm-col-card { display: flex; flex-direction: column; gap: var(--sp-1-5); width: 100%; min-width: 0; padding: var(--sp-3);
+  border: 0; background: var(--fill-1); color: var(--ink); font: inherit; text-align: left;
+  border-radius: var(--r-lg); corner-shape: var(--corner-lg); }
+.tm-col-card:hover { background: var(--fill-2); }
+.tm-col-card:focus-visible { outline-offset: -2px; }
+.tm-col-title { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+.tm-col-title > :first-child { flex: none; }
+.tm-col-title .lbl { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
+  font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); }
+.tm-col-title .lbl b { font-weight: var(--t-weight-medium); }
+.tm-col-note { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tm-col-foot { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.tm-col-foot > .time { margin-left: auto; flex: none; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* What waits on the person says so first, as Needs you does: an orange mark and an orange word. */
+.tm-col-yours { display: inline-flex; align-items: center; gap: var(--sp-1); font: var(--t-weight-medium) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--orange); }
+/* Done this week stays quiet: its cards lay no fill until the pointer is on one. */
+.tm-col[data-done] .tm-col-card { background: none; color: var(--ink-2); }
+.tm-col[data-done] .tm-col-card:hover { background: var(--fill-1); }
+.tm-col[data-done] .tm-col-title .lbl b { font-weight: var(--t-weight-regular); }
+:root[data-squircle] .tm-col-card { border-radius: 0; background: paint(rl-squircle); --sq-fill: var(--fill-1);
+  --sq-radius-top: var(--r-squircle-card); --sq-radius-bottom: var(--r-squircle-card); }
+:root[data-squircle] .tm-col-card:hover { --sq-fill: var(--fill-2); }
+:root[data-squircle] .tm-col-card:focus-visible { outline: none; box-shadow: none; --sq-ring: var(--accent); --sq-ring-w: var(--focus-width); }
+:root[data-squircle] .tm-col[data-done] .tm-col-card { background: paint(rl-squircle); --sq-fill: transparent; }
+:root[data-squircle] .tm-col[data-done] .tm-col-card:hover { --sq-fill: var(--fill-1); }
+
 /* New teammate: the icon maker as Grok draws it — the big preview, the eight shapes in the chosen
    colour, the twelve colours — beside the name, then what it does, then one card of the rest. */
 .tm-sheet { gap: var(--sp-4); }
