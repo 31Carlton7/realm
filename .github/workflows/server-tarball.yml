@@ -80,16 +80,57 @@ jobs:
       - name: Run it in bare containers
         run: |
           tarball=$(basename apps/desktop/release/realm-server-*-linux-${{ matrix.arch }}.tar.gz)
-          for image in debian:12-slim debian:13-slim ubuntu:22.04 ubuntu:24.04; do
-            echo "::group::$image"
+          images="debian:12-slim debian:13-slim ubuntu:22.04 ubuntu:24.04"
+          logs=$(mktemp -d)
+          for image in $images; do
             docker run --rm \
               -v "$PWD/apps/desktop/release:/release:ro" \
               -v "$PWD/apps/desktop/scripts/server-tarball-check.sh:/check.sh:ro" \
               -v "$PWD/apps/desktop/scripts/server-tarball-libraries.mjs:/libraries.mjs:ro" \
-              "$image" sh -c 'useradd -m realm && exec setpriv --reuid=realm --regid=realm --init-groups env HOME=/home/realm sh /check.sh "/release/$1" /release/claude-linux-${{ matrix.arch }}.json /libraries.mjs' _ "$tarball"
-            echo "::endgroup::"
-            echo "On $image: \`realm serve\` answered system.info, pdf.js read a PDF, and \`claude --version\` ran from the npm package." >> "$GITHUB_STEP_SUMMARY"
+              "$image" sh -c 'useradd -m realm && exec setpriv --reuid=realm --regid=realm --init-groups env HOME=/home/realm sh /check.sh "/release/$1" /release/claude-linux-${{ matrix.arch }}.json /libraries.mjs' _ "$tarball" \
+              > "$logs/$image" 2>&1 &
+            echo $! > "$logs/$image.pid"
           done
+          failed=0
+          for image in $images; do
+            code=0; wait "$(cat "$logs/$image.pid")" || code=$?
+            echo "::group::$image"
+            cat "$logs/$image"
+            echo "::endgroup::"
+            if [ "$code" = 0 ]; then
+              echo "On $image: \`realm serve\` answered system.info, pdf.js read a PDF, and \`claude --version\` ran from the npm package." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::The check on $image failed with exit code $code."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: realm-server-linux-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            apps/desktop/release/realm-server-*.tar.gz
+            apps/desktop/release/claude-linux-*.json
+
+  compression:
+    name: Server tarball (gzip or xz, linux-${{ matrix.arch }})
+    needs: tarball
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: realm-server-linux-${{ matrix.arch }}
+          path: apps/desktop/release
 
       # gzip stays unless xz saves at least a quarter, unpacks quickly on 2 CPUs, and every bare image has it.
       - name: gzip or xz
@@ -122,15 +163,6 @@ jobs:
             echo
           } | tee -a "$GITHUB_STEP_SUMMARY"
           rm -rf "$work"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: realm-server-linux-${{ matrix.arch }}
-          if-no-files-found: error
-          retention-days: 14
-          path: |
-            apps/desktop/release/realm-server-*.tar.gz
-            apps/desktop/release/claude-linux-*.json
 
   sums:
     name: Server tarball (SHA256SUMS)
