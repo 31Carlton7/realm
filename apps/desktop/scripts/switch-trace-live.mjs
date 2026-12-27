@@ -574,9 +574,9 @@ async function launch(build, n) {
       await show(chats.short);
       await sleep(900);
       L.long = []; L.gapTrace = [];
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 4; i++) {
         const go = async () => { const sw = await measuredSwitch(chats.long, chats.short); current = chats.long; return sw; };
-        if (i < 8) L.long.push(await go());
+        if (i < 4) L.long.push(await go());
         else {
           const { value: sw, events } = await traced(go, ["cc", "gpu", "viz"]);
           const at = events.find((e) => e.name === "TimeStamp" && js(e.args ?? {}).includes("switch-t0"))?.ts;
