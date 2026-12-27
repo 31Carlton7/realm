@@ -176,6 +176,9 @@ button.panel-title:hover { background: var(--fill-2); }
 /* A tab dragged along its strip: the tabs it passes slide aside, and its own slot travels with them. */
 .pane-tabs[data-reordering] > .pane-tab { transition: transform var(--dur-pop) var(--ease-out-strong), background-color var(--dur-hover) var(--ease-out-strong); }
 .pane-tab[data-dragging] { opacity: .5; }
+/* Its slot slides it back under the pointer, and a drop on the drag's own label never reaches the
+   strip: the pointer passes through the label to the tab and strip around it. */
+.pane-tab[data-dragging] .pane-tab-label { pointer-events: none; }
 /* Where a row dragged in from elsewhere will land: before this tab, or — the pointer on its far half — after it. */
 .pane-tab[data-over] { box-shadow: var(--shadow-drop-left); }
 .pane-tab[data-over="after"] { box-shadow: var(--shadow-drop-right); }
