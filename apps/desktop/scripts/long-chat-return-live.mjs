@@ -93,12 +93,13 @@ const PROBE = `(() => {
   const st = window.__lcr = {};
   st.shown = (sel) => [...document.querySelectorAll(sel)].find((e) => !e.closest('.pane-slot[hidden]') && e.getBoundingClientRect().width > 0) ?? null;
   st.isChat = (t, trigger, end) => [...(t.querySelector('.transcript-col')?.children ?? [])].slice(-4).some((r) => { const x = r.textContent ?? ''; return x.includes(trigger) || x.includes(end); });
-  st.keep = () => {
+  st.keep = (atEnd = null) => {
     const t = st.shown('.transcript'), v = t.getBoundingClientRect();
     const rows = [...t.querySelector('.transcript-col').children];
     const end = Math.round(t.scrollHeight - t.scrollTop - t.clientHeight);
     const row = rows.find((r) => r.getBoundingClientRect().bottom > v.top + 1);
-    st.t = t; st.row = row; st.atEnd = end <= 1; st.pause = false;
+    // A reply streaming in can be a few pixels past a reader who is at the end: the case says which it is.
+    st.t = t; st.row = row; st.atEnd = atEnd ?? end <= 1; st.pause = false; st.fresh = false;
     // Every offset written to the chat, and every scroll it reports, from here: where a place went.
     st.writes = [];
     if (!t.__spied) {
@@ -109,7 +110,9 @@ const PROBE = `(() => {
       for (const m of ['scrollTo', 'scrollBy']) { const f = t[m]; t[m] = function (...a) { note(m, typeof a[0] === 'object' ? a[0]?.top ?? NaN : a[1]); return f.apply(this, a); }; }
       t.addEventListener('scroll', () => st.writes.push({ how: 'scroll event', v: Math.round(own.get.call(t)) }), { passive: true });
     }
-    st.place = { atEnd: st.atEnd, at: row.getBoundingClientRect().top - v.top, height: t.scrollHeight, rows: rows.length,
+    const pad = getComputedStyle(t);
+    st.place = { atEnd: st.atEnd, at: row.getBoundingClientRect().top - v.top, height: t.scrollHeight, rows: rows.length, top: Math.round(t.scrollTop),
+      viewTop: Math.round(v.top), viewHeight: t.clientHeight, pad: pad.paddingTop + ' ' + pad.paddingBottom,
       ticks: [...(t.closest('.transcript-wrap')?.parentElement?.querySelectorAll('.track-tick') ?? [])].map((k) => k.style.top) };
     return st.place;
   };
@@ -127,15 +130,18 @@ const PROBE = `(() => {
       const inner = r.firstElementChild ?? r;
       if (!inner.checkVisibility({ contentVisibilityAuto: true })) blank++;
     }
-    return { paused: st.pause, off: st.atEnd ? Math.round(t.scrollHeight - t.scrollTop - t.clientHeight) : st.row.isConnected ? +(st.row.getBoundingClientRect().top - v.top - st.place.at).toFixed(2) : null,
+    const pad = getComputedStyle(t);
+    return { paused: st.pause, top: Math.round(t.scrollTop), viewTop: Math.round(v.top), viewHeight: t.clientHeight, pad: pad.paddingTop + ' ' + pad.paddingBottom, off: st.atEnd ? Math.round(t.scrollHeight - t.scrollTop - t.clientHeight) : st.row.isConnected ? +(st.row.getBoundingClientRect().top - v.top - st.place.at).toFixed(2) : null,
       height: t.scrollHeight, skipped, skippedInView, blank };
   };
   st.watch = (limitMs = 8000) => new Promise((resolve) => {
     const frames = [], ch = new MessageChannel(), t0 = performance.now();
     let clearSince = null;
     ch.port1.onmessage = () => {
-      const r = st.read();
       const now = performance.now() - t0;
+      // A move the check made itself, landed between a frame and this read: what it shows is not drawn yet.
+      if (st.fresh) { st.fresh = false; requestAnimationFrame(() => ch.port2.postMessage(0)); return; }
+      const r = st.read();
       if (r) {
         frames.push({ ms: Math.round(now), ...r });
         if (r.skipped === 0) { if (clearSince === null) clearSince = now; } else clearSince = null;
@@ -198,7 +204,7 @@ try {
     await sleep(500);
   };
   /** The reader moves the view: the place check pauses until `retake` takes the place again. */
-  const pause = () => page.eval(`(window.__lcr.pause = true)`);
+  const pause = () => page.eval(`(window.__lcr.pause = true, window.__lcr.fresh = true)`);
   const retake = async () => { await sleep(250); await page.eval(`(() => { window.__lcr.keep(); return true; })()`); };
   const wheel = async (deltaY) => {
     const at = await page.eval(`(() => { const r = window.__lcr.shown('.transcript').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -211,8 +217,8 @@ try {
    * reader pauses the place check, and takes the place again once it has moved. `added`: the height may
    * change (rows came, or the width changed).
    */
-  async function backToLong(name, { meanwhile, during, added = false, expectSkip = true, check } = {}) {
-    const place = await page.eval(`window.__lcr.keep()`);
+  async function backToLong(name, { meanwhile, during, added = false, expectSkip = true, end = null, check } = {}) {
+    const place = await page.eval(`window.__lcr.keep(${js(end)})`);
     await open(chats.short);
     await sleep(400);
     if (meanwhile) await meanwhile();
@@ -238,7 +244,7 @@ try {
     if (expectSkip && !TODAY && firstSkipped === 0) why.push("nothing skipped on return");
     if (check) why.push(...(await check()));
     const lastSkip = frames.findLastIndex((f) => f.skipped > 0);
-    const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, frames: frames.length, firstSkipped,
+    const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, place: { top: place.top, viewTop: place.viewTop, viewHeight: place.viewHeight, pad: place.pad }, frames: frames.length, firstSkipped,
       caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), ...(why.length ? { writes } : {}) };
     results.cases.push(row);
     write();
@@ -258,7 +264,7 @@ try {
   await scrollLong("end");
   await send(chats.long, "STREAMSLOW one");
   await sleep(1000);
-  await backToLong("streaming, at the end", { added: true, meanwhile: () => sleep(2000) });
+  await backToLong("streaming, at the end", { added: true, end: true, meanwhile: () => sleep(2000) });
   await until(async () => (await status(chats.long.id)) === "idle", 60_000, "the slow reply done");
   await sleep(500);
   await send(chats.long, "STREAMSLOW two");
@@ -268,7 +274,7 @@ try {
   await until(async () => (await status(chats.long.id)) === "idle", 60_000, "the slow reply done");
   await scrollLong("end");
   await send(chats.long, "STREAMQUICK one");
-  await backToLong("finished while hidden, at the end", { added: true, meanwhile: () => until(async () => (await status(chats.long.id)) === "idle", 30_000, "the quick reply done") });
+  await backToLong("finished while hidden, at the end", { added: true, end: true, meanwhile: () => until(async () => (await status(chats.long.id)) === "idle", 30_000, "the quick reply done") });
   await scrollLong(0.4);
   await send(chats.long, "STREAMQUICK two");
   await sleep(300);
@@ -369,7 +375,7 @@ try {
     await sleep(300);
     await pause();
     // Written at once, as a jump to a message is.
-    await page.eval(`(() => { const t = window.__lcr.t; t.scrollTo({ top: Math.round(t.scrollHeight * 0.15), behavior: 'instant' }); return true; })()`);
+    await page.eval(`new Promise((done) => requestAnimationFrame(() => { const t = window.__lcr.t; t.scrollTo({ top: Math.round(t.scrollHeight * 0.15), behavior: 'instant' }); done(true); }))`);
     await retake();
   } });
 
@@ -394,7 +400,9 @@ try {
   const shortFrames = await page.eval(`(async () => { const w = window.__lcr.watch(1500); await ${STORE}.getState().openItem(${js(chats.short.itemId)}); return await w; })()`);
   const shortSkipped = Math.max(0, ...shortFrames.map((f) => f.skipped));
   const shortOff = shortFrames.filter((f) => f.off === null || Math.abs(f.off) > 1).length;
-  results.cases.push({ name: "short chat", ok: shortSkipped === 0 && shortOff === 0, shortSkipped, shortOff, frames: shortFrames.length });
+  const shortRows = await page.eval(`(() => { const t = window.__lcr.t, v = t.getBoundingClientRect();
+    return { height: t.scrollHeight, view: t.clientHeight, rows: [...t.querySelector('.transcript-col').children].map((r) => { const b = r.getBoundingClientRect(); return [Math.round(b.top - v.top), Math.round(b.height), r.className]; }) }; })()`);
+  results.cases.push({ name: "short chat", ok: shortSkipped === 0 && shortOff === 0, shortSkipped, shortOff, frames: shortFrames.length, shortRows, framesSample: shortFrames.slice(0, 2) });
   console.log(`${shortSkipped === 0 && shortOff === 0 ? "ok  " : "FAIL"} short chat: most rows skipped ${shortSkipped}, frames off ${shortOff}`);
   if (shortSkipped || shortOff) failed = true;
   write();
