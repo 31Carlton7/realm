@@ -156,7 +156,9 @@ export class PrWatcher {
     if (!fresh && w.live) return w.live;
     const kept = this.kept.get(key)?.live;
     const age = kept ? this.now() - kept.checkedAt : Infinity;
-    if (kept && opts.maxAgeMs !== undefined && age <= opts.maxAgeMs) {
+    // A holder that waits on runs started by hand reads now when none have been read at the kept head.
+    const runsKnown = !opts.runs || (kept !== undefined && w.runs?.sha === kept.headSha);
+    if (kept && opts.maxAgeMs !== undefined && age <= opts.maxAgeMs && runsKnown) {
       w.live ??= kept;
       if (!w.reading) this.schedule(w, age);
       return kept;
