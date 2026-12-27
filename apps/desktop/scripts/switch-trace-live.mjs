@@ -574,7 +574,7 @@ async function launch(build, n) {
     if (DO.has("keep")) {
       const ALL = ".panel-body > .pane-slot:has(> .session-pane)", HID = ".panel-body > .pane-slot[hidden]:has(> .session-pane)";
       const stay = `${ALL} { position: absolute !important; inset: 0 !important; } @layer theme { ${HID} { display: flex !important; } }`;
-      const WAYS = { main: "", rows: "", rowsStay: "" };
+      const WAYS = { main: "" };
       // The far rows are marked as the long chat is left, at the height they have, and laid out a few a
       // frame once it is back ("rows"), or left marked ("rowsStay").
       await page.eval(`(() => {
@@ -617,8 +617,8 @@ async function launch(build, n) {
         current = chats.short;
         await page.eval(`(() => { for (const row of window.__rows.far ?? []) window.__rows.clear(row); window.__rows.far = []; return true; })()`);
         const hidden = await page.eval(`[...document.querySelectorAll('.panel-body > .pane-slot[hidden]')].filter((e) => e.querySelector('.session-pane')).map((e) => ({ display: getComputedStyle(e).display, w: Math.round(e.getBoundingClientRect().width) }))`);
-        for (let k = 0; k < 5; k++) {
-          const trace = k === 4;
+        for (let k = 0; k < 8; k++) {
+          const trace = k === 7;
           const go = async (to, from) => {
             const marked = way !== "main" && from === chats.long ? await page.eval(`window.__rows.mark()`) : null;
             if (way === "rows" && to === chats.long && k > 0) await page.eval(`(window.__rows.catchUp(), true)`);
@@ -626,7 +626,8 @@ async function launch(build, n) {
             current = to;
             const caught = to === chats.long ? await page.eval(`({ frames: window.__rows.frames ?? null, done: window.__rows.done ?? null, height: window.__drag.shown('.transcript').scrollHeight, was: window.__rows.height ?? null, end: Math.round(window.__drag.shown('.transcript').scrollHeight - window.__drag.shown('.transcript').scrollTop - window.__drag.shown('.transcript').clientHeight) })`) : null;
             L.keep.push({ way, trace, hidden, k, marked, caught, to: to.name, gapMs: r.value.longestGapMs, gapFrom: r.value.gapFrom, paintedMs: r.value.paintedMs, ...(trace ? cost(r.events) : {}) });
-            await sleep(900);
+            await sleep(to === chats.long ? 3000 : 900);
+            if (to === chats.long) L.keep.at(-1).settled = await page.eval(`(() => { const t = window.__drag.shown('.transcript'); return { height: t.scrollHeight, end: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), left: [...t.querySelectorAll('*')].filter((e) => e.style.contentVisibility === 'auto').length }; })()`);
           };
           await go(chats.long, chats.short);
           await go(chats.short, chats.long);
