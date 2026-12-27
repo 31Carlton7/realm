@@ -548,8 +548,15 @@ describe("PaneHost's side panel", () => {
     expect(ground.dataset.rim).toBe("beside");
     r.rerender(host({ panelPlace: { kind: "beside", width: 0 }, panelShare: 0.4 }));
     expect(ground.style.getPropertyValue("--rim-end")).toBe("40%");
-    // Put away the session leaves the panel the host and takes its edge with it.
+    // Put away the session leaves the panel the host and takes its edge with it. Changed in place: a
+    // removal between would let a layout read snap the rim and restart its transition from 0.
+    const changes: MutationRecord[] = [];
+    const seen = new MutationObserver((records) => changes.push(...records));
+    seen.observe(ground, { attributeFilter: ["data-rim"] });
     r.rerender(host({ panelPlace: { kind: "beside", width: 640 }, sessionHidden: true }));
+    changes.push(...seen.takeRecords());
+    seen.disconnect();
+    expect(changes).toHaveLength(1);
     expect(ground.style.getPropertyValue("--rim-end")).toBe("100%");
     expect(ground.style.getPropertyValue("--rim-edge")).toBe("0px");
     expect(ground.dataset.rim).toBe("away");
@@ -558,7 +565,10 @@ describe("PaneHost's side panel", () => {
     expect(ground.style.getPropertyValue("--rim-end")).toBe("");
     expect(ground.style.getPropertyValue("--rim-edge")).toBe("");
     expect(ground.dataset.rim).toBeUndefined();
+    r.rerender(host({ panelPlace: { kind: "beside", width: 640 } }));
     r.unmount();
+    expect(ground.style.getPropertyValue("--rim-end")).toBe("");
+    expect(ground.dataset.rim).toBeUndefined();
     ground.remove();
   });
 

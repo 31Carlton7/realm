@@ -204,6 +204,12 @@ function DropOverlay({ leafId, edges, refusal, onDropItem, onDropNewSession }: {
   );
 }
 
+function clearRim(ground: HTMLElement) {
+  ground.style.removeProperty("--rim-end");
+  ground.style.removeProperty("--rim-edge");
+  delete ground.dataset.rim;
+}
+
 export function PaneHost(p: PaneHostProps) {
   const byId = new Map(p.items.map((i) => [i.id, i]));
   const [dragging, setDragging] = useState(false);
@@ -372,14 +378,20 @@ export function PaneHost(p: PaneHostProps) {
   const floating = place.kind === "beside" && !!shownMain;
   const panelWidth = panelStyle?.width;
   const rimEnd = !floating ? undefined : sessionAway ? "100%" : typeof panelWidth === "number" ? `${panelWidth}px` : panelWidth;
+  // Changed in place, never cleared and set again: a layout read between the two would snap the rim
+  // and start its transition over from nothing.
   useLayoutEffect(() => {
     const ground = host.current?.closest<HTMLElement>(".main");
-    if (!ground || rimEnd === undefined) return;
+    if (!ground) return;
+    if (rimEnd === undefined) { clearRim(ground); return; }
     ground.style.setProperty("--rim-end", rimEnd);
     ground.style.setProperty("--rim-edge", sessionAway ? "0px" : `${PANE_DIVIDER}px`);
     ground.dataset.rim = sessionAway ? "away" : "beside";
-    return () => { ground.style.removeProperty("--rim-end"); ground.style.removeProperty("--rim-edge"); delete ground.dataset.rim; };
   }, [rimEnd, sessionAway]);
+  useLayoutEffect(() => {
+    const ground = host.current?.closest<HTMLElement>(".main");
+    return () => { if (ground) clearRim(ground); };
+  }, []);
   return (
     <OwnerCueContext.Provider value={cue}>
       <div className="panehost" ref={host} data-zoomed={zoomed ? true : undefined} data-panel={panel ? place.kind : undefined} data-session-away={sessionAway || undefined} data-session-back={sessionBack || undefined} data-panel-move={move?.dir} inert={p.covered || undefined}>
