@@ -179,7 +179,7 @@ try {
     calls.filter((c) => c.cli === "gcloud"));
   check("no CLI is asked to sign out", !calls.some((c) => /revoke|logout/.test(c.said)));
   const folder = path.join(app.home, "cloud-accounts", gcpAccount.id);
-  check("the sign-in lands in Realm's folder", fs.existsSync(path.join(folder, "credentials.db")));
+  check("the sign-in lands in Realm's folder", fs.existsSync(path.join(folder, "gcloud", "credentials.db")));
 
   const spec = js({ provider: "gcp", region: "us-central1", size: "e2-standard-4", diskGb: 100, idleStopMinutes: 30, spot: false });
   sql(`INSERT INTO cloud_hosts (id, provider, driver, name, region, spec_json, provider_ref, last_state, setup_state, account, account_id, created_at, updated_at) VALUES
@@ -192,7 +192,9 @@ try {
   await until(() => evalIn(`!!${COMPUTERS} && ${COMPUTERS}.textContent.includes("stub-box-2")`), 20_000, "the machines");
   check("the machines made on each account are listed under Computers",
     await evalIn(`!!${COMPUTERS}.querySelector('li[aria-label="stub-box-1"]') && !!${COMPUTERS}.querySelector('li[aria-label="stub-box-2"]')`));
-  check("the default picker names the stored account", await evalIn(`document.querySelector('select[aria-label="Default Google Cloud account"]')?.value === ${js(gcpAccount.id)}`));
+  const picked = () => evalIn(`document.querySelector('select[aria-label="Default Google Cloud account"]')?.value`);
+  await until(async () => (await picked()) === gcpAccount.id, 10_000, "the default picker").catch(() => {});
+  check("the default picker names the stored account", (await picked()) === gcpAccount.id, await picked());
   await shootBoth("devices-after");
 
   await api.call("cloud.accounts.disconnect", { provider: "gcp", accountId: gcpAccount.id });

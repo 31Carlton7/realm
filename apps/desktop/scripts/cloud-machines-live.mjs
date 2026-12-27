@@ -211,6 +211,9 @@ async function main() {
 
   const { hosts } = await api.call("cloud.hosts.add", { provider: "gcp", spaceId: space.id });
   const name = hosts[0].name;
+  // The page reads the list when Devices opens, so open it again.
+  await openSettings("general");
+  await openSettings("devices");
   await until(() => evalIn(`!!${rowOf(name)}`), 15_000, "the new machine");
   const create = calls().find((c) => c.startsWith("compute instances create"));
   check("Add makes one e2-standard-4 in realm-hosts", !!create && create.includes("--project=realm-hosts") && create.includes("--machine-type=e2-standard-4"), create);
