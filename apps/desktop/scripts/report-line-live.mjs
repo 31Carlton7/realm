@@ -21,7 +21,7 @@ const TITLE = "Policy audit";
 const TAG = "<tools-used-before-summary>Read, Grep, Bash</tools-used-before-summary>";
 const FIRST = "The policies page renders, and two rules are unsaved.";
 const REPORT = [FIRST, "", ...Array.from({ length: 13 }, (_, i) => `- Rule ${i + 1}: checked against the saved copy.`),
-  "", `A report may quote the line itself: ${TAG}`].join("\n");
+  "", `A report may quote the line itself: \`${TAG}\``].join("\n");
 
 const rows = [];
 const row = (name, pass, observed) => {
@@ -113,7 +113,7 @@ try {
   await sleep(700);
   const body = await page.eval(`document.querySelector('.subagent-view .subagent-view-report-body').textContent`);
   row("the open report keeps the line it quotes further down", body.includes("<tools-used-before-summary>Read, Grep, Bash</tools-used-before-summary>"), body.slice(-120));
-  row("the open report does not start with the line", !body.trimStart().startsWith("<tools-used"), body.slice(0, 60));
+  row("the open report starts with the report itself", body.trimStart().startsWith(FIRST), body.slice(0, 60));
   api.close();
 } catch (err) {
   row("the check ran to its end", false, String(err?.stack ?? err));
