@@ -9,7 +9,9 @@
  * It fails when, on any of those frames, the reader's place is off by more than 1 px (the row that was
  * at the top of the view, at the same distance from the view's top, or the end for a reader at the
  * end), a row in the view is blank (skipped while on screen), or the chat's height is not the one it
- * left with, where nothing was added; and when rows are still skipped 8 s after the return.
+ * left with, where nothing was added; and when rows are still skipped 8 s after the return. Leaving
+ * again during the catch-up, and quick switches, also fail when a row two views or more from the view
+ * is laid out on the first frame back: the whole chat was laid out at once.
  *
  * The cases: at the end and scrolled up; a reply still streaming while hidden, and one that finished
  * while hidden (at the end and scrolled up); the window narrowed, the sidebar folded and the side
@@ -128,11 +130,12 @@ const PROBE = `(() => {
     const t = st.t;
     if (!t || t.closest('.pane-slot[hidden]') || !t.clientWidth) return null;
     const v = t.getBoundingClientRect();
-    let skipped = 0, skippedInView = 0, blank = 0;
+    let skipped = 0, skippedInView = 0, blank = 0, farLaidOut = 0;
     for (const r of t.querySelector('.transcript-col').children) {
       const marked = r.style.contentVisibility === 'auto';
       if (marked) skipped++;
       const b = r.getBoundingClientRect();
+      if (!marked && (b.bottom < v.top - 2 * v.height || b.top > v.bottom + 2 * v.height)) farLaidOut++;
       if (b.bottom <= v.top || b.top >= v.bottom || b.height === 0) continue;
       if (marked) skippedInView++;
       const inner = r.firstElementChild ?? r;
@@ -140,7 +143,7 @@ const PROBE = `(() => {
     }
     const pad = getComputedStyle(t);
     return { paused: st.pause, top: Math.round(t.scrollTop), viewTop: Math.round(v.top), viewHeight: t.clientHeight, pad: pad.paddingTop + ' ' + pad.paddingBottom, off: st.atEnd ? Math.round(t.scrollHeight - t.scrollTop - t.clientHeight) : st.row.isConnected ? +(st.row.getBoundingClientRect().top - v.top - st.place.at).toFixed(2) : null,
-      height: t.scrollHeight, skipped, skippedInView, blank };
+      height: t.scrollHeight, skipped, skippedInView, blank, farLaidOut };
   };
   st.layout = () => { const col = st.t.querySelector('.transcript-col'), top = col.getBoundingClientRect().top;
     return [...col.children].map((row) => { const b = row.getBoundingClientRect(); return { row, top: b.top - top, height: b.height, skipped: row.style.contentVisibility === 'auto' }; }); };
@@ -252,7 +255,7 @@ try {
    * reader pauses the place check, and takes the place again once it has moved. `added`: the height may
    * change (rows came, or the width changed).
    */
-  async function backToLong(name, { meanwhile, during, added = false, expectSkip = true, end = null, knownOff = null, check } = {}) {
+  async function backToLong(name, { meanwhile, during, added = false, expectSkip = true, end = null, knownOff = null, allSkipped = false, check } = {}) {
     // The place once it holds still: a row the chat lays out again after a scroll can still move under it.
     let place = await page.eval(`window.__lcr.keep(${js(end)})`);
     for (let n = 0; n < 6; n++) {
@@ -289,13 +292,16 @@ try {
     if (!last || last.skipped > 0) why.push(`rows still skipped at the end: ${last?.skipped}`);
     const firstSkipped = frames[0]?.skipped ?? 0;
     if (expectSkip && !TODAY && firstSkipped === 0) why.push("nothing skipped on return");
+    // Rows two views or more away that are laid out on the first frame back were laid out all at once: the
+    // whole chat, as the catch-up only starts after that frame. Counted, so it does not depend on the runner's speed.
+    if (allSkipped && !TODAY && frames[0]?.farLaidOut) why.push(`${frames[0].farLaidOut} far rows laid out on return`);
     if (check) why.push(...(await check()));
     const lastSkip = frames.findLastIndex((f) => f.skipped > 0);
-    const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, place: { top: place.top, viewTop: place.viewTop, viewHeight: place.viewHeight, pad: place.pad }, frames: frames.length, firstSkipped,
+    const row = { name, ok: why.length === 0, why, atEnd: place.atEnd, place: { top: place.top, viewTop: place.viewTop, viewHeight: place.viewHeight, pad: place.pad }, frames: frames.length, firstSkipped, farLaidOut: frames[0]?.farLaidOut,
       knownOff, caughtUpMs: lastSkip >= 0 ? frames[lastSkip + 1]?.ms ?? null : 0, worstOff: Math.max(0, ...watched.map((f) => Math.abs(f.off ?? 1e9))), height: place.height, framesSample: frames.slice(0, 3), stale, shift, ...(why.length ? { writes } : {}) };
     results.cases.push(row);
     write();
-    console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? ` — ${why.join("; ")}` : ""}`);
+    console.log(`${row.ok ? "ok  " : "FAIL"} ${name}: skipped ${firstSkipped} on return, ${row.farLaidOut} far rows laid out, caught up at ${row.caughtUpMs} ms, worst off ${row.worstOff}${why.length ? ` — ${why.join("; ")}` : ""}`);
     if (!row.ok) failed = true;
     for (const s of shift) console.log(`     row ${s.i} to ${s.i + 1}: ${s.gap} px more while skipped; ${js(s.prev)}; next ${js(s.next)}`);
     await sleep(300);
@@ -400,13 +406,13 @@ try {
 
   // 5. Leaving again during the catch-up, and quick switches.
   await scrollLong(0.4);
-  await backToLong("left again during the catch-up", { meanwhile: async () => {
+  await backToLong("left again during the catch-up", { allSkipped: true, meanwhile: async () => {
     await open(chats.long);
     await sleep(350);
     await open(chats.short);
     await sleep(200);
   } });
-  await backToLong("quick switches", { meanwhile: async () => {
+  await backToLong("quick switches", { allSkipped: true, meanwhile: async () => {
     for (let i = 0; i < 6; i++) { await open(chats.long); await sleep(60); await open(chats.short); await sleep(60); }
   } });
 
