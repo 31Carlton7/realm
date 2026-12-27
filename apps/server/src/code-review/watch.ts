@@ -364,7 +364,8 @@ export class PrWatcher {
   private async withRuns(w: Watched, live: PrLive): Promise<void> {
     if (w.runsFor.size === 0 || live.state !== "open") return;
     const last = w.runs?.sha === live.headSha ? w.runs : null;
-    if (last && live.checkedAt - last.readAt < this.agentPaceMs()) return;
+    // A second's slack, so a read due at the agents' pace is not put off a whole read by a timer that fired early.
+    if (last && live.checkedAt - last.readAt < this.agentPaceMs() - 1_000) return;
     try { w.runs = { sha: live.headSha, runs: await this.d.gh!.dispatchedRuns(w.ref, live.headSha), readAt: live.checkedAt, error: null }; }
     catch (e) { w.runs = { sha: live.headSha, runs: last?.runs ?? [], readAt: live.checkedAt, error: e instanceof Error ? e.message : String(e) }; }
   }
