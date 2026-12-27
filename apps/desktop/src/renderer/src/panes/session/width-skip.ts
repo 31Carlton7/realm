@@ -203,7 +203,7 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
    */
   const shown = () => {
     // A catch-up still under way goes on from the place it holds; Find and a selection want every row.
-    if (moving() || wrap?.hasAttribute("data-finding") || selected()) return;
+    if (moving() || wrap?.hasAttribute("data-finding")) return;
     const end = atEnd();
     const rows = [...col.children];
     const from = !end && rest && !rest.end ? rest : null;
@@ -224,6 +224,11 @@ export function skipRowsWhileWidthMoves(scroller: HTMLElement, col: HTMLElement,
     // A chat most of whose rows are near the reader is short: laying it all out costs little, so it is left as it is.
     if (found.length * 2 <= rows.length) return;
     for (const { row, height } of found) skip(row, height);
+    // Asked only once the far rows are skipped: reading the selection lays the chat out first.
+    if (selected()) {
+      for (const { row } of found) unskip(row);
+      return;
+    }
     skipped = found.map(({ row, distance }) => ({ row, distance }));
     held = from ?? { end: true };
     scrolledAway = false;
