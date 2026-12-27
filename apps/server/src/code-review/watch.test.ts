@@ -33,6 +33,7 @@ function rig() {
     }),
     requiredChecks: vi.fn(async () => required),
     rateLimitReset: vi.fn(async () => reset),
+    dispatchedRuns: vi.fn(async () => []),
   };
   const broadcast = vi.fn();
   const applyLive = vi.fn();
@@ -49,6 +50,7 @@ function rig() {
     require: (names: string[]) => { required = names; },
     resetAt: (ms: number) => { reset = ms; },
     reads: (r: PrRef = ref) => gh.live.mock.calls.filter(([x]) => prKey(x) === prKey(r)).length,
+    runReads: () => gh.dispatchedRuns.mock.calls.length,
   };
 }
 
@@ -204,6 +206,35 @@ describe("agents waiting", () => {
     await tick(HOUR);
     expect(r.reads(panes[0]!) - paneBefore).toBe(360);
     expect(r.gh.live.mock.calls.length - before).toBeLessThan(3_600);
+  });
+
+  it("reads the runs started by hand only for a wait that asks, and no faster than an agent's pace while a pane reads every 10 s", async () => {
+    // THE MUTANT: the runs read on every read of the request, which adds a call to each of a pane's fast reads.
+    r.answer(reading({ checks: [running] }));
+    await r.watcher.watch(ref, "tab:item1");
+    await r.watcher.watch(ref, "board:1");
+    await tick(60_000);
+    expect(r.runReads()).toBe(0);
+    await r.watcher.watch(ref, "agent:s1~1", { runs: true });
+    const [reads, runReads] = [r.reads(), r.runReads()];
+    await tick(HOUR);
+    expect(r.reads() - reads).toBe(360);
+    expect(r.runReads() - runReads).toBe(120);
+    r.watcher.unwatch(ref, "agent:s1~1");
+    await tick(HOUR);
+    expect(r.runReads() - runReads).toBe(120);
+  });
+
+  it("counts the waits' reads of runs started by hand in the hour's budget", async () => {
+    // THE MUTANT: those reads left out of the budget. 60 waits then spend 3,000 reads of the request and 3,000 of runs.
+    r.answer(reading({ checks: [running] }));
+    for (const x of many(60)) await r.watcher.watch(x, `agent:s${x.number}~1`, { runs: true });
+    await tick(HOUR);
+    const before = r.gh.live.mock.calls.length + r.runReads();
+    await tick(HOUR);
+    const spent = r.gh.live.mock.calls.length + r.runReads() - before;
+    expect(spent).toBeGreaterThan(HOURLY_READS * 0.95);
+    expect(spent).toBeLessThanOrEqual(HOURLY_READS * 1.02);
   });
 
   it("stops every request's reads at the first refusal, and starts them again one after another", async () => {

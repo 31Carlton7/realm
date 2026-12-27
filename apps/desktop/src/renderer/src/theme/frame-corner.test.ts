@@ -81,6 +81,12 @@ describe("the panes' sheet", () => {
     expect(line).toContain("z-index: var(--z-page);");
   });
 
+  it("draws its line over the rim's ground, so the pane's edge reads as the sidebar's at any translucency", () => {
+    // THE MUTANT: the sheet's border dropped, so the line lies on the see-through pane ground and a pane at
+    // 0 shows the window's material through it, near black along the top and left in light mode.
+    expect(rule(".main::before")).toContain("border: var(--frame-border) solid var(--page);");
+  });
+
   it("stands the gap off the window's foot, and off its right edge unless the floating panel is there", () => {
     // THE MUTANT: the sheet's bottom inset back to 0, or its end left at `--rim-end` alone, so with the
     // panel away the sheet runs to the window's edge with no gap.
@@ -136,6 +142,31 @@ describe("a picture at the pane's corner", () => {
       expect(rule(box), box).toContain("--pane-view-radius: calc(var(--pane-corner) / var(--frame-extent) - var(--frame-border));");
     }
     expect(rule(".page-overlay .page-wall-host")).toContain(`border-radius: ${corner}; corner-shape: var(--corner-frame); overflow: clip;`);
+  });
+
+  it("lays the line's ground a line's width on inside it over a background, so a picture's corner meets no see-through sliver", () => {
+    // THE MUTANTS: the band dropped: between the picture's corner and the line's inner edge the see-through
+    // ground shows the window's material, a dark arc at Pane translucency 0 (12-26); or the band laid with
+    // the background Off too, where the panes paint nothing over it and it reads as a second line.
+    expect(token("--shadow-pane-seat")).toBe("inset 0 0 0 var(--frame-border) var(--page)");
+    expect(rule(":root:not([data-background-off]) body:not([data-media-viewer]) .main::before")).toContain("box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat);");
+    const laid = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[2]!.includes("--shadow-pane-seat")).map((m) => m[1]!.replace(/\s+/g, " ").trim());
+    expect(laid).toEqual([":root:not([data-background-off]) body:not([data-media-viewer]) .main::before"]);
+  });
+
+  it("keeps the band out of the media viewer's sheet, where its stage paints nothing over it", () => {
+    // THE MUTANT: the viewer left out of the band's selector. Its sheet is the opaque canvas, and over a
+    // video, a sound or a text file the stage is clear, so the band stood beside the line as a second one
+    // (in default light a #f6f6f6 strip on white, the line read twice as thick).
+    expect(rule("body[data-media-viewer] .main::before")).toContain("background: var(--canvas);");
+    const band = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => m[2]!.includes("--shadow-pane-seat"))![1]!.replace(/\s+/g, " ").trim();
+    const main = document.createElement("div"); main.className = "main"; document.body.append(main);
+    const laid = () => main.matches(band.replace(/::before$/, ""));
+    try {
+      expect(laid(), "the band under the panes").toBe(true);
+      document.body.dataset["mediaViewer"] = "";
+      expect(laid(), "the band under the media viewer").toBe(false);
+    } finally { delete document.body.dataset["mediaViewer"]; main.remove(); }
   });
 });
 

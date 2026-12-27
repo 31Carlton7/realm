@@ -6,7 +6,7 @@ import { prKey, type PrCheck, type PrLive, type PrRef, type Session } from "@rea
 import { RpcError } from "../store/rows";
 import { gitCapture } from "../workspace/git-exec";
 import { createPrTools, repoOf } from "./agent-tools";
-import type { GhClient } from "./gh";
+import type { DispatchedRun, GhClient } from "./gh";
 import { PrWatcher } from "./watch";
 
 /**
@@ -21,6 +21,9 @@ const check = (name: string, over: Partial<PrCheck> = {}): PrCheck =>
   ({ name, state: "success", url: null, phase: "done", workflow: "CI", startedAt: 1, completedAt: 2, required: false, ...over });
 const running = check("test", { state: "pending", phase: "running", completedAt: null });
 const failed = check("e2e", { state: "failure", url: "https://github.com/acme/widgets/actions/runs/1/job/2" });
+const HEAD = "aaa1111222";
+const byHand = (id: number, over: Partial<DispatchedRun> = {}): DispatchedRun =>
+  ({ id, name: "Live check", url: `https://github.com/acme/widgets/actions/runs/${id}`, phase: "done", conclusion: "success", ...over });
 
 type Answer = Omit<PrLive, "ref" | "checkedAt"> | RpcError;
 const reading = (over: Partial<PrLive> = {}): Answer => ({
@@ -35,6 +38,7 @@ function rig() {
   let required: string[] = [];
   let reset: number | null = null;
   const open = new Set<number>();
+  const runs = new Map<string, DispatchedRun[]>();
   const gh = {
     live: vi.fn(async (r: PrRef, at: number): Promise<PrLive> => {
       const a = answers.get(prKey(r)) ?? answer;
@@ -44,6 +48,8 @@ function rig() {
     requiredChecks: vi.fn(async () => required),
     rateLimitReset: vi.fn(async () => reset),
     openNumbers: vi.fn(async () => open),
+    // GitHub's own filter by head: a run is listed only for the sha it ran at.
+    dispatchedRuns: vi.fn(async (_r: PrRef, sha: string) => runs.get(sha) ?? []),
   };
   const watcher = new PrWatcher({
     gh: gh as unknown as GhClient, rpc: { broadcast: vi.fn() }, codeReview: { applyLive: vi.fn() },
@@ -65,6 +71,7 @@ function rig() {
     watcher, gh, tools, sessions, listeners, queue, open,
     answer: (a: Answer) => { answer = a; }, answerFor: (r: PrRef, a: Answer) => answers.set(prKey(r), a),
     require: (names: string[]) => { required = names; }, resetAt: (ms: number) => { reset = ms; },
+    dispatch: (sha: string, list: DispatchedRun[]) => runs.set(sha, list),
     reads: () => gh.live.mock.calls.length,
     /** A wait and whatever it has answered so far. */
     wait: (args: Record<string, unknown> = {}, over?: Parameters<typeof ctx>[0]) => {
@@ -82,16 +89,24 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(START); r = rig(); });
 afterEach(() => { r.watcher.close(); vi.useRealTimers(); });
 
 describe("pr_wait until the checks are done", () => {
-  it("answers when the last check is over, naming each failure and its link and counting the rest", async () => {
+  it("answers at the first failure, naming the jobs still running, and the next wait goes on to the end", async () => {
     r.answer(reading({ checks: [check("lint"), running, failed] }));
     const w = r.wait();
-    await tick(60_000);
-    // A failure no rule requires does not end it: the other checks may still have something to say.
-    expect(w.result).toBeNull();
-    r.answer(reading({ checks: [check("lint"), check("test"), failed, check("docs", { state: "skipped" })] }));
-    await tick(30_000);
+    await tick(0);
     expect(w.result!.isError).toBe(false);
     expect(text(w.result!)).toBe([
+      "e2e failed, and 1 job is still running: test. Read the failure now, but before you push a fix, call pr_wait again and read how the others end, "
+        + "so every fix goes up in one push. It returns early again only for a failure it has not told you of.",
+      `${NAME} "Stream the tokenizer", head aaa1111: 3 checks: 1 passed, 1 failed, 1 running. Review: none required. Merge: can merge`,
+      "- failed: e2e (CI) https://github.com/acme/widgets/actions/runs/1/job/2",
+    ].join("\n"));
+    // THE MUTANT: the failure not remembered. This wait would then return at once for the same one.
+    const again = r.wait();
+    await tick(60_000);
+    expect(again.result).toBeNull();
+    r.answer(reading({ checks: [check("lint"), check("test"), failed, check("docs", { state: "skipped" })] }));
+    await tick(30_000);
+    expect(text(again.result!)).toBe([
       "Every check is done, and not all passed.",
       `${NAME} "Stream the tokenizer", head aaa1111: 4 checks: 2 passed, 1 failed, 1 skipped. Review: none required. Merge: can merge`,
       "- failed: e2e (CI) https://github.com/acme/widgets/actions/runs/1/job/2",
@@ -100,6 +115,26 @@ describe("pr_wait until the checks are done", () => {
     const reads = r.reads();
     await tick(3_600_000);
     expect(r.reads()).toBe(reads);
+  });
+
+  it("returns early again for a failure it has not told of", async () => {
+    r.answer(reading({ checks: [running, check("build", { state: "pending", phase: "running", completedAt: null }), failed] }));
+    await r.wait().done;
+    const again = r.wait();
+    await tick(0);
+    expect(again.result).toBeNull();
+    r.answer(reading({ checks: [running, check("build", { state: "failure" }), failed] }));
+    await tick(30_000);
+    expect(text(again.result!)).toMatch(/^build, e2e failed, and 1 job is still running: test\./);
+  });
+
+  it("with checks a branch rule requires, a failure of another does not end it", async () => {
+    // THE MUTANT: any failure ends it, which changes what a repository with required checks has asked for.
+    r.require(["test"]);
+    r.answer(reading({ checks: [running, failed] }));
+    const w = r.wait();
+    await tick(60_000);
+    expect(w.result).toBeNull();
   });
 
   it("answers as soon as a required check fails, with others still running", async () => {
@@ -204,6 +239,87 @@ describe("pr_wait until the checks are done", () => {
     r.wait({}, { progress });
     await tick(0);
     expect(progress).toHaveBeenLastCalledWith(`${NAME} at aaa1111: 2 checks: 1 passed, 1 running`, 1, 2);
+  });
+});
+
+describe("pr_wait and the runs started by hand", () => {
+  it("waits for a run started by hand at the head after the request's checks are done", async () => {
+    // THE MUTANT: the wait not asking for runs, or not holding for one still going. It would answer at once.
+    r.dispatch(HEAD, [byHand(7, { phase: "running", conclusion: null })]);
+    const w = r.wait();
+    await tick(60_000);
+    expect(w.result).toBeNull();
+    expect(r.gh.dispatchedRuns).toHaveBeenCalledWith(ref, HEAD);
+    r.dispatch(HEAD, [byHand(7)]);
+    await tick(30_000);
+    expect(text(w.result!)).toBe([
+      "Every check is done, and none failed.",
+      `${NAME} "Stream the tokenizer", head aaa1111: 1 check: 1 passed. Review: none required. Merge: can merge`,
+      "1 run started by hand: 1 passed.",
+    ].join("\n"));
+  });
+
+  it("answers at a run started by hand that fails, naming it and what is still running", async () => {
+    r.answer(reading({ checks: [check("lint"), running] }));
+    r.dispatch(HEAD, [byHand(7, { conclusion: "failure" }), byHand(8, { phase: "queued", conclusion: null })]);
+    const w = r.wait();
+    await tick(0);
+    expect(text(w.result!).split("\n")).toEqual([
+      expect.stringMatching(/^Live check \(started by hand\) failed, and 2 jobs are still running: test, Live check \(started by hand\)\. Read the failure now/),
+      `${NAME} "Stream the tokenizer", head aaa1111: 2 checks: 1 passed, 1 running. Review: none required. Merge: can merge`,
+      "2 runs started by hand: 1 failed, 1 queued.",
+      "- failed: Live check, started by hand https://github.com/acme/widgets/actions/runs/7",
+    ]);
+  });
+
+  it("returns early again when a second run of the same workflow fails", async () => {
+    // THE MUTANT: failures remembered by name. The second Live check would then not end the wait.
+    const going = byHand(9, { phase: "running", conclusion: null });
+    r.dispatch(HEAD, [byHand(7, { conclusion: "failure" }), byHand(8, { phase: "running", conclusion: null }), going]);
+    await r.wait().done;
+    const again = r.wait();
+    await tick(0);
+    expect(again.result).toBeNull();
+    r.dispatch(HEAD, [byHand(7, { conclusion: "failure" }), byHand(8, { conclusion: "failure" }), going]);
+    await tick(30_000);
+    expect(text(again.result!)).toContain("1 job is still running: Live check (started by hand).");
+  });
+
+  it("does not count a run started by hand at an earlier head", async () => {
+    r.answer(reading({ headSha: "bbb2222333" }));
+    r.dispatch(HEAD, [byHand(7, { phase: "running", conclusion: null }), byHand(8, { conclusion: "failure" })]);
+    const w = r.wait();
+    await tick(0);
+    expect(text(w.result!)).toBe(`Every check is done, and none failed.\n${NAME} "Stream the tokenizer", head bbb2222: 1 check: 1 passed. Review: none required. Merge: can merge`);
+  });
+
+  it("counts a cancelled run, such as one a newer run replaced, as neither a failure nor still going", async () => {
+    r.dispatch(HEAD, [byHand(7, { conclusion: "cancelled" }), byHand(8, { phase: "running", conclusion: null })]);
+    const w = r.wait();
+    await tick(30_000);
+    expect(w.result).toBeNull();
+    r.dispatch(HEAD, [byHand(7, { conclusion: "cancelled" }), byHand(8)]);
+    await tick(30_000);
+    expect(text(w.result!)).toContain("Every check is done, and none failed.");
+    expect(text(w.result!)).toContain("2 runs started by hand: 1 passed, 1 cancelled.");
+  });
+
+  it("is not held by runs it cannot read, and says so", async () => {
+    r.gh.dispatchedRuns.mockRejectedValue(new RpcError("GH_FAILED", "Server Error"));
+    const w = r.wait();
+    await tick(0);
+    expect(text(w.result!)).toContain("Every check is done, and none failed.");
+    expect(text(w.result!)).toContain("The runs started by hand at this head could not be read: Server Error.");
+  });
+
+  it("does not read them for a wait on the merge or on any change", async () => {
+    const merged = r.wait({ until: "merged" });
+    const change = r.wait({ until: "change" });
+    await tick(60_000);
+    expect(r.gh.dispatchedRuns).not.toHaveBeenCalled();
+    r.answer(reading({ state: "merged" }));
+    await tick(60_000);
+    await Promise.all([merged.done, change.done]);
   });
 });
 

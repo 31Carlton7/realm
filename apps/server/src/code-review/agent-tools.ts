@@ -9,8 +9,8 @@ import { CHILD_KINDS } from "../store/sessions";
 import type { WorkspaceToolGroup } from "../workspace/agent-tools";
 import type { GitRun } from "../workspace/git-exec";
 import { parseGitHubRemote } from "../workspace/github-remote";
-import type { GhClient } from "./gh";
-import { checksFinished, type PrReading, type PrWatcher } from "./watch";
+import type { DispatchedRun, GhClient } from "./gh";
+import { checksFinished, type HeadRuns, type PrReading, type PrWatcher } from "./watch";
 
 /**
  * `pr_wait` and `pr_status`: a pull request's checks, review and merge, read by the one watcher Realm's
@@ -36,6 +36,10 @@ const WAIT_FRESH_MS = 5_000;
 const NO_CHECKS_MS = 60_000;
 /** Whose sessions are looked through for the requests they opened. */
 const OPENED_WITHIN_MS = 30 * 86_400_000;
+/** Unfinished jobs named one by one when a wait returns at a failure; past this many, the rest are counted. */
+const STILL_RUNNING_NAMED = 8;
+/** Heads whose early failures are remembered, oldest forgotten first. */
+const TOLD_MAX = 500;
 /** `gh` processes one `pr_status` runs at a time. */
 const READS_AT_ONCE = 4;
 
@@ -46,7 +50,7 @@ const TOOLS: Tool[] = [
   {
     name: "pr_wait",
     description:
-      "Wait for a GitHub pull request in one call, instead of `gh pr checks --watch`, `gh run watch` or a sleep loop. `until: \"checks\"` (the default) returns when every check at the current head is done, or as soon as a required one fails, with the head's sha, how many passed, and each failure's name and link. `\"merged\"` returns when it merges, or when it cannot without somebody acting (closed, a draft, conflicts). `\"change\"` returns when its checks start, fail or finish, or its head, review, conflicts or state change. If the head moves, it follows the new one and says so. It returns early when a message for you arrives, and at `timeoutMs` with where things stand, which is not an error: call it again to go on waiting. Realm reads each request once for everyone waiting on it, so any number of agents can wait. Read-only.",
+      "Wait for a GitHub pull request in one call, instead of `gh pr checks --watch`, `gh run watch` or a sleep loop. `until: \"checks\"` (the default) returns when every check at the current head is done, with the head's sha, how many passed, and each failure's name and link. It waits too for workflow runs started by hand on the request's branch at that head (`gh workflow run --ref <branch>`, such as live checks), which GitHub does not list among the request's checks. It returns as soon as one fails, naming the jobs still running (in a repository whose branch rule requires checks, as soon as a required one fails): before you push a fix, call it again to read how the others end, so the fixes go up together. `\"merged\"` returns when it merges, or when it cannot without somebody acting (closed, a draft, conflicts). `\"change\"` returns when its checks start, fail or finish, or its head, review, conflicts or state change. If the head moves, it follows the new one and says so. It returns early when a message for you arrives, and at `timeoutMs` with where things stand, which is not an error: call it again to go on waiting. Realm reads each request once for everyone waiting on it, so any number of agents can wait. Read-only.",
     inputSchema: {
       type: "object",
       properties: {
@@ -74,7 +78,7 @@ const TOOLS: Tool[] = [
 
 export type PrToolsDeps = {
   /** Asked for on each call: the watcher is made after the tools are listed. */
-  watcher: () => Pick<PrWatcher, "watch" | "unwatch" | "onReading" | "lastReading" | "limitedUntil" | "agentPaceMs">;
+  watcher: () => Pick<PrWatcher, "watch" | "unwatch" | "onReading" | "lastReading" | "runsAt" | "limitedUntil" | "agentPaceMs">;
   gh: Pick<GhClient, "openNumbers"> | null;
   sessions: { get(id: string): Session | null; listDispatchedBy(id: string): Session[] };
   messages: Pick<SessionService, "onMessage" | "queuedFor">;
@@ -94,6 +98,9 @@ export function createPrTools(d: PrToolsDeps): PrTools {
   const waits = new Map<string, Set<AbortController>>();
   /** Queued messages a wait has already ended for, so the next one does not end at once for them too. */
   const heardQueued = new WeakSet<object>();
+  /** The failures a wait already returned early for, by session, request and head, so the next wait goes
+   *  on to the end of the others instead of returning for the same ones. */
+  const toldFailed = new Map<string, Set<string>>();
   let seq = 0;
 
   const refOf = async (ctx: ProviderCallContext, pr: string | number): Promise<PrRef | string> => {
@@ -116,7 +123,15 @@ export function createPrTools(d: PrToolsDeps): PrTools {
     const watcher = d.watcher();
     const holder = `agent:${ctx.sessionId}~${++seq}`;
     const deadline = now() + timeoutMs;
-    const judge = judgeFor(until, now());
+    const judge = judgeFor(until, now(), (sha) => {
+      const key = `${ctx.sessionId} ${prKey(ref)}@${sha}`;
+      let told = toldFailed.get(key);
+      if (!told) {
+        toldFailed.set(key, (told = new Set()));
+        if (toldFailed.size > TOLD_MAX) toldFailed.delete(toldFailed.keys().next().value!);
+      }
+      return told;
+    });
     const stopped = new AbortController();
     const mine = waits.get(ctx.sessionId) ?? new Set();
     waits.set(ctx.sessionId, mine.add(stopped));
@@ -126,25 +141,29 @@ export function createPrTools(d: PrToolsDeps): PrTools {
     let latest: PrLive | null = null;
     let lastError: Error | null = null;
     const cleanup: (() => void)[] = [];
+    /** Runs started by hand are waited on for checks alone; the other waits are about the request itself. */
+    const runsOf = (live: PrLive) => (until === "checks" ? watcher.runsAt(ref, live.headSha) : null);
     const result = await new Promise<CallToolResult>((resolve) => {
-      const standing = () => (latest ? `\n${report(latest, judge.moved())}` : lastError ? `\n${problem(lastError, watcher.limitedUntil())}` : "");
+      const standing = () => (latest ? `\n${report(latest, judge.moved(), runsOf(latest))}` : lastError ? `\n${problem(lastError, watcher.limitedUntil())}` : "");
       const hear = ({ live, error }: PrReading) => {
         lastError = error;
         if (error !== null) {
           const code = error instanceof RpcError ? error.code : null;
           const refill = watcher.limitedUntil();
           if ((code && HOPELESS.has(code)) || (code === "GH_RATE_LIMITED" && refill !== null && refill > deadline)) {
-            resolve(err(`${problem(error, refill)}${latest ? `\nWhen GitHub last answered:\n${report(latest, judge.moved())}` : ""}`));
+            resolve(err(`${problem(error, refill)}${latest ? `\nWhen GitHub last answered:\n${report(latest, judge.moved(), runsOf(latest))}` : ""}`));
             return;
           }
           ctx.progress?.(`${prName(ref)}: ${problem(error, refill)} Still waiting.`);
           return;
         }
         latest = live;
-        const answer = judge.read(live);
-        if (answer !== null) { resolve(ok(`${answer}\n${report(live, judge.moved())}`)); return; }
-        const done = live.checks.filter((c) => c.phase === "done").length;
-        ctx.progress?.(`${prName(ref)} at ${short(live.headSha)}: ${checkWords(live.checks)}`, done, live.checks.length);
+        const runs = runsOf(live);
+        const answer = judge.read(live, runs);
+        if (answer !== null) { resolve(ok(`${answer}\n${report(live, judge.moved(), runs)}`)); return; }
+        const byHand = runs?.runs ?? [];
+        const done = [...live.checks, ...byHand].filter((c) => c.phase === "done").length;
+        ctx.progress?.(`${prName(ref)} at ${short(live.headSha)}: ${checkWords(live.checks)}${byHand.length > 0 ? `; ${runWords(byHand)}` : ""}`, done, live.checks.length + byHand.length);
       };
       const message = (queued: boolean) => resolve(ok(`A new message for you arrived while you waited, so this wait returned early. ${queued
         ? "It is held until this turn ends: finish your turn now with a short note of what you are waiting on, and it will be your next message."
@@ -164,7 +183,7 @@ export function createPrTools(d: PrToolsDeps): PrTools {
         watcher.onReading(ref, hear),
       );
       // A read it starts is heard by `hear` as well; hearing one reading twice changes nothing.
-      watcher.watch(ref, holder, { maxAgeMs: WAIT_FRESH_MS }).then((live) => hear({ live, error: null }), (error: Error) => hear({ live: null, error }));
+      watcher.watch(ref, holder, { maxAgeMs: WAIT_FRESH_MS, runs: until === "checks" }).then((live) => hear({ live, error: null }), (error: Error) => hear({ live: null, error }));
     }).finally(() => {
       for (const undo of cleanup) undo();
       watcher.unwatch(ref, holder);
@@ -235,14 +254,16 @@ export function createPrTools(d: PrToolsDeps): PrTools {
 type Until = z.infer<typeof WaitArgs>["until"];
 const STILL_WAITING: Record<Until, string> = { checks: "its checks are not all done", merged: "it has not merged", change: "nothing changed" };
 
-/** Reads each reading for one wait: the sentence that ends it, or null to go on. */
-function judgeFor(until: Until, startedAt: number): { read(live: PrLive): string | null; moved(): string | null } {
+/** Reads each reading for one wait: the sentence that ends it, or null to go on. `runs` are the runs
+ *  started by hand at the reading's head, null until they have been read; `told` is what this session has
+ *  already been told failed early at a head. */
+function judgeFor(until: Until, startedAt: number, told: (sha: string) => Set<string>): { read(live: PrLive, runs: HeadRuns | null): string | null; moved(): string | null } {
   let first: PrLive | null = null;
   let head = { sha: "", since: startedAt };
   let mergeable: PrLive["mergeable"] = "unknown";
   return {
     moved: () => (first && first.headSha !== head.sha ? `The head moved from ${short(first.headSha)} to ${short(head.sha)} while you waited; this is the new one.` : null),
-    read(live) {
+    read(live, runs) {
       const before = first;
       first ??= live;
       if (head.sha !== live.headSha) head = { sha: live.headSha, since: before ? live.checkedAt : startedAt };
@@ -264,15 +285,34 @@ function judgeFor(until: Until, startedAt: number): { read(live: PrLive): string
         if (live.mergeable === "conflicting") return `It conflicts with ${live.base}, so it cannot merge until someone resolves that.`;
         return null;
       }
-      if (live.checks.length === 0) {
+      if (live.checks.some((c) => c.required && c.state === "failure")) return "A required check failed.";
+      const byHand = runs?.runs ?? [];
+      // With no check required, any failure is worth reading at once. The jobs still going are named, so
+      // their results are looked at too before a push, and the fixes go up together.
+      const going = [...live.checks.filter((c) => c.phase !== "done").map((c) => word(c.name)), ...byHand.filter((r) => r.phase !== "done").map((r) => `${word(r.name)} (started by hand)`)];
+      // By run id for those started by hand: several at one head can share their workflow's name.
+      const failed = new Map([
+        ...live.checks.filter((c) => c.state === "failure").map((c) => [`check ${c.name}`, word(c.name)] as const),
+        ...byHand.filter((r) => r.conclusion === "failure").map((r) => [`run ${r.id}`, `${word(r.name)} (started by hand)`] as const),
+      ]);
+      const early = told(live.headSha);
+      if (!live.checks.some((c) => c.required) && [...failed.keys()].some((k) => !early.has(k)) && going.length > 0) {
+        for (const k of failed.keys()) early.add(k);
+        const named = going.length > STILL_RUNNING_NAMED ? `${going.slice(0, STILL_RUNNING_NAMED).join(", ")} and ${going.length - STILL_RUNNING_NAMED} more` : going.join(", ");
+        return `${[...failed.values()].join(", ")} failed, and ${going.length} ${going.length === 1 ? "job is" : "jobs are"} still running: ${named}. `
+          + "Read the failure now, but before you push a fix, call pr_wait again and read how the others end, so every fix goes up in one push. "
+          + "It returns early again only for a failure it has not told you of.";
+      }
+      if (runs === null) return null;
+      if (live.checks.length === 0 && byHand.length === 0) {
         if (live.checkedAt - head.since < NO_CHECKS_MS) return null;
         const why = live.mergeable === "conflicting" ? ` It conflicts with ${live.base}, and GitHub does not run a request's checks until that is resolved.`
           : live.draft ? " It is a draft, and some repositories run no checks until it is ready for review." : "";
         return `No checks have started at this head, so there is nothing to wait for.${why}`;
       }
-      if (live.checks.some((c) => c.required && c.state === "failure")) return "A required check failed.";
-      if (!checksFinished(live)) return null;
-      return live.checks.some((c) => c.state === "failure") ? "Every check is done, and not all passed." : "Every check is done, and none failed.";
+      if (going.length > 0) return null;
+      if (live.checks.length > 0 ? !checksFinished(live) : live.checkedAt - head.since < NO_CHECKS_MS) return null;
+      return failed.size > 0 ? "Every check is done, and not all passed." : "Every check is done, and none failed.";
     },
   };
 }
@@ -310,6 +350,16 @@ function checkWords(checks: readonly PrCheck[]): string {
   return `${checks.length} check${checks.length === 1 ? "" : "s"}: ${parts.join(", ")}`;
 }
 
+function runWords(runs: readonly DispatchedRun[]): string {
+  const n = (pick: (r: DispatchedRun) => boolean) => runs.filter(pick).length;
+  const parts = ([
+    [n((r) => r.conclusion === "success"), "passed"], [n((r) => r.conclusion === "failure"), "failed"],
+    [n((r) => r.conclusion === "cancelled"), "cancelled"], [n((r) => r.conclusion === "skipped"), "skipped"],
+    [n((r) => r.phase === "running"), "running"], [n((r) => r.phase === "queued"), "queued"],
+  ] as const).filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}`);
+  return `${runs.length} ${runs.length === 1 ? "run" : "runs"} started by hand: ${parts.join(", ")}`;
+}
+
 const reviewWords = (live: PrLive): string =>
   live.decision === "approved" ? "approved" : live.decision === "changes_requested" ? "changes requested" : live.decision === "review_required" ? "required, not given yet" : "none required";
 
@@ -328,11 +378,18 @@ function lineOf(live: PrLive): string {
   return `${head}: ${checkWords(live.checks)}. Review: ${reviewWords(live)}. Merge: ${mergeWords(live)}`;
 }
 
-/** One request in full: its line, each failure with its link, and that the head moved if it did. */
-function report(live: PrLive, moved: string | null): string {
+/** One request in full: its line, each failure with its link, the runs started by hand at its head when
+ *  they were read, and that the head moved if it did. */
+function report(live: PrLive, moved: string | null, runs: HeadRuns | null): string {
   const failed = live.checks.filter((c) => c.state === "failure")
     .map((c) => `- failed: ${word(c.name)}${c.workflow ? ` (${word(c.workflow)})` : ""}${c.required ? ", required" : ""}${c.url ? ` ${c.url}` : ""}`);
-  return [...(moved ? [moved] : []), lineOf(live), ...failed].join("\n");
+  const byHand = runs?.runs ?? [];
+  const runLines = [
+    ...(byHand.length > 0 ? [`${runWords(byHand)}.`] : []),
+    ...byHand.filter((r) => r.conclusion === "failure").map((r) => `- failed: ${word(r.name)}, started by hand${r.url ? ` ${r.url}` : ""}`),
+    ...(runs?.error ? [`The runs started by hand at this head could not be read: ${runs.error.replace(/\.$/, "")}.`] : []),
+  ];
+  return [...(moved ? [moved] : []), lineOf(live), ...failed, ...runLines].join("\n");
 }
 
 /** Why GitHub was not read, as a sentence. */

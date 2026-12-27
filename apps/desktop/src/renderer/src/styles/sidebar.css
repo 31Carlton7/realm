@@ -147,7 +147,10 @@
    left line lies on the sidebar's seam, and on the frame's edge with the column folded. Beside the
    floating panel it ends where the main panes do, at `--rim-end` (PaneHost measures it: not
    inherited, so nothing inside is restyled as the panel is dragged). The ground's spread
-   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. */
+   paints the frame's colour into its corner cutouts and the gaps, inside `.main`'s own box. Its line is
+   laid over the rim's ground, `--page`, as the sidebar's and the side panel's are: over the see-through
+   pane ground alone, a pane at 0 showed the window's material through the line, near black along the
+   top and left where no page or picture lies under it. */
 @property --rim-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .main { position: relative; }
 .main::before, .main::after {
@@ -156,10 +159,18 @@
   border-radius: var(--pane-corner); corner-shape: var(--corner-frame);
 }
 .main::before {
-  background: var(--pane-ground);
+  background: var(--pane-ground); border: var(--frame-border) solid var(--page);
   box-shadow: var(--shadow-pane-ground);
   clip-path: inset(0 calc(0px - var(--sheet-end) - var(--frame-border)) calc(0px - var(--pane-gap)) 0);
 }
+/* Where a picture starts inside the line (the left and top), its corner and the line's inner edge are two
+   curves that merely meet, and between their two softened edges the see-through ground showed the
+   window's material as a dark arc (12-26). So the line's ground runs a line's width on inside it, under
+   the panes, where a picture covers it everywhere but in that sliver. Only over a background: with it Off
+   the ground is solid and the panes paint nothing, so the band would show; nor under the media viewer,
+   whose sheet is the opaque canvas (media.css): there is no see-through ground for an arc to show, and
+   its stage paints nothing over the band. */
+:root:not([data-background-off]) body:not([data-media-viewer]) .main::before { box-shadow: var(--shadow-pane-ground), var(--shadow-pane-seat); }
 .main::after {
   content: ""; position: absolute; pointer-events: none; z-index: var(--z-page);
   border: var(--frame-border) solid var(--line-strong); box-shadow: var(--shadow-frame);
@@ -599,23 +610,25 @@ input.sb-space-name { flex: 1; }
 /* The row's far end is one slot with two occupants: its state at rest (the age, the status dot and the
    pane glyph), and its actions under the pointer. The actions overlay the slot, out of the flow, and
    the two cross-fade there on the hover timing, so nothing moves (design.md, Controls and
-   interaction). The title keeps its width; where it runs under the actions its end fades out on the
-   same timing, as a finished sub-agent's line does under its own: a registered number in a mask that
-   is on at rest, since a gradient swapped in on hover would cut in. Keyboard focus is
+   interaction). The title keeps its width; where it runs under the actions a fade slides in over its
+   end on the same timing: a mask wider than the title, resting with the fade past the title's end.
+   Easing a registered number in the gradient costs more, since Chromium matches every rule again for
+   the elements it reaches on each frame. Keyboard focus is
    `:focus-visible`, not `:focus-within`: a click leaves the row button focused, and a row the user
    just opened would otherwise show its buttons instead of its state until focus moved on. */
 .item-trail { flex: none; display: flex; align-items: center; gap: 10px; transition: opacity var(--dur-hover) var(--ease-out); }
 .item-trail:empty { display: none; }
 .item-actions { position: absolute; right: 4px; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: 2px;
   opacity: 0; pointer-events: none; transition: opacity var(--dur-hover) var(--ease-out); }
-@property --item-veil { syntax: "<number>"; inherits: true; initial-value: 0; }
 /* The actions take 22px each and a 2px gap from 4px in; the title clears under them and comes back
    to full over the 12px before them. */
 .item { --acts-w: 26px; }
 .item[data-actions="2"] { --acts-w: 50px; }
-.item:not([data-actions="0"]) > .item-row { transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out), --item-veil var(--dur-hover) var(--ease-out); }
+.item:not([data-actions="0"]) > .item-row { --title-fade: calc(var(--acts-w) - var(--item-end-padding, 8px));
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), --sq-fill var(--dur-hover) var(--ease-out); }
 .item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where) {
-  mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--item-veil))) calc(var(--acts-w) - var(--item-end-padding, 8px)), #000 calc(var(--acts-w) - var(--item-end-padding, 8px) + var(--sp-3))); }
+  mask: linear-gradient(to left, transparent var(--title-fade), #000 calc(var(--title-fade) + var(--sp-3))) 0 0 / calc(100% + var(--title-fade) + var(--sp-3)) 100% no-repeat;
+  transition: mask-position var(--dur-hover) var(--ease-out); }
 /* …and while a menu one of them opened is up, so the control that opened it is still where it was.
    Those states, and a waiting row's below, are read off the row by `:has()` ONCE, onto the row
    itself, as flags its descendants answer through style queries. Written the direct way —
@@ -633,11 +646,11 @@ input.sb-space-name { flex: 1; }
    fan-out) keeps its state there, and the title gives nothing up. */
 .item:not([data-actions="0"]):hover .item-actions { opacity: 1; pointer-events: auto; }
 .item:not([data-actions="0"]):hover .item-trail { opacity: 0; }
-.item:not([data-actions="0"]):hover > .item-row { --item-veil: 1; }
+.item:not([data-actions="0"]):hover > .item-row :is(.item-title, .item-where) { mask-position: 100% 0; }
 @container style(--item-focus: 1) or style(--item-confirm: 1) or style(--item-menu: 1) {
   .item:not([data-actions="0"]) .item-actions { opacity: 1; pointer-events: auto; }
   .item:not([data-actions="0"]) .item-trail { opacity: 0; }
-  .item:not([data-actions="0"]) > .item-row { --item-veil: 1; }
+  .item:not([data-actions="0"]) > .item-row :is(.item-title, .item-where) { mask-position: 100% 0; }
 }
 /* …except a row's amber dot in the lists that are about what needs you (Sessions, Needs you, the
    Team): it stays put under the pointer and while the row's menu or confirm is up, and the actions

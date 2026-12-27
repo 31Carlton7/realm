@@ -127,6 +127,8 @@ export function GeneralTab() {
   const setTerminalColors = useApp((s) => s.setTerminalColors);
   const lowPower = useApp((s) => s.lowPower);
   const setLowPower = useApp((s) => s.setLowPower);
+  const autoInstallUpdates = useApp((s) => s.autoInstallUpdates);
+  const setAutoInstallUpdates = useApp((s) => s.setAutoInstallUpdates);
   const preventSleep = useApp((s) => s.preventSleep);
   const setPreventSleep = useApp((s) => s.setPreventSleep);
   const terminalDock = useApp((s) => s.terminalDock);
@@ -342,7 +344,18 @@ export function GeneralTab() {
       </ul>
 
       <h3 className="settings-head">Updates</h3>
-      <UpdatesField />
+      <ul className="settings-list">
+        <UpdatesField />
+        <li className="settings-row" data-setting="auto-install-updates" title="Realm downloads updates either way. With this on, a downloaded update installs as Realm quits: ⌘Q with no session or task working, Quit Realm & stop agents, or the Mac logging out or shutting down. Realm never restarts itself for an update. With it off, nothing installs until you press Restart to update.">
+          <div className="settings-row-main">
+            <span className="settings-row-name">Install updates automatically</span>
+            <span className="settings-row-detail">The next time you quit Realm with nothing working</span>
+          </div>
+          <input type="checkbox" role="switch" className="switch" aria-label="Install updates automatically"
+            checked={autoInstallUpdates}
+            onChange={(e) => run(() => setAutoInstallUpdates(e.target.checked))} />
+        </li>
+      </ul>
 
       <h3 className="settings-head">Power</h3>
       <ul className="settings-list">
@@ -532,7 +545,7 @@ function UpdatesField() {
   const run = useApp((s) => s.run);
   useEffect(() => { void run(() => refreshUpdateStatus()); }, [run, refreshUpdateStatus]);
   useEffect(() => watchUpdateStatus(), [watchUpdateStatus]);
-  if (!status) return <p className="env-empty">Loading…</p>;
+  if (!status) return <li className="settings-row"><span className="env-empty">Loading…</span></li>;
   const st = status.state;
   const desc =
     st.kind === "disabled" ? UPDATE_DISABLED_COPY[st.reason]
@@ -546,7 +559,7 @@ function UpdatesField() {
   /* The one row on this tab whose description is the whole point of it: what the updater is doing,
      or why it cannot. The section head above says "Updates", so the row says the version instead. */
   return (
-    <div className="settings-row update-row" data-setting="updates">
+    <li className="settings-row update-row" data-setting="updates">
       <div className="settings-row-main">
         <span className="settings-row-name">Realm v{status.version}</span>
         <span className="settings-row-desc">{desc}</span>
@@ -559,6 +572,6 @@ function UpdatesField() {
             onClick={() => run(() => checkForUpdates())}>
             Check for updates
           </button>}
-    </div>
+    </li>
   );
 }

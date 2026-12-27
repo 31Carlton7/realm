@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { FILES_OPEN_IN_KEY, LINKS_OPEN_IN_KEY, MEETING_AUTO_START_KEY, MEETINGS_OPEN_KEY, PAGE_REF_IDS, POWER_PREVENT_SLEEP_KEY, TERMINALS_DOCK_KEY, platformCapabilities } from "@realm/contracts";
+import { FILES_OPEN_IN_KEY, LINKS_OPEN_IN_KEY, MEETING_AUTO_START_KEY, MEETINGS_OPEN_KEY, PAGE_REF_IDS, POWER_PREVENT_SLEEP_KEY, TERMINALS_DOCK_KEY, UPDATES_AUTO_INSTALL_KEY, platformCapabilities } from "@realm/contracts";
 import { SettingsPage } from "./SettingsPage";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi, item, type FakeData } from "../../state/store.test-fakes";
 
 const pageItem = item("set-s1", "s1", { kind: "settings-page", title: "Settings", refId: PAGE_REF_IDS["settings-page"] });
 
-async function general(overrides: FakeData = {}) {
+async function general(overrides: FakeData = {}, failRead?: string) {
   const api = fakeApi(overrides);
+  if (failRead) {
+    const getSetting = api.getSetting;
+    api.getSetting = async (key) => { if (key === failRead) throw new Error("socket closed"); return getSetting(key); };
+  }
   const store = createAppStore(api);
   await store.getState().boot();
   render(<StoreContext.Provider value={store}><SettingsPage item={pageItem} visible /></StoreContext.Provider>);
@@ -34,6 +38,37 @@ describe("Keep the Mac awake while agents work", () => {
     const { api } = await general({ settings: { [POWER_PREVENT_SLEEP_KEY]: true } });
     expect(screen.getByRole("switch", { name: AWAKE })).toBeChecked();
     expect(api.calls).toContain("setPreventSleep:true");
+  });
+});
+
+const AUTO_INSTALL = "Install updates automatically";
+
+describe("Install updates automatically", () => {
+  it("is on for a home that never chose, and main hears so when the window boots", async () => {
+    const { api } = await general();
+    expect(screen.getByRole("switch", { name: AUTO_INSTALL })).toBeChecked();
+    expect(api.calls).toContain("setAutoInstallUpdates:true");
+  });
+
+  it("turning it off is stored and reaches main at once", async () => {
+    const { api, store } = await general();
+    fireEvent.click(screen.getByRole("switch", { name: AUTO_INSTALL }));
+    await waitFor(() => expect(store.getState().autoInstallUpdates).toBe(false));
+    expect(api.calls).toContain(`setSetting:${UPDATES_AUTO_INSTALL_KEY}=false`);
+    expect(api.calls).toContain("setAutoInstallUpdates:false");
+  });
+
+  it("stays off when it was saved off", async () => {
+    const { api } = await general({ settings: { [UPDATES_AUTO_INSTALL_KEY]: false } });
+    expect(screen.getByRole("switch", { name: AUTO_INSTALL })).not.toBeChecked();
+    expect(api.calls).toContain("setAutoInstallUpdates:false");
+    expect(api.calls).not.toContain("setAutoInstallUpdates:true");
+  });
+
+  it("tells main nothing when the stored value could not be read", async () => {
+    // MUTANT: read a failure as an unset key, and a stored "off" reaches main as on.
+    const { api } = await general({ settings: { [UPDATES_AUTO_INSTALL_KEY]: false } }, UPDATES_AUTO_INSTALL_KEY);
+    expect(api.calls.filter((c) => c.startsWith("setAutoInstallUpdates"))).toEqual([]);
   });
 });
 

@@ -265,7 +265,7 @@ Electron, Chromium, Node and SQLite versions were read from the Electron binary 
 | | electron-vite, Vite, `@vitejs/plugin-react` | 3.1.0, 6.4.3, 4.7.0 | main, preload and renderer bundles |
 | | tsup | 8.5.1 | the server bundle (`dist/main.js`) |
 | | tsx | 4.23.12 | the server's live-check scripts |
-| Tests | Vitest | 3.2.7 | every package (`vitest.config.ts` projects) |
+| Tests | Vitest | 3.2.7 | every package (`vitest.config.mts` projects) |
 | | jsdom, Testing Library | 25.0.1, 16.3.2 | renderer components |
 | | `*-live.mjs` scripts | in repo | the built app, driven over CDP |
 | Lint | Oxlint | 1.90.0 | the whole repo, correctness rules as errors (`.oxlintrc.json`) |
