@@ -1,6 +1,6 @@
 /**
  * What a finished utterance means: a word to stop, an answer to the permission being asked, or a
- * message for the agent. A stop has to be the whole utterance — "stop the dev server" is a message,
+ * message for the agent. A stop has to be the whole utterance: "stop the dev server" is a message,
  * "stop" is not. An answer only has to open it, and only if nothing after takes it back.
  */
 
@@ -55,7 +55,7 @@ function restAfter(text: string, answer: string | undefined): string {
 /**
  * How an utterance answers a permission card, and what else it said. This opens a gate, so it fails
  * towards asking again: anything not a clear yes or a clear no is unclear. There is no answer here
- * for "allow always" — however it is put, voice only ever allows once.
+ * for "allow always": however it is put, voice only ever allows once.
  */
 export function answerToCard(text: string): { answer: "allow" | "deny" | "unclear"; rest: string } {
   const said = normalize(text);

@@ -9,7 +9,7 @@ describe("interpret", () => {
   });
 
   it("sends a yes as a message when nothing is being asked", () => {
-    // THE MUTANT: yes and no are answers whatever is open — "yes" to a question the agent asked in
+    // THE MUTANT: yes and no are answers whatever is open. A "yes" to a question the agent asked in
     // prose would vanish instead of reaching it.
     expect(interpret("Yes.", { permissionPending: false })).toEqual({ kind: "message", text: "Yes." });
   });
@@ -135,7 +135,7 @@ describe("isEcho", () => {
     expect(isEcho("", said)).toBe(true);
   });
   it("lets the person's own words through", () => {
-    // THE MUTANT: everything heard while Realm talks is echo — no barge-in ever lands.
+    // THE MUTANT: everything heard while Realm talks is echo. No barge-in ever lands.
     expect(isEcho("wait, what about five", said)).toBe(false);
   });
 });

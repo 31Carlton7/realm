@@ -50,14 +50,14 @@ describe("TurnTaker, hands-free", () => {
   it("follows the room's noise, so a steady hum is not a turn", () => {
     const tt = new TurnTaker();
     // A fan at 0.02, already running when voice mode opened, is louder than the absolute floor.
-    // THE MUTANT: no warm-up — the fan is the first turn, and it never ends.
+    // THE MUTANT: no warm-up. The fan is the first turn, and it never ends.
     expect(run(tt, 0, 10_000, 0.02).events).toEqual([]);
     expect(run(tt, 10_000, 2000, 0.02).events).toEqual([]);
     // And speech well above the hum still starts one.
     expect(run(tt, 12_000, 400, 0.2).events).toEqual([{ type: "start", barge: false }]);
   });
 
-  it("needs more, for longer, to start a turn over Realm talking — and says it is a barge-in", () => {
+  it("needs more, for longer, to start a turn over Realm talking, and says it is a barge-in", () => {
     const tt = new TurnTaker();
     const { t } = run(tt, 0, 400, QUIET);
     // Echo residue a little above the room: enough to start a turn in silence, not over Realm.
@@ -65,7 +65,7 @@ describe("TurnTaker, hands-free", () => {
     // Speech for less than the barge onset: still nothing.
     expect(run(tt, t + 1000, DEFAULT_TURN.bargeOnsetMs - 80, VOICE, true).events).toEqual([]);
     run(tt, t + 1200, 200, QUIET, true);
-    // THE MUTANT: the same onset whether Realm is talking or not — a cough cuts Realm off.
+    // THE MUTANT: the same onset whether Realm is talking or not. A cough cuts Realm off.
     const loud = run(tt, t + 1400, DEFAULT_TURN.bargeOnsetMs + 60, VOICE, true);
     expect(loud.events).toEqual([{ type: "start", barge: true }]);
   });
@@ -84,7 +84,7 @@ describe("TurnTaker, hands-free", () => {
     expect(run(tt, 400, 400, VOICE, false, true).events).toEqual([]);
     run(tt, 800, 300, QUIET);
     expect(run(tt, 1100, 300, VOICE).events).toEqual([{ type: "start", barge: false }]);
-    // THE MUTANT: mute ends the turn — what was said is sent the moment the person reached for mute.
+    // THE MUTANT: mute ends the turn. What was said is sent the moment the person reached for mute.
     expect(run(tt, 1400, 40, VOICE, false, true).events).toEqual([{ type: "cancel" }]);
   });
 });
@@ -100,7 +100,7 @@ describe("TurnTaker, push-to-talk", () => {
     expect(tt.release()).toEqual([]);
   });
 
-  it("works while muted — the fallback for a noisy room", () => {
+  it("works while muted: the fallback for a noisy room", () => {
     const tt = new TurnTaker();
     run(tt, 0, 200, VOICE, false, true);
     expect(tt.press(false)).toEqual([{ type: "start", barge: false }]);
