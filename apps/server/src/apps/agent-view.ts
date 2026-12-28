@@ -1,4 +1,5 @@
-import { AGENT_VIEW_THEME_MESSAGE, type AgentViewTheme } from "@realm/contracts";
+import { randomBytes } from "node:crypto";
+import { AGENT_VIEW_THEME_MESSAGE, agentViewCsp, type AgentViewTheme } from "@realm/contracts";
 
 /**
  * The page an agent's ```realm-view fragment is served as: Realm's theme and quiet base styles first,
@@ -104,10 +105,39 @@ export function stripReachingTags(fragment: string): string {
   return out === fragment ? out : stripReachingTags(out);
 }
 
-export function agentViewDocument(fragment: string, theme: AgentViewTheme): string {
+/**
+ * Each <script> element of the fragment's markup, with Realm's nonce first in its open tag, so a nonce
+ * the fragment wrote there is the one ignored. Script and style text is passed over, as in
+ * `stripReachingTags`; a "<script" inside it is text, not an element.
+ */
+export function withNonce(fragment: string, nonce: string): string {
+  let out = "";
+  let i = 0;
+  while (i < fragment.length) {
+    const lt = fragment.indexOf("<", i);
+    if (lt < 0) { out += fragment.slice(i); break; }
+    out += fragment.slice(i, lt);
+    const rest = fragment.slice(lt);
+    const raw = RAW_TEXT.exec(rest);
+    if (!raw) { out += "<"; i = lt + 1; continue; }
+    const close = rest.toLowerCase().indexOf(`</${raw[1]!.toLowerCase()}`, raw[0].length);
+    const end = close < 0 ? rest.length : close;
+    out += raw[1]!.toLowerCase() === "script" ? `<script nonce="${nonce}"${rest.slice(7, end)}` : rest.slice(0, end);
+    i = lt + end;
+  }
+  return out;
+}
+
+/** The page and the policy it is served under, with a nonce of their own. */
+export function agentViewPage(fragment: string, theme: AgentViewTheme): { html: string; csp: string } {
+  const nonce = randomBytes(18).toString("base64url");
+  return { html: agentViewDocument(fragment, theme, nonce), csp: agentViewCsp(nonce) };
+}
+
+export function agentViewDocument(fragment: string, theme: AgentViewTheme, nonce = ""): string {
   const vars = Object.entries(theme.variables).map(([k, v]) => `${k}: ${v};`).join(" ");
   const mode = theme.mode === "light" ? "light" : "dark";
   return `<!doctype html><html data-mode="${mode}" style="color-scheme: ${mode}"><head><meta charset="utf-8">` +
-    `<style>:root { ${vars} }${BASE_CSS}</style><script>${PRELUDE}</script></head>` +
-    `<body>${stripReachingTags(fragment)}</body></html>`;
+    `<style>:root { ${vars} }${BASE_CSS}</style><script${nonce ? ` nonce="${nonce}"` : ""}>${PRELUDE}</script></head>` +
+    `<body>${nonce ? withNonce(stripReachingTags(fragment), nonce) : stripReachingTags(fragment)}</body></html>`;
 }
