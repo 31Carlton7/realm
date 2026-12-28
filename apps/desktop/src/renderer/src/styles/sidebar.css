@@ -731,6 +731,9 @@ input.sb-space-name { flex: 1; }
    head's 28px, so the list under it does not move. This family states only its size. The side not
    showing wears the unread dot, a size down to sit beside a word. */
 .sb-section-head[data-side-switch] { align-items: center; container: sb-side-head / inline-size; }
+/* Under the Team list the head sits a spacing step clear of the last teammate, in the one list and in
+   the "Where it runs" group, where the head is the section's own child. */
+.sb-team + .sb-sessions > .sb-section-head[data-side-switch], .sb-team + .sb-section-head[data-side-switch] { margin-top: var(--sp-2); }
 .sb-side-seg { --seg-h: 26px; }
 .sb-side-seg > .seg-opt { display: inline-flex; align-items: center; gap: var(--sp-1-5); padding: 3px 10px;
   font-size: var(--t-small); line-height: var(--t-small-line); }

@@ -17,6 +17,7 @@
  *      choice is kept.
  *   5. Group by Where it runs: one switch over the computer's group. Group by Teammate: the switch
  *      in the place of "Your sessions".
+ * With three teammates in the Team list, the head sits at least 8px under the last row.
  * At 280px and at the 200px minimum the switch and the "+" fit the head, side by side.
  *
  * Captures of the column in default dark and light, and in the owner's look (Atomize by night, One by
