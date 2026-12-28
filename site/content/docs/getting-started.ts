@@ -39,7 +39,7 @@ export default page({
       "The agent step, with Claude and Codex both signed in.",
     ),
     p(
-      "Realm opens on **Welcome to Realm**, with the setup steps listed down the side: Welcome, Agent, Space, Appearance, Extras and Ready. **Get started** goes on to **Choose your agent**, which has a card for Claude and one for Codex, and each card does whatever its state needs, in place:",
+      "Realm opens on **Welcome to Realm**, with the setup steps listed down the side: Welcome, Agent, Space, Appearance, Extras and Ready. **Get started** goes on to **Choose your agent**, which has a card for Claude Code and one for Codex, and each card does whatever its state needs, in place:",
     ),
     ul(
       "**Install Codex** when Codex isn't installed yet. Claude needs no install: Realm carries the copy its sessions run.",

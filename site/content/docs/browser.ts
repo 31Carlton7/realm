@@ -49,7 +49,7 @@ export default page({
       "**Settings ▸ Passwords** holds the profile's saved passwords and passkeys. Only that profile's agents and browser panes can use them, and the values are encrypted with a key macOS keeps in your login keychain.",
     ),
     p(
-      "Realm never throws saved passwords away. If it can't read the file they're kept in, it moves the file aside and says where, and if the Keychain won't open them, it leaves them alone and offers **Try again**. See [Troubleshooting](/docs/troubleshooting#saved-passwords).",
+      "Realm never throws saved passwords away. If it can't read the file they're kept in, it moves the file aside and says where, and if the Keychain won't open them, it leaves them alone and offers **Try again**. See [Troubleshooting](/docs/troubleshooting-sign-in#realm-cant-read-my-saved-passwords).",
     ),
     h3("Get your passwords in"),
     ul(

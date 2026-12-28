@@ -1,78 +1,83 @@
-import { code, h2, h3, p, page, ul } from "@/lib/docs-blocks"
+import { h2, h3, p, page, ul } from "@/lib/docs-blocks"
 
 export default page({
   slug: "troubleshooting",
   title: "Troubleshooting and FAQ",
-  summary: "What Realm's messages mean and what to do about them, and the questions people ask most.",
+  summary: "Find what you're seeing, go to the fix, and read the questions people ask most.",
   body: [
+    h2("What are you seeing?"),
+    h3("Signing in"),
+    ul(
+      "[An agent says it's signed out](/docs/troubleshooting-sign-in#an-agent-says-its-signed-out)",
+      "[The sign-in didn't finish](/docs/troubleshooting-sign-in#the-sign-in-didnt-finish)",
+      "[It says a usage limit was reached](/docs/troubleshooting-sign-in#it-says-a-usage-limit-was-reached)",
+      "[A connected app won't sign in](/docs/troubleshooting-sign-in#a-connected-app-wont-sign-in)",
+    ),
+    h3("Sessions and agents"),
+    ul(
+      "[My message is waiting](/docs/troubleshooting-sessions#my-message-is-waiting)",
+      "[A sub-agent isn't starting](/docs/troubleshooting-sessions#a-sub-agent-isnt-starting)",
+      "[It says this space's folder is missing](/docs/troubleshooting-sessions#it-says-this-spaces-folder-is-missing)",
+      "[My Mac is slow](/docs/troubleshooting-sessions#my-mac-is-slow)",
+    ),
+    h3("Updates and installing"),
+    ul(
+      "[Restart to update does nothing](/docs/troubleshooting-updates#restart-to-update-does-nothing)",
+      "[It says the agent server is the previous version](/docs/troubleshooting-updates#it-says-the-agent-server-is-the-previous-version)",
+      "[Installing on Linux or Windows](/docs/troubleshooting-updates#installing-on-linux-or-windows)",
+    ),
+    h3("Mac permissions"),
+    ul(
+      "[System Settings says Realm is on, but Realm says it isn't](/docs/troubleshooting-mac-permissions#system-settings-says-realm-is-on-but-realm-says-it-isnt)",
+      "[An agent can't see my calendar, reminders or contacts](/docs/troubleshooting-mac-permissions#an-agent-cant-see-my-calendar-reminders-or-contacts)",
+      "[Dictation can't hear me](/docs/troubleshooting-mac-permissions#dictation-cant-hear-me)",
+    ),
+    h3("Browser, files and phone"),
+    ul(
+      "[An agent won't fill my saved sign-in](/docs/troubleshooting-browser-and-devices#an-agent-wont-fill-my-saved-sign-in)",
+      "[A file won't open](/docs/troubleshooting-browser-and-devices#a-file-wont-open)",
+      "[The simulator won't start](/docs/troubleshooting-browser-and-devices#the-simulator-wont-start)",
+      "[My iPhone won't pair](/docs/troubleshooting-browser-and-devices#my-iphone-wont-pair)",
+      "[My iPhone can't find my Mac](/docs/troubleshooting-browser-and-devices#my-iphone-cant-find-my-mac)",
+    ),
+    h3("Linux and cloud computers"),
+    ul(
+      "[Realm can't connect to my Linux computer](/docs/troubleshooting-computers#realm-cant-connect-to-my-linux-computer)",
+      "[Setup stopped partway](/docs/troubleshooting-computers#setup-stopped-partway)",
+      "[My computer is stopped](/docs/troubleshooting-computers#my-computer-is-stopped)",
+      "[Something may still be billing](/docs/troubleshooting-computers#something-may-still-be-billing)",
+    ),
+
     h2("An agent won't run"),
     h3("It says it isn't installed, or is signed out"),
-    p(
-      "When a session's agent can't run, a card takes the prompter's place. **Install** runs the install command and shows what it says. **Sign in** opens a terminal, runs the agent's own sign-in, and opens its sign-in page beside it; approving there is yours to do. **Open in terminal** types the command into the session's terminal for you to run. Realm checks again when you come back to the window, or press **Check again**.",
-    ),
-    p(
-      "**Settings ▸ Engines** shows every agent's state and the exact command to install or sign in to it. Realm checks an agent again when its last answer is more than 15 minutes old.",
-    ),
+    p("Use the card that takes the prompter's place: it has the button to install the agent or sign in. [Signing in](/docs/troubleshooting-sign-in) goes through each case."),
     h3("Claude says its sign-in expired"),
-    p("An expired Claude sign-in shows as an error in the transcript. Sign in again in a terminal, then send your message again:"),
-    code("claude auth login", "Terminal"),
+    p("Sign in again from **Settings ▸ Engines**, then send your message again. The [steps are here](/docs/troubleshooting-sign-in#claudes-sign-in-expired)."),
     h3("It stopped after a while"),
-    p(
-      "An agent left idle for 30 minutes is stopped to free its memory. Nothing is lost: your next message starts it again, and it picks up the conversation where it was.",
-    ),
+    p("Send your next message and it carries on. Realm [stops an idle agent](/docs/troubleshooting-sessions#my-session-stopped-after-a-while) after 30 minutes to free its memory."),
     h3("A Codex session won't start in one space"),
-    p(
-      "Codex sessions can't run in a sandboxed space in this release. Set the space's **Sandbox** to **No sandbox** to use Codex there. A session that can't get the sandbox it was asked for refuses to start rather than running without it.",
-    ),
+    p("Set the space's **Sandbox** to **No sandbox**. [Codex can't run in a sandboxed space](/docs/troubleshooting-sessions#a-codex-session-wont-start-in-one-space) in this release."),
 
     h2("Messages at the top of the window"),
-    p(
-      "If Realm's agent server crashes, Realm starts it again and your windows reconnect to it on their own, with your drafts and panes as they were. A paired iPhone finds the Mac again too. While that happens, a banner across the top of the window says where things stand:",
-    ),
-    ul(
-      "**Connection lost — reconnecting…** The window lost its link to Realm's agent server for a moment. It reconnects on its own; **Retry** tries now.",
-      "**The agent server stopped — restarting it…** Realm is starting its server again. Wait a moment.",
-      "**The agent server isn't answering.** The window has stopped trying on its own. Press **Restart Realm's server** to stop the old one and start it again; the window reconnects once it's up.",
-      "**The agent server keeps failing to start** It has crashed several times in a row. Press **Restart Realm's server** to try again, and if that fails too, look at the log it names, `~/Realm/logs/server.log`.",
-      "**Realm was updated, but the agent server running is the previous version.** You chose **Keep working** when Realm updated. Press **Quit & stop agents**, then open Realm again to finish the update.",
-    ),
-    p(
-      "Restarting Realm to update leaves your agents working. When the new version opens while a session or a task is working, it asks **Realm was updated. Restart the agent server?** with **Restart now** and **Keep working**.",
-    ),
+    p("Most go away on their own in a moment. If one stays, press the button on it. [Each message is explained here](/docs/troubleshooting-sessions#a-banner-across-the-top-of-the-window)."),
 
     h2("Saved passwords"),
-    ul(
-      "**Realm couldn't read your saved passwords, so it kept the file aside at … and started fresh. Nothing was deleted.** Realm found `secrets.json` unreadable and moved it, unchanged, to a `secrets.unreadable-….json` beside it in `~/Realm`, rather than writing over it. **Show in Finder** goes to it. The notice is in **Settings ▸ Passwords** and stays until you dismiss it.",
-      "**Realm needs Keychain access to read your saved passwords.** macOS's Keychain didn't let Realm open the key that encrypts them. Nothing is wrong with the file and nothing was moved. Press **Try again** to ask macOS once more.",
-    ),
+    p("Realm never throws saved passwords away. If it can't read them, **Settings ▸ Passwords** says why and what to press. See [what each notice means](/docs/troubleshooting-sign-in#realm-cant-read-my-saved-passwords)."),
 
     h2("Computer use isn't working"),
-    p(
-      "If an agent can't drive an app, the prompter says so and offers **Allow in System Settings**. In **Settings ▸ Computer use**, both grants should read **Granted**. If one says it isn't honoured, which can happen after an update, press **Repair** and switch Realm on again in System Settings when it opens. Check, too, that computer use is switched on for the space you're in.",
-    ),
+    p("Check that **Settings ▸ Computer use** reads **Granted** and that your space is switched on there. If it stopped after an update, press **Repair**. See [Mac permissions](/docs/troubleshooting-mac-permissions#computer-use-isnt-working)."),
 
     h2("Files and attachments"),
-    ul(
-      "Each attachment can be up to 20 MB. A larger one is refused with its size.",
-      "A file an agent wrote outside the space, such as in `/tmp`, opens read-only.",
-      "A browser download that isn't part of an action you allowed is stopped. **More ▸ Downloads** in that pane lists it, with **Save**.",
-    ),
+    p("Attachments can be up to 20 MB each. A stopped download waits under **More ▸ Downloads** in its pane. See [Browser, files and phone](/docs/troubleshooting-browser-and-devices#a-download-was-stopped)."),
 
     h2("Closing and quitting"),
-    p(
-      "Closing the window or pressing [[⌘Q]] leaves your agents working, with Realm in the menu bar. To stop everything, choose **Quit Realm & stop agents** from that menu; it asks first if a session is still working. **Stop all agents** stops the agents and leaves Realm in the menu bar.",
-    ),
+    p("Closing the window or pressing [[⌘Q]] leaves your agents working. To stop everything, choose **Quit Realm & stop agents** from [Realm's menu in the menu bar](/docs/troubleshooting-updates#realm-is-still-running-after-i-quit)."),
 
     h2("Linux and Windows"),
-    p(
-      "The Linux (AppImage and .deb) and Windows builds of Realm are previews. They are unsigned, so Windows SmartScreen warns on first run (choose **More info**, then **Run anyway**), and they don't update themselves: install a new version from the releases page. Features that exist only on a Mac, such as computer use, Laya, simulators, the Dock icon and window translucency, aren't shown there. On those systems Ctrl takes the place of [[⌘]] in every shortcut, and the Super or Windows key takes the place of [[⌃]].",
-    ),
+    p("Both are unsigned previews that don't update themselves, and the features that need a Mac aren't shown. See [Installing on Linux or Windows](/docs/troubleshooting-updates#installing-on-linux-or-windows) for the Windows warning and the shortcuts."),
 
     h2("A copy you built yourself"),
-    p(
-      "Releases are signed and notarized, so they open normally. A copy of Realm you built from source without signing it is quarantined when it's copied to another Mac. Open it the first time with right-click ▸ Open, and if macOS says it's damaged, clear the quarantine:",
-    ),
-    code("xattr -cr /Applications/Realm.app", "Terminal"),
+    p("If macOS says it's damaged, it was quarantined when it was copied. [One command clears it](/docs/troubleshooting-updates#macos-says-my-own-build-is-damaged)."),
 
     h2("Questions"),
     h3("Do I need an API key?"),

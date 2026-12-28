@@ -29,7 +29,7 @@ export default page({
       ["Android, the web", "No app."],
     ),
     p(
-      "Realm's CI builds, tests and packages the previews on Linux and on Windows for every pull request. The tests that must pass there are the ones written for those systems' own code paths; the rest of the suite runs there for information, because it was written on a Mac. Builds of 2.5 ran on GitHub's x86_64 Ubuntu 24.04 runners: the AppImage opens its first window in about 3.3 seconds, its server runs worktree tasks headless (see [Benchmarks](/docs/benchmarks)), and the .deb installs with apt. The packaged [command line](/docs/command-line) has run a worktree command on GitHub's macOS and Windows runners too, but Realm's window on Windows hasn't been measured yet. [Troubleshooting](/docs/troubleshooting#linux-and-windows) covers installing the previews.",
+      "Realm's CI builds, tests and packages the previews on Linux and on Windows for every pull request. The tests that must pass there are the ones written for those systems' own code paths; the rest of the suite runs there for information, because it was written on a Mac. Builds of 2.5 ran on GitHub's x86_64 Ubuntu 24.04 runners: the AppImage opens its first window in about 3.3 seconds, its server runs worktree tasks headless (see [Benchmarks](/docs/benchmarks)), and the .deb installs with apt. The packaged [command line](/docs/command-line) has run a worktree command on GitHub's macOS and Windows runners too, but Realm's window on Windows hasn't been measured yet. [Troubleshooting](/docs/troubleshooting-updates#installing-on-linux-or-windows) covers installing the previews.",
     ),
 
     h2("Licence"),
