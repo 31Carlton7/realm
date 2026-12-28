@@ -44,6 +44,7 @@ on:
           - add-computer-live.mjs
           - agent-views-live.mjs
           - agent-views-dns-live.mjs
+          - agent-views-rtc-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
