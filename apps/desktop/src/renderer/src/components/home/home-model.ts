@@ -98,13 +98,14 @@ export function answersHere(p: PendingPermission): boolean {
  *  takes one line beside the buttons. */
 export const ROW_ALLOW_MAX = 50;
 
-/** A permission the row itself may answer: one whose command or file is a single line short enough
- *  to show whole, so the Allow beside it never stands next to a part of what it allows. A request
+/** A permission the row itself may answer: a command that is a single line short enough to show
+ *  whole, so the Allow beside it never stands next to a part of what it allows. A file change is not
+ *  answered here, because its row shows the path and not the change; it opens the session. A request
  *  that also grants a folder to write in says so only on its card, so it answers there. */
 export function rowCanAllow(p: PendingPermission): boolean {
   if (askCardFor(p) || p.writeRoot || !answersHere(p)) return false;
   const subject = subjectOf(p);
-  return subject !== null && !/[\r\n]/.test(subject.text) && subject.text.length <= ROW_ALLOW_MAX;
+  return subject?.kind === "command" && !/[\r\n]/.test(subject.text) && subject.text.length <= ROW_ALLOW_MAX;
 }
 
 /** What a row's quiet line shows of a command or file: a request of several lines gives its first and
