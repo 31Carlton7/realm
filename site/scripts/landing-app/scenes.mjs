@@ -14,6 +14,26 @@ const around = async (d, expression, { top, left, size = TILE }) => {
   return [Math.round(left === undefined ? at.x + (at.w - size.width) / 2 : at.x - left), Math.round(at.y - top), size.width, size.height]
 }
 
+/**
+ * Scroll the transcript down until the turn's "Made in this turn" sits just under the prompter, past its round corners,
+ * so the window's lower edge falls in the gap above it rather than across a file's art. The staged answer is long
+ * enough to need the scroll.
+ */
+async function tuck(d) {
+  const off = await d.page.eval(`(() => {
+    const box = [...document.querySelectorAll(".panehost .transcript")].find((e) => e.offsetParent)
+    const made = box.querySelector(".made-h"), card = box.closest(".panel").querySelector(".composer")
+    box.scrollTop = 0
+    const by = made.getBoundingClientRect().top - card.getBoundingClientRect().top - 22
+    box.scrollTop += by
+    return by
+  })()`)
+  if (off < 0) throw new Error(`the answer is ${-Math.round(off)} px short of reaching the prompter`)
+  await d.sleep(600)
+}
+
+const USAGE = `[...document.querySelectorAll("*")].find((e) => e.childElementCount > 2 && /^Spend.*Tokens.*Sessions/s.test(e.innerText))`
+
 const rail = async (d, name) => {
   await d.click(`.app-rail button[aria-label="${name}"]`)
   await d.sleep(2500)
@@ -107,7 +127,7 @@ export const SCENES = {
       await d.open("sheets", title)
       await d.documents("sheets", title, ["sales.csv", "holiday-menu.md"])
       await d.divide(440)
-      await d.read("end")
+      await tuck(d)
     },
   },
   "space-browser": {
@@ -144,14 +164,21 @@ export const SCENES = {
       for (const s of sessions.filter((s) => s.asks)) await d.send("api", s.title, s.send)
       await d.open("api", title)
       await d.sleep(1500)
-      await d.read("end")
+      await tuck(d)
     },
   },
+  // The figures sit two by two under 560 points, so the crop is wider than a tile and drawn at a tile's size.
   usage: {
-    cast: "work", width: 1200, height: 800, tiles: { usage: (d) => around(d, `[...document.querySelectorAll("*")].find((e) => e.childElementCount > 2 && /^Spend.*Tokens.*Sessions/s.test(e.innerText))`, { top: 14, left: 49 }) }, only: true,
+    cast: "work", width: 900, height: 800, tiles: { usage: (d) => around(d, USAGE, { top: 14, left: 20, size: { width: 540, height: 450 } }) }, only: true,
     async set(d) {
       await d.app(`app.openSettingsPage("usage")`)
       await d.sleep(2500)
+      for (let i = 0; i < 4; i++) {
+        const wide = await d.page.eval(`(${USAGE}).getBoundingClientRect().width`)
+        if (Math.abs(wide - 500) < 6) break
+        await d.size(Math.round(d.width + 500 - wide), 800)
+        await d.sleep(800)
+      }
     },
   },
   connections: {

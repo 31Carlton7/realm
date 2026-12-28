@@ -191,14 +191,14 @@ export const script = ({ web, panes = {} }) => [
   { on: "What should we bake more of", emit: [
     tool("Read", { file_path: "sales.csv" }, { holdMs: 14_000 }),
     tool("Edit", { file_path: "sales.csv", old_string: "Cost", new_string: "Cost,Profit" }, { holdMs: 17_000 }),
-    text(`I added a Profit column to \`sales.csv\`. You made $3,136, and more than half of it came from three things.\n\n\`\`\`realm-chart\n${JSON.stringify(chart)}\n\`\`\`\n\nAlmond buns sold out, so bake more of those. Drop the fruit tart. It lost $54, and 29 of 60 went unsold.`),
+    text(`I added a Profit column to \`sales.csv\`. You made $3,136, and more than half of it came from three things.\n\n\`\`\`realm-chart\n${JSON.stringify(chart)}\n\`\`\`\n\nAlmond buns sold out, so bake more of those. Drop the fruit tart. It lost $54, and 29 of 60 went unsold.\n\nCroissants and sourdough sold nearly every one too, so keep making as many as you do now. The rest can stay as they are for another week, and we can look again then.`),
   ] },
   { on: "Add rate limiting to the API so one", emit: [
     tool("Read", { file_path: "src/server.ts" }, { holdMs: 8_000 }),
     tool("Write", { file_path: "src/limit.ts", content: LIMIT }, { apply: true, holdMs: 22_000 }),
     tool("Edit", { file_path: "src/server.ts", old_string: "app.use(logger);\n", new_string: 'app.use(logger);\napp.use(limit);\n' }, { apply: true, holdMs: 10_000 }),
     tool("Bash", { command: "npm test limit", description: "Run the limiter’s tests" }, { result: "2 passed", holdMs: 8_000 }),
-    text("Rate limiting is in.\n\n| File | Change |\n| --- | --- |\n| `src/limit.ts` | New token-bucket middleware, 120 requests a minute per IP |\n| `src/server.ts` | Mounts it after the logger |\n\nOver the budget a client gets **429** with `Retry-After: 60`:\n\n```ts\nif (b.tokens < 1) { res.set('Retry-After', '60').status(429).end(); return; }\n```\n\nBoth tests pass. Want me to make the budget configurable per route?"),
+    text("Rate limiting is in.\n\n| File | Change |\n| --- | --- |\n| `src/limit.ts` | New token-bucket middleware, 120 requests a minute per IP |\n| `src/server.ts` | Mounts it after the logger |\n\nOver the budget a client gets **429** with `Retry-After: 60`:\n\n```ts\nif (b.tokens < 1) { res.set('Retry-After', '60').status(429).end(); return; }\n```\n\nA client that waits out the minute gets its whole budget back, and a short burst under the limit still goes through, as the bucket refills a little every second.\n\nClients under the limit see no change at all.\n\nBoth tests pass. Want me to make the budget configurable per route, so a busy route can have a bigger budget than a quiet one?"),
   ] },
   { on: "Which database should the audit", emit: [ask("Which database should the audit log use?", "Database", [{ label: "Postgres" }, { label: "ClickHouse" }])] },
   { on: "Run the migration for API keys", emit: [tool("Bash", { command: "npm run migrate", description: "Add the api_keys table" }, { needsPermission: true })] },
