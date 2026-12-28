@@ -85,6 +85,10 @@ try {
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1560, height: 980, deviceScaleFactor: 2, mobile: false });
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await setupLiveSpace(page, "Realm");
+  // The first-run sidebar stays until the window is drawn again.
+  await ev("location.reload()").catch(() => {});
+  await until(() => ev(`!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 20_000, "the ordinary sidebar");
+  await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await ev(`(() => { const r = document.documentElement; const hold = () => r.removeAttribute('data-window-inactive'); hold();
     new MutationObserver(hold).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] });
     const banner = () => document.getElementById('live-scratch-banner')?.remove(); banner(); new MutationObserver(banner).observe(document.body, { childList: true }); return true; })()`);
