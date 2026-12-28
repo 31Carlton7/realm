@@ -75,6 +75,8 @@ function harness(o: { login: (kind: AgentKind) => LoginCommand | null; loggedIn?
   const said: AgentSignIn[] = [];
   const probed: AgentKind[] = [];
   const asked: AgentKind[] = [];
+  /** Each finished sign-in the accounts were told of, and how many `done`s had gone out by then. */
+  const told: [AgentKind, string | null, number][] = [];
   const loggedIn = o.loggedIn === undefined ? true : o.loggedIn;
   const svc = new AgentSignInService({
     rpc: { broadcast: (event, payload) => { if (event === "agentSignIn.changed") said.push(payload as AgentSignIn); } },
@@ -83,13 +85,14 @@ function harness(o: { login: (kind: AgentKind) => LoginCommand | null; loggedIn?
       return { kind, available: true, version: null, loggedIn, reason: null };
     },
     command: async (kind) => { asked.push(kind); return o.login(kind); },
+    onDone: (kind, accountId) => { told.push([kind, accountId, said.filter((s) => s.state === "done").length]); },
     cwd: tempDir("realm-agentsignin-cwd-"),
     timeoutMs: o.timeoutMs,
   });
   services.push(svc);
   const latest = (id: string) => [...said].reverse().find((s) => s.id === id);
   const reaches = (id: string, state: AgentSignIn["state"]) => waitFor(() => latest(id)?.state === state);
-  return { svc, said, probed, asked, latest, reaches };
+  return { svc, said, probed, asked, told, latest, reaches };
 }
 
 describe("an account's sign-in", () => {
@@ -141,6 +144,8 @@ describe("a sign-in with no space around it", () => {
     // agent's, which waits on the slowest adapter to say nothing about this one.
     expect(h.probed).toEqual(["claude"]);
     expect(JSON.stringify(h.said)).not.toContain("c0de-from-the-page");
+    // The accounts hear of it before the window does, so the window's refresh reads who signed in.
+    expect(h.told).toEqual([["claude", null, 0]]);
   });
 
   it("fails with the CLI's own last words when it exits non-zero, kept to the end that says why", async () => {
@@ -249,6 +254,7 @@ exit 0`);
     const { id } = await h.svc.start("claude");
     await h.reaches(id, "failed");
     expect(h.latest(id)?.detail).toContain("isn't signed in");
+    expect(h.told).toEqual([]);
   });
 
   it("does not offer the CLI's own callback server as the page to open", async () => {
