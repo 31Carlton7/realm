@@ -425,6 +425,7 @@ export class AgentRunService {
   /** A session was deleted. As a parent: cancel its run. As a child: forget its persisted record and
    *  its per-session skill stage — the restriction dies with the session, never leaks to a future id. */
   release(sessionId: string): void {
+    this.recentSends.delete(sessionId);
     this.d.engine.parentInterrupted(sessionId);
     this.d.engine.end(sessionId);
     if (this.childRecord(sessionId)) {

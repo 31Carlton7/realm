@@ -303,9 +303,7 @@ export class DelegationEngine {
   /** A settled child was given more work (`agent_send`): its old run, collected or not, makes way for a
    *  fresh detached one, which the caller `watch`es like any other. */
   revive(parentSessionId: string, childSessionId: string): ActiveRun {
-    const held = this.list(parentSessionId).filter((r) => !(r.childSessionId === childSessionId && r.done !== null));
-    if (held.length > 0) this.runs.set(parentSessionId, held);
-    else this.runs.delete(parentSessionId);
+    this.runs.set(parentSessionId, this.list(parentSessionId).filter((r) => !(r.childSessionId === childSessionId && r.done !== null)));
     return this.begin(parentSessionId, childSessionId, { detached: true });
   }
 
