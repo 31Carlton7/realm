@@ -116,6 +116,9 @@ import { bundledLayaDir } from "./laya/benchmark";
 import { machineState, readEval, trainCheckpoint } from "./laya/training";
 import { LayaRecorder } from "./laya/recorder";
 import type { LayaRuntime } from "./laya/runtime";
+import type { NotebookMachine } from "./notebooks/machine";
+import { registerNotebookMethods } from "./notebooks/methods";
+import { NotebookService } from "./notebooks/service";
 import { ResourceService } from "./resources/service";
 import { ServerMemory } from "./resources/server-memory";
 import { ResourcePolicies } from "./resources/policies";
@@ -962,6 +965,10 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   /** The Mac's memory pressure and free disk as a training run reads them (`machineState`); left
    *  out, the real ones. A test hands in a Mac short of memory. */
   layaMachine?: () => Promise<import("./laya/training").MachineState>;
+  /** The machine half of running notebooks: binary search, the uv install, Jupyter Server processes.
+   *  Only `main.ts` passes the real one (`realNotebookMachine`); left out, `notebooks.*` answers that
+   *  this build runs no notebooks, so no app a test builds starts Python. */
+  notebooks?: NotebookMachine;
   /** Realm Mobile (Plan 28). `defaultRelay` is the relay dialled when the `remote.relay` setting names
    *  none; only `main.ts` passes the real one, so no app a test builds reaches a relay it did not name.
    *  The rest are test knobs: development builds' `debug.report`, the pairing link's scheme, the
@@ -2427,6 +2434,12 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   deliveries.forgetStale();
   const forgetStaleDeliveries = setInterval(() => deliveries.forgetStale(), 24 * 60 * 60_000);
   forgetStaleDeliveries.unref?.();
+  const notebooks = new NotebookService({
+    machine: opts.notebooks ?? null, home: opts.home,
+    spaceFolder: (id) => spaces.get(id)?.folderPath ?? null,
+    broadcast: (event, payload) => rpc.broadcast(event, payload),
+  });
+  registerNotebookMethods(rpc, notebooks);
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state),
     profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
@@ -2619,6 +2632,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     // a gigabyte of weights — and any install in flight.
     await layaShadow.close();
     await laya.close();
+    await notebooks.close(); // Jupyter Servers, and the kernels they run
     await quickChats.stop();
     liveAnswers.close();
     meetingNotes.close();
