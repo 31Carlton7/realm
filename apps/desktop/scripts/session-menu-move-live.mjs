@@ -135,8 +135,8 @@ try {
   git(repo, "commit", "-m", "init");
   const wt = await api.call("environments.createWorktree", { spaceId: space.id, title: "light mode" });
   await api.call("agents.probe", { force: false });
-  await api.call("settings.set", { key: "ui.prompterLayout", value: "one-row-below" });
-  await ev(`(() => { ${STORE}.setState({ prompterLayout: "one-row-below" }); return true; })()`);
+  const layout = () => ev(`(() => { ${STORE}.setState({ prompterLayout: "one-row-below" }); return true; })()`);
+  await layout();
 
   // A new session still has its checkout chip, so its ⋯ menu offers no Move to.
   const fresh = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: "Fresh", permissionMode: "default" });
@@ -152,6 +152,8 @@ try {
   await sleep(1500);
   await until(() => ev(`${STORE}.getState().sessionStatus[${js(sessionId)}] !== "running"`), 30_000, "the first turn to end");
   await sleep(1000);
+  await layout();
+  await sleep(600);
   const chip = await ev(`!!document.querySelector(".session-pane .composer-settings .composer-settings-where")`);
   row("a started session has no checkout chip in One row, under", chip === false, { chip });
 
@@ -162,6 +164,7 @@ try {
       await until(() => ev(`!!document.querySelector('.app')`), 30_000, "the app after the look's reload");
       await emulate();
       await open(made.itemId, made.session.id, "Started");
+      await layout();
       await sleep(700);
     }
     for (const mode of ["light", "dark"]) {
@@ -176,7 +179,7 @@ try {
       console.log("SUBMENU", js(sub));
       row(`${tag}: Move to lists the checkouts and New worktree…`, sub.length === 3 && sub.some((l) => l.includes("light")) && sub.at(-1)?.startsWith("New worktree"), sub);
       await app.screenshot(path.join(OUT, `${tag.replace(" ", "-")}-menu.png`));
-      await ev(`(() => { [...document.querySelectorAll('[role="menu"]')][1].querySelector('[role="menuitem"]:not([aria-checked="true"])').click(); return true; })()`);
+      await ev(`(() => { [...document.querySelectorAll('[role="menu"]')][1].querySelector('[role="menuitemcheckbox"]:not([aria-checked="true"])').click(); return true; })()`);
       await until(() => ev(`[...document.querySelectorAll('[role="dialog"]')].some((d) => d.textContent.includes("Move this session"))`), 10_000, "the Move sheet");
       await sleep(900);
       const sheet = await ev(`(() => { const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => x.textContent.includes("Move this session")); return d ? d.textContent : ""; })()`);
