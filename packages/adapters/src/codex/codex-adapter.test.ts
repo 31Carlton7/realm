@@ -503,6 +503,22 @@ describe("CodexAdapter", () => {
     await handle.dispose();
   });
 
+  it("titles a fileChange approval by the patch as last revised", async () => {
+    const { handle, evs } = await booted();
+    await handle.send({ text: "PATCH MOVED", attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    expect(of(evs, "permission_request")[0]!.payload.title).toBe("Move a.ts to b.ts");
+    await handle.dispose();
+  });
+
+  it("forgets a file change's files once its item ends", async () => {
+    const { handle, evs } = await booted();
+    await handle.send({ text: "PATCH LATE", attachments: [] });
+    await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
+    expect(of(evs, "permission_request")[0]!.payload.title).toBe("Apply these edits?");
+    await handle.dispose();
+  });
+
   it("bridges a command approval and produces the tool_result once allowed", async () => {
     const { handle, evs } = await booted();
     await handle.send({ text: "APPROVE", attachments: [] });

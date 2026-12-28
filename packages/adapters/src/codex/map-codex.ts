@@ -19,13 +19,18 @@ function toolNameFor(item: Bag): string | null {
 
 const FILE_CHANGE_VERBS: Record<string, string> = { add: "Create", delete: "Delete" };
 
-/** A file-change approval's title from the files it touches: "Edit a.ts", "Create b.md", "Change 3 files". */
+/** A file-change approval's title from the files it touches: "Edit a.ts", "Create b.md", "Move a.ts to
+ *  b.ts", "Change 3 files". A move writes one file and removes another, so it counts as two. */
 export function fileChangeTitle(changes: unknown): string | null {
   const list = Array.isArray(changes) ? changes.map(obj) : [];
-  if (list.length > 1) return `Change ${list.length} files`;
+  const moves = list.filter((change) => str(obj(change.kind).move_path)).length;
+  if (list.length > 1) return `Change ${list.length + moves} files`;
   const path = str(list[0]?.path);
   if (!path) return null;
-  return `${FILE_CHANGE_VERBS[str(obj(list[0]!.kind).type)] ?? "Edit"} ${basename(path)}`;
+  const kind = obj(list[0]!.kind);
+  const to = str(kind.move_path);
+  if (to) return `Move ${basename(path)} to ${basename(to)}`;
+  return `${FILE_CHANGE_VERBS[str(kind.type)] ?? "Edit"} ${basename(path)}`;
 }
 
 function toolInputFor(item: Bag): Record<string, unknown> {

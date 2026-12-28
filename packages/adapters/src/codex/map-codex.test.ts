@@ -490,4 +490,11 @@ describe("a file change's approval title", () => {
     expect(fileChangeTitle(undefined)).toBeNull();
     expect(fileChangeTitle([])).toBeNull();
   });
+
+  it("names both ends of a move, and counts a move as two files among several", () => {
+    const move = (path: string, to: string | null) => ({ path, kind: { type: "update", move_path: to }, diff: "" });
+    expect(fileChangeTitle([move("/repo/src/a.ts", "/repo/lib/b.ts")])).toBe("Move a.ts to b.ts");
+    expect(fileChangeTitle([move("/repo/src/a.ts", null)])).toBe("Edit a.ts");
+    expect(fileChangeTitle([move("/repo/a.ts", "/repo/b.ts"), move("/repo/c.ts", null)])).toBe("Change 3 files");
+  });
 });
