@@ -1086,14 +1086,14 @@ export class MobileApi {
     const s = await rpc.call("sessions.get", { id });
     const [runsOn, summary, made, sent] = await Promise.all([
       this.runsOn(rpc, s), rpc.call("usage.summary", { from: s.createdAt, to: Date.now(), spaceId: s.spaceId }),
-      this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "user_message"),
+      this.madeEvents(rpc, id), this.eventsOf(rpc, id, "user_message"),
     ]);
     const totals = summary.sessions.find((r) => r.id === id)?.totals;
     const inputTokens = totals ? totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens : 0;
     const measured = totals !== undefined && totals.unmeasuredSessions === 0 && (totals.costUsd > 0 || inputTokens + totals.outputTokens > 0);
     const files: NonNullable<MobileResult<"session.info">["files"]> = [];
     for (const ev of made) {
-      if (ev.event.type === "files_made") for (const f of ev.event.payload.files) files.push({ path: f.path, name: basename(f.path), size: f.size, sent: false, at: ev.event.ts });
+      if (ev.event.type === "files_made" || ev.event.type === "turn_deliverables") for (const f of ev.event.payload.files) files.push({ path: f.path, name: basename(f.path), size: f.size, sent: false, at: ev.event.ts });
     }
     for (const ev of sent) {
       if (ev.event.type !== "user_message") continue;
@@ -1222,7 +1222,7 @@ export class MobileApi {
   }
 
   /** Every event of one kind the session has, oldest first. */
-  private async eventsOf(rpc: RpcPort, id: string, type: "turn_changes" | "files_made" | "user_message" | "init"): Promise<StoredSessionEvent[]> {
+  private async eventsOf(rpc: RpcPort, id: string, type: "turn_changes" | "files_made" | "turn_deliverables" | "user_message" | "init"): Promise<StoredSessionEvent[]> {
     const out: StoredSessionEvent[] = [];
     for (let after = 0; ;) {
       const page = await rpc.call("sessions.events", { id, afterSeq: after, limit: HISTORY_PAGE, types: [type] });
@@ -1230,6 +1230,13 @@ export class MobileApi {
       if (page.length < HISTORY_PAGE) return out;
       after = page.at(-1)!.seq;
     }
+  }
+
+  /** Every record of the files this session's turns made: the media a turn left (`files_made`), and the
+   *  desktop's "Made in this turn" (`turn_deliverables`), a report or a PDF among them. */
+  private async madeEvents(rpc: RpcPort, id: string): Promise<StoredSessionEvent[]> {
+    const [media, delivered] = await Promise.all([this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "turn_deliverables")]);
+    return [...media, ...delivered];
   }
 
   /** The turn of this session that `checkpointId` fronted, as its `turn_changes` recorded it. Another
@@ -1353,8 +1360,8 @@ export class MobileApi {
   }
 
   /** A preview of a file the session's turns made, one that was sent with a message to it, or one a
-   *  message waiting in its queue carries — and of nothing else: the path must be one a `files_made` or
-   *  a `user_message` of this session listed, or the queue holds, exactly as it was listed. */
+   *  message waiting in its queue carries — and of nothing else: the path must be one a `files_made`, a
+   *  `turn_deliverables` or a `user_message` of this session listed, or the queue holds, exactly as it was listed. */
   private async file(rpc: RpcPort, id: string, path: string): Promise<MobileResult<"session.file">> {
     await this.mayRead(rpc, id, path);
     // Named as its user row names it: a file a phone or a paste sent, without the prefix it was written under.
@@ -1367,13 +1374,13 @@ export class MobileApi {
     return { ...await this.read(() => fileData(path, from)), name: givenAttachmentName(path, tempAttachmentDir(this.o.realmHome)) };
   }
 
-  /** Refuses a path no `files_made` or `user_message` of the session listed, nor its queue holds. */
+  /** Refuses a path no `files_made`, `turn_deliverables` or `user_message` of the session listed, nor its queue holds. */
   private async mayRead(rpc: RpcPort, id: string, path: string): Promise<void> {
     const [made, sent, { queued }] = await Promise.all([
-      this.eventsOf(rpc, id, "files_made"), this.eventsOf(rpc, id, "user_message"), rpc.call("sessions.queued", { id }),
+      this.madeEvents(rpc, id), this.eventsOf(rpc, id, "user_message"), rpc.call("sessions.queued", { id }),
     ]);
     const listed = new Set<string>();
-    for (const ev of made) if (ev.event.type === "files_made") for (const f of ev.event.payload.files) listed.add(f.path);
+    for (const ev of made) if (ev.event.type === "files_made" || ev.event.type === "turn_deliverables") for (const f of ev.event.payload.files) listed.add(f.path);
     for (const ev of sent) if (ev.event.type === "user_message") for (const a of ev.event.payload.attachments) listed.add(a.path);
     for (const q of queued) for (const a of q.attachments) listed.add(a.path);
     if (!listed.has(path)) throw new MobileError("FORBIDDEN", "That file is not one this session made or was sent.");

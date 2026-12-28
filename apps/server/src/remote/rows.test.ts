@@ -105,6 +105,25 @@ describe("the phone's rows", () => {
     for (const r of p.all()) expect(RowSchema.safeParse(r).success).toBe(true);
   });
 
+  it("lists every file a turn made, a report and a PDF as well as its pictures, in the media row's place", () => {
+    const p = new SessionProjector();
+    const made = (name: string, kind: "image" | "document" | "pdf") => ({ path: `/w/${name}`, kind, size: 2_048, change: "made" as const });
+    p.apply(persisted(sessionEvent("user_message", { text: "write it up", attachments: [] })));
+    p.apply(persisted(sessionEvent("files_made", { settledAt: 7, files: [{ path: "/w/shot.png", size: 2_048 }], totalFiles: 1 })));
+    p.apply(persisted(sessionEvent("assistant_text", { messageId: "a1", text: "Done." })));
+    p.apply(persisted(sessionEvent("turn_deliverables", { settledAt: 7, startedAfterSeq: 1, files: [made("report.md", "document"), made("a.pdf", "pdf"), made("shot.png", "image")], totalFiles: 3 })));
+    // A sweep that finds the turn's media again lists only the picture, and must not take the row back.
+    p.apply(persisted(sessionEvent("files_made", { settledAt: 7, files: [{ path: "/w/shot.png", size: 2_048 }], totalFiles: 1 })));
+    // A turn that made nothing the desktop keeps draws no row.
+    p.apply(persisted(sessionEvent("turn_deliverables", { settledAt: 9, startedAfterSeq: 4, files: [], totalFiles: 0 })));
+    const rows = p.all();
+    // THE MUTANTS: drop `turn_deliverables` again, key it apart from the media row, or let the late
+    // `files_made` win, and the phone has nothing to tap for the report and the PDF.
+    expect(rows.map((r) => r.kind)).toEqual(["user", "notice", "assistant"]);
+    expect(rows[1]).toMatchObject({ key: "m:7", kind: "notice", text: "Made 3 files: report.md, a.pdf, shot.png", files: [{ path: "/w/report.md", size: 2_048 }, { path: "/w/a.pdf", size: 2_048 }, { path: "/w/shot.png", size: 2_048 }] });
+    for (const r of rows) expect(RowSchema.safeParse(r).success).toBe(true);
+  });
+
   it("draws a question from Realm's own card: several picks, words of your own, a secret, and an answer key that is not the prompt", () => {
     const p = new SessionProjector();
     const ask = {

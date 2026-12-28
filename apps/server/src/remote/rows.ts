@@ -148,6 +148,13 @@ export type TeamMember = { id: string; handle: string; lead: boolean };
 /** Who asks, as the desktop's card names them: the agent, or a server by the name the person gave it. */
 const askerOf = (card: AskCard): string => (card.asker.kind === "server" ? `${card.asker.name}'s MCP server` : card.asker.name);
 
+/** A turn's files made, one notice that names the first three. */
+function madeRow(settledAt: number, seq: number, files: { path: string; size: number }[], totalFiles: number): Row {
+  const names = files.slice(0, 3).map((f) => f.path.split("/").pop()).join(", ");
+  const more = totalFiles > 3 ? ", …" : "";
+  return { key: `m:${settledAt}`, seq, kind: "notice", text: `Made ${totalFiles} ${totalFiles === 1 ? "file" : "files"}: ${names}${more}`, files: files.map((f) => ({ path: f.path, size: f.size })) };
+}
+
 export class SessionProjector {
   /** Insertion order is transcript order; replacing a key keeps its place, which is how a streamed
    *  message or an answered request updates where it stands. */
@@ -161,6 +168,9 @@ export class SessionProjector {
   private team: readonly TeamMember[] = [];
   /** The agent's to-do list as its newest TodoWrite wrote it. */
   private plan: Todo[] = [];
+  /** The turns, by `settledAt`, whose `turn_deliverables` row stands: a `files_made` swept for one later
+   *  lists only its media, and must not take the row back. */
+  private delivered = new Set<number>();
 
   /** `attachmentsDir` is the Realm home's `tmp/attachments`: a file there was written under a random
    *  prefix, which a row leaves out of its name. `home` is the Mac's home folder, which the paths under
@@ -322,12 +332,15 @@ export class SessionProjector {
       }
       // The media a turn left behind (screenshots, renders, downloads), one notice per turn. The files
       // stay on the Mac: the row names them, and `session.file` previews one.
-      case "files_made": {
-        const { files, totalFiles } = ev.payload;
-        const names = files.slice(0, 3).map((f) => f.path.split("/").pop()).join(", ");
-        const more = totalFiles > 3 ? ", …" : "";
-        return put({ key: `m:${ev.payload.settledAt}`, seq, kind: "notice", text: `Made ${totalFiles} ${totalFiles === 1 ? "file" : "files"}: ${names}${more}`, files: files.map((f) => ({ path: f.path, size: f.size })) });
-      }
+      case "files_made":
+        if (this.delivered.has(ev.payload.settledAt)) return [];
+        return put(madeRow(ev.payload.settledAt, seq, ev.payload.files, ev.payload.totalFiles));
+      // Everything the turn made or changed, the desktop's "Made in this turn": a report or a PDF as well
+      // as its media, so it takes the place of the turn's `files_made` row.
+      case "turn_deliverables":
+        if (ev.payload.files.length === 0) return [];
+        this.delivered.add(ev.payload.settledAt);
+        return put(madeRow(ev.payload.settledAt, seq, ev.payload.files, ev.payload.totalFiles));
       // Forward only, as the desktop's prompter has it: a hint written for an earlier turn can land
       // after a newer one, and the newer one wins. It is no row; `session.hint` carries it.
       case "prompt_hint":
@@ -335,7 +348,7 @@ export class SessionProjector {
         return [];
       // Carried elsewhere, or not drawn on the phone: status travels as `session.status`; usage, init,
       // feedback and the account's rate limits are desktop detail, and so is the summary.
-      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit": case "turn_deliverables":
+      case "status": case "usage": case "init": case "feedback": case "summary": case "retrying": case "rate_limit":
         return [];
       default: {
         const unhandled: never = ev;
