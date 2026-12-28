@@ -13,12 +13,13 @@
   gap: var(--sp-5);
   max-height: min(calc(62cqh - 50% - var(--sp-6) - var(--sp-4)), calc(100cqh - 100% - 60px - var(--sp-6) - var(--sp-4)));
   overflow-y: auto;
-  /* No bar: a classic one took a gutter and stood the wells in from the card's edge. The dissolve
-     says there is more. */
   scrollbar-width: none;
   text-align: start;
   animation: rl-msg-in var(--dur-enter) var(--ease-out-strong);
 }
+/* No bar, and the dissolve's classic one (scrollbars.css) has to be refused by name: it took a 10px
+   gutter and stood the wells in from the card's edge. The dissolve itself says there is more. */
+:root:not([data-overlay-scrollbars]) .home-groups[data-dissolve] { scrollbar-width: none; }
 .composer-dock[data-layout="lifted"] > .home-groups {
   max-height: min(
     calc(55cqh - 50% - (var(--composer-foot-height) + var(--composer-gap)) / 2 - var(--sp-6) - var(--sp-4)),
