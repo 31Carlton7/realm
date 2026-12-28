@@ -2826,12 +2826,13 @@ const PICK_DETAIL_JS = `function () {
   const parentStyle = parent ? getComputedStyle(parent) : null;
   const inset = (a, b) => ["padding-" + a, "padding-" + b, "border-" + a + "-width", "border-" + b + "-width"]
     .reduce((sum, name) => sum + (parseFloat(parentStyle.getPropertyValue(name)) || 0), 0);
-  // The content's own size, read by sizing the element to max-content for one synchronous layout and
-  // putting its style attribute back exactly before anything paints. Max-content rather than
-  // fit-content, so text wrapped at a max-width reads as its width and not as Hug.
+  // The content's own size, read by sizing the element to max-content, with no max, for one
+  // synchronous layout and putting its style attribute back exactly before anything paints. So text
+  // wrapped at a max-width reads as its width and not as Hug.
   const fitted = (axis) => {
     const before = this.getAttribute("style");
     this.style.setProperty(axis, "max-content", "important");
+    this.style.setProperty("max-" + axis, "none", "important");
     this.style.setProperty("flex-grow", "0", "important");
     const size = this.getBoundingClientRect()[axis];
     if (before === null) this.removeAttribute("style"); else this.setAttribute("style", before);
