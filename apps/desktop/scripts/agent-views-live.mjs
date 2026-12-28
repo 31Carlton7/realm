@@ -350,6 +350,41 @@ async function shot(name, selector) {
   }
   row(`picture ${name}: shows the thing it names`, false, tries);
 }
+/**
+ * A picture of a view taller than the transcript, which can never lie inside it: right when the view
+ * fills the transcript from top to bottom. `end` scrolls to its end, with Show less clear of the prompter
+ * (the thing under the button's middle is the button); otherwise to its head.
+ */
+async function shotTall(name, selector, end) {
+  const place = `(() => { const s = ${selector}; const t = s?.closest(".transcript"); if (!t) return null; const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    const b = s.querySelector(".agent-view-more"); const br = b?.getBoundingClientRect();
+    const hit = br && document.elementFromPoint(br.x + br.width / 2, br.y + br.height / 2);
+    return { x: Math.round(tr.x), y: Math.round(Math.max(tr.y, 0)), width: Math.round(tr.width), height: Math.round(Math.min(tr.bottom, innerHeight) - Math.max(tr.y, 0)),
+      fills: r.top <= tr.top + 1 && r.bottom >= tr.bottom - 1, iframe: !!s.querySelector("iframe"), button: b?.textContent ?? null, buttonClear: !!hit && b.contains(hit) }; })()`;
+  const tries = [];
+  for (let i = 0; i < 4; i++) {
+    const ok = await ev(`(async () => { const s = ${selector}; const t = s?.closest(".transcript"); if (!t) return false;
+      const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect(); t.scrollTop += r.top - tr.top;
+      if (${end}) { const b = s.querySelector(".agent-view-more"); if (!b) return false;
+        t.scrollTop += s.getBoundingClientRect().bottom - tr.bottom;
+        for (let n = 0; n < 20; n++) { await new Promise((q) => requestAnimationFrame(() => q()));
+          const br = b.getBoundingClientRect(); const hit = document.elementFromPoint(br.x + br.width / 2, br.y + br.height / 2);
+          if (hit && b.contains(hit)) break; t.scrollTop += 24; } }
+      return true; })()`);
+    if (!ok) { row(`picture ${name}`, false, "nothing to capture"); return; }
+    let prev = null;
+    const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
+    if (!still?.fills || !still.iframe || (end && !still.buttonClear)) { tries.push({ before: still }); continue; }
+    const { x, y, width, height } = still;
+    const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height });
+    const after = await ev(place);
+    if (js(after) !== js(still)) { tries.push({ before: still, after }); continue; }
+    for (const dir of outs.slice(1)) fs.copyFileSync(file, path.join(dir, `${name}.png`));
+    row(`picture ${name}`, null, path.basename(file));
+    return;
+  }
+  row(`picture ${name}: shows the thing it names`, false, tries);
+}
 /** The window is see-through and a runner's screen has nothing behind it, so a capture shows the window's
  *  own dark colour under the pane's translucent ground, in light mode too. Pictures put the theme's
  *  canvas under the page instead. */
@@ -403,20 +438,47 @@ async function firstDrawRecord(title) {
   return { page, served, ms: Date.now() - t0 };
 }
 /**
+ * Draws every view in the transcript once and waits for each to hold still, so a view drawn for the
+ * first time later (it starts at 160 px) does not move the transcript while another view is measured.
+ */
+async function drawEveryView() {
+  const count = await ev(`document.querySelectorAll(".transcript section.agent-view").length`);
+  const seen = [];
+  for (let i = 0; i < count; i++) {
+    const one = `(() => { const s = document.querySelectorAll(".transcript section.agent-view")[${i}]; if (!s) return null; s.scrollIntoView({ block: "center" });
+      return { name: s.querySelector(".app-view-name")?.textContent ?? null, iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left"), height: Math.round(s.getBoundingClientRect().height) }; })()`;
+    let prev = null;
+    const got = await until(async () => { await sleep(300); const m = await ev(one); const same = m && prev && (m.iframe || m.line) && js(m) === js(prev); prev = m; return same ? m : null; }, 5000, `view ${i} drawn`)
+      .catch(() => ({ ...prev, unsettled: true }));
+    seen.push(got);
+  }
+  return seen;
+}
+/**
  * The room a view takes, drawn and not: the transcript's scrollHeight and the section's height with the
- * view on screen and drawn, then scrolled far enough away that its frame goes.
+ * view on screen and drawn, then scrolled far enough away that its frame goes. Every view is drawn once
+ * first; each view's height is read too, so a change elsewhere in the transcript is named.
  */
 async function roomOf(title) {
   const measure = `(() => { const s = ${sectionOf(title)}; const t = s?.closest(".transcript"); if (!t) return null;
-    return { scrollHeight: t.scrollHeight, section: Math.round(s.getBoundingClientRect().height), iframe: !!s.querySelector("iframe"), more: s.querySelector(".agent-view-more")?.textContent ?? null }; })()`;
+    return { scrollHeight: t.scrollHeight, section: Math.round(s.getBoundingClientRect().height), iframe: !!s.querySelector("iframe"), more: s.querySelector(".agent-view-more")?.textContent ?? null,
+      views: [...t.querySelectorAll("section.agent-view")].map((v) => Math.round(v.getBoundingClientRect().height)) }; })()`;
+  const settled = await drawEveryView();
   await until(async () => (await reveal(title)) && (await ev(`!!(${sectionOf(title)})?.querySelector("iframe")`)), 15_000, `${title} drawn`);
-  // Held still: two reads 300 ms apart agree.
-  const still = async (want) => until(async () => { const a = await ev(measure); await sleep(300); const b = await ev(measure); return a && js(a) === js(b) && want(b) ? b : null; }, 10_000, `${title} to hold still`);
+  // Held still: two reads 300 ms apart agree. A view that never does leaves its last reads.
+  const still = async (want) => {
+    const reads = [];
+    return until(async () => { const a = await ev(measure); await sleep(300); const b = await ev(measure); reads.push([Date.now() % 100_000, b?.scrollHeight, b?.section, b?.iframe ? 1 : 0]);
+      return a && js(a) === js(b) && want(b) ? b : null; }, 10_000, `${title} to hold still`)
+      .catch((e) => ({ timedOut: String(e.message), reads: reads.slice(-20) }));
+  };
   const on = await still((m) => m.iframe);
   await ev(`(() => { const s = ${sectionOf(title)}; const t = s.closest(".transcript"); const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
     const top = r.top - tr.top + t.scrollTop; t.scrollTop = top > t.scrollHeight - (top + r.height) ? 0 : t.scrollHeight; return true; })()`);
-  const off = await still((m) => !m.iframe).catch((e) => ({ timedOut: String(e.message) }));
-  return { on, off, same: !off.timedOut && Math.abs(on.scrollHeight - off.scrollHeight) <= 2 && Math.abs(on.section - off.section) <= 2 && on.more === off.more };
+  const off = await still((m) => !m.iframe);
+  const changed = on.views && off.views ? on.views.map((h, i) => [i, h, off.views[i]]).filter(([, a, b]) => a !== b) : null;
+  return { settled, on, off, changed,
+    same: !on.timedOut && !off.timedOut && Math.abs(on.scrollHeight - off.scrollHeight) <= 2 && Math.abs(on.section - off.section) <= 2 && on.more === off.more };
 }
 /**
  * A person scrolling up from the end with the wheel, past a view that was scrolled far off: each notch
@@ -481,6 +543,7 @@ async function probeRun(title, tag, ms) {
     await sleep(500);
   }
   save(last?.data ?? null);
+  if (status.stage === "no iframe") row(`the ${tag} probe view never started drawing: what the window and the view said`, null, await firstDrawRecord(title));
   throw new Error(`the ${tag} probes did not finish in ${ms} ms: ${status.stage} ${js({ groups: status.groups, pending: status.pending })}`);
 }
 /** Everything main hears about navigation and windows, with times, from every window. */
@@ -809,7 +872,9 @@ async function pictures() {
     // With no drawn budget read, every frame as it answered, and what the budget's section holds.
     const missed = inTheme.length ? undefined : { read: read.map((f) => ({ url: f.url, data: f.data })), scroll: await scrollRecord(sectionOf("Trip budget")) };
     row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme, missed });
-    await shot(`${tag}-expanded`, sectionOf("Packing list"));
+    const tall = await ev(`(() => { const s = ${sectionOf("Packing list")}; s.scrollIntoView({ block: "center" }); return s.getBoundingClientRect().height > s.closest(".transcript").clientHeight; })()`);
+    if (tall) { await shotTall(`${tag}-expanded-head`, sectionOf("Packing list"), false); await shotTall(`${tag}-expanded-end`, sectionOf("Packing list"), true); }
+    else await shot(`${tag}-expanded`, sectionOf("Packing list"));
     await shot(`${tag}-failure`, `[...document.querySelectorAll(".md-block")].find((b) => b.querySelector(".md-block-reason")?.textContent.includes("empty"))`);
     await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
     await sleep(300);
