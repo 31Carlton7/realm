@@ -30,9 +30,13 @@ export type DrawingName = "docs" | "start" | "agents" | "beside" | "extend" | "r
 /** The mark with its middle at `x` and `y`, `r` from there to its left and right corners. A plate holds one up to 0.4 of its own `r`. */
 type Mark = (x: number, y: number, r: number) => string
 
-const DRAWINGS: Record<DrawingName, (mark: Mark) => string> = {
+/** `lifts` raises the docs home's six plates, the lowest first, for its moving card (scripts/moving-cards.mjs). */
+const DRAWINGS: Record<DrawingName, (mark: Mark, lifts: readonly number[]) => string> = {
   // Six groups of pages, one plate each.
-  docs: (mark) => [480, 422, 364, 306, 248].map((y) => flat(MID, y, 176)).join("") + flat(MID, 190, 176, PAPER) + mark(MID, 190, 62),
+  docs: (mark, lifts) => {
+    const height = (plate: number) => 480 - plate * 58 - (lifts[plate] ?? 0)
+    return [0, 1, 2, 3, 4].map((plate) => flat(MID, height(plate), 176)).join("") + flat(MID, height(5), 176, PAPER) + mark(MID, height(5), 62)
+  },
 
   // The app coming down onto your computer.
   start: (mark) => block(MID, 420, 176, 44) + guides(MID, 136, 200, 420) + flat(MID, 420, 136) + flat(MID, 200, 136, PAPER) + mark(MID, 200, 50),
@@ -114,8 +118,8 @@ const GROUPS: Record<string, DrawingName> = {
 export const drawingFor = (group: string | undefined): DrawingName => GROUPS[group ?? ""] ?? "docs"
 
 /** A drawing as an SVG file, given the mark's own (public/realm-mark.svg). */
-export function drawing(name: DrawingName, markSvg: string): string {
+export function drawing(name: DrawingName, markSvg: string, lifts: readonly number[] = []): string {
   const shape = markSvg.match(/<path[^>]+>/)![0]
   const mark: Mark = (x, y, r) => `<g transform="translate(${x - r} ${y - r * 1.2}) scale(${r / 20})">${shape}</g>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${DRAWING.width}" height="${DRAWING.height}" viewBox="0 0 ${DRAWING.width} ${DRAWING.height}">${DRAWINGS[name](mark)}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${DRAWING.width}" height="${DRAWING.height}" viewBox="0 0 ${DRAWING.width} ${DRAWING.height}">${DRAWINGS[name](mark, lifts)}</svg>`
 }

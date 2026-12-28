@@ -13,6 +13,7 @@
     "capture:product": "node scripts/capture-product.mjs",
     "capture:share": "node scripts/capture-share-images.mjs",
     "capture:cards": "node scripts/home-card.mjs",
+    "capture:moving": "node scripts/moving-cards.mjs",
     "capture:encode": "node scripts/encode-product.mjs"
   },
   "dependencies": {
