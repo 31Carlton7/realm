@@ -3,6 +3,8 @@ import { act, cleanup, render } from "@testing-library/react";
 import { WALL_SETTLE_MS, WallBackdrop } from "./WallBackdrop";
 import { wallSample } from "./wall-gl";
 import { TRACK } from "./chat-backdrop";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { CSSProperties } from "react";
 import type { Backdrop } from "./backdrop-gallery";
 import { StoreContext, createAppStore } from "../../state/store";
@@ -166,6 +168,17 @@ describe("the dither over the reading column", () => {
     column.left = 16; column.right = 984;
     await draw("transcript-col");
     expect(clears.at(-1)).toEqual({ x0: 8, x1: 992, feather: 8 });
+  });
+
+  it("clears the Library between the inset its rows are padded by, which the page names for the wall", async () => {
+    const css = readFileSync(join(__dirname, "../../styles/library.css"), "utf8");
+    const page = css.match(/^\.libpage\.page-content \{([^}]*)\}/m)?.[1] ?? "";
+    const inset = Object.fromEntries([...page.matchAll(/(--reading-inset-\w+):\s*([^;]+)/g)].map((m) => [m[1], m[2]]));
+    expect(css).toMatch(/\.libpage \.lp-head \{[^}]*padding: \S+ var\(--reading-inset-right\) \S+ var\(--reading-inset-left\)/);
+    column.left = 0; column.right = 1000;
+    await draw("page-content", inset as CSSProperties);
+    // Rows inset 40 and 32: the narrower gutter, 32, holds half of it as pad and the rest as feather.
+    expect(clears.at(-1)).toEqual({ x0: 40 - 16, x1: 1000 - 32 + 16, feather: 16 });
   });
 
   it("leaves the whole wall dithered while the pane has no column, as the hero is", async () => {

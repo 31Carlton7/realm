@@ -587,7 +587,9 @@
 .library-sidebar .sb-row { text-align: left; }
 .library-sidebar .library-sidebar-head h2 { margin: 0; font: inherit; }
 
-.libpage.page-content { flex: 1; min-height: 0; min-width: 0; padding: 0; margin: 0; overflow-x: hidden; }
+/* The page's inset is on its rows, not on the page, so the scrollbar can sit in the right one. It is
+   named here for the head and toolbar, and for the wall, which clears its dither between the two. */
+.libpage.page-content { flex: 1; min-height: 0; min-width: 0; padding: 0; margin: 0; overflow-x: hidden; --reading-inset-left: 40px; --reading-inset-right: 32px; }
 /* The first screen keeps the Library mockup's hard edge. Scrolling brings the dissolve back. */
 .libpage[data-dissolve="end"] { --fade-h: 0px; }
 /* The scrollbar sits in the page's right inset. Its track must not squeeze the cards. */
@@ -601,11 +603,11 @@
 .sidebar .library-sidebar { padding-block-start: 13px; padding-inline-end: 13px; }
 .libpage .lp-head h1 { margin: 0; }
 .libpage { display: flex; flex-direction: column; }
-.libpage .lp-head { flex: none; display: flex; align-items: flex-end; gap: 16px; padding: 28px 32px 0 40px; }
+.libpage .lp-head { flex: none; display: flex; align-items: flex-end; gap: 16px; padding: 28px var(--reading-inset-right) 0 var(--reading-inset-left); }
 .libpage .lp-head h1 { font: var(--t-weight-semibold) var(--t-title)/var(--t-title-line) var(--font-ui); letter-spacing: -0.01em; }
 .libpage .lp-head .lede { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--library-ink-2); margin-top: 2px; }
 .libpage .lp-head .end { margin-left: auto; display: flex; gap: 8px; }
-.libpage .lp-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 18px 32px 6px 40px; }
+.libpage .lp-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 18px var(--reading-inset-right) 6px var(--reading-inset-left); }
 .libpage .lp-tools .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 :is(.libpage, .docs-lib) .desktop-search {
   display: flex;
@@ -872,7 +874,7 @@
   .libpage .lib-grid { --cols: 3; }
   .library-page-pane :is(.library-body, .page-body) > .library-sidebar { width: 32%; }
   .library-sidebar .sb-row { gap: 6px; padding: 0 6px; }
-  .libpage .lp-head, .libpage .lp-tools { padding-inline: 16px; }
+  .libpage.page-content { --reading-inset-left: 16px; --reading-inset-right: 16px; }
   .libpage .lib-scroll { padding-inline: 8px; }
   .libpage.library-items { --library-wide-columns: 40px minmax(0, 1fr) 68px 60px 52px; }
 }

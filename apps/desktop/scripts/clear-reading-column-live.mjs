@@ -16,6 +16,8 @@
  *   <look>-library.png              the Library's files, a data-wide page with no padding
  *   <look>-tasks.png                the Space page's Tasks tab, another data-wide page
  *   <look>-split-chat.png           the chat in a narrow split pane, beside a new session's hero
+ *   <look>-library-wall-off.png     the Library with the background off (his looks only), whose layout
+ *                                   must match a run on a commit before the Library named its inset
  *
  * For each text it measures the ground behind it: the text is made clear, its box is shot, and every
  * pixel of that box is set against the text's own colour (WCAG ratio). It fails when the worst pixel
@@ -23,7 +25,8 @@
  * For each case it also shoots the wall alone (everything else hidden) across the pane and counts the
  * device columns beside the column's content box that still have dots: the gutter's wall, in CSS px.
  * It fails when a wide or narrow case has none, which is a blank ground. LIVE_LABEL (default "after")
- * prefixes the files; "before" only records, for a run on a commit without the fix.
+ * prefixes the files; "before" only records, for a run on a commit without the fix. LIVE_PARTS=wall-off
+ * shoots only the Library with the background off.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -94,6 +97,7 @@ const LOOKS = [
   { id: "default-light", mode: "light", theme: "realm", settings: { "ui.themeName.dark": "realm", "ui.themeName.light": "realm", "ui.background": "wave" } },
 ];
 const LABEL = process.env.LIVE_LABEL ?? "after";
+const ONLY_WALL_OFF = process.env.LIVE_PARTS === "wall-off";
 const MIN = 4.5;
 const check = (name, worst) => { if (LABEL === "before") return; if (worst === null || worst < MIN) { row(`${name} holds ${MIN}:1`, { worst }); process.exitCode = 1; } };
 const keepsWall = (name, gutter) => { if (LABEL === "before") return; if (!gutter || gutter.left + gutter.right <= 0) { row(`${name} keeps some wall`, { gutter }); process.exitCode = 1; } };
@@ -162,8 +166,9 @@ async function wallWidths(col) {
     if (!pane) return null;
     pane.setAttribute('data-crc-wall', '');
     const b = pane.getBoundingClientRect(), r = c.getBoundingClientRect(), cs = getComputedStyle(c);
-    return { pane: { x: b.left, y: b.top, width: b.width, height: b.height },
-      left: r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) }; })()`);
+    const inset = (side) => parseFloat(cs.getPropertyValue('--reading-inset-' + side))
+      || parseFloat(cs.getPropertyValue('border-' + side + '-width')) + parseFloat(cs.getPropertyValue('padding-' + side));
+    return { pane: { x: b.left, y: b.top, width: b.width, height: b.height }, left: r.left + inset('left'), right: r.right - inset('right') }; })()`);
   if (!at) return null;
   await ev(`(() => { const st = document.createElement('style'); st.id = 'crc-wall-only';
     st.textContent = '[data-crc-wall] *:not(canvas.hero-backdrop) { visibility: hidden !important; } [data-crc-wall] > canvas.hero-backdrop { visibility: visible !important; }';
@@ -290,8 +295,34 @@ try {
   const narrow = (on) => page.send("Emulation.setDeviceMetricsOverride", { width: on ? 860 : W, height: H, deviceScaleFactor: DPR, mobile: false });
   const desk = fs.mkdtempSync(path.join(os.tmpdir(), "realm-clear-reading-column-desk-"));
   let libraryFilled = false;
+  /** Four files added through the Library's own Add, once, while the Library is open. */
+  async function fillLibrary() {
+    if (libraryFilled) return;
+    const picked = ["release-notes.md", "sync-queue.md", "retries.md", "fonts.csv"].map((name) => {
+      const file = path.join(desk, name);
+      fs.writeFileSync(file, name.endsWith(".csv") ? "font,size\nInter,412\n" : `# ${name}\n\nNotes on the sync queue.\n`);
+      return { path: file, mime: name.endsWith(".csv") ? "text/csv" : "text/markdown", name, size: fs.statSync(file).size };
+    });
+    await ev(`(() => { ${STORE}.setState({ pickFiles: async () => ${js(picked)} }); return true; })()`);
+    await until(() => ev(`(() => { const b = document.querySelector('.library-add'); b?.click(); return !!b; })()`), 10_000, "the Library's Add");
+    await until(() => ev(`document.querySelectorAll('.libpage [data-entry]').length >= 4`), 15_000, "the added files").catch(() => row("library files added", { ok: false }));
+    libraryFilled = true;
+  }
 
-  for (const look of LOOKS) {
+  // First, while the files are minutes old in every run, the Library with no wall: the inset named for
+  // the wall must not move anything, so these match a run before it pixel for pixel.
+  for (const look of LOOKS.slice(0, 2)) {
+    await enter({ ...look, settings: { ...look.settings, "ui.background": "off" } });
+    await ev(`(${STORE}.getState().openDestinationPage("library-page"), true)`);
+    await until(() => ev(`[...document.querySelectorAll('.libpage')].some((e) => e.checkVisibility())`), 15_000, "the Library");
+    await fillLibrary();
+    await sleep(800);
+    await shoot(`${LABEL}-${look.id}-library-wall-off`);
+    row(`${look.id} library-wall-off`, { off: await ev(`document.documentElement.hasAttribute('data-background-off')`),
+      wall: await ev(WALL), entries: await ev(`document.querySelectorAll('.libpage [data-entry]').length`) });
+  }
+
+  for (const look of ONLY_WALL_OFF ? [] : LOOKS) {
     await enter(look);
     await scrollChat();
     await kase(look, "chat", ".session-pane .transcript-col", () => pick([".session-pane .transcript-col .msg-assistant p"], 120, H - 260), false);
@@ -311,17 +342,6 @@ try {
 
     await ev(`(${STORE}.getState().openDestinationPage("library-page"), true)`);
     await opened(".libpage", "Library");
-    if (!libraryFilled) {
-      const picked = ["release-notes.md", "sync-queue.md", "retries.md", "fonts.csv"].map((name) => {
-        const file = path.join(desk, name);
-        fs.writeFileSync(file, name.endsWith(".csv") ? "font,size\nInter,412\n" : `# ${name}\n\nNotes on the sync queue.\n`);
-        return { path: file, mime: name.endsWith(".csv") ? "text/csv" : "text/markdown", name, size: fs.statSync(file).size };
-      });
-      await ev(`(() => { ${STORE}.setState({ pickFiles: async () => ${js(picked)} }); return true; })()`);
-      await until(() => ev(`(() => { const b = document.querySelector('.library-add'); b?.click(); return !!b; })()`), 10_000, "the Library's Add");
-      await until(() => ev(`document.querySelectorAll('.libpage [data-entry]').length >= 4`), 15_000, "the added files").catch(() => row("library files added", { ok: false }));
-      libraryFilled = true;
-    }
     await kase(look, "library", ".libpage", () => pickIn(".libpage", 60, H - 40), true);
 
     await ev(`(${STORE}.getState().openSpacePage(${js(acme.id)}, "tasks"), true)`);
@@ -331,7 +351,7 @@ try {
 
   // The same chat in a narrow split pane, beside a new session's hero: the column fills the pane and
   // the dither has only its edges to stay at.
-  for (const look of LOOKS) {
+  for (const look of ONLY_WALL_OFF ? [] : LOOKS) {
     await enter(look);
     const panes = () => ev(`[...document.querySelectorAll('.view-main .panel')].filter((p) => p.checkVisibility() && p.getBoundingClientRect().width > 0).length`);
     if ((await panes()) < 2) await act(`splitNewSession("row")`);

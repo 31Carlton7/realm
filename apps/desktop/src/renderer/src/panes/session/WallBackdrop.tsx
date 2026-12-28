@@ -12,14 +12,17 @@ const READING = ".transcript-col, .page-content";
 /** The column's track in the canvas's device px: its content box, with the transcript's own pad and
  *  feather round it fitted into the gutter the pane leaves beside it (the narrower side's), so a column
  *  as wide as the pane still leaves the wall at the pane's edges. The dither is cleared over it and
- *  comes back across the feather. None while the pane has no column. */
+ *  comes back across the feather. None while the pane has no column. A column whose inset is on its
+ *  children rather than its padding (the Library's) names it in `--reading-inset-left` and `-right`. */
 export function readingTrack(pane: Element, dpr: number): Track | undefined {
   const el = [...pane.querySelectorAll(READING)].find((e) => e.checkVisibility?.() ?? true);
   const col = el?.getBoundingClientRect();
   if (!el || !col?.width) return undefined;
   const css = getComputedStyle(el);
-  const left = col.left + (parseFloat(css.borderLeftWidth) || 0) + (parseFloat(css.paddingLeft) || 0);
-  const right = col.right - (parseFloat(css.borderRightWidth) || 0) - (parseFloat(css.paddingRight) || 0);
+  const inset = (side: "left" | "right") => parseFloat(css.getPropertyValue(`--reading-inset-${side}`))
+    || (parseFloat(css.getPropertyValue(`border-${side}-width`)) || 0) + (parseFloat(css.getPropertyValue(`padding-${side}`)) || 0);
+  const left = col.left + inset("left");
+  const right = col.right - inset("right");
   const box = pane.getBoundingClientRect();
   const gutter = Math.max(0, Math.min(left - box.left, box.right - right));
   const pad = Math.min(TRACK.pad, gutter / 2);

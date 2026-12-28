@@ -726,6 +726,8 @@ Rules:
 - Text sits on plain canvas. The wall's dither is cleared over the reading column's content box
   (`.transcript-col`, `.page-content`) and comes back across the transcript track's own pad and
   feather (`TRACK`), fitted into the gutter the pane leaves beside it, so it stays at the column's edges and on the empty session's hero, where there is no text to cover.
+  A column whose rows carry its inset rather than its own padding (the Library's, whose scrollbar sits
+  in that inset) names it in `--reading-inset-left` and `-right`, and its rows pad by the same names.
   Dots behind words cost contrast: in his dark look the worst pixel behind body text was 4.05:1,
   and 6.03:1 with the column cleared. `clear-reading-column-live.mjs` measures it.
 
