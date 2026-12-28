@@ -609,12 +609,56 @@ describe("NotificationsService — a team's work is done once", () => {
     expect(done()).toEqual([["Lead", "Finished a turn"]]);
   });
 
-  it("an ask read into a turn that is not the lead's tells the lead", () => {
+  /** The lead is idle and held on an ask waiting in FIXES's queue, which then joins the turn FIXES is in. */
+  const askJoins = () => {
     start(LEAD);
     waiting = [{ to: FIXES, from: LEAD }];
     settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
     waiting = [];
-    svc.handleSessionEvent(at(FIXES, "running"), sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+    svc.handleSessionEvent(rows[FIXES]!, sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+  };
+
+  it("an ask joined into the person's turn holds the lead until that turn ends, and the turn is still told to the person", () => {
+    start(FIXES);
+    askJoins();
+    expect(done()).toEqual([]);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().sort()).toEqual([["Fixes", "Finished a turn"], ["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask joined into another sender's turn holds the lead until that turn ends, and the turn stays that sender's", () => {
+    start(REVIEW);
+    start(FIXES, REVIEW);
+    askJoins();
+    settle(rows[REVIEW]!, "idle"); at(REVIEW, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().sort()).toEqual([["Lead", "Finished a turn"], ["Review", "Finished a turn"]]);
+  });
+
+  it("a lead whose ask joined a turn and that settles after it is held until that turn ends", () => {
+    start(FIXES);
+    start(LEAD);
+    svc.handleSessionEvent(rows[FIXES]!, sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().sort()).toEqual([["Fixes", "Finished a turn"], ["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask joined into a turn is answered when that turn ends, even if more work keeps the teammate going", () => {
+    start(FIXES);
+    askJoins();
+    waiting = [{ to: FIXES, from: "person" }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the teammate's session deleted under a joined ask tells the lead", () => {
+    start(FIXES);
+    askJoins();
+    delete rows[FIXES];
+    svc.workChanged(FIXES);
     expect(done()).toEqual([["Lead", "Finished a turn"]]);
   });
 
