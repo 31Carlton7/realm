@@ -18,7 +18,7 @@ import { ItemsStore } from "../store/items";
 import { SessionsStore } from "../store/sessions";
 import { waitFor } from "../test-utils";
 import { createRealmAgentProvider, RUN_TOOL_NAME } from "../browsers/browser-agent";
-import { AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_WAIT_TOOL_NAME, legacyTitle } from "./agent-run";
+import { AGENT_RUN_FAMILY, AGENT_RUN_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_STOP_TOOL_NAME, AGENT_WAIT_TOOL_NAME, legacyTitle } from "./agent-run";
 
 /**
  * Plan 13 W1 behaviour suite — `agent_run`, driven through the REAL app (`createApp` + FakeAdapter),
@@ -375,7 +375,7 @@ describe("the depth budget — a wall replaced by a countdown, enforced server-s
     const provider = createRealmAgentProvider(app.browserAgents, { providerEnabled: () => true }, app.agentRuns);
     expect(await provider.tools({ sessionId: child.id, spaceId })).toEqual([]);
     expect((await provider.tools({ sessionId: parentId, spaceId })).map((t) => t.name))
-      .toEqual([RUN_TOOL_NAME, AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME]);
+      .toEqual([RUN_TOOL_NAME, AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME]);
     for (const tool of [AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, RUN_TOOL_NAME]) {
       const refused = await provider.call({ sessionId: child.id, spaceId }, tool, { goal: "spawn another" });
       expect(refused.isError).toBe(true);
@@ -421,7 +421,7 @@ describe("the depth budget — a wall replaced by a countdown, enforced server-s
     const child = childOf(spaceId, parentId);
     const provider = createRealmAgentProvider(app.browserAgents, { providerEnabled: () => true }, app.agentRuns);
     expect((await provider.tools({ sessionId: child.id, spaceId })).map((t) => t.name))
-      .toEqual([AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME]);
+      .toEqual([AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME]);
     const refused = await provider.call({ sessionId: child.id, spaceId }, RUN_TOOL_NAME, { goal: "browse" });
     expect(refused.isError).toBe(true);
     expect(text(refused)).toContain("the delegating session's to open");
@@ -485,7 +485,7 @@ describe("the depth budget — a wall replaced by a countdown, enforced server-s
     await client.connect(new StreamableHTTPClientTransport(new URL(cfg.url), { requestInit: { headers: cfg.headers } }));
     const names = (await client.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith("realm-agent__"));
     await client.close();
-    expect(names).toEqual([AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, "agent_reply"].map((n) => `realm-agent__${n}`));
+    expect(names).toEqual([AGENT_RUN_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_WAIT_TOOL_NAME, AGENT_STATUS_TOOL_NAME, AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME, "agent_reply"].map((n) => `realm-agent__${n}`));
   });
 
   it("a BROWSER-agent child cannot call agent_run either", async () => {
@@ -1952,5 +1952,157 @@ describe("titles — the task's name, not the boilerplate", () => {
     expect(app.sessions.get(b!.id).title).toBe(before);
     expect(new ItemsStore(app.db).findByRefId(b!.id)!.title).toBe("Agent: my callers list");
     expect(app.agentRuns.retitleLegacyChildren()).toBe(0);
+  });
+});
+
+/** §2.1 of the coordination spec: a lead messages and stops its own sub-agents. */
+describe("agent_send / agent_stop — a lead talks to its running sub-agents", () => {
+  const FOLLOW_UP: FakeScript = [...longScript(60), { on: "also check the iOS folder", emit: [{ kind: "text", text: "FOLLOW-UP: checked the iOS folder" }] }];
+  const fromLead = (childId: string, parentId: string, words: string) =>
+    app.sessions.events(childId, 0, 2000).some((e) => e.event.type === "user_message" && e.event.payload.text.includes(words) && e.event.payload.from?.sessionId === parentId);
+
+  it("steers a message into a running child's turn, marked as the lead's", async () => {
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.sessions.get(id).status === "running");
+    const sent = await app.agentRuns.send(ctx, { handle: id, message: "also check the iOS folder" });
+    expect(sent.isError).toBe(false);
+    expect(text(sent)).toBe("Steered into Survey's running turn.");
+    // In the transcript now, mid-turn. THE MUTANT: queue it, and it shows only once the turn ends.
+    expect(fromLead(id, parentId, "also check the iOS folder")).toBe(true);
+    expect(app.sessions.events(id, 0, 2000).some((e) => e.event.type === "assistant_text" && e.event.payload.text === "step 59")).toBe(false);
+    await app.sessions.interrupt(parentId);
+  });
+
+  it("queues a message for the end of the turn when asked to", async () => {
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.sessions.get(id).status === "running");
+    const sent = await app.agentRuns.send(ctx, { handle: id, message: "next, the tests", mode: "queue" });
+    expect(text(sent)).toBe("Queued for Survey: it will read it when its turn ends.");
+    await waitFor(() => app.sessions.queuedFor(id).some((w) => w.msg.text === "next, the tests" && w.msg.from?.sessionId === parentId));
+    await app.sessions.interrupt(parentId);
+  });
+
+  it("starts a new turn in a finished child, keeps its session, and puts it back in the lead's agent_wait set", async () => {
+    // THE MUTANT: send without reviving the run, and agent_wait calls the handle unknown — the
+    // follow-up's answer never reaches the lead.
+    const { spaceId, parentId } = await boot({ script: FOLLOW_UP, delayMs: 5 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey", constraints: { maxTurns: 1 } })));
+    expect(text(await app.agentRuns.wait(ctx, { handles: [id] }))).toContain("step 59");
+    const sent = await app.agentRuns.send(ctx, { handle: id, message: "also check the iOS folder", timeoutMs: 60_000 });
+    expect(sent.isError).toBe(false);
+    expect(text(sent)).toBe(`Survey had finished; it is working on your message now, with a budget of 1:00. Collect it with ${AGENT_WAIT_TOOL_NAME} (handle: ${id}).`);
+    expect(app.agentRuns.record(id)!.outcome).toBeUndefined();
+    const collected = text(await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 }));
+    expect(collected).toContain("FOLLOW-UP: checked the iOS folder");
+    expect(collected).toContain("All 1 delegated agent finished.");
+    expect(app.sessions.list(spaceId)).toHaveLength(2);
+    expect(app.agentRuns.record(id)!.outcome).toBe("done");
+    expect(app.agentRuns.record(id)!.budgetMs).toBe(60_000);
+  });
+
+  it("a revived child keeps its mode, held again to its lead's mode as it is now", async () => {
+    // THE MUTANT: revive without re-capping, and a child born in Accept edits keeps writing after the
+    // person put its lead in Plan.
+    const { spaceId, parentId } = await boot({ script: FOLLOW_UP, parentKind: "claude", parentMode: "acceptEdits" });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await app.agentRuns.wait(ctx, { handles: [id] });
+    expect(app.sessions.get(id).permissionMode).toBe("acceptEdits");
+    await app.sessions.setOptions(parentId, { permissionMode: "plan" });
+    await app.agentRuns.send(ctx, { handle: id, message: "also check the iOS folder" });
+    expect(app.sessions.get(id).permissionMode).toBe("plan");
+    await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 });
+  });
+
+  it("revives a finished child whose report was never collected, and says the old report is in its transcript", async () => {
+    const { spaceId, parentId } = await boot({ script: FOLLOW_UP, delayMs: 5 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.agentRuns.record(id)?.outcome === "done");
+    const sent = text(await app.agentRuns.send(ctx, { handle: id, message: "also check the iOS folder" }));
+    expect(sent).toContain("Survey had finished; it is working on your message now");
+    expect(sent).toContain("Its earlier report was not collected");
+    const collected = text(await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 20_000 }));
+    expect(collected).toContain("FOLLOW-UP: checked the iOS folder");
+  });
+
+  it("refuses a session that is not one of the caller's sub-agents, both a stranger's child and its own lead", async () => {
+    // THE MUTANT: drop the ownership check, and any session can steer or stop any other's agents.
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go" })));
+    const stranger = app.sessions.create({ spaceId, agentKind: "fake", projectId: null, model: null, effort: null, permissionMode: "default" }).session.id;
+    for (const call of [
+      app.agentRuns.send({ sessionId: stranger, spaceId }, { handle: id, message: "hi" }),
+      app.agentRuns.stop({ sessionId: stranger, spaceId }, { handle: id }),
+      app.agentRuns.send({ sessionId: id, spaceId }, { handle: parentId, message: "hi" }),
+      app.agentRuns.stop({ sessionId: id, spaceId }, { handle: parentId }),
+    ]) {
+      const r = await call;
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain("is not one of your sub-agents");
+    }
+    expect(fromLead(id, stranger, "hi")).toBe(false);
+    expect(app.sessions.get(id).status).not.toBe("idle");
+    await app.sessions.interrupt(parentId);
+  });
+
+  it("stops a child through the session's own stop, and its report and card say the lead stopped it and why", async () => {
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.sessions.events(id, 0, 500).some((e) => e.event.type === "assistant_text"));
+    const interrupt = vi.spyOn(app.sessions, "interrupt");
+    const stopped = await app.agentRuns.stop(ctx, { handle: id, reason: "duplicate of Theme migration" });
+    expect(stopped.isError).toBe(false);
+    expect(text(stopped)).toBe("Stopped Survey.");
+    // The Stop button's path, called with nothing but the child's id: no signal code of its own.
+    expect(interrupt).toHaveBeenCalledWith(id);
+    const collected = text(await app.agentRuns.wait(ctx, { handles: [id], timeoutMs: 10_000 }));
+    expect(collected).toContain("did NOT finish (stopped)");
+    expect(collected).toContain("Stopped by its lead: duplicate of Theme migration");
+    expect(app.agentRuns.record(id)!.stopNote).toBe("Stopped by its lead: duplicate of Theme migration");
+  });
+
+  it("says a child that already finished had nothing to stop, and leaves it be", async () => {
+    const { spaceId, parentId } = await boot();
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.agentRuns.record(id)?.outcome === "done");
+    const interrupt = vi.spyOn(app.sessions, "interrupt");
+    const r = await app.agentRuns.stop(ctx, { handle: id });
+    expect(text(r)).toBe("Survey had already finished; there was nothing to stop.");
+    expect(interrupt).not.toHaveBeenCalled();
+    expect(app.agentRuns.record(id)!.stopNote).toBeUndefined();
+  });
+
+  it("warns, without refusing, when a lead sends one child more than 5 messages in 2 minutes", async () => {
+    const { spaceId, parentId } = await boot({ script: longScript(200), delayMs: 50 });
+    const ctx = { sessionId: parentId, spaceId };
+    const id = handleIn(text(await app.agentRuns.start(ctx, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.sessions.get(id).status === "running");
+    const results: string[] = [];
+    for (let i = 0; i < 6; i++) results.push(text(await app.agentRuns.send(ctx, { handle: id, message: `note ${i}`, mode: "queue" })));
+    for (const r of results.slice(0, 5)) expect(r).not.toContain("messages in 2 minutes");
+    expect(results[5]).toContain("Queued for Survey");
+    expect(results[5]).toContain("6 messages in 2 minutes");
+    expect(text(app.agentRuns.status(ctx))).toContain(`${id}: running, 6 messages from you`);
+    await app.sessions.interrupt(parentId);
+  });
+
+  it("the provider lists both tools to a lead and routes them", async () => {
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    const provider = createRealmAgentProvider(app.browserAgents, { providerEnabled: () => true }, app.agentRuns);
+    const names = (await provider.tools({ sessionId: parentId, spaceId })).map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining([AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME]));
+    expect(AGENT_RUN_FAMILY).toEqual(expect.arrayContaining([AGENT_SEND_TOOL_NAME, AGENT_STOP_TOOL_NAME]));
+    const id = handleIn(text(await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: "go", title: "Survey" })));
+    await waitFor(() => app.sessions.get(id).status === "running");
+    expect(text(await provider.call({ sessionId: parentId, spaceId }, AGENT_STOP_TOOL_NAME, { handle: id }))).toBe("Stopped Survey.");
   });
 });

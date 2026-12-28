@@ -369,6 +369,17 @@ describe("Realm's own PDF viewer", () => {
     expect(document.querySelector(".pdf-page .textLayer")?.textContent).toContain("a needle here");
   });
 
+  /* THE mutant: a field two digits wide, which showed page 589 of 600 as "58". */
+  it("makes the page field as wide as the page count's digits", async () => {
+    for (const [pages, width] of [[1, "1ch"], [120, "3ch"], [1200, "4ch"]] as const) {
+      next = { pages };
+      const view = renderPdf();
+      await waitFor(() => expect(field().value).toBe("1"));
+      expect(field().style.width).toBe(width);
+      view.unmount();
+    }
+  });
+
   it("⌘F does nothing while the keyboard is somewhere else", async () => {
     renderPdf();
     await waitFor(() => expect(field().value).toBe("1"));

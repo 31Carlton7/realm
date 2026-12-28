@@ -5,7 +5,7 @@ import type { DelegationEngine } from "../delegation/engine";
 import { childPermissionMode } from "../delegation/dispatch";
 import type { AgentRunService } from "../delegation/agent-run";
 import { taskName } from "../delegation/dispatch";
-import { AGENT_RUN_FAMILY, AGENT_RUN_TOOL_NAME, TITLE_DESCRIPTION, legacyTitle, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL, AGENT_STATUS_TOOL_NAME, AGENT_WAIT_TOOL, AGENT_WAIT_TOOL_NAME } from "../delegation/agent-run";
+import { AGENT_RUN_FAMILY, AGENT_RUN_TOOL_NAME, TITLE_DESCRIPTION, legacyTitle, AGENT_SEND_TOOL, AGENT_SEND_TOOL_NAME, AGENT_START_TOOL_NAME, AGENT_STATUS_TOOL, AGENT_STATUS_TOOL_NAME, AGENT_STOP_TOOL, AGENT_STOP_TOOL_NAME, AGENT_WAIT_TOOL, AGENT_WAIT_TOOL_NAME } from "../delegation/agent-run";
 import type { ReviewService } from "../delegation/review";
 import { AGENT_REPLY_TOOL, AGENT_REPLY_TOOL_NAME, type ChildRequests } from "../delegation/requests";
 import { AGENT_REVIEW_TOOL, AGENT_REVIEW_TOOL_NAME } from "../delegation/review";
@@ -350,7 +350,7 @@ export function createRealmAgentProvider(service: BrowserAgentService, mcp: { pr
   const replyTools = agentRuns && childRequests ? [AGENT_REPLY_TOOL] : [];
   /** Rebuilt per listing: agent_run and agent_start name the models a caller can ask for, and those
    *  are whatever the agents on this Mac last reported. */
-  const runFamily = (): Tool[] => agentRuns ? [...agentRuns.spawnTools(), AGENT_WAIT_TOOL, AGENT_STATUS_TOOL] : [];
+  const runFamily = (): Tool[] => agentRuns ? [...agentRuns.spawnTools(), AGENT_WAIT_TOOL, AGENT_STATUS_TOOL, AGENT_SEND_TOOL, AGENT_STOP_TOOL] : [];
   const toolNames = (): string => [RUN_TOOL_NAME, ...(agentRuns ? AGENT_RUN_FAMILY : []), ...(reviews ? [AGENT_REVIEW_TOOL_NAME] : []), ...askTools.map((t) => t.name)].join(", ");
   return {
     name: REALM_AGENT_PROVIDER_NAME,
@@ -382,6 +382,8 @@ export function createRealmAgentProvider(service: BrowserAgentService, mcp: { pr
         if (tool === AGENT_START_TOOL_NAME && agentRuns) return await agentRuns.start(ctx, args);
         if (tool === AGENT_WAIT_TOOL_NAME && agentRuns) return await agentRuns.wait(ctx, args);
         if (tool === AGENT_STATUS_TOOL_NAME && agentRuns) return agentRuns.status(ctx);
+        if (tool === AGENT_SEND_TOOL_NAME && agentRuns) return await agentRuns.send(ctx, args);
+        if (tool === AGENT_STOP_TOOL_NAME && agentRuns) return await agentRuns.stop(ctx, args);
         if (tool === AGENT_REVIEW_TOOL_NAME && reviews) return await reviews.runTool(ctx, args);
         if (tool === AGENT_PEERS_TOOL_NAME && asks) return asks.peers(ctx);
         if (tool === AGENT_ASK_TOOL_NAME && asks) return await asks.ask(ctx, args);

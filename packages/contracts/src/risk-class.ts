@@ -135,6 +135,8 @@ export const REALM_TOOL_CLASSES: Readonly<Record<string, RealmToolClass>> = {
   "realm-agent__agent_run": internal,
   "realm-agent__agent_start": internal,
   "realm-agent__agent_wait": internal,
+  "realm-agent__agent_send": internal,
+  "realm-agent__agent_stop": internal,
   "realm-agent__agent_review": internal,
   "realm-agent__agent_ask": internal,
   "realm-agent__agent_answer": internal,
