@@ -431,6 +431,15 @@ describe("Claude's and Codex's command cards", () => {
     }
   });
 
+  it("title a Codex command that names itself as a question, and quote Codex's reason under it", () => {
+    // THE MUTANTS: the command printed as the title and again in the preview, or the reason left out.
+    render(<PermissionCard permission={{ requestId: "x", toolName: "exec_command", input: { command: "rm -rf build", cwd: "/w" }, title: "rm -rf build", reason: "Tidy up" }} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent(/^Run this command\?$/);
+    expect(root.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(/^rm -rf build$/);
+    expect(root.querySelector(".permission-reason")).toHaveTextContent("“Tidy up”");
+  });
+
   it("keep the tool's name on a tool with no drawing", () => {
     render(<PermissionCard permission={{ requestId: "m", toolName: "mcp__linear__save_issue", input: { title: "Fix it" }, title: "Allow mcp__linear__save_issue?" }} onDecide={() => {}} />);
     expect(document.querySelector(".permission-tool .tool-name")).toHaveTextContent("mcp__linear__save_issue");

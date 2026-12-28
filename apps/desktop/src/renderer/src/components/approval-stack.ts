@@ -36,7 +36,7 @@ const SCOPED_AGENTS: ReadonlySet<string> = new Set(["claude", "fake"]);
 /** What a tool call is asking to do, said the way the card's line says it. A tool not named here is
  *  said by the title its engine gave the request. */
 const WHAT: Record<string, string> = {
-  Bash: "Run a command", Edit: "Edit a file", MultiEdit: "Edit a file", Write: "Write a file",
+  Bash: "Run a command", exec_command: "Run a command", Edit: "Edit a file", MultiEdit: "Edit a file", Write: "Write a file",
   NotebookEdit: "Edit a notebook", WebFetch: "Fetch a page",
 };
 

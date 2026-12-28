@@ -22,8 +22,9 @@ export type FakeStep =
    *  `isError` settles the call as a failure with `result` as its text, as a command that exits non-zero does.
    *  `patch` is the diff an edit's result reports, as Claude Code's does.
    *  `toolKind` and `title` make the call and its request look like an ACP agent's: the call states
-   *  its kind, and the request carries a title of its own rather than "Allow <name>?". */
-  | { kind: "tool"; name: string; input: Record<string, unknown>; needsPermission?: boolean; asksInFullAccess?: boolean; result: string; apply?: boolean; holdMs?: number; isError?: boolean; patch?: string; toolKind?: string; title?: string }
+   *  its kind, and the request carries a title of its own rather than "Allow <name>?". `reason` is the
+   *  request's reason, as Codex's command approvals carry one. */
+  | { kind: "tool"; name: string; input: Record<string, unknown>; needsPermission?: boolean; asksInFullAccess?: boolean; result: string; apply?: boolean; holdMs?: number; isError?: boolean; patch?: string; toolKind?: string; title?: string; reason?: string }
   /** A plan, in either shape the `plan` event carries. Re-using a `planId` revises that plan in
    *  place, which is what the real agents do and the one plan behaviour a script must be able to
    *  reproduce. */
@@ -224,7 +225,7 @@ export class FakeAdapter implements AgentAdapter {
             const ask = st.name === "AskUserQuestion" ? askCardFromAskUserQuestion(st.input, FAKE_ASKER) : null;
             if (ask) asks.set(requestId, ask);
             q.push(sessionEvent("status", { status: "waiting_permission" }));
-            q.push(sessionEvent("permission_request", { requestId, toolName: st.name, input: st.input, title: st.title ?? `Allow ${st.name}?`, suggestions: [], toolUseId, ...(ask ? { ask } : {}) }));
+            q.push(sessionEvent("permission_request", { requestId, toolName: st.name, input: st.input, title: st.title ?? `Allow ${st.name}?`, suggestions: [], toolUseId, ...(ask ? { ask } : {}), ...(st.reason ? { reason: st.reason } : {}) }));
             const decision = await new Promise<PermissionDecision>((res) => pending.set(requestId, res));
             if (disposed) return;
             if (interrupted) break;
