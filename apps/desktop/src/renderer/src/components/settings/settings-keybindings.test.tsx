@@ -63,7 +63,7 @@ describe("the keybindings panel", () => {
       "assistant-chords", "assistant-hold-key", "assistant-takes-typing",
       "assistant-chord:R", "assistant-chord:L", "assistant-chord:G", "assistant-chord:T",
       "assistant-chord:J", "assistant-chord:K", "assistant-chord:,", "assistant-chord:.",
-      "keys-try",
+      "assistant-model", "keys-try",
     ]);
     expect([...document.querySelectorAll(".settings-panel .sp-sec .t")].map((s) => s.textContent)).not.toContain("Quick chat");
   });
