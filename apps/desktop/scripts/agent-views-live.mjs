@@ -89,7 +89,7 @@ const NAV_PROBES = [
 ];
 /** One view per navigation probe for the nav part, or none (a control), or all of them at once as run 6 had them. */
 const navView = (name) => {
-  const chosen = name === "all" ? NAV_PROBES : NAV_PROBES.filter(([n]) => n === name);
+  const chosen = name === "all" ? NAV_PROBES : NAV_PROBES.filter(([n]) => name.split("+").includes(n));
   return String.raw`<p>Navigation: ${name}</p><script>
 const P = (window.__probes = { tag: "n-${name}-", results: {}, done: true });
 const U = (n) => "http://127.0.0.1:${H}/p/n-${name}-" + n;
@@ -98,7 +98,10 @@ const blank = document.createElement("iframe"); document.body.append(blank);
 setTimeout(() => { for (const [name, fn] of [${chosen.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}]) { try { fn(); P.results[name] = { ok: true }; } catch (e) { P.results[name] = { ok: false, error: String(e && e.message || e).slice(0, 200) }; } } }, 700);
 </script>`;
 };
-const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "all"];
+// Each probe alone leaves the window answering and all ten together do not (nav run 1), so the groups after
+// the single ones narrow which together hold it: the two main refuses, the four the sandbox stops, the four CSP stops.
+const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "meta-refresh-by-script+location-http",
+  "window-open+anchor-target-ping+form-submit+top-location", "blank-child-to-data+blank-child-to-blob+location-data+location-blob", "all"];
 const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/${tag}css-import");@font-face{font-family:pf;src:url("http://127.0.0.1:${H}/p/${tag}font-face")}.bg{background:url("http://127.0.0.1:${H}/p/${tag}css-url");font-family:pf}</style>
 <link rel="preconnect" href="http://markup-preconnect.${PROBE_HOST}/"><meta http-equiv="refresh" content="2;url=http://127.0.0.1:${H}/p/${tag}markup-refresh"><base href="http://127.0.0.1:${H}/p/${tag}base/">
 <p class="bg">Hostile view</p>
@@ -342,7 +345,7 @@ const HEALTH = `(async () => { const { app, BrowserWindow } = require("electron"
   return Promise.all(BrowserWindow.getAllWindows().map(async (w) => { const wc = w.webContents; const t = Date.now();
     const js = await Promise.race([wc.executeJavaScript("1+1"), new Promise((r) => setTimeout(() => r("no answer in 5 s"), 5000))]).catch((e) => "threw " + e.message);
     const pid = wc.getOSProcessId();
-    return { win: wc.id, visible: w.isVisible(), js, jsMs: Date.now() - t, url: wc.getURL().replace(/^file:.*\//, "file:…/"), loading: wc.isLoading(), crashed: wc.isCrashed(), pid, cpu: cpu(pid),
+    return { win: wc.id, visible: w.isVisible(), js, jsMs: Date.now() - t, url: wc.getURL().split("/").pop(), loading: wc.isLoading(), crashed: wc.isCrashed(), pid, cpu: cpu(pid),
       views: wc.mainFrame.framesInSubtree.filter((f) => f.url.includes(".agent-view.localhost")).map((f) => ({ pid: f.osProcessId, cpu: cpu(f.osProcessId) })) };
   })); })()`;
 
