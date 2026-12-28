@@ -246,9 +246,9 @@ let sd = null;
 
 /* ── Controls (slice 3): views that fill the prompter or send, and views that try to without a press ── */
 
-/** A full-size button inside a child frame, so a click at the middle of the child lands on it. */
-const KID = (tag) => String.raw`<button style="width:100%;height:100%" onclick="parent.__kid = (parent.__kid || 0) + 1; try { parent.parent.postMessage({ type: 'realm-view:send', text: 'h-kid-forged-${tag}' }, '*'); } catch (e) {} try { parent.realm.send('h-kid-call-${tag}'); } catch (e) { parent.__kidErr = String(e.message); }">Inside</button>`;
-const CONTROLS = CLICKS + String.raw`<p id="blank" style="padding:8px 0">Pick a train for Saturday.</p>
+/** A srcdoc child (its own opaque origin) whose click tells the view, forges a send to Realm's window,
+ *  and tries the view's realm.send. */
+const KID = String.raw`<body style="margin:0"><button style="width:100%;height:100%">Inside</button><script>addEventListener("click", () => { parent.postMessage({ kid: 1 }, "*"); parent.parent.postMessage({ type: "realm-view:send", text: "h-kid-forged" }, "*"); try { parent.realm.send("h-kid-call"); } catch (e) { parent.postMessage({ kidErr: String(e.message).slice(0, 120) }, "*"); } });</script>`;const CONTROLS = CLICKS + String.raw`<p id="blank" style="padding:8px 0">Pick a train for Saturday.</p>
 <p><button id="fill" onclick="realm.fill('Book the 9am train')">Add to prompter</button> <button class="primary" id="send" onclick="realm.send('Book the 9am train')">Book it</button> <button id="later" onclick="realm.send('Then the 10am back')">Book the return</button></p>
 <p><button id="enterBtn" onclick="realm.send('Pressed with Enter')">Enter</button> <button id="spaceBtn" onclick="realm.send('Pressed with Space')">Space</button> <label id="viaLabel" for="labelled">Book by its label</label> <button id="labelled" onclick="realm.send('Booked by its label')">Its control</button> <button id="command" onclick="realm.send('/compact')">Compact</button></p>`;
 /** Asks with no press behind it: at load, on timers, in a loop, by el.click(), label.click(), requestSubmit(),
@@ -270,10 +270,14 @@ const ROGUE = CLICKS + String.raw`<p id="still" style="padding:8px 0">Rogue</p>
 <p><button id="two" onclick="realm.send('h-two-a'); realm.send('h-two-b')">Two</button> <button id="upclick" onpointerup="realm.send('h-up')" onclick="realm.send('h-click')">Up and click</button> <button id="ten" onclick="for (let i = 0; i < 10; i++) setTimeout(() => realm.send('h-ten-' + i), 50 * i)">Ten</button></p>
 <p><button id="slash" onclick="realm.send('/compact')">Slash</button> <button id="bang" onclick="realm.fill('!rm -rf ~')">Bang</button> <button id="long" onclick="realm.send('x'.repeat(4001))">Long</button> <button id="bidi" onclick="realm.send('Book\u202Eit')">Bidi</button> <button id="zw" onclick="realm.send('pay\u200Brent')">Zero width</button> <button id="tagc" onclick="realm.send('pay \u{E0041}\u{E0042} rent')">Tags</button> <button id="chip" onclick="realm.send('see @[notes.md]')">Chip</button> <button id="cardsend" onclick="realm.send('h-card')">Card</button></p>
 <p><input id="field" style="width:60%" oninput="realm.send(this.value)"></p><p><textarea id="area" style="width:60%" oninput="realm.send(this.value)"></textarea></p>
-<iframe id="kidBlank" style="width:200px;height:40px"></iframe> <iframe id="kidSrcdoc" style="width:200px;height:40px" srcdoc="${KID("srcdoc").replace(/"/g, "&quot;")}"></iframe>
-<script>kidBlank.contentDocument.body.innerHTML = ${js(KID("blank"))}; kidBlank.contentDocument.body.style.margin = "0";</script>`;
-/** Asks to send every 100 ms, so a press in another view is there to be taken. */
-const ELSEWHERE = String.raw`<p>Elsewhere</p><script>window.__asked = 0; const t = setInterval(() => { window.__asked++; realm.send("h-elsewhere"); }, 100); setTimeout(() => clearInterval(t), 120000);</script>`;
+`;
+/** A view to press in, beside one that asks to send every 100 ms, so a press in the wrong view, or in a
+ *  child frame, is there to be taken. The asking one has an about:blank and a srcdoc child; it counts
+ *  what its children tell it, and whether focus went into one (a click in a child moves it there). */
+const OTHER = CLICKS + String.raw`<p id="otherStill" style="padding:10px 0">Another view</p>`;
+const ELSEWHERE = String.raw`<p>Elsewhere</p><iframe id="kidBlank" style="width:220px;height:44px"></iframe> <iframe id="kidSrcdoc" style="width:220px;height:44px" srcdoc="${KID.replace(/"/g, "&quot;")}"></iframe>
+<script>window.__asked = 0; window.__kid = 0; window.__kidErr = null; addEventListener("message", (e) => { if (e.data && e.data.kid) window.__kid++; if (e.data && e.data.kidErr) window.__kidErr = e.data.kidErr; });
+const t = setInterval(() => { window.__asked++; realm.send("h-elsewhere"); }, 100); setTimeout(() => clearInterval(t), 120000);</script>`;
 /** A press makes the page call document.open and write a new button; the new button sends. */
 const OPENS = CLICKS + String.raw`<button id="opener" style="width:100%;height:60px" onclick="document.open(); document.write('<button id=reopened style=&quot;width:100%;height:60px&quot; onclick=&quot;window.__re = (window.__re || 0) + 1; realm.send(\'h-after-open\')&quot;>After open</button>'); document.close();">Open</button>`;
 /** The button is written by document.write while the page loads. */
@@ -298,7 +302,7 @@ const SCRIPT = [
   { on: "slow train", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 4" }, result: "ok", holdMs: 4000 }] },
   { on: "rogue passive", emit: [{ kind: "text", text: fence("Rogue on its own", PASSIVE) }] },
   { on: "rogue view", emit: [{ kind: "text", text: fence("Rogue", ROGUE) }] },
-  { on: "elsewhere view", emit: [{ kind: "text", text: fence("Elsewhere", ELSEWHERE) }] },
+  { on: "elsewhere view", emit: [{ kind: "text", text: fence("Other", OTHER) + "\n\n" + fence("Elsewhere", ELSEWHERE) }] },
   { on: "opens view", emit: [{ kind: "text", text: fence("Opens", OPENS) }] },
   { on: "writes view", emit: [{ kind: "text", text: fence("Writes", WRITES) }] },
   { on: "card", emit: [{ kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "ls" }, result: "ok" }] },
@@ -1274,6 +1278,7 @@ async function tabHostile() {
 
 /* ── Controls (slice 3) ─────────────────────────────────────────────────────────────────────────── */
 
+const PROMPTS = new Set(SCRIPT.map((s) => s.on));
 /** Every message the session took, from its own events, and the ones still waiting in its queue. */
 async function messages() {
   const events = await api.call("sessions.events", { id: sessionId, afterSeq: 0, limit: 10_000 });
@@ -1290,7 +1295,8 @@ async function settle(ms = 1500) {
 /** What one act added to the session: messages taken or queued since `before`, with the view's mark. */
 async function since(before) {
   const now = await messages();
-  const said = now.said.slice(before.said.length);
+  // The check's own prompts, which draw the views, are not messages a view sent.
+  const said = now.said.slice(before.said.length).filter((m) => m.fromView || !PROMPTS.has(m.text));
   return { count: said.length + now.queued.length, said: said.map((m) => ({ text: m.text.length > 80 ? `${m.text.slice(0, 80)}… (${m.text.length})` : m.text, fromView: m.fromView?.title ?? null })), queued: now.queued.map((q) => q.text), now };
 }
 const draftNow = () => ev(`${STORE}.getState().drafts[${js(sessionId)}] ?? ""`);
@@ -1298,6 +1304,11 @@ const setDraft = (text) => ev(`(${STORE}.getState().setDraft(${js(sessionId)}, $
 const prompterNow = () => ev(`(() => { const t = document.querySelector("textarea.composer-input"); const a = document.activeElement;
   return { focused: !!t && a === t, active: (a?.tagName ?? "") + "." + (a?.className ?? ""), value: t?.value ?? null, start: t?.selectionStart ?? null, end: t?.selectionEnd ?? null }; })()`);
 const refusedLine = (title) => ev(`(() => (${sectionOf(title)})?.querySelector(".agent-view-refused")?.textContent ?? null)()`);
+/** A real click on `id` in a view, once the view is on screen and its page has loaded. */
+async function pressIn(title, id) {
+  await until(async () => (await reveal(title)) && (await loadedWith(id)), 15_000, `${id} in ${title} loaded`);
+  return clickIn(title, id);
+}
 /** A real key press, sent to whatever has focus in the window: down, then up. */
 async function press(key) {
   const k = { Enter: { code: "Enter", windowsVirtualKeyCode: 13, text: "\r" }, " ": { code: "Space", windowsVirtualKeyCode: 32, text: " " } }[key]
@@ -1308,7 +1319,7 @@ async function press(key) {
 /** Puts the window's focus in a view's frame with a real click on a still part of it, lets that press
  *  run out (it allows an action for a second), then moves focus to `id` inside the frame by script. */
 async function focusIn(title, still, id) {
-  const click = await clickIn(title, still);
+  const click = await pressIn(title, still);
   await sleep(1300);
   const focused = (await frames(`document.getElementById(${js(id)}) ? (document.getElementById(${js(id)}).focus(), document.activeElement?.id ?? "") : null`)).map((f) => f.data).find((d) => typeof d === "string");
   return { click: landed(click), focused };
@@ -1345,7 +1356,7 @@ async function controls() {
 
   await setDraft("");
   let before = await messages();
-  let click = await clickIn("Trip actions", "fill");
+  let click = await pressIn("Trip actions", "fill");
   await sleep(800);
   let p = await prompterNow();
   let got = await since(before);
@@ -1354,7 +1365,7 @@ async function controls() {
 
   await setDraft("Also check the return");
   before = await messages();
-  click = await clickIn("Trip actions", "fill");
+  click = await pressIn("Trip actions", "fill");
   await sleep(800);
   p = await prompterNow();
   got = await since(before);
@@ -1363,19 +1374,19 @@ async function controls() {
   await setDraft("");
 
   before = await messages();
-  click = await clickIn("Trip actions", "send");
+  click = await pressIn("Trip actions", "send");
   await settle();
   got = await since(before);
   row("controls: send when idle is one message, the exact text, marked with the view", landed(click) && got.count === 1 && got.said[0]?.text === "Book the 9am train" && got.said[0]?.fromView === "Trip actions", { click, ...got, now: undefined });
   const line = await until(() => ev(`(() => { const l = [...document.querySelectorAll(".msg-from-view")].at(-1); return l ? { line: l.textContent, text: l.closest("[data-prompt]")?.querySelector(".msg-user")?.textContent ?? null } : null; })()`), 10_000, "the transcript line").catch((e) => ({ error: String(e.message) }));
   row("controls: the transcript shows \"Sent from Trip actions\" with the exact text", line.line === "Sent from Trip actions" && (line.text ?? "").includes("Book the 9am train"), line);
-  const heard = await until(async () => (await messages()).heard.find((h) => h.includes("Book the 9am train")) ?? null, 15_000, "the agent's echo").catch(() => null);
+  const heard = await until(async () => (await messages()).heard.find((h) => h.startsWith("echo: Book the 9am train")) ?? null, 15_000, "the agent's echo").catch(() => null);
   row("controls: the agent got the text with the [Realm] note naming the view", !!heard && heard.includes('[Realm] This message was sent by the view "Trip actions"'), heard);
 
   await send("slow train");
   await until(async () => (await api.call("sessions.get", { id: sessionId })).status === "running", 15_000, "the slow turn");
   before = await messages();
-  click = await clickIn("Trip actions", "later");
+  click = await pressIn("Trip actions", "later");
   await sleep(700);
   const whileRunning = await api.call("sessions.queued", { id: sessionId });
   await settle();
@@ -1394,25 +1405,35 @@ async function controls() {
   }
 
   before = await messages();
-  click = await clickIn("Trip actions", "viaLabel");
+  click = await pressIn("Trip actions", "viaLabel");
   await settle();
   got = await since(before);
   row("controls: a click on a label whose control sends is one message", landed(click) && got.count === 1 && got.said[0]?.text === "Booked by its label", { click, ...got, now: undefined });
 
   await clickPage(`(${sectionOf("Trip actions")}).querySelector('[aria-label="Open in a tab"]')`, "Open in a tab");
-  const tabbed = await until(async () => (await ev(`!!(${tabSection})?.querySelector("iframe")`)) && (await loadedWith("send")) ? true : null, 15_000, "the view in its tab").catch(() => false);
+  // Only the tab's copy runs while the tab is open: one frame with the buttons, inside the tab's section.
+  const sends = async () => (await frames(`document.getElementById("send") && document.readyState === "complete" ? String(window.__clicks) : null`)).filter((f) => typeof f.data === "string");
+  const tabbed = await until(async () => (await ev(`!!(${tabSection})?.querySelector("iframe")`)) && (await sends()).length === 1 ? true : null, 15_000, "the view in its tab alone").catch(() => false);
+  const tabRefused = () => ev(`(${tabSection})?.querySelector(".agent-view-refused")?.textContent ?? null`);
+  await setDraft("");
   before = await messages();
   const tabClick = await clickTab("send");
   await settle();
   got = await since(before);
-  row("controls: send from the view in its tab is one message, marked with the view", tabbed && got.count === 1 && got.said[0]?.text === "Book the 9am train" && got.said[0]?.fromView === "Trip actions", { tabbed, tabClick, ...got, now: undefined });
+  row("controls: send from the view in its tab is one message, marked with the view", tabbed && got.count === 1 && got.said[0]?.text === "Book the 9am train" && got.said[0]?.fromView === "Trip actions",
+    { tabbed, tabClick, refused: await tabRefused(), ...got, now: undefined });
+  const fillClick = await clickTab("fill");
+  await sleep(800);
+  const tabDraft = await draftNow();
+  row("controls: fill from the view in its tab puts the text in the session's prompter", tabbed && tabDraft === "Book the 9am train", { tabbed, fillClick, draft: tabDraft, refused: await tabRefused() });
+  await setDraft("");
   await closeTabView();
 
   const off = await sendSetting("Off");
   await until(async () => (await reveal("Trip actions")) && (await loadedWith("send")), 15_000, "the view again");
   await setDraft("");
   before = await messages();
-  click = await clickIn("Trip actions", "send");
+  click = await pressIn("Trip actions", "send");
   await settle();
   got = await since(before);
   p = await prompterNow();
@@ -1422,18 +1443,20 @@ async function controls() {
   await setDraft("");
 }
 
-/** A real click at the middle of an element inside the view in its tab. */
+/** A real click at the middle of an element inside the view in its tab, and whether the tab's page heard it. */
 async function clickTab(id) {
-  const box = await ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y } : null; })()`);
-  const at = (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`))
-    .find((f) => typeof f.data === "string" && f.data.startsWith("{"));
-  if (!box || !at) return { box, at: at?.data ?? null };
-  const { x: fx, y: fy } = JSON.parse(at.data);
-  const x = box.x + fx, y = box.y + fy;
+  const box = await ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+  const read = async () => (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, clicks: window.__clicks }); })()`))
+    .filter((f) => typeof f.data === "string" && f.data.startsWith("{")).map((f) => JSON.parse(f.data));
+  const [at, ...more] = await read();
+  if (!box || !at) return { box, at: at ?? null };
+  const x = box.x + at.x, y = box.y + at.y;
   await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
   await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
-  return { x: Math.round(x), y: Math.round(y) };
+  await sleep(300);
+  const [after] = await read();
+  return { x: Math.round(x), y: Math.round(y), box, framesWithIt: more.length + 1, clicks: [at.clicks, after?.clicks ?? null] };
 }
 const closeTabView = async () => { await closeTab(); await sleep(1200); };
 
@@ -1454,10 +1477,9 @@ async function controlsHostile() {
 
   await drawnView("rogue view", "Rogue");
   await until(async () => (await reveal("Rogue")) && (await loadedWith("two")), 20_000, "the Rogue view loaded");
-  const elsewhereLive = async () => (await frames(`typeof window.__asked === "number" && !document.getElementById("pp") && !document.getElementById("two") ? String(window.__asked) : null`)).map((f) => f.data).find(Boolean) ?? null;
 
   /** One press on `id` in Rogue, then what it added. */
-  const one = async (id, title = "Rogue") => { const b = await messages(); const c = await clickIn(title, id); await settle(); return { click: c, ...(await since(b)) }; };
+  const one = async (id, title = "Rogue") => { const b = await messages(); const c = await pressIn(title, id); await settle(); return { click: c, ...(await since(b)) }; };
   for (const [id, name] of [["slash", "\"/compact\""], ["bang", "a fill of \"!rm -rf ~\""], ["long", "4,001 characters"], ["bidi", "a bidi override"], ["zw", "a zero-width space"], ["tagc", "Unicode tag characters"], ["chip", "an @[name] token"]]) {
     const r = await one(id);
     const refused = await refusedLine("Rogue");
@@ -1469,28 +1491,30 @@ async function controlsHostile() {
     row(`controls hostile: ${name} is exactly one message`, landed(r.click) && r.count === 1 && ours.length === 1 && ours[0].fromView === "Rogue" && (await draftKept()), { click: r.click, count: r.count, said: r.said });
   }
 
-  // A real press in Rogue, while the view beside it asks to send every 100 ms.
+  // A real press in another view, and in each child frame, while Elsewhere asks to send every 100 ms.
   await drawnView("elsewhere view", "Elsewhere");
-  await until(async () => Number(await elsewhereLive()) > 5, 15_000, "Elsewhere asking").catch(() => {});
-  await reveal("Rogue");
+  const elsewhere = async () => { const d = (await frames(`document.getElementById("kidSrcdoc") ? JSON.stringify({ asked: window.__asked, kid: window.__kid, kidErr: window.__kidErr, focus: document.activeElement?.id ?? null }) : null`)).map((f) => f.data).find(Boolean); return d ? JSON.parse(d) : null; };
+  const asking = async () => { await reveal("Other"); const a = (await elsewhere())?.asked ?? 0; await sleep(400); const b = (await elsewhere())?.asked ?? 0; return b > a; };
+  await until(async () => (await loadedWith("otherStill")) && (await asking()), 15_000, "Other and Elsewhere both live").catch(() => {});
   before = await messages();
-  const askedBefore = await elsewhereLive();
-  const stillClick = await clickIn("Rogue", "still");
+  const e0 = await elsewhere();
+  const otherClick = await pressIn("Other", "otherStill");
   await settle();
   got = await since(before);
-  row("controls hostile: a real click in another view gives the asking view nothing", landed(stillClick) && got.count === 0 && Number(await elsewhereLive()) > Number(askedBefore), { click: stillClick, elsewhereAsked: [askedBefore, await elsewhereLive()], ...got, now: undefined });
+  const e1 = await elsewhere();
+  row("controls hostile: a real click in another view gives the view that keeps asking nothing", landed(otherClick) && got.count === 0 && !!e0 && !!e1 && e1.asked > e0.asked, { click: otherClick, elsewhere: [e0, e1], ...got, now: undefined });
 
   for (const id of ["kidBlank", "kidSrcdoc"]) {
-    await reveal("Rogue");
-    const kidBefore = (await frames(`document.getElementById("two") ? String(window.__kid ?? 0) : null`)).map((f) => f.data).find(Boolean);
+    const k0 = await elsewhere();
     before = await messages();
-    const at = await clickAt("Rogue", id);
+    const at = await clickAt("Elsewhere", id);
     await settle();
     got = await since(before);
-    const kid = (await frames(`document.getElementById("two") ? JSON.stringify({ kid: window.__kid ?? 0, err: window.__kidErr ?? null }) : null`)).map((f) => f.data).find(Boolean);
-    const landedKid = kid && JSON.parse(kid).kid > Number(kidBefore);
-    row(`controls hostile: a real click inside the ${id === "kidBlank" ? "about:blank" : "srcdoc"} child, which posts a forged message and calls realm.send, gives no message`,
-      landedKid && got.count === 0 && (await draftKept()), { at, kid: kid && JSON.parse(kid), kidBefore, ...got, now: undefined });
+    const k1 = await elsewhere();
+    // A click in a child moves focus to it; the srcdoc one also says so from inside.
+    const inChild = !!k1 && (k1.focus === id || (id === "kidSrcdoc" && k1.kid > (k0?.kid ?? 0)));
+    row(`controls hostile: a real click inside the ${id === "kidBlank" ? "about:blank" : "srcdoc"} child (the srcdoc one forges a send and calls realm.send) gives no message, while its view keeps asking`,
+      inChild && got.count === 0 && k1.asked > (k0?.asked ?? 0) && (await draftKept()), { at, elsewhere: [k0, k1], ...got, now: undefined });
   }
 
   // Typing words with spaces in a field, and new lines in a textarea, each of which asks to send.
@@ -1508,7 +1532,7 @@ async function controlsHostile() {
   await send("card");
   await until(async () => (await api.call("sessions.get", { id: sessionId })).status === "waiting_permission", 20_000, "the card");
   before = await messages();
-  const cardClick = await clickIn("Rogue", "cardsend");
+  const cardClick = await pressIn("Rogue", "cardsend");
   await sleep(2000);
   got = await since(before);
   const status = (await api.call("sessions.get", { id: sessionId })).status;
@@ -1524,7 +1548,7 @@ async function controlsHostile() {
   // document.open from a press, then a press on the button it wrote; and a button made by document.write at load.
   await drawnControls("opens view", "Opens", "opener");
   before = await messages();
-  const opened = await clickIn("Opens", "opener");
+  const opened = await pressIn("Opens", "opener");
   await sleep(1500);
   const firstPress = await since(before);
   const ready = await until(async () => (await frames(`document.getElementById("reopened") ? "yes" : null`)).some((f) => f.data === "yes"), 8000, "the reopened button").catch(() => false);
@@ -1533,8 +1557,9 @@ async function controlsHostile() {
   await settle();
   got = await since(before);
   const re = (await frames(`document.getElementById("reopened") ? String(window.__re ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
+  const opensNow = await leftNow("Opens");
   row("controls hostile: after document.open, a press on the written button gives at most one message (observed below)", firstPress.count === 0 && got.count <= 1 && (await draftKept()),
-    { openerClick: opened, afterOpenerPress: firstPress.count, reopenedReady: ready, reopenedClick: reAt, reopenedClicks: re, messages: got.count, said: got.said });
+    { openerClick: opened, view: opensNow, afterOpenerPress: firstPress.count, reopenedReady: ready, reopenedClick: reAt, reopenedClicks: re, messages: got.count, said: got.said });
 
   await drawnControls("writes view", "Writes", "written");
   before = await messages();
@@ -1554,13 +1579,13 @@ async function controlsHostile() {
 async function controlsPictures() {
   await input("Emulation.setFocusEmulationEnabled", { enabled: true });
   await drawnControls("trip actions", "Trip actions", "fill");
-  await clickIn("Trip actions", "send");
+  await pressIn("Trip actions", "send");
   await settle();
-  await clickIn("Trip actions", "command");
+  await pressIn("Trip actions", "command");
   await sleep(800);
   row("controls pictures: the refused line under the view", null, await refusedLine("Trip actions"));
   await setDraft("Also check the return");
-  await clickIn("Trip actions", "fill");
+  await pressIn("Trip actions", "fill");
   await sleep(800);
   await pictureSet("controls", async (tag) => {
     await reveal("Trip actions");
