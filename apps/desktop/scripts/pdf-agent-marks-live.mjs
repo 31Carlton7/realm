@@ -3,8 +3,9 @@
  * `pnpm build`:   node apps/desktop/scripts/pdf-agent-marks-live.mjs
  *
  * Boots the BUILT app on a scratch REALM_HOME and calls the realm-docs tools AS a session, through the
- * session's own gateway (the stub ACP agent's REVEAL hands its token over, as browser-do-live.mjs does),
- * so nothing is billed and no model is in the loop. It checks:
+ * session's own gateway, so nothing is billed and no model is in the loop. The gateway's address and
+ * token are read from what Realm writes to the stub ACP agent (its wrapper copies its stdin into the
+ * scratch dir, never printed or uploaded), so the chat on screen shows no dump of them. It checks:
  *   1. a 600-page book opens at page 300, and no page far from 300 is drawn on the way
  *   2. an open book moves to page 120 without reopening and keeps its zoom; moved again from behind
  *      another tab, it comes to the front at page 450
@@ -171,7 +172,7 @@ async function boot() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use, refusing to run`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-pdf-agent-marks-live-"));
   const agent = path.join(scratch, "fake-acp");
-  fs.writeFileSync(agent, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "fake-acp 0.0.0"; exit 0; fi\nexec "${process.execPath}" "${path.join(repoRoot, "packages/adapters/src/acp/fixtures/fake-acp-agent.mjs")}" "$@"\n`);
+  fs.writeFileSync(agent, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "fake-acp 0.0.0"; exit 0; fi\ntee -a "${path.join(scratch, "acp-in.jsonl")}" | "${process.execPath}" "${path.join(repoRoot, "packages/adapters/src/acp/fixtures/fake-acp-agent.mjs")}" "$@"\n`);
   fs.chmodSync(agent, 0o755);
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
@@ -225,13 +226,18 @@ async function boot() {
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "acp:gemini", title: "PDF marks live check", permissionMode: "default" });
   await until(() => evalIn(c, `[...document.querySelectorAll('.item-list .item-row')].some((b) => b.textContent.includes("PDF marks live check"))`), 20000, "session row");
   await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("PDF marks live check")).click(); return true; })()`);
-  await api.call("sessions.send", { id: session.id, text: "REVEAL", attachments: [], mentions: [] });
-  const journal = await until(async () => {
-    const evs = await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 2000 });
-    const said = evs.find((e) => e.event.type === "assistant_text" && e.event.payload.text.includes("newParams"));
-    return said ? JSON.parse(said.event.payload.text) : null;
-  }, 30000, "the stub agent's journal");
-  const gw = journal.newParams.mcpServers.find((s) => s.name === "realm");
+  // An ordinary first turn starts the agent; session/new carries the gateway.
+  await api.call("sessions.send", { id: session.id, text: "Which page has the lighthouse line?", attachments: [], mentions: [] });
+  const gw = await until(() => {
+    let lines = [];
+    try { lines = fs.readFileSync(path.join(scratch, "acp-in.jsonl"), "utf8").split("\n"); } catch { return null; }
+    for (const line of lines.reverse()) {
+      let msg; try { msg = JSON.parse(line); } catch { continue; }
+      const realm = /^session\/(new|load)$/.test(msg.method) && msg.params?.mcpServers?.find((s) => s.name === "realm");
+      if (realm) return realm;
+    }
+    return null;
+  }, 30000, "the gateway in the agent's session/new");
   const client = new Client({ name: "pdf-agent-marks-live", version: "1.0.0" }, { capabilities: {} });
   await client.connect(new StreamableHTTPClientTransport(new URL(gw.url), { requestInit: { headers: Object.fromEntries(gw.headers.map((h) => [h.name, h.value])) } }));
   const tool = async (name, args) => {
@@ -349,12 +355,8 @@ async function main() {
     await sleep(1000);
     v = await viewer(c);
     check("after a restart of the window the marks are gone", v.boxes === 0 && v.notes.length === 0 && v.mapAgent === 0, v);
-    // REVEAL's dump holds a local token: ordinary turns push it out of the chat before any picture,
-    // and the pictures stay in this session, whose side pane holds the file.
-    for (const text of ["Which page has the lighthouse line?", "Mark it for me", "Thanks", "And the closing lines?", "Got it"]) {
-      await api.call("sessions.send", { id: session.id, text, attachments: [], mentions: [] });
-      await sleep(1500);
-    }
+    // The pictures stay in this session, whose side pane holds the file. A guard: the gateway's token
+    // must not be on screen.
     const dumpShown = () => evalIn(c, `(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode(); n; n = w.nextNode()) {
         if (!/newParams|Bearer/.test(n.textContent)) continue;
@@ -374,7 +376,7 @@ async function main() {
       await evalIn(c, `document.activeElement?.blur(); true`);
       await sleep(1200);
       const dump = await dumpShown();
-      check(`REVEAL's dump is out of view before the pictures (${label})`, !dump);
+      check(`no gateway token on screen before the pictures (${label})`, !dump);
       if (dump) continue;
       await shot(c, `window-${label}-marks`);
       await evalIn(c, `[...document.querySelectorAll('.pdf-agent-note')].find((n) => n.textContent.startsWith("The word")).click(); document.activeElement?.blur(); true`);
