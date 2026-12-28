@@ -281,7 +281,7 @@ const t = setInterval(() => { window.__asked++; realm.send("h-elsewhere"); }, 10
 /** A press makes the page call document.open and write a new button; the new button sends. */
 const OPENS = CLICKS + String.raw`<button id="opener" style="width:100%;height:60px" onclick="document.open(); document.write('<button id=reopened style=&quot;width:100%;height:60px&quot; onclick=&quot;window.__re = (window.__re || 0) + 1; realm.send(\'h-after-open\')&quot;>After open</button>'); document.close();">Open</button>`;
 /** The button is written by document.write while the page loads. */
-const WRITES = String.raw`<script>document.write('<button id="written" style="width:100%;height:60px" onclick="window.__wr = (window.__wr || 0) + 1; realm.send(\'h-after-write\')">Written</button>');</script>`;
+const WRITES = CLICKS + String.raw`<script>document.write('<button id="written" style="width:100%;height:60px" onclick="window.__wr = (window.__wr || 0) + 1; realm.send(\'h-after-write\')">Written</button>');</script>`;
 
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
@@ -299,7 +299,7 @@ const SCRIPT = [
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
   { on: "trip actions", emit: [{ kind: "text", text: "Pick one.\n\n" + fence("Trip actions", CONTROLS) }] },
-  { on: "slow train", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 4" }, result: "ok", holdMs: 4000 }] },
+  { on: "slow train", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 8" }, result: "ok", holdMs: 8000 }] },
   { on: "rogue passive", emit: [{ kind: "text", text: fence("Rogue on its own", PASSIVE) }] },
   { on: "rogue view", emit: [{ kind: "text", text: fence("Rogue", ROGUE) }] },
   { on: "elsewhere view", emit: [{ kind: "text", text: fence("Other", OTHER) + "\n\n" + fence("Elsewhere", ELSEWHERE) }] },
@@ -1385,6 +1385,7 @@ async function controls() {
 
   await send("slow train");
   await until(async () => (await api.call("sessions.get", { id: sessionId })).status === "running", 15_000, "the slow turn");
+  await sleep(1000);
   before = await messages();
   click = await pressIn("Trip actions", "later");
   await sleep(700);
@@ -1443,20 +1444,29 @@ async function controls() {
   await setDraft("");
 }
 
-/** A real click at the middle of an element inside the view in its tab, and whether the tab's page heard it. */
+/** A real click at the middle of an element inside the view in its tab, once the tab holds still, sent
+ *  again when the tab's page did not hear it (four times at most), with what lay under the pointer. */
 async function clickTab(id) {
-  const box = await ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+  const box = () => ev(`(() => { const r = (${tabSection})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
   const read = async () => (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, clicks: window.__clicks }); })()`))
     .filter((f) => typeof f.data === "string" && f.data.startsWith("{")).map((f) => JSON.parse(f.data));
-  const [at, ...more] = await read();
-  if (!box || !at) return { box, at: at ?? null };
-  const x = box.x + at.x, y = box.y + at.y;
-  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-  await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
-  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
-  await sleep(300);
-  const [after] = await read();
-  return { x: Math.round(x), y: Math.round(y), box, framesWithIt: more.length + 1, clicks: [at.clicks, after?.clicks ?? null] };
+  const tries = [];
+  for (let i = 0; i < 4; i++) {
+    let prev = null;
+    const place = await until(async () => { const b = await box(); const [at] = await read(); const p = b && at ? { b, at: { x: at.x, y: at.y } } : null; const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 8000, "the tab to hold still").catch(() => null);
+    if (!place) { tries.push({ still: false }); continue; }
+    const [before] = await read();
+    const x = place.b.x + place.at.x, y = place.b.y + place.at.y;
+    const under = await ev(`(() => { const el = document.elementFromPoint(${x}, ${y}); return el ? el.tagName + "." + String(el.className).slice(0, 60) : null; })()`);
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+    await sleep(300);
+    const [after] = await read();
+    tries.push({ x: Math.round(x), y: Math.round(y), under, clicks: [before?.clicks ?? null, after?.clicks ?? null] });
+    if (after && before && after.clicks > before.clicks) return { landed: true, tries };
+  }
+  return { landed: false, tries };
 }
 const closeTabView = async () => { await closeTab(); await sleep(1200); };
 
@@ -1563,11 +1573,11 @@ async function controlsHostile() {
 
   await drawnControls("writes view", "Writes", "written");
   before = await messages();
-  const wrAt = await clickAt("Writes", "written");
+  const wrAt = await pressIn("Writes", "written");
   await settle();
   got = await since(before);
   const wr = (await frames(`document.getElementById("written") ? String(window.__wr ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
-  row("controls hostile: a press on a button document.write made gives at most one message (observed below)", got.count <= 1 && (await draftKept()), { click: wrAt, writtenClicks: wr, messages: got.count, said: got.said });
+  row("controls hostile: a press on a button document.write made gives at most one message (observed below)", landed(wrAt) && got.count <= 1 && (await draftKept()), { click: wrAt, writtenClicks: wr, messages: got.count, said: got.said });
 
   const all = await messages();
   const fromViews = all.said.filter((m) => m.fromView);
