@@ -100,16 +100,20 @@ async function launch(build, n) {
     const names = ["Field notes", "Loader", "Billing", "Mobile", "Docs site", "Research", "Ops", "Design", "Hiring", "Taxes", "Garden", "Reading"];
     const colors = ["#2fae6a", "#e5488f", "#e9a23b", "#4d78cc", "#9b6cff", "#d9534f"];
     const spaces = [first];
+    let opened = null;
     for (const [i, name] of names.entries()) spaces.push(await api.call("spaces.create", { profileId: first.profileId, name, icon: "folder", color: colors[i % colors.length] }));
     // Most spaces have sessions at work, a few have one waiting on the person, as a busy day looks.
     for (const [i, sp] of spaces.entries()) {
       for (let k = 0; k < 3; k++) {
         const s = await api.call("sessions.create", { spaceId: sp.id, agentKind: "fake", permissionMode: "default", title: `${sp.name} task ${k + 1}` });
+        opened ??= s.itemId;
         const say = i % 4 === 3 && k === 0 ? "ASK" : i % 3 !== 2 ? "WORK" : null;
         if (say) await api.call("sessions.send", { id: s.session.id, text: say });
       }
     }
-    await until(() => page.eval(`!!${STORE} && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the normal shell");
+    await until(() => page.eval(`!!document.querySelector('.app') && !!${STORE}`), 30_000, "the store");
+    await page.eval(`(async () => { await ${STORE}.getState().openItem(${js(opened)}); return true; })()`).catch(() => {});
+    await until(() => page.eval(`!!document.querySelector('.rail-spaces')`), 30_000, "the rail");
     const theme = await api.call("themes.import", { path: themeFile });
     await page.eval(`(async () => { const s = ${STORE}.getState(); await s.setThemeName('dark', ${js(theme.id)}); await s.setThemeName('light', 'one'); await s.setThemePref('dark');
       await s.setBackground('sky-canyon'); await s.setPaneAlpha(0); await s.setReduceMotion('off'); return true; })()`);
@@ -213,6 +217,10 @@ async function launch(build, n) {
       await sleep(1500);
       await app.screenshot(path.join(OUT, `${n}-${build}-light.png`)).catch(() => {});
     }
+  } catch (err) {
+    await app.screenshot(path.join(OUT, `fail-${n}-${build}.png`)).catch(() => {});
+    L.dom = await page.eval(`document.body.className + ' ' + [...document.querySelectorAll('[class*=onboarding]')].map((e) => e.className).slice(0, 5).join('|')`).catch(() => null);
+    throw err;
   } finally { api?.close(); await app.stop(); }
 }
 
