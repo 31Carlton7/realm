@@ -148,6 +148,9 @@ function v3OutputToV4(output: Json): Json {
   return { output_type: output.output_type === "pyout" ? "execute_result" : "display_data", data, metadata: output.metadata };
 }
 
+/** Outputs as nbformat 4 stores them, read into the page's model: a running kernel's go through here too. */
+export const readOutputs = (outputs: readonly unknown[]): NbOutput[] => outputsOf(outputs, (output) => output);
+
 function outputsOf(v: unknown, toV4: (output: Json) => Json): NbOutput[] {
   if (!Array.isArray(v)) return [];
   const outputs: NbOutput[] = [];

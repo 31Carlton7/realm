@@ -939,6 +939,12 @@ export function App() {
     // Laya's status, whole: an install narrating its steps, the runtime coming up or going down, and
     // the step count while agents work — all of it the Settings section's one state line.
     const offLaya = rpc().on("laya.changed", (status) => store.getState().applyLaya(status));
+    // A notebook's run: kernels moving, outputs streaming in, cells queued, running and done.
+    const offNbStatus = rpc().on("notebooks.status", (e) => store.getState().applyNotebookStatus(e));
+    const offNbOutput = rpc().on("notebooks.output", (e) => store.getState().applyNotebookOutput(e));
+    const offNbClear = rpc().on("notebooks.clear", (e) => store.getState().applyNotebookClear(e));
+    const offNbCell = rpc().on("notebooks.cell", (e) => store.getState().applyNotebookCell(e));
+    const offNbSetup = rpc().on("notebooks.setup.changed", (setup) => store.getState().applyNotebookSetup(setup));
     // A computer's setup runs on the server whether or not its window is open.
     const offSetup = rpc().on("computers.setup.changed", (setup) => store.getState().applyComputerSetup(setup));
     const offHeld = rpc().on("sessions.held.changed", ({ sessionId, held }) => store.getState().applySessionHeld(sessionId, held));
@@ -967,7 +973,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offNbStatus(); offNbOutput(); offNbClear(); offNbCell(); offNbSetup(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);
