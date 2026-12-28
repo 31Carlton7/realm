@@ -374,12 +374,15 @@ describe("AcpAdapter", () => {
     await handle.dispose();
   });
 
-  it("names no command on a request for a call that runs none, whatever its input calls a command", async () => {
+  it.each([
+    ["PERMITEDIT", { command: "str_replace", path: "a.ts" }],
+    ["PERMITOTHER", { command: "lookup", path: "a.ts" }],
+  ])("names no command on a request for a call that runs none, whatever its input calls a command (%s)", async (text, input) => {
     const { handle, evs } = await booted();
-    await handle.send({ text: "PERMITEDIT", attachments: [] });
+    await handle.send({ text, attachments: [] });
     await waitFor(() => expect(of(evs, "permission_request")).toHaveLength(1));
     const req = of(evs, "permission_request")[0]!.payload;
-    expect(req.input).toEqual({ command: "str_replace", path: "a.ts" });
+    expect(req.input).toEqual(input);
     expect(req.command).toBeUndefined();
     await handle.dispose();
   });
