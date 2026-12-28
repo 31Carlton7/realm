@@ -47,7 +47,9 @@ import { labelAppProcesses, type AppProcessLabel } from "./app-metrics";
 import { refuseCapture } from "./capture-guard";
 import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
-import { viewNavigationAllowed } from "./app-views";
+import { guardViewFrames } from "./view-frame-guards";
+import { guardAgentViewRequests } from "./agent-view-requests";
+import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
@@ -753,6 +755,10 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 // Evicted entries are refetched; cookies, logins and site storage are not cache and are untouched.
 app.commandLine.appendSwitch("disk-cache-size", String(256 * 1024 * 1024));
 
+// No DNS lookups from a page's hints: a view the agent wrote could otherwise send data out in the
+// names it asks for (dns-prefetch.ts).
+app.commandLine.appendSwitch("blink-settings", blinkSettingsWithoutDnsPrefetch(app.commandLine.getSwitchValue("blink-settings")));
+
 /**
  * Open a Realm window. With no `profileId` it is the first window, which shows whichever profile its
  * saved space is in; with one it is that profile's window (Plan 27 Phase 2), told so on its command
@@ -783,8 +789,10 @@ async function createWindow(info: { port: number; home: string; token: string },
     // Opened for an agent's pane (`paneSpace`): never over what the person is doing. It renders
     // unshown (`paintWhenInitiallyHidden`), and shows the first time its space is asked for.
     ...(o.behind ? { show: false } : {}),
-    // sandbox: false because electron-vite emits an ESM preload (.mjs), which Electron only loads unsandboxed.
-    webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
+    // Sandboxed, with the preload built as one CommonJS file (electron.vite.config.ts): it runs in every
+    // frame (nodeIntegrationInSubFrames, so it can take WebRTC out of a view's children before their
+    // first script), and a sandboxed preload is loaded at once and gives no frame a Node environment.
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: windowArguments({ ...info, profileId, spaceId, land }) },
   });
@@ -823,10 +831,8 @@ async function createWindow(info: { port: number; home: string; token: string },
     const inApp = devOrigin ? url === devOrigin || url.startsWith(`${devOrigin}/`) : url.startsWith("file://");
     if (!inApp) e.preventDefault();
   });
-  // …and keep a view an MCP server drew inside its own frame's origin (app-views.ts).
-  win.webContents.on("will-frame-navigate", (e) => {
-    if (!e.isMainFrame && !viewNavigationAllowed(e.frame?.url ?? "", e.url)) e.preventDefault();
-  });
+  // …and hold the frames views are drawn in (view-frame-guards.ts).
+  guardViewFrames(win.webContents);
   // The views go in before the page loads: a restored browser pane asks for its view as soon as the
   // renderer boots, and a window with no pane surface yet would have nowhere to put it.
   // Passkeys first, then the password menu: the passkey install is what gives the view a document
@@ -922,7 +928,7 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
     // window material: macOS's is a rectangle, so the material is cut to each shape the page draws
     // (panel-material.ts) and the window round them stays clear.
     ...(process.platform === "darwin" ? { type: "panel" as const } : {}),
-    webPreferences: { preload: join(__dirname, "../preload/index.mjs"), contextIsolation: true, sandbox: false,
+    webPreferences: { preload: join(__dirname, "../preload/index.cjs"), contextIsolation: true, sandbox: true, nodeIntegrationInSubFrames: true,
       ...(quiet ? { backgroundThrottling: false } : {}),
       additionalArguments: [...windowArguments({ ...info, profileId: null, spaceId: null, land: null }), `--realm-surface=${QUICK_CHAT_SURFACE}`] },
   });
@@ -948,6 +954,8 @@ function createQuickChatPanelWindow(info: { port: number; home: string; token: s
   });
   // The page's own <title> would name the window to anything listing windows.
   win.on("page-title-updated", (e) => e.preventDefault());
+  // It draws a transcript, so views too (view-frame-guards.ts).
+  guardViewFrames(win.webContents);
   win.webContents.setWindowOpenHandler((details) => {
     if (windowOpenTarget(details, "default", "other")) void shell.openExternal(details.url);
     return { action: "deny" };
@@ -3046,6 +3054,7 @@ app.whenReady().then(async () => {
     // microphone is dictation's, and only Realm's own page may ask for it.
     refuseCapture(session.defaultSession, isRealmPage);
     sameOriginSimulatorInput(session.defaultSession, isRealmPage);
+    guardAgentViewRequests(session.defaultSession);
     installMenu();
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.

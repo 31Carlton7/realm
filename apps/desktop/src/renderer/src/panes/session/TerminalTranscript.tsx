@@ -391,7 +391,7 @@ export function TerminalLines({ items, blocks, sessionStatus, busy, cwd, waiting
             return (
               <div key={key} className="t-block t-text" data-streaming={b.streaming || undefined} aria-busy={b.streaming}>
                 <span className="g dot" aria-hidden="true">●</span>
-                <Markdown className="x t-md" text={b.text} onPath={onPath} files={b.streaming ? undefined : fileLinks} />
+                <Markdown className="x t-md" text={b.text} onPath={onPath} files={b.streaming ? undefined : fileLinks} views />
               </div>
             );
           case "thinking": {

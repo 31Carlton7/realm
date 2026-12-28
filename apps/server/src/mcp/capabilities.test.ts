@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CHART_POINTS_MAX, CHART_SERIES_MAX, COMPUTER_PROVIDER_NAME, GOAL_PROVIDER_NAME, MACHINE_PROVIDER_NAME, PANE_SHOW_WIRE_NAME, TEAMMATES_PROVIDER_NAME, WORKSPACE_PROVIDER_NAME, parseUiBlock } from "@realm/contracts";
-import { CAPABILITY_PROVIDERS, capabilitiesContext } from "./capabilities";
+import { CHART_POINTS_MAX, CHART_SERIES_MAX, COMPUTER_PROVIDER_NAME, GOAL_PROVIDER_NAME, MACHINE_PROVIDER_NAME, PANE_SHOW_WIRE_NAME, TEAMMATES_PROVIDER_NAME, WORKSPACE_PROVIDER_NAME, AGENT_VIEW_VARIABLES, agentViewTitle, isAgentViewFence, parseAgentView, parseUiBlock } from "@realm/contracts";
+import { CAPABILITY_PROVIDERS, VIEW_EXAMPLE, capabilitiesContext } from "./capabilities";
 import { BROWSER_PROVIDER_NAME } from "../browsers/agent-tools";
 import { REALM_AGENT_PROVIDER_NAME } from "../browsers/browser-agent";
 import { DOCS_PROVIDER_NAME } from "../documents/agent-tools";
@@ -251,6 +251,24 @@ describe("the blocks Realm draws, as the preamble teaches them", () => {
   it("states the limits the schema holds a chart to", () => {
     expect(text).toContain(`at most ${CHART_SERIES_MAX} series and ${CHART_POINTS_MAX} points`);
     expect(text).toContain("bars take one series");
+  });
+
+  it("teaches agent views: when, the rules, and an example that keeps them", () => {
+    expect(text).toContain("```realm-view title=");
+    expect(text).toContain("in replies only");
+    expect(text).toContain("No network, no libraries");
+    for (const name of ["--bg", "--text", "--accent"]) {
+      expect(AGENT_VIEW_VARIABLES).toHaveProperty(name);
+      expect(text).toContain(name);
+    }
+    // The example is drawn, so it must be one Realm draws: closed, titled, and reaching for nothing.
+    const lines = VIEW_EXAMPLE.split("\n");
+    const body = lines.slice(1, -1).join("\n");
+    expect(isAgentViewFence(lines[0]!.slice(3))).toBe(true);
+    expect(agentViewTitle(lines[0]!.slice(3))).toBe("Tip");
+    expect(parseAgentView(body)).toEqual({ ok: true, html: body });
+    expect(body).not.toMatch(/https?:|<link|src=|import|fetch/);
+    expect(text).toContain(VIEW_EXAMPLE);
   });
 
   it("asks for values the agent has, not values that fill a chart", () => {

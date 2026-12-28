@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from "node:http";
 import { randomBytes } from "node:crypto";
-import { APP_VIEW_HOST_SUFFIX } from "@realm/contracts";
+import { AGENT_VIEW_HOST_SUFFIX, APP_VIEW_HOST_SUFFIX } from "@realm/contracts";
 import { RpcError } from "../store/rows";
 
 /** Features a view is never given, whatever its frame is told: the header half of the frame's empty
@@ -13,7 +13,7 @@ const PERMISSIONS_POLICY = [
 /** The most addresses held at once. A mount releases its own; this bounds the ones that never did. */
 const MAX_LIVE = 256;
 
-type Served = { key: string; html: string; csp: string };
+type Served = { key: string; suffix: string; html: string; csp: string; agent: boolean };
 
 /**
  * The views listener (MCP Apps): a loopback HTTP server that hands each mounted view its HTML, under
@@ -50,12 +50,22 @@ export class AppViewServer {
 
   /** Serve one view: its HTML under `csp`, at a fresh address on a fresh origin. */
   serve(view: { html: string; csp: string }): { url: string; origin: string } {
+    return this.add(APP_VIEW_HOST_SUFFIX, view.html, view.csp, false);
+  }
+
+  /** Serve a view the agent wrote, on its own host suffix, under Realm's fixed policy (`agentViewCsp`)
+   *  with the nonce its page was written with, and no other. */
+  serveAgentView(page: { html: string; csp: string }): { url: string; origin: string } {
+    return this.add(AGENT_VIEW_HOST_SUFFIX, page.html, page.csp, true);
+  }
+
+  private add(suffix: string, html: string, csp: string, agent: boolean): { url: string; origin: string } {
     if (this.port === null) throw new RpcError("UNAVAILABLE", "the views listener is not running");
     const key = randomBytes(8).toString("hex");
     const token = randomBytes(24).toString("base64url");
-    this.served.set(token, { key, html: view.html, csp: view.csp });
+    this.served.set(token, { key, suffix, html, csp, agent });
     if (this.served.size > MAX_LIVE) this.served.delete(this.served.keys().next().value!);
-    const origin = `http://${key}${APP_VIEW_HOST_SUFFIX}:${this.port}`;
+    const origin = `http://${key}${suffix}:${this.port}`;
     return { url: `${origin}/v/${token}`, origin };
   }
 
@@ -81,13 +91,14 @@ export class AppViewServer {
     const path = (req.url ?? "/").split("?")[0]!.split("/");
     const view = path.length === 3 && path[0] === "" && path[1] === "v" ? this.served.get(path[2]!) ?? null : null;
     // The address and the host it was minted on, together: a token is no good on any other origin.
-    if (!view || req.headers.host !== `${view.key}${APP_VIEW_HOST_SUFFIX}:${this.port}`) return this.fail(res, 404);
+    if (!view || req.headers.host !== `${view.key}${view.suffix}:${this.port}`) return this.fail(res, 404);
     res.writeHead(200, {
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": view.csp,
       "permissions-policy": PERMISSIONS_POLICY,
       "referrer-policy": "no-referrer",
       "content-length": Buffer.byteLength(view.html),
+      ...(view.agent ? { "x-dns-prefetch-control": "off" } : {}),
     });
     res.end(req.method === "HEAD" ? undefined : view.html);
   }

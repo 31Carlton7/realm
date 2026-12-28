@@ -631,6 +631,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .md-block { display: flex; flex-direction: column; }
 .md-block > .md-code { order: 1; }
 .md-block:has(> .ui-block:not([data-source])) > .md-code { display: none; }
+.md-block:has(> .agent-view:not([data-code])) > .md-code { display: none; }
 .md-block-reason { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
 .md-block-reason:empty { display: none; }
 /* The fenced-code panel — curve, fill, head — with a drawing where the code was. */
@@ -1561,6 +1562,7 @@ button.edit-file:hover { background: var(--fill-2); }
 /* No colour of its own: a view that paints nothing shows the ground it was laid on. */
 .app-view-frame { display: block; width: 100%; border: 0; background: transparent; }
 .app-view-loading { display: grid; place-items: center; color: var(--ink-3); font-size: var(--t-meta); }
+.agent-view-left { display: flex; align-items: center; gap: 10px; padding: 4px 0 0 6px; color: var(--ink-2); font-size: var(--t-meta); }
 .app-view[data-elsewhere] { padding-bottom: 0; }
 .app-view[data-state="unavailable"] { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; }
 .app-view-note { margin: 0; flex: 1; min-width: 0; color: var(--ink-2); font-size: var(--t-meta); }

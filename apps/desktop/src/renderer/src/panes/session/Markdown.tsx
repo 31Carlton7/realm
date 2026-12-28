@@ -3,7 +3,7 @@ import { brandMarks, iconSvg, type BrandName } from "@realm/ui";
 import { LINK_SERVICE_META, SESSION_LINK_PREFIX, describeLink, sessionIdFromLink, type LinkService, type MediaFile } from "@realm/contracts";
 import { marked } from "marked";
 import markedFootnote from "marked-footnote";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { grammarFor, highlightToHtml } from "./rich/highlight";
 import { mathExtension } from "./rich/math";
@@ -17,7 +17,7 @@ import { markPaths } from "./file-paths";
 import { TeammateMentions, markTeammates } from "./teammate-mentions";
 import { markFileRefs, useFileLinks, type FileLinkContext } from "./file-links";
 import { NO_ARRIVALS, arrivalLength, markArrivals, noteArrival, type Arrivals } from "./arrival-fade";
-import { blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
+import { agentViews, agentViewStreamingHtml, blockFenceAttrs, parkUiBlock, useUiBlockPortals } from "./rich/ui-block-md";
 import { fileCardFence, useFileCardPortals } from "./rich/file-card-md";
 import { TABLE_TOOLS_HTML, keepTableWords, useTableTools } from "../../components/table-tools";
 import { renderStreaming, type StreamCheckpoint } from "./stream-blocks";
@@ -34,13 +34,15 @@ marked.use({
       const name = (lang ?? "").trim().split(/\s+/)[0] ?? "";
       const cards = fileCardFence(name.toLowerCase(), raw, text);
       if (cards) return cards;
+      const drawing = agentViewStreamingHtml(name, raw, lang ?? "");
+      if (drawing) return drawing;
       // A chart's or a comparison's body is JSON, and reads as JSON for as long as it is code.
       const grammar = grammarFor(/^realm-(?:chart|compare)$/i.test(name) ? "json" : name);
       const cls = ["hljs", name && `language-${name.toLowerCase().replace(/[^\w+-]/g, "")}`].filter(Boolean).join(" ");
       // The trailing newline is marked\'s own: a fence\'s last line ends in one, and dropping it
       // changes what the copy button puts on the clipboard. A block fence that has CLOSED is marked
       // to be drawn (rich/ui-block-md.tsx); one still streaming in stays code.
-      return `<pre${blockFenceAttrs(name, raw)}><code class="${cls}">${highlightToHtml(text, grammar)}\n</code></pre>\n`;
+      return `<pre${blockFenceAttrs(name, raw, lang ?? "")}><code class="${cls}">${highlightToHtml(text, grammar)}\n</code></pre>\n`;
     },
   },
 });
@@ -81,6 +83,7 @@ const NO_CITATIONS: readonly string[] = [];
 const COPIED_MS = 1400;
 
 const COPY_BUTTON_HTML = iconSvg("copy", 14, "copy-icon") + iconSvg("check", 14, "copied-icon");
+const noSubscribe = () => () => {};
 const SOURCE_CODE_HTML = iconSvg("sourceCode", 14, "md-code-mark");
 
 /** GitHub's admonition syntax: a blockquote whose first line is `[!NOTE]` (or TIP / IMPORTANT /
@@ -263,8 +266,11 @@ export function renderMarkdownWithPaths(text: string, cite: readonly string[] = 
  *
  *  §6's entrance is NOT this component's to carry: the rule reaches `.transcript-col`'s direct
  *  children, and the prose has a wrapper above it that owns the mark instead. */
-export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files }: {
+export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, arrive = false, streaming = false, files, views = false }: {
   text: string; className?: string; cite?: readonly string[];
+  /** Draw ```realm-view fences as views. Only for the agent's own reply in a session's transcript:
+   *  anywhere else (a PR body, a comment, a skill, a memory) the fence is a stranger's, and stays code. */
+  views?: boolean;
   /** The text is still arriving: each frame re-renders only its open last block (`stream-blocks.ts`).
    *  The frame after it stops is a full render, so what stays on screen never depends on the split. */
   streaming?: boolean;
@@ -287,13 +293,19 @@ export function Markdown({ text, className = "", cite = NO_CITATIONS, onPath, ar
   const libs = useRichLibs();
   const handles = useContext(TeammateMentions);
   const checkpoint = useRef<StreamCheckpoint | null>(null);
+  const viewStore = useAppStoreMaybe();
+  const viewsOn = useSyncExternalStore(viewStore?.subscribe ?? noSubscribe, () => viewStore?.getState().agentViews ?? true);
+  const drawn = views && viewsOn;
   const html = useMemo(() => {
-    const render = (source: string) => markTeammates(withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite), handles);
-    if (!streaming) { checkpoint.current = null; return render(text); }
-    const out = renderStreaming(text, render, `${withPaths}|${libs}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
-    checkpoint.current = out.checkpoint;
-    return out.html;
-  }, [text, cite, withPaths, libs, streaming, handles]);
+    agentViews.on = drawn;
+    try {
+      const render = (source: string) => markTeammates(withPaths ? renderMarkdownWithPaths(source, cite) : renderMarkdown(source, cite), handles);
+      if (!streaming) { checkpoint.current = null; return render(text); }
+      const out = renderStreaming(text, render, `${withPaths}|${libs}|${drawn}|${cite.join(" ")}|${[...handles.keys()].join(" ")}`, checkpoint.current);
+      checkpoint.current = out.checkpoint;
+      return out.html;
+    } finally { agentViews.on = false; }
+  }, [text, cite, withPaths, libs, streaming, handles, drawn]);
   const body = useRef<HTMLDivElement>(null);
   const media = useMediaPortals(body, html);
   const blocks = useUiBlockPortals(body, html);

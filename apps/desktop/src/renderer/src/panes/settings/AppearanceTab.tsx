@@ -523,6 +523,8 @@ export function AppearanceTab() {
   const setSessionViewDefault = useApp((s) => s.setSessionViewDefault);
   const terminalPrompter = useApp((s) => s.terminalPrompter);
   const setTerminalPrompter = useApp((s) => s.setTerminalPrompter);
+  const agentViews = useApp((s) => s.agentViews);
+  const setAgentViews = useApp((s) => s.setAgentViews);
   const mine = useYourBackgrounds() ?? [];
   const sliderRow = (id: string, label: string, control: React.ReactNode) => (
     <div className="sp-row sp-set" data-setting={id}><div className="txt"><div className="lbl">{label}</div></div>{control}</div>
@@ -642,6 +644,10 @@ export function AppearanceTab() {
         <div className="sp-row sp-set" data-setting="terminal-prompter">
           <div className="txt"><div className="lbl">{TERMINAL_PROMPTER_COPY.label}</div><div className="cap">{TERMINAL_PROMPTER_COPY.detail}</div></div>
           {tabs(TERMINAL_PROMPTER_COPY.label, "settings-terminal-prompter", terminalPrompter, TERMINAL_PROMPTERS.map((v) => [v, TERMINAL_PROMPTER_COPY.options[v]] as const), setTerminalPrompter)}
+        </div>
+        <div className="sp-row sp-set" data-setting="agent-views">
+          <div className="txt"><div className="lbl">Views the agent makes</div><div className="cap">Small interactive views an agent writes in its reply, drawn where it put them. Off shows their code.</div></div>
+          {tabs("Views the agent makes", "settings-agent-views", agentViews, [[true, "Drawn"], [false, "Code"]], setAgentViews)}
         </div>
       </div>
 

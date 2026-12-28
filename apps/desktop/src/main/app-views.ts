@@ -1,4 +1,4 @@
-import { isAppViewUrl } from "@realm/contracts";
+import { isAgentViewUrl, isAppViewUrl } from "@realm/contracts";
 
 /**
  * Main's two rules for the frames MCP servers' views are drawn in (MCP Apps). The renderer sandboxes
@@ -16,7 +16,17 @@ import { isAppViewUrl } from "@realm/contracts";
  *
  * Any frame that is not showing a view is none of this rule's business.
  */
-export function viewNavigationAllowed(frameUrl: string, target: string): boolean {
+export function viewNavigationAllowed(frameUrl: string, target: string, ancestors: readonly string[] = []): boolean {
+  // A view the agent wrote goes nowhere either, but main does not cancel its frame's navigations:
+  // with a data: navigation refused by the page's frame-src in the same tick, cancelling a cross-site
+  // one here crashed Electron's main process (SIGTRAP). Realm's page refuses every scheme but http,
+  // and the request guard cancels every http navigation of the frame (agent-view-requests.ts).
+  if (isAgentViewUrl(frameUrl)) return true;
+  // A frame the view made inside itself is refused every address but about:blank, when main is asked.
+  // Main is not asked about every one: a srcdoc child and a javascript: child load (seen live in
+  // agent-views-rtc-live.mjs), with the view's policy and process. That is no network rule, then;
+  // the request guard and the CSP are (agent-view-requests.ts).
+  if (ancestors.some(isAgentViewUrl)) return target === "about:blank";
   if (!isAppViewUrl(frameUrl)) return true;
   try { return new URL(target).origin === new URL(frameUrl).origin; } catch { return false; }
 }
@@ -24,5 +34,15 @@ export function viewNavigationAllowed(frameUrl: string, target: string): boolean
 /** Whether a permission request comes from a view's frame — every one of which is refused. A view
  *  asks for nothing the sandbox gives it: no notification as Realm, no clipboard, no device. */
 export function fromAppView(requestingUrl: string | undefined): boolean {
-  return !!requestingUrl && isAppViewUrl(requestingUrl);
+  if (!requestingUrl) return false;
+  // An agent's view has an opaque origin, which may be reported as "null" rather than its address.
+  return requestingUrl === "null" || isAppViewUrl(requestingUrl) || isAgentViewUrl(requestingUrl);
+}
+
+/** The addresses of a frame's parents, nearest first, for `viewNavigationAllowed`. */
+export function ancestorUrls(frame: { parent: { url: string; parent: unknown } | null } | null | undefined): string[] {
+  const out: string[] = [];
+  let at = frame?.parent as { url: string; parent: unknown } | null | undefined;
+  for (let i = 0; at && i < 32; i++) { out.push(at.url); at = at.parent as typeof at; }
+  return out;
 }

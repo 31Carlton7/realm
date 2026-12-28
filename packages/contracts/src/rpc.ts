@@ -26,6 +26,7 @@ import {
 import { CatalogFontSchema, EditorThemeSchema, InstalledFontSchema, StoredThemeSchema } from "./theme-seed";
 import { McpCallSchema, McpImportCandidateSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
 import { AppViewSchema } from "./mcp-apps";
+import { AGENT_VIEW_SOURCE_MAX, AgentViewThemeSchema } from "./agent-views";
 import { BrowserActorSchema } from "./browser-agent";
 import { CLAUDE_PROJECT_LEFT_OUT, MEMORY_DOC_MAX, MemoryClaudeBackfillSchema, MemoryClaudeImportSchema, MemoryRemoteCheckSchema, MemoryRepoCommitSchema, MemoryRepoScopeSchema, MemoryRepoStateSchema, MemorySourcesSchema, MemoryStateSchema } from "./memory";
 import { MemoryLibraryEntrySchema, MemoryLibraryFileSchema, MemoryLibrarySourceSchema, MemoryLibraryTypeSchema } from "./memory-library";
@@ -1608,6 +1609,15 @@ export const Methods = {
       z.object({ state: z.literal("hidden") }),
       z.object({ state: z.literal("unavailable"), reason: z.string() }),
     ]),
+  },
+  /**
+   * A view the agent wrote in its reply (```realm-view), served from the views listener at a fresh
+   * address on a host of its own, under Realm's fixed policy (`contracts/agent-views.ts`). Only the
+   * fragment and the theme go in. Released with `apps.release` when the frame goes.
+   */
+  "apps.agentView": {
+    params: z.object({ html: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX), theme: AgentViewThemeSchema }),
+    result: z.object({ url: z.string(), origin: z.string() }),
   },
   /** A mounted view went away: its address stops serving. A no-op for one already released. */
   "apps.release": { params: z.object({ url: z.string() }), result: z.object({ ok: z.literal(true) }) },

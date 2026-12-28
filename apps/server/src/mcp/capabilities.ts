@@ -265,10 +265,16 @@ const TOOLS =
  * nothing tells the agent a block failed, so the shapes it is shown are the only way it gets them
  * right. Each example is a body the schema takes (`capabilities.test.ts` parses them).
  */
+/** The preamble's example view: short, and correct against the rules it states. */
+export const VIEW_EXAMPLE =
+  '```realm-view title="Tip"\n<label>Bill <input id="b" type="number" value="40"></label> ' +
+  '<input id="p" type="range" min="0" max="30" value="18"> <p id="o"></p>\n' +
+  "<script>const f=()=>o.textContent=`Tip ${(b.value*p.value/100).toFixed(2)} at ${p.value}%`;b.oninput=p.oninput=f;f()</script>\n```";
+
 const DRAWN =
   `${SCREEN}\n\n` +
   "## Blocks Realm draws\n\n" +
-  "In your replies and in Markdown files, Realm draws three fenced blocks as what they describe. Use one where " +
+  "In your replies and in Markdown files, Realm draws these fenced blocks as what they describe. Use one where " +
   "a picture is faster to read than the sentence it replaces, and only with values you have; a body that does " +
   "not parse is shown as code.\n" +
   "- ```mermaid — a Mermaid diagram: a flowchart, a sequence of calls, states, an entity model.\n" +
@@ -279,7 +285,12 @@ const DRAWN =
   "sparkline needs no x.\n" +
   "- ```realm-compare — JSON such as " +
   '{"title": "Where the store lives", "options": ["Postgres", "SQLite"], "rows": [{"label": "Setup", "values": ["A server", "A file"]}], "pick": "SQLite"}. ' +
-  "One value per option; pick sets the recommended column apart.";
+  "One value per option; pick sets the recommended column apart.\n" +
+  "- ```realm-view title=\"…\" — a small interactive view, in replies only: an HTML fragment with inline <style> and " +
+  "<script>, drawn in a sandbox in the user's theme. Only when trying values beats reading them (a calculator, a " +
+  "slider to play with); prose, a table or a chart block are better for anything else. No network, no libraries, no " +
+  "external files; paint with var(--bg), --surface, --text, --text-2, --line, --accent, --red, --green and --font. " +
+  `For example:\n${VIEW_EXAMPLE}`;
 
 export const DELIVERABLE_GUIDANCE =
   "If you made or changed files the user should see, end your reply with a Markdown code fence labeled realm-file. List only the main outputs, one workspace-relative or absolute path per line.";

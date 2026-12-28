@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webFrame, webUtils, type IpcRendererEvent }
 import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, QuickChatShortcutState, SecurityCodesStatus, AgentSigninsStatus, PasswordFillAllow, PasswordImportResult, PasswordPaneEvent, PasswordRevealResult, PasswordSaveAnswer } from "@realm/contracts";
 import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
+import { SUB_FRAME_REMOVED_GLOBALS } from "@realm/contracts/src/agent-views";
 import type { LinkSkin } from "../main/browser-host";
 import type { BackdropState } from "../main/backdrop-state";
 import type { TccRow } from "../main/tcc";
@@ -14,7 +15,20 @@ const port = arg("realm-port");
 export type PickedFile = { path: string; mime: string; name: string; size: number };
 export type ScrollPhaseMessage = { phase: string; momentum: string; dx: number; dy: number; ts: number };
 export type BrowserViewState = { id: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; device: "phone" | "tablet" | "desktop" | null; favicon: string | null; error: BrowserLoadError | null; ready: boolean; audible: boolean; muted: boolean };
-contextBridge.exposeInMainWorld("realm", {
+/**
+ * Realm's windows run this preload in every frame (nodeIntegrationInSubFrames), so it can take WebRTC
+ * out of the frames inside a view before their own script runs: a srcdoc child of a view the agent
+ * wrote otherwise reached a TURN server (agent-views-rtc-live.mjs). In a sub-frame that is all it
+ * does: no bridge, no IPC, no listener. Realm's page alone is given `window.realm`.
+ */
+function removeFromSubFrame(): void {
+  contextBridge.executeInMainWorld({
+    func: (names: readonly string[]) => { for (const n of names) { try { delete (globalThis as Record<string, unknown>)[n]; } catch { /* left as it is */ } } },
+    args: [SUB_FRAME_REMOVED_GLOBALS],
+  });
+}
+if (!process.isMainFrame) removeFromSubFrame();
+else contextBridge.exposeInMainWorld("realm", {
   port: port === undefined ? NaN : Number(port), home: arg("realm-home") ?? "",
   /** The RPC token, offered as the `realm.<token>` subprotocol on every dial. Realm's socket binds
    *  loopback, which a WebSocket dial from any web page can reach — CORS does not apply to it — so

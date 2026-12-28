@@ -1,0 +1,145 @@
+import { z } from "zod";
+
+/**
+ * Views the agent makes: a ```realm-view fence in a reply, whose body is a small HTML fragment with
+ * inline <style> and <script>, drawn by Realm where the agent put it.
+ *
+ * The body is untrusted. The agent may have read a hostile page before it wrote it. So it is served
+ * by this Mac's server from the views listener, on a host of its own, under a policy fixed here and
+ * nowhere else: an opaque origin (sandbox `allow-scripts` and nothing more), no network, and a bridge
+ * that hears one thing from it, its height.
+ */
+
+export const AGENT_VIEW_FENCE = "realm-view";
+
+/** Every agent view is served on `<key>.agent-view.localhost`, a host of its own, apart from the
+ *  MCP views' `.mcp-view.localhost` so main can hold these frames to the stricter rule. */
+export const AGENT_VIEW_HOST_SUFFIX = ".agent-view.localhost";
+
+export function isAgentViewHost(hostname: string): boolean {
+  return hostname.endsWith(AGENT_VIEW_HOST_SUFFIX) && hostname.length > AGENT_VIEW_HOST_SUFFIX.length;
+}
+
+export function isAgentViewUrl(url: string): boolean {
+  try { return isAgentViewHost(new URL(url).hostname); } catch { return false; }
+}
+
+/** The frame's sandbox: scripts, and nothing else. No same-origin, so the origin is opaque and the
+ *  view has no storage, no cookies and no way to reach Realm's page; no forms, popups, modals, top
+ *  navigation or downloads. */
+export const AGENT_VIEW_SANDBOX = "allow-scripts";
+
+/**
+ * The response header every agent view is served under, with `NONCE` replaced by a fresh nonce for
+ * each response (`agentViewCsp`). Fixed: nothing in the fragment can add to it, and there is no
+ * 'self', so the listener itself is out of reach too.
+ *
+ * Scripts: a script element runs only with the nonce, which Realm puts on its own script and on each
+ * <script> written in the fragment. That refuses javascript: URLs, which CSP judges by
+ * script-src-elem, while inline event handlers (onclick="…") still run under script-src-attr. The
+ * view can read the nonce, so this is no boundary for a srcdoc child it writes; the frame preload,
+ * which takes WebRTC out of every sub-frame, is (preload/index.ts). A script element the view makes
+ * itself needs the nonce too. No 'strict-dynamic': it is not needed for that.
+ */
+export const AGENT_VIEW_CSP = [
+  "default-src 'none'",
+  "script-src 'nonce-NONCE'",
+  "script-src-elem 'nonce-NONCE'",
+  "script-src-attr 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src data:",
+  "font-src data:",
+  "media-src data:",
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "child-src 'none'",
+  "worker-src 'none'",
+  "manifest-src 'none'",
+  "prefetch-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "webrtc 'block'",
+  "sandbox allow-scripts",
+].join("; ");
+
+export function agentViewCsp(nonce: string): string {
+  if (!/^[A-Za-z0-9+/_-]{16,}={0,2}$/.test(nonce)) throw new Error("not a nonce");
+  return AGENT_VIEW_CSP.replaceAll("NONCE", nonce);
+}
+
+/** What Realm takes out of the main world of every frame inside its windows (the frame preload),
+ *  before any page script: WebRTC, which no request guard or policy of this Chromium stops. */
+export const SUB_FRAME_REMOVED_GLOBALS = ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"] as const;
+
+/** Past this a body is not drawn. A view that needs more is not a small view. */
+export const AGENT_VIEW_SOURCE_MAX = 60_000;
+export const AGENT_VIEW_TITLE_MAX = 80;
+
+/** The title in a fence's info string: ```realm-view title="Trip budget". Plain text, cut to length. */
+export function agentViewTitle(info: string | null | undefined): string {
+  const m = /\btitle\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(info ?? "");
+  const raw = (m?.[1] ?? m?.[2] ?? m?.[3] ?? "").replace(/\s+/g, " ").trim();
+  return raw.slice(0, AGENT_VIEW_TITLE_MAX) || "Untitled view";
+}
+
+export function isAgentViewFence(info: string | null | undefined): boolean {
+  return ((info ?? "").trim().split(/\s+/)[0] ?? "").toLowerCase() === AGENT_VIEW_FENCE;
+}
+
+export type AgentViewParse = { ok: true; html: string } | { ok: false; reason: string };
+
+export function parseAgentView(source: string): AgentViewParse {
+  if (source.trim() === "") return { ok: false, reason: "the view is empty" };
+  if (source.length > AGENT_VIEW_SOURCE_MAX) return { ok: false, reason: `longer than the ${AGENT_VIEW_SOURCE_MAX.toLocaleString("en-US")} characters Realm draws` };
+  return { ok: true, html: source };
+}
+
+/**
+ * The theme a view starts in: the face, and Realm's tokens by their names. Names are `--` and lower
+ * case; values may not hold anything that ends a declaration or the style element they are written
+ * into. A value that does is dropped, not escaped.
+ */
+const VAR_NAME = /^--[a-z][a-z0-9-]{0,40}$/;
+const VAR_VALUE = /^[^<>{};\\]{0,200}$/;
+export const AgentViewThemeSchema = z.object({
+  mode: z.enum(["light", "dark"]),
+  variables: z.record(z.string()).transform((vars) =>
+    Object.fromEntries(Object.entries(vars).filter(([k, v]) => VAR_NAME.test(k) && VAR_VALUE.test(v)).slice(0, 64))),
+});
+export type AgentViewTheme = z.output<typeof AgentViewThemeSchema>;
+
+/** The one message a view sends Realm in this slice. Anything else, or anything more, is dropped. */
+export const AGENT_VIEW_HEIGHT_MAX = 100_000;
+export const AgentViewHeightSchema = z.object({
+  type: z.literal("realm-view:height"),
+  height: z.number().finite().min(0).max(AGENT_VIEW_HEIGHT_MAX),
+  /** Sent from the page's load listener, which Realm's script adds before the fragment runs. */
+  loaded: z.literal(true).optional(),
+}).strict();
+
+/** The names a view paints with, and the Realm token each is read from. Few, and the same in every
+ *  theme, so an agent learns them once (the preamble lists them). */
+export const AGENT_VIEW_VARIABLES = {
+  "--bg": "--canvas",
+  "--surface": "--fill-1",
+  "--surface-2": "--fill-2",
+  "--text": "--ink",
+  "--text-2": "--ink-2",
+  "--text-3": "--ink-3",
+  "--line": "--line",
+  "--accent": "--accent",
+  "--accent-text": "--accent-ink",
+  "--on-accent": "--on-accent",
+  "--red": "--red",
+  "--green": "--green",
+  "--orange": "--orange",
+  "--font": "--font-sans",
+  "--mono": "--font-mono",
+} as const;
+
+/** The messages Realm sends a view, and the one a view sends Realm. */
+export const AGENT_VIEW_THEME_MESSAGE = "realm-view:theme";
+
+/** Whether views the agent writes are drawn. On unless switched off; off shows the fence as code. */
+export const AGENT_VIEWS_KEY = "ui.agentViews";

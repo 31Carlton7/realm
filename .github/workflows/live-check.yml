@@ -42,6 +42,9 @@ on:
         type: choice
         options:
           - add-computer-live.mjs
+          - agent-views-live.mjs
+          - agent-views-dns-live.mjs
+          - agent-views-rtc-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
@@ -109,6 +112,7 @@ on:
           - picker-signin-live.mjs
           - plain-button-live.mjs
           - plan-implement-narrow-live.mjs
+          - preload-file-path-live.mjs
           - pr-status-live.mjs
           - pr-tab-live.mjs
           - prompter-one-row-live.mjs
