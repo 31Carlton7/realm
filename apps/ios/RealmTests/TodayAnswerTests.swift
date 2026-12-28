@@ -41,6 +41,34 @@ struct TodayAnswerTests {
         #expect(TodaySections.progress(row, todos: []) == nil)
     }
 
+    private func working(progress: RowProgress? = nil, branch: String? = nil, computer: SessionComputer? = nil) -> SessionRow {
+        SessionRow(id: "s", title: "Fixing the flaky queue test", spaceId: "realm", spaceName: "Realm", agent: "claude", model: nil,
+                   status: .running, needsYou: false, unread: false, updatedAt: 0, computer: computer, branch: branch, progress: progress)
+    }
+
+    @Test func aWorkingRowTakesTheMacsCountThenItsBranch() {
+        // The phone's own to-do list is the freshest, so it wins over the count the row came with.
+        let todos = (0..<4).map { TodoItem(content: "Step \($0)", status: $0 < 3 ? .completed : .pending) }
+        #expect(TodaySections.progress(working(progress: RowProgress(done: 31, total: 48), branch: "billing-queue"), todos: todos) == "3 of 4 done")
+        #expect(TodaySections.progress(working(progress: RowProgress(done: 31, total: 48), branch: "billing-queue"), todos: []) == "31 of 48 done")
+        #expect(TodaySections.progress(working(branch: "billing-queue"), todos: []) == "on billing-queue")
+    }
+
+    @Test func aWorkingRowFallsBackToWhatItShowedBefore() {
+        // A finished or empty count may be an earlier ask's: the branch, or nothing, stands instead.
+        #expect(TodaySections.progress(working(progress: RowProgress(done: 48, total: 48), branch: "billing-queue"), todos: []) == "on billing-queue")
+        #expect(TodaySections.progress(working(progress: RowProgress(done: 0, total: 0)), todos: []) == nil)
+        let box = SessionComputer(id: "h", name: "build-box", kind: "existing", driver: nil, mark: "linux")
+        #expect(TodaySections.progress(working(computer: box), todos: []) == "on build-box")
+        #expect(TodaySections.progress(working(), todos: []) == nil)
+    }
+
+    @Test func todaySaysHowManyComputersAreOn() {
+        #expect(MacLine.onWords(nil) == "Your Mac is on")
+        #expect(MacLine.onWords(1) == "Your Mac is on")
+        #expect(MacLine.onWords(3) == "3 computers are on")
+    }
+
     @Test func aReadyRowSaysYesterdayRatherThanATime() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

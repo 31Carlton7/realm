@@ -88,6 +88,17 @@ public struct SessionComputer: Codable, Sendable, Hashable {
     public var isMac: Bool { kind == "mac" }
 }
 
+/// How far a running session's checklist has got: the steps done and the steps in all.
+public struct RowProgress: Codable, Sendable, Hashable {
+    public let done: Int
+    public let total: Int
+
+    public init(done: Int, total: Int) {
+        self.done = done
+        self.total = total
+    }
+}
+
 /// One session in a list.
 public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     public let id: String
@@ -141,6 +152,13 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
     /// The computer it runs on, where that is not the Mac. Nil for the Mac's own sessions, and from a Mac
     /// before sessions ran elsewhere.
     public let computer: SessionComputer?
+    /// Running, what it is doing now in the desktop's words ("Editing HomeView.swift"). Nil before its
+    /// turn's first call, on any other row, and from an older Mac.
+    public let doing: String?
+    /// Running on the Mac, the branch its checkout is on. Nil outside git, and from an older Mac.
+    public let branch: String?
+    /// Running, how far its newest checklist has got. Nil with none, and from an older Mac.
+    public let progress: RowProgress?
 
     public init(id: String, title: String, spaceId: String, spaceName: String, agent: String, model: String?,
                 status: SessionStatus, needsYou: Bool, unread: Bool, updatedAt: Millis,
@@ -148,7 +166,8 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
                 createdAt: Millis? = nil, effort: String? = nil, permissionMode: String? = nil, activityAt: Millis? = nil, pinned: Bool? = nil,
                 leadId: String? = nil, subagents: Int? = nil, subagentsWaiting: Int? = nil, subagentWaiting: String? = nil,
                 moving: Bool? = nil, goal: GoalMark? = nil, scheduled: Bool? = nil,
-                teammateId: String? = nil, teammateHome: Bool? = nil, computer: SessionComputer? = nil) {
+                teammateId: String? = nil, teammateHome: Bool? = nil, computer: SessionComputer? = nil,
+                doing: String? = nil, branch: String? = nil, progress: RowProgress? = nil) {
         self.id = id
         self.title = title
         self.spaceId = spaceId
@@ -177,6 +196,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         self.teammateId = teammateId
         self.teammateHome = teammateHome
         self.computer = computer
+        self.doing = doing
+        self.branch = branch
+        self.progress = progress
     }
 
     /// The computer to name on its row: one that is not the Mac. A Mac's row names none, as it always has.
@@ -200,6 +222,7 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         case createdAt, effort, permissionMode, activityAt, pinned
         case leadId, subagents, subagentsWaiting, subagentWaiting
         case moving, goal, scheduled, teammateId, teammateHome, computer
+        case doing, branch, progress
     }
 
     public init(from decoder: Decoder) throws {
@@ -232,6 +255,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         teammateId = try? c.decodeIfPresent(String.self, forKey: .teammateId)
         teammateHome = try? c.decodeIfPresent(Bool.self, forKey: .teammateHome)
         computer = try? c.decodeIfPresent(SessionComputer.self, forKey: .computer)
+        doing = try? c.decodeIfPresent(String.self, forKey: .doing)
+        branch = try? c.decodeIfPresent(String.self, forKey: .branch)
+        progress = try? c.decodeIfPresent(RowProgress.self, forKey: .progress)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -264,6 +290,9 @@ public struct SessionRow: Codable, Sendable, Hashable, Identifiable {
         try c.encodeIfPresent(teammateId, forKey: .teammateId)
         try c.encodeIfPresent(teammateHome, forKey: .teammateHome)
         try c.encodeIfPresent(computer, forKey: .computer)
+        try c.encodeIfPresent(doing, forKey: .doing)
+        try c.encodeIfPresent(branch, forKey: .branch)
+        try c.encodeIfPresent(progress, forKey: .progress)
     }
 
     /// The mode the session is in, read from its stored permission mode. Nil where the Mac did not say.
@@ -924,9 +953,12 @@ public struct Home: Codable, Sendable, Hashable {
     /// The listed sessions active most recently in that profile, newest first; nil from an older Mac.
     public let recent: [SessionRow]?
     public let forYou: [WorkPreview]?
+    /// How many computers are on: the Mac, and each computer it lists that is running. Nil when the Mac
+    /// could not say, and from an older Mac.
+    public let computersOn: Int?
 
     public init(mac: MacInfo, needsYou: [SessionRow], spaces: [Space], profiles: [Profile]? = nil, profileId: String? = nil,
-                recent: [SessionRow]? = nil, forYou: [WorkPreview]? = nil) {
+                recent: [SessionRow]? = nil, forYou: [WorkPreview]? = nil, computersOn: Int? = nil) {
         self.mac = mac
         self.needsYou = needsYou
         self.spaces = spaces
@@ -934,6 +966,7 @@ public struct Home: Codable, Sendable, Hashable {
         self.profileId = profileId
         self.recent = recent
         self.forYou = forYou
+        self.computersOn = computersOn
     }
 }
 

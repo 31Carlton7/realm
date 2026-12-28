@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import {
-  goalContinuationPrompt, normalizeAnswers, sessionEvent, type AskCard, type DelegatedChild, type FileDiff, type Goal, type Item, type PendingMove, type PlanLimits, type QueuedPrompt, type Run, type Schedule,
+  goalContinuationPrompt, normalizeAnswers, sessionEvent, sessionListRow, type AskCard, type DelegatedChild, type FileDiff, type Goal, type Item, type PendingMove, type PlanLimits, type QueuedPrompt, type Run, type Schedule,
   type Session, type SessionEvent, type Space, type StoredSessionEvent, type Teammate, type TeammateTaskSession, type UsageSessionRow,
 } from "@realm/contracts";
 import { tempAttachmentDir } from "@realm/contracts/src/temp-attachments";
@@ -75,6 +75,9 @@ const STUDIO = "01JMACHINE0000000000000003";
 /** The Realm space's checkouts: its own folder, and a worktree a session was moved to. */
 const CHECKOUT = "01JCHECKOUT000000000000001";
 const WORKTREE = "01JWORKTREE000000000000001";
+/** Home while sessions work: one well into its turn, one just started. */
+const BUSY = "01JBUSY0000000000000000000";
+const STARTED = "01JSTARTED0000000000000000";
 /** The Realm space's teammates and their chats. */
 const CTO = "01JTEAMMATE000000000000001";
 const DESIGNER = "01JTEAMMATE000000000000002";
@@ -582,6 +585,28 @@ async function generate(): Promise<Record<string, unknown>> {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_790_000_500_000);
   const frame = await frames.handle(channel(rpc), "session.screen", { id: S, screenId: SIM, kind: "simulator", maxSide: 1000 }).finally(() => clock.mockRestore());
 
+  // Home while two sessions work: one editing a file on a branch with its checklist under way, one
+  // that has made no call yet this turn; and a computer that is running beside the Mac.
+  const busy = [
+    session(BUSY, "sp1", { title: "Fixing the flaky queue test", status: "running", environmentId: WORKTREE, lastEventSeq: 9, activityAt: 1_790_000_400_000 }),
+    session(STARTED, "sp1", { title: "Reviewing pull request 214", status: "running", environmentId: CHECKOUT, lastEventSeq: 3, activityAt: 1_790_000_300_000 }),
+  ];
+  const busyLog: StoredSessionEvent[] = [
+    { seq: 2, sessionId: BUSY, event: sessionEvent("user_message", { text: "Fix the flaky queue test", attachments: [] }, 1_790_000_390_000) },
+    { seq: 9, sessionId: BUSY, event: sessionEvent("tool_call", { toolUseId: "t-edit", name: "Edit", input: { file_path: "/Users/me/realm/apps/server/src/queue.test.ts", old_string: "a", new_string: "b" }, parentToolUseId: null }, 1_790_000_400_000) },
+    { seq: 3, sessionId: STARTED, event: sessionEvent("user_message", { text: "Review pull request 214", attachments: [] }, 1_790_000_300_000) },
+  ];
+  const working = fakeRpc({ profiles: [profile("p1", "Work", "briefcase-01")], spaces: [space("sp1", "Realm", "code")], sessions: busy, items: busy.map((s) => item(s.id, "sp1", s.title)) }, {
+    "hosts.list": (() => ({ hosts: [
+      { id: "local", kind: "mac", driver: null, name: "This Mac", machine: "MacBook Pro · M4 Max", region: null, state: null, pauseKind: null, available: true, setup: null },
+      { id: "h-gcp", kind: "gcp", driver: { name: "Google Cloud", logo: "googleCloud" }, name: "gcp-small", machine: null, region: "us-central1", state: "running", pauseKind: "stop", available: true, setup: "ready" },
+    ] })) as never,
+    "sessions.events": ((p: { id: string; beforeSeq?: number; limit: number; types?: string[] }) => busyLog
+      .filter((e) => e.sessionId === p.id && (p.beforeSeq === undefined || e.seq < p.beforeSeq) && (!p.types || p.types.includes(e.event.type))).slice(-p.limit)) as never,
+    "environments.get": ((p: { id: string }) => ({ id: p.id, spaceId: "sp1", path: "/Users/me/realm", branch: p.id === WORKTREE ? "billing-queue" : null, kind: "worktree", portBlockStart: null, createdAt: 0, updatedAt: 0 })) as never,
+    "sessions.listAll": (() => busy.map((s) => ({ ...sessionListRow(s), ...(s.id === BUSY ? { progress: { seq: 8, done: 31, total: 48 } } : {}) }))) as never,
+  });
+
   // What a phone answering the open question sends, as the Mac's own card keeps it.
   const answers = { team: "ops", labels: ["bug", "Regression"], token: "tok_live_123", ship: "no" };
   const fixture = {
@@ -589,6 +614,7 @@ async function generate(): Promise<Record<string, unknown>> {
     calls: {
       "home.get": await call("home.get", {}),
       "home.get:profile": await call("home.get", { profileId: "p1" }),
+      "home.get:working": await api.handle(channel(working), "home.get", {}),
       "theme.get": await call("theme.get", {}),
       "space.sessions": await call("space.sessions", { id: "sp1", offset: 0, limit: 4 }),
       "space.sessions:last": await call("space.sessions", { id: "sp1", offset: 4, limit: 4 }),

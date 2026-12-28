@@ -110,6 +110,16 @@ export const SessionRowSchema = z.object({
   /** The computer it runs on, where that is not this Mac. Absent for the Mac's own sessions, and from
    *  a Mac before sessions ran elsewhere. */
   computer: SessionComputerSchema.optional(),
+  /** On a running session, what it is doing now, as the desktop's line for it says: the call's own
+   *  account of itself ("Run the test suite"), a file by its name ("Editing HomeView.swift"), else the
+   *  call's summary. Absent before its turn's first call, on any other row, and from an older Mac. */
+  doing: z.string().optional(),
+  /** On a running session on this Mac, the branch its checkout is on. Absent where it is in no git
+   *  repository, on any other row, and from an older Mac. */
+  branch: z.string().optional(),
+  /** On a running session, how far its newest checklist has got: the steps done and the steps in all.
+   *  Absent with no checklist, on any other row, and from an older Mac. */
+  progress: z.object({ done: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
 });
 export type SessionRow = z.infer<typeof SessionRowSchema>;
 
@@ -601,6 +611,9 @@ export const HomeSchema = z.object({
   forYou: z.array(z.object({
     section: WorkSectionSchema, count: z.number().int().nonnegative(), sessions: z.array(SessionRowSchema),
   })).optional(),
+  /** How many computers are on: this Mac, and each computer the desktop lists that is running. Absent
+   *  when the Mac could not read its computers, and from an older Mac. */
+  computersOn: z.number().int().positive().optional(),
 });
 export type Home = z.infer<typeof HomeSchema>;
 

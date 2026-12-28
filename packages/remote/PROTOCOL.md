@@ -395,6 +395,11 @@ SessionRow {
   moving?: true           being moved to another checkout (`session.move`); absent otherwise
   goal?: {status, objective}
                           the goal it pursues, by `Goal.status`; absent for none
+  doing?: string          running: what it is doing now, in the desktop's words for its newest call
+                          this turn ("Run the test suite", "Editing HomeView.swift")
+  branch?: string         running on this Mac: the branch its checkout is on
+  progress?: {done, total}
+                          running: how far its newest checklist has got
 }
 ```
 
@@ -402,6 +407,9 @@ SessionRow {
 - A session being moved is `running` with `moving: true`: `running` is the word a phone from before
   moves already waits on, and a newer one says Moving.
 - `needsYou` is true exactly when the row is in `home.get`'s `needsYou`.
+- `doing`, `branch` and `progress` are sent only by `home.get`, only on running rows, and only when
+  the Mac has them; a phone shows what it showed before for each one that is absent. Neither side
+  makes up an estimate of time left.
 - **Lists are ordered by `activityAt`**, as the desktop's are, and a row's age is read from it.
   `updatedAt` moves whenever the Mac writes the row, for a change of settings or a rename as much as
   for a message, so a session set up again is not one that moved. A Mac before Plan 29 sends no
@@ -528,7 +536,7 @@ else keeps its own name, whatever it looks like.
 | Method | Params | Result |
 |---|---|---|
 | `ping` | `{}` | `{at: ms}`, the Mac's clock |
-| `home.get` | `{profileId?}` | `{mac: {name}, needsYou: [SessionRow], spaces: [Space], profiles?: [Profile], profileId?: string\|null, recent?: [SessionRow]}` |
+| `home.get` | `{profileId?}` | `{mac: {name}, needsYou: [SessionRow], spaces: [Space], profiles?: [Profile], profileId?: string\|null, recent?: [SessionRow], computersOn?: int}`. `computersOn` counts this Mac and each computer the desktop lists that is running; absent when the Mac could not read its computers. |
 | `theme.get` | `{}` | `{light: ThemeFace, dark: ThemeFace}`: the Mac's theme. See below. |
 | `space.sessions` | `{id, offset?: int = 0, limit?: int = 50}` | `{sessions: [SessionRow], more: bool}`. `limit` is at most 100. |
 | `session.open` | `{id, limit?: int = 200, from?: int}` | `{session: SessionRow, rows: [Row], hasMore: bool, hint?: string\|null, queued?: [QueuedMessage], move?: PendingMove\|null, goal?: Goal\|null, todos?: [Todo]}`. `limit` is at most 1,000. `from` is a row's `seq`, a search's match: the rows reach back to it where it is further back than `limit`, up to 1,000 rows in all. An older Mac ignores it. |

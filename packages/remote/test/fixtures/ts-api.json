@@ -1091,6 +1091,202 @@
         }
       ]
     },
+    "home.get:working": {
+      "mac": {
+        "name": "MacBook Pro"
+      },
+      "needsYou": [],
+      "spaces": [
+        {
+          "id": "sp1",
+          "name": "Realm",
+          "icon": "code",
+          "color": "#7c6cff",
+          "iconKind": "glyph",
+          "glyph": "code",
+          "profileId": "p1",
+          "sessions": [
+            {
+              "id": "01JBUSY0000000000000000000",
+              "title": "Fixing the flaky queue test",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000400000,
+              "pinned": false,
+              "doing": "Editing queue.test.ts",
+              "branch": "billing-queue",
+              "progress": {
+                "done": 31,
+                "total": 48
+              }
+            },
+            {
+              "id": "01JSTARTED0000000000000000",
+              "title": "Reviewing pull request 214",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000300000,
+              "pinned": false
+            }
+          ],
+          "more": 0
+        }
+      ],
+      "profiles": [
+        {
+          "id": "p1",
+          "name": "Work",
+          "icon": "briefcase-01",
+          "color": "#6b7280",
+          "iconKind": "glyph",
+          "glyph": "briefcase-01",
+          "needsYou": 0
+        }
+      ],
+      "profileId": null,
+      "recent": [
+        {
+          "id": "01JBUSY0000000000000000000",
+          "title": "Fixing the flaky queue test",
+          "spaceId": "sp1",
+          "spaceName": "Realm",
+          "agent": "claude",
+          "model": "claude-opus-5-5",
+          "status": "running",
+          "needsYou": false,
+          "unread": false,
+          "updatedAt": 1790000000000,
+          "agentName": "Claude",
+          "agentMark": "claude",
+          "modelLabel": "Opus 5.5",
+          "createdAt": 0,
+          "effort": null,
+          "permissionMode": "default",
+          "activityAt": 1790000400000,
+          "pinned": false,
+          "doing": "Editing queue.test.ts",
+          "branch": "billing-queue",
+          "progress": {
+            "done": 31,
+            "total": 48
+          }
+        },
+        {
+          "id": "01JSTARTED0000000000000000",
+          "title": "Reviewing pull request 214",
+          "spaceId": "sp1",
+          "spaceName": "Realm",
+          "agent": "claude",
+          "model": "claude-opus-5-5",
+          "status": "running",
+          "needsYou": false,
+          "unread": false,
+          "updatedAt": 1790000000000,
+          "agentName": "Claude",
+          "agentMark": "claude",
+          "modelLabel": "Opus 5.5",
+          "createdAt": 0,
+          "effort": null,
+          "permissionMode": "default",
+          "activityAt": 1790000300000,
+          "pinned": false
+        }
+      ],
+      "forYou": [
+        {
+          "section": "needsYou",
+          "count": 0,
+          "sessions": []
+        },
+        {
+          "section": "newResults",
+          "count": 0,
+          "sessions": []
+        },
+        {
+          "section": "working",
+          "count": 2,
+          "sessions": [
+            {
+              "id": "01JBUSY0000000000000000000",
+              "title": "Fixing the flaky queue test",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000400000,
+              "pinned": false,
+              "doing": "Editing queue.test.ts",
+              "branch": "billing-queue",
+              "progress": {
+                "done": 31,
+                "total": 48
+              }
+            },
+            {
+              "id": "01JSTARTED0000000000000000",
+              "title": "Reviewing pull request 214",
+              "spaceId": "sp1",
+              "spaceName": "Realm",
+              "agent": "claude",
+              "model": "claude-opus-5-5",
+              "status": "running",
+              "needsYou": false,
+              "unread": false,
+              "updatedAt": 1790000000000,
+              "agentName": "Claude",
+              "agentMark": "claude",
+              "modelLabel": "Opus 5.5",
+              "createdAt": 0,
+              "effort": null,
+              "permissionMode": "default",
+              "activityAt": 1790000300000,
+              "pinned": false
+            }
+          ]
+        },
+        {
+          "section": "recent",
+          "count": 0,
+          "sessions": []
+        }
+      ],
+      "computersOn": 2
+    },
     "theme.get": {
       "light": {
         "name": "one",
