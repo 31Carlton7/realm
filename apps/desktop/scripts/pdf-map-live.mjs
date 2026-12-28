@@ -10,6 +10,8 @@
  *   2. a 600-page file merges into bands; a press near the foot goes near the end
  *   3. a one-page file draws no map; a narrow pane draws none
  *   4. pictures in Dark, Light, One (both faces) and Rosé Pine (both faces)
+ *   5. whole-window pictures in an owner-like look, set as a user sets it (settings, then a reload):
+ *      One by day, Atomize by night (the seed frame-edge-live.mjs carries), Sky Canyon, the pane at 0
  *
  * LIVE_DO=speed instead times scrolling with the map's build against another: each name in LIVE_ORDER
  * (default a,b,a,b,…) is a build at apps/desktop/out-<name> with its server at apps/server/dist-<name>,
@@ -28,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { cjkPdf, denseTextPdf, manyPagesPdf, textPdf } from "./pdf-fixtures.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 import { setupLiveSpace } from "./lib/onboarding.mjs";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { MOD_KEY } from "./lib/mod-key.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -239,7 +242,7 @@ async function boot() {
     reapPort(SERVER_PORT);
     fs.rmSync(scratch, { recursive: true, force: true });
   };
-  return { c, stop };
+  return { c, stop, home };
 }
 
 /** Puts a theme on and waits until the window wears it, so a picture is of the face it is named for. */
@@ -247,14 +250,109 @@ async function theme(c, mode, name) {
   await evalIn(c, `(async () => { const s = ${STORE}.getState(); await s.setThemeName(${js(mode)}, ${js(name)}); await s.setThemePref(${js(mode)}); return true; })()`);
   const worn = await until(() => evalIn(c, `(() => { const r = document.documentElement; return r.dataset.mode === ${js(mode)} && (r.dataset.theme || "realm") === ${js(name)} ? r.dataset.mode + "/" + (r.dataset.theme || "realm") : null; })()`), 5000, `theme ${mode} ${name}`);
   await sleep(600);
+  console.log("THEME-WHERE", mode, name, js(await themeWhere(c)));
   return worn;
+}
+
+/** Where --canvas comes from at each level, and what the store says the theme is. */
+const themeWhere = (c) => evalIn(c, `(() => {
+  const r = document.documentElement, at = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).getPropertyValue("--canvas").trim() : null; };
+  return { inline: r.style.getPropertyValue("--canvas"), root: at(":root"), pane: at(".documents-pane"), body: at(".pdf-body"),
+    bodyBg: document.querySelector(".pdf-body") ? getComputedStyle(document.querySelector(".pdf-body")).backgroundColor : null,
+    dataTheme: r.dataset.theme ?? null, mode: r.dataset.mode, names: ${STORE}.getState().themeNames };
+})()`);
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(String(msg.id))?.(msg); });
+  return {
+    ready: new Promise((res) => ws.addEventListener("open", res)),
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+/** The owner-like look. Atomize is the seed frame-edge-live.mjs keeps in the repo, not the owner's file. */
+const LOOK = { "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
+  "ui.paneAlpha": 0, "ui.groundAlpha": 55, "ui.backgroundOriginal": false };
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+
+async function openFind(c, word, count) {
+  await evalIn(c, `document.querySelector('.pdf-view').focus(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", ${MOD_KEY}: true, bubbles: true })); true`);
+  await until(() => evalIn(c, `!!document.querySelector('.pdf-find-field')`), 5000, "find field");
+  await evalIn(c, `(() => { const f = document.querySelector('.pdf-find-field'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, ${js(word)}); f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+  await until(() => evalIn(c, `/of ${count}/.test(document.querySelector('.pdf-find-count')?.textContent ?? '')`), 15000, `${count} hits`);
+  await sleep(500);
+}
+
+/** Section 5: the look set through settings and a reload, as a person's choice arrives, then whole-window pictures. */
+async function looks(c, home) {
+  fs.mkdirSync(path.join(home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+  const api = rpc(SERVER_PORT, await daemonToken(home));
+  await api.ready;
+  for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+  await c.send("Page.reload");
+  await sleep(1000);
+  await until(() => evalIn(c, `!!document.querySelector('.app') && !document.querySelector('.onboarding')`), 30000, "the window after the look's reload");
+  await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  await evalIn(c, `(() => { const r = document.documentElement; r.removeAttribute('data-window-inactive');
+    new MutationObserver(() => r.removeAttribute('data-window-inactive')).observe(r, { attributes: true, attributeFilter: ['data-window-inactive'] }); return true; })()`);
+  if (!(await evalIn(c, `!!document.querySelector('.documents-pane')`))) await paletteRow(c, "Documents");
+  await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`), 15000, "documents pane after reload");
+  const faces = new Set();
+  for (const [mode, label, name] of [["light", "one-light", "one"], ["dark", "atomize", "atomize-color-theme"]]) {
+    await api.call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => evalIn(c, `document.documentElement.dataset.mode === ${js(mode)}`), 10000, label);
+    await sleep(800);
+    await openFile(c, "lecture.pdf");
+    await sleep(800);
+    const where = await themeWhere(c);
+    console.log("LOOK-WHERE", label, js(where));
+    check(`the window wears ${label} from settings`, where.dataTheme === name && where.names?.[mode] === name, where);
+    faces.add(where.bodyBg + " " + where.root);
+    await openFind(c, "lighthouse", 8);
+    await shot(c, `window-${label}-find`);
+    await evalIn(c, `(() => { document.querySelector('.pdf-find-field')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
+    await openFile(c, "book.pdf");
+    await sleep(800);
+    const m = await mapState(c);
+    const s = m.shapes.at(-4);
+    await mouse(c, "mousePressed", m.box.x + 20, m.box.y + s.y + 1);
+    await mouse(c, "mouseReleased", m.box.x + 20, m.box.y + s.y + 1);
+    await until(async () => Number((await mapState(c)).field) > 560, 5000, "near the end");
+    await evalIn(c, `document.activeElement?.blur(); true`);
+    await sleep(1500);
+    await shot(c, `window-${label}-long`);
+    await evalIn(c, `document.querySelector('.documents-pane .documents-more').click(); true`);
+    await until(() => evalIn(c, `[...document.querySelectorAll('.menu [role="menuitemcheckbox"]')].some((e) => e.textContent.includes('Page map'))`), 5000, "Page map in the menu");
+    await sleep(300);
+    await shot(c, `window-${label}-menu`);
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+  }
+  check("One light and Atomize paint differently", faces.size === 2, [...faces]);
+  api.close();
 }
 
 /** The shape a point of the map is in, by index: the page under it while every page is its own. */
 const shapeAt = (shapes, y) => shapes.findIndex((s) => y >= s.y - 0.5 && y <= s.y + s.h + 0.5);
 
 async function checks() {
-  const { c, stop } = await boot();
+  const { c, stop, home } = await boot();
   try {
     // A see-through pane shows the runner's desktop, not the theme: the pictures need the theme's own ground.
     await evalIn(c, `(async () => { const s = ${STORE}.getState(); await s.setBackground("off"); await s.setPaneAlpha(100); return true; })()`);
@@ -366,6 +464,8 @@ async function checks() {
     check("a narrow pane draws no map", narrow < 560 ? (await mapState(c)) === null : true, { body: narrow });
     if (narrow >= 560) console.log("NOTE the pane stayed wider than 560 at a 760px window; narrow case not reached");
     await shot(c, "map-dark-narrow");
+    await c.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    await looks(c, home);
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
   } finally { await stop(); }
