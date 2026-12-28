@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { daemonToken, stopDaemons, tokenProtocols } from "./lib/daemon-token.mjs";
 import { openSideTool } from "./lib/side-tools.mjs";
+import { setupLiveSpace } from "./lib/onboarding.mjs";
 import { spawnLiveElectron, reapPort } from "./lib/live-app.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -276,21 +277,19 @@ const PASSES = [
 async function main() {
   let c = await boot();
   await evalIn(c, awake);
-  await until(() => evalIn(c, `!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
-  await evalIn(c, `(() => {
-    const input = document.querySelector('.onboarding input:not([type=radio])');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "School");
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.closest("form").requestSubmit(); return true; })()`);
-  await until(() => evalIn(c, `!!document.querySelector('.composer')`), 30_000, "composer");
+  await setupLiveSpace({ send: c.send, eval: (e) => evalIn(c, e) }, "School");
+  // The first-run sidebar stays until the window is drawn again, and it hides sessions made over RPC.
+  await evalIn(c, "location.reload()").catch(() => {});
+  await until(() => evalIn(c, `!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 30_000, "the ordinary sidebar");
   await evalIn(c, awake);
 
   api = rpc(SERVER_PORT, await daemonToken(home));
   await api.ready;
   for (const s of await api.call("sessions.listAllFull", {})) await api.call("sessions.setAgent", { id: s.id, agentKind: "fake" });
   const [school] = await api.call("spaces.list", {});
-  fs.mkdirSync(path.join(school.folderPath, "guides"), { recursive: true });
-  fs.writeFileSync(path.join(school.folderPath, "guides", GUIDE_NAME), GUIDE);
+  const root = (await api.call("environments.list", { spaceId: school.id })).find((e) => e.kind === "primary").path;
+  fs.mkdirSync(path.join(root, "guides"), { recursive: true });
+  fs.writeFileSync(path.join(root, "guides", GUIDE_NAME), GUIDE);
   await api.call("sessions.create", { spaceId: school.id, agentKind: "fake", title: STUDY, permissionMode: "default" });
   for (const s of await api.call("sessions.listAllFull", {})) if (s.agentKind !== "fake") await api.call("sessions.setAgent", { id: s.id, agentKind: "fake" });
 
