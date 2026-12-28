@@ -3,7 +3,7 @@ import { readStyles } from "./test-utils/read-styles";
 
 /* A hovered background tab fades only where its × is. The mask sits on the label, which ends at the
    tab's end padding, so its stops are measured from the ×; on the title, a centred short name lost its
-   last letters with the × far away. tab-hover-fade-live.mjs checks the painted pixels. */
+   last letters with the × far away. tab-hover-fade-live.mjs checks the pixels and the clicks. */
 const css = readStyles().replace(/\/\*[\s\S]*?\*\//g, "");
 const bodyOf = (selector: string): string => {
   const at = css.indexOf(`${selector} {`);
@@ -16,14 +16,18 @@ const lengths = (body: string, prop: string): number[] =>
 const nth = (body: string, prop: string, i: number): number => lengths(body, prop)[i] ?? NaN;
 
 describe("tab hover fade", () => {
-  const mask = bodyOf(".pane-tab:where(:not([data-active], [data-sound]):has(> .pane-tab-close)) .pane-tab-label");
-  const [clear = NaN, full = NaN] = (mask.match(/\d+px/g) ?? []).map(parseFloat);
+  const mask = bodyOf(".pane-tab:where(:not([data-active], [data-sound])) .pane-tab-label");
+  const [clear = NaN, full = NaN] = (mask.match(/mask-image:[^;]*/)?.[0].match(/\d+px/g) ?? []).map(parseFloat);
 
   it("masks the label, never the title", () => {
     expect(mask).toContain("--tab-veil");
     expect(bodyOf(".pane-tab:not([data-active]) .pane-tab-label")).toContain("transition: --tab-veil");
     expect(css).not.toMatch(/\.pane-tab-title \{[^}]*mask-image/);
     expect(bodyOf(".pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-label")).toContain("--tab-veil: 1");
+  });
+
+  it("leaves the click layer the tab's padding", () => {
+    expect(mask).toContain("mask-clip: no-clip");
   });
 
   it("clears the ×, its hover disc included, from the label's right edge and no further", () => {

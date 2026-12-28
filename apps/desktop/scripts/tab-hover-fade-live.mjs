@@ -11,8 +11,10 @@
  *
  *   - a name that ends before the fade starts keeps its last letters when hovered (its ink in its
  *     last 24px holds at least 85% of what it had at rest);
- *   - a name that runs into the ×'s spot still fades there (the ink 16 to 28px in from the label's
- *     right edge drops under 75%), and still ends in its ellipsis.
+ *   - a name that runs into the ×'s spot still fades there (the ink 22 to 34px in from the tab's right
+ *     edge drops under 75%), and a cut one still ends in its ellipsis;
+ *   - hovered, a press on the tab's padding or on the faded end still lands on the label, and one on
+ *     the × on the ×.
  *
  * Both strips are shot at rest and hovered, in dark and light, into LIVE_SHOT_DIR.
  */
@@ -246,7 +248,7 @@ try {
       if (t.active) continue;
       await hover(tabExpr("pane", t.i), true);
       const y = (t.tab.top + t.tab.bottom) / 2;
-      const hits = await ev(`[${t.tab.left + 3}, ${t.label.right - 22}].map((x) => !!document.elementFromPoint(x, ${y})?.closest('.pane-tab-label'))`);
+      const hits = await ev(`[${t.tab.left + 3}, ${t.tab.right - 28}].map((x) => !!document.elementFromPoint(x, ${y})?.closest('.pane-tab-label'))`);
       const close = await ev(`!!document.elementFromPoint(${t.tab.right - 12}, ${y})?.closest('.pane-tab-close')`);
       await hover(tabExpr("pane", t.i), false);
       check(`pane ${width} "${t.name.slice(0, 24)}": hovered, the padding and the faded end take the label's click, the × its own`, hits.every(Boolean) && close, { hits, close });
@@ -256,8 +258,9 @@ try {
         const t = await bringIn(which, i);
         if (t.active) continue;
         const at = `${which} ${width} "${t.name.slice(0, 24)}"`;
-        // Where the label's fade starts: 28px in from its right edge, where the × is (main.css).
-        const fadeFrom = t.label.right - 28;
+        // Where the fade starts: 34px in from a pane tab's right edge, where its × is (main.css). A
+        // Documents tab keeps its × in the row, so its name has to end before the ×'s spot.
+        const fadeFrom = which === "pane" ? t.tab.right - 34 : t.label.right - 28;
         if (!t.cut && t.textRight <= fadeFrom) {
           const from = t.textRight - 24, to = t.textRight + 1;
           const rest = await inkIn(t, from, to);
@@ -266,8 +269,9 @@ try {
           await hover(tabExpr(which, t.i), false);
           check(`${at}: a name clear of the × keeps its last letters when hovered`, rest > 0 && hovered / rest >= 0.85,
             { rest: Math.round(rest), hovered: Math.round(hovered), ratio: Math.round((hovered / rest) * 100) / 100, textRight: Math.round(t.textRight), fadeFrom: Math.round(fadeFrom) });
-        } else if (which === "pane" && t.cut) {
-          const from = t.label.right - 28, to = t.label.right - 16;
+        } else if (which === "pane") {
+          // Cut, or a narrow tab just as wide as the name: either way its end is in the ×'s spot.
+          const from = fadeFrom, to = fadeFrom + 12;
           const rest = await inkIn(t, from, to);
           await hover(tabExpr(which, t.i), true);
           const hovered = await inkIn(t, from, to);
@@ -275,9 +279,9 @@ try {
           await hover(tabExpr(which, t.i), false);
           check(`${at}: a name that runs under the × fades there when hovered`, rest > 0 && hovered / rest < 0.75,
             { rest: Math.round(rest), hovered: Math.round(hovered), ratio: Math.round((hovered / rest) * 100) / 100 });
-          check(`${at}: and still ends in its ellipsis`, !!still[t.i]?.cut, { cut: still[t.i]?.cut });
+          if (t.cut) check(`${at}: and still ends in its ellipsis`, !!still[t.i]?.cut, { cut: still[t.i]?.cut });
         } else {
-          console.log("NOTE", at, which === "docs" ? "keeps its × in the row, so nothing fades" : "fits but ends where the fade starts", js({ cut: t.cut, textRight: Math.round(t.textRight), fadeFrom: Math.round(fadeFrom) }));
+          console.log("NOTE", at, "is cut short of its × in the row, so nothing fades", js({ cut: t.cut, textRight: Math.round(t.textRight), fadeFrom: Math.round(fadeFrom) }));
         }
       }
     }

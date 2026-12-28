@@ -220,10 +220,11 @@ button.panel-title:hover { background: var(--fill-2); }
    at rest, since a gradient swapped in on hover would cut in. The mask is on the label, which ends at
    the tab's 6px end padding where the × does, so only a name that runs under the × fades; on the
    centred title it took the end of a short name with the × far away. Clear for the × (12px) and its
-   hover disc (3px more), back to full over 12px. A tab with sound or asking to confirm has its × in
-   the row, and the selector keeps the label's weight so a pin cut to its glyph can drop the mask. */
+   hover disc (3px more), back to full over 12px. Clipped to the label, a mask would also clip the click
+   layer that fills the tab (#1241), so it is not. A tab with sound has its × in the row, and the
+   selector keeps the label's weight so a pin cut to its glyph can drop the mask. */
 @property --tab-veil { syntax: "<number>"; inherits: false; initial-value: 0; }
-.pane-tab:where(:not([data-active], [data-sound]):has(> .pane-tab-close)) .pane-tab-label {
+.pane-tab:where(:not([data-active], [data-sound])) .pane-tab-label { mask-clip: no-clip;
   mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 16px, #000 28px); }
 .pane-tab:not([data-active]) .pane-tab-label { transition: --tab-veil var(--dur-hover) var(--ease-out); }
 .pane-tab:not([data-active]):is(:hover, :focus-within) .pane-tab-label { --tab-veil: 1; }
