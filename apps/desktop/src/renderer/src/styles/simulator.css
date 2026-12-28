@@ -303,7 +303,7 @@
 .ip-generate-prompt { min-height: 56px; resize: vertical; padding: 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); border: var(--hairline-w) solid var(--line);
   background: var(--canvas); color: var(--ink); font: inherit; font-size: var(--t-small); }
 .ip-generate .ip-grid { padding: 0; border-top: var(--hairline-w) solid var(--line); padding-top: 10px; }
-.ip-pending .gen-mark { --gen-ring: 26px; }
+.ip-pending .gen-frame { width: 12px; height: 12px; }
 .ip-error { color: var(--orange); font-size: var(--t-meta); }
 
 .group-new { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 4px 8px; border-radius: var(--r-ctl); corner-shape: var(--corner-sm);

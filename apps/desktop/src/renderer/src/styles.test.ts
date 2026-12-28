@@ -5068,28 +5068,23 @@ describe("§6 do-NOT-animate list", () => {
     expect(reduced).toContain(".spinner-cell:nth-child(7) { opacity: .36; }");
   });
 
-  it("the generating canvas turns one compositor ring round a still glyph, and stills to the glyph", () => {
-    /* The owner's ask (10-23): the dotted lattice was busy, so the canvas is a quiet well with the
-       kind's glyph and one slow ring. The ring turns by `rotate`, which the compositor takes — a
-       wandering mask or a moving `background-position` repaints the box every frame. */
-    const spin = bodiesFor(".gen-spin").join(" ");
-    expect(spin).toMatch(/animation: gen-turn var\(--gen-turn\) linear infinite/);
-    expect(css).toMatch(/@keyframes gen-turn \{\s*to \{ rotate: 1turn; \}\s*\}/);
-    // On the mark, not the canvas: the icon picker's tile turns the same ring with no canvas round it.
-    expect(bodiesFor(".gen-mark").join(" ")).toMatch(/--gen-turn: 1\.8s/);
-    // The arc's head is one custom property, a rung brighter on the dark face so the turn is seen.
-    expect(spin).toContain("var(--gen-arc) 360deg");
-    expect(bodiesFor(".gen-mark").join(" ")).toContain("--gen-arc: var(--ink)");
-    expect(bodiesFor(':root[data-mode="light"] .gen-mark').join(" ")).toContain("--gen-arc: var(--ink-2)");
-    // Nothing of the lattice is left to repaint.
-    expect(css).not.toMatch(/\.gen-(dots|glow)\b|gen-morph/);
-    // Under Reduce motion the ring goes rather than freezing mid-turn, and the glyph stays.
-    const reduced = blockAfter("@media (prefers-reduced-motion: reduce)").replace(/\s+/g, " ");
-    expect(reduced).toContain(".gen-spin { display: none; }");
-    expect(reduced).not.toContain(".gen-glyph");
-    // A loop that cannot rest pauses when nobody is looking.
-    expect(RULES.flatMap(partsOf)).toContain(":root[data-quiet] .gen-spin");
+  it("a picture on its way fills its frame three times on the compositor, and never rests full", () => {
+    const fill = bodiesFor(".gen-frame > i").join(" ");
+    // Three fills and no fill-mode, so the last one ends on the empty frame: a full frame reads as done.
+    expect(fill).toMatch(/animation: gen-fill 1\.4s var\(--ease-in-out-strong\) 3;/);
+    expect(fill).toContain("transform: scaleY(0)");
+    const frames = blockAfter("@keyframes gen-fill");
+    expect(frames.match(/[a-z-]+(?=:)/g)!.every((p) => p === "transform" || p === "opacity")).toBe(true);
+    expect(frames).toMatch(/100% \{ transform: scaleY\(1\); opacity: 0; \}/);
+    // The shape of what is coming: a square for an image, 16 by 10 for a video.
+    expect(bodiesFor(".gen-frame").join(" ")).toMatch(/width: 13px; height: 13px/);
+    expect(bodiesFor('.gen-frame[data-kind="video"]').join(" ")).toMatch(/width: 16px; height: 10px/);
+    // The ring it replaced is gone, not hidden.
+    expect(css).not.toMatch(/\.gen-(spin|mark|canvas|wrap|glyph)\b|gen-turn/);
+    // A window nobody is looking at pauses it where it stands.
+    expect(RULES.flatMap(partsOf)).toContain(":root[data-quiet] .gen-frame > i");
   });
+
 });
 
 /** The three layout regressions the space page and the icon picker shipped with. All of them are

@@ -2,7 +2,7 @@ import { SPACE_ICONS } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { GeneratingMark } from "../panes/session/media/MediaView";
+import { GeneratingFrame } from "../panes/session/media/MediaView";
 import { useApp } from "../state/store";
 import { SpaceIcon } from "./SpaceIcon";
 import { useAnchoredPopover } from "./use-anchored-popover";
@@ -213,7 +213,7 @@ function IconPickerPopover({ icon, profileId, anchorRef, onClose, onPick, footer
           {genError && <p className="ip-error">{genError}</p>}
           <div className="ip-grid" ref={grid}>
             {/* Where the icon will land, turning the transcript's own ring for a picture on its way. */}
-            {generating && <span className="icon-choice ip-pending" role="img" aria-label="Generating an icon"><GeneratingMark size={14} /></span>}
+            {generating && <span className="icon-choice ip-pending" role="img" aria-label="Generating an icon"><GeneratingFrame /></span>}
             {generated.map((a) => (
               <button key={a.id} type="button" role="radio" aria-checked={icon === `asset:${a.id}`} aria-label={a.prompt ?? "Generated icon"}
                 title={a.prompt ?? undefined} className="icon-choice" data-selected={icon === `asset:${a.id}` || undefined}

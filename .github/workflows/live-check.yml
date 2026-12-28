@@ -75,6 +75,7 @@ on:
           - floating-chat-live.mjs
           - floating-pane-live.mjs
           - frame-edge-live.mjs
+          - generating-row-live.mjs
           - header-prompter-live.mjs
           - hover-all-live.mjs
           - hover-audit-live.mjs
