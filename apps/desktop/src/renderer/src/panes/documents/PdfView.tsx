@@ -22,7 +22,7 @@ import { isOutsideTab } from "./home-model";
 import { clearPdfMarks, landPdfGoto, markTop, pendingPdfGoto, usePdfAgent } from "./pdf-agent";
 import type { PdfAgentMark } from "@realm/contracts";
 import { prefersReducedMotion } from "../../reduced-motion";
-import { placeNote, type Box } from "./pdf-notes";
+import { marginWidth, placeNote, type Box } from "./pdf-notes";
 
 /** How long a zoom has to hold still before the pages are drawn again at the new scale. Until then
  *  the bitmaps already drawn are stretched, so a pinch never waits on paint. */
@@ -902,24 +902,35 @@ const NO_MEASURE = { quotes: new Map<string, Box[]>(), words: [] as Box[] };
  */
 function AgentMarks({ marks, quoteBoxes, words }: { marks: AgentMarkView[]; quoteBoxes: ReadonlyMap<string, Box[]>; words: Box[] }) {
   const host = useRef<HTMLDivElement>(null);
-  const [spots, setSpots] = useState<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  const [spots, setSpots] = useState<ReadonlyMap<string, Box & { narrowed: boolean }>>(new Map());
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   useLayoutEffect(() => {
     const el = host.current;
     if (!el || el.clientWidth === 0 || el.clientHeight === 0) return;
     const cover: Box[] = [...words];
     for (const { mark } of marks) { cover.push(...(quoteBoxes.get(mark.id) ?? [])); if (mark.box) cover.push(mark.box); }
+    const W = el.clientWidth, H = el.clientHeight;
+    // At least a short word's width, or the note is a column of letters.
+    const margin = marginWidth(words, 72 / W);
     setSpots((prev) => {
-      const next = new Map<string, { x: number; y: number }>();
+      const next = new Map<string, Box & { narrowed: boolean }>();
       for (const { mark } of marks) {
         if (!mark.note) continue;
         const note = el.querySelector<HTMLElement>(`[data-note="${CSS.escape(mark.id)}"]`);
         if (!note) { const was = prev.get(mark.id); if (was) next.set(mark.id, was); continue; }
-        const size = { w: note.offsetWidth / el.clientWidth, h: note.offsetHeight / el.clientHeight };
+        // Measured at its natural width and, where a margin is free, at the margin's width.
+        const width = note.style.width;
+        note.style.width = "";
+        const sizes = [{ w: note.offsetWidth / W, h: note.offsetHeight / H }];
+        if (margin !== null && margin < sizes[0]!.w) {
+          note.style.width = `${margin * W}px`;
+          sizes.push({ w: note.offsetWidth / W, h: note.offsetHeight / H });
+        }
+        note.style.width = width;
         const strokes = quoteBoxes.get(mark.id) ?? [];
-        const spot = placeNote(size, mark.box ?? around(strokes), mark.box ?? strokes.at(-1) ?? null, cover);
-        next.set(mark.id, spot);
-        cover.push({ ...spot, ...size });
+        const spot = placeNote(sizes, mark.box ?? around(strokes), mark.box ?? strokes.at(-1) ?? null, cover);
+        next.set(mark.id, { ...spot, narrowed: spot.w !== sizes[0]!.w });
+        cover.push(spot);
       }
       return next;
     });
@@ -929,7 +940,7 @@ function AgentMarks({ marks, quoteBoxes, words }: { marks: AgentMarkView[]; quot
     <div ref={host} className="pdf-agent-marks">
       {marks.map(({ mark }) => {
         const spot = spots.get(mark.id);
-        const at = spot ? { left: pct(spot.x), top: pct(spot.y) } : { left: 0, top: 0, visibility: "hidden" as const };
+        const at = spot ? { left: pct(spot.x), top: pct(spot.y), ...(spot.narrowed ? { width: pct(spot.w) } : {}) } : { left: 0, top: 0, visibility: "hidden" as const };
         return (
           <div key={mark.id} className="pdf-agent-mark" data-mark={mark.id}>
             {(quoteBoxes.get(mark.id) ?? []).map((b, i) => <span key={i} aria-hidden="true" className="pdf-agent-highlight" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }} />)}
