@@ -1,4 +1,5 @@
 import { DEFAULT_CLOUD_HOST_SPECS, BlaxelSandboxOptionsSchema, newId, type CloudHost, type CloudHostSpec, type CloudHostState } from "@realm/contracts";
+import { refuseUnlisted } from "../computers/drivers";
 import { CtlError } from "../ctl/errors";
 import { NotFoundError } from "../store/rows";
 import type { CloudHostsStore, HostReach } from "../store/cloud-hosts";
@@ -123,6 +124,8 @@ export class CloudHostService {
     if (!p.update) throw new CtlError("CLOUD_SPEC_FIXED", `A ${host.provider} machine cannot be changed after it is made`);
     if (host.providerRef === null) throw new CtlError("CLOUD_HOST_GONE", `${host.name} was never made`);
     if (spec.provider !== host.provider) throw new CtlError("CLOUD_SPEC_MISMATCH", `A ${spec.provider} shape cannot change a ${host.provider} machine`);
+    const driver = this.providers.driver(host.provider);
+    if (driver) refuseUnlisted(driver, host.spec, spec);
     const kept = host.provider === "blaxel" ? sandboxChange(host.spec, spec) : machineTypeChange(host.spec, spec);
     try {
       await p.update(host.providerRef, kept);

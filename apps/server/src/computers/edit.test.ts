@@ -205,6 +205,29 @@ describe("ComputerEdits", () => {
     }
   });
 
+  it("refuses a machine type the driver does not offer before asking the provider or Realm there anything", async () => {
+    const { hosts, setups, gcp, edits, store, told, askedBusy } = setup();
+    const made = await hosts.add("gcp", null);
+    setups.setState(made.id, "ready");
+    const asked = gcp.calls.length;
+    const refused = edits.edit(made.id, { name: "renamed", options: { size: "n2-standard-2", idleStopMinutes: 60 } });
+    await expect(refused).rejects.toBeInstanceOf(CtlError);
+    await expect(refused).rejects.toMatchObject({ code: "CLOUD_SPEC_FIXED", message: expect.stringContaining("not n2-standard-2") });
+    expect(gcp.calls.slice(asked)).toEqual([]);
+    expect(told).toEqual([]);
+    expect(askedBusy).toEqual([]);
+    expect(store.get(made.id)).toMatchObject({ name: made.name, spec: { size: "e2-standard-4", idleStopMinutes: 30 } });
+  });
+
+  it("saves the other fields of a machine made with a type the driver no longer offers", async () => {
+    const { hosts, setups, gcp, edits } = setup();
+    const made = await hosts.add("gcp", null, { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "n2-standard-2" });
+    setups.setState(made.id, "ready");
+    const state = await edits.edit(made.id, { name: "renamed", options: { size: "n2-standard-2", idleStopMinutes: 60 } });
+    expect(state).toMatchObject({ name: "renamed", options: { size: "n2-standard-2", idleStopMinutes: 60 } });
+    expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
+  });
+
   it("changes a stopped VM's machine type, or one with no Realm on it, without asking Realm there", async () => {
     const { hosts, setups, gcp, edits, askedBusy } = setup({ turn: true });
     const stopped = await hosts.add("gcp", null);
