@@ -16,6 +16,13 @@ struct SessionInfoSheet: View {
     @State private var expandedSubagents: Set<String> = []
     @State private var openPane: PaneOpening?
 
+    /// The demo's info shot opens at full height, so its whole Files list is in the picture.
+    #if DEBUG
+    private static var demoFull: Bool { Demo.showsInfo }
+    #else
+    private static let demoFull = false
+    #endif
+
     var body: some View {
         let transcript = model.store.transcript(sessionId)
         let row = transcript.session.map { model.rowEdits.applied(to: $0) ?? $0 }
@@ -116,7 +123,7 @@ struct SessionInfoSheet: View {
             }
         }
         // At the accessibility sizes half the screen holds less than the first section.
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize || Self.demoFull ? [.large] : [.medium, .large])
         // Pulled up to full height the system's sheet turns opaque white, and the cards go with it.
         .presentationBackground(Ground.grouped)
         .fullScreenCover(item: $gallery) { shown in
