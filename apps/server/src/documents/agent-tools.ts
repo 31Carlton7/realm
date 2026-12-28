@@ -31,7 +31,7 @@ const LINE_MAX = 2_000;
  *                       Surfaces the documents pane and opens the tab — any file the agent can name,
  *                       inside the space's folder or not, a video in Realm's player — and touches
  *                       nothing on disk. Given a page, a PDF opens there, or an open one moves there.
- *   - `docs_mark`     — mark a page of a PDF for now: a quote highlighted, a note, a box. Held by the
+ *   - `docs_mark`:    mark a page of a PDF for now: a quote highlighted, a note, a box. Held by the
  *                       viewer only, never written anywhere.
  *   - `docs_reveal`   — select a file in the Finder, for the "where did it put it" an agent was
  *                       answering with "I can't open Finder for you".
