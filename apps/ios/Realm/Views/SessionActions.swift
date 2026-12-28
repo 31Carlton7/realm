@@ -123,7 +123,7 @@ struct RowEdits: Equatable {
                     profileId: home.profileId, recent: home.recent.map(applied), forYou: home.forYou?.map { preview in
                         let rows = applied(to: preview.sessions)
                         return WorkPreview(section: preview.section, count: preview.count - (preview.sessions.count - rows.count), sessions: rows)
-                    })
+                    }, computersOn: home.computersOn)
     }
 
     private func field(of token: Int, on id: String) -> RowChange.Field? {

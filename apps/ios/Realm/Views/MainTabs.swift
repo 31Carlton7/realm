@@ -95,6 +95,8 @@ struct MainTabs: View {
                     Text(MacLine.todayWords(model: model))
                         .typeScale(.subheadline)
                         .foregroundStyle(Theme.secondary)
+                        // Under the title's leading edge: the bar centres an item narrower than itself.
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
