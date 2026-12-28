@@ -316,3 +316,37 @@ describe("the pane's copy, when the frame came up without it", () => {
     expect(bare.w.localStorage.getItem("k")).toBe("v");
   });
 });
+
+describe("the window's theme, in the frame", () => {
+  const theme = { mode: "light", vars: { "--rg-bg": "rgb(1, 2, 3)", "--rg-accent": "#ff00aa", "--rg-evil": "x", "color": "red" } };
+  const named = (t: unknown) => JSON.stringify({ k: GUIDE_STATE_MARK, doc: "other", theme: t });
+
+  it("is on the root before the guide's own scripts run, from the name the frame was made with", () => {
+    const f = load(`<p>hi</p>`, { name: named(theme), head: `<script>window.seen = document.documentElement.style.getPropertyValue("--rg-bg");</script>` });
+    expect((f.w as unknown as { seen: string }).seen).toBe("rgb(1, 2, 3)");
+    expect(f.doc.documentElement.style.getPropertyValue("--rg-accent")).toBe("#ff00aa");
+    expect(f.doc.documentElement.style.colorScheme).toBe("light");
+  });
+
+  it("takes only the guide's own --rg-* variables", () => {
+    const f = load(`<p>hi</p>`, { name: named(theme) });
+    expect(f.doc.documentElement.style.getPropertyValue("--rg-evil")).toBe("x");
+    expect(f.doc.documentElement.style.getPropertyValue("color")).toBe("");
+  });
+
+  it("follows the pane when the theme changes, and only the pane", async () => {
+    const f = load(`<p>hi</p>`, { name: named(theme) });
+    // The pane is whatever the frame's parent is; a real window stands in for it, so an event can name it.
+    const pane = f.w, stranger = window;
+    Object.defineProperty(f.w, "parent", { configurable: true, value: pane });
+    const send = (source: Window, vars: Record<string, string>) =>
+      f.w.dispatchEvent(new f.w.MessageEvent("message", { source, data: { type: "realm-guide:theme", theme: { mode: "dark", vars } } }));
+    send(stranger, { "--rg-bg": "red" });
+    expect(f.doc.documentElement.style.getPropertyValue("--rg-bg")).toBe("rgb(1, 2, 3)");
+    send(pane, { "--rg-bg": "rgb(9, 9, 9)" });
+    expect(f.doc.documentElement.style.getPropertyValue("--rg-bg")).toBe("rgb(9, 9, 9)");
+    expect(f.doc.documentElement.style.colorScheme).toBe("dark");
+    // A page's own reload keeps the name, and so the theme it was last in.
+    expect(JSON.parse(f.w.name).theme.vars["--rg-bg"]).toBe("rgb(9, 9, 9)");
+  });
+});
