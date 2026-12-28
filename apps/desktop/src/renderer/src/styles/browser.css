@@ -231,12 +231,18 @@
 .dm-sw[data-none] { background: repeating-conic-gradient(var(--fill-3) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
 /* Layout: the direction is Realm's one segmented control at the field's height, glyphs in equal
    segments; the alignment grid is nine dots on a field's ground, the chosen one a square in the accent. */
-.seg.dm-dir { --seg-h: var(--h-md); display: grid; grid-template-columns: repeat(4, 1fr); min-width: 0; }
-.dm-dir .seg-opt { display: grid; place-items: center; padding: 0; }
+.seg.dm-seg4 { --seg-h: var(--h-md); display: grid; grid-template-columns: repeat(4, 1fr); min-width: 0; }
+.dm-seg4 .seg-opt { display: grid; place-items: center; padding: 0; }
 .dm-align { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); height: 70px; padding: 8px 10px; background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .dm-align > button { display: grid; place-items: center; padding: 0; border: 0; background: none; }
 .dm-align > button::before { content: ""; width: 4px; height: 4px; border-radius: var(--r-pill); background: var(--ink-3); opacity: .7; }
 .dm-align > button[data-on]::before { width: 10px; height: 10px; border-radius: calc(var(--r-xs) - var(--sp-1)); background: var(--accent); opacity: 1; }
+/* The border field holds its width and its colour, so the width takes only what its digits need. */
+.dm-input.dm-bw:not(:placeholder-shown) { flex: none; width: 3ch; }
+.dm-input.dm-bw::placeholder { color: var(--ink-2); opacity: 1; }
+/* The field already stands on --fill-2, so its copy lights a rung up. */
+.icon-btn.dm-copy { flex: none; width: var(--h-xs); --btn-h: var(--h-xs); margin-right: calc(-1 * var(--sp-1)); color: var(--ink-3); }
+.icon-btn.dm-copy:hover { background: var(--fill-3); color: var(--ink); }
 .dm-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* With no alignment grid beside them, the two padding fields share the row. */
 .dm-r2 > .dm-col:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }

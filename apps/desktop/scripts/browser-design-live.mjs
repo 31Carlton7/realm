@@ -264,6 +264,45 @@ try {
     await until(() => browser.eval('getComputedStyle(document.querySelector("#ctas")).flexDirection === "row"'), 10_000, "reloaded page");
   }
 
+  // Type and Shape: letter spacing, alignment, a border on a borderless button and opacity, each on the page at once.
+  for (const mode of ["light", "dark"]) {
+    await call("settings.set", { key: "ui.theme", value: mode });
+    await until(() => page.eval(`document.documentElement.dataset.mode === ${JSON.stringify(mode)}`), 10_000, mode);
+    await sleep(350);
+    step(`type and shape, ${mode}`);
+    await clickAt(await pickTrial());
+    await until(() => inspector(`value("Letter spacing") !== undefined`), 10_000, "the button's Type section");
+    assert.deepEqual(await inspector(`[value("Text"), value("Letter spacing"), root.querySelector('input[aria-label="Align centre"]').checked, value("Opacity"),
+      root.querySelector('[aria-label="Border width"]').placeholder, root.querySelector('[aria-label="Border colour"]'), root.textContent.includes("No shadow")]`),
+      ["Start trial", "0", true, "100", "No border", null, true]);
+    await setField("Letter spacing", "1");
+    await page.eval(`document.querySelector('.dm-insp input[aria-label="Align right"]').click()`);
+    await setField("Border width", "2");
+    await until(() => inspector(`value("Border colour") !== undefined`), 5_000, "the border's colour once it has a width");
+    await setField("Border colour", "E11D48");
+    await setField("Opacity", "60");
+    assert.deepEqual(await until(() => browser.eval(`(() => { const s = getComputedStyle(document.querySelector("#trial"));
+      const got = [s.letterSpacing, s.textAlign, s.borderTopWidth, s.borderTopStyle, s.borderTopColor, s.opacity];
+      return got[5] === "0.6" && got[4] === "rgb(225, 29, 72)" ? got : null; })()`), 5_000, "the type and shape edits on the page"),
+      ["1px", "right", "2px", "solid", "rgb(225, 29, 72)", "0.6"]);
+    await sleep(300);
+    await composite(`10-type-shape-${mode}`);
+    // The ghost button's ring is a shadow: read-only, with Copy.
+    await pickAt("button.ghost", "middle");
+    await until(() => inspector(`value("Text") === "Watch the demo"`), 10_000, "the ghost button selected");
+    assert.equal(await inspector(`!!root.querySelector('button[aria-label="Copy shadow"]') && root.textContent.includes("inset")`), true);
+    await sleep(300);
+    await composite(`11-shadow-${mode}`);
+    // A container's text is its children's, which the page cannot write, so it has no Text field.
+    await pickAt("#ctas", "end");
+    await until(() => inspector(`root.querySelector(".dm-tagchip")?.textContent.includes("ctas")`), 10_000, "the flex row selected");
+    assert.deepEqual(await inspector(`[!!root.querySelector('[aria-label="Text"]'), [...root.querySelectorAll(".dm-sec-t")].map((t) => t.textContent)]`),
+      [false, ["Layout", "Type", "Colour", "Shape"]]);
+    await page.eval("document.querySelector('button[aria-label=Reload]').click()");
+    await until(() => page.eval(`document.querySelector('button[aria-label="Design mode"]')?.getAttribute("aria-pressed") === "false"`), 10_000, "design mode ended by the reload");
+    await until(() => browser.eval('getComputedStyle(document.querySelector("#trial")).opacity === "1"'), 10_000, "reloaded page");
+  }
+
   step("ask from the page");
   // Ask from the page's box: Return applies through the session.
   await clickAt(await pickTrial());
@@ -314,7 +353,7 @@ try {
     await until(() => browser.eval('document.querySelector("#trial")?.textContent === "Start trial"'), 10_000, "reloaded remote page");
   }
   writeFileSync(join(out, "rects.json"), JSON.stringify(rects, null, 2) + "\n");
-  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
+  console.log(`Verified design mode: live edits, the Layout section on a flex row and a block, Type and Shape edits, Send to prompter, the in-page Ask, apply and undo, and the can't-save notice off localhost. Proof: ${out}`);
 } finally {
   browser?.close();
   ws?.close();

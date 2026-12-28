@@ -6,13 +6,13 @@ import { Inspector } from "./Inspector";
 
 const element: DesignElement = {
   selector: "main > div > a", url: "http://localhost:3000/", text: "Start free trial", rect: { x: 0, y: 0, w: 168, h: 44 }, parents: ["body"],
-  source: { file: "src/Hero.tsx", line: 42, column: null },
+  source: { file: "src/Hero.tsx", line: 42, column: null }, leaf: true,
   styles: {
-    type: { family: '"Inter", sans-serif', size: "15px", weight: "600", leading: "20px", tracking: "0px" },
+    type: { family: '"Inter", sans-serif', size: "15px", weight: "600", leading: "20px", tracking: "0px", align: "start" },
     colour: { ink: "rgb(255, 255, 255)", fill: "rgb(47, 107, 223)" },
     spacing: { padding: "12px 20px", margin: "0px 0px 8px" },
     layout: { display: "inline-flex", direction: "row", wrap: "nowrap", gap: "6px", justify: "center", align: "center", width: "Hug", height: "44" },
-    shape: { radius: "10px", border: ["0px none", "0px none", "0px none", "0px none"] },
+    shape: { radius: "10px", border: Array(4).fill("0px none rgb(255, 255, 255)") as DesignElement["styles"]["shape"]["border"], opacity: "1", shadow: "none" },
   },
 };
 
@@ -114,5 +114,54 @@ describe("the design inspector", () => {
     render(<Inspector element={element} edited={new Set(["width"])} />);
     expect(screen.getByLabelText("Width").closest(".dm-field")!.hasAttribute("data-edited")).toBe(true);
     expect(screen.getByLabelText("Height").closest(".dm-field")!.hasAttribute("data-edited")).toBe(false);
+  });
+  it("draws Text only for an element with no element children, since the page writes text to no other", () => {
+    const { container, rerender } = render(<Inspector element={element} />);
+    expect(screen.getByLabelText("Text")).toBeTruthy();
+    rerender(<Inspector element={{ ...element, text: "Start trial Watch the demo", leaf: false }} />);
+    expect(screen.queryByLabelText("Text")).toBeNull();
+    expect([...container.querySelectorAll(".dm-sec-t")].map((t) => t.textContent)).toEqual(["Layout", "Type", "Colour", "Shape"]);
+  });
+  it("reads letter spacing and text alignment, and turns them into the page's edits", () => {
+    const onEdit = vi.fn();
+    render(<Inspector element={element} onEdit={onEdit} />);
+    expect(value("Letter spacing")).toBe("0");
+    expect((screen.getByRole("radio", { name: "Align left" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByLabelText("Letter spacing"), { target: { value: "-0.5" } });
+    expect(onEdit).toHaveBeenLastCalledWith("tracking", { label: "Letter spacing", from: "0", to: "-0.5", edits: [{ prop: "letter-spacing", value: "-0.5px" }] });
+    fireEvent.click(screen.getByRole("radio", { name: "Align centre" }));
+    expect(onEdit).toHaveBeenLastCalledWith("textAlign", { label: "Text alignment", from: "Left", to: "Centre", edits: [{ prop: "text-align", value: "center" }] });
+    expect((screen.getByRole("radio", { name: "Align centre" }) as HTMLInputElement).checked).toBe(true);
+  });
+  it("reads opacity as a percentage and takes a typed one", () => {
+    const onEdit = vi.fn();
+    render(<Inspector element={element} onEdit={onEdit} />);
+    expect(value("Opacity")).toBe("100");
+    fireEvent.change(screen.getByLabelText("Opacity"), { target: { value: "60" } });
+    expect(onEdit).toHaveBeenLastCalledWith("opacity", { label: "Opacity", from: "100", to: "60", edits: [{ prop: "opacity", value: "0.6" }] });
+  });
+  it("sets a border on a borderless element solid, so the width shows, then offers its colour", () => {
+    const onEdit = vi.fn();
+    render(<Inspector element={element} onEdit={onEdit} />);
+    expect((screen.getByLabelText("Border width") as HTMLInputElement).placeholder).toBe("No border");
+    expect(screen.queryByLabelText("Border colour")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Border width"), { target: { value: "2" } });
+    expect(onEdit).toHaveBeenLastCalledWith("borderWidth", { label: "Border", from: "0", to: "2", edits: [
+      { prop: "border-width", value: "2px" }, { prop: "border-style", value: "solid" }] });
+    expect(value("Border colour")).toBe("FFFFFF");
+    fireEvent.change(screen.getByLabelText("Border colour"), { target: { value: "1D4ED8" } });
+    expect(onEdit).toHaveBeenLastCalledWith("borderColour", expect.objectContaining({ edits: [{ prop: "border-color", value: "#1D4ED8" }] }));
+  });
+  it("shows the shadow read-only with Copy, or No shadow", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.assign(navigator, { clipboard: { writeText } });
+    const shadow = "rgba(0, 0, 0, 0.1) 0px 1px 2px 0px";
+    const { container, rerender } = render(<Inspector element={element} />);
+    expect(container.textContent).toContain("No shadow");
+    expect(screen.queryByRole("button", { name: "Copy shadow" })).toBeNull();
+    rerender(<Inspector element={{ ...element, styles: { ...element.styles, shape: { ...element.styles.shape, shadow } } }} />);
+    expect(container.textContent).toContain(shadow);
+    fireEvent.click(screen.getByRole("button", { name: "Copy shadow" }));
+    expect(writeText).toHaveBeenCalledWith(shadow);
   });
 });

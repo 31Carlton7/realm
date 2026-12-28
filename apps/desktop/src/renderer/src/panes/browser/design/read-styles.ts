@@ -52,10 +52,48 @@ export function radiusLabel(radius: string, rect: DesignElement["rect"]): string
   return n >= Math.min(rect.w, rect.h) / 2 && n > 0 ? "Full" : px(radius);
 }
 
-export function borderLabel(border: DesignElement["styles"]["shape"]["border"]): string {
-  const widths = border.map((b) => parseFloat(b));
-  const w = widths.find((n) => n > 0);
-  return w === undefined ? "No border" : `${px(`${w}px`)} border`;
+/** The first side that draws a border (else the top), from computed shorthands like `1px solid rgb(…)`.
+ *  `width` is "0" for an element with no border. */
+export function borderOf(border: DesignElement["styles"]["shape"]["border"]): { width: string; style: string; colour: string | null } {
+  const side = border.find((b) => parseFloat(b) > 0) ?? border[0];
+  const [, width = "0px", style = "none", colour = ""] = /^(\S+)\s+(\S+)\s*(.*)$/.exec(side) ?? [];
+  return { width: parseFloat(width) > 0 ? px(width) : "0", style, colour: hexOf(colour) };
+}
+
+/** A border width typed in. On an element whose border style draws nothing, a width also sets it solid,
+ *  or the width would change nothing on the page. */
+export function borderWidthEdits(typed: string, style: string): DesignEdit[] | null {
+  if (!/^\d+(\.\d+)?$/.test(typed)) return null;
+  const edits: DesignEdit[] = [{ prop: "border-width", value: `${typed}px` }];
+  if (parseFloat(typed) > 0 && /^(none|hidden)$/.test(style)) edits.push({ prop: "border-style", value: "solid" });
+  return edits;
+}
+
+/** Letter spacing as the bare number of pixels; `normal` is none. */
+export function trackingPx(tracking: string): string {
+  return tracking === "normal" ? "0" : px(tracking);
+}
+
+export type TextAlign = "left" | "center" | "right" | "justify";
+export const TEXT_ALIGNS: TextAlign[] = ["left", "center", "right", "justify"];
+
+/** Computed `text-align` as one of the four the inspector offers; `start` reads as left. */
+export function textAlignOf(align = "start"): TextAlign {
+  if (/center$/.test(align)) return "center";
+  if (/^(end|right|-webkit-right)$/.test(align)) return "right";
+  if (align.startsWith("justify")) return "justify";
+  return "left";
+}
+
+/** Computed opacity as a whole percentage. */
+export function opacityPercent(opacity = "1"): string {
+  const n = parseFloat(opacity);
+  return String(Math.round((Number.isFinite(n) ? n : 1) * 100));
+}
+
+export function opacityEdits(typed: string): DesignEdit[] | null {
+  if (!/^\d+(\.\d+)?$/.test(typed) || parseFloat(typed) > 100) return null;
+  return [{ prop: "opacity", value: String(parseFloat(typed) / 100) }];
 }
 
 export type Layout = NonNullable<DesignElement["styles"]["layout"]>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignCell, alignEdits, borderLabel, directionEdits, directionOf, elementName, firstFont, hexOf, paddingVH, px, radiusLabel, sizeEdits, weightName, type Layout } from "./read-styles";
+import { alignCell, alignEdits, borderOf, borderWidthEdits, directionEdits, directionOf, elementName, firstFont, hexOf, paddingVH, px, opacityEdits, opacityPercent, radiusLabel, sizeEdits, textAlignOf, trackingPx, weightName, type Layout } from "./read-styles";
 
 describe("reading a computed style as the inspector shows it", () => {
   it("turns rgb into the mock's bare hex, and transparent into nothing", () => {
@@ -28,8 +28,8 @@ describe("reading a computed style as the inspector shows it", () => {
   it("calls a fully round corner Full and an absent border none", () => {
     expect(radiusLabel("22px", { x: 0, y: 0, w: 100, h: 44 })).toBe("Full");
     expect(radiusLabel("10px", { x: 0, y: 0, w: 168, h: 44 })).toBe("10");
-    expect(borderLabel(["0px none", "0px none", "0px none", "0px none"])).toBe("No border");
-    expect(borderLabel(["1px solid #000", "1px solid #000", "1px solid #000", "1px solid #000"])).toBe("1 border");
+    expect(borderOf(["0px none rgb(17, 24, 39)", "0px none rgb(17, 24, 39)", "0px none rgb(17, 24, 39)", "0px none rgb(17, 24, 39)"]))
+      .toEqual({ width: "0", style: "none", colour: "111827" });
   });
 
   const flex = (over: Partial<Layout>): Layout => ({
@@ -71,5 +71,22 @@ describe("reading a computed style as the inspector shows it", () => {
         expect(alignCell(flex({ justify, align }), direction)).toBe(cell);
       }
     }
+  });
+  it("reads a border's width, style and colour, and makes a width on a borderless element solid", () => {
+    expect(borderOf(["0px none rgb(0, 0, 0)", "2px dashed rgb(255, 0, 0)", "0px none rgb(0, 0, 0)", "0px none rgb(0, 0, 0)"]))
+      .toEqual({ width: "2", style: "dashed", colour: "FF0000" });
+    expect(borderWidthEdits("1", "none")).toEqual([{ prop: "border-width", value: "1px" }, { prop: "border-style", value: "solid" }]);
+    expect(borderWidthEdits("1", "dashed")).toEqual([{ prop: "border-width", value: "1px" }]);
+    expect(borderWidthEdits("0", "none")).toEqual([{ prop: "border-width", value: "0px" }]);
+    expect(borderWidthEdits("1p", "none")).toBeNull();
+  });
+  it("reads letter spacing, text alignment and opacity, and takes a typed opacity as a percentage", () => {
+    expect(trackingPx("normal")).toBe("0");
+    expect(trackingPx("-0.5px")).toBe("-0.5");
+    expect([textAlignOf("start"), textAlignOf("-webkit-center"), textAlignOf("end"), textAlignOf("justify"), textAlignOf(undefined)])
+      .toEqual(["left", "center", "right", "justify", "left"]);
+    expect([opacityPercent("0.5"), opacityPercent(undefined)]).toEqual(["50", "100"]);
+    expect(opacityEdits("40")).toEqual([{ prop: "opacity", value: "0.4" }]);
+    expect(opacityEdits("140")).toBeNull();
   });
 });
