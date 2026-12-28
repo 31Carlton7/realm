@@ -282,6 +282,26 @@ describe("first-run onboarding", () => {
     expect(screen.queryByRole("list", { name: "Setup progress" })).not.toBeInTheDocument();
   });
 
+  it("Get started ends on Ready with three first asks that fill the prompter, and lists only the steps it walked", async () => {
+    /* THE mutants: an ask that sends on the click (a first message the person never read), or Ready's
+       sidebar ticking Appearance and Extras that Get started never showed. */
+    const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
+    const store = createAppStore(api); await store.getState().boot();
+    render(<StoreContext.Provider value={store}><AppShell /></StoreContext.Provider>);
+    getStarted();
+    next();
+    next();
+    const asks = await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Welcome", "Agent", "Space", "Ready"]);
+    const buttons = within(asks).getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    const id = store.getState().onboardingSessionId!;
+    fireEvent.click(buttons[2]!);
+    expect(store.getState().drafts[id]).toBe(buttons[2]!.textContent);
+    expect(buttons[2]).toHaveAttribute("aria-pressed", "true");
+    expect(api.calls.some((call) => call.startsWith("sendMessage:"))).toBe(false);
+  });
+
   it("gives Settings its rail when it is opened from Ready, and Ready back when it is put away", async () => {
     const api = fakeApi({ spaces: [], items: {}, agentProbe: [claudeReady] });
     const store = createAppStore(api); await store.getState().boot();
@@ -566,7 +586,7 @@ describe("when Main shows onboarding", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Space name" }), { target: { value: "Versed" } });
     finishFromSpace();
     expect(await screen.findByRole("heading", { name: "Your space is ready" })).toBeInTheDocument();
-    expect(screen.getByText("Edit the draft below or send it to start your first session.")).toBeInTheDocument();
+    expect(screen.getByText("Send the draft, pick a first ask below, or write your own.")).toBeInTheDocument();
     expect(store.getState().spaces).toHaveLength(1);
   });
 

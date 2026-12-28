@@ -1219,6 +1219,8 @@ export type AppState = TeammatesSlice & {
   /** Latched at boot. An import can create spaces while setup is still open. */
   onboardingPending: boolean;
   onboardingSessionId: string | null;
+  /** Whether first run took Get started's short path, so Ready lists only the steps it walked. */
+  onboardingGuided: boolean;
   profiles: Profile[];
   /** The profile this window shows (Plan 27). Every space of it is loaded at once — its items,
    *  sessions, checkouts and projects — and nothing unloads as the focus moves between them. Switching
@@ -2309,7 +2311,7 @@ export type AppState = TeammatesSlice & {
    * assigned. Both are required by the caller because both have a real default there — a form that
    * cannot say what it picked would be a form that picked nothing.
    */
-  completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string }): Promise<void>;
+  completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string; guided?: boolean }): Promise<void>;
   keepOnboardingPending(): Promise<void>;
   /** A terminal in `spaceId` — the current space when none is named — opened into the target or
    *  focused pane. */
@@ -5577,7 +5579,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     let contrastTimer: ReturnType<typeof setTimeout> | null = null;
 
     return {
-      booted: false, onboardingPending: false, onboardingSessionId: null,
+      booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false,
       sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
@@ -6365,7 +6367,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async keepOnboardingPending() {
         await api.setSetting(SETTING_ONBOARDING_PENDING, true);
       },
-      async completeOnboarding({ name, agentKind, folder, icon, color }) {
+      async completeOnboarding({ name, agentKind, folder, icon, color, guided = false }) {
+        set({ onboardingGuided: guided });
         // app.ts seeds a "Personal" profile on first boot; creating one here is belt-and-braces so
         // the very first screen can never be a dead end.
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
