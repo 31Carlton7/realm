@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import {
   documentTemplate, isSecretPath, MEETINGS_DIR, newId, progressSidecarPath, recordGuideAttempt,
-  type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress,
+  type DocumentEntry, type DocumentKind, type DocumentWorkspace, type GuideProgress, type PdfShow,
 } from "@realm/contracts";
 import type { DocumentPreviewServer } from "./preview";
 import type { Db } from "../db/database";
@@ -96,7 +96,7 @@ export class DocumentService {
    * stay: a folder is not a tab, a file that exists to hold a secret (`isSecretPath`) is not opened
    * outside the root, and nothing outside the root is ever written through this pane.
    */
-  async openPath(p: { spaceId: string; environmentId?: string; path: string; base?: string; openedBy?: string }): Promise<{ documentsId: string; itemId: string; environmentId: string; path: string; line: number | null }> {
+  async openPath(p: { spaceId: string; environmentId?: string; path: string; base?: string; openedBy?: string; pdf?: PdfShow }): Promise<{ documentsId: string; itemId: string; environmentId: string; path: string; line: number | null }> {
     const { documentsId, itemId } = this.open({ spaceId: p.spaceId, environmentId: p.environmentId });
     const ws = this.get(documentsId);
     const root = this.rootOf(ws);
@@ -109,7 +109,7 @@ export class DocumentService {
     if (inside === null) this.named.add(found.abs);
     const openPaths = ws.openPaths.includes(tab) ? ws.openPaths : [...ws.openPaths, tab];
     await this.setTabs(documentsId, openPaths, tab);
-    this.d.rpc.broadcast("documents.openRequested", { spaceId: ws.spaceId, environmentId: ws.environmentId, documentsId, itemId, path: tab, ...(p.openedBy ? { openedBy: p.openedBy } : {}) });
+    this.d.rpc.broadcast("documents.openRequested", { spaceId: ws.spaceId, environmentId: ws.environmentId, documentsId, itemId, path: tab, ...(p.openedBy ? { openedBy: p.openedBy } : {}), ...(p.pdf ? { pdf: p.pdf } : {}) });
     return { documentsId, itemId, environmentId: ws.environmentId, path: tab, line: found.line };
   }
 

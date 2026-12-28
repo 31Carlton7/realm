@@ -1,11 +1,11 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { GUIDES_DIR, LECTURES_DIR, isVideoFile, progressSidecarPath, weakTopics, type DocumentEntry, type GuideProgress } from "@realm/contracts";
+import { GUIDES_DIR, LECTURES_DIR, isVideoFile, newId, progressSidecarPath, weakTopics, type DocumentEntry, type GuideProgress, type PdfShow } from "@realm/contracts";
 import type { ProviderCallContext, RealmToolProvider } from "../mcp/gateway";
 import { clip, err, head, ok } from "../mcp/tool-result";
 import type { McpService } from "../mcp/service";
 import { searchDocs, SEARCH_MAX_LIMIT } from "./docs-search";
 import { namedFile } from "./paths";
-import type { TextExtractor } from "./text-extract";
+import { quoteOnPage, type TextExtractor } from "./text-extract";
 
 export const DOCS_PROVIDER_NAME = "realm-docs";
 
@@ -30,7 +30,9 @@ const LINE_MAX = 2_000;
  *   - `docs_open`     — put a file on the user's screen ("look at this guide", "here is the render").
  *                       Surfaces the documents pane and opens the tab — any file the agent can name,
  *                       inside the space's folder or not, a video in Realm's player — and touches
- *                       nothing on disk.
+ *                       nothing on disk. Given a page, a PDF opens there, or an open one moves there.
+ *   - `docs_mark`     — mark a page of a PDF for now: a quote highlighted, a note, a box. Held by the
+ *                       viewer only, never written anywhere.
  *   - `docs_reveal`   — select a file in the Finder, for the "where did it put it" an agent was
  *                       answering with "I can't open Finder for you".
  *   - `docs_progress` — a guide's quiz history from its sidecar, so "make me a review guide for
@@ -52,7 +54,7 @@ export type DocsAgentToolsDeps = {
   /** `DocumentService.list` over the space's primary workspace (creating the workspace if needed). */
   listForSpace(spaceId: string, dir: string): Promise<DocumentEntry[]>;
   /** `DocumentService.openPath` — the same call the store makes. */
-  openPath(p: { spaceId: string; environmentId?: string; path: string; base?: string; openedBy?: string }): Promise<{ documentsId: string; itemId: string; environmentId: string; path: string }>;
+  openPath(p: { spaceId: string; environmentId?: string; path: string; base?: string; openedBy?: string; pdf?: PdfShow }): Promise<{ documentsId: string; itemId: string; environmentId: string; path: string }>;
   /** Where the calling session stands: its checkout and its working directory, which a relative path
    *  it writes is relative to. Null for a session Realm no longer has. */
   placeOf(sessionId: string): { environmentId: string; cwd: string } | null;
@@ -66,6 +68,8 @@ export type DocsAgentToolsDeps = {
   readForSpace(spaceId: string, path: string): Promise<{ path: string; text: string | null }>;
   /** The space's Documents panes: their folder, the files open as tabs, and the one showing. */
   panesForSpace(spaceId: string): { title: string; root: string | null; openPaths: string[]; activePath: string | null }[];
+  /** A PDF's page count and the text of one page (from 1); null text past the end. */
+  pdfPage(abs: string, page: number): Promise<{ pages: number; text: string | null }>;
 };
 
 export function createDocsAgentProvider(d: DocsAgentToolsDeps): RealmToolProvider {
@@ -110,8 +114,32 @@ const TOOLS: Tool[] = [
   },
   {
     name: "docs_open",
-    description: "Show a file in the user's Documents pane, beside your session — a guide you just wrote, a report, a render or a recording you made. Any file you can name opens, inside the space folder or not (/tmp, ~/Downloads, another checkout): documents in their editor, PDFs and pictures as previews, and videos (.mp4, .mov, .webm, .m4v, .mkv, .avi) in Realm's own video player, which is where videos open in Realm. Use it instead of `open` or QuickTime, and instead of telling the user you cannot show them a file. Path: absolute, ~/…, a file:// URL, or relative to your working directory. Opens a tab; changes nothing on disk.",
-    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+    description: "Show a file in the user's Documents pane, beside your session — a guide you just wrote, a report, a render or a recording you made. Any file you can name opens, inside the space folder or not (/tmp, ~/Downloads, another checkout): documents in their editor, PDFs and pictures as previews, and videos (.mp4, .mov, .webm, .m4v, .mkv, .avi) in Realm's own video player, which is where videos open in Realm. Use it instead of `open` or QuickTime, and instead of telling the user you cannot show them a file. Path: absolute, ~/…, a file:// URL, or relative to your working directory. Opens a tab; changes nothing on disk. For a PDF, `page` shows that page, and moves a PDF that is already open there without reopening it.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" }, page: { type: "number", description: "PDF only: the page to show, from 1" } },
+      required: ["path"], additionalProperties: false,
+    },
+  },
+  {
+    name: "docs_mark",
+    description: "Mark a page of a PDF for the user while you talk about it, and show that page: `quote` highlights a passage of the page's text, `note` puts a short plain-text note beside it, `box` draws round an area (a figure, a scan) in fractions of the page from its top-left. Marks are temporary: never written to the file or saved, gone when the file closes or Realm restarts, and the user can clear them. `clear: true` alone removes the marks you made on this file.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        page: { type: "number", description: "the page, from 1" },
+        quote: { type: "string", description: "text on that page to highlight, as it reads" },
+        note: { type: "string", description: "a short note shown beside the mark" },
+        box: {
+          type: "object", description: "an area, in fractions of the page: x and y its top-left, w and h its size, each 0 to 1",
+          properties: { x: { type: "number" }, y: { type: "number" }, w: { type: "number" }, h: { type: "number" } },
+          required: ["x", "y", "w", "h"], additionalProperties: false,
+        },
+        clear: { type: "boolean", description: "remove your marks on this file instead" },
+      },
+      required: ["path"], additionalProperties: false,
+    },
   },
   {
     name: "docs_reveal",
@@ -147,6 +175,24 @@ const TOOLS: Tool[] = [
 type Handler = (d: DocsAgentToolsDeps, ctx: ProviderCallContext, a: Record<string, unknown>) => Promise<CallToolResult>;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const isPdf = (path: string): boolean => /\.pdf$/i.test(path);
+
+/** The file `docs_open` would open, read as it reads it: from where the session stands, and a rooted
+ *  path that names nothing tried once more as the space's own. */
+async function fileOf(d: DocsAgentToolsDeps, ctx: ProviderCallContext, path: string): Promise<string | null> {
+  const base = d.placeOf(ctx.sessionId)?.cwd ?? d.rootForSpace(ctx.spaceId);
+  if (!base) return null;
+  const found = await namedFile(path, base) ?? (path.startsWith("/") ? await namedFile(path.replace(/^\/+/, ""), d.rootForSpace(ctx.spaceId) ?? base) : null);
+  return found?.isFile ? found.abs : null;
+}
+
+/** The page an agent named (from 1), checked against the PDF: its text, or an error naming the count. */
+async function pageOf(d: DocsAgentToolsDeps, abs: string, path: string, page: unknown): Promise<{ text: string } | { error: string }> {
+  if (typeof page !== "number" || !Number.isInteger(page)) return { error: "page must be a whole number, from 1" };
+  const r = await d.pdfPage(abs, page);
+  if (r.text === null) return { error: `${path} has ${r.pages} page${r.pages === 1 ? "" : "s"}, so there is no page ${page}. Nothing was changed.` };
+  return { text: r.text };
+}
 const SNIPPET_MAX = 240;
 
 const HANDLERS: Record<string, Handler> = {
@@ -177,9 +223,19 @@ const HANDLERS: Record<string, Handler> = {
   async docs_open(d, ctx, a) {
     const path = str(a.path).trim();
     if (!path) return err("path is required");
+    let pdf: PdfShow | undefined;
+    if (a.page !== undefined) {
+      if (!isPdf(path)) return err("page is for a PDF; this file is not one");
+      const abs = await fileOf(d, ctx, path);
+      if (abs) {
+        const p = await pageOf(d, abs, path, a.page);
+        if ("error" in p) return err(p.error);
+        pdf = { page: (a.page as number) - 1 };
+      }
+    }
     // From where the session stands, in its own checkout: a worktree's file is that worktree's tab.
     const place = d.placeOf(ctx.sessionId);
-    const open = (p: string) => d.openPath({ spaceId: ctx.spaceId, ...(place ? { environmentId: place.environmentId, base: place.cwd } : {}), path: p, openedBy: ctx.sessionId });
+    const open = (p: string) => d.openPath({ spaceId: ctx.spaceId, ...(place ? { environmentId: place.environmentId, base: place.cwd } : {}), path: p, openedBy: ctx.sessionId, ...(pdf ? { pdf } : {}) });
     let r;
     try { r = await open(path); } catch (e) {
       // This tool once took paths "relative to the space folder", and agents wrote them `/lectures/…`:
@@ -188,7 +244,44 @@ const HANDLERS: Record<string, Handler> = {
       r = await open(path.replace(/^\/+/, ""));
     }
     const shown = isVideoFile(r.path) ? "in Realm's video player, in the Documents pane" : "in the Documents pane";
-    return ok(`Opened ${r.path} ${shown} beside your session (workspace ${r.documentsId}).`);
+    const at = pdf?.page !== undefined ? ` at page ${pdf.page + 1}` : "";
+    return ok(`Opened ${r.path}${at} ${shown} beside your session (workspace ${r.documentsId}).`);
+  },
+  async docs_mark(d, ctx, a) {
+    const path = str(a.path).trim();
+    if (!path) return err("path is required");
+    if (!isPdf(path)) return err("docs_mark marks PDFs; this file is not one");
+    const abs = await fileOf(d, ctx, path);
+    if (!abs) return err(`nothing is at ${path}`);
+    const place = d.placeOf(ctx.sessionId);
+    const show = (pdf: PdfShow) => d.openPath({ spaceId: ctx.spaceId, ...(place ? { environmentId: place.environmentId, base: place.cwd } : {}), path: abs, openedBy: ctx.sessionId, pdf });
+    if (a.clear === true) {
+      await show({ clearBy: ctx.sessionId });
+      return ok(`Your marks on ${path} are cleared.`);
+    }
+    const p = await pageOf(d, abs, path, a.page);
+    if ("error" in p) return err(p.error);
+    const quote = str(a.quote).trim(), note = str(a.note).trim();
+    const box = a.box as { x?: unknown; y?: unknown; w?: unknown; h?: unknown } | undefined;
+    if (!quote && !note && !box) return err("give a quote, a note or a box to mark (or clear: true)");
+    if (box) {
+      const [x, y, w, h] = [box.x, box.y, box.w, box.h].map((v) => (typeof v === "number" ? v : NaN));
+      if (![x, y, w, h].every((v) => v! >= 0 && v! <= 1) || w! <= 0 || h! <= 0 || x! + w! > 1.001 || y! + h! > 1.001)
+        return err("box takes fractions of the page: x, y, w and h from 0 to 1, with w and h above 0 and the box inside the page");
+    }
+    if (quote && !quoteOnPage(p.text, quote)) {
+      const hint = p.text.trim() ? "Quote the words as they read there, or mark a box instead." : "That page has no text (a scan?): mark a box instead.";
+      return err(`"${quote}" is not on page ${a.page} of ${path}. Nothing was marked. ${hint}`);
+    }
+    const page = (a.page as number) - 1;
+    const mark = {
+      id: newId(), by: ctx.sessionId, page,
+      ...(quote ? { quote } : {}), ...(note ? { note } : {}),
+      ...(box ? { box: { x: box.x as number, y: box.y as number, w: box.w as number, h: box.h as number } } : {}),
+    };
+    await show({ page, mark });
+    const what = [quote && "the quote highlighted", box && "a box", note && "your note"].filter(Boolean).join(", ");
+    return ok(`Page ${a.page} of ${path} is on screen with ${what}. The mark is temporary; docs_mark with clear: true removes yours.`);
   },
   async docs_reveal(d, ctx, a) {
     const path = str(a.path).trim();

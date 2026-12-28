@@ -57,7 +57,7 @@ import { ImageStore } from "./machines/images";
 import { AGENT_LOGIN_HINTS, type BrowserActor, DEFAULT_PERMISSION_MODE_KEY, EVENT_RETENTION_EVERY_HOURS, GOAL_PROVIDER_NAME, GuestSpecSchema, POWER_PREVENT_SLEEP_KEY, defaultAccountId, goalToolWireName, isReadOnlyMode, type GuestSpec } from "@realm/contracts";
 import { QemuManager } from "./machines/qemu-manager";
 import { createDocsAgentProvider } from "./documents/agent-tools";
-import { TextExtractor } from "./documents/text-extract";
+import { TextExtractor, pdfPage } from "./documents/text-extract";
 import { namedInRoot } from "./documents/paths";
 import { revealInFinder } from "./documents/reveal";
 import { LectureService } from "./school/lectures";
@@ -2081,6 +2081,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
         return [{ title: i.title, root: documents.rootOfWorkspace(i.refId), openPaths: ws.openPaths, activePath: ws.activePath }];
       } catch { return []; }
     }),
+    pdfPage,
   }));
   // Plan 25 W4, on the same terms: off until a space asks for it, a card per MACHINE rather than per
   // tool, and the card kept in bypassPermissions. Registered here and not conditionally — the
