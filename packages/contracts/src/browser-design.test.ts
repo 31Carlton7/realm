@@ -44,6 +44,22 @@ describe("browser design contract", () => {
     }
   });
 
+  it("carries text alignment, opacity, the shadow and whether the element is a leaf, and still takes an element sent without them", () => {
+    const styles = { ...element.styles, type: { ...element.styles.type, align: "center" }, shape: { ...element.styles.shape, opacity: "0.5", shadow: "rgba(0, 0, 0, 0.1) 0px 1px 2px 0px" } };
+    const parsed = DesignElementSchema.parse({ ...element, styles, leaf: true });
+    expect(parsed.styles.type.align).toBe("center");
+    expect(parsed.styles.shape).toMatchObject({ opacity: "0.5", shadow: "rgba(0, 0, 0, 0.1) 0px 1px 2px 0px" });
+    expect(parsed.leaf).toBe(true);
+    const old = DesignElementSchema.parse(element);
+    expect([old.styles.type.align, old.styles.shape.opacity, old.styles.shape.shadow, old.leaf]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+
+  it("lets an edit set letter spacing, text alignment, a border and opacity", () => {
+    for (const prop of ["letter-spacing", "text-align", "border-width", "border-color", "border-style", "opacity"]) {
+      expect(DESIGN_EDIT_PROPS).toContain(prop);
+    }
+  });
+
   it("types running edits, versions and restore directions across the wire", () => {
     expect(Methods["browsers.designRuns"].result.parse([
       { sessionId, model: "model", targetFile: null, elapsedMs: 500 },

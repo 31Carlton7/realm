@@ -42,6 +42,18 @@ describe("design inspection", () => {
     });
   });
 
+  it("reads text alignment, opacity and the shadow, and says whether the element holds other elements", async () => {
+    document.body.innerHTML = `<div class="ctas"><a style="text-align: center; opacity: 0.4;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2)">Start free trial</a><a>Watch the demo</a></div>`;
+    const link = document.querySelector("a")!;
+    const { inspection } = await pick(link);
+    expect(inspection?.styles.type.align).toBe("center");
+    expect(inspection?.styles.shape).toMatchObject({ opacity: "0.4", shadow: "0 1px 2px rgba(0, 0, 0, 0.2)" });
+    expect(inspection?.leaf).toBe(true);
+    const row = await pick(document.querySelector(".ctas")!);
+    expect(row.inspection?.leaf).toBe(false);
+  });
+
   it("names a size Fill when it spans the parent's content box, Hug when it fits its content, else pixels", () => {
     const axisSize = window.eval(`(${AXIS_SIZE_JS})`) as (axis: string, size: number, parent: number, fitted: number) => string;
     expect(axisSize("width", 600, 600, 240)).toBe("Fill");

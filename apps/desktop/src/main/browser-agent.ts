@@ -2848,15 +2848,19 @@ const PICK_DETAIL_JS = `function () {
       parents,
       source,
       styles: {
-        type: { family: read("font-family"), size: read("font-size"), weight: read("font-weight"), leading: read("line-height"), tracking: read("letter-spacing") },
+        type: { family: read("font-family"), size: read("font-size"), weight: read("font-weight"), leading: read("line-height"), tracking: read("letter-spacing"), align: read("text-align") },
         colour: { ink: read("color"), fill: read("background-color") },
         spacing: { padding: read("padding"), margin: read("margin") },
         layout: {
           display: read("display"), direction: read("flex-direction"), wrap: read("flex-wrap"), gap: read("gap"),
           justify: read("justify-content"), align: read("align-items"), width: sizeOf("width"), height: sizeOf("height"),
         },
-        shape: { radius: read("border-radius"), border: ["top", "right", "bottom", "left"].map((side) => read("border-" + side)) },
+        shape: {
+          radius: read("border-radius"), border: ["top", "right", "bottom", "left"].map((side) => read("border-" + side)),
+          opacity: read("opacity"), shadow: style.getPropertyValue("box-shadow").slice(0, 1000),
+        },
       },
+      leaf: this.children.length === 0,
     },
     text: (this.innerText || this.textContent || "").replace(/\\s+/g, " ").trim(),
     html: this.outerHTML || "",
