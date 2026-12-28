@@ -29,6 +29,8 @@ struct SearchAsk: Equatable {
 struct SearchHitsSection: View {
     let found: FoundSessions
     let home: Home
+    /// The 4.0 look's heading: "Chats 3", as the other sections count theirs.
+    var chats = false
 
     var body: some View {
         let spaces = Dictionary(home.spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -39,8 +41,12 @@ struct SearchHitsSection: View {
                     SearchHitLink(hit: hit, words: found.query, space: spaces[hit.session.spaceId])
                 }
             } header: {
-                SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
-                    Hugeicon("search").foregroundStyle(Theme.secondary)
+                if chats {
+                    SectionHead(title: "Chats \(found.hits.count)") { EmptyView() }
+                } else {
+                    SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
+                        Hugeicon("search").foregroundStyle(Theme.secondary)
+                    }
                 }
             }
         }

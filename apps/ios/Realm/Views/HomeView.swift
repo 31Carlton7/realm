@@ -62,11 +62,11 @@ struct HomeView: View {
         List {
             if let home {
                 if searching {
-                    if !typed {
+                    if !typed || !classic {
                         RecentSearchesSection(recent: RecentSearches.list(recentSearches)) { query = $0 }
                     }
                     if let matches {
-                        SearchHitsSection(found: matches, home: home)
+                        SearchHitsSection(found: matches, home: home, chats: !classic)
                     } else if let words = SearchQuery.sent(query), !words.isEmpty {
                         ProgressView().frame(maxWidth: .infinity).homeRow()
                     }
@@ -225,12 +225,25 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder
     private func sessionSearch(rows: [SessionRow], spaces: [Space]) -> some View {
-        GlassSearchBar(prompt: "Search sessions", query: $query, focusesFirst: true, close: {
+        let close = {
             recentSearches = RecentSearches.adding(query, to: recentSearches)
             searching = false
             query = ""
-        }) {
+        }
+        if !classic {
+            // The 4.0 search screen: the field clears, and a button beside it closes.
+            GlassSearchBar(prompt: "Search", query: $query, focusesFirst: true) {
+                CloseSearchButton(action: close)
+            }
+        } else {
+            classicSearch(rows: rows, spaces: spaces, close: close)
+        }
+    }
+
+    private func classicSearch(rows: [SessionRow], spaces: [Space], close: @escaping () -> Void) -> some View {
+        GlassSearchBar(prompt: "Search sessions", query: $query, focusesFirst: true, close: close) {
             SearchFilterButton(active: searchFilter.active) {
                 SessionFilterOptions(filter: $searchFilter, rows: rows, spaces: spaces)
             }

@@ -58,6 +58,20 @@ extension GlassSearchBar where Actions == EmptyView {
     }
 }
 
+/// Closes a search screen: a glass circle beside the field, as the filter and sort buttons are.
+struct CloseSearchButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            SearchControlIcon(symbol: "close")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close search")
+        .accessibilityIdentifier("search-close")
+    }
+}
+
 struct SearchFilterButton<Options: View>: View {
     var active: Bool
     @ViewBuilder let options: Options
