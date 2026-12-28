@@ -29,6 +29,8 @@ export const HostSchema = z.object({
   available: z.boolean(),
   /** Where setting Realm up on it is, as `computers.setup.get` says; null for a Mac. */
   setup: SetupStateSchema.nullable().optional(),
+  /** Realm will not log in to it because its host key is not the one Realm trusted. */
+  identityChanged: z.boolean().optional(),
 });
 export type Host = z.infer<typeof HostSchema>;
 

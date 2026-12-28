@@ -9,6 +9,8 @@ import { createApp, type App } from "../app";
 import { waitFor } from "../test-utils";
 import { memorySecrets } from "./secrets";
 import { sshKeyService } from "./ssh-keys";
+import { IDENTITY_CHANGED } from "./setup";
+import { ComputerSetupStore } from "../store/computer-setup";
 
 let app: App | null = null;
 let silent: { server: Server; sockets: Set<Socket> } | null = null;
@@ -185,5 +187,47 @@ describe("computers.add for a computer the person has", () => {
     expect(connect.state).toBe("failed");
     expect(connect.error).not.toMatch(/SSH key|Keychain|agent/);
   });
+});
 
+describe("trusting a computer's new host key", () => {
+  /** A computer whose Connect was refused because its host key is not the pinned one. */
+  async function refused() {
+    const added = await addUnreachable(memorySecrets());
+    new ComputerSetupStore(app!.db).step(added.hostId, "connect", { state: "failed", startedAt: 1, endedAt: 2, error: IDENTITY_CHANGED, fix: null });
+    return added;
+  }
+
+  it("says so on its row and in Edit, and only for that reason", async () => {
+    const { hostId, call } = await addUnreachable(memorySecrets());
+    expect((await call("hosts.list", {})).hosts.find((h: Any) => h.id === hostId).identityChanged).toBe(false);
+    expect((await call("computers.state", { id: hostId, ask: false })).identityChanged).toBe(false);
+    new ComputerSetupStore(app!.db).step(hostId, "connect", { state: "failed", startedAt: 1, endedAt: 2, error: IDENTITY_CHANGED, fix: null });
+    expect((await call("hosts.list", {})).hosts.find((h: Any) => h.id === hostId).identityChanged).toBe(true);
+    expect((await call("computers.state", { id: hostId, ask: false })).identityChanged).toBe(true);
+  });
+
+  it("refuses every caller but this Mac's own window, and pins nothing for them", async () => {
+    const { hostId, hostKey, home } = await refused();
+    const pins = () => readFileSync(join(home, "realm", "ssh", "known_hosts"), "utf8");
+    const before = pins();
+    for (const principal of ["cli", "token:abc", "phone:abc"]) {
+      for (const method of ["computers.hostKey.check", "computers.hostKey.trust"]) {
+        await expect(app!.rpc.call(method, { id: hostId, keys: [hostKey] }, { client: null, principal } as Any)).rejects.toThrow(/only this Mac/);
+      }
+    }
+    expect(pins()).toBe(before);
+  });
+
+  it("is refused for a computer Realm is not refusing for its key", async () => {
+    const { hostId, hostKey, call } = await addUnreachable(memorySecrets());
+    await expect(call("computers.hostKey.trust", { id: hostId, keys: [hostKey] })).rejects.toThrow(/not refusing this computer for its host key/);
+    await expect(call("computers.hostKey.check", { id: hostId })).rejects.toThrow(/not refusing this computer for its host key/);
+  });
+
+  it("pins nothing when the computer shows no key to compare", async () => {
+    const { hostId, hostKey, home, call } = await refused();
+    const before = readFileSync(join(home, "realm", "ssh", "known_hosts"), "utf8");
+    await expect(call("computers.hostKey.trust", { id: hostId, keys: [hostKey] })).rejects.toThrow(/did not show its host key/);
+    expect(readFileSync(join(home, "realm", "ssh", "known_hosts"), "utf8")).toBe(before);
+  });
 });
