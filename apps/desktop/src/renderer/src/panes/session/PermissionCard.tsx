@@ -7,7 +7,7 @@ import type { PendingPermission } from "./transcript-model";
 import { clip, prettyJson, toolIcon, toolSummary, toolVerb } from "./tool-summary";
 import { ToolInputBody } from "./rich/ToolViews";
 import { useDissolve } from "../../components/ScrollFades";
-import { toolInputView, type ToolInputView } from "./rich/tool-view";
+import { COMMAND_TOOLS, toolInputView, type ToolInputView } from "./rich/tool-view";
 import { askerIcon, askerLine } from "./QuestionCard";
 
 /** §5's numbered-list pattern (`HJz3KMT`): the options are a list with kbd number chips, the
@@ -98,7 +98,14 @@ export function askedCommand(p: PendingPermission): string | null {
   return command.trim() ? command : null;
 }
 
-/** An ACP command's title, in the words Codex's own command request uses. */
+/** The command a request would run, from whichever engine asks: a Bash or exec_command input's own, or an ACP call's. */
+export function requestCommand(p: PendingPermission): string | null {
+  const own = p.input.command;
+  if (COMMAND_TOOLS.has(p.toolName) && typeof own === "string" && own.trim()) return own;
+  return askedCommand(p);
+}
+
+/** A command's title when the title would only repeat the command, in the words Codex's own command request uses. */
 const COMMAND_TITLE = "Run this command?";
 
 /** The agent wants to run a tool: Allow (once) / Allow always / Deny.
@@ -122,9 +129,10 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
   ownsEscape?: boolean;
 }) {
   const command = askedCommand(permission);
-  /* The title an ACP agent gives a command is usually the command itself, sometimes in backticks,
-     which the preview already draws. A title in prose ("Run step 1") is the agent's own words and stays. */
-  const title = command && permission.title.trim().replace(/^`(.+)`$/s, "$1").trim() === command.trim() ? COMMAND_TITLE : permission.title;
+  /* A title that is the command itself (Codex's, and an ACP agent's, sometimes in backticks) would
+     say it twice beside the preview that draws it. A title in prose ("Run step 1") stays. */
+  const runs = requestCommand(permission);
+  const title = runs && permission.title.trim().replace(/^`(.+)`$/s, "$1").trim() === runs.trim() ? COMMAND_TITLE : permission.title;
   const line = clip(toolSummary(permission.toolName, permission.input), 200);
   /* A summary the title already says is the thing asked about said twice: a password fill's title
      names its site, a launch's names its app, and either again beside the tool's name is a third
@@ -226,6 +234,7 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
       {preview
         ? <div className="permission-preview"><ToolInputBody view={preview} commandRef={cmd} /></div>
         : <div className="permission-tool"><Icon name={toolIcon(permission.toolName)} size={16} />{permission.toolName !== title && <span className="tool-name">{permission.toolName}</span>}{summary && <code>{summary}</code>}</div>}
+      {permission.reason && <p className="permission-reason">“{permission.reason}”</p>}
       <details className="permission-details"><summary>{preview ? "Raw input" : "Input"}</summary><pre ref={raw}>{prettyJson(permission.input)}</pre></details>
       <div className="permission-options">
         {options.map((o, i) => (
