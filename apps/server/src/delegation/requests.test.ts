@@ -152,7 +152,11 @@ describe("a child's card reaches its lead", () => {
     const { ctx } = await boot(childAsking(BASH_LS), "bypassPermissions");
     const child = handleIn(await app.agentRuns.start(ctx, { goal: "go", constraints: { permissionMode: "default" } }));
     const waited = text(await app.agentRuns.wait(ctx, { handles: [child], timeoutMs: 15_000 }));
+    expect(waited).toContain("waiting on a card you may answer, so this wait returned early");
     expect(waited).toContain("is asking");
+    // Woken by the card itself: a lead already listening is not also sent a message about it.
+    await new Promise((r) => setTimeout(r, 200));
+    expect(app.sessions.events(ctx.sessionId, 0, 500).some((e) => e.event.type === "user_message")).toBe(false);
     const requestId = /requestId: (\S+?)\./.exec(waited)![1]!;
     const replied = await app.childRequests.reply(ctx, { handle: child, requestId, decision: "allow", note: "listing is fine" });
     expect(replied.isError).toBe(false);
