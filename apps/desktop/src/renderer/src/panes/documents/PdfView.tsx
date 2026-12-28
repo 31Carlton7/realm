@@ -22,6 +22,7 @@ import { isOutsideTab } from "./home-model";
 import { clearPdfMarks, landPdfGoto, markTop, pendingPdfGoto, usePdfAgent } from "./pdf-agent";
 import type { PdfAgentMark } from "@realm/contracts";
 import { prefersReducedMotion } from "../../reduced-motion";
+import { placeNote, type Box } from "./pdf-notes";
 
 /** How long a zoom has to hold still before the pages are drawn again at the new scale. Until then
  *  the bitmaps already drawn are stretched, so a pinch never waits on paint. */
@@ -531,7 +532,6 @@ const NO_MARKS: PdfMapMark[] = [];
 const NO_AGENT_MARKS: AgentMarkView[] = [];
 
 type AgentMarkView = { mark: PdfAgentMark; hit: PdfHit | null };
-type Box = { x: number; y: number; w: number; h: number };
 
 /** Where an agent's ask lands: a little above its mark, so the mark is not at the very top edge. */
 const agentPlace = (g: { page: number; at: number }): PdfPlace => ({ page: g.page, fraction: Math.max(0, g.at - 0.08) });
@@ -823,34 +823,37 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
     return () => { for (const [run, str] of touched) { const s = text.spans[run]; if (s) s.textContent = str; } };
   }, [text, hits, current, onRevealed]);
 
-  /* An agent's quotes, as boxes in fractions of the page, measured off the text layer once it is laid out. */
-  const [quoteBoxes, setQuoteBoxes] = useState<ReadonlyMap<string, Box[]>>(new Map());
+  /* An agent's quotes, as boxes in fractions of the page, and the page's own words where a note is to
+     be placed, measured off the text layer once it is laid out, and again at each settled scale (read
+     before the text layer took the new one, a stroke lands off its words). */
+  const [measured, setMeasured] = useState<{ quotes: ReadonlyMap<string, Box[]>; words: Box[] }>(NO_MEASURE);
   useEffect(() => {
     const host = sheet.current;
-    if (!text || !host || agentMarks.every((v) => !v.hit)) { setQuoteBoxes((m) => (m.size === 0 ? m : new Map())); return; }
+    if (!text || !host || agentMarks.length === 0) { setMeasured(NO_MEASURE); return; }
     const page = host.getBoundingClientRect();
     if (page.width === 0 || page.height === 0) return;
-    const next = new Map<string, Box[]>();
+    const box = (r: DOMRect): Box => ({ x: (r.left - page.left) / page.width, y: (r.top - page.top) / page.height, w: r.width / page.width, h: r.height / page.height });
+    const quotes = new Map<string, Box[]>();
     for (const { mark, hit } of agentMarks) {
       if (!hit) continue;
       const boxes: Box[] = [];
       for (const p of hit.pieces) {
         const span = text.spans[p.run];
-        if (span) for (const r of rangeRects(span, p.start, p.end)) {
-          boxes.push({ x: (r.left - page.left) / page.width, y: (r.top - page.top) / page.height, w: r.width / page.width, h: r.height / page.height });
-        }
+        if (span) for (const r of rangeRects(span, p.start, p.end)) boxes.push(box(r));
       }
-      next.set(mark.id, boxes);
+      quotes.set(mark.id, boxes);
     }
-    setQuoteBoxes(next);
-    // Measured again at each settled scale: read before the text layer took the new one, a stroke lands off its words.
+    const words = agentMarks.some((v) => v.mark.note)
+      ? text.spans.flatMap((s) => (s.textContent?.trim() ? [box(s.getBoundingClientRect())] : []))
+      : [];
+    setMeasured({ quotes, words });
   }, [text, agentMarks, scale]);
 
   return (
     <div ref={sheet} className="pdf-page" data-painted={painted || undefined}
       style={{ top, left, width: size.w, height: size.h, ["--total-scale-factor" as string]: scale * PT_TO_PX } as React.CSSProperties}>
       <div ref={textBox} className="textLayer pdf-text" />
-      {agentMarks.length > 0 && <AgentMarks marks={agentMarks} quoteBoxes={quoteBoxes} />}
+      {agentMarks.length > 0 && <AgentMarks marks={agentMarks} quoteBoxes={measured.quotes} words={measured.words} />}
       {links.length > 0 && (
         <div className="pdf-links">
           {links.map((l, i) => {
@@ -889,27 +892,51 @@ function around(boxes: Box[]): Box | null {
   return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
 }
 
+const NO_MEASURE = { quotes: new Map<string, Box[]>(), words: [] as Box[] };
+
 /**
  * An agent's marks on one page: a quote as a highlighter's stroke over its words, an area as a ring,
- * and a note as a label under what it is about (over it, near the foot of the page), or at the top of
- * the page when it is about nothing drawn. The note is text, never markup. None of it takes the
- * pointer, so the page's words still select through it.
+ * and a note placed where it covers the fewest of the page's words (`placeNote`), placed again only
+ * when the marks or the settled scale change. A press folds a note to a small marker and a press on
+ * the marker opens it. Only the notes take the pointer, so the page's words still select elsewhere.
  */
-function AgentMarks({ marks, quoteBoxes }: { marks: AgentMarkView[]; quoteBoxes: ReadonlyMap<string, Box[]> }) {
-  return (
-    <div className="pdf-agent-marks" aria-hidden="true">
-      {marks.map(({ mark }) => {
+function AgentMarks({ marks, quoteBoxes, words }: { marks: AgentMarkView[]; quoteBoxes: ReadonlyMap<string, Box[]>; words: Box[] }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [spots, setSpots] = useState<ReadonlyMap<string, { x: number; y: number }>>(new Map());
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    const el = host.current;
+    if (!el || el.clientWidth === 0 || el.clientHeight === 0) return;
+    const cover: Box[] = [...words];
+    for (const { mark } of marks) { cover.push(...(quoteBoxes.get(mark.id) ?? [])); if (mark.box) cover.push(mark.box); }
+    setSpots((prev) => {
+      const next = new Map<string, { x: number; y: number }>();
+      for (const { mark } of marks) {
+        if (!mark.note) continue;
+        const note = el.querySelector<HTMLElement>(`[data-note="${CSS.escape(mark.id)}"]`);
+        if (!note) { const was = prev.get(mark.id); if (was) next.set(mark.id, was); continue; }
+        const size = { w: note.offsetWidth / el.clientWidth, h: note.offsetHeight / el.clientHeight };
         const strokes = quoteBoxes.get(mark.id) ?? [];
-        const anchor = mark.box ?? around(strokes);
-        const below = !anchor || anchor.y + anchor.h < 0.8;
-        const noteAt = anchor
-          ? { left: pct(Math.min(anchor.x, 0.6)), ...(below ? { top: pct(anchor.y + anchor.h + 0.008) } : { bottom: pct(1 - anchor.y + 0.008) }) }
-          : { left: "4%", top: "3%" };
+        const spot = placeNote(size, mark.box ?? around(strokes), mark.box ?? strokes.at(-1) ?? null, cover);
+        next.set(mark.id, spot);
+        cover.push({ ...spot, ...size });
+      }
+      return next;
+    });
+  }, [marks, quoteBoxes, words]);
+  const toggle = (id: string) => setFolded((f) => { const n = new Set(f); if (!n.delete(id)) n.add(id); return n; });
+  return (
+    <div ref={host} className="pdf-agent-marks">
+      {marks.map(({ mark }) => {
+        const spot = spots.get(mark.id);
+        const at = spot ? { left: pct(spot.x), top: pct(spot.y) } : { left: 0, top: 0, visibility: "hidden" as const };
         return (
           <div key={mark.id} className="pdf-agent-mark" data-mark={mark.id}>
-            {strokes.map((b, i) => <span key={i} className="pdf-agent-highlight" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }} />)}
-            {mark.box && <span className="pdf-agent-box" style={{ left: pct(mark.box.x), top: pct(mark.box.y), width: pct(mark.box.w), height: pct(mark.box.h) }} />}
-            {mark.note && <span className="pdf-agent-note" style={noteAt}>{mark.note}</span>}
+            {(quoteBoxes.get(mark.id) ?? []).map((b, i) => <span key={i} aria-hidden="true" className="pdf-agent-highlight" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }} />)}
+            {mark.box && <span aria-hidden="true" className="pdf-agent-box" style={{ left: pct(mark.box.x), top: pct(mark.box.y), width: pct(mark.box.w), height: pct(mark.box.h) }} />}
+            {mark.note && (folded.has(mark.id)
+              ? <button type="button" className="pdf-agent-note-folded" style={at} aria-label={`Show the agent's note: ${mark.note}`} title={mark.note} onClick={() => toggle(mark.id)} />
+              : <button type="button" className="pdf-agent-note" data-note={mark.id} style={at} aria-label={`Fold the agent's note: ${mark.note}`} onClick={() => toggle(mark.id)}>{mark.note}</button>)}
           </div>
         );
       })}

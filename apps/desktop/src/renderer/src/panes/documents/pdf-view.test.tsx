@@ -590,6 +590,18 @@ describe("an agent's page", () => {
     expect(scroller().scrollTop).toBeGreaterThan(pageTop(8));
   });
 
+  /* THE mutant: a note that cannot be moved off the words under it. */
+  it("folds a note to a marker and opens it again, from buttons the keyboard reaches", async () => {
+    applyPdfShow(DOCS_ID, path, { page: 0, mark: { id: "n1", by: "s", page: 0, note: "see the bound" } });
+    renderPdf(path);
+    // jsdom lays nothing out, so the note is never placed and stays hidden from role queries.
+    const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    await waitFor(() => expect(button("Fold the agent's note: see the bound")).not.toBeNull());
+    fireEvent.click(button("Fold the agent's note: see the bound")!);
+    fireEvent.click(button("Show the agent's note: see the bound")!);
+    expect(button("Fold the agent's note: see the bound")).toHaveTextContent("see the bound");
+  });
+
   /* THE mutant: the ask kept for good, so every remount pulls the reader back from where they went. */
   it("goes there once: after the reader scrolls, a remount keeps their place", async () => {
     applyPdfShow(DOCS_ID, path, { page: 6 });

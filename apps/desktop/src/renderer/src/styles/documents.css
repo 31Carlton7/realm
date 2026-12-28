@@ -528,16 +528,16 @@ span.documents-name:hover { background: none; }
 .pdf-hit { border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .pdf-hit[data-current] { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .pdf-links { position: absolute; inset: 0; z-index: var(--z-local-control); pointer-events: none; }
-/* An agent's marks (docs_mark), on the paper like find's but told apart from them: a quote is a
-   highlighter's yellow (fixed, as the paper is: the light face's --yellow is an olive) under the ink with multiply, so the words stay black; an area is ringed
-   in the accent; a note is a solid label of the accent, plain text, no lift. The page is white paper
-   in both faces, so one set of colours reads in both. None of it takes the pointer. */
+/* An agent's marks. The page is white paper in both faces, so the highlighter is a fixed yellow
+   (the light face's --yellow is an olive), multiplied so the words stay black. */
 .pdf-agent-marks { position: absolute; inset: 0; pointer-events: none; }
 .pdf-agent-highlight { position: absolute; border-radius: var(--r-xs); background: oklch(0.91 0.15 98); mix-blend-mode: multiply; }
 .pdf-agent-box { position: absolute; border-radius: var(--r-xs); corner-shape: var(--corner-sm); outline: 2px solid var(--accent); outline-offset: 2px; }
-.pdf-agent-note { position: absolute; max-width: 40%; padding: 4px 8px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+.pdf-agent-note { position: absolute; max-width: 40%; padding: 4px 8px; border: 0; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
   background: var(--accent-fill); color: var(--on-accent); font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui);
-  white-space: pre-wrap; overflow-wrap: anywhere; }
+  text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
+.pdf-agent-note-folded { position: absolute; width: 14px; height: 14px; padding: 0; border: 0; border-radius: var(--r-xs); corner-shape: var(--corner-sm);
+  background: var(--accent-fill); pointer-events: auto; }
 .pdf-map-mark[data-kind="agent"] { fill: var(--yellow); }
 .pdf-link { position: absolute; pointer-events: auto; border-radius: var(--r-xs); }
 .pdf-link:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
