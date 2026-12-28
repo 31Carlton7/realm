@@ -24,8 +24,9 @@ struct MainTabs: View {
     @State private var keyboardShown = false
     @AppStorage(ThemeStore.classicHomeKey) private var classicHome = false
 
-    /// What clears the tab bar and new chat: the button's 56 points and the 16 between them.
-    static let bottomInset: CGFloat = 72
+    /// What clears the tab bar and new chat: 16 between the bar and the button, its 56 points, and 16
+    /// more, so the last row's trailing words scroll clear of it.
+    static let bottomInset: CGFloat = 88
 
     init() {
         // Home's badge counts what needs the person: the theme's Needs you, not the system's red. The
@@ -47,32 +48,54 @@ struct MainTabs: View {
 
     var body: some View {
         @Bindable var model = model
+        // Icons only, as v4 draws the bar; each tab keeps its name for VoiceOver.
         TabView(selection: $model.tab) {
-            Tab(MainTab.home.title, image: "Icons/home", value: MainTab.home) {
-                if today {
-                    TodayView()
-                } else {
-                    HomeView()
+            Tab(value: MainTab.home) {
+                Group {
+                    if today {
+                        TodayView()
+                    } else {
+                        HomeView()
+                    }
                 }
+                .clearsNewChat()
+            } label: {
+                Image("Icons/home")
             }
+            .accessibilityLabel(MainTab.home.title)
             .badge(model.store.home?.needsYou.count ?? 0)
-            Tab(MainTab.spaces.title, image: "Icons/grid", value: MainTab.spaces) {
-                SpacesView()
+            Tab(value: MainTab.spaces) {
+                SpacesView().clearsNewChat()
+            } label: {
+                Image("Icons/grid")
             }
-            Tab(MainTab.team.title, image: "Icons/team", value: MainTab.team) {
-                TeamView()
+            .accessibilityLabel(MainTab.spaces.title)
+            Tab(value: MainTab.team) {
+                TeamView().clearsNewChat()
+            } label: {
+                Image("Icons/team")
             }
-            Tab(MainTab.files.title, image: "Icons/folder", value: MainTab.files) {
-                LibraryView()
+            .accessibilityLabel(MainTab.team.title)
+            Tab(value: MainTab.files) {
+                LibraryView().clearsNewChat()
+            } label: {
+                Image("Icons/folder")
             }
+            .accessibilityLabel(MainTab.files.title)
         }
-        .contentMargins(.bottom, Self.bottomInset, for: .scrollContent)
         // A title or toolbar set inside a tab does not reach the stack around the tab bar, so the bar
         // names the tab, and carries Today's subtitle and buttons.
         .navigationTitle(model.tab == .home ? "Today" : model.tab.title)
-        .navigationSubtitle(model.tab == .home ? MacLine.words(model: model, compact: false) : "")
+        .navigationSubtitle(model.tab == .home ? MacLine.todayWords(model: model) : "")
         .toolbar {
             if model.tab == .home, today {
+                // Under the large title at the size and ink of a row's second line, as v4 sets it; the
+                // system's subtitle is smaller.
+                ToolbarItem(placement: .largeSubtitle) {
+                    Text(MacLine.todayWords(model: model))
+                        .typeScale(.subheadline)
+                        .foregroundStyle(Theme.secondary)
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
                         model.todaySearching = true
@@ -107,6 +130,14 @@ struct MainTabs: View {
         .sheet(isPresented: $model.newChatShown) {
             NewSessionSheet(preferredSpaceId: nil, choosesSpaceFirst: true)
         }
+    }
+}
+
+private extension View {
+    /// Room at the foot of a tab's list for new chat. Set inside the tab: a margin set on the tab view
+    /// does not reach the lists the tabs hold.
+    func clearsNewChat() -> some View {
+        contentMargins(.bottom, MainTabs.bottomInset, for: .scrollContent)
     }
 }
 

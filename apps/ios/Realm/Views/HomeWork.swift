@@ -73,14 +73,14 @@ struct HomeHeader: View {
                     RealmMenu("Profiles", hint: "Shows another profile's sessions") {
                         ProfileMenu(home: home, profiles: profiles, choice: choice)
                     } label: {
-                        ProfileTitle(name: choice.title(in: home), subtitle: subtitle)
+                        ProfileTitle(name: choice.title(in: home, plain: tabbed ? "Home" : "Sessions"), subtitle: subtitle)
                     }
                     .buttonStyle(.plain)
                     .accessibilityValue(model.macLine)
                     .accessibilityIdentifier("profile-switcher")
                 } else {
                     VStack(alignment: .leading, spacing: Spacing.two) {
-                        Text(choice.title(in: home))
+                        Text(choice.title(in: home, plain: tabbed ? "Home" : "Sessions"))
                             .font(.title.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
                         subtitle.font(.footnote).foregroundStyle(Theme.secondary)

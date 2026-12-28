@@ -31,4 +31,20 @@ struct TodayAnswerTests {
                                 options: [QuestionOption(label: "main", description: nil)])
         #expect(TodayAnswer(request(tool: "AskUserQuestion", summary: "", questions: [question])) == nil)
     }
+
+    @Test func aWorkingRowSaysHowFarItHasGotOnlyFromWhatTheMacSent() {
+        let row = SessionRow(id: "s", title: "Sorting receipts", spaceId: "money", spaceName: "Money helper", agent: "claude",
+                             model: nil, status: .running, needsYou: false, unread: false, updatedAt: 0)
+        let todos = (0..<48).map { TodoItem(content: "Receipt \($0)", status: $0 < 31 ? .completed : $0 == 31 ? .inProgress : .pending) }
+        #expect(TodaySections.progress(row, todos: todos) == "31 of 48 done")
+        #expect(TodaySections.progress(row, todos: []) == nil)
+    }
+
+    @Test func aReadyRowSaysYesterdayRatherThanATime() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = Date(timeIntervalSince1970: 1_767_000_000)
+        #expect(TodayTrailing.when(now.addingTimeInterval(-86_400), now: now, calendar: calendar) == "Yesterday")
+        #expect(TodayTrailing.when(now.addingTimeInterval(-60), now: now, calendar: calendar) != "Yesterday")
+    }
 }

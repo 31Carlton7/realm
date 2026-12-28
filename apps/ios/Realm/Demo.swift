@@ -15,6 +15,9 @@ enum Demo {
         model.store.showHome(home)
         model.store.connection = .connected(ConnectedMac(name: "MacBook Pro", server: "demo", handshake: .zero, connect: .zero))
         model.work.stageDemo(teammates: teammates)
+        // The receipts' to-do list, as `session.todos` sends it: Today says how far it has got.
+        model.store.beginOpening(receipts.id)
+        model.store.finishOpening(OpenedSession(session: receipts, rows: [], hasMore: false, todos: receiptTodos))
         if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
         if searchWords != nil { model.todaySearching = true }
@@ -58,6 +61,10 @@ enum Demo {
     static let letter = row("letter", "Your cover letter is ready", space: "writer", "Writer", unread: true, minutes: 40)
     static let plans = row("plans", "3 phone plans under $30", space: "money", "Money helper", unread: true, minutes: 90)
     static let notes = row("notes", "Notes from Monday's call", space: "writer", "Writer", minutes: 60 * 30)
+
+    static let receiptTodos = (1...48).map {
+        TodoItem(content: "File receipt \($0)", status: $0 <= 31 ? .completed : $0 == 32 ? .inProgress : .pending)
+    }
 
     static let spaces = [
         Space(id: "trip", name: "Trip planner", icon: "emoji:✈️", color: "#3b82f6", sessions: [hotels, price, flights], more: 0, emoji: "✈️"),

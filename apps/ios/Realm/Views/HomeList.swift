@@ -127,12 +127,13 @@ enum ProfileChoice: Hashable {
         self == .all || space.profileId == profileId
     }
 
-    /// Home's title: the profile's name, "All profiles", or "Sessions" where there is nothing to switch.
-    func title(in home: Home?) -> String {
-        guard let profiles = home?.profilesToSwitch else { return "Sessions" }
+    /// Home's title: the profile's name, "All profiles", or `plain` where there is nothing to switch:
+    /// "Sessions", or "Home" under the tab bar's Home.
+    func title(in home: Home?, plain: String = "Sessions") -> String {
+        guard let profiles = home?.profilesToSwitch else { return plain }
         switch self {
         case .all: return "All profiles"
-        case .profile(let id): return profiles.first { $0.id == id }?.name ?? "Sessions"
+        case .profile(let id): return profiles.first { $0.id == id }?.name ?? plain
         }
     }
 
