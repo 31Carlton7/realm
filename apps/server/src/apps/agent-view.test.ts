@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { request } from "node:http";
+import { runInNewContext } from "node:vm";
 import { AGENT_VIEW_CSP, AgentViewThemeSchema } from "@realm/contracts";
 import { AppViewServer } from "./server";
 import { agentViewDocument, stripReachingTags } from "./agent-view";
@@ -104,5 +105,36 @@ describe("the page a fragment is wrapped in", () => {
   it("lets no theme value end its declaration or its style element (DESIGN rule 6)", () => {
     const t = AgentViewThemeSchema.parse({ mode: "light", variables: { "--bg": "red;} body{background:url(http://x)}", "--text": "</style><script>1</script>", "--line": "#ccc", "not-a-var": "#000" } });
     expect(t.variables).toEqual({ "--line": "#ccc" });
+  });
+});
+
+describe("a link clicked in the view", () => {
+  class Element { constructor(private readonly attrs: Record<string, string>) {} closest() { return this; } getAttribute(n: string) { return this.attrs[n] ?? null; } }
+
+  /** Realm's prelude from the served page, run against a stand-in window, clicking an element with these attributes. */
+  function clicked(attrs: Record<string, string>): boolean {
+    const script = /<script>([\s\S]*?)<\/script><\/head>/.exec(agentViewDocument("<p>hi</p>", theme))![1]!;
+    const listeners: Record<string, (e: unknown) => void> = {};
+    runInNewContext(script, {
+      Element, URL, parent: { postMessage() {} }, location: { href: "http://0123456789abcdef.agent-view.localhost:1/v/tok" },
+      document: { documentElement: { getBoundingClientRect: () => ({ height: 1 }), setAttribute() {}, style: {} } },
+      ResizeObserver: class { observe() {} }, addEventListener: (type: string, fn: (e: unknown) => void) => { listeners[type] = fn; },
+    });
+    let prevented = false;
+    listeners.click!({ target: new Element(attrs), preventDefault: () => { prevented = true; } });
+    return prevented;
+  }
+
+  it("goes nowhere when it would leave the page, so the view stays", () => {
+    // THE MUTANT: drop the click listener and one click on an ordinary link commits an error page in the frame.
+    for (const href of ["https://example.com/", "http://127.0.0.1:9/x", "/other", "?q=1", "mailto:a@b.c", "javascript:void 0", ""]) {
+      expect(clicked({ href }), href).toBe(true);
+    }
+    expect(clicked({ "xlink:href": "https://example.com/" })).toBe(true);
+  });
+
+  it("still moves to a place in the same page", () => {
+    expect(clicked({ href: "#totals" })).toBe(false);
+    expect(clicked({})).toBe(false);
   });
 });

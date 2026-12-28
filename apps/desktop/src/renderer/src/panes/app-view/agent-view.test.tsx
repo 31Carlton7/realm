@@ -23,3 +23,23 @@ describe("an agent view's theme", () => {
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: AGENT_VIEW_THEME_MESSAGE, mode: "light" }), "*");
   });
 });
+
+describe("an agent view that leaves its page", () => {
+  it("is taken away on the frame's second load, with a quiet line, and Show it again draws it anew", async () => {
+    const { container, getByRole, queryByText } = render(<AgentView title="Budget" source="<p>hi</p>" onFailed={() => {}} />);
+    const first = await waitFor(() => { const f = container.querySelector("iframe"); expect(f).not.toBeNull(); return f!; });
+    fireEvent.load(first);
+    expect(container.querySelector("iframe")).toBe(first);
+    // THE MUTANT: count no loads and the refused navigation's error page stays in the card as a white box.
+    fireEvent.load(first);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(queryByText("This view tried to open another page, so Realm stopped it.")).not.toBeNull();
+    fireEvent.click(getByRole("button", { name: "Show it again" }));
+    const again = container.querySelector("iframe");
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(first);
+    // A fresh frame counts its own loads: its first is the view's document again, not a second leave.
+    fireEvent.load(again!);
+    expect(container.querySelector("iframe")).toBe(again);
+  });
+});

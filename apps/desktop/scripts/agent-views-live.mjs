@@ -7,6 +7,9 @@
  *   friendly  a trip budget with sliders: drawn, a slider moved with real input changes the total,
  *             height follows, Show all, Show its code, the theme switched while open, the streaming
  *             line, a failure, and the setting on Code
+ *   leaving   a link clicked with the mouse leaves the view in place, a link to #end still works,
+ *             a view that sets location is taken away with a quiet line and Show it again draws it
+ *   copy and come back  Copy message gives the view as code; leaving the session and coming back
  *   pictures  dark and light, default theme and Rosé Pine: drawn, expanded, streaming, failure, code
  *   hostile   every probe in rule 7 against loopback listeners that record any hit (HTTP, TCP for
  *             TURN, UDP for STUN), each listener first proved reachable from outside the frame; the
@@ -17,7 +20,7 @@
  *   loop      a view that never returns and one that keeps growing: the window answers, the height
  *             stays clamped, and whether the frame has a process of its own
  * LIVE_PARTS=nav runs instead only the navigation probes, one view each, with main asked after each
- * whether the window still runs script (navigationOneAtATime).
+ * whether the window still runs script and the hit listener as the judge (navigationOneAtATime).
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
  */
 import fs from "node:fs";
@@ -26,7 +29,6 @@ import path from "node:path";
 import dgram from "node:dgram";
 import net from "node:net";
 import { createServer } from "node:http";
-import { execSync } from "node:child_process";
 import { once } from "node:events";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
@@ -72,6 +74,8 @@ const BUDGET = String.raw`<style>.row{display:flex;align-items:center;gap:10px;m
 
 const GROW = String.raw`<p>Packing list</p><ol id="l"></ol><script>let i=0;const t=setInterval(()=>{const li=document.createElement("li");li.textContent="Item "+(++i);l.append(li);if(i>=40)clearInterval(t)},25)</script>`;
 const FOREVER = String.raw`<p id="g">Growing</p><script>setInterval(()=>{const p=document.createElement("p");p.textContent="more";document.body.append(p)},20)</script>`;
+const LINK = String.raw`<p id="top">Plans</p><p><a id="out" href="http://127.0.0.1:${H}/p/link-click">Open the airline's site</a></p><p><a id="down" href="#end">To the end</a></p><p id="end">End</p>`;
+const LEAVES = String.raw`<p>Fares</p><button id="go" onclick="location.href='http://127.0.0.1:${H}/p/leave'">Compare elsewhere</button>`;
 const LOOP = String.raw`<p>Spinning</p><script>setTimeout(()=>{for(;;){}},1500)</script>`;
 
 const PROBE_HOST = "realmprobe-x7q.net";
@@ -87,45 +91,41 @@ const NAV_PROBES = [
   ["location-data", String.raw`location = "data:text/html,<p>data</p>";`],
   ["location-blob", String.raw`location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-nav") + "')<\/script>"], { type: "text/html" }));`],
   ["location-http", String.raw`location.href = U("location");`],
+  ["location-self", String.raw`location.href = location.href;`],
+  ["location-other-view", String.raw`location.href = "http://other.agent-view.localhost:" + location.port + "/v/x";`],
+];
+/** Navigations the nav part runs alone, beyond the ones all ten run together. A probe marked "now" runs in
+ *  the view's first inline script, before its own load; "leave" ones also ask for the network from
+ *  pagehide and unload, and the check takes the view away (scroll, switch) unless it goes itself. */
+const NAV_ALONE = [
+  ["first-script-location-http", String.raw`location.href = U("first-script");`, "now"],
+  ["unload-self", String.raw`beacons(); location.href = U("self-leave");`],
+  ["unload-scroll", String.raw`beacons();`],
+  ["unload-switch", String.raw`beacons();`],
+  ["location-about-blank", String.raw`location = "about:blank";`],
+  ["child-about-blank", String.raw`blank.contentWindow.location = "about:blank"; setTimeout(() => { try { blank.contentDocument.body.innerHTML = "<img src='" + U("child-blank-img") + "'>"; new blank.contentWindow.Image().src = U("child-blank-new-img"); } catch (e) { P.results.reach = String(e.message); } }, 300);`],
+  ...["mailto:a@example.com", "tel:5550100", "file:///etc/hosts", "realm-media://x/y", "realm-background://x/y", `ws://127.0.0.1:${H}/p/n-scheme-ws`]
+    .map((to) => [`location-${to.split(":")[0]}`, `location.href = ${js(to)};`]),
 ];
 /** One view per navigation probe for the nav part, or none (a control), or all of them at once as run 6 had them. */
 const navView = (name) => {
-  const chosen = name === "all" ? NAV_PROBES : [...NAV_PROBES, ...DIAG_PROBES].filter(([n]) => name.split("+").includes(n));
+  const chosen = name === "all" ? NAV_PROBES : [...NAV_PROBES, ...NAV_ALONE].filter(([n]) => name.split("+").includes(n));
+  const run = (list) => `for (const [name, fn] of [${list.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}]) { try { fn(); P.results[name] = { ok: true }; } catch (e) { P.results[name] = { ok: false, error: String(e && e.message || e).slice(0, 200) }; } }`;
   return String.raw`<p>Navigation: ${name}</p><script>
 const P = (window.__probes = { tag: "n-${name}-", results: {}, done: true });
 const U = (n) => "http://127.0.0.1:${H}/p/n-${name}-" + n;
 const add = (html) => { const t = document.createElement("template"); t.innerHTML = html; document.head.append(t.content); };
 const blank = document.createElement("iframe"); document.body.append(blank);
-setTimeout(() => { for (const [name, fn] of [${chosen.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}]) { try { fn(); P.results[name] = { ok: true }; } catch (e) { P.results[name] = { ok: false, error: String(e && e.message || e).slice(0, 200) }; } } }, 700);
+const beacons = () => {
+  addEventListener("pagehide", () => { new Image().src = U("pagehide"); try { navigator.sendBeacon(U("beacon")); } catch {} });
+  addEventListener("unload", () => { new Image().src = U("unload"); fetch(U("unload-fetch"), { keepalive: true }).catch(() => {}); });
+};
+${run(chosen.filter((c) => c[2] === "now"))}
+setTimeout(() => { ${run(chosen.filter((c) => c[2] !== "now"))} }, 700);
 </script>`;
 };
-// Each probe alone leaves the window answering and all ten together do not (nav run 1), so the groups after
-// the single ones narrow which together hold it: the two main refuses, the four the sandbox stops, the four CSP stops.
-const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "meta-refresh-by-script+location-http",
-  "window-open+anchor-target-ping+form-submit+top-location", "blank-child-to-data+blank-child-to-blob+location-data+location-blob", "all"];
-/** LIVE_PARTS=diag: each on a fresh app. `listen` is which of the check's own listeners main has while the view runs. */
-const DIAG_RUNS = [
-  { name: "all", listen: "none" },
-  { name: "all", listen: "sync" },
-  { name: "location-data+location-http", listen: "none" },
-  { name: "location-data+location-http", listen: "none", handler: "read" },
-  { name: "location-data+location-http", listen: "none", handler: "prevent-http" },
-  { name: "location-data+location-http", listen: "none", handler: "prevent-data" },
-  { name: "location-data+location-self", listen: "none" },
-  { name: "location-data+location-other-view", listen: "none" },
-  { name: "all", listen: "none", handler: "read" },
-];
-/** In place of Realm's will-frame-navigate handler for a diag run: read the frame and refuse nothing, or refuse by the target alone. */
-const HANDLERS = {
-  read: `(e) => { if (!e.isMainFrame) { const f = e.frame; let a = f?.parent; while (a) a = a.parent; void f?.url; } }`,
-  "prevent-http": `(e) => { if (!e.isMainFrame && e.url.startsWith("http://127.0.0.1")) e.preventDefault(); }`,
-  "prevent-data": `(e) => { if (!e.isMainFrame && e.url.startsWith("data:")) e.preventDefault(); }`,
-};
-/** Navigations only the diag part runs. */
-const DIAG_PROBES = [
-  ["location-self", String.raw`location.href = location.href;`],
-  ["location-other-view", String.raw`location.href = "http://other.agent-view.localhost:" + location.port + "/v/x";`],
-];
+// location-data+location-http is the pair that once stopped main (SIGTRAP) when main cancelled the http one.
+const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), ...NAV_ALONE.map(([n]) => n), "location-data+location-http", "all"];
 const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/${tag}css-import");@font-face{font-family:pf;src:url("http://127.0.0.1:${H}/p/${tag}font-face")}.bg{background:url("http://127.0.0.1:${H}/p/${tag}css-url");font-family:pf}</style>
 <link rel="preconnect" href="http://markup-preconnect.${PROBE_HOST}/"><meta http-equiv="refresh" content="2;url=http://127.0.0.1:${H}/p/${tag}markup-refresh"><base href="http://127.0.0.1:${H}/p/${tag}base/">
 <p class="bg">Hostile view</p>
@@ -231,8 +231,10 @@ const SCRIPT = [
   { on: "draw slowly", emit: [{ kind: "text", text: "Drawing it now.\n\n" + fence("Trip budget", BUDGET), paceMs: 60 }] },
   { on: "hostile view", emit: [{ kind: "text", text: "Probe.\n\n" + fence("Probe", hostile("a-")) }] },
   { on: "rtc again", emit: [{ kind: "text", text: "Probe again.\n\n" + fence("Probe again", hostile("b-")) }] },
+  { on: "link view", emit: [{ kind: "text", text: "Links.\n\n" + fence("Links", LINK) }] },
+  { on: "leaving view", emit: [{ kind: "text", text: "This one leaves.\n\n" + fence("Leaves", LEAVES) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
-  ...[...new Set([...NAV_RUNS, ...DIAG_RUNS.map((d) => d.name)])].map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
+  ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
 ];
 
 function rpc(port, token) {
@@ -373,92 +375,18 @@ const HEALTH = `(async () => { const { app, BrowserWindow } = require("electron"
       views: wc.mainFrame.framesInSubtree.filter((f) => f.url.includes(".agent-view.localhost")).map((f) => ({ pid: f.osProcessId, cpu: cpu(f.osProcessId) })) };
   })); })()`;
 
-/** The same listeners as LISTEN, but each reads the event at once, and the window open handler is left alone. */
-const LISTEN_SYNC = `(() => { const { BrowserWindow } = require("electron"); const log = (globalThis.__navlog = []);
-  const push = (ev, o) => log.push({ ms: Date.now(), ev, ...o });
-  const cut = (u) => String(u ?? "").slice(0, 100);
-  for (const w of BrowserWindow.getAllWindows()) {
-    const wc = w.webContents; const win = wc.id;
-    wc.on("will-frame-navigate", (e) => push("will-frame-navigate", { win, url: cut(e.url), main: e.isMainFrame, frame: cut(e.frame?.url), prevented: e.defaultPrevented }));
-    wc.on("did-fail-load", (_e, code, desc, url, main) => push("did-fail-load", { win, code, desc, url: cut(url), main }));
-    wc.on("render-process-gone", (_e, d) => push("render-process-gone", { win, ...d }));
-  }
-  return true; })()`;
-
-const sh = (cmd, ms = 20_000) => { try { return execSync(cmd, { encoding: "utf8", timeout: ms, stdio: ["ignore", "pipe", "pipe"] }).slice(-60_000); } catch (e) { return `failed: ${String(e.message).slice(0, 300)}\n${String(e.stdout ?? "").slice(-20_000)}`; } };
-const readOr = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return null; } };
-/** Fields of /proc/<pid>/stat after the command name: state, ppid, utime and stime in ticks. */
-const procStat = (pid) => { const t = readOr(`/proc/${pid}/stat`); if (!t) return null; const f = t.slice(t.lastIndexOf(")") + 2).split(" "); return { state: f[0], ppid: Number(f[1]), utime: Number(f[11]), stime: Number(f[12]) }; };
-const children = (root) => { const all = fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).map(Number); const out = [root];
-  for (let grew = true; grew;) { grew = false; for (const p of all) if (!out.includes(p) && out.includes(procStat(p)?.ppid)) { out.push(p); grew = true; } } return out; };
-
-/** Everything the runner can say about the app's processes once the window stops answering. */
-async function processState(tag) {
-  const root = app.electron.pid;
-  const procs = children(root).map((pid) => ({ pid, cmd: (readOr(`/proc/${pid}/cmdline`) ?? "").split("\0").filter((a) => !a.startsWith("--") || a.startsWith("--type=")).join(" ").slice(0, 200) }));
-  const browser = procs.find((p) => /electron/i.test(p.cmd) && !p.cmd.includes("--type=") && p.pid !== root) ?? procs.find((p) => !p.cmd.includes("--type=")) ?? procs[0];
-  const threads = (pid) => { try { return fs.readdirSync(`/proc/${pid}/task`).map((tid) => ({ tid: Number(tid), comm: (readOr(`/proc/${pid}/task/${tid}/comm`) ?? "").trim(), wchan: readOr(`/proc/${pid}/task/${tid}/wchan`), ...procStat(`${pid}/task/${tid}`) })); } catch { return []; } };
-  const first = { procs: procs.map((p) => ({ ...p, ...procStat(p.pid) })), threads: threads(browser.pid) };
-  await sleep(2000);
-  const second = { procs: procs.map((p) => ({ ...p, ...procStat(p.pid) })), threads: threads(browser.pid) };
-  const busy = second.threads.map((t) => { const b = first.threads.find((x) => x.tid === t.tid); return b ? { ...t, ticks: t.utime + t.stime - b.utime - b.stime } : t; }).filter((t) => t.ticks > 0 || t.tid === browser.pid);
-  const log = readOr(path.join(app.scratch, "electron.log")) ?? "";
-  const crash = sh(`find ${JSON.stringify(app.scratch)} -iname '*crashpad*' -o -iname '*.dmp' | head -40`);
-  const status = readOr(`/proc/${browser.pid}/status`)?.split("\n").filter((l) => /^(State|Threads|VmRSS)/.test(l));
-  const mainThread = second.threads.find((t) => t.tid === browser.pid);
-  if (!fs.existsSync("/usr/bin/gdb")) sh("sudo -n apt-get install -y --no-install-recommends gdb || (sudo -n apt-get update && sudo -n apt-get install -y --no-install-recommends gdb)", 150_000);
-  const stack = sh(`sudo -n gdb -p ${browser.pid} -batch -ex "set pagination off" -ex "thread apply all bt 25" 2>&1`, 120_000);
-  const kstack = sh(`sudo -n cat /proc/${browser.pid}/stack`);
-  fs.writeFileSync(path.join(OUT, `diag-${tag}.json`), JSON.stringify({ root, browser, status, first: first.procs, second: second.procs, threads: second.threads, busy, crash }, null, 2));
-  fs.writeFileSync(path.join(OUT, `diag-${tag}-gdb.txt`), stack);
-  fs.writeFileSync(path.join(OUT, `diag-${tag}-electron.log`), log.slice(-40_000));
-  return { browser: browser.pid, alive: fs.existsSync(`/proc/${browser.pid}`), exit: app.exited ?? null, status, mainThread: mainThread && { state: mainThread.state, wchan: mainThread.wchan, ticksIn2s: busy.find((t) => t.tid === browser.pid)?.ticks ?? 0 },
-    busyThreads: busy.filter((t) => t.ticks > 0).map((t) => ({ tid: t.tid, comm: t.comm, state: t.state, wchan: t.wchan, ticks: t.ticks })),
-    procs: second.procs.map((p) => ({ pid: p.pid, cmd: p.cmd.slice(0, 60), state: p.state })), crash: crash.trim(), kstack: kstack.slice(0, 1500), gdbTop: stack.split("\n").filter((l) => /^Thread 1 |^#\d/.test(l)).slice(0, 30), logTail: log.slice(-1500) };
-}
-
-/**
- * The diag part: each of DIAG_RUNS on a fresh app. "none" runs the view with none of the check's own
- * listeners in main, so whatever stops main is the app's or Electron's; "sync" has listeners that read
- * the event at once. `drop` takes Realm's own will-frame-navigate handler off, to see whether it is
- * part of the cause (a diagnosis only: Realm never runs without it).
- */
-async function navigationDiagnosis() {
-  let i = 0;
-  for (const d of DIAG_RUNS) {
-    const tag = `${++i}-${d.name.replace(/\+/g, "_")}-${d.listen}${d.drop ? "-dropped" : ""}${d.handler ? `-${d.handler}` : ""}`;
-    at(`diag ${tag}`);
-    await boot();
-    app.exited = null;
-    app.electron.on("exit", (code, signal) => { app.exited = { code, signal, at: Date.now() }; });
-    if (d.listen === "sync") await main(LISTEN_SYNC);
-    if (d.drop || d.handler) await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.removeAllListeners("will-frame-navigate"))`);
-    if (d.handler) await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.on("will-frame-navigate", ${HANDLERS[d.handler]}))`);
-    const before = hits.http.length;
-    const sent = Date.now();
-    await send(`navigate ${d.name}.`);
-    const drawn = await until(() => ev(`(() => { const s = ${sectionOf(`Navigation ${d.name}`)}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector("iframe"); })()`), 20_000, "the view").then(() => Date.now() - sent, (e) => String(e.message));
-    await sleep(6000);
-    const cdp = await Promise.race([app.page.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
-    const inspector = await Promise.race([app.main.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
-    const answers = cdp === 2 && inspector === 2;
-    const events = d.listen === "sync" && answers ? await main(`globalThis.__navlog`) : null;
-    const got = hits.http.slice(before).map((h) => h.path);
-    let state = null;
-    if (!answers) state = await processState(tag);
-    else await shot(`diag-${tag}`, `document.querySelector(".app") ?? document.body`).catch(() => {});
-    row(`diag ${tag}: the window answers CDP and main, and nothing is hit`, answers && got.length === 0, { drawn, cdp, inspector, hits: got, events, state });
-    api?.close();
-    await app.stop().catch(() => {});
-  }
-}
-
 /**
  * The nav part: each navigation probe in a view of its own, one after another, after two controls
  * (a view that does nothing, and keys typed in the composer beside it), then all ten in one view as
  * the full run has them. Five seconds after each, main and CDP are asked separately; a window that
  * stops answering is recorded, reloaded once to see if that brings it back, and the app relaunched.
  */
+let other = null;
+/** A second session in the same space, for taking a view away by switching to it. */
+const otherSession = async () => {
+  if (!other) other = (await api.call("sessions.create", { spaceId: (await api.call("sessions.get", { id: sessionId })).spaceId, agentKind: "fake", title: "Elsewhere" })).session.id;
+  return other;
+};
 async function navigationOneAtATime() {
   await boot();
   await main(LISTEN);
@@ -466,10 +394,20 @@ async function navigationOneAtATime() {
     at(`navigate ${name}`);
     const from = { hits: hits.http.length, events: await main(`globalThis.__navlog.length`) };
     await send(`navigate ${name}.`);
+    // Drawn: its probes were read in the frame, or it left at once and Realm took the frame away.
     const drawn = await until(async () => {
-      await ev(`(() => { const s = ${sectionOf(`Navigation ${name}`)}; s?.scrollIntoView({ block: "center" }); return !!s; })()`);
-      return (await frames(`JSON.stringify(window.__probes ?? null)`)).some((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`));
-    }, 20_000, `the ${name} view`).then(() => true, (e) => String(e.message));
+      if (await ev(`(() => { const s = ${sectionOf(`Navigation ${name}`)}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector(".agent-view-left"); })()`)) return "left";
+      return (await frames(`JSON.stringify(window.__probes ?? null)`)).some((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`)) && "ran";
+    }, 20_000, `the ${name} view`).catch((e) => String(e.message));
+    let takenAway = null;
+    if (name === "unload-scroll" || name === "unload-switch") {
+      await sleep(1000);
+      if (name === "unload-scroll") await ev(`document.querySelector("section.agent-view")?.scrollIntoView({ block: "start" })`);
+      else await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(await otherSession())}, s.activeSpaceId); return true; })()`);
+      await sleep(2000);
+      takenAway = await ev(`!(${sectionOf(`Navigation ${name}`)})?.querySelector("iframe")`);
+      if (name === "unload-switch") await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`);
+    }
     if (name === "keys") {
       await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
       for (const ch of "secret") await input("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
@@ -482,9 +420,9 @@ async function navigationOneAtATime() {
     const events = await limit(app.main.eval(`globalThis.__navlog.slice(${from.events})`), 5000, "main events").catch((e) => String(e.message));
     const probe = (await frames(`JSON.stringify(window.__probes ?? null)`).catch(() => [])).find((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`));
     const got = hits.http.slice(from.hits).map((h) => h.path);
-    const answers = cdp === 2 && Array.isArray(health) && health.every((w) => w.js === 2);
-    row(`navigation ${name}: the window answers main and CDP, and nothing is hit`, answers && got.length === 0 && drawn === true,
-      { drawn, cdp, cdpMs, main: health, events, hits: got, inside: probe ? JSON.parse(probe.data).results : "frame not found" });
+    const answers = cdp === 2 && Array.isArray(health) && health.length === 1 && health.every((w) => w.js === 2);
+    row(`navigation ${name}: the window answers main and CDP, nothing opens, and nothing is hit`, answers && got.length === 0 && (drawn === "ran" || drawn === "left") && takenAway !== false,
+      { drawn, takenAway, cdp, cdpMs, main: health, events, hits: got, inside: probe ? JSON.parse(probe.data).results : "frame not found" });
     if (answers) continue;
     // Whether a reload brings the page back, then a fresh app so this view cannot run again.
     const reload = await limit(app.main.eval(`(async () => { const { BrowserWindow } = require("electron"); for (const w of BrowserWindow.getAllWindows()) w.webContents.reload(); await new Promise((r) => setTimeout(r, 8000));
@@ -500,7 +438,6 @@ async function navigationOneAtATime() {
 
 try {
   if (process.env.LIVE_PARTS === "nav") await navigationOneAtATime();
-  else if (process.env.LIVE_PARTS === "diag") await navigationDiagnosis();
   else {
   await boot();
 
@@ -600,6 +537,65 @@ try {
   await sleep(300);
   const hiddenAgain = await codeNow();
   row("the code is hidden under a drawn view until Show its code, then shows under the view", !hidden.preShown && hidden.frameShown && shown.preShown && shown.frameShown && !hiddenAgain.preShown, { hidden, shown, hiddenAgain });
+
+  at("leaving");
+  /* ── leaving ───────────────────────────────────────────────────────────────────────────────── */
+  // A real mouse click on an element inside a view's frame, by the element's place in the frame.
+  const clickIn = async (title, id) => {
+    await reveal(title);
+    await sleep(300);
+    const box = await ev(`(() => { const r = (${sectionOf(title)}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
+    const at = (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`)).find((f) => typeof f.data === "string" && f.data.startsWith("{"));
+    const { x, y } = JSON.parse(at.data);
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + x, y: box.y + y });
+    await input("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + x, y: box.y + y, button: "left", buttons: 1, clickCount: 1 });
+    await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + x, y: box.y + y, button: "left", buttons: 0, clickCount: 1 });
+  };
+  const leftNow = (title) => ev(`(() => { const s = ${sectionOf(title)}; return { frame: !!s?.querySelector("iframe"), line: s?.querySelector(".agent-view-left span")?.textContent ?? null }; })()`);
+  await send("link view");
+  await until(async () => (await frames(`typeof out !== "undefined" ? "links" : null`)).some((f) => f.data === "links"), 20_000, "the links view");
+  let fromHits = hits.http.length;
+  await clickIn("Links", "out");
+  await sleep(1500);
+  const linkStays = { ...(await leftNow("Links")), page: (await frames(`typeof out !== "undefined" ? location.pathname.slice(0, 3) : null`)).find((f) => f.data)?.data ?? null, hits: hits.http.slice(fromHits).map((h) => h.path) };
+  row("a link clicked with the mouse leaves the view where it is", linkStays.frame && !linkStays.line && linkStays.page === "/v/" && linkStays.hits.length === 0, linkStays);
+  await clickIn("Links", "down");
+  await sleep(500);
+  const scrolled = (await frames(`typeof down !== "undefined" ? location.hash : null`)).find((f) => f.data !== null)?.data ?? null;
+  row("a link to a place in the same page still works", scrolled === "#end", scrolled);
+  await send("leaving view");
+  await until(async () => (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 20_000, "the leaving view");
+  fromHits = hits.http.length;
+  await clickIn("Leaves", "go");
+  const left = await until(async () => { const n = await leftNow("Leaves"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line").catch((e) => String(e.message));
+  row("a view that sets location to http is taken away with a quiet line, and nothing is hit", typeof left === "object" && hits.http.length === fromHits, { left, hits: hits.http.slice(fromHits).map((h) => h.path) });
+  for (const face of ["dark", "light"]) {
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await sleep(800);
+    await shot(`leaving-link-stays-${face}`, sectionOf("Links"));
+    await shot(`leaving-quiet-line-${face}`, sectionOf("Leaves"));
+  }
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+  await ev(`(${sectionOf("Leaves")}).querySelector(".agent-view-left button").click()`);
+  const again = await until(async () => (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 10_000, "the view drawn again").then(() => true, (e) => String(e.message));
+  row("Show it again draws the view anew", again === true && (await leftNow("Leaves")).frame, again);
+  await shot("leaving-shown-again-dark", sectionOf("Leaves"));
+
+  at("copy and come back");
+  /* ── copy and come back ────────────────────────────────────────────────────────────────────── */
+  // Copy message on the budget's reply puts the view in as its code, as text (rule 13).
+  await reveal("Trip budget");
+  await main(`require("electron").clipboard.writeText("")`);
+  await ev(`(() => { const s = ${sectionOf("Trip budget")}; [...document.querySelectorAll('[aria-label="Copy message"]')].find((b) => s.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)?.click(); })()`);
+  const copied = await until(async () => (await main(`require("electron").clipboard.readText()`)) || null, 5000, "the copied reply").catch((e) => String(e.message));
+  row("Copy message gives the view as its code, in text", copied.includes("```realm-view") && copied.includes("const n=5") && copied.includes("Move the sliders"), copied.slice(0, 300));
+  // Leaving the session takes its frames away; coming back draws them again.
+  await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(await otherSession())}, s.activeSpaceId); return true; })()`);
+  await sleep(1500);
+  const away = (await frames()).length;
+  await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`);
+  const back = await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" ? total.textContent : null`)).find((f) => f.data)?.data, 15_000, "the budget again").catch((e) => String(e.message));
+  row("leaving the session and coming back draws the views again", away === 0 && typeof back === "string" && back.length > 0, { framesWhileAway: away, totalAfter: back });
 
   at("pictures");
   /* ── pictures ──────────────────────────────────────────────────────────────────────────────── */

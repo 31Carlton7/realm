@@ -29,6 +29,8 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
   const [state, setState] = useState<State>({ kind: "idle" });
   const [codeShown, setCodeShown] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [left, setLeft] = useState(false);
+  const [drawing, setDrawing] = useState(0);
   const lastHeight = useRef<number | null>(null);
 
   useEffect(() => {
@@ -81,15 +83,27 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
           </button>
         </span>
       </div>
-      {state.kind === "ready"
-        ? <AgentViewFrame key={state.url} url={state.url} title={title} remembered={lastHeight} />
-        : <div className="app-view-loading" style={{ height: lastHeight.current ?? INLINE_FIRST }}>Drawing {title}…</div>}
+      {state.kind !== "ready"
+        ? <div className="app-view-loading" style={{ height: lastHeight.current ?? INLINE_FIRST }}>Drawing {title}…</div>
+        : left
+          ? (
+            <div className="agent-view-left">
+              <span>This view tried to open another page, so Realm stopped it.</span>
+              <button type="button" className="btn-quiet" onClick={() => { setLeft(false); setDrawing((n) => n + 1); }}>Show it again</button>
+            </div>
+          )
+          : <AgentViewFrame key={`${state.url}#${drawing}`} url={state.url} title={title} remembered={lastHeight} onLeft={() => setLeft(true)} />}
     </section>
   );
 }
 
-function AgentViewFrame({ url, title, remembered }: { url: string; title: string; remembered: { current: number | null } }) {
+/**
+ * The frame loads one document, the view's own. A second load means it went somewhere else: main's
+ * request guard refused that, so what the frame holds now is an error page, and it is taken away.
+ */
+function AgentViewFrame({ url, title, remembered, onLeft }: { url: string; title: string; remembered: { current: number | null }; onLeft: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const loads = useRef(0);
   const [asked, setAsked] = useState<number | null>(remembered.current);
   const [expanded, setExpanded] = useState(false);
 
@@ -108,7 +122,10 @@ function AgentViewFrame({ url, title, remembered }: { url: string; title: string
           reached no one, so it is told the theme as it stands now once it is listening. */}
       <iframe ref={frame} className="app-view-frame" src={url} sandbox={AGENT_VIEW_SANDBOX} allow="" referrerPolicy="no-referrer"
         title={`View the agent made: ${title}`} style={{ height }}
-        onLoad={() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme())} />
+        onLoad={() => {
+          if (++loads.current > 1) { onLeft(); return; }
+          sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());
+        }} />
       {overflows && (
         <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Show less" : "Show all"}

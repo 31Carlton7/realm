@@ -29,8 +29,11 @@ th { color: var(--text-2); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 `;
 
-/** Realm's own script, run before the fragment: theme changes in, height out, nothing else. It runs
- *  first so a fragment that never closes its own <script> or comment cannot swallow it. */
+/** Realm's own script, run before the fragment: theme changes in, height out, and a click on a link
+ *  that would leave the page does nothing, so the view stays (a link to a place in the page still
+ *  works). The link part is for comfort, not a boundary: a script can still set location, and main's
+ *  request guard refuses that. It runs first so a fragment that never closes its own <script> or
+ *  comment cannot swallow it. */
 const PRELUDE = `(() => {
   const root = document.documentElement;
   addEventListener("message", (e) => {
@@ -50,6 +53,14 @@ const PRELUDE = `(() => {
   };
   new ResizeObserver(tell).observe(root);
   addEventListener("load", tell);
+  addEventListener("click", (e) => {
+    const a = e.target instanceof Element ? e.target.closest("a, area") : null;
+    const href = a && (a.getAttribute("href") ?? a.getAttribute("xlink:href"));
+    if (href === null || href === undefined) return;
+    const to = new URL(href, location.href);
+    if (to.hash && to.href.split("#")[0] === location.href.split("#")[0]) return;
+    e.preventDefault();
+  }, true);
   for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport", "WebSocket", "EventSource"]) {
     try { delete window[name]; } catch {}
   }
