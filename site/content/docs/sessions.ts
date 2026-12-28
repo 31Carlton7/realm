@@ -1,6 +1,4 @@
 import { careful, code, figure, h2, h3, note, p, page, steps, table, tip, ul } from "@/lib/docs-blocks"
-import questionCard from "@/public/product/details/question-card.webp"
-import track from "@/public/product/details/track.webp"
 
 export default page({
   slug: "sessions",
@@ -24,8 +22,8 @@ export default page({
       "A session is titled from the first line of your first message, then given a short summary title. Its agent and its checkout can be changed until that message is sent, and not after: the conversation lives inside that agent and that folder from then on.",
     ),
     figure(
-      { part: "turn" },
-      "One turn of a session. A collapsed row reads Worked for 1m 4s, 1 read, 2 edits, 1 command. The answer explains a fix in web/lib/orgs.ts at line 83 and lists what was verified. Below it, a card reads Changed 2 code files, +20 −3, with Undo and Review and the two files. At the foot, the prompter with Ask each time and Opus 5.5 High.",
+      { crop: "turn" },
+      "One turn of a session. The question, then a folded row that reads Read 1 file, made 3 edits, ran 1 command, 9s. The answer explains a fix in src/auth/refresh.ts and src/server.ts and lists what was checked. Under it, Made in this turn with the two files, and a card that reads Changed 2 code files, +12, with Review and the two files. At the foot, the turn's buttons, how long it took, the time, and a one-line summary of the turn.",
       "One turn: the work folded into one row, the answer, and the files it edited.",
     ),
 
@@ -53,8 +51,8 @@ export default page({
 
     h2("Pick the model"),
     figure(
-      { part: "models" },
-      "The model picker open. A search field, then Claude's models: Fable 5.1, Fable 5, Opus 5.5 checked, Opus 5, Sonnet 5.5 and Sonnet 5, with more under them. A line describes Opus 5.5 with its context and price. At the foot, the effort track lit at Max, a fast mode bolt, the note Fast mode starts on the next turn, and the Account row.",
+      { crop: "models" },
+      "The model picker open. A Search models field with ⌘M. Under Favourites, Fable 5.2, Opus 5.6 checked, Sonnet 5.6, Haiku 5.5, GPT-6 Luna and GPT-6 Astra, on ⌘1 to ⌘6, each with its context size. Under Claude, Fable 5.1 and more. At the foot, the effort track lit at Max, a Fast mode switch and the Account row.",
       "The model picker, with the effort track at Max.",
     ),
     p(
@@ -218,8 +216,8 @@ Write release notes for $0 from the merged pull requests since the previous tag.
 
     h2("Find your place in a long session"),
     figure(
-      { detail: track },
-      "A hover card beside the ticks on a session's left edge: the prompt, how the answer began, the time 11:30 AM, Edited 2 files, and a bookmark.",
+      { crop: "track" },
+      "A hover card beside the ticks on a session's left edge: the prompt, how the answer began, the time it was sent, Changed 2 files, and a bookmark.",
       "A prompt's card on the track, with the bookmark that saves the turn.",
     ),
     p(
@@ -239,8 +237,8 @@ Write release notes for $0 from the merged pull requests since the previous tag.
 
     h2("When the agent asks you something"),
     figure(
-      { detail: questionCard },
-      "A card headed Claude asks, Design. The question Which look should the settings page take? with three picture options, Calm, Bold and Dense, Calm selected. At the foot, Navigate, Select and Skip.",
+      { crop: "question-card" },
+      "A card headed Claude asks, Design, on the first of two questions. The question Which look should the settings page take? with three picture options, Calm, Bold and Dense, Calm highlighted. At the foot, Navigate, Select, esc to skip and Skip.",
       "A question from Claude, with pictures to choose between.",
     ),
     p(

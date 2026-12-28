@@ -11,7 +11,7 @@ Four routes for readers:
 | `/docs`, `/docs/[slug]` | The documentation, described in [The docs](#the-docs) below. |
 | `/blog`, `/blog/[slug]` | Longer writing, described in [The blog](#the-blog) below. |
 
-`/features` redirects to `/`, which shows every feature it listed with its capture. `/oauth/callback` bounces a sign-in back to Realm on the reader's computer, and `/share` holds the pages the share images are captured from.
+`/features` redirects to `/`, which shows every feature it listed with its capture. `/oauth/callback` bounces a sign-in back to Realm on the reader's computer, and `/share` holds the pages the README's picture and the earlier share image are captured from.
 
 The entries live in `content/changelog.ts` as typed blocks rather than Markdown — the site sits
 outside the workspace's vitest projects, so a union the compiler checks beats a parser nothing can
@@ -250,9 +250,9 @@ The mark is flat: the cube's silhouette with the doorway cut out of it. `scripts
 - `public/app-icon.png` is a picture of the app's own icon (the tile inset the way the Dock draws it), so
   it keeps the app's three planes and larger doorway.
 
-The site's share card and its loop are drawn by `scripts/share-cards.mjs` (`pnpm capture:cards`), which
-lays the mark beside the name; the cards of the changelog, the docs and the blog are drawn at build over
-skies photographed from `/share` (`pnpm capture:share`).
+The home page's share card and the tours' are drawn by `scripts/home-card.mjs` (`pnpm capture:cards`) from
+the landing page's own window and sky; run it again when those change. The cards of the changelog, the
+docs and the blog are drawn at build (`lib/og/card.tsx`).
 
 `app/layout.tsx` lists the icons rather than leaving them to Next's file names, because Safari's mask
 icon has no file convention and naming any icon in the metadata replaces the file-based ones.

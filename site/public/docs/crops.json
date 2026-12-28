@@ -1,23 +1,23 @@
 {
   "keys-list": {
-    "width": 721,
-    "height": 816,
+    "width": 752,
+    "height": 870,
     "radius": 12
   },
   "new-space-sheet": {
-    "width": 461,
-    "height": 451,
-    "radius": 16
+    "width": 480,
+    "height": 426,
+    "radius": 20
   },
   "onboarding-agents": {
-    "width": 680,
-    "height": 232,
-    "radius": 12
+    "width": 516,
+    "height": 402,
+    "radius": 22
   },
   "permission-card": {
-    "width": 482,
-    "height": 302,
-    "radius": 12
+    "width": 494,
+    "height": 324,
+    "radius": 16
   },
   "palette": {
     "width": 560,
@@ -25,23 +25,63 @@
     "radius": 16
   },
   "library-files": {
-    "width": 653,
-    "height": 562,
+    "width": 694,
+    "height": 630,
     "radius": 12
   },
   "documents-home": {
-    "width": 553,
-    "height": 511,
+    "width": 495,
+    "height": 477,
     "radius": 12
   },
   "terminal-panel": {
-    "width": 553,
-    "height": 456,
+    "width": 511,
+    "height": 560,
     "radius": 12
   },
   "scripts": {
+    "width": 744,
+    "height": 350,
+    "radius": 12
+  },
+  "sandbox": {
+    "width": 744,
+    "height": 428,
+    "radius": 12
+  },
+  "connections": {
+    "width": 640,
+    "height": 590,
+    "radius": 16
+  },
+  "models": {
+    "width": 360,
+    "height": 513,
+    "radius": 16
+  },
+  "question-card": {
+    "width": 720,
+    "height": 321,
+    "radius": 16
+  },
+  "turn": {
     "width": 760,
-    "height": 393,
+    "height": 718,
+    "radius": 12
+  },
+  "track": {
+    "width": 370,
+    "height": 149,
+    "radius": 12
+  },
+  "schedules": {
+    "width": 1188,
+    "height": 820,
+    "radius": 12
+  },
+  "delegation": {
+    "width": 495,
+    "height": 252,
     "radius": 12
   }
 }
