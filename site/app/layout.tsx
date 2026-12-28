@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   icons: {
     icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     apple: [{ url: "/apple-icon.png", sizes: "180x180" }],
-    other: [{ rel: "mask-icon", url: "/mask-icon.svg", color: "#3b7cf0" }],
+    other: [{ rel: "mask-icon", url: "/mask-icon.svg", color: "#4f8cf5" }],
   },
 }
 

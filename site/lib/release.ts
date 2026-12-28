@@ -1,4 +1,5 @@
-import { releasesUrl, site } from "@/lib/site"
+import { github } from "@/lib/github"
+import { releasesUrl } from "@/lib/site"
 
 /** The systems a release has a build for, in the order the page lists them. */
 export type Platform = "mac" | "windows" | "linux"
@@ -23,34 +24,17 @@ const FALLBACK: Downloads = { mac: releasesUrl, windows: releasesUrl, linux: rel
  * name. Resolving them at render keeps the buttons from going stale a release after someone last
  * edited this file.
  *
- * Cached for an hour: Next 16 does not cache `fetch` unless asked, and an uncached call here would
- * put every visitor against GitHub's 60-per-hour unauthenticated limit. A failure — rate limit,
- * network — falls back to the releases page for every build, and a release missing one build sends
- * only that build there, which is always true.
+ * A failure — rate limit, network — falls back to the releases page for every build, and a release
+ * missing one build sends only that build there, which is always true.
  */
 export async function downloads(): Promise<Downloads> {
-  const repo = new URL(site.repo).pathname.replace(/^\/|\/$/g, "")
-  try {
-    const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { Accept: "application/vnd.github+json" },
-      cache: "force-cache",
-      next: { revalidate: 3600 },
-    })
-    if (!response.ok) return FALLBACK
-
-    const release = (await response.json()) as {
-      assets?: { name?: string; browser_download_url?: string }[]
-    }
-    const asset = (suffix: string) =>
-      release.assets?.find((file) => file.name?.endsWith(suffix))?.browser_download_url ?? releasesUrl
-
-    return {
-      mac: asset(".dmg"),
-      windows: asset(".exe"),
-      linux: asset(".AppImage"),
-      deb: asset(".deb"),
-    }
-  } catch {
-    return FALLBACK
+  const release = await github<{ assets?: { name?: string; browser_download_url?: string }[] }>("/releases/latest")
+  if (!release) return FALLBACK
+  const asset = (suffix: string) => release.assets?.find((file) => file.name?.endsWith(suffix))?.browser_download_url ?? releasesUrl
+  return {
+    mac: asset(".dmg"),
+    windows: asset(".exe"),
+    linux: asset(".AppImage"),
+    deb: asset(".deb"),
   }
 }

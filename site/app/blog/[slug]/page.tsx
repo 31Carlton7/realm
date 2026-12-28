@@ -63,7 +63,7 @@ export default async function ArticlePage({ params }: Params) {
   const sections = outline(article.body)
 
   return (
-    <Subpage current="blog">
+    <Subpage>
       <main className={b.story}>
         <article aria-labelledby="article-title">
           <header className={`${u.wrap} ${b.storyHeading}`}>

@@ -3,7 +3,7 @@
  *
  * `pnpm build` runs this after `next build`, and `vercel deploy` runs `pnpm build`, so a page that has
  * drifted never ships. It reads the page Next rendered rather than its source, so it catches a version
- * typed anywhere on the page, not only in the badge, and it asks nothing of the network.
+ * typed anywhere on the page, not only in the foot, and it asks nothing of the network.
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -32,9 +32,9 @@ function driftIn(html, newest) {
   const version = newest.version.replace(/^v/, "")
   const problems = []
   if (!html.includes(`href="/changelog/${newest.slug}"`)) problems.push(`no link to /changelog/${newest.slug}`)
-  // The version beside the mark in the header (components/site/SiteHead.tsx).
+  // The version in the foot (components/landing/Footer.tsx).
   const badge = html.match(/class="[^"]*__ver"[^>]*>([^<]+)</)?.[1]
-  if (badge !== version) problems.push(`the badge says ${badge ?? "nothing"}`)
+  if (badge !== version) problems.push(`the foot says ${badge ?? "nothing"}`)
   for (const named of namedVersions(html)) if (named !== version) problems.push(`the page names ${named}`)
   return problems
 }

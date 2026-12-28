@@ -13,11 +13,8 @@ test("the blog's page renders with no articles", () => {
   assert.match(page, /Nothing is published here yet\./, "app/blog/page.tsx has no line for an empty blog")
 })
 
-test("the header and the foot link to the blog whether or not it has articles", () => {
-  for (const file of ["components/site/SiteHead.tsx", "components/landing/Header.tsx", "components/landing/Footer.tsx"]) {
-    const source = read(file)
-    assert.doesNotMatch(source, /articles\.length|blog \?/, `${file} hides the blog's link when it is empty`)
-  }
-  assert.match(read("components/site/SiteHead.tsx"), /href="\/blog"/)
-  assert.match(read("components/landing/Footer.tsx"), /href="\/blog"/)
+test("the foot links to the blog whether or not it has articles", () => {
+  const foot = read("components/landing/Footer.tsx")
+  assert.doesNotMatch(foot, /articles\.length|blog \?/, "the foot hides the blog's link when it is empty")
+  assert.match(foot, /href="\/blog"/)
 })
