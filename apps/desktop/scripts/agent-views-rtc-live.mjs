@@ -87,7 +87,7 @@ const child = (arm, kind) => {
     { urls: `stun:${name(arm, kind, "stun")}:3478` },
     { urls: `turn:${name(arm, kind, "turn")}:3478?transport=tcp`, username: "u", credential: "p" },
   ];
-  return `(async () => { const out = { rtcProbe: true, kind: ${js(kind)}, url: String(location.href).slice(0, 60), origin: String(origin), realm: typeof window.realm, node: [typeof process, typeof require, typeof module].join(" ") };
+  return `(async () => { const out = { rtcProbe: true, kind: ${js(kind)}, url: String(location.href).slice(0, 60), origin: String(origin), realm: window.realm && typeof window.realm === "object" ? "object: " + Object.keys(window.realm).sort().join(",") : typeof window.realm, node: [typeof process, typeof require, typeof module].join(" ") };
   try {
     const Pc = window.RTCPeerConnection || window.webkitRTCPeerConnection;
     out.api = typeof Pc;
@@ -345,7 +345,8 @@ if (Object.keys(table).length) {
     const silent = KINDS.filter((k) => table[`${arm}/${k}`] && !table[`${arm}/${k}`].ran);
     row(`${arm}: kinds that did not run (no proof either way)`, null, Object.fromEntries(silent.map((k) => [k, { ctlPlainGotOut: table[`ctl-plain/${k}`] ? out(table[`ctl-plain/${k}`]) > 0 : null }])));
     const ran = KINDS.filter((k) => table[`${arm}/${k}`]?.ran);
-    row(`${arm}: window.realm is not there in any frame of the view`, ran.length > 0 && ran.every((k) => table[`${arm}/${k}`].realm === "undefined"), Object.fromEntries(ran.map((k) => [k, table[`${arm}/${k}`].realm])));
+    // The view itself has Realm's own view script's realm.state and realm.save, and nothing of the preload's bridge.
+    row(`${arm}: no bridge in any frame of the view (the view's own realm holds only state and save)`, ran.length > 0 && ran.every((k) => table[`${arm}/${k}`].realm === (k === "self" ? "object: save,state" : "undefined")), Object.fromEntries(ran.map((k) => [k, table[`${arm}/${k}`].realm])));
     row(`${arm}: no Node in the page's world (process, require, module) in any frame of the view that ran`,
       ran.length > 0 && ran.every((k) => table[`${arm}/${k}`].node === "undefined undefined undefined"), Object.fromEntries(ran.map((k) => [k, table[`${arm}/${k}`].node])));
   }

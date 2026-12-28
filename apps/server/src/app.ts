@@ -233,6 +233,7 @@ import { RpcServer } from "./rpc/server";
 import type { ServerOwner } from "./rpc/cli-methods";
 import { registerMethods } from "./rpc/methods";
 import { AppViewsStore } from "./store/app-views";
+import { AgentViewsStore } from "./store/agent-views";
 import { SavedTurnsStore } from "./store/saved-turns";
 import { AppViews } from "./apps/views";
 import { AppViewServer } from "./apps/server";
@@ -2451,7 +2452,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     access: () => (access ? { url: access.url } : null),
     deliveries,
     owner,
-    appViews: new AppViewService({ views: appViews, hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
+    appViews: new AppViewService({ views: appViews, agentViews: new AgentViewsStore(db), hub: mcpHub, mcp, servers: mcpServersStore, sessions: sessionsStore, server: appViewServer, gateway: mcpGateway, log: (line) => console.log(line) }),
     codeReview,
     prWatcher,
     appDrives,

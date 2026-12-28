@@ -3239,6 +3239,9 @@ export type AppState = TeammatesSlice & {
   /** A view an MCP server drew for one of the session's tool calls, as a tab of the session's side
    *  pane — the one it has, or a new one. Never a split: a view is the session's, not the layout's. */
   openAppView(sessionId: string, view: AppViewRef): Promise<void>;
+  /** A view the agent wrote, as a tab of its session's side pane: one tab per view, an "app-view"
+   *  item whose refId is the kept view's `ref` (`store/agent-views.ts` on the server). */
+  openAgentView(sessionId: string, ref: string, title: string): Promise<void>;
   /** Everything the session made, as a Library tab of its side pane narrowed to it: the session
    *  summary's See all. One tab per session, found by its refId. */
   openSessionOutputs(sessionId: string): Promise<void>;
@@ -9389,6 +9392,14 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           const created = await api.createItem(sid, "app-view", `${view.serverName} · ${view.tool}`, view.viewId);
           itemId = created.id;
         }
+        if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
+        await adoptItem(sid, itemId, null, { sessionId });
+      },
+      async openAgentView(sessionId, ref, title) {
+        const sid = get().sessions[sessionId]?.spaceId ?? get().allSessions[sessionId]?.spaceId;
+        if (!sid) return;
+        let itemId = get().items.find((i) => i.kind === "app-view" && i.refId === ref)?.id;
+        if (!itemId) itemId = (await api.createItem(sid, "app-view", title, ref)).id;
         if (findLeafOfItem(get().layout ?? emptyLayout(), itemId)) { await get().openItem(itemId); return; }
         await adoptItem(sid, itemId, null, { sessionId });
       },

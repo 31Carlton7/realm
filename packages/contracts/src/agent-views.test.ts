@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AgentViewHeightSchema, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewStateJson, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
 
 describe("agent views", () => {
@@ -40,5 +41,51 @@ describe("agent views", () => {
     expect(isAppViewUrl(url)).toBe(false);
     expect(isAgentViewUrl("http://agent-view.localhost:5000/")).toBe(false);
     expect(isAgentViewUrl("null")).toBe(false);
+  });
+});
+
+describe("a view's kept state", () => {
+  it("takes what Realm's script and realm.save send, and nothing more", () => {
+    const ok = (state: unknown) => AgentViewStateMessageSchema.safeParse({ type: "realm-view:state", state }).success;
+    expect(ok({ controls: { b: "12", c: true } })).toBe(true);
+    expect(ok({ own: { a: [1, 2] } })).toBe(true);
+    expect(ok({ own: "x".repeat(AGENT_VIEW_STATE_MAX - 20) })).toBe(true);
+    expect(ok({ own: "x".repeat(AGENT_VIEW_STATE_MAX) })).toBe(false);
+    expect(ok({ controls: { b: 1 } })).toBe(false);
+    expect(ok({ own: 1, extra: 1 })).toBe(false);
+    expect(AgentViewStateMessageSchema.safeParse({ type: "realm-view:state", state: {}, to: "agent" }).success).toBe(false);
+    expect(ok({ own: 10n })).toBe(false);
+  });
+
+  it("is keyed so identical views differ by place", () => {
+    const a = agentViewId("msg_1", 0, "<p>x</p>");
+    expect(agentViewId("msg_1", 0, "<p>x</p>")).toBe(a);
+    expect(agentViewId("msg_1", 1, "<p>x</p>")).not.toBe(a);
+    expect(agentViewId("msg_1", 0, "<p>y</p>")).not.toBe(a);
+  });
+});
+
+describe("the preload's part of this file", () => {
+  it("imports zod alone: the preload imports this file and may require nothing but electron", () => {
+    const source = readFileSync(new URL("./agent-views.ts", import.meta.url), "utf8");
+    expect([...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1])).toEqual(["zod"]);
+  });
+});
+
+describe("the size of a state", () => {
+  it("turns a huge state away without writing it out", () => {
+    const stringify = vi.spyOn(JSON, "stringify");
+    // THE MUTANT: write every state out to measure it, and 10 MB is copied twice a second.
+    expect(agentViewStateJson({ own: "x".repeat(10_000_000) })).toBeNull();
+    expect(stringify).not.toHaveBeenCalled();
+    stringify.mockRestore();
+  });
+
+  it("still measures what is near the limit by its JSON", () => {
+    expect(agentViewStateJson({ own: "x".repeat(AGENT_VIEW_STATE_MAX - 20) })).toBe(JSON.stringify({ own: "x".repeat(AGENT_VIEW_STATE_MAX - 20) }));
+    expect(agentViewStateJson({ own: Array.from({ length: AGENT_VIEW_STATE_MAX }, () => 1) })).toBeNull();
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(agentViewStateJson({ own: loop })).toBeNull();
   });
 });

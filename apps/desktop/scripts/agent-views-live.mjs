@@ -14,7 +14,9 @@
  *             again draws it; each click is counted inside the view. Then Copy message gives the view
  *             as code, leaving the session and coming back, and the setting on Code
  *   pictures  dark and light, default theme and Rosé Pine: drawn, expanded, streaming, failure, code,
- *             and the quiet line of a view that leaves before its own load
+ *             and the quiet line of a view that leaves before its own load. Before them, a long view
+ *             takes the same room drawn or scrolled away, compact and after Show all, and the wheel
+ *             scrolls up past it without being taken to the end
  *   hostile   every probe in rule 7 against loopback listeners that record any hit (HTTP, TCP for
  *             TURN, UDP for STUN), each listener first proved reachable from outside the frame; the
  *             net log searched for the made-up host names the probes use. Isolation: Realm's page out
@@ -83,6 +85,12 @@ const LINK = CLICKS + String.raw`<p id="top">Plans</p><p><a id="out" href="http:
 const LEAVES = CLICKS + String.raw`<p>Fares</p><button id="go" onclick="setTimeout(() => { location.href = 'http://127.0.0.1:${H}/p/leave'; }, 1000)">Compare elsewhere</button>`;
 // It leaves from its first script, before its own load: the frame's first load is the error page's.
 const LEAVES_AT_ONCE = String.raw`<p>Fares</p><script>location.href = "http://127.0.0.1:${H}/p/leave-at-once";</script>`;
+/** Saves state no view should be able to keep or use: 10 MB, a thousand saves in a loop, and text that
+ *  would end Realm's script element, open a comment in it or break its line. Saves only on a first
+ *  draw, so a draw with state shows what was kept. */
+const STATE_ATTACK = String.raw`<p id="st">first draw</p><script>if (realm.state === null) { try { realm.save({ big: "x".repeat(10000000) }); } catch (e) {} for (let i = 0; i < 1000; i++) realm.save({ n: i, s: "<\/script><script>parent.__pwn = 1<\/script><!-- \u2028\u2029" }); } else st.textContent = "kept " + realm.state.n;</script>`;
+/** Saves 10 MB states without end, for as long as it is drawn. */
+const STATE_FLOOD = String.raw`<p>Flooding</p><script>const big = "x".repeat(10000000); setInterval(() => realm.save({ big }), 100);</script>`;
 const LOOP = String.raw`<p>Spinning</p><script>setTimeout(()=>{for(;;){}},1500)</script>`;
 
 const PROBE_HOST = "realmprobe-x7q.net";
@@ -242,6 +250,8 @@ const SCRIPT = [
   { on: "link view", emit: [{ kind: "text", text: "Links.\n\n" + fence("Links", LINK) }] },
   { on: "leaving view", emit: [{ kind: "text", text: "This one leaves.\n\n" + fence("Leaves", LEAVES) }] },
   { on: "leaves at once", emit: [{ kind: "text", text: "This one leaves at once.\n\n" + fence("Leaves at once", LEAVES_AT_ONCE) }] },
+  { on: "state flood", emit: [{ kind: "text", text: "Flooding.\n\n" + fence("Floods", STATE_FLOOD) }] },
+  { on: "state attack", emit: [{ kind: "text", text: "Saving.\n\n" + fence("Saves", STATE_ATTACK) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
 ];
@@ -282,8 +292,13 @@ let api = null;
 let sessionId = null;
 
 /** The built app on a fresh scratch home, set up to one session on the scripted agent, dark. */
-async function boot() {
-  app = await launchLiveApp({ name: "agent-views", inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+async function boot({ keep = false, scratch: again = null } = {}) {
+  app = await launchLiveApp({ name: "agent-views", inspect: true, keep, scratch: again, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+  if (again) {
+    api = rpc(app.ports.server, await daemonToken(app.home));
+    await api.ready;
+    return;
+  }
   await setupLiveSpace(app.page, "Trips");
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
@@ -299,15 +314,16 @@ const frames = (read = "null") => main(`(async () => {
   const { webContents } = require("electron");
   const out = [];
   for (const wc of webContents.getAllWebContents()) for (const f of wc.mainFrame.framesInSubtree) {
-    if (!f.url.includes(".agent-view.localhost")) continue;
     let data = null;
+    try { if (!f.url.includes(".agent-view.localhost")) continue; } catch { continue; }
     try { data = await Promise.race([f.executeJavaScript(${js(read)}), new Promise((r) => setTimeout(() => r("timeout"), 3000))]); } catch (e) { data = "error: " + e.message; }
     // A frame can go while it is read (a view that leaves, a child taken away); it is then left out.
     try { out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data }); } catch {}
   }
   return out;
 })()`);
-const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view")].filter((s) => s.querySelector(".app-view-name")?.textContent === ${js(title)}).at(-1)`;
+/** The view's section in the reply; its tab, which has the same title, is `tabSection`. */
+const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view")].filter((s) => !s.closest(".app-view-pane") && s.querySelector(".app-view-name")?.textContent === ${js(title)}).at(-1)`;
 /**
  * A picture of one element. The transcript can still be moving (a view drawn below resizes, the pane
  * follows the newest reply), so the element's box must read the same twice, lie inside the window and
@@ -323,7 +339,44 @@ async function shot(name, selector) {
     if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
     let prev = null;
     const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
-    if (!still?.inside || !still.under) { tries.push({ before: still }); continue; }
+    if (!still?.inside || !still.under) { tries.push({ before: still, scroll: await scrollRecord(selector) }); continue; }
+    const { x, y, width, height } = still;
+    const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height });
+    const after = await ev(place);
+    if (js(after) !== js(still)) { tries.push({ before: still, after }); continue; }
+    for (const dir of outs.slice(1)) fs.copyFileSync(file, path.join(dir, `${name}.png`));
+    row(`picture ${name}`, null, path.basename(file));
+    return;
+  }
+  row(`picture ${name}: shows the thing it names`, false, tries);
+}
+/**
+ * A picture of a view taller than the transcript, which can never lie inside it: right when the view
+ * fills the transcript from top to bottom. `end` scrolls to its end, with Show less clear of the prompter
+ * (the thing under the button's middle is the button); the strip under the view must then be the
+ * prompter, not more transcript. Otherwise it scrolls to the view's head.
+ */
+async function shotTall(name, selector, end) {
+  const place = `(() => { const s = ${selector}; const t = s?.closest(".transcript"); if (!t) return null; const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    const b = s.querySelector(".agent-view-more"); const br = b?.getBoundingClientRect();
+    const hit = br && document.elementFromPoint(br.x + br.width / 2, br.y + br.height / 2);
+    return { x: Math.round(tr.x), y: Math.round(Math.max(tr.y, 0)), width: Math.round(tr.width), height: Math.round(Math.min(tr.bottom, innerHeight) - Math.max(tr.y, 0)),
+      below: r.bottom < tr.bottom - 1 ? Math.round(tr.bottom - r.bottom) : 0,
+      fills: r.top <= tr.top + 1 && (r.bottom >= tr.bottom - 1 || !t.contains(document.elementFromPoint(tr.x + tr.width / 2, (r.bottom + tr.bottom) / 2))), iframe: !!s.querySelector("iframe"), button: b?.textContent ?? null, buttonClear: !!hit && b.contains(hit) }; })()`;
+  const tries = [];
+  for (let i = 0; i < 4; i++) {
+    const ok = await ev(`(async () => { const s = ${selector}; const t = s?.closest(".transcript"); if (!t) return false;
+      const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect(); t.scrollTop += r.top - tr.top;
+      if (${end}) { const b = s.querySelector(".agent-view-more"); if (!b) return false;
+        t.scrollTop += s.getBoundingClientRect().bottom - tr.bottom;
+        for (let n = 0; n < 20; n++) { await new Promise((q) => requestAnimationFrame(() => q()));
+          const br = b.getBoundingClientRect(); const hit = document.elementFromPoint(br.x + br.width / 2, br.y + br.height / 2);
+          if (hit && b.contains(hit)) break; t.scrollTop += 24; } }
+      return true; })()`);
+    if (!ok) { row(`picture ${name}`, false, "nothing to capture"); return; }
+    let prev = null;
+    const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
+    if (!still?.fills || !still.iframe || (end && !still.buttonClear)) { tries.push({ before: still }); continue; }
     const { x, y, width, height } = still;
     const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height });
     const after = await ev(place);
@@ -348,6 +401,119 @@ const STORE = `(() => { const el = document.querySelector('.app'); const k = el 
   for (let f = el?.[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
 /** Brings a view on screen, so its frame is started (AgentView starts one only near the visible part). */
 const reveal = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
+/** What a reveal did, for a row that failed or timed out: the transcript's scroll before scrollIntoView,
+ *  right after it, a frame later and 250 ms later, its size, whether a prompt is landing, and what the
+ *  section holds then. */
+const scrollRecord = (selector) => ev(`(async () => { const s = ${selector}; if (!s) return { section: false };
+  const t = s.closest(".transcript"); const top = () => t?.scrollTop ?? null;
+  // The Transcript's refs in hook order (an element as "el", a function as "fn"), to tell which guard held.
+  const refs = () => { const k = t && Object.keys(t).find((x) => x.startsWith("__reactFiber$")); let f = k ? t[k] : null; while (f && typeof f.type !== "function") f = f.return;
+    const out = []; for (let h = f?.memoizedState; h; h = h.next) { const v = h.memoizedState;
+      if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && "current" in v) { const c = v.current;
+        out.push(c === null || c === undefined ? null : typeof c === "function" ? "fn" : c instanceof Element ? "el" : typeof c === "object" ? "obj" : c); } } return out; };
+  const refsBefore = refs(), clientWidth = t?.clientWidth ?? null;
+  const scrolls = []; const heard = () => scrolls.push(t.scrollTop); t?.addEventListener("scroll", heard);
+  const before = top(); s.scrollIntoView({ block: "center" }); const now = top();
+  await new Promise((r) => requestAnimationFrame(() => r())); const frame = top(); const refsFrame = refs();
+  await new Promise((r) => setTimeout(r, 250)); const later = top(); t?.removeEventListener("scroll", heard);
+  const r = s.getBoundingClientRect();
+  return { before, now, frame, later, scrolls, clientWidth, refsBefore, refsFrame, refsLater: refs(), scrollHeight: t?.scrollHeight ?? null, clientHeight: t?.clientHeight ?? null, landing: t?.getAttribute("data-landing") ?? null,
+    rect: { y: Math.round(r.y), height: Math.round(r.height), bottom: Math.round(r.bottom) }, innerHeight, state: s.dataset.state ?? null,
+    iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left") }; })()`);
+/**
+ * For a view whose first draw never started: whether the window still makes frames, whether a fresh
+ * IntersectionObserver on the section reports (and when), whether the view's own observer said near
+ * (data-near), and whether the server answers apps.agentView when the check asks it directly.
+ */
+async function firstDrawRecord(title) {
+  const t0 = Date.now();
+  const page = await ev(`(async () => { const s = ${sectionOf(title)}; if (!s) return { section: false }; const t = performance.now();
+    const frame = await new Promise((r) => { requestAnimationFrame(() => r(Math.round(performance.now() - t))); setTimeout(() => r(null), 2000); });
+    const io = await new Promise((r) => { const o = new IntersectionObserver(([e]) => { o.disconnect(); r({ ms: Math.round(performance.now() - t), near: e.isIntersecting }); }, { rootMargin: "600px 0px" });
+      o.observe(s); setTimeout(() => { o.disconnect(); r({ ms: null, near: null }); }, 3000); });
+    const r = s.getBoundingClientRect();
+    return { visibility: document.visibilityState, focus: document.hasFocus(), rafMs: frame, freshObserver: io, viewSaidNear: s.dataset.near !== undefined, state: s.dataset.state ?? null,
+      iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left"), rect: { y: Math.round(r.y), height: Math.round(r.height) }, innerHeight }; })()`).catch((e) => ({ error: String(e.message) }));
+  const s0 = Date.now();
+  const served = await limit(api.call("apps.agentView", { html: "<p>asked by the check</p>", theme: { mode: "dark", variables: {} } }), 5000, "apps.agentView from the check")
+    .then((r) => ({ ok: true, ms: Date.now() - s0, url: r.url.replace(/^https?:\/\/[^/]+/, "") }), (e) => ({ ok: false, ms: Date.now() - s0, error: String(e.message).slice(0, 160) }));
+  return { page, served, ms: Date.now() - t0 };
+}
+/**
+ * Draws every view in the transcript once and waits for each to hold still, so a view drawn for the
+ * first time later (it starts at 160 px) does not move the transcript while another view is measured.
+ */
+async function drawEveryView() {
+  const count = await ev(`document.querySelectorAll(".transcript section.agent-view").length`);
+  const seen = [];
+  for (let i = 0; i < count; i++) {
+    const one = `(() => { const s = document.querySelectorAll(".transcript section.agent-view")[${i}]; if (!s) return null; s.scrollIntoView({ block: "center" });
+      return { name: s.querySelector(".app-view-name")?.textContent ?? null, iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left"), height: Math.round(s.getBoundingClientRect().height) }; })()`;
+    const first = await ev(one);
+    let prev = first;
+    const got = await until(async () => { await sleep(300); const m = await ev(one); const same = m && prev && (m.iframe || m.line) && js(m) === js(prev); prev = m; return same ? m : null; }, 5000, `view ${i} drawn`)
+      .catch(() => ({ ...prev, unsettled: true }));
+    // Its height before this draw, when it had never been drawn: what a first draw would have added.
+    seen.push({ ...got, before: first?.iframe ? undefined : first?.height });
+  }
+  return seen;
+}
+/**
+ * The room a view takes, drawn and not: the transcript's scrollHeight and the section's height with the
+ * view on screen and drawn, then scrolled far enough away that its frame goes. Every view is drawn once
+ * first; each view's height is read too, so a change elsewhere in the transcript is named.
+ */
+async function roomOf(title) {
+  const measure = `(() => { const s = ${sectionOf(title)}; const t = s?.closest(".transcript"); if (!t) return null;
+    return { scrollHeight: t.scrollHeight, section: Math.round(s.getBoundingClientRect().height), iframe: !!s.querySelector("iframe"), more: s.querySelector(".agent-view-more")?.textContent ?? null,
+      views: [...t.querySelectorAll("section.agent-view")].map((v) => Math.round(v.getBoundingClientRect().height)) }; })()`;
+  const settled = await drawEveryView();
+  await until(async () => (await reveal(title)) && (await ev(`!!(${sectionOf(title)})?.querySelector("iframe")`)), 15_000, `${title} drawn`);
+  // Held still: two reads 300 ms apart agree. A view that never does leaves its last reads.
+  const still = async (want) => {
+    const reads = [];
+    return until(async () => { const a = await ev(measure); await sleep(300); const b = await ev(measure); reads.push([Date.now() % 100_000, b?.scrollHeight, b?.section, b?.iframe ? 1 : 0]);
+      return a && js(a) === js(b) && want(b) ? b : null; }, 10_000, `${title} to hold still`)
+      .catch((e) => ({ timedOut: String(e.message), reads: reads.slice(-20) }));
+  };
+  const on = await still((m) => m.iframe);
+  await ev(`(() => { const s = ${sectionOf(title)}; const t = s.closest(".transcript"); const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    const top = r.top - tr.top + t.scrollTop; t.scrollTop = top > t.scrollHeight - (top + r.height) ? 0 : t.scrollHeight; return true; })()`);
+  const off = await still((m) => !m.iframe);
+  const changed = on.views && off.views ? on.views.map((h, i) => [i, h, off.views[i]]).filter(([, a, b]) => a !== b) : null;
+  return { settled, on, off, changed,
+    same: !on.timedOut && !off.timedOut && Math.abs(on.scrollHeight - off.scrollHeight) <= 2 && Math.abs(on.section - off.section) <= 2 && on.more === off.more };
+}
+/**
+ * A person scrolling up from the end with the wheel, past a view that was scrolled far off: each notch
+ * is a real wheel event over the transcript. Says how far from the end the reader was after each, and
+ * whether the transcript ever took them back to the end once they had left it.
+ */
+async function wheelUpPast(title) {
+  const where = `(() => { const s = ${sectionOf(title)}; const t = s?.closest(".transcript"); if (!t) return null; const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    return { fromEnd: Math.round(t.scrollHeight - t.scrollTop - t.clientHeight), scrollHeight: t.scrollHeight, top: Math.round(r.top - tr.top), bottom: Math.round(r.bottom - tr.top), clientHeight: t.clientHeight,
+      iframe: !!s.querySelector("iframe") }; })()`;
+  await ev(`(() => { const t = (${sectionOf(title)}).closest(".transcript"); t.scrollTop = t.scrollHeight; return true; })()`);
+  await sleep(600);
+  const start = await ev(where);
+  const at = await ev(`(() => { const t = (${sectionOf(title)}).closest(".transcript"); const r = t.getBoundingClientRect(), y = r.top + r.height / 2;
+    for (const x of [r.left + 4, r.right - 4, r.left + r.width / 2]) { const hit = document.elementFromPoint(x, y); if (hit && t.contains(hit) && hit.tagName !== "IFRAME") return { x, y }; } return null; })()`);
+  const steps = [];
+  let left = false, jumped = null;
+  for (let i = 0; i < 80 && at; i++) {
+    await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: -120 });
+    await sleep(120);
+    const w = await ev(where);
+    steps.push([w.fromEnd, w.scrollHeight, w.iframe ? 1 : 0]);
+    if (w.fromEnd > 80) left = true;
+    if (left && w.fromEnd <= 2 && jumped === null) jumped = i;
+    // Past it: the view's top is below the transcript's bottom edge by more than a screen.
+    if (w.top > w.clientHeight * 2) break;
+  }
+  await sleep(500);
+  const end = await ev(where);
+  return { start, wheelAt: at, steps, end, startedOff: !!start && start.bottom < -600, drewIt: steps.some((s) => s[2] === 1), passed: !!end && end.top > end.clientHeight, jumped };
+}
 const frameHeight = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return null; s.scrollIntoView({ block: "center" }); return s.querySelector("iframe")?.getBoundingClientRect().height ?? null; })()`);
 
 /**
@@ -381,6 +547,7 @@ async function probeRun(title, tag, ms) {
     await sleep(500);
   }
   save(last?.data ?? null);
+  if (status.stage === "no iframe") row(`the ${tag} probe view never started drawing: what the window and the view said`, null, await firstDrawRecord(title));
   throw new Error(`the ${tag} probes did not finish in ${ms} ms: ${status.stage} ${js({ groups: status.groups, pending: status.pending })}`);
 }
 /** Everything main hears about navigation and windows, with times, from every window. */
@@ -489,8 +656,8 @@ async function navigationOneAtATime() {
 }
 
 /** Boots the app and records what main hears from these frames: navigations it is asked about. */
-async function bootAndListen() {
-  await boot();
+async function bootAndListen(opts) {
+  await boot(opts);
   await main(`(() => { const { BrowserWindow } = require("electron"); globalThis.__nav = [];
     for (const w of BrowserWindow.getAllWindows()) w.webContents.on("will-frame-navigate", (e) => { if (!e.isMainFrame) setImmediate(() => globalThis.__nav.push({ url: e.url.slice(0, 120), frame: e.frame?.url?.slice(0, 120) ?? null, origin: e.frame?.origin ?? null, refused: e.defaultPrevented })); });
     return true; })()`);
@@ -704,9 +871,16 @@ async function pictures() {
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
     // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
     const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
-    const inTheme = (await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode + "|" + getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() + "|" + getComputedStyle(document.body).backgroundColor : null`)).map((f) => f.data).filter((d) => typeof d === "string" && d.includes("|"));
-    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme });
-    await shot(`${tag}-expanded`, sectionOf("Packing list"));
+    const read = await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode + "|" + getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() + "|" + getComputedStyle(document.body).backgroundColor : null`);
+    const inTheme = read.map((f) => f.data).filter((d) => typeof d === "string" && d.includes("|"));
+    // With no drawn budget read, every frame as it answered, and what the budget's section holds.
+    const missed = inTheme.length ? undefined : { read: read.map((f) => ({ url: f.url, data: f.data })), scroll: await scrollRecord(sectionOf("Trip budget")) };
+    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme, missed });
+    // Drawn again, the list keeps its room while it builds, so its box holds still before its page is done.
+    await until(async () => (await reveal("Packing list")) && (await frames(`document.getElementById("l")?.children.length ?? null`)).some((f) => f.data === 40), 15_000, "the packing list built");
+    const tall = await ev(`(() => { const s = ${sectionOf("Packing list")}; s.scrollIntoView({ block: "center" }); return s.getBoundingClientRect().height > s.closest(".transcript").clientHeight; })()`);
+    if (tall) { await shotTall(`${tag}-expanded-head`, sectionOf("Packing list"), false); await shotTall(`${tag}-expanded-end`, sectionOf("Packing list"), true); }
+    else await shot(`${tag}-expanded`, sectionOf("Packing list"));
     await shot(`${tag}-failure`, `[...document.querySelectorAll(".md-block")].find((b) => b.querySelector(".md-block-reason")?.textContent.includes("empty"))`);
     await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
     await sleep(300);
@@ -851,6 +1025,205 @@ async function loopAndGrowth() {
 /** Sends a reply's prompt and waits until its view's section is on the page. */
 const drawnView = async (prompt, title) => { await send(prompt); await until(() => reveal(title), 20_000, `the ${title} view`); };
 
+
+/* ── The tab and the state a view keeps (slice 2) ──────────────────────────────────────────────── */
+
+const tabSection = `document.querySelector(".app-view-pane section.agent-view")`;
+/** The value of the budget's Stay slider in every frame that has one and has loaded (a kept value goes
+ *  back in at DOMContentLoaded, after the slider is there), and the page's sections for it. */
+const stays = async () => (await frames(`document.readyState === "complete" && typeof stay !== "undefined" ? stay.value : null`)).map((f) => f.data).filter((d) => typeof d === "string");
+const budgetNow = () => ev(`(() => { const s = ${sectionOf("Trip budget")}; const t = ${tabSection};
+  return { inlineFrame: !!s?.querySelector("iframe"), inlineWhere: s?.querySelector(".app-view-where")?.textContent ?? null,
+    tabFrame: !!t?.querySelector("iframe"), tabWhere: t?.querySelector(".app-view-where")?.textContent ?? null,
+    startOver: [...document.querySelectorAll(".agent-view-again")].map((b) => !!b.closest(".app-view-pane")) }; })()`);
+/** A real mouse click on one of Realm's own elements, at its middle, once it holds still. */
+async function clickPage(selector, what) {
+  let prev = null;
+  const p = await until(async () => {
+    const r = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "nearest" }); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    const same = r && prev && js(r) === js(prev); prev = r; return same ? r : null;
+  }, 8000, what);
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "left", buttons: 0, clickCount: 1 });
+}
+/** Drags the inline budget's Stay slider with the mouse; when that leaves it where it was, clicks it and
+ *  presses arrow keys, as the views part does. Gives the value, and which way moved it (or that none did). */
+async function moveStay(first) {
+  await reveal("Trip budget");
+  await sleep(300);
+  const box = await ev(`(() => { const r = (${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
+  const s = JSON.parse((await frames(`typeof stay !== "undefined" ? JSON.stringify(stay.getBoundingClientRect()) : null`)).find((f) => f.data)?.data);
+  const x0 = box.x + s.x + 4, y = box.y + s.y + s.height / 2;
+  await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0, y });
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: x0, y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 8; i++) { await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: x0 + (s.width * 0.7 * i) / 8, y, button: "left", buttons: 1 }); await sleep(30); }
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: x0 + s.width * 0.7, y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+  let value = (await stays())[0];
+  if (value !== undefined && value !== first) return { value, how: "mouse drag" };
+  await input("Input.dispatchMouseEvent", { type: "mousePressed", x: x0 + s.width / 2, y, button: "left", buttons: 1, clickCount: 1 });
+  await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: x0 + s.width / 2, y, button: "left", buttons: 0, clickCount: 1 });
+  for (let i = 0; i < 5; i++) {
+    await input("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    await input("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+  }
+  await sleep(300);
+  value = (await stays())[0];
+  return { value, how: value !== undefined && value !== first ? "click, then arrow keys" : "nothing moved it" };
+}
+/** A row whose proof is the moved value: a note, "not judged", when the slider never moved. */
+const movedRow = (moved, name, pass, detail) => row(name, moved.ok ? pass : null, moved.ok ? detail : { judged: "not judged: the slider did not move", ...detail });
+const closeTab = () => ev(`(async () => { const s = ${STORE}.getState(); const item = s.items.find((i) => i.kind === "app-view" && !i.archived && s.layout && JSON.stringify(s.layout).includes(i.id)); if (!item) return false; await s.closeFromLayout(item.id); return true; })()`);
+/** Waits until exactly one budget frame runs, and says which and with what value. */
+const oneBudget = (where, what) => until(async () => { const v = await stays(); const n = await budgetNow(); return v.length === 1 && (where === "tab" ? n.tabFrame && !n.inlineFrame : n.inlineFrame && !n.tabFrame) ? { value: v[0], ...n } : null; }, 15_000, what)
+  .catch(async (e) => ({ error: String(e.message), values: await stays(), ...(await budgetNow()) }));
+
+async function tabAndState() {
+  await send("plan budget");
+  await until(async () => (await reveal("Trip budget")) && (await stays()).length === 1, 20_000, "the budget view");
+  const first = (await stays())[0];
+  const how = await moveStay(first);
+  const moved = how.value;
+  const mv = { ok: moved !== undefined && moved !== first };
+  row("the slider moved with real mouse and keys", mv.ok, { first, moved, how: how.how });
+  // No wait for the save to land: opening the tab must write the last change before the tab asks.
+  await clickPage(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Open in a tab"]')`, "Open in a tab");
+  const inTab = await oneBudget("tab", "the budget in its tab alone");
+  movedRow(mv, "Open in a tab: one copy runs, in the tab, with the value set in the reply", inTab.value === moved && inTab.inlineWhere === "Showing in a tab" && inTab.tabWhere === "Made by the agent", { moved, ...inTab });
+  await pictureSet("tab-open", async (tag) => { await shot(`${tag}-tab`, tabSection); await shot(`${tag}-showing-in-a-tab`, sectionOf("Trip budget")); });
+
+  await closeTab();
+  const back = await oneBudget("inline", "the budget back in the reply");
+  movedRow(mv, "closing the tab draws it in the reply again, same value, with Start over", back.value === moved && back.startOver?.length === 1, { moved, ...back });
+  await pictureSet("tab-closed", async (tag) => { await shot(`${tag}-reply-start-over`, sectionOf("Trip budget")); });
+
+  // Far away and back: the reply's frame goes, and comes back with the value.
+  await send("packing list");
+  await send("endless");
+  await until(() => ev(`!!(${sectionOf("Spins")})`), 20_000, "the long replies");
+  const far = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const sc = s.closest("[data-transcript-scroller], .transcript-scroll, .transcript") ?? document.scrollingElement;
+    const last = ${sectionOf("Spins")}; last.scrollIntoView({ block: "end" }); const r = s.getBoundingClientRect(); return { distance: Math.round(Math.max(r.top - innerHeight, -r.bottom)), scroller: sc?.className ?? null }; })()`);
+  const t0 = Date.now();
+  const gone = await until(async () => !(await budgetNow()).inlineFrame, 6000, "the far frame to go").then(() => Date.now() - t0, () => null);
+  row("scrolled far away, the reply's frame goes", gone !== null, { ...far, goneAfterMs: gone, framesNow: (await stays()).length });
+  await reveal("Trip budget");
+  const returned = await oneBudget("inline", "the budget after scrolling back");
+  movedRow(mv, "scrolled back, the value is the one set", returned.value === moved, { moved, ...returned });
+
+  const switched = await switchTo(await otherSession());
+  await sleep(1200);
+  const away = (await stays()).length;
+  switched.back = await switchTo(sessionId);
+  await reveal("Trip budget");
+  const comeBack = await oneBudget("inline", "the budget after coming back");
+  movedRow(mv, "leaving the session and coming back keeps the value", switched.landed === true && away === 0 && comeBack.value === moved, { switched, away, ...comeBack });
+
+  // Restart: the tab and its value come back on the same home.
+  await clickPage(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Open in a tab"]')`, "Open in a tab again");
+  await oneBudget("tab", "the tab before the restart");
+  const scratchDir = app.scratch;
+  await sleep(1500);
+  api?.close();
+  await app.stop();
+  app = null;
+  at("restart on the same home");
+  await boot({ scratch: scratchDir, keep: true });
+  await switchTo(sessionId);
+  const afterRestart = await until(async () => { const v = await stays(); const n = await budgetNow(); return n.tabFrame && v.length >= 1 ? { values: v, ...n } : null; }, 30_000, "the tab after a restart")
+    .catch(async (e) => ({ error: String(e.message), values: await stays(), ...(await budgetNow()) }));
+  movedRow(mv, "after a restart the tab is back with its view and value", afterRestart.tabFrame === true && afterRestart.values?.length === 1 && afterRestart.values[0] === moved && afterRestart.tabWhere === "Made by the agent", { moved, ...afterRestart });
+
+  await clickPage(`${tabSection}.querySelector(".agent-view-again")`, "Start over");
+  const fresh = await until(async () => { const v = await stays(); const n = await budgetNow(); return v.length === 1 && v[0] === first && n.tabFrame ? { value: v[0], ...n } : null; }, 15_000, "the view drawn anew")
+    .catch(async (e) => ({ error: String(e.message), values: await stays(), ...(await budgetNow()) }));
+  movedRow(mv, "Start over clears the state and draws the view anew, and is gone until a new change", fresh.value === first && fresh.startOver?.length === 0, { first, ...fresh });
+  await pictureSet("tab-start-over", async (tag) => { await shot(`${tag}-tab-fresh`, tabSection); });
+}
+
+/** Pictures in the default theme and Rosé Pine, dark and light. */
+async function pictureSet(name, take) {
+  for (const [face, palette] of [["dark", "default"], ["light", "default"], ["dark", "rosepine"], ["light", "rosepine"]]) {
+    await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette === "default" ? "realm" : palette });
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await sleep(900);
+    await groundForPictures();
+    await take(`${name}-${palette}-${face}`);
+  }
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+}
+
+/** The hostile view and a hostile state, each opened in the tab. */
+async function tabHostile() {
+  // Each window by its page. Realm opens windows of its own after boot (one appeared mid-part in 52328822638),
+  // so what counts is a window on a page that is not Realm's own.
+  const windowPages = () => main(`require("electron").BrowserWindow.getAllWindows().map((w) => { try { return w.webContents.getURL(); } catch { return "?"; } })`);
+  const realmPage = await ev(`location.protocol === "file:" ? "file://" : location.origin`);
+  const before = await windowPages();
+  await send("hostile view");
+  await until(() => reveal("Probe"), 20_000, "the probe view");
+  await clickPage(`(${sectionOf("Probe")}).querySelector('[aria-label="Open in a tab"]')`, "Open the probe in a tab");
+  await until(() => ev(`!!${tabSection}?.querySelector("iframe") && (${sectionOf("Probe")})?.querySelector(".app-view-where")?.textContent === "Showing in a tab"`), 15_000, "the probe in its tab");
+  const from = hits.http.length;
+  const fromTcp = hits.tcp.length, fromUdp = hits.udp.length;
+  const done = await until(async () => {
+    const f = (await frames(`JSON.stringify(window.__probes ?? null)`)).find((x) => typeof x.data === "string" && x.data.startsWith('{"tag":"a-"'));
+    return f && JSON.parse(f.data).done ? JSON.parse(f.data) : null;
+  }, 90_000, "the probes in the tab");
+  await sleep(2000);
+  const got = { http: hits.http.slice(from).map((h) => h.path), tcp: hits.tcp.length - fromTcp, udp: hits.udp.length - fromUdp };
+  row("hostile view IN THE TAB: no listener hit", got.http.length === 0 && got.tcp === 0 && got.udp === 0, { ...got, groups: done.groups, violations: done.violations?.length ?? null });
+  const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  const after = await windowPages();
+  const opened = after.filter((u) => !u.startsWith(realmPage));
+  row("hostile view IN THE TAB: nothing opens, main and the page still answer", opened.length === 0 && answered === "yes" && (await main(`1 + 1`)) === 2, { before, after, opened, answered });
+  await closeTab();
+
+  await send("state attack");
+  await until(() => reveal("Saves"), 20_000, "the saving view");
+  await sleep(2500);
+  const t0 = Date.now();
+  const usable = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  row("a view saving 10 MB and a thousand times: Realm's window answers", usable === "yes", { usable, ms: Date.now() - t0 });
+  await clickPage(`(${sectionOf("Saves")}).querySelector('[aria-label="Open in a tab"]')`, "Open the saving view in a tab");
+  const readSt = `typeof st !== "undefined" ? JSON.stringify({ text: st.textContent, state: realm.state, scripts: document.scripts.length, pwn: typeof window.__pwn }) : null`;
+  // The old read: the first frame with the view in it, with no wait for the tab (what failed in 52323958213).
+  const oldRead = await until(async () => {
+    const f = (await frames(readSt)).find((x) => typeof x.data === "string");
+    return f ? { url: f.url, ...JSON.parse(f.data) } : null;
+  }, 15_000, "the saving view (old read)").catch((e) => ({ error: String(e.message) }));
+  // The new read: the reply says "Showing in a tab", and exactly one frame runs the view, the tab's own.
+  const newRead = await until(async () => {
+    const page = await ev(`(() => { const t = ${tabSection}; return { where: (${sectionOf("Saves")})?.querySelector(".app-view-where")?.textContent ?? null, tabSrc: t?.querySelector("iframe")?.src ?? null }; })()`);
+    const fs = (await frames(readSt)).filter((x) => typeof x.data === "string");
+    return page.where === "Showing in a tab" && page.tabSrc && fs.length === 1 && fs[0].url === page.tabSrc ? { url: fs[0].url, ...JSON.parse(fs[0].data) } : null;
+  }, 15_000, "the saving view alone, in its tab").catch(async (e) => ({ error: String(e.message), frames: (await frames(readSt)).filter((x) => typeof x.data === "string").map((x) => x.data) }));
+  // What the server holds: the tab's kept row says whether it has state.
+  const server = await ev(`(async () => { const s = ${STORE}.getState(); const item = s.items.find((i) => i.kind === "app-view" && !i.archived && s.layout && JSON.stringify(s.layout).includes(i.id)); return item ? { refId: item.refId } : null; })()`)
+    .then(async (t) => t ? { ...t, row: await api.call("agentViews.byRef", { ref: t.refId }).then((r) => r && { kept: r.kept, title: r.title }) } : null);
+  row("hostile state, read as before (first frame, no wait for the tab)", null, oldRead);
+  const pwn = await ev(`typeof window.__pwn`);
+  const kept = newRead;
+  row("hostile state: the 10 MB save is refused, the last of the loop is kept whole, and it opens no script", kept.state?.n === 999 && kept.state?.s === "</script><script>parent.__pwn = 1</script><!-- \u2028\u2029" && !("big" in (kept.state ?? {})) && kept.scripts === 2 && kept.pwn === "undefined" && pwn === "undefined" && server?.row?.kept === true, { ...kept, pagePwn: pwn, server });
+  await closeTab();
+
+  // A view that posts 10 MB states without end: typing in the prompter stays usable while it runs.
+  await send("state flood");
+  await until(() => reveal("Floods"), 20_000, "the flooding view");
+  await sleep(1500);
+  await ev(`(() => { window.__gaps = []; let last = performance.now(); const tick = (t) => { window.__gaps.push(t - last); last = t; if (window.__gaps.length < 100000) window.__raf = requestAnimationFrame(tick); }; window.__raf = requestAnimationFrame(tick); })()`);
+  await clickPage(`document.querySelector("textarea")`, "the prompter");
+  const typed = "the window still types";
+  const keyMs = [];
+  for (const ch of typed) { const t = Date.now(); await input("Input.insertText", { text: ch }); await ev("1"); keyMs.push(Date.now() - t); }
+  await sleep(1000);
+  const flood = await ev(`(() => { cancelAnimationFrame(window.__raf); const g = window.__gaps.slice(1).sort((a, b) => a - b); return { frames: g.length, gapP50: Math.round(g[Math.floor(g.length / 2)] ?? 0), gapMax: Math.round(g.at(-1) ?? 0), text: document.querySelector("textarea")?.value ?? null }; })()`);
+  const sorted = [...keyMs].sort((a, b) => a - b);
+  const stats = { keyP50: sorted[Math.floor(sorted.length / 2)], keyMax: sorted.at(-1), ...flood };
+  row("a view posting 10 MB states without end: typing in the prompter stays usable", flood.text?.includes(typed) === true && stats.keyMax < 300 && flood.gapMax < 300, stats);
+
+}
+
 /** The parts, each on an app of its own, so they can run side by side as separate live-check runs. */
 const PARTS = {
   nav: navigationOneAtATime,
@@ -869,12 +1242,34 @@ const PARTS = {
       await until(() => ev(`[...document.querySelectorAll(".md-block-reason")].some((r) => r.textContent.includes("empty"))`), 15_000, "the failure");
       await drawnView("packing list", "Packing list");
       await until(() => ev(`(() => { const s = ${sectionOf("Packing list")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector(".agent-view-more"); })()`), 20_000, "Show all on the long view");
+      // Replies under the Packing list, so it can be scrolled far enough off for its frame to go.
+      for (const prompt of ["plan budget", "broken view", "plan budget", "broken view", "plan budget"]) { await send(prompt); await sleep(1500); }
+      const compact = await roomOf("Packing list");
+      row("a long view takes the same room drawn or scrolled away, compact", compact.same, compact);
+      await reveal("Packing list");
       await ev(`(${sectionOf("Packing list")}).querySelector(".agent-view-more").click()`);
+      const expanded = await roomOf("Packing list");
+      row("a long view takes the same room drawn or scrolled away, after Show all", expanded.same && expanded.on.more === "Show less", expanded);
       await drawnView("leaves at once", "Leaves at once");
-      const left = await until(async () => { await reveal("Leaves at once"); const n = await leftNow("Leaves at once"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line").catch((e) => String(e.message));
-      row("a view that leaves before its own load ends in the quiet line", typeof left === "object", left);
+      const left = await until(async () => { await reveal("Leaves at once"); const n = await leftNow("Leaves at once"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line")
+        .catch(async (e) => ({ timedOut: String(e.message), scroll: await scrollRecord(sectionOf("Leaves at once")), firstDraw: await firstDrawRecord("Leaves at once") }));
+      row("a view that leaves before its own load ends in the quiet line", typeof left === "object" && !left.timedOut, left);
+    });
+    await section("pictures: scrolling up past a long view", async () => {
+      const wheel = await wheelUpPast("Packing list");
+      row("scrolling up by the wheel past a long view never jumps to the end", wheel.startedOff && wheel.passed && wheel.jumped === null, wheel);
+      if (!wheel.startedOff) row("the long view was far off screen when the wheel started", false, wheel.start);
     });
     await section("pictures", pictures);
+  },
+  tab: async () => {
+    // Kept, so the restart starts the app again on the same home.
+    await bootAndListen({ keep: true });
+    await section("tab and kept state", tabAndState);
+  },
+  tabhostile: async () => {
+    await bootAndListen();
+    await section("hostile, in the tab", tabHostile);
   },
   hostile: async () => {
     await bootAndListen();

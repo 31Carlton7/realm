@@ -26,7 +26,7 @@ import {
 import { CatalogFontSchema, EditorThemeSchema, InstalledFontSchema, StoredThemeSchema } from "./theme-seed";
 import { McpCallSchema, McpImportCandidateSchema, McpSecretsSchema, McpServerNameSchema, McpServerSchema, McpServerStatusSchema, McpToolSchema, McpTransportSchema, McpOauthStatusSchema, McpSignInOptionsSchema } from "./mcp";
 import { AppViewSchema } from "./mcp-apps";
-import { AGENT_VIEW_SOURCE_MAX, AgentViewThemeSchema } from "./agent-views";
+import { AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_TITLE_MAX, AgentViewPlaceSchema, AgentViewStateSchema, AgentViewThemeSchema } from "./agent-views";
 import { BrowserActorSchema } from "./browser-agent";
 import { CLAUDE_PROJECT_LEFT_OUT, MEMORY_DOC_MAX, MemoryClaudeBackfillSchema, MemoryClaudeImportSchema, MemoryRemoteCheckSchema, MemoryRepoCommitSchema, MemoryRepoScopeSchema, MemoryRepoStateSchema, MemorySourcesSchema, MemoryStateSchema } from "./memory";
 import { MemoryLibraryEntrySchema, MemoryLibraryFileSchema, MemoryLibrarySourceSchema, MemoryLibraryTypeSchema } from "./memory-library";
@@ -1616,9 +1616,32 @@ export const Methods = {
    * fragment and the theme go in. Released with `apps.release` when the frame goes.
    */
   "apps.agentView": {
-    params: z.object({ html: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX), theme: AgentViewThemeSchema }),
-    result: z.object({ url: z.string(), origin: z.string() }),
+    params: z.object({ html: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX), theme: AgentViewThemeSchema, place: AgentViewPlaceSchema.optional() }),
+    /** `kept`: the page was served with state the view saved before (Start over is offered). `ref`: the
+     *  kept row's id, the refId of its tab, when Realm keeps the view. */
+    result: z.object({ url: z.string(), origin: z.string(), kept: z.boolean(), ref: IdSchema.nullable() }),
   },
+  /**
+   * A view the agent wrote, kept by Realm (slice 2): made the first time it is opened as a tab or
+   * saves state, so a tab finds its source without the message. Keyed by session and view; a place in
+   * another session is another row.
+   */
+  "agentViews.keep": {
+    params: AgentViewPlaceSchema.extend({ title: z.string().max(AGENT_VIEW_TITLE_MAX), source: z.string().min(1).max(AGENT_VIEW_SOURCE_MAX) }),
+    result: z.object({ ref: IdSchema }),
+  },
+  /** The kept view a tab's refId names, or null when it is not one (an MCP view's tab) or is gone. */
+  "agentViews.byRef": {
+    params: z.object({ ref: IdSchema }),
+    result: z.object({ ref: IdSchema, sessionId: z.string(), viewId: z.string(), title: z.string(), source: z.string(), kept: z.boolean() }).nullable(),
+  },
+  /** What the view handed Realm through the bridge. Refused over the limit; the last good state stays. */
+  "agentViews.save": {
+    params: AgentViewPlaceSchema.extend({ state: AgentViewStateSchema }),
+    result: z.object({ ok: z.boolean() }),
+  },
+  /** Start over: the state goes, the view stays kept. */
+  "agentViews.clear": { params: AgentViewPlaceSchema, result: z.object({ ok: z.literal(true) }) },
   /** A mounted view went away: its address stops serving. A no-op for one already released. */
   "apps.release": { params: z.object({ url: z.string() }), result: z.object({ ok: z.literal(true) }) },
   /**

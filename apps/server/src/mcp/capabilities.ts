@@ -290,6 +290,7 @@ const DRAWN =
   "<script>, drawn in a sandbox in the user's theme. Only when trying values beats reading them (a calculator, a " +
   "slider to play with); prose, a table or a chart block are better for anything else. No network, no libraries, no " +
   "external files; paint with var(--bg), --surface, --text, --text-2, --line, --accent, --red, --green and --font. " +
+  "Inputs with an id keep their values; for other state, realm.save(value) keeps up to 16 KB of JSON and realm.state reads it back. " +
   `For example:\n${VIEW_EXAMPLE}`;
 
 export const DELIVERABLE_GUIDANCE =
