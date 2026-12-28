@@ -45,7 +45,7 @@
   corner-shape: var(--corner-lg);
   background: var(--fill-1-solid);
 }
-.home-item { position: relative; display: flex; align-items: center; min-width: 0; }
+.home-item { display: flex; align-items: center; min-width: 0; }
 .home-row {
   flex: 1;
   display: flex;

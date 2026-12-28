@@ -258,8 +258,8 @@ function greetingInks(greeting: Element): { ink: TextRun["color"]; flip: TextRun
 }
 
 /** Text directly over the picture, measured in the pane's CSS pixels: every run outside the
- *  composer, the home's group names, and the greeting, which stands on the picture with no surface of its own. The greeting's
- *  words are one group and are measured at rest, at full ink, because they fade in after the dock
+ *  composer, the home's group names (`data-on-picture`, hung from the dock), and the greeting, which
+ *  stands on the picture with no surface of its own. The greeting's words are one group and are measured at rest, at full ink, because they fade in after the dock
  *  lifts and a draw taken mid-fade would hold them to nothing. */
 function textRuns(pane: Element): TextRun[] {
   const box = pane.getBoundingClientRect();
@@ -271,7 +271,6 @@ function textRuns(pane: Element): TextRun[] {
     const el = n.parentElement;
     if (!n.textContent?.trim() || !el) continue;
     const words = !!greeting?.contains(el);
-    // The home's group names hang from the dock but stand on the picture, as the greeting does.
     if (!words && el.closest(".composer-dock") && !el.closest("[data-on-picture]")) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none") continue;

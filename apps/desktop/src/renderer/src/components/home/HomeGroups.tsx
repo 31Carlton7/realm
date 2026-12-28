@@ -10,7 +10,6 @@ import { SessionGlyph } from "../sidebar/SidebarGlyphs";
 import { useNow, useSidebarState } from "../sidebar/use-sidebar-model";
 import { HOME_ROWS, answersHere, finishedWords, homeGroups, startedWords, subjectOf, waitingWords, type HomeRow } from "./home-model";
 
-const NO_TURNS: Readonly<Record<string, number>> = {};
 const NO_IDS: readonly string[] = [];
 
 /**
@@ -22,7 +21,7 @@ const NO_IDS: readonly string[] = [];
 export function HomeGroups() {
   const home = useApp((s) => s.home);
   const state = useSidebarState();
-  const turnSince = useApp((s) => s.sessionTurnSince) ?? NO_TURNS;
+  const turnSince = useApp((s) => s.sessionTurnSince);
   const groups = useMemo(() => homeGroups(state, turnSince), [state, turnSince]);
   const scroller = useRef<HTMLDivElement>(null);
   useDissolve(scroller);

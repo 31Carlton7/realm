@@ -78,6 +78,8 @@ const SCRIPT = [
 const LOOK = {
   "ui.themeName.light": "one", "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon",
   "ui.paneAlpha": 0, "ui.backgroundOriginal": false, "ui.lowPower": false, "ui.sidebarWidth": 280,
+  // The approval popups would stand over the home's lower right in every shot; the home is the subject.
+  "notifications.approvalPopups": false,
 };
 /** The owner's dark theme, as his ~/Realm/themes/atomize-color-theme.json holds it. */
 const ATOMIZE = {
@@ -192,7 +194,8 @@ try {
   await until(() => ev(`(async () => { const s = ${STORE}.getState(); if (!s.items.some((i) => i.id === ${js(fresh.itemId)})) return false; await s.openItem(${js(fresh.itemId)}); return true; })()`), 20_000, "the fresh session");
   await until(() => ev(`!!document.querySelector('.session-pane[data-composer="hero"] .home-groups')`), 20_000, "the home's groups");
   // The waiting rows read their requests from transcripts the home opens for them.
-  await until(async () => JSON.stringify(await readHome()).includes("pnpm test"), 20_000, "the command on its row");
+  console.log("FIRST READ", js(await readHome().catch((e) => String(e))));
+  await until(async () => JSON.stringify(await readHome()).includes("pnpm test"), 45_000, "the command on its row");
   await sleep(1200);
 
   const [home] = await readHome();

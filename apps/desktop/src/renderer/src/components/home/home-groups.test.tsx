@@ -112,14 +112,13 @@ describe("the home's groups", () => {
 
   it("draws no group that is empty, and nothing at all when every group is", async () => {
     // THE MUTANTS: a heading over an empty group; an empty region under the landing.
-    const { view } = await mount([{ id: "run", space: "s1", session: { status: "running" } }]);
+    await mount([{ id: "run", space: "s1", session: { status: "running" } }]);
     expect(group("Working on it")).toBeTruthy();
     expect(group("Needs your OK")).toBeNull();
     expect(group("Ready for you")).toBeNull();
     cleanup();
-    const quiet = await mount([{ id: "read", space: "s1", session: { status: "idle", lastEventSeq: 2, seenSeq: 2 } }]);
-    expect(quiet.view.container.innerHTML).toBe("");
-    void view;
+    const { view } = await mount([{ id: "read", space: "s1", session: { status: "idle", lastEventSeq: 2, seenSeq: 2 } }]);
+    expect(view.container.innerHTML).toBe("");
   });
 
   it("draws no group under Just the ask box", async () => {
