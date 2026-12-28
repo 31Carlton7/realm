@@ -5248,6 +5248,19 @@ describe("row and control layout", () => {
     expect(blockAfter("@container style(--item-waiting: 1)")).toContain(".item > .item-actions { right: calc(anchor(--item-trail left) + 4px); }");
   });
 
+  it("rules a Team group off with a hairline from the line ramp, a heavier step in light, never under the pointer", () => {
+    /* Show dividers: one line above each group, drawn from the theme's line tokens so every look keeps
+       its own weight. THE MUTANTS: a hand-picked grey; light on the dark step, too faint on near-white;
+       the line drawn as a hover edge or always on. */
+    const line = bodiesFor(".sb-team[data-dividers] > .sb-team-group::after").join(" ");
+    expect(line).toContain("background: var(--line)");
+    expect(line).toContain("height: var(--hairline-w)");
+    expect(line).toContain("pointer-events: none");
+    expect(line).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(/i);
+    expect(bodiesFor(':root[data-mode="light"] .sb-team[data-dividers] > .sb-team-group::after').join(" ")).toContain("background: var(--line-strong)");
+    expect(RULES.flatMap((r) => r.selectors).filter((sel) => sel.includes("sb-team-group::after") && (sel.includes(":hover") || !sel.includes("[data-dividers]")))).toEqual([]);
+  });
+
   it("the sidebar's list is headed by a caption and a switch, not a segmented control across the column", () => {
     /* The owner, 10-04: "The tabs between spaces and recent should be removed. It should just have a
        smaller subsection title that says spaces, then all the way to the right a button with an

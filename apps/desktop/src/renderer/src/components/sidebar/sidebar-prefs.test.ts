@@ -49,3 +49,24 @@ describe("how the column groups its sessions", () => {
     expect(api.data.settings["ui.sidebarGroupBy"]).toBe("teammate");
   });
 });
+
+describe("the Team list's dividers", () => {
+  it("are off until chosen, read back once chosen, and a choice made while they are read wins", async () => {
+    // THE MUTANTS: the setting never read; the read overwriting a pick made while it was out; the pick never written.
+    const fresh = await booted();
+    await fresh.store.getState().hydrateTeamGroupFolds();
+    expect(fresh.store.getState().teamDividers).toBe(false);
+    expect(fresh.api.data.settings["ui.sidebarTeamDividers"]).toBeUndefined();
+
+    const { store } = await booted({ "ui.sidebarTeamDividers": true });
+    await store.getState().hydrateTeamGroupFolds();
+    expect(store.getState().teamDividers).toBe(true);
+
+    const racing = await booted({ "ui.sidebarTeamDividers": true });
+    const reading = racing.store.getState().hydrateTeamGroupFolds();
+    await racing.store.getState().setTeamDividers(false);
+    await reading;
+    expect(racing.store.getState().teamDividers).toBe(false);
+    expect(racing.api.data.settings["ui.sidebarTeamDividers"]).toBe(false);
+  });
+});

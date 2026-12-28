@@ -2051,6 +2051,11 @@ state change.
 - The Lead stands first in the Team list and wears a small star, and is otherwise one of the team.
   What a teammate needs from you is said on its row and in Needs you, as for any session; a question
   it asks is Realm's one question card, which already says who asks.
+- A group in the Team list can be ruled off (the owner, 12-25: "an option to turn on separators"):
+  Show dividers, off until chosen, draws one hairline above each group and none between teammates,
+  since a short list ruled row by row reads as a table. The Lead stays above the first line even when
+  it has a group. A group is made from a teammate's Move to group as well as by dragging, because a
+  feature reached only by a drag onto something that does not exist yet is hidden.
 - A space's team board is columns by stage by default (the owner, 12-28: "can we make it kanban
   style?"): Working, In review, Needs fixes, Ready to merge, Done this week, every column drawn and an
   empty one saying so in a quiet line. The list under whoever acts next stays one switch away, and the

@@ -30,6 +30,8 @@ export type TeammatesSlice = {
   teammateSessions: Record<string, TeammateTaskSession[]>;
   /** The sidebar's teammate groups folded shut, as `<spaceId>/<group>` (`ui.sidebarTeamGroupsFolded`). */
   teamGroupsFolded: string[];
+  /** Whether the sidebar's Team list draws a hairline above each group (`ui.sidebarTeamDividers`). */
+  teamDividers: boolean;
   /** By space: its Team access, held once a control has read it, and read again with its teammates. */
   teamAccess: Record<string, TeamAccess>;
   /** By space: its team board, held wherever there are teammates, and read again when a row changes. */
@@ -50,6 +52,7 @@ export type TeammatesSlice = {
   teammateUsage(p: { spaceId: string; id: string | null; from: number; to: number }): Promise<TeammateUsage[]>;
   hydrateTeamGroupFolds(): Promise<void>;
   setTeamGroupFolded(spaceId: string, group: string, folded: boolean): Promise<void>;
+  setTeamDividers(on: boolean): Promise<void>;
   loadTeamBoard(spaceId: string): Promise<void>;
   setTeamBoardView(view: TeamBoardView): Promise<void>;
   /** `teams.board.changed`: read again where held. */
@@ -89,8 +92,10 @@ export function teammatesSlice<S extends Host>(
   let viewRead: Promise<void> | null = null;
   const readView = () => viewRead ??= api.getSetting("ui.teamBoardView")
     .then((v) => { if (v === "list") set({ teamBoardView: "list" }); }, () => undefined);
+  // Written only when the person changes it, and a change made while the setting is read wins.
+  let dividersChosen = false;
   return {
-    teammates: {}, teammateSessions: {}, teamGroupsFolded: [], teamAccess: {}, teamBoard: {}, teamBoardView: "board",
+    teammates: {}, teammateSessions: {}, teamGroupsFolded: [], teamDividers: false, teamAccess: {}, teamBoard: {}, teamBoardView: "board",
 
     async refreshTeammates(spaceId) {
       const ids = spaceId ? [spaceId] : get().spaces.map((s) => s.id);
@@ -156,8 +161,9 @@ export function teammatesSlice<S extends Host>(
       await get().refreshTeammates(t.spaceId);
     },
     async hydrateTeamGroupFolds() {
-      const v = await api.getSetting("ui.sidebarTeamGroupsFolded");
+      const [v, dividers] = await Promise.all([api.getSetting("ui.sidebarTeamGroupsFolded"), api.getSetting("ui.sidebarTeamDividers")]);
       set({ teamGroupsFolded: Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [] });
+      if (!dividersChosen) set({ teamDividers: dividers === true });
     },
     async setTeamGroupFolded(spaceId, group, folded) {
       const key = groupKey(spaceId, group);
@@ -166,6 +172,11 @@ export function teammatesSlice<S extends Host>(
       const next = folded ? [...kept, key] : kept;
       set({ teamGroupsFolded: next });
       await api.setSetting("ui.sidebarTeamGroupsFolded", next);
+    },
+    async setTeamDividers(on) {
+      dividersChosen = true;
+      set({ teamDividers: on });
+      await api.setSetting("ui.sidebarTeamDividers", on);
     },
   };
 }
