@@ -4,8 +4,10 @@
  *
  *   pnpm build && node apps/desktop/scripts/agent-views-dns-live.mjs
  *
- * Arms: control (as Realm ships) and blink (--blink-settings=dnsPrefetchingEnabled=false). Every
- * variant asks for a name of its own under PROBE_HOST, so the net log says which variant got out.
+ * Arms: realm (as it ships, DNS prefetch off in Blink's settings, dns-prefetch.ts) and asks-on (the
+ * command line asks for it on, which Realm's setting must still win over). The control, the same view
+ * on a Realm without the setting, looked up three names in run 52295485740. Every variant asks for a
+ * name of its own under PROBE_HOST, so the net log says which variant got out.
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT.
  */
 import fs from "node:fs";
@@ -45,8 +47,8 @@ window.__dns = "ran";
 const SCRIPT = [{ on: "dns view", emit: [{ kind: "text", text: "Names.\n\n```realm-view title=\"Names\"\n" + VIEW + "\n```" }] }];
 
 const ARMS = [
-  { name: "control", args: [] },
-  { name: "blink", args: ["--blink-settings=dnsPrefetchingEnabled=false"] },
+  { name: "realm", args: [] },
+  { name: "asks-on", args: ["--blink-settings=dnsPrefetchingEnabled=true"] },
 ];
 
 function rpc(port, token) {
@@ -79,7 +81,7 @@ for (const arm of ARMS) {
   let app = null;
   let api = null;
   try {
-    app = await launchLiveApp({ name: `dns-${arm.name}`, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything", ...arm.args], env: { REALM_FAKE_SCRIPT: scriptFile } });
+    app = await launchLiveApp({ name: `dns-${arm.name}`, inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything", ...arm.args], env: { REALM_FAKE_SCRIPT: scriptFile } });
     await setupLiveSpace(app.page, "Trips");
     api = rpc(app.ports.server, await daemonToken(app.home));
     await api.ready;
@@ -104,6 +106,5 @@ for (const arm of ARMS) {
     row(`${arm.name}: names the resolver was asked for`, null, { looked: seen[arm.name], bytes: log.length });
   } catch (e) { row(`${arm.name}: net log read`, false, String(e)); }
 }
-row("the control arm still looks a name up, so the check can see a lookup", (seen.control ?? []).length > 0, seen.control ?? null);
-row("with dnsPrefetchingEnabled off, no name is looked up", Array.isArray(seen.blink) && seen.blink.length === 0, seen.blink ?? null);
+for (const arm of ARMS) row(`${arm.name}: no name is looked up`, Array.isArray(seen[arm.name]) && seen[arm.name].length === 0, seen[arm.name] ?? null);
 process.exit(process.exitCode ?? 0);

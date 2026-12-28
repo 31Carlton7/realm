@@ -49,6 +49,7 @@ import { sameOriginSimulatorInput } from "./simulator-origin";
 import { installedVoices, TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { ancestorUrls, viewNavigationAllowed } from "./app-views";
 import { guardAgentViewRequests } from "./agent-view-requests";
+import { blinkSettingsWithoutDnsPrefetch } from "./dns-prefetch";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
@@ -753,6 +754,10 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 // default grows with free disk, and one profile's partition had reached 1.1 GB of cached pages.
 // Evicted entries are refetched; cookies, logins and site storage are not cache and are untouched.
 app.commandLine.appendSwitch("disk-cache-size", String(256 * 1024 * 1024));
+
+// No DNS lookups from a page's hints: a view the agent wrote could otherwise send data out in the
+// names it asks for (dns-prefetch.ts).
+app.commandLine.appendSwitch("blink-settings", blinkSettingsWithoutDnsPrefetch(app.commandLine.getSwitchValue("blink-settings")));
 
 /**
  * Open a Realm window. With no `profileId` it is the first window, which shows whichever profile its
