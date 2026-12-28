@@ -196,7 +196,7 @@ public final class RealmStore {
             }
         case .sessionSaved(let update):
             saved[update.id] = Set(update.seqs)
-        case .homeChanged, .workChanged, .sessionSubagents, .pairResult, .unknown:
+        case .homeChanged, .workChanged, .themeChanged, .sessionSubagents, .pairResult, .unknown:
             break
         }
     }

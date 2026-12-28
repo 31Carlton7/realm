@@ -661,6 +661,7 @@ final class AppModel {
             await deliverOutsideOpenSessions()
         }
         Task { await loadAgents() }
+        Task { await loadTheme() }
         if LaunchOptions.autoDiagnostics, !autoDiagnosticsStarted {
             autoDiagnosticsStarted = true
             Task {
@@ -686,6 +687,8 @@ final class AppModel {
             Task { await work.refresh() }
         case .workChanged:
             Task { await work.refresh() }
+        case .themeChanged(let theme):
+            ThemeStore.shared.receive(theme)
         case .sessionSubagents(let id) where visibleSessions.contains(id):
             Task { await work.loadSubagents(id) }
         case .sessionRows(let update) where visibleSessions.contains(update.id):
@@ -774,6 +777,19 @@ final class AppModel {
             try await work.reorder(team, in: spaceId)
         } catch {
             report(error)
+        }
+    }
+
+    /// The Mac's theme, which the phone wears from then on. A Mac from before it sends none, and the phone
+    /// wears its own; anything else leaves the theme it last had.
+    private func loadTheme() async {
+        guard let api, isConnected else { return }
+        do {
+            ThemeStore.shared.receive(try await api.theme())
+        } catch ChannelError.rpc(let refusal) where refusal.code == "METHOD_NOT_FOUND" {
+            ThemeStore.shared.forgetMacTheme()
+        } catch {
+            log.info("No theme from the Mac: \(String(describing: error), privacy: .public)")
         }
     }
 

@@ -932,6 +932,23 @@ export const TerminalOutputSchema = z.object({
 });
 export type TerminalOutput = z.infer<typeof TerminalOutputSchema>;
 
+/** The desktop theme tokens a phone wears, out of every one a theme writes. */
+export const PHONE_THEME_TOKENS = [
+  "--page", "--canvas", "--prompter-ground", "--fill-1", "--fill-3", "--line", "--line-strong",
+  "--ink", "--ink-2", "--ink-3", "--accent", "--accent-ink", "--accent-tint", "--on-accent", "--accent-fill",
+  "--danger-fill", "--on-danger", "--yellow", "--red",
+] as const;
+
+/** One face of the Mac's theme: the palette it wears, and its tokens as `#rrggbb` or `#rrggbbaa`. A token
+ *  whose value is not a plain colour is left out, and the phone draws that role in its own colour. */
+export const MacThemeFaceSchema = z.object({
+  name: z.string(),
+  label: z.string(),
+  tokens: z.record(z.string(), z.string().regex(/^#[0-9a-f]{6}([0-9a-f]{2})?$/)),
+});
+export const MacThemeSchema = z.object({ light: MacThemeFaceSchema, dark: MacThemeFaceSchema });
+export type MacTheme = z.infer<typeof MacThemeSchema>;
+
 /** What a session runs on, as `session.configure` changes it and `session.create` starts it. */
 const sessionChoices = {
   /** A model by its id, or null for the agent's own default. */
@@ -950,6 +967,9 @@ export const MobileCalls = {
   ping: { params: z.object({}), result: z.object({ at: z.number() }) },
   /** `profileId` scopes `recent` to one profile; everything else is every profile's. */
   "home.get": { params: z.object({ profileId: Id.optional() }), result: HomeSchema },
+  /** The Mac's theme as it paints it in light and in dark. A Mac before it answers METHOD_NOT_FOUND, and
+   *  the phone wears its own. */
+  "theme.get": { params: z.object({}), result: MacThemeSchema },
   /** One page of a space's listed sessions, most recently active first: what Home's few leave out. */
   "space.sessions": {
     params: z.object({ id: Id, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(50) }),
@@ -1433,6 +1453,8 @@ export const MobileEvents = {
   "session.saved": z.object({ id: Id, seqs: z.array(z.number().int()) }),
   /** Reviews or scheduled tasks changed somewhere: `reviews.list` and `schedules.list` read them again. */
   "work.changed": z.object({}),
+  /** The Mac's theme changed: a palette, its colours or the contrast. The whole theme, as `theme.get` answers. */
+  "theme.changed": MacThemeSchema,
   /** An open session's goal changed: started, stopped, resumed, counted a turn, or dropped (null). */
   "session.goal": z.object({ id: Id, goal: GoalSchema.nullable() }),
   /** An open session's to-do list changed: the whole list, as the agent's newest TodoWrite has it. */

@@ -23,7 +23,7 @@ struct HomeView: View {
     @State private var searchFilter = SessionSearchFilter()
     @State private var searchSort = SessionSearchSort.relevance
     @AppStorage("home.order") private var order = HomeOrder.forYou
-    @AppStorage(ThemeStore.classicKey) private var classic = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classic = false
     @AppStorage(RecentSearches.key) private var recentSearches = ""
     @State private var arrivals = Arrivals()
     /// The moment By day reckons its days from, moved on at midnight and on coming back to the app.

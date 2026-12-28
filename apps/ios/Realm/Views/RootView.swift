@@ -3,7 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(ThemeStore.classicKey) private var classic = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classic = false
 
     var body: some View {
         @Bindable var model = model

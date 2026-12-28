@@ -26,7 +26,7 @@ export const serverInstallDir = fileURLToPath(new URL("../desktop/release/server
 
 export default defineConfig({
   entry: ["src/main.ts", "src/realm.ts"], format: ["esm"], target: "node22", platform: "node",
-  outDir: "dist", clean: true, sourcemap: true, external: ["node-pty", "@anthropic-ai/claude-agent-sdk", "@modelcontextprotocol/sdk"], noExternal: ["@realm/contracts", "@realm/adapters", "@realm/remote", "@realm/view", "@xterm/headless", "uqr", "papaparse", "parse5"],
+  outDir: "dist", clean: true, sourcemap: true, external: ["node-pty", "@anthropic-ai/claude-agent-sdk", "@modelcontextprotocol/sdk"], noExternal: ["@realm/contracts", "@realm/adapters", "@realm/remote", "@realm/ui", "@realm/view", "@xterm/headless", "uqr", "papaparse", "parse5"],
   // node:sqlite has no unprefixed alias; keep the node: protocol on builtin imports.
   removeNodeProtocol: false,
   define: { __REALM_VERSION__: JSON.stringify(appVersion), __REALM_SERVER_INSTALL__: JSON.stringify(serverInstall(serverInstallDir, appVersion)) },

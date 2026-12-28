@@ -529,6 +529,7 @@ else keeps its own name, whatever it looks like.
 |---|---|---|
 | `ping` | `{}` | `{at: ms}`, the Mac's clock |
 | `home.get` | `{profileId?}` | `{mac: {name}, needsYou: [SessionRow], spaces: [Space], profiles?: [Profile], profileId?: string\|null, recent?: [SessionRow]}` |
+| `theme.get` | `{}` | `{light: ThemeFace, dark: ThemeFace}`: the Mac's theme. See below. |
 | `space.sessions` | `{id, offset?: int = 0, limit?: int = 50}` | `{sessions: [SessionRow], more: bool}`. `limit` is at most 100. |
 | `session.open` | `{id, limit?: int = 200, from?: int}` | `{session: SessionRow, rows: [Row], hasMore: bool, hint?: string\|null, queued?: [QueuedMessage], move?: PendingMove\|null, goal?: Goal\|null, todos?: [Todo]}`. `limit` is at most 1,000. `from` is a row's `seq`, a search's match: the rows reach back to it where it is further back than `limit`, up to 1,000 rows in all. An older Mac ignores it. |
 | `search.query` | `{query, profileId?}` | `{hits: [{session: SessionRow, title: Snippet\|null, message: {seq, snippet: Snippet}\|null}]}`. See below. |
@@ -1248,6 +1249,13 @@ savedAt, at, text, attachments: [string], reply: string|null, sessionTitle, spac
 is when the prompt was sent, `attachments` the names of the files an attachment-only prompt carried,
 and `reply` the start of its answer.
 
+**The theme is the Mac's.** `ThemeFace` is `{name, label, tokens: {<token>: "#rrggbb" | "#rrggbbaa"}}`:
+the palette that face of the desktop wears (a built-in name such as `gruvbox`, or an imported theme's
+id) and its colours as the window paints them, contrast and the person's changes included. `tokens`
+holds only `PHONE_THEME_TOKENS` (`--page`, `--canvas`, `--ink`, `--accent` and the rest of the roles a
+phone draws), and leaves out one whose value is not a plain colour. The phone draws a missing token,
+and everything when the Mac answers `METHOD_NOT_FOUND`, in its own theme.
+
 `debug.report` exists only in development builds. The Mac writes it to `<home>/remote/reports/`.
 Phase 1 uses it to bring the phone's measurements back.
 
@@ -1384,6 +1392,8 @@ phone read, and what bounds it:
   when the file has changed since, so a phone's slow edit does not overwrite what an agent just saved.
 - **`session.saved`**, **`session.setSaved`** and **`saved.list`**: which turns are saved, and for each
   saved turn its prompt, the start of its answer, and its session's and space's names.
+- **`theme.get`** and **`theme.changed`**: the names of the palettes the Mac wears in light and dark,
+  and the colours they paint, which carry the contrast setting and any colour the person changed.
 - **`session.screens`** and **`session.screen`**: the simulators and machines open in that session's
   space, by their panes' names, what kind each is and whether it is live; and a picture of one of them
   as it is now, at most 1280 px on its longer side, while it is live. A screen is shared by every
@@ -1407,6 +1417,7 @@ setting, or a key.
 | `session.goal` | `{id, goal: Goal\|null}` | An open session's goal changed: started, stopped, resumed, counted a turn, or dropped. Home's rows change with it (`home.changed`). |
 | `session.todos` | `{id, todos: [Todo]}` | An open session's to-do list changed: the whole list. |
 | `session.saved` | `{id, seqs: [int]}` | An open session's saved turns changed, on the Mac or another phone: the whole set. |
+| `theme.changed` | as `theme.get` | The Mac's theme changed: a palette, a colour or the contrast. Sent only when a colour moved. |
 | `work.changed` | `{}` | Reviews or scheduled tasks changed somewhere: call `reviews.list` and `schedules.list` again. Sent at most once a second. |
 | `pair.result` | see §4.1 | Pairing channels only. |
 

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { EventName, EventPayload, StoredSessionEvent } from "@realm/contracts";
+import { THEME_SETTINGS, type EventName, type EventPayload, type StoredSessionEvent } from "@realm/contracts";
 import {
   b64u, deviceId, encodeLink, FrameReader, fromB64u, HandshakeState, NoiseError, PROLOGUE, sealMessage,
   type CipherState, type DeviceKeys, type MobileErrorCode, type MobileEventPayload, type Row,
@@ -69,6 +69,8 @@ const HOME_DEBOUNCE_MS = 1_000;
 const WORK_DEBOUNCE_MS = 1_000;
 /** A sub-agent's settle moves its status and its lead's runs in one moment: one `session.subagents`. */
 const SUBAGENTS_FLUSH_MS = 250;
+/** A theme change is often several settings in one moment (a palette and the face it is for): one `theme.changed`. */
+const THEME_FLUSH_MS = 250;
 const PAIR_TTL_MS = 5 * 60_000;
 const PUSH_TIMEOUT_MS = 15_000;
 
@@ -113,6 +115,9 @@ export class RemoteGateway {
   private window: Window | null = null;
   private homeTimer: NodeJS.Timeout | null = null;
   private workTimer: NodeJS.Timeout | null = null;
+  private themeTimer: NodeJS.Timeout | null = null;
+  /** The theme the phones were last sent, as JSON, so a setting that moves no colour sends nothing. */
+  private themeSent: string | null = null;
   private offEvents: (() => void) | null = null;
   private readonly pushes = new Map<string, (r: PushResult) => void>();
   private readonly log: (line: string) => void;
@@ -160,6 +165,8 @@ export class RemoteGateway {
     this.homeTimer = null;
     if (this.workTimer) clearTimeout(this.workTimer);
     this.workTimer = null;
+    if (this.themeTimer) clearTimeout(this.themeTimer);
+    this.themeTimer = null;
     if (this.window) clearTimeout(this.window.timer);
     this.window = null;
     for (const link of this.links.values()) link.stop();
@@ -487,6 +494,12 @@ export class RemoteGateway {
       case "schedules.changed": case "runs.changed":
         this.workChanged();
         return;
+      case "settings.changed":
+        if (THEME_SETTINGS.has((payload as EventPayload<"settings.changed">).key)) this.themeChanged();
+        return;
+      case "themes.changed":
+        this.themeChanged();
+        return;
       default:
         return;
     }
@@ -551,6 +564,19 @@ export class RemoteGateway {
       this.workTimer = null;
       for (const c of this.channels.values()) if (c.send && c.mode === "phone") this.sendEvent(c, "work.changed", {});
     }, WORK_DEBOUNCE_MS);
+  }
+
+  private themeChanged(): void {
+    if (this.themeTimer) return;
+    this.themeTimer = setTimeout(() => {
+      this.themeTimer = null;
+      void this.api.theme(this.o.rpc).then((theme) => {
+        const json = JSON.stringify(theme);
+        if (json === this.themeSent) return;
+        this.themeSent = json;
+        for (const c of this.channels.values()) if (c.send && c.mode === "phone") this.sendEvent(c, "theme.changed", theme satisfies MobileEventPayload<"theme.changed">);
+      }, (e: unknown) => this.log(`theme: ${(e as Error).message}`));
+    }, THEME_FLUSH_MS);
   }
 
   private subagentsChanged(c: Channel, lead: string): void {

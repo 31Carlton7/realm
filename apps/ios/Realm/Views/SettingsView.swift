@@ -69,8 +69,18 @@ struct SettingsView: View {
     @AppStorage(ListOptions.Key.spaceOrder) private var spaceOrder = ListOptions().spaceOrder
     @AppStorage(ListOptions.Key.needsYouFirst) private var needsYouFirst = ListOptions().needsYouFirst
     @AppStorage(WorkActivities.enabledKey) private var showOnLockScreen = true
-    @AppStorage(ThemeStore.classicKey) private var classicLook = false
+    @AppStorage(ThemeStore.classicKey, store: ThemeStore.defaults) private var classicLook = false
+    @AppStorage(ThemeStore.choiceKey, store: ThemeStore.defaults) private var themeChoice = ThemeChoice.mac
     @AppStorage(ThemeStore.classicHomeKey) private var classicHome = false
+
+    private var look: Binding<Look> {
+        Binding {
+            classicLook ? .classic : themeChoice == .standard ? .standard : .mac
+        } set: { look in
+            classicLook = look == .classic
+            if look != .classic { themeChoice = look == .standard ? .standard : .mac }
+        }
+    }
 
     var body: some View {
         Form {
@@ -168,10 +178,14 @@ struct SettingsView: View {
                 .onChange(of: showOnLockScreen) { _, on in
                     if !on { model.activities.endAll() }
                 }
-                Toggle(isOn: $classicLook) {
-                    Label("Classic look", hugeicon: "layout")
+                Picker(selection: look) {
+                    ForEach(Look.allCases) { look in
+                        Text(look.title).tag(look)
+                    }
+                } label: {
+                    Label("Theme", hugeicon: "layout")
                 }
-                .tint(Theme.accent)
+                .modifier(ChoiceStyle())
                 .settingsRow()
                 if !classicLook {
                     Toggle(isOn: $classicHome) {
@@ -388,6 +402,21 @@ struct SettingsPageRow: View {
 
 /// A choice on a row of its own, its value in a menu; at the accessibility sizes, where that value
 /// is cut short on one line, its options are rows of their own.
+/// The theme picker's choices: the 4.0 look in the Mac's theme or his, or the Classic look.
+private enum Look: CaseIterable, Identifiable {
+    case mac, standard, classic
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .mac: "From your Mac"
+        case .standard: "One and Atomize"
+        case .classic: "Classic"
+        }
+    }
+}
+
 private struct ChoiceStyle: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
