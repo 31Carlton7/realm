@@ -4,10 +4,10 @@ import type { CellRunState, EventName, EventPayload, KernelState, NotebookKernel
 import { RpcError } from "../store/rows";
 import { planJupyter, type JupyterPlan } from "./discovery";
 import { JupyterRest, KernelChannel } from "./jupyter-client";
-import type { JupyterProcess, NotebookMachine } from "./machine";
+import { lastLine, type JupyterProcess, type NotebookMachine } from "./machine";
 
 /** A kernel nobody has run a cell in for this long is stopped (spec §6.3). */
-export const KERNEL_IDLE_MS = 30 * 60_000;
+const KERNEL_IDLE_MS = 30 * 60_000;
 /** The first start through uv downloads jupyter-server and ipykernel, so it gets minutes, not seconds. */
 const SERVER_READY_MS = 3 * 60_000;
 
@@ -331,4 +331,3 @@ export class NotebookService {
 }
 
 const publicKernel = (k: Kernel): NotebookKernel => ({ kernelId: k.kernelId, displayName: k.displayName, state: k.state, path: k.path });
-const lastLine = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";

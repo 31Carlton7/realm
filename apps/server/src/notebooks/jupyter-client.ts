@@ -14,10 +14,6 @@ import type { KernelState, NotebookOutput } from "@realm/contracts";
  */
 export type JupyterEndpoint = { baseUrl: string; token: string };
 
-export class JupyterError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
-}
-
 export class JupyterRest {
   constructor(private readonly at: JupyterEndpoint, private readonly fetchImpl: typeof fetch = fetch) {}
 
@@ -31,7 +27,7 @@ export class JupyterRest {
     if (!res.ok) {
       let message = text;
       try { message = (JSON.parse(text) as { message?: string }).message || text; } catch { /* not JSON: keep the text */ }
-      throw new JupyterError(res.status, message || `${method} ${path} answered ${res.status}`);
+      throw new Error(message || `${method} ${path} answered ${res.status}`);
     }
     return (text ? JSON.parse(text) : null) as T;
   }

@@ -125,7 +125,7 @@ export function realNotebookMachine(o: { env?: NodeJS.ProcessEnv; home?: string;
   };
 }
 
-const lastLine = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+export const lastLine = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
 
 class Tail {
   private buf = "";

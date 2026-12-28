@@ -94,6 +94,7 @@ on:
           - markdown-viewer-live.mjs
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
+          - notebook-kernel-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
           - opaque-menus-live.mjs
@@ -194,6 +195,7 @@ env:
     incognito-live.mjs
     label-contrast-live.mjs
     modal-over-web-live.mjs
+    notebook-kernel-live.mjs
     picker-about-hover-live.mjs
     pr-tab-live.mjs
     settings-set-live.mjs
