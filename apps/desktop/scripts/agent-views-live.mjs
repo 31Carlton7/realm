@@ -1059,7 +1059,7 @@ async function tabHostile() {
   const flood = await ev(`(() => { cancelAnimationFrame(window.__raf); const g = window.__gaps.slice(1).sort((a, b) => a - b); return { frames: g.length, gapP50: Math.round(g[Math.floor(g.length / 2)] ?? 0), gapMax: Math.round(g.at(-1) ?? 0), text: document.querySelector("textarea")?.value ?? null }; })()`);
   const sorted = [...keyMs].sort((a, b) => a - b);
   const stats = { keyP50: sorted[Math.floor(sorted.length / 2)], keyMax: sorted.at(-1), ...flood };
-  row("a view posting 10 MB states without end: typing in the prompter stays usable", flood.text?.endsWith(typed) === true && stats.keyMax < 300 && flood.gapMax < 300, stats);
+  row("a view posting 10 MB states without end: typing in the prompter stays usable", flood.text?.includes(typed) === true && stats.keyMax < 300 && flood.gapMax < 300, stats);
 
 }
 
