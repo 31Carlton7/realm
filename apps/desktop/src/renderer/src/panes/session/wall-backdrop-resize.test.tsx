@@ -3,6 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { WALL_SETTLE_MS, WallBackdrop } from "./WallBackdrop";
 import { wallSample } from "./wall-gl";
 import { TRACK } from "./chat-backdrop";
+import type { CSSProperties } from "react";
 import type { Backdrop } from "./backdrop-gallery";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
@@ -124,18 +125,18 @@ describe("the dither over the reading column", () => {
   /** The pane is 1000 wide at the origin; its column is the box the test gives it. */
   const column = { left: 240, right: 760 };
   beforeEach(() => { column.left = 240; column.right = 760; });
-  const draw = async (cls: string) => {
+  const draw = async (cls: string, style?: CSSProperties) => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       const c = this.classList.contains(cls) ? column : { left: 0, right: width };
       return { x: c.left, y: 0, left: c.left, top: 0, width: c.right - c.left, height: 800, right: c.right, bottom: 800, toJSON() {} } as DOMRect;
     });
     const store = createAppStore(fakeApi({}));
-    render(<StoreContext.Provider value={store}><div><div className={cls} /><WallBackdrop backdrop={backdrop} /></div></StoreContext.Provider>);
+    render(<StoreContext.Provider value={store}><div><div className={cls} style={style} /><WallBackdrop backdrop={backdrop} /></div></StoreContext.Provider>);
     await act(async () => {});
     flush();
   };
 
-  it("hands the shader the transcript column's bounds, padded and feathered as the transcript's track is", async () => {
+  it("hands the shader a roomy transcript column's bounds, padded and feathered as the transcript's track is", async () => {
     await draw("transcript-col");
     expect(clears.at(-1)).toEqual({ x0: 240 - TRACK.pad, x1: 760 + TRACK.pad, feather: TRACK.feather });
   });
@@ -143,9 +144,28 @@ describe("the dither over the reading column", () => {
   it("does the same for a page's content column, and follows it when the pane resizes", async () => {
     await draw("page-content");
     expect(clears.at(-1)).toEqual({ x0: 240 - TRACK.pad, x1: 760 + TRACK.pad, feather: TRACK.feather });
-    column.left = 100; column.right = 900;
+    column.left = 200; column.right = 700;
     resizeTo(900);
-    expect(clears.at(-1)).toEqual({ x0: 100 - TRACK.pad, x1: 900 + TRACK.pad, feather: TRACK.feather });
+    expect(clears.at(-1)).toEqual({ x0: 200 - TRACK.pad, x1: 700 + TRACK.pad, feather: TRACK.feather });
+  });
+
+  it("clears a padded column's content box, not its padding", async () => {
+    column.left = 0; column.right = 1000;
+    await draw("page-content", { paddingLeft: 300, paddingRight: 300 });
+    expect(clears.at(-1)).toEqual({ x0: 300 - TRACK.pad, x1: 700 + TRACK.pad, feather: TRACK.feather });
+  });
+
+  it("fits the pad and feather into the gutter a wide page leaves, so the wall shows at the pane's edges", async () => {
+    column.left = 0; column.right = 1000;
+    await draw("page-content", { paddingLeft: 100, paddingRight: 120 });
+    // The narrower side's gutter, 100: the whole pad, and the feather only to the pane's edge.
+    expect(clears.at(-1)).toEqual({ x0: 100 - TRACK.pad, x1: 880 + TRACK.pad, feather: 100 - TRACK.pad });
+  });
+
+  it("leaves a narrow split pane's edges dithered, with the clear stopping short of them", async () => {
+    column.left = 16; column.right = 984;
+    await draw("transcript-col");
+    expect(clears.at(-1)).toEqual({ x0: 8, x1: 992, feather: 8 });
   });
 
   it("leaves the whole wall dithered while the pane has no column, as the hero is", async () => {

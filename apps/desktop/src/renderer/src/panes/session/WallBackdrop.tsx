@@ -9,13 +9,22 @@ import { TRACK, type Track } from "./chat-backdrop";
 /** The reading column a pane holds: a session's transcript column or a page's content column. */
 const READING = ".transcript-col, .page-content";
 
-/** The column's track in the canvas's device px, the transcript's own pad and feather round it: the
- *  dither is cleared over it and comes back across the feather. None while the pane has no column. */
+/** The column's track in the canvas's device px: its content box, with the transcript's own pad and
+ *  feather round it fitted into the gutter the pane leaves beside it (the narrower side's), so a column
+ *  as wide as the pane still leaves the wall at the pane's edges. The dither is cleared over it and
+ *  comes back across the feather. None while the pane has no column. */
 export function readingTrack(pane: Element, dpr: number): Track | undefined {
-  const col = [...pane.querySelectorAll(READING)].find((e) => e.checkVisibility?.() ?? true)?.getBoundingClientRect();
-  if (!col?.width) return undefined;
+  const el = [...pane.querySelectorAll(READING)].find((e) => e.checkVisibility?.() ?? true);
+  const col = el?.getBoundingClientRect();
+  if (!el || !col?.width) return undefined;
+  const css = getComputedStyle(el);
+  const left = col.left + (parseFloat(css.borderLeftWidth) || 0) + (parseFloat(css.paddingLeft) || 0);
+  const right = col.right - (parseFloat(css.borderRightWidth) || 0) - (parseFloat(css.paddingRight) || 0);
   const box = pane.getBoundingClientRect();
-  return { x0: (col.left - box.left - TRACK.pad) * dpr, x1: (col.right - box.left + TRACK.pad) * dpr, feather: TRACK.feather * dpr };
+  const gutter = Math.max(0, Math.min(left - box.left, box.right - right));
+  const pad = Math.min(TRACK.pad, gutter / 2);
+  const feather = Math.min(TRACK.feather, gutter - pad);
+  return { x0: (left - box.left - pad) * dpr, x1: (right - box.left + pad) * dpr, feather: feather * dpr };
 }
 
 /** A frame every 1/12 s is plenty for a drift on a 24 s loop (effect.js's driftWallpaper). */

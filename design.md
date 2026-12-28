@@ -723,9 +723,9 @@ Rules:
   wallpaper is a sibling under the content with a filter of its own, so no ancestor of the content
   takes a filter, a mask or an opacity, and glass on the page still has something to blur. Like a
   session's, it runs to the pane's bottom edge with no fade (the owner, 12-17).
-- Text sits on plain canvas. The wall's dither is cleared over the reading column (`.transcript-col`,
-  `.page-content`) and comes back across the transcript track's own pad and feather (`TRACK`), so
-  it stays at the column's edges and on the empty session's hero, where there is no text to cover.
+- Text sits on plain canvas. The wall's dither is cleared over the reading column's content box
+  (`.transcript-col`, `.page-content`) and comes back across the transcript track's own pad and
+  feather (`TRACK`), fitted into the gutter the pane leaves beside it, so it stays at the column's edges and on the empty session's hero, where there is no text to cover.
   Dots behind words cost contrast: in his dark look the worst pixel behind body text was 4.05:1,
   and 6.03:1 with the column cleared. `clear-reading-column-live.mjs` measures it.
 

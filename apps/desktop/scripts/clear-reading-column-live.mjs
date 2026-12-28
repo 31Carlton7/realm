@@ -9,15 +9,21 @@
  * dark: Atomize over Sky Canyon; his light: One over Sky Canyon; Realm's default dark and light over
  * the default Wave) shoots
  *
- *   <look>-chat.png / -chat-crop.png          a long transcript, scrolled to its middle, and a paragraph at device pixels
- *   <look>-settings.png / -settings-crop.png  Settings > General, and its title and first section head
- *   his-dark-split-chat.png / -crop.png       the same chat in a narrow split pane
+ *   <look>-chat.png                 a long transcript, scrolled to its middle
+ *   <look>-settings.png             Settings > General
+ *   <look>-settings-narrow.png      Settings in a window that leaves its pane under 640 px
+ *   <look>-connections.png          Connections, whose column is as wide as the pane
+ *   <look>-library.png              the Library's files, a data-wide page with no padding
+ *   <look>-tasks.png                the Space page's Tasks tab, another data-wide page
+ *   <look>-split-chat.png           the chat in a narrow split pane, beside a new session's hero
  *
  * For each text it measures the ground behind it: the text is made clear, its box is shot, and every
  * pixel of that box is set against the text's own colour (WCAG ratio). It fails when the worst pixel
- * behind chat body text or a Settings section head is under 4.5:1 in the owner's dark look, which
- * is the 4.05:1 that dots gave there. LIVE_LABEL (default "after") prefixes the files; "before"
- * only records, for a run on a commit that has no cleared column.
+ * behind text is under 4.5:1 in the owner's dark look, which is the 4.05:1 that dots gave there.
+ * For each case it also shoots the wall alone (everything else hidden) across the pane and counts the
+ * device columns beside the column's content box that still have dots: the gutter's wall, in CSS px.
+ * It fails when a wide or narrow case has none, which is a blank ground. LIVE_LABEL (default "after")
+ * prefixes the files; "before" only records, for a run on a commit without the fix.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -89,7 +95,8 @@ const LOOKS = [
 ];
 const LABEL = process.env.LIVE_LABEL ?? "after";
 const MIN = 4.5;
-const check = (name, worst) => { if (LABEL === "before" || worst === null) return; if (worst < MIN) { row(`${name} holds ${MIN}:1`, { worst }); process.exitCode = 1; } };
+const check = (name, worst) => { if (LABEL === "before") return; if (worst === null || worst < MIN) { row(`${name} holds ${MIN}:1`, { worst }); process.exitCode = 1; } };
+const keepsWall = (name, gutter) => { if (LABEL === "before") return; if (!gutter || gutter.left + gutter.right <= 0) { row(`${name} keeps some wall`, { gutter }); process.exitCode = 1; } };
 
 const app = await launchLiveApp({
   name: "clear-reading-column", inspect: true, timeoutMs: 60_000,
@@ -131,6 +138,58 @@ const pick = (selectors, top, bottom) => ev(`(() => {
       return { q, ink: getComputedStyle(el).color, box: { x: r.left, y: r.top, width: r.width, height: r.height } }; }
   }
   return null; })()`);
+
+/** The first text in the visible `col` (an element holding only text, at least 40 px wide) whose box
+ *  is wholly in the band of the window `top`..`bottom`, tagged like `pick`'s. */
+const pickIn = (col, top, bottom) => ev(`(() => {
+  document.querySelectorAll('[data-crc-pick]').forEach((e) => e.removeAttribute('data-crc-pick'));
+  const root = [...document.querySelectorAll(${js(col)})].find((e) => e.checkVisibility());
+  const el = root && [...root.querySelectorAll('*')].find((e) => { if (e.children.length || !e.checkVisibility()) return false; const r = e.getBoundingClientRect();
+    return r.width > 40 && r.top >= ${top} && r.bottom <= ${bottom} && (e.textContent ?? '').trim().length > 3; });
+  if (!el) return null;
+  el.setAttribute('data-crc-pick', ''); const r = el.getBoundingClientRect();
+  return { q: el.tagName.toLowerCase() + '.' + [...el.classList].join('.'), ink: getComputedStyle(el).color, box: { x: r.left, y: r.top, width: r.width, height: r.height } }; })()`);
+
+/** The wall alone behind the visible `col`: everything else in its pane hidden, the pane shot, and each
+ *  device column with a dot in it counted, left of the column's content box, inside it and right of it,
+ *  in CSS px. */
+async function wallWidths(col) {
+  const at = await ev(`(() => {
+    document.querySelectorAll('[data-crc-wall]').forEach((e) => e.removeAttribute('data-crc-wall'));
+    const c = [...document.querySelectorAll(${js(col)})].find((e) => e.checkVisibility());
+    let pane = c?.parentElement;
+    while (pane && !pane.querySelector(':scope > canvas.hero-backdrop[data-wall]')) pane = pane.parentElement;
+    if (!pane) return null;
+    pane.setAttribute('data-crc-wall', '');
+    const b = pane.getBoundingClientRect(), r = c.getBoundingClientRect(), cs = getComputedStyle(c);
+    return { pane: { x: b.left, y: b.top, width: b.width, height: b.height },
+      left: r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) }; })()`);
+  if (!at) return null;
+  await ev(`(() => { const st = document.createElement('style'); st.id = 'crc-wall-only';
+    st.textContent = '[data-crc-wall] *:not(canvas.hero-backdrop) { visibility: hidden !important; } [data-crc-wall] > canvas.hero-backdrop { visibility: visible !important; }';
+    document.head.append(st); return true; })()`);
+  await sleep(150);
+  const { x, y, width, height } = at.pane;
+  const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: 1 } });
+  await ev(`(() => { document.getElementById('crc-wall-only')?.remove(); document.querySelectorAll('[data-crc-wall]').forEach((e) => e.removeAttribute('data-crc-wall')); return true; })()`);
+  return ev(`(async () => {
+    const img = new Image(); img.src = 'data:image/png;base64,${data}'; await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight, k = w / ${width};
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, w, h).data;
+    const out = { left: 0, inside: 0, right: 0 };
+    for (let i = 0; i < w; i++) {
+      let lo = 255, hi = 0;
+      for (let j = 0; j < h; j++) { const o = (j * w + i) * 4, v = (px[o] + px[o + 1] + px[o + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi - lo <= 2) continue;
+      const cx = ${x} + i / k;
+      out[cx < ${at.left} ? 'left' : cx >= ${at.right} ? 'right' : 'inside'] += 1 / k;
+    }
+    for (const key in out) out[key] = Math.round(out[key]);
+    return { ...out, pane: Math.round(${width}), column: Math.round(${at.right - at.left}) };
+  })()`);
+}
 
 /** The picked text's ratio over every device pixel of its box, with the text made clear. */
 async function contrast(picked) {
@@ -210,44 +269,71 @@ try {
       if (sc) { sc.scrollTop = Math.round((sc.scrollHeight - sc.clientHeight) * 0.5); sc.dispatchEvent(new Event('scroll')); } return !!sc; })()`);
     await sleep(800);
   };
-  /** A paragraph of the chat: shot, cropped, and its worst pixel measured. */
-  async function chat(name) {
-    const para = await pick([".session-pane .transcript-col .msg-assistant p"], 120, H - 260);
-    const crop = para && { x: Math.max(0, para.box.x - 120), y: Math.max(0, para.box.y - 24), width: Math.min(W, para.box.width + 240), height: Math.min(260, para.box.height + 48) };
-    await shoot(`${LABEL}-${name}-chat`, crop);
-    const c = await contrast(para);
-    row(`${name} chat`, { wall: await ev(WALL), text: para && { q: para.q, ink: para.ink }, contrast: c });
-    return c;
+  /** A case: shot, the worst pixel behind its text measured, and the wall left in its gutter. */
+  async function kase(look, name, col, text, gutterMust) {
+    await sleep(800);
+    const picked = await text();
+    await shoot(`${LABEL}-${look.id}-${name}`);
+    const c = await contrast(picked);
+    const gutter = await wallWidths(col);
+    row(`${look.id} ${name}`, { wall: await ev(WALL), text: picked && { q: picked.q, ink: picked.ink }, contrast: c, gutter });
+    if (look.id === "his-dark") check(`his dark ${name} text`, c?.worst ?? null);
+    if (gutterMust) keepsWall(`${look.id} ${name}`, gutter);
   }
+  const opened = (q, what) => until(() => ev(`[...document.querySelectorAll(${js(q)})].some((e) => e.checkVisibility())`), 15_000, what).then(() => until(() => ev(WALL), 20_000, `${what}'s wall`)).catch(() => row(`${what} shown`, { ok: false }));
+  const narrow = (on) => page.send("Emulation.setDeviceMetricsOverride", { width: on ? 860 : W, height: H, deviceScaleFactor: DPR, mobile: false });
+  const desk = fs.mkdtempSync(path.join(os.tmpdir(), "realm-clear-reading-column-desk-"));
+  let libraryFilled = false;
 
   for (const look of LOOKS) {
     await enter(look);
     await scrollChat();
-    const chatC = await chat(look.id);
-    if (look.id === "his-dark") check("his dark chat body text", chatC?.worst ?? null);
+    await kase(look, "chat", ".session-pane .transcript-col", () => pick([".session-pane .transcript-col .msg-assistant p"], 120, H - 260), false);
 
-    // Settings > General.
     await ev(`(${STORE}.getState().openSettingsPage("general"), true)`);
-    await until(() => ev(`!!document.querySelector('.page-content .settings-head, .page-content h1')`), 15_000, "Settings").catch(() => {});
-    await until(() => ev(WALL), 20_000, "the page's wall").catch(() => row(`${look.id} settings wall`, { drawn: false }));
-    await sleep(800);
-    const title = await pick([".page-content .page-title h1", ".page-title h1"], 0, H);
-    const head = await pick([".page-content .settings-head"], 0, H);
-    const crop = title && head && { x: Math.max(0, title.box.x - 160), y: Math.max(0, title.box.y - 24), width: 620, height: Math.min(H - title.box.y, head.box.y - title.box.y + head.box.height + 48) };
-    await shoot(`${LABEL}-${look.id}-settings`, crop);
-    const headC = await contrast(head);
-    const titleNow = await pick([".page-content .page-title h1", ".page-title h1"], 0, H);
-    row(`${look.id} settings`, { wall: await ev(WALL), head: head && { ink: head.ink, contrast: headC },
-      title: titleNow && { ink: titleNow.ink, contrast: await contrast(titleNow) } });
-    if (look.id === "his-dark") check("his dark Settings section head", headC?.worst ?? null);
+    await opened(".page-content .settings-head", "Settings");
+    await kase(look, "settings", ".page-content", () => pick([".page-content .settings-head"], 0, H), false);
+    await narrow(true);
+    await until(() => ev(`(() => { const c = [...document.querySelectorAll('.page-content')].find((e) => e.checkVisibility()); return !!c && getComputedStyle(c).maxWidth === 'none'; })()`), 10_000, "Settings under 640 px")
+      .catch(() => row(`${look.id} settings-narrow is under 640 px`, { ok: false }));
+    await kase(look, "settings-narrow", ".page-content", () => pick([".page-content .settings-head"], 0, H), true);
+    await narrow(false);
+
+    await ev(`(${STORE}.getState().openDestinationPage("connections-page"), true)`);
+    await opened(".cx-root .page-content", "Connections");
+    await kase(look, "connections", ".cx-root .page-content", () => pickIn(".cx-root .page-content", 60, H - 40), true);
+
+    await ev(`(${STORE}.getState().openDestinationPage("library-page"), true)`);
+    await opened(".libpage", "Library");
+    if (!libraryFilled) {
+      const picked = ["release-notes.md", "sync-queue.md", "retries.md", "fonts.csv"].map((name) => {
+        const file = path.join(desk, name);
+        fs.writeFileSync(file, name.endsWith(".csv") ? "font,size\nInter,412\n" : `# ${name}\n\nNotes on the sync queue.\n`);
+        return { path: file, mime: name.endsWith(".csv") ? "text/csv" : "text/markdown", name, size: fs.statSync(file).size };
+      });
+      await ev(`(() => { ${STORE}.setState({ pickFiles: async () => ${js(picked)} }); return true; })()`);
+      await until(() => ev(`(() => { const b = document.querySelector('.library-add'); b?.click(); return !!b; })()`), 10_000, "the Library's Add");
+      await until(() => ev(`document.querySelectorAll('.libpage [data-entry]').length >= 4`), 15_000, "the added files").catch(() => row("library files added", { ok: false }));
+      libraryFilled = true;
+    }
+    await kase(look, "library", ".libpage", () => pickIn(".libpage", 60, H - 40), true);
+
+    await ev(`(${STORE}.getState().openSpacePage(${js(acme.id)}, "tasks"), true)`);
+    await opened(".page-content[data-wide]:not(.libpage)", "Tasks");
+    await kase(look, "tasks", ".page-content[data-wide]:not(.libpage)", () => pickIn(".page-content[data-wide]:not(.libpage)", 60, H - 40), true);
   }
 
-  // The same chat in a narrow split pane, where the column fills the pane and the dither has only its edges to stay at.
-  await enter(LOOKS[0]);
-  await act(`splitNewSession("row")`);
-  await until(async () => (await ev(`[...document.querySelectorAll('.view-main .panel')].filter((p) => p.checkVisibility() && p.getBoundingClientRect().width > 0).length`)) === 2, 15_000, "two panes");
-  await scrollChat();
-  await chat("his-dark-split");
+  // The same chat in a narrow split pane, beside a new session's hero: the column fills the pane and
+  // the dither has only its edges to stay at.
+  for (const look of LOOKS) {
+    await enter(look);
+    const panes = () => ev(`[...document.querySelectorAll('.view-main .panel')].filter((p) => p.checkVisibility() && p.getBoundingClientRect().width > 0).length`);
+    if ((await panes()) < 2) await act(`splitNewSession("row")`);
+    await until(async () => (await panes()) === 2, 15_000, "two panes");
+    await scrollChat();
+    await kase(look, "split-chat", ".session-pane .transcript-col", () => pick([".session-pane .transcript-col .msg-assistant p"], 120, H - 260), true);
+  }
+  fs.rmSync(desk, { recursive: true, force: true });
   console.log(`DONE ${rows.length} rows`);
 } catch (err) {
   row("the check ran to the end", { error: String(err?.stack ?? err) });
