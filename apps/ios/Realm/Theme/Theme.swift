@@ -155,7 +155,7 @@ struct ThemeSet: Sendable, Equatable {
 @Observable
 final class ThemeStore {
     static let shared = ThemeStore()
-    static let classicKey = "look.classic"
+    nonisolated static let classicKey = "look.classic"
 
     /// What the colour providers read.
     nonisolated static let resolved = Mutex(Resolved(set: .standard, classic: UserDefaults.standard.bool(forKey: classicKey)))
