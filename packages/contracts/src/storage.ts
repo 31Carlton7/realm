@@ -35,7 +35,8 @@ export function retentionChoicesFor(days: number): readonly { days: number; labe
 
 export const EVENT_RETENTION_COPY = {
   label: "Trim old tool output",
-  detail: `Cuts long tool output in sessions untouched this long. Messages stay. This can't be undone. A new choice applies at the next run, within ${EVENT_RETENTION_EVERY_HOURS} hours.`,
+  detail: "Cuts long tool output in sessions untouched this long. Messages stay. This can't be undone.",
+  timing: `A new choice applies at the next run, within ${EVENT_RETENTION_EVERY_HOURS} hours.`,
   compaction: `Trimming on or off, Realm compacts realm.db while no agent is working once ${DB_COMPACT_MIN_MB} MB or more is unused.`,
   rule: "Long tool output keeps its start and end, with a note of how much was cut. Messages and plans stay whole, and the session still opens. Sessions that are running, waiting on you, moving or pinned are never trimmed, and neither is a teammate's home chat.",
 } as const;
