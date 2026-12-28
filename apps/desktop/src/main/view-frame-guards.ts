@@ -1,7 +1,7 @@
 import { ancestorUrls, viewNavigationAllowed } from "./app-views";
 
-type FrameLike = { url: string; parent: FrameLike | null } | null | undefined;
-type NavigationEvent = { isMainFrame: boolean; url: string; frame?: FrameLike; preventDefault(): void };
+type Frame = { url: string; parent: Frame | null };
+type NavigationEvent = { isMainFrame: boolean; url: string; frame?: Frame | null; preventDefault(): void };
 
 /** The part of a webContents these guards use, so they are testable without Electron. */
 export type GuardedContents = {
