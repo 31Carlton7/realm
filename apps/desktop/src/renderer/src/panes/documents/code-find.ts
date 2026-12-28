@@ -147,7 +147,7 @@ const RULER_WIDTH = 12;
  * from `rulerRows`, so a file with thousands of matches is still one element and at most a pixel's
  * row of ticks each. It exists only while the find bar is open and has matches.
  */
-export const codeFindRuler = ViewPlugin.fromClass(class {
+class Ruler {
   private readonly canvas = document.createElement("canvas");
   private rows: Int32Array = new Int32Array(0);
   private frame = 0;
@@ -216,4 +216,6 @@ export const codeFindRuler = ViewPlugin.fromClass(class {
       g.fillRect(1, y - 1, RULER_WIDTH - 2, 4);
     }
   }
-});
+}
+
+export const codeFindRuler = ViewPlugin.fromClass(Ruler);
