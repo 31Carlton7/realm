@@ -274,8 +274,7 @@ describe("NotebookService kernels", () => {
     const f = fakeMachine({ bins: { uv: "/u/uv" } });
     const { s } = service(await withPorts(f.m), { idleMs: 50 });
     await s.startKernel("sp1", "/space/a.ipynb");
-    await until(() => s.kernels().length === 0, "the idle stop");
-    expect(f.started[0]!.stopped).toBe(true);
+    await until(() => s.kernels().length === 0 && f.started[0]!.stopped, "the idle stop to take the server down");
   });
 
   it("forgets a kernel whose socket went away", async () => {
