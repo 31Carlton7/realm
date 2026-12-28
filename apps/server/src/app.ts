@@ -822,6 +822,23 @@ export function defaultAdapters(): AdapterRegistry {
       { kind: "tool", name: "Bash", input: { command: "cd ../versed/content/decks && node compose.mjs deck v1", description: "Compose the slides" }, needsPermission: true, result: "deck/v1/01.png 1080x1920" },
       { kind: "text", paceMs: 30, text: "Composed the first slide of the deck." },
     ],
+  }, {
+    // A sub-agent that asks before it acts, so its cards reach its lead (`agent_reply`). It runs in
+    // Ask each time under its lead, and asks for a command and a choice of folder.
+    on: "Hand over a task that asks first", emit: [
+      { kind: "call", tool: "realm-agent__agent_start", input: { title: "List the repo", goal: "List the repo, asking first.", constraints: { permissionMode: "default" } } },
+      { kind: "text", text: "Started it. It asks before it lists." },
+    ],
+  }, {
+    on: "List the repo, asking first.", emit: [
+      { kind: "tool", name: "Bash", input: { command: "ls", description: "List the repo" }, needsPermission: true, result: "README.md\ndocs\nsrc" },
+      { kind: "tool", name: "AskUserQuestion", needsPermission: true, result: "src",
+        input: { questions: [{ question: "Which folder should I start in?", header: "Folder", options: [{ label: "src", description: "The code" }, { label: "docs", description: "The pages" }], multiSelect: false }] } },
+      { kind: "text", text: "Listed the repo, starting in src." },
+    ],
+  }, {
+    // The live check hands the card's ids in the message, as `{"handle": …, "requestId": …}`.
+    on: "Answer the sub-agent's card", emit: [{ kind: "call", tool: "realm-agent__agent_reply", input: {}, argsFromMessage: true }],
   }] });
   /* The fake behind real agents' NAMES, for a live check that has to show work handed across
      harnesses — a sub-agent on the real Codex would be a billed turn. Named kinds only, and only with
