@@ -43,6 +43,7 @@ on:
         options:
           - add-computer-live.mjs
           - agent-views-live.mjs
+          - agent-views-dns-live.mjs
           - app-icon-live.mjs
           - archive-pane-live.mjs
           - aws-gate-off-live.mjs
