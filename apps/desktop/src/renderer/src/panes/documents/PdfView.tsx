@@ -940,14 +940,14 @@ function AgentMarks({ marks, quoteBoxes, words }: { marks: AgentMarkView[]; quot
     <div ref={host} className="pdf-agent-marks">
       {marks.map(({ mark }) => {
         const spot = spots.get(mark.id);
-        const at = spot ? { left: pct(spot.x), top: pct(spot.y), ...(spot.narrowed ? { width: pct(spot.w) } : {}) } : { left: 0, top: 0, visibility: "hidden" as const };
+        const at = spot ? { left: pct(spot.x), top: pct(spot.y) } : { left: 0, top: 0, visibility: "hidden" as const };
         return (
           <div key={mark.id} className="pdf-agent-mark" data-mark={mark.id}>
             {(quoteBoxes.get(mark.id) ?? []).map((b, i) => <span key={i} aria-hidden="true" className="pdf-agent-highlight" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }} />)}
             {mark.box && <span aria-hidden="true" className="pdf-agent-box" style={{ left: pct(mark.box.x), top: pct(mark.box.y), width: pct(mark.box.w), height: pct(mark.box.h) }} />}
             {mark.note && (folded.has(mark.id)
               ? <button type="button" className="pdf-agent-note-folded" style={at} aria-label={`Show the agent's note: ${mark.note}`} title={mark.note} onClick={() => toggle(mark.id)} />
-              : <button type="button" className="pdf-agent-note" data-note={mark.id} style={at} aria-label={`Fold the agent's note: ${mark.note}`} onClick={() => toggle(mark.id)}>{mark.note}</button>)}
+              : <button type="button" className="pdf-agent-note" data-note={mark.id} style={spot?.narrowed ? { ...at, width: pct(spot.w) } : at} aria-label={`Fold the agent's note: ${mark.note}`} onClick={() => toggle(mark.id)}>{mark.note}</button>)}
           </div>
         );
       })}
