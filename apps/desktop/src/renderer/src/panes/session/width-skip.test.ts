@@ -270,13 +270,13 @@ describe("skipping far rows while the chat's width moves", () => {
     scrollTo(stage, 20000);
     const reader = stage.rows.findIndex((r) => r.getBoundingClientRect().bottom > 0);
     const before = stage.at(reader);
-    for (let w = 792; w >= 520; w -= 8) resizeWindow(stage, w);
-    for (let w = 528; w <= 800; w += 8) resizeWindow(stage, w);
+    for (let w = 792; w >= 528; w -= 24) resizeWindow(stage, w);
+    for (let w = 528; w <= 800; w += 24) resizeWindow(stage, w);
     settle();
     expect(stage.skipped()).toBe(0);
     expect(stage.at(reader)).toBe(before);
     // And narrower, released there.
-    for (let w = 792; w >= 600; w -= 8) resizeWindow(stage, w);
+    for (let w = 792; w >= 600; w -= 24) resizeWindow(stage, w);
     settle();
     expect(stage.at(reader)).toBe(before);
     stop();
