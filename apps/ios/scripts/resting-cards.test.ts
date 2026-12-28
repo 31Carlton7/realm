@@ -18,6 +18,7 @@ const FLOATING: Record<string, string> = {
   "Views/SearchViews.swift FindBar": "find in session, at the foot",
   "Views/SessionView.swift SessionPill": "the link's pill and the way to the newest row",
   "Views/SuggestionPanel.swift SuggestionPanel": "the mention list over the composer",
+  "Views/VoiceSheet.swift ReadingPill": "reading a reply aloud, over the app, a tap to stop it",
   "Views/WorkingChangesViews.swift WorkingChangesView": "the commit bar over the list",
   // Not a card: the knob's lift and the sparks' glow on the effort track.
   "Views/EffortTrack.swift EffortTrack": "the effort track's knob and sparks",

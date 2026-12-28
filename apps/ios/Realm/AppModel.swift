@@ -90,6 +90,10 @@ final class AppModel {
     var tab = MainTab.home
     /// New chat, from the button floating over the tab bar.
     var newChatShown = false
+    /// Voice mode's sheet, and what its words go to, while it is up.
+    var voiceAsk: VoiceAsk?
+    /// Reads the replies to words said aloud, when Settings says to.
+    let reader = ReplyReader(saying: DeviceSpeaker())
     /// Today hands its Search to the Home before it, which searches in place.
     var todaySearching = false
     /// The permission, plan or question each waiting session asks, by session, as Today last read it.
@@ -679,6 +683,7 @@ final class AppModel {
         let started = Self.turnStarted(event, was: store.transcripts)
         noteArrivals(event)
         store.apply(event)
+        if case .sessionRows(let update) = event { reader.received(update.rows, in: update.id) }
         if store.outbox != outbox { saveOutbox() }
         if let started, visibleSessions.contains(started) { startActivity(started, .startedWhileViewing) }
         updateActivities()
@@ -923,12 +928,15 @@ final class AppModel {
     }
 
     /// A message, in line behind anything already waiting, with the files it takes and what it does if
-    /// a turn is under way when it arrives. It shows as Sending… until the Mac has it.
+    /// a turn is under way when it arrives. It shows as Sending… until the Mac has it. Words said aloud
+    /// (`spoken`) have their replies read aloud when Settings says to; a typed message stops that.
     func send(_ text: String, attachments: [OutgoingAttachment] = [], delivery: Delivery = .auto, mentionRefs: [MentionRef] = [],
-              tabs: [TabRef] = [], to sessionId: String) {
+              tabs: [TabRef] = [], spoken: Bool = false, to sessionId: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attachments.isEmpty || !tabs.isEmpty else { return }
-        store.enqueueMessage(text, attachments: attachments, delivery: delivery, mentionRefs: mentionRefs, tabs: tabs, in: sessionId)
+        let item = store.enqueueMessage(text, attachments: attachments, delivery: delivery, mentionRefs: mentionRefs, tabs: tabs,
+                                        spoken: spoken, in: sessionId)
+        if spoken { reader.expect(sessionId, after: item.afterSeq) } else { reader.forget(sessionId) }
         saveOutbox()
         startActivity(sessionId, .sent)
         Task { await deliver(sessionId) }
