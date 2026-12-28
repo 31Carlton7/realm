@@ -14,7 +14,7 @@
  *   again      trusting keys the computer does not offer is refused as "The key changed again".
  *   trusted    Trust this key: Connect logs in, and the log has both fingerprints.
  *
- * Every capture is taken dark and light, in Realm's own theme and in Rosé Pine. PNGs go to LIVE_OUT_DIR.
+ * Every capture is taken dark and light, in Realm's own theme and in Rosé Pine, and in Atomize (an imported theme) and One. PNGs go to LIVE_OUT_DIR.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -125,10 +125,35 @@ async function press(find) {
   await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 }
 
-const FACES = [["realm", "dark"], ["realm", "light"], ["rosepine", "dark"], ["rosepine", "light"]];
+const FACES = [["realm", "dark"], ["realm", "light"], ["rosepine", "dark"], ["rosepine", "light"], ["atomize-color-theme", "dark"], ["one", "light"]];
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
 
-/** `find`'s box, in each face. */
-async function shots(tag, find) {
+/** The advice under the keys: how far its text starts from the list's edge, and its contrast on the window.
+ *  `plain` is the same line as an ordinary quiet one, which the check must be able to tell apart. */
+const ADVICE = `(() => {
+  const p = document.querySelector('.cc-advice'), keys = document.querySelector('.cc-keys');
+  const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const grounds = []; for (let n = p; n; n = n.parentElement) grounds.unshift(getComputedStyle(n).backgroundColor);
+  const lum = (colours) => { ctx.clearRect(0, 0, 1, 1); for (const c of colours) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); }
+    const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const measure = () => {
+    const [hi, lo] = [lum(grounds), lum([...grounds, getComputedStyle(p).color])].sort((a, b) => b - a);
+    const text = document.createRange(); text.selectNodeContents(p);
+    return { off: Math.round((text.getBoundingClientRect().left - keys.getBoundingClientRect().left) * 10) / 10, contrast: Math.round((hi + 0.05) / (lo + 0.05) * 100) / 100 };
+  };
+  const now = measure(); p.classList.remove('cc-advice'); const plain = measure(); p.classList.add('cc-advice');
+  return { now, plain };
+})()`;
+
+/** `find`'s box, in each face, and what `measure` reads there. */
+async function shots(tag, find, measure = null) {
+  const read = {};
   for (const [theme, mode] of FACES) {
     await api.call("settings.set", { key: `ui.themeName.${mode}`, value: theme });
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -139,7 +164,9 @@ async function shots(tag, find) {
     const file = path.join(OUT_DIR, `${tag}-${theme}-${mode}.png`);
     fs.writeFileSync(file, Buffer.from(r.data, "base64"));
     console.log(`SCREENSHOT ${file}`);
+    if (measure) read[`${theme} ${mode}`] = await evalIn(measure);
   }
+  return read;
 }
 
 async function openDevices() {
@@ -157,6 +184,8 @@ async function main() {
   });
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
+  fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+  fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
   const profile = (await api.call("profiles.list", {}))[0];
   const space = await api.call("spaces.create", { profileId: profile.id, name: "Host key check" });
   await api.call("settings.set", { key: "ui.activeSpaceId", value: space.id });
@@ -193,7 +222,9 @@ async function main() {
     await evalIn(`(() => { const b = ${button("Trust this key", dialog("Check the new key"))}; return !b.classList.contains("primary") && b.hasAttribute("data-no-agent") && document.activeElement !== b; })()`));
   const lines = await evalIn(`[...${dialog("Check the new key")}.querySelectorAll(".cc-keyrow code")].map((c) => { const r = document.createRange(); r.selectNodeContents(c); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; })`);
   check("each fingerprint is on one line", lines.length > 0 && lines.every((n) => n === 1), lines);
-  await shots("2-shown", dialog("Check the new key"));
+  const advice = await shots("2-shown", dialog("Check the new key"), ADVICE);
+  const reads = Object.values(advice);
+  check("the advice starts on the list's edge and reads at 4.5:1 or more in every theme", reads.length === FACES.length && reads.every((a) => a.now.off === 0 && a.now.contrast >= 4.5), advice);
 
   for (const type of ["keyDown", "keyUp"]) await app.page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   await sleep(1_000);

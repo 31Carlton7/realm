@@ -333,7 +333,7 @@ function HostKeyStep({ computer, onCancel, onTrusted }: { computer: ComputerStat
           ))}
         </div>
       )}
-      <p className="cc-quiet">Trust it only if you know why it changed. Ask whoever runs {computer.name}, or compare it with the key the computer shows itself.</p>
+      <p className="cc-quiet cc-advice">Trust it only if you know why it changed. Ask whoever runs {computer.name}, or compare it with the key the computer shows itself.</p>
     </>} foot={<>
       <span className="cc-price" />
       <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
