@@ -72,8 +72,8 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
         <span className="app-view-name" title={title}>{title}</span>
         <span className="app-view-where">Made by the agent</span>
         <span className="app-view-actions">
-          <button type="button" className="icon-btn" aria-pressed={codeShown} aria-label={codeShown ? "Show the view" : "Show its code"}
-            title={codeShown ? "Show the view" : "Show its code"} onClick={() => setCodeShown(!codeShown)}>
+          <button type="button" className="icon-btn" aria-pressed={codeShown} aria-label={codeShown ? "Hide its code" : "Show its code"}
+            title={codeShown ? "Hide its code" : "Show its code"} onClick={() => setCodeShown(!codeShown)}>
             <Icon name="code" size={14} />
           </button>
           <button type="button" className="icon-btn" aria-label="Copy its code" title={copied ? "Copied" : "Copy its code"} onClick={copy}>

@@ -631,6 +631,7 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .md-block { display: flex; flex-direction: column; }
 .md-block > .md-code { order: 1; }
 .md-block:has(> .ui-block:not([data-source])) > .md-code { display: none; }
+.md-block:has(> .agent-view:not([data-code])) > .md-code { display: none; }
 .md-block-reason { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--ink-2); }
 .md-block-reason:empty { display: none; }
 /* The fenced-code panel — curve, fill, head — with a drawing where the code was. */

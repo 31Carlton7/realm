@@ -480,11 +480,16 @@ try {
   const expanded = await ev(`(${sectionOf("Packing list")}).querySelector("iframe").getBoundingClientRect().height`);
   row("Show all opens a long view further", expanded > compact, { compact, expanded });
 
+  // As a chart's "Show source": the code is out of the way until asked for, then under the view, which stays.
+  const codeNow = () => ev(`(() => { const s = ${sectionOf("Trip budget")}; const pre = s.closest(".md-block")?.querySelector("pre"); return { pressed: s.querySelector('[aria-label$="its code"]').getAttribute("aria-pressed"), preShown: !!pre && pre.getBoundingClientRect().height > 0, frameShown: (s.querySelector("iframe")?.getBoundingClientRect().height ?? 0) > 0 }; })()`);
+  const hidden = await codeNow();
   await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
   await sleep(300);
-  const code = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const pre = s.closest(".md-block")?.querySelector("pre"); return { codeAttr: s.dataset.code ?? null, preShown: !!pre && pre.getBoundingClientRect().height > 0, frameShown: (s.querySelector("iframe")?.getBoundingClientRect().height ?? 0) > 0 }; })()`);
-  row("Show its code shows the code", code.codeAttr === "true" && code.preShown, code);
-  await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show the view"]').click()`);
+  const shown = await codeNow();
+  await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Hide its code"]').click()`);
+  await sleep(300);
+  const hiddenAgain = await codeNow();
+  row("the code is hidden under a drawn view until Show its code, then shows under the view", !hidden.preShown && hidden.frameShown && shown.preShown && shown.frameShown && !hiddenAgain.preShown, { hidden, shown, hiddenAgain });
 
   at("pictures");
   /* ── pictures ──────────────────────────────────────────────────────────────────────────────── */
@@ -503,7 +508,7 @@ try {
     await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
     await sleep(300);
     await shot(`${tag}-code`, `(${sectionOf("Trip budget")}).closest(".md-block")`);
-    await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show the view"]').click()`);
+    await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Hide its code"]').click()`);
     await send("draw slowly");
     await until(() => ev(`!!document.querySelector(".agent-view-drawing")`), 20_000, "the streaming line");
     await shot(`${tag}-streaming`, `document.querySelector(".agent-view-drawing")`);
