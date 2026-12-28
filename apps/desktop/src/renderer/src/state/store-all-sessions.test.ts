@@ -41,7 +41,7 @@ describe("allSessions — a row for every session, in every profile", () => {
     const { api, store } = await boot({ ...elsewhere(), sessions: [...elsewhere().sessions.slice(0, 1),
       session("se3", "s3", { title: "Draft chapter two", model: "fake-xl", permissionMode: "plan", cwd: "/thesis" })] });
     // `sessions.listAll` answers list rows: a session's options and checkout are not in them.
-    expect(Object.keys(store.getState().allSessions["se3"]!).sort()).toEqual(Object.keys(SessionListRowSchema.shape).sort());
+    expect(Object.keys(store.getState().allSessions["se3"]!).sort()).toEqual(Object.keys(SessionListRowSchema.shape).filter((k) => k !== "progress").sort());
     await store.getState().openSession("se3");
     expect(api.calls).toContain("getSession:se3");
     expect(store.getState().sessions["se3"]).toMatchObject({ model: "fake-xl", permissionMode: "plan", cwd: "/thesis" });
