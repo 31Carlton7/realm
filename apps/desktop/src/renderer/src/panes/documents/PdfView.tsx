@@ -19,6 +19,8 @@ import { usePdfMapOn } from "./pdf-map-choice";
 import { canOpenInPreview, openInPreview } from "./shown-file";
 import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
 import { isOutsideTab } from "./home-model";
+import { clearPdfMarks, markTop, takePdfGoto, usePdfAgent } from "./pdf-agent";
+import type { PdfAgentMark } from "@realm/contracts";
 import { prefersReducedMotion } from "../../reduced-motion";
 
 /** How long a zoom has to hold still before the pages are drawn again at the new scale. Until then
@@ -125,6 +127,8 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
 
   // ---- zoom and layout ---------------------------------------------------------------------------
   const recalled = useMemo(() => recallPdfPlace(scrollKey), [scrollKey]);
+  /* An agent's docs_open with a page, or its docs_mark, asked before this view mounted: the file opens there. */
+  const [asked] = useState(() => takePdfGoto(documentsId, path));
   const [zoom, setZoom] = useState<PdfZoom>(recalled?.zoom ?? "width");
   /* No dissolve on this scroller (styles.css, `.pdf-view`): over white paper the mask is a grey band. */
   const scroller = useRef<HTMLDivElement>(null);
@@ -145,7 +149,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   /* The place, kept as the reader scrolls and put back whenever the layout under it changes — a
      zoom, a page measured, the pane resized, a rewrite. `pending` is a zoom round a point. */
   /** Null until the reader moves: a file opened fresh starts at the top of the column, ground and all. */
-  const place = useRef<PdfPlace | null>(recalled?.place ?? null);
+  const place = useRef<PdfPlace | null>(asked ? agentPlace(asked) : recalled?.place ?? null);
   const pending = useRef<{ from: PdfLayout; at: { x: number; y: number }; scroll: { left: number; top: number } } | null>(null);
   /* What the render reads off the scroll: the page under the reading line and the pages in reach,
      read once a frame. A scroll that moves neither renders nothing; the column holds a box for every
@@ -198,7 +202,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
      the scroll bar), because where the pages are cannot always say it: while a jump is still scrolling
      they are on the page being left, so three quick presses of › moved one page; and the last pages of
      a file never reach the top of the view, so › stopped short of the end and stayed lit. */
-  const [jumped, setJumped] = useState<number | null>(null);
+  const [jumped, setJumped] = useState<number | null>(asked?.page ?? null);
   const endJump = useCallback(() => setJumped(null), []);
 
   const zoomTo = useCallback((to: PdfZoom, at?: { x: number; y: number }) => {
@@ -250,6 +254,42 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     const to = await doc.resolve(link.dest).catch(() => null);
     if (to) goTo(to);
   }, [doc, goTo]);
+
+  // ---- an agent's page and marks ------------------------------------------------------------------
+  /* Held in memory by pdf-agent.ts, never in the file. A page asked for while the view is open moves it
+     there: in one step when it is far, so a long file mounts none of the pages in between. */
+  const agent = usePdfAgent(documentsId, path);
+  const laidOut = layout.tops.length > 0;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!agent.goto || !laidOut || !el) return;
+    const g = takePdfGoto(documentsId, path);
+    if (!g) return;
+    const to = agentPlace(g);
+    const near = Math.abs(scrollTopFor(layout, to) - el.scrollTop) < el.clientHeight * 2;
+    goTo(to, near);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new ask moves the view, a new layout does not
+  }, [agent.goto, laidOut]);
+  /* Each quote, found on its page by find's own rules; null where the page's text no longer has it. */
+  const [quoted, setQuoted] = useState<ReadonlyMap<string, PdfHit | null>>(new Map());
+  useEffect(() => {
+    if (!doc) return;
+    let live = true;
+    void Promise.all(agent.marks.filter((m) => m.quote).map(async (m) => {
+      const runs = m.page < doc.pages ? await doc.text(m.page).catch(() => []) : [];
+      return [m.id, findInPage(m.page, runs, m.quote!)[0] ?? null] as const;
+    })).then((found) => { if (live) setQuoted(new Map(found)); });
+    return () => { live = false; };
+  }, [doc, agent.marks]);
+  const marksByPage = useMemo(() => {
+    const m = new Map<number, AgentMarkView[]>();
+    for (const mark of agent.marks) {
+      const view = { mark, hit: quoted.get(mark.id) ?? null };
+      const l = m.get(mark.page); if (l) l.push(view); else m.set(mark.page, [view]);
+    }
+    return m;
+  }, [agent.marks, quoted]);
+  const clearMarks = useCallback(() => clearPdfMarks(documentsId, path), [documentsId, path]);
 
   // ---- find --------------------------------------------------------------------------------------
   const [finding, setFinding] = useState(false);
@@ -388,11 +428,12 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   const mapOn = usePdfMapOn();
   const showMap = mapOn && !narrow && (doc?.pages ?? 0) > 1;
   const marks = useMemo<PdfMapMark[]>(() => {
-    if (!finding) return NO_MARKS;
-    const all: PdfMapMark[] = hits.map((h) => ({ page: h.page, at: h.at, kind: "hit" }));
+    const own: PdfMapMark[] = agent.marks.map((m) => ({ page: m.page, at: quoted.get(m.id)?.at ?? markTop(m), kind: "agent" }));
+    if (!finding) return own.length > 0 ? own : NO_MARKS;
+    const all: PdfMapMark[] = [...own, ...hits.map((h) => ({ page: h.page, at: h.at, kind: "hit" }))];
     if (current) all.push({ page: current.page, at: current.at, kind: "current" });
     return all;
-  }, [finding, hits, current]);
+  }, [finding, hits, current, agent.marks, quoted]);
   const mapToPage = useCallback((i: number, smooth: boolean) => goTo({ page: i, fraction: 0 }, smooth), [goTo]);
 
   const startFind = useCallback(() => {
@@ -403,6 +444,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     <PdfControls pages={doc.pages} page={page} onPage={(i) => goTo({ page: i, fraction: 0 })}
       strip={canStrip ? { on: strip !== null, toggle: toggleStrip } : null}
       zoom={zoom} scale={scale} onZoom={zoomTo} head={head} onFind={startFind}
+      onClearMarks={agent.marks.length > 0 ? clearMarks : null}
       find={finding ? { query, setQuery, label: findLabel(hit, hits.length, searching), step, close: closeFind, field: findField } : null} />
   ) : null;
 
@@ -440,6 +482,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
                 size={size} scale={paintScale}
                 live={i >= view.first && i <= view.last}
                 hits={hitsByPage.get(i) ?? NO_HITS} current={current?.page === i ? current : null}
+                agentMarks={marksByPage.get(i) ?? NO_AGENT_MARKS}
                 onLink={follow} onRevealed={onRevealed} />
             ))}
           </div>
@@ -454,9 +497,16 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
 }
 
 const NO_MARKS: PdfMapMark[] = [];
+const NO_AGENT_MARKS: AgentMarkView[] = [];
+
+type AgentMarkView = { mark: PdfAgentMark; hit: PdfHit | null };
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Where an agent's ask lands: a little above its mark, so the mark is not at the very top edge. */
+const agentPlace = (g: { page: number; at: number }): PdfPlace => ({ page: g.page, fraction: Math.max(0, g.at - 0.08) });
 
 /** The kinds of mark the map draws, in the order they are laid on it: find's current hit over the rest. */
-const MARK_ORDER = ["hit", "current"];
+const MARK_ORDER = ["agent", "hit", "current"];
 
 /**
  * The page map: the whole document down a slim column at the pages' trailing edge, each page a shape
@@ -661,9 +711,9 @@ const NO_HITS: PdfHit[] = [];
  * its bitmap, its text (selectable, and what find marks) and its links. The bitmap is redrawn when the
  * settled scale changes, and until then the one already drawn is stretched to the page's new box.
  */
-const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live, hits, current, onLink, onRevealed }: {
+const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live, hits, current, agentMarks, onLink, onRevealed }: {
   doc: PdfDocument; index: number; top: number; left: number; size: PageSize; scale: number; live: boolean;
-  hits: PdfHit[]; current: PdfHit | null;
+  hits: PdfHit[]; current: PdfHit | null; agentMarks: AgentMarkView[];
   onLink: (l: PdfLink) => void; onRevealed: (span: HTMLElement) => void;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
@@ -742,10 +792,34 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
     return () => { for (const [run, str] of touched) { const s = text.spans[run]; if (s) s.textContent = str; } };
   }, [text, hits, current, onRevealed]);
 
+  /* An agent's quotes, as boxes in fractions of the page, measured off the text layer once it is laid
+     out; a zoom scales the page and the fractions hold. */
+  const [quoteBoxes, setQuoteBoxes] = useState<ReadonlyMap<string, Box[]>>(new Map());
+  useEffect(() => {
+    const host = sheet.current;
+    if (!text || !host || agentMarks.every((v) => !v.hit)) { setQuoteBoxes((m) => (m.size === 0 ? m : new Map())); return; }
+    const page = host.getBoundingClientRect();
+    if (page.width === 0 || page.height === 0) return;
+    const next = new Map<string, Box[]>();
+    for (const { mark, hit } of agentMarks) {
+      if (!hit) continue;
+      const boxes: Box[] = [];
+      for (const p of hit.pieces) {
+        const span = text.spans[p.run];
+        if (span) for (const r of rangeRects(span, p.start, p.end)) {
+          boxes.push({ x: (r.left - page.left) / page.width, y: (r.top - page.top) / page.height, w: r.width / page.width, h: r.height / page.height });
+        }
+      }
+      next.set(mark.id, boxes);
+    }
+    setQuoteBoxes(next);
+  }, [text, agentMarks]);
+
   return (
     <div ref={sheet} className="pdf-page" data-painted={painted || undefined}
       style={{ top, left, width: size.w, height: size.h, ["--total-scale-factor" as string]: scale * PT_TO_PX } as React.CSSProperties}>
       <div ref={textBox} className="textLayer pdf-text" />
+      {agentMarks.length > 0 && <AgentMarks marks={agentMarks} quoteBoxes={quoteBoxes} />}
       {links.length > 0 && (
         <div className="pdf-links">
           {links.map((l, i) => {
@@ -761,6 +835,57 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
   );
 });
 
+const pct = (f: number) => `${f * 100}%`;
+
+/** The rectangles a span's characters `start` to `end` take on screen, across any pieces find cut it into. */
+function rangeRects(span: HTMLElement, start: number, end: number): DOMRect[] {
+  const range = document.createRange();
+  const walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+  let at = 0, begun = false;
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const len = n.textContent?.length ?? 0;
+    if (!begun && start < at + len) { range.setStart(n, start - at); begun = true; }
+    if (begun && end <= at + len) { range.setEnd(n, end - at); return [...range.getClientRects()]; }
+    at += len;
+  }
+  return [];
+}
+
+/** The smallest box round some boxes. */
+function around(boxes: Box[]): Box | null {
+  if (boxes.length === 0) return null;
+  const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
+}
+
+/**
+ * An agent's marks on one page: a quote as a highlighter's stroke over its words, an area as a ring,
+ * and a note as a label under what it is about (over it, near the foot of the page), or at the top of
+ * the page when it is about nothing drawn. The note is text, never markup. None of it takes the
+ * pointer, so the page's words still select through it.
+ */
+function AgentMarks({ marks, quoteBoxes }: { marks: AgentMarkView[]; quoteBoxes: ReadonlyMap<string, Box[]> }) {
+  return (
+    <div className="pdf-agent-marks" aria-hidden="true">
+      {marks.map(({ mark }) => {
+        const strokes = quoteBoxes.get(mark.id) ?? [];
+        const anchor = mark.box ?? around(strokes);
+        const below = !anchor || anchor.y + anchor.h < 0.8;
+        const noteAt = anchor
+          ? { left: pct(Math.min(anchor.x, 0.6)), ...(below ? { top: pct(anchor.y + anchor.h + 0.008) } : { bottom: pct(1 - anchor.y + 0.008) }) }
+          : { left: "4%", top: "3%" };
+        return (
+          <div key={mark.id} className="pdf-agent-mark" data-mark={mark.id}>
+            {strokes.map((b, i) => <span key={i} className="pdf-agent-highlight" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h) }} />)}
+            {mark.box && <span className="pdf-agent-box" style={{ left: pct(mark.box.x), top: pct(mark.box.y), width: pct(mark.box.w), height: pct(mark.box.h) }} />}
+            {mark.note && <span className="pdf-agent-note" style={noteAt}>{mark.note}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 type FindProps = {
   query: string; setQuery: (q: string) => void; label: string;
   step: (dir: 1 | -1) => void; close: () => void; field: React.RefObject<HTMLInputElement | null>;
@@ -774,12 +899,14 @@ type FindProps = {
  * button for the find field). Floating over the pages: the page ("3 of 42", a number you can type
  * over) and the zoom (−, the readout, +); the readout toggles fit width and 100%, and a right-click opens the fit menu.
  */
-function PdfControls({ pages, page, onPage, strip, zoom, scale, onZoom, head, find, onFind }: {
+function PdfControls({ pages, page, onPage, strip, zoom, scale, onZoom, head, find, onFind, onClearMarks }: {
   pages: number; page: number; onPage: (i: number) => void;
   /** The page strip's toggle — only for a file long enough to need one. */
   strip: { on: boolean; toggle: () => void } | null;
   zoom: PdfZoom; scale: number; onZoom: (z: PdfZoom) => void;
   head: HTMLElement; find: FindProps | null; onFind: () => void;
+  /** Clears an agent's marks off the file; null while it has none. */
+  onClearMarks: (() => void) | null;
 }) {
   const readout = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -792,6 +919,9 @@ function PdfControls({ pages, page, onPage, strip, zoom, scale, onZoom, head, fi
     <>
       {createPortal(
         <span className="pdf-tools">
+          {onClearMarks && (
+            <button type="button" className="btn-quiet pdf-clear-marks" title="Clear the agent's marks on this file" onClick={onClearMarks}>Clear marks</button>
+          )}
           {strip && (
             <button type="button" className="icon-btn" aria-label="Show pages" aria-pressed={strip.on} title="Show pages (⌘⌥S)"
               onClick={strip.toggle}><Icon name="panelLeft" size={16} /></button>

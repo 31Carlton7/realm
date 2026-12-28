@@ -528,6 +528,17 @@ span.documents-name:hover { background: none; }
 .pdf-hit { border-radius: var(--r-xs); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .pdf-hit[data-current] { background: color-mix(in srgb, var(--accent) 55%, transparent); }
 .pdf-links { position: absolute; inset: 0; z-index: var(--z-local-control); pointer-events: none; }
+/* An agent's marks (docs_mark), on the paper like find's but told apart from them: a quote is a
+   highlighter's yellow laid under the ink with multiply, so the words stay black; an area is ringed
+   in the accent; a note is a solid label of the accent, plain text, no lift. The page is white paper
+   in both faces, so one set of colours reads in both. None of it takes the pointer. */
+.pdf-agent-marks { position: absolute; inset: 0; pointer-events: none; }
+.pdf-agent-highlight { position: absolute; border-radius: 2px; background: color-mix(in oklch, var(--yellow), white 40%); mix-blend-mode: multiply; }
+.pdf-agent-box { position: absolute; border-radius: var(--r-xs); corner-shape: var(--corner-sm); outline: 2px solid var(--accent); outline-offset: 2px; }
+.pdf-agent-note { position: absolute; max-width: 40%; padding: 4px 8px; border-radius: var(--r-sm); corner-shape: var(--corner-sm);
+  background: var(--accent); color: var(--on-accent); font: var(--t-weight-medium) var(--t-small)/var(--t-small-line) var(--font-ui);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.pdf-map-mark[data-kind="agent"] { fill: var(--yellow); }
 .pdf-link { position: absolute; pointer-events: auto; border-radius: var(--r-xs); }
 .pdf-link:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* The page strip: a column on the pane's own ground beside the pages, told apart by being its own

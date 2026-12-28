@@ -60,6 +60,7 @@ import { installCaret } from "./caret";
 import { dropScrollForReload, keepScrollForReload } from "./panes/scroll-memory";
 import { unloadRefusal } from "./unload-guard";
 import "./panes";
+import { applyPdfShow } from "./panes/documents/pdf-agent";
 
 /**
  * The rail, the sidebar column and the content beside it (Plan 27).
@@ -819,7 +820,10 @@ export function App() {
     // Same idiom as the browser and session openings: into the layout for any space of the window's
     // profile, and quietly, so a guide an agent just wrote appears beside the session without
     // stealing focus.
-    const offDO = rpc().on("documents.openRequested", (p) => { const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p)); });
+    const offDO = rpc().on("documents.openRequested", (p) => {
+      if (p.pdf) applyPdfShow(p.documentsId, p.path, p.pdf);
+      const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p));
+    });
     const offSA = rpc().on("session.agentOpened", (p) => { const st = store.getState(); st.run(() => st.applyAgentOpened(p)); });
     // An agent's approved `space_switch`. Never under someone typing: a keystroke into a field in the
     // last few seconds keeps the window where it is, and the agent is told it did not move.
