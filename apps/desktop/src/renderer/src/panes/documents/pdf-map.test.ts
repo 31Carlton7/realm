@@ -55,6 +55,8 @@ describe("the page map's shapes", () => {
     // Still one top per page, so a press says which page it is on.
     expect(m.starts).toHaveLength(1001);
     expect(m.starts[1000]).toBe(700 - MAP_PAD);
+     // Two hundred pages would still fit with their gaps, each a pixel and a bit tall: merged too.
+    expect(layoutMap(pages(200), 700).merged).toBe(true);
   });
 
   it("draws nothing for no pages or no room", () => {
