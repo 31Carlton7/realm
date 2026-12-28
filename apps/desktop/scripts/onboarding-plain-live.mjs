@@ -8,6 +8,8 @@
  * REALM_CLAUDE_BIN, and no `codex` until Install runs a stub `npm` that writes one (signed out) where
  * REALM_CODEX_BIN points. The stub npm is first on PATH through a stub login shell, and holds the
  * install open until the check has its pictures. No real CLI, sign-in, package or home is touched.
+ * It runs without the scripted agent, because under it Realm never asks the CLI's own account who is
+ * signed in; CLAUDE_CONFIG_DIR and CODEX_HOME point into the scratch folder, so that account is a stub's.
  * Captures each step in Rosé Pine dark and One light. Rows and pictures go in LIVE_OUT.
  */
 import fs from "node:fs";
@@ -66,9 +68,11 @@ const LOOKS = [{ name: "rosepine-dark", mode: "dark", theme: "rosepine" }, { nam
 const STORE = `(() => { const el = document.querySelector('.onboarding-shell, .app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   for (let f = el[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
 
+fs.mkdirSync(path.join(stubs, "claude-config"));
+fs.mkdirSync(path.join(stubs, "codex-home"));
 const app = await launchLiveApp({
-  name: "onboarding-plain", timeoutMs: 60_000,
-  env: { REALM_CLAUDE_BIN: claudeBin, REALM_CODEX_BIN: codexBin, REALM_NO_LAYA_AUTO_INSTALL: "1",
+  name: "onboarding-plain", timeoutMs: 60_000, fakeAgent: false,
+  env: { REALM_ENABLE_FAKE_AGENT: "", CLAUDE_CONFIG_DIR: path.join(stubs, "claude-config"), CODEX_HOME: path.join(stubs, "codex-home"), REALM_CLAUDE_BIN: claudeBin, REALM_CODEX_BIN: codexBin, REALM_NO_LAYA_AUTO_INSTALL: "1",
     SHELL: shell, PATH: `${path.join(stubs, "bin")}:${process.env.PATH}` },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
