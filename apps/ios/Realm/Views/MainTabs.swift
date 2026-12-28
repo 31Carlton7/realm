@@ -21,6 +21,7 @@ enum MainTab: String, Hashable, CaseIterable {
 /// keeps, so every place that appends to `model.path` still works.
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
+    @State private var keyboardShown = false
 
     /// What clears the tab bar and new chat: the button's 56 points and the 16 between them.
     static let bottomInset: CGFloat = 72
@@ -43,13 +44,20 @@ struct MainTabs: View {
             }
         }
         .contentMargins(.bottom, Self.bottomInset, for: .scrollContent)
+        // A title set inside a tab does not reach the stack around the tab bar, so the bar names the tab.
+        .navigationTitle(model.tab.title)
         .toolbar(model.tab == .home ? .hidden : .visible, for: .navigationBar)
         .overlay(alignment: .bottomTrailing) {
-            NewChatButton { model.newChatShown = true }
-                .padding(.trailing, Spacing.sixteen)
-                // 104 from the screen's foot, as the mockup sets it: 16 above the bar.
-                .padding(.bottom, 70)
+            if !keyboardShown {
+                NewChatButton { model.newChatShown = true }
+                    .padding(.trailing, Spacing.sixteen)
+                    // 104 from the screen's foot, as the mockup sets it: 16 above the bar.
+                    .padding(.bottom, 70)
+            }
         }
+        // Over a keyboard, new chat would sit on the keys: it steps away while one is up, as for Search.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
         .sheet(isPresented: $model.newChatShown) {
             NewSessionSheet(preferredSpaceId: nil, choosesSpaceFirst: true)
         }
