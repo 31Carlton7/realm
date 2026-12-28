@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { goalContinuationPrompt, goalTurnLabel, moveFailedSentence, movedSentence, sessionEvent, type SessionEvent, type StoredSessionEvent } from "@realm/contracts";
 import { RowSchema } from "@realm/remote";
-import { SessionProjector, summarize, wholeCommand } from "./rows";
+import { doingWords, SessionProjector, summarize, wholeCommand } from "./rows";
 
 let seq = 0;
 const persisted = (ev: SessionEvent): StoredSessionEvent => ({ seq: ++seq, sessionId: "s", event: ev });
@@ -369,6 +369,18 @@ describe("the phone's rows", () => {
     // Codex names an MCP call `server.tool`, and Realm's tools reach it through the one gateway server.
     expect(summarize("realm.realm-browser__browser_open", { browserId: "01JPANE", url: "https://example.com" })).toBe("https://example.com");
     expect(summarize("realm.realm-agent__agent_start", { goal: "g", title: "oncall-fix" })).toBe("oncall-fix");
+  });
+});
+
+describe("what a running session is doing, on Home's row", () => {
+  it("is the call's own account of itself, else a file by its name, else the call's summary", () => {
+    // THE MUTANTS: the command over the agent's own words, the whole path, or an edit called a read.
+    expect(doingWords("Bash", { command: "pnpm vitest run", description: "Run the test suite" })).toBe("Run the test suite");
+    expect(doingWords("Edit", { file_path: "/Users/me/realm/apps/ios/Realm/Views/HomeView.swift" })).toBe("Editing HomeView.swift");
+    expect(doingWords("Read", { file_path: "/a/b/notes.md" })).toBe("Reading notes.md");
+    expect(doingWords("Write", { file_path: "/a/b/new.ts" })).toBe("Writing new.ts");
+    expect(doingWords("Bash", { command: "git status" })).toBe("git status");
+    expect(doingWords("Grep", { pattern: "computersOn" })).toBe("computersOn");
   });
 });
 

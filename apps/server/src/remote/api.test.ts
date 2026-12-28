@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import {
-  AGENT_MODELS, LOCAL_HOST, MODEL_CATALOG_KEY, PERMISSION_MODES, canonicalModelKey, SELECTABLE_AGENT_KINDS, sessionEvent, steerNote, type DelegatedChild, type FileDiff, type Goal, type Host, type Item, type MethodName, type PlanLimits,
+  AGENT_MODELS, LOCAL_HOST, MODEL_CATALOG_KEY, PERMISSION_MODES, canonicalModelKey, SELECTABLE_AGENT_KINDS, sessionEvent, sessionListRow, steerNote, type DelegatedChild, type FileDiff, type Goal, type Host, type Item, type MethodName, type PlanLimits,
   type QueuedPrompt, type Run, type Schedule, type Session, type StoredSessionEvent, type Teammate, type TeammateTaskSession,
   type TurnChanges, type UsageSessionRow,
 } from "@realm/contracts";
@@ -1343,10 +1343,22 @@ describe("the computer a session runs on", () => {
     expect(by.get("on-gone")).toEqual({ id: "h-deleted", name: "Another computer", kind: "unknown", driver: null, mark: "cloud" });
   });
 
-  it("reads the computers only when a session runs on one", async () => {
+  it("reads the computers only when a session runs on one, or Home counts them", async () => {
     const mac = fakeRpc({ sessions: [session("on-mac", "s1")], items: [item("on-mac", "s1", "Mac")] });
-    await api().handle(channel(mac), "home.get", {});
+    await api().handle(channel(mac), "space.sessions", { id: "s1" });
     expect(mac.calls).not.toContain("hosts.list");
+    await api().handle(channel(mac), "home.get", {});
+    expect(mac.calls.filter((c) => c === "hosts.list")).toHaveLength(1);
+  });
+
+  it("counts the Mac and each computer that is running, and says nothing when it cannot read them", async () => {
+    const off: Host = { ...hosts[2]!, id: "h-off", name: "gcp-off", state: "paused" };
+    const count = async (more: Parameters<typeof fakeRpc>[1]) =>
+      HomeSchema.parse(await api().handle(channel(fakeRpc({ sessions: [session("on-mac", "s1")], items: [item("on-mac", "s1", "Mac")] }, more)), "home.get", {})).computersOn;
+    // THE MUTANTS: the Mac left out, a paused computer counted, or a count made up when the list failed.
+    expect(await count({ "hosts.list": (() => ({ hosts: [...hosts, off] })) as never })).toBe(3);
+    expect(await count({ "hosts.list": (() => ({ hosts: [hosts[0]!] })) as never })).toBe(1);
+    expect(await count({})).toBeUndefined();
   });
 
   it("says a Mac session runs on the Mac, in its checkout under ~", async () => {
@@ -2386,5 +2398,56 @@ describe("session.open's from", () => {
     const opened = MobileCalls["session.open"].result.parse(await api().handle(channel(rpc), "session.open", { id: "long", limit: 2, from: log[1]!.seq }));
     expect(opened.rows.map((r) => r.seq)).toEqual(log.slice(1).map((e) => e.seq));
     expect(opened.hasMore).toBe(true);
+  });
+});
+
+describe("what a running row says on Home", () => {
+  const sessions = [
+    session("busy", "s1", { status: "running", environmentId: "e-wt", lastEventSeq: 9, activityAt: 3 }),
+    session("started", "s1", { status: "running", environmentId: "e-plain", lastEventSeq: 4, activityAt: 2 }),
+    session("resting", "s1", { environmentId: "e-wt", lastEventSeq: 7, seenSeq: 7, activityAt: 1 }),
+  ];
+  const log: Record<string, StoredSessionEvent[]> = {
+    busy: [
+      { seq: 5, sessionId: "busy", event: sessionEvent("user_message", { text: "fix the flaky test", attachments: [] }) },
+      { seq: 8, sessionId: "busy", event: sessionEvent("tool_call", { toolUseId: "t1", name: "Edit", input: { file_path: "/Users/me/realm/apps/ios/Realm/Views/HomeView.swift", old_string: "a", new_string: "b" }, parentToolUseId: null }) },
+    ],
+    // A new prompt after its last call: this turn has made no call yet.
+    started: [
+      { seq: 2, sessionId: "started", event: sessionEvent("tool_call", { toolUseId: "t0", name: "Bash", input: { command: "ls" }, parentToolUseId: null }) },
+      { seq: 4, sessionId: "started", event: sessionEvent("user_message", { text: "and now the docs", attachments: [] }) },
+    ],
+    resting: [{ seq: 6, sessionId: "resting", event: sessionEvent("tool_call", { toolUseId: "t2", name: "Bash", input: { command: "ls" }, parentToolUseId: null }) }],
+  };
+  const rpc = () => fakeRpc({ sessions, items: sessions.map((s) => item(s.id, "s1", s.id)) }, {
+    "hosts.list": (() => ({ hosts: [] })) as never,
+    "sessions.events": ((p: { id: string; beforeSeq?: number; limit: number; types?: string[] }) => (log[p.id] ?? [])
+      .filter((e) => (p.beforeSeq === undefined || e.seq < p.beforeSeq) && (!p.types || p.types.includes(e.event.type))).slice(-p.limit)) as never,
+    "environments.get": ((p: { id: string }) => ({ id: p.id, spaceId: "s1", path: "/Users/me/realm", branch: p.id === "e-wt" ? "billing-queue" : null, kind: "worktree", portBlockStart: null, createdAt: 0, updatedAt: 0 })) as never,
+    "sessions.listAll": (() => sessions.map((s) => ({ ...sessionListRow(s), ...(s.id === "busy" ? { progress: { seq: 8, done: 31, total: 48 } } : {}) }))) as never,
+  });
+  const rows = async () => {
+    const home = HomeSchema.parse(await api().handle(channel(rpc()), "home.get", {}));
+    return new Map(home.recent!.map((r) => [r.id, r]));
+  };
+
+  it("carries what it is doing, its branch and how far its checklist has got", async () => {
+    const busy = (await rows()).get("busy")!;
+    // THE MUTANTS: the file's whole path, the first call of the session, the branch of another checkout, or no count.
+    expect(busy).toMatchObject({ doing: "Editing HomeView.swift", branch: "billing-queue", progress: { done: 31, total: 48 } });
+  });
+
+  it("says nothing it does not have: no call yet this turn, no branch, a session at rest", async () => {
+    const by = await rows();
+    expect(by.get("started")).not.toHaveProperty("doing");
+    expect(by.get("started")).not.toHaveProperty("branch");
+    expect(by.get("started")).not.toHaveProperty("progress");
+    for (const key of ["doing", "branch", "progress"]) expect(by.get("resting")).not.toHaveProperty(key);
+  });
+
+  it("still lists Home when the Mac cannot say what a running session is doing", async () => {
+    const bare = fakeRpc({ sessions, items: sessions.map((s) => item(s.id, "s1", s.id)) });
+    const home = HomeSchema.parse(await api().handle(channel(bare), "home.get", {}));
+    expect(home.recent!.find((r) => r.id === "busy")).not.toHaveProperty("branch");
   });
 });
