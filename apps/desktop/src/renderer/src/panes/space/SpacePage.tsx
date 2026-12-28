@@ -226,7 +226,7 @@ function GeneralTab({ spaceId }: { spaceId: string }) {
 
 /** The Team tab: what teammates may do without asking, and the teammates themselves, each row opening
  *  its teammate, under the board of their work and over what they cost. The sidebar's Team header lands here. */
-function TeamTab({ spaceId }: { spaceId: string }) {
+function TeamTab({ spaceId, columns }: { spaceId: string; columns: boolean }) {
   const teammates = useApp((s) => s.teammates[spaceId]);
   const openTeammate = useApp((s) => s.openTeammate);
   const openSheet = useApp((s) => s.openSheet);
@@ -234,7 +234,6 @@ function TeamTab({ spaceId }: { spaceId: string }) {
   const run = useApp((s) => s.run);
   const now = Date.now();
   const members = teammates ?? [];
-  const columns = useApp((s) => s.teamBoardView) === "board" && members.length > 0;
   return (
     // As columns the board takes the pane's width, and the Team list and the cost under it take the same.
     <div className="sf-page space-team" data-board={columns || undefined}>
@@ -745,7 +744,7 @@ export function SpacePage({ item }: PaneProps) {
             </header>
           )}
           {page.id === "general" && <GeneralTab spaceId={spaceId} />}
-          {page.id === "team" && <TeamTab spaceId={spaceId} />}
+          {page.id === "team" && <TeamTab spaceId={spaceId} columns={boardWide} />}
           {tab === "memory" && <MemoryPanel spaceId={spaceId} />}
           {/* Each skill's name opens the Library's one skill viewer: a skill reached from two lists
               has to open ONE way (design.md). */}
