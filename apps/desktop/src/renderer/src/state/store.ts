@@ -5532,6 +5532,15 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       queueMicrotask(() => { screenNoted = false; noteScreen(); });
     };
     storeApi.subscribe(() => { if (trailHeld === 0) { noteStop(); queueScreenNote(); } });
+    /** The space switch still landing. A page opened meanwhile waits for it, or the switch's own
+     *  restore of the space's screen puts the page away. */
+    let spaceSwitch: Promise<void> | null = null;
+    const switchingSpace = (switching: Promise<void>): Promise<void> => {
+      spaceSwitch = switching;
+      const done = () => { if (spaceSwitch === switching) spaceSwitch = null; };
+      switching.then(done, done);
+      return switching;
+    };
     const holdTrail = async <T,>(fn: () => Promise<T>): Promise<T> => {
       trailHeld++;
       try { return await fn(); } finally { if (--trailHeld === 0) { noteStop(); queueScreenNote(); } }
@@ -5766,7 +5775,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         void get().refreshCliStatus().catch(() => {});
       },
       readSpace(id) { return get().heldSpaces.includes(id) ? Promise.resolve() : holdSpace(id); },
-      selectSpace(id, by) { return holdTrail(async () => {
+      selectSpace(id, by) { return switchingSpace(holdTrail(async () => {
         const space = get().spaces.find((s) => s.id === id);
         if (!space) return;
         if (id !== get().activeSpaceId && await api.focusSpaceWindow(id, undefined, by)) return;
@@ -5809,7 +5818,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // session gone since — not its newest session, which is whatever last ran on its own.
         else await showSpaceEmpty();
         if (follows) set({ pageOverlay: follows });
-      }); },
+      })); },
       async nextSpace() {
         const list = get().profileSpaces(); const i = list.findIndex((s) => s.id === get().activeSpaceId);
         const n = list[i + 1]; if (i >= 0 && n) await get().selectSpace(n.id);
@@ -9488,6 +9497,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         /* The page lives over the ACTIVE space — that space is the vantage its scope groups
            ("This space" / "From <profile>" / "Everywhere") are computed from. No active space
            (mid-boot) → no-op, as it always was. */
+        if (spaceSwitch) { const open = () => get().openDestinationPage(kind); spaceSwitch.then(open, open); return; }
         const spaceId = get().activeSpaceId;
         if (!spaceId) return;
         set({ pageOverlay: destinationTarget(kind, spaceId) });
