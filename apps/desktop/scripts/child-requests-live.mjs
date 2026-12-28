@@ -60,7 +60,9 @@ const web = spawn("python3", ["-m", "http.server", String(httpPort), "--bind", "
 process.on("exit", () => web.kill());
 const rendererUrl = `http://127.0.0.1:${httpPort}/index.html`;
 await until(() => fetch(rendererUrl).then((r) => r.ok), 10_000, "the renderer over http");
-const app = await launchLiveApp({ name: "child-requests", rendererUrl });
+// The sub-agent runs on the lead's default harness, Claude: the scripted agent stands in for it, so
+// nothing is billed.
+const app = await launchLiveApp({ name: "child-requests", rendererUrl, env: { REALM_FAKE_STANDS_IN: "claude,codex" } });
 const page = app.page;
 
 /** The owner's look in each face, and the page colour a viewer lays the PNG over. */
@@ -106,11 +108,15 @@ try {
   await api.call("sessions.send", { id: lead, text: "Hand over a task that asks first.", attachments: [], mentions: [] });
   const child = await until(async () => (await api.call("delegation.children", { sessionId: lead })).children[0]?.session.id ?? null, 30_000, "the sub-agent");
 
-  /** The next card the sub-agent is waiting on that nobody has answered. */
+  /** The next card the sub-agent is waiting on that nobody has answered, and that was not handed over
+   *  already: the lead's answer to the last one may not have landed yet. */
+  const handed = new Set();
   const nextCard = () => until(async () => {
     const evs = await eventsOf(api, child);
     const answered = new Set(evs.filter((e) => e.type === "permission_response").map((e) => e.payload.requestId));
-    return evs.find((e) => e.type === "permission_request" && !answered.has(e.payload.requestId))?.payload ?? null;
+    const card = evs.find((e) => e.type === "permission_request" && !answered.has(e.payload.requestId) && !handed.has(e.payload.requestId))?.payload ?? null;
+    if (card) handed.add(card.requestId);
+    return card;
   }, 30_000, "a card");
 
   const command = await nextCard();
