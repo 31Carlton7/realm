@@ -1,5 +1,6 @@
 import { QuickChatModelRow } from "../../components/settings/QuickChatModelRow";
 import { MeetingsRow } from "../../components/settings/MeetingsRow";
+import { SubagentsNestRow } from "../../components/settings/SubagentsNestRow";
 import { TERMINAL_COLOR_SCHEMES, TERMINALS_COLORS_COPY, AGENT_META, AGENT_SUPPORTS_PERMISSION_MODES, PERMISSION_MODES, SELECTABLE_AGENT_KINDS, TERMINALS_HISTORY_COPY, EVENT_RETENTION_COPY, retentionChoicesFor, type AgentKind, type MidTurnMode, EDITOR_NAMES, resolveEditor, type OpenFilesIn, type LinksOpenIn, type TerminalDockEdge, FEATURE_REQUEST_URL, REALM_REPO_URL, bugReportUrl } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useState } from "react";
@@ -233,6 +234,9 @@ export function GeneralTab() {
         </div>
         {prefs !== null && <QuickChatModelRow stored={prefs.quickChatModel} />}
       </div>
+
+      <h3 className="settings-head">Sub-agents</h3>
+      <SubagentsNestRow />
 
       {/* The switch the sidebar's space sections take their order from (Plan 27). It used to appear
           twice, a second "Sort by activity" further down the page writing the same key; one switch

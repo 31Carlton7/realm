@@ -91,6 +91,12 @@ describe("searching", () => {
     expect(results().getByRole("button", { name: "Code font, in Appearance ▸ Text" })).toBeInTheDocument();
   });
 
+  it("finds whether sub-agents may start their own by the words a person would look for", () => {
+    for (const q of ["nesting", "grandchild", "depth", "sub-agents start"]) {
+      expect(searchSettings(q).map((e) => e.id), q).toContain("subagents-nest");
+    }
+  });
+
   it("finds a row by its section as well as its label", async () => {
     // THE label-only mutant: "terminals" matches no row's label word, only the heading they sit under.
     await mount();
