@@ -16,6 +16,8 @@
  *   rtc       the WebRTC probes again with Realm's IP handling policy put back to Chromium's default
  *   loop      a view that never returns and one that keeps growing: the window answers, the height
  *             stays clamped, and whether the frame has a process of its own
+ * LIVE_PARTS=nav runs instead only the navigation probes, one view each, with main asked after each
+ * whether the window still runs script (navigationOneAtATime).
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
  */
 import fs from "node:fs";
@@ -390,10 +392,8 @@ async function navigationOneAtATime() {
 }
 
 try {
-  if (process.env.LIVE_PARTS === "nav") {
-    await navigationOneAtATime();
-    throw null;
-  }
+  if (process.env.LIVE_PARTS === "nav") await navigationOneAtATime();
+  else {
   await boot();
 
   // Record what main hears from these frames: navigations it is asked about, and windows asked for.
@@ -627,8 +627,9 @@ try {
   await sleep(2000);
   const grows2 = await frameHeight("Grows");
   row("a view that keeps growing stays clamped", grows2 !== null && grows2 <= 2000 && grows2 === grows, { first: grows, later: grows2 });
+  }
 } catch (err) {
-  if (err !== null) row("the check ran to the end", false, String(err?.stack ?? err));
+  row("the check ran to the end", false, String(err?.stack ?? err));
 } finally {
   api?.close();
   await app?.stop().catch(() => {});
