@@ -17,7 +17,7 @@ export default page({
       ["To", "Do this"],
       ["Open a new terminal in this space", "[[⌘T]], or **File ▸ New Terminal**"],
       ["Show this session's terminal", "[[⌘J]], **View ▸ Show Terminal**, or the side panel's **+ ▸ Terminal**"],
-      ["Run one of the space's scripts", "**Run** on the space page's **Scripts** tab"],
+      ["Run one of the space's scripts", "**Run** in the **Scripts** section of the space page's **Environment** tab"],
     ),
     p(
       "A terminal is a login shell, started in the space's folder, so it has the `PATH` and setup your own terminal has. A tab is named for what it's running.",
@@ -29,11 +29,11 @@ export default page({
     h2("Scripts"),
     figure(
       { crop: "scripts" },
-      "A space page's Scripts tab. Scripts in this space lists Test (pnpm -r test), Typecheck (pnpm -r typecheck) and Dev server (pnpm dev --port 3100), each with a Run button, then Add script and a note on putting a script on a key.",
+      "The Scripts section of a space page's Environment tab. It lists Test (pnpm -r test), Typecheck (pnpm -r typecheck) and Dev server (pnpm dev --port 3100), each with a Run button and a ⋯ menu, then Add script and a note on putting a script on a key.",
       "Three scripts in a space, each a click from a terminal.",
     ),
     p(
-      "A space's **Scripts** tab keeps the commands you run there often. **Add script** names one, and **Run** starts it in a terminal in the space. To put a script on a key, copy its command id from the row's **⋯** menu into a rule in your `keybindings.json` (see [Settings and shortcuts](/docs/settings-and-shortcuts#change-a-shortcut)).",
+      "The **Scripts** section of a space's **Environment** tab keeps the commands you run there often. **Add script** names one, and **Run** starts it in a terminal in the space. To put a script on a key, copy its command id from the row's **⋯** menu into a rule in your `keybindings.json` (see [Settings and shortcuts](/docs/settings-and-shortcuts#change-a-shortcut)).",
     ),
 
     h2("Closing and keeping"),

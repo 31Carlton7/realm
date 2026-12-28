@@ -53,8 +53,8 @@ export default page({
 
     h2("Pick the model"),
     figure(
-      { part: "models" },
-      "The model picker open. A search field, then Claude's models: Fable 5.1, Fable 5, Opus 5.5 checked, Opus 5, Sonnet 5.5 and Sonnet 5, with more under them. A line describes Opus 5.5 with its context and price. At the foot, the effort track lit at Max, a fast mode bolt, the note Fast mode starts on the next turn, and the Account row.",
+      { crop: "models" },
+      "The model picker open. A Search models field with ⌘M. Under Favourites, Fable 5.2, Opus 5.6 checked, Sonnet 5.6, Haiku 5.5, GPT-6 Luna and GPT-6 Astra, on ⌘1 to ⌘6, each with its context size. Under Claude, Fable 5.1 and more. At the foot, the effort track lit at Max, a Fast mode switch and the Account row.",
       "The model picker, with the effort track at Max.",
     ),
     p(

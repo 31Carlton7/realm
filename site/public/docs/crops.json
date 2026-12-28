@@ -1,7 +1,7 @@
 {
   "keys-list": {
-    "width": 721,
-    "height": 816,
+    "width": 752,
+    "height": 870,
     "radius": 12
   },
   "new-space-sheet": {
@@ -25,13 +25,13 @@
     "radius": 16
   },
   "library-files": {
-    "width": 653,
-    "height": 562,
+    "width": 694,
+    "height": 630,
     "radius": 12
   },
   "documents-home": {
-    "width": 553,
-    "height": 511,
+    "width": 511,
+    "height": 821,
     "radius": 12
   },
   "terminal-panel": {
@@ -40,8 +40,23 @@
     "radius": 12
   },
   "scripts": {
-    "width": 760,
-    "height": 393,
+    "width": 744,
+    "height": 350,
     "radius": 12
+  },
+  "sandbox": {
+    "width": 744,
+    "height": 428,
+    "radius": 12
+  },
+  "connections": {
+    "width": 640,
+    "height": 590,
+    "radius": 16
+  },
+  "models": {
+    "width": 360,
+    "height": 513,
+    "radius": 16
   }
 }
