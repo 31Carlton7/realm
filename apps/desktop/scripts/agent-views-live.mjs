@@ -353,14 +353,16 @@ async function shot(name, selector) {
 /**
  * A picture of a view taller than the transcript, which can never lie inside it: right when the view
  * fills the transcript from top to bottom. `end` scrolls to its end, with Show less clear of the prompter
- * (the thing under the button's middle is the button); otherwise to its head.
+ * (the thing under the button's middle is the button); the strip under the view must then be the
+ * prompter, not more transcript. Otherwise it scrolls to the view's head.
  */
 async function shotTall(name, selector, end) {
   const place = `(() => { const s = ${selector}; const t = s?.closest(".transcript"); if (!t) return null; const r = s.getBoundingClientRect(), tr = t.getBoundingClientRect();
     const b = s.querySelector(".agent-view-more"); const br = b?.getBoundingClientRect();
     const hit = br && document.elementFromPoint(br.x + br.width / 2, br.y + br.height / 2);
     return { x: Math.round(tr.x), y: Math.round(Math.max(tr.y, 0)), width: Math.round(tr.width), height: Math.round(Math.min(tr.bottom, innerHeight) - Math.max(tr.y, 0)),
-      fills: r.top <= tr.top + 1 && r.bottom >= tr.bottom - 1, iframe: !!s.querySelector("iframe"), button: b?.textContent ?? null, buttonClear: !!hit && b.contains(hit) }; })()`;
+      below: r.bottom < tr.bottom - 1 ? Math.round(tr.bottom - r.bottom) : 0,
+      fills: r.top <= tr.top + 1 && (r.bottom >= tr.bottom - 1 || !t.contains(document.elementFromPoint(tr.x + tr.width / 2, (r.bottom + tr.bottom) / 2))), iframe: !!s.querySelector("iframe"), button: b?.textContent ?? null, buttonClear: !!hit && b.contains(hit) }; })()`;
   const tries = [];
   for (let i = 0; i < 4; i++) {
     const ok = await ev(`(async () => { const s = ${selector}; const t = s?.closest(".transcript"); if (!t) return false;
@@ -447,10 +449,12 @@ async function drawEveryView() {
   for (let i = 0; i < count; i++) {
     const one = `(() => { const s = document.querySelectorAll(".transcript section.agent-view")[${i}]; if (!s) return null; s.scrollIntoView({ block: "center" });
       return { name: s.querySelector(".app-view-name")?.textContent ?? null, iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left"), height: Math.round(s.getBoundingClientRect().height) }; })()`;
-    let prev = null;
+    const first = await ev(one);
+    let prev = first;
     const got = await until(async () => { await sleep(300); const m = await ev(one); const same = m && prev && (m.iframe || m.line) && js(m) === js(prev); prev = m; return same ? m : null; }, 5000, `view ${i} drawn`)
       .catch(() => ({ ...prev, unsettled: true }));
-    seen.push(got);
+    // Its height before this draw, when it had never been drawn: what a first draw would have added.
+    seen.push({ ...got, before: first?.iframe ? undefined : first?.height });
   }
   return seen;
 }
