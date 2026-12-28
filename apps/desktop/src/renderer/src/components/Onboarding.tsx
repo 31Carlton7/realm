@@ -59,7 +59,7 @@ const SETUP_STEPS = [
   { label: "Space", icon: "Cube", title: "Set up your space", detail: "A space keeps a project’s sessions, files and memory together." },
   { label: "Appearance", icon: "Sun03", title: "Make Realm feel at home", detail: "Choose how Realm looks on this Mac." },
   { label: "Extras", icon: "SmartPhone01", title: "Bring more with you", detail: "Both are available later in Settings." },
-  { label: "Ready", icon: "Tick02", title: "Your space is ready", detail: "" },
+  { label: "Ready", icon: "BubbleChat", title: "Your space is ready", detail: "" },
 ] as const;
 
 const STEP_ART = [welcomeArt, agentArt, spaceArt, extrasArt, extrasArt];
