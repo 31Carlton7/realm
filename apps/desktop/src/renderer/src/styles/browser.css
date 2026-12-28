@@ -235,8 +235,8 @@
 .dm-dir .seg-opt { display: grid; place-items: center; padding: 0; }
 .dm-align { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); height: 70px; padding: 8px 10px; background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 .dm-align > button { display: grid; place-items: center; padding: 0; border: 0; background: none; }
-.dm-align > button::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-3); opacity: .7; }
-.dm-align > button[data-on]::before { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); opacity: 1; }
+.dm-align > button::before { content: ""; width: 4px; height: 4px; border-radius: var(--r-pill); background: var(--ink-3); opacity: .7; }
+.dm-align > button[data-on]::before { width: 10px; height: 10px; border-radius: calc(var(--r-xs) / 2); background: var(--accent); opacity: 1; }
 .dm-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 /* With no alignment grid beside them, the two padding fields share the row. */
 .dm-r2 > .dm-col:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
