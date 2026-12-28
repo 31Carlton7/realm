@@ -13,6 +13,9 @@
   gap: var(--sp-5);
   max-height: min(calc(62cqh - 50% - var(--sp-6) - var(--sp-4)), calc(100cqh - 100% - 60px - var(--sp-6) - var(--sp-4)));
   overflow-y: auto;
+  /* No bar: a classic one took a gutter and stood the wells in from the card's edge. The dissolve
+     says there is more. */
+  scrollbar-width: none;
   text-align: start;
   animation: rl-msg-in var(--dur-enter) var(--ease-out-strong);
 }
