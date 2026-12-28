@@ -149,7 +149,7 @@ const RULER_WIDTH = 12;
  */
 export const codeFindRuler = ViewPlugin.fromClass(class {
   private readonly canvas = document.createElement("canvas");
-  private rows = new Int32Array(0);
+  private rows: Int32Array = new Int32Array(0);
   private frame = 0;
   private readonly resize: ResizeObserver;
   private readonly retheme: MutationObserver;
