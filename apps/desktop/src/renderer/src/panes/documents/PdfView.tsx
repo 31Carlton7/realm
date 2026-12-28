@@ -470,7 +470,7 @@ const MARK_ORDER = ["hit", "current"];
  * The page map: the whole document down a slim column at the pages' trailing edge, each page a shape
  * at its own proportion, the part on screen in a frame, find's hits as lines across it. A press goes
  * to the page under it and a drag scrolls, as a scroll bar's thumb does; the keyboard steps a page at a
- * time. One tab stop, a scroll bar to a screen reader, whatever the length of the file.
+ * time. One tab stop, a slider of pages to a screen reader, whatever the length of the file.
  *
  * Built so scrolling costs it nothing it can avoid: the pages are one SVG path drawn when the file or
  * the column changes, and the frame is one element moved by a transform from the scroller's own scroll
@@ -572,7 +572,7 @@ const PdfPageMap = memo(function PdfPageMap({ scroller, scrollerId, sizes, layou
 
   const shown = map.shapes.length > 0;
   return (
-    <div ref={root} className="pdf-map" role="scrollbar" aria-label="Page map" aria-controls={scrollerId} aria-orientation="vertical"
+    <div ref={root} className="pdf-map" role="slider" aria-label="Page map" aria-controls={scrollerId} aria-orientation="vertical"
       aria-valuemin={1} aria-valuemax={sizes.length} aria-valuenow={page + 1} aria-valuetext={`Page ${page + 1} of ${sizes.length}`}
       tabIndex={0} data-merged={map.merged || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onKeyDown={onKeyDown}>

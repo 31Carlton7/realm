@@ -77,7 +77,10 @@ export function layoutMap(natural: readonly PageSize[], room: number, width = MA
   const shapes: MapShape[] = [];
   for (let first = 0; first < n;) {
     let last = first, w = natural[first]!.w;
-    while (last + 1 < n && starts[last + 1]! - starts[first]! < MIN_BAND) { last++; w = Math.max(w, natural[last]!.w); }
+    // A band runs on until it is tall enough, and takes in a tail too short to be a band of its own.
+    while (last + 1 < n && (starts[last + 1]! - starts[first]! < MIN_BAND || starts[n]! - starts[last + 1]! < MIN_BAND)) {
+      last++; w = Math.max(w, natural[last]!.w);
+    }
     const top = Math.round(starts[first]!), bottom = Math.round(starts[last + 1]!) - 1;
     const bw = Math.max(1, Math.round((width * w) / widest));
     if (bottom > top) shapes.push({ x: left + Math.round((width - bw) / 2), y: top, w: bw, h: bottom - top, first, last });
