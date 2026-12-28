@@ -18,9 +18,10 @@ import { isAgentViewUrl, isAppViewUrl } from "@realm/contracts";
  */
 export function viewNavigationAllowed(frameUrl: string, target: string, ancestors: readonly string[] = []): boolean {
   // A view the agent wrote, and any frame it made inside itself, goes nowhere at all: not to another
-  // page, not to a data: or blob: document, not even to itself. Only a fresh blank child is left.
+  // page, not to a data:, blob: or srcdoc document, not even to itself. Only a blank child is left,
+  // which shares the view's policy and process.
   if (isAgentViewUrl(frameUrl)) return false;
-  if (ancestors.some(isAgentViewUrl)) return target === "about:blank" || target === "about:srcdoc";
+  if (ancestors.some(isAgentViewUrl)) return target === "about:blank";
   if (!isAppViewUrl(frameUrl)) return true;
   try { return new URL(target).origin === new URL(frameUrl).origin; } catch { return false; }
 }

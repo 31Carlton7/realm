@@ -79,17 +79,21 @@ export function useUiBlockPortals(body: RefObject<HTMLDivElement | null>, html: 
     });
     setRefs((prev) => (prev.length === found.length && prev.every((r, i) => r.el === found[i]!.el) ? prev : found));
   }, [html, body]);
+  let views = 0;
   return refs.map((r, i) => createPortal(r.kind === "agent-view"
-    ? <AgentViewPortal title={r.title} source={r.source} reasonSlot={r.reason} />
+    ? <AgentViewPortal title={r.title} source={r.source} reasonSlot={r.reason} overCount={++views > AGENT_VIEWS_PER_MESSAGE} />
     : <UiBlockPortal kind={r.kind} source={r.source} reasonSlot={r.reason} />, r.el, String(i)));
 }
 
+/** The most views drawn in one message; the rest stay code (DESIGN rule 15). */
+export const AGENT_VIEWS_PER_MESSAGE = 8;
+
 /** A closed ```realm-view fence: the view, or its code with the reason it stayed code. */
-function AgentViewPortal({ title, source, reasonSlot }: { title: string; source: string; reasonSlot: HTMLElement | null }) {
+function AgentViewPortal({ title, source, reasonSlot, overCount }: { title: string; source: string; reasonSlot: HTMLElement | null; overCount: boolean }) {
   const parsed = useMemo(() => parseAgentView(source), [source]);
   const [failed, setFailed] = useState<string | null>(null);
   const onFailed = useCallback((reason: string) => setFailed(reason), []);
-  const reason = parsed.ok ? failed : parsed.reason;
+  const reason = overCount ? `only the first ${AGENT_VIEWS_PER_MESSAGE} views in a message are drawn` : parsed.ok ? failed : parsed.reason;
   if (reason) return reasonSlot ? createPortal(<>Not drawn: {reason}</>, reasonSlot) : null;
   return <AgentView title={title} source={source} onFailed={onFailed} />;
 }

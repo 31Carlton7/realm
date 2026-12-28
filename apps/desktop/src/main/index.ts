@@ -48,6 +48,7 @@ import { refuseCapture } from "./capture-guard";
 import { sameOriginSimulatorInput } from "./simulator-origin";
 import { TranscriptHelper, VoiceHelper, voiceHelperPath } from "./voice-helper";
 import { ancestorUrls, viewNavigationAllowed } from "./app-views";
+import { guardAgentViewRequests } from "./agent-view-requests";
 import { BlockedDownloads, DownloadGovernor, SavedDownloads, retryBlockedDownload } from "./downloads";
 import { AGENT_GRACE_MS, HiddenViews, externalBrowserUrl, nextZoomFactor, retainedBudget, searchUrl, type ViewRect } from "./browser-host";
 import { clearBrowsingData, saveBrowserScreenshot } from "./browser-controls";
@@ -3049,6 +3050,7 @@ app.whenReady().then(async () => {
     // microphone is dictation's, and only Realm's own page may ask for it.
     refuseCapture(session.defaultSession, isRealmPage);
     sameOriginSimulatorInput(session.defaultSession, isRealmPage);
+    guardAgentViewRequests(session.defaultSession);
     installMenu();
     startBackdropState();
     // Before the first window, so the chosen icon is the one the Dock bounces.

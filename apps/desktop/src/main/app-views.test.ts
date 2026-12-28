@@ -41,7 +41,7 @@ describe("a view the agent wrote (DESIGN rule 3)", () => {
 
   it("holds the frames inside it to a blank page", () => {
     expect(viewNavigationAllowed("about:blank", "about:blank", [AGENT])).toBe(true);
-    for (const target of ["https://x.example/", "data:text/html,x", "blob:null/1", AGENT]) {
+    for (const target of ["https://x.example/", "data:text/html,x", "blob:null/1", "about:srcdoc", AGENT]) {
       expect(viewNavigationAllowed("about:blank", target, [AGENT]), target).toBe(false);
       expect(viewNavigationAllowed("about:blank", target, ["about:blank", AGENT]), target).toBe(false);
     }

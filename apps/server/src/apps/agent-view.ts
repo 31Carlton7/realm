@@ -4,9 +4,9 @@ import { AGENT_VIEW_THEME_MESSAGE, type AgentViewTheme } from "@realm/contracts"
  * The page an agent's ```realm-view fragment is served as: Realm's theme and quiet base styles first,
  * so it starts in the right colours, then the fragment. The same first script tells Realm the page's height.
  *
- * The fragment is untrusted and is not cleaned here beyond one thing: the tags that ask the browser to
- * reach a host before any script runs (<link>, <meta>, <base>) are taken out, because a header cannot
- * refuse a preconnect or a meta refresh in every case. Everything else is the CSP's and the sandbox's.
+ * The fragment is untrusted and is not cleaned here beyond one thing: the <link>, <meta> and <base>
+ * tags written in its markup are taken out (`stripReachingTags`). Everything else is the CSP's, the
+ * sandbox's and main's (agent-view-requests.ts).
  */
 
 const BASE_CSS = `
@@ -18,7 +18,7 @@ p { margin: 0 0 8px; }
 button, input, select, textarea { font: inherit; color: var(--text); }
 button { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
 button:hover { background: var(--surface-2); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text, var(--bg)); }
 input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea {
   background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; }
 input[type=range], input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
@@ -55,14 +55,39 @@ const PRELUDE = `(() => {
   }
 })();`;
 
-/** Tags that reach out before a script could stop them: preconnect, prefetch, refresh, base. */
-const REACHING_TAGS = /<\s*\/?\s*(?:link|meta|base)\b[^>]*>/gi;
+/** Tags that reach out before a script could stop them: preconnect, prefetch, refresh, base. HTML
+ *  has no tag with a space after `<`, so `x < base` in text is left alone. */
+const REACHING_TAG = /^<\/?(?:link|meta|base)\b[^>]*>/i;
+/** Script and style text is raw: it reaches the page byte for byte, whatever it holds. */
+const RAW_TEXT = /^<(script|style)\b[^>]*>/i;
 
+/**
+ * Takes out the tags that ask the browser to reach a host while the page is parsed. It is not a
+ * boundary: a script can still insert a <link>, and that is the CSP's, main's request guard's and
+ * the sandbox's to stop. It saves those from seeing the plain case at all.
+ */
 export function stripReachingTags(fragment: string): string {
-  let out = fragment;
-  // Until nothing changes: a tag split around a removed one ("<li<link>nk") reassembles once.
-  for (let prev = ""; prev !== out;) { prev = out; out = out.replace(REACHING_TAGS, ""); }
-  return out;
+  let out = "";
+  let i = 0;
+  while (i < fragment.length) {
+    const lt = fragment.indexOf("<", i);
+    if (lt < 0) { out += fragment.slice(i); break; }
+    out += fragment.slice(i, lt);
+    const rest = fragment.slice(lt);
+    const raw = RAW_TEXT.exec(rest);
+    if (raw) {
+      const close = rest.toLowerCase().indexOf(`</${raw[1]!.toLowerCase()}`, raw[0].length);
+      const end = close < 0 ? rest.length : close;
+      out += rest.slice(0, end);
+      i = lt + end;
+      continue;
+    }
+    const tag = REACHING_TAG.exec(rest);
+    if (tag) { i = lt + tag[0].length; continue; }
+    out += "<";
+    i = lt + 1;
+  }
+  return out === fragment ? out : stripReachingTags(out);
 }
 
 export function agentViewDocument(fragment: string, theme: AgentViewTheme): string {

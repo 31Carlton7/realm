@@ -88,6 +88,19 @@ describe("the page a fragment is wrapped in", () => {
     }
   });
 
+  it("passes script and style text through byte for byte, and text with a spaced <", () => {
+    // A comparison is not a tag: the old pattern took `< base && y >` out of the agent's script.
+    const script = "<script>const base = 3; if (x < base && y > 3) go(); const s = '<link rel=preconnect href=//a>';</script>";
+    const style = "<style>a::after { content: '<meta http-equiv=refresh>'; }</style>";
+    const text = "<p>2 < base and 4 > 1</p>";
+    expect(stripReachingTags(script + style + text)).toBe(script + style + text);
+    expect(stripReachingTags(`${script}<link rel=preconnect href=//a>`)).toBe(script);
+  });
+
+  it("paints a primary button in the accent's own text colour", () => {
+    expect(agentViewDocument("", theme)).toContain("button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text");
+  });
+
   it("lets no theme value end its declaration or its style element (DESIGN rule 6)", () => {
     const t = AgentViewThemeSchema.parse({ mode: "light", variables: { "--bg": "red;} body{background:url(http://x)}", "--text": "</style><script>1</script>", "--line": "#ccc", "not-a-var": "#000" } });
     expect(t.variables).toEqual({ "--line": "#ccc" });
