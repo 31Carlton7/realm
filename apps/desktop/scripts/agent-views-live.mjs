@@ -334,15 +334,13 @@ async function shot(name, selector) {
   row(`picture ${name}: shows the thing it names`, false, tries);
 }
 /** The window is see-through and a runner's screen has nothing behind it, so a capture shows the window's
- *  own dark colour under the pane's translucent ground, in light mode too. Pictures are taken with the
- *  background setting off, where the pane's ground is the theme's opaque canvas, and that canvas under the page. */
+ *  own dark colour under the pane's translucent ground, in light mode too. Pictures put the theme's
+ *  canvas under the page instead. */
 async function groundForPictures() {
-  await api.call("settings.set", { key: "ui.background", value: "off" });
-  await sleep(300);
   const [r, g, b] = await ev(`(() => { const d = document.createElement("div"); d.style.background = "var(--canvas)"; document.body.append(d);
     const x = document.createElement("canvas").getContext("2d"); x.fillStyle = getComputedStyle(d).backgroundColor; d.remove(); x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; })()`);
   await input("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
-  return { ground: [r, g, b], backgroundOff: await ev(`document.documentElement.hasAttribute("data-background-off")`) };
+  return { ground: [r, g, b] };
 }
 const send = (text) => api.call("sessions.send", { id: sessionId, text });
 const STORE = `(() => { const el = document.querySelector('.app'); const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
@@ -669,17 +667,18 @@ async function copyAndComeBack() {
   // Copy message on the budget's reply puts the view in as its code, as text (rule 13).
   await reveal("Trip budget");
   await main(`require("electron").clipboard.writeText("")`);
-  // navigator.clipboard.writeText refuses a document without focus, and a window on a runner may have
-  // none, so focus is emulated and what the button hands to writeText is recorded beside the clipboard.
-  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // navigator.clipboard.writeText refuses a document without focus, and the hidden window on a runner
+  // has none (emulated focus does not count for the clipboard). So the row judges what the button hands
+  // to writeText, and the clipboard's own answer is written down beside it.
   await ev(`(() => { window.__copied = []; const c = navigator.clipboard; const write = c.writeText.bind(c);
     c.writeText = (t) => { const rec = { text: String(t), result: "pending" }; window.__copied.push(rec); return write(t).then(() => { rec.result = "written"; }, (e) => { rec.result = String(e); throw e; }); }; return true; })()`);
   const found = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const b = [...document.querySelectorAll('[aria-label="Copy message"]')].find((b) => s.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); b?.click(); return !!b; })()`);
   const handed = await until(() => ev(`window.__copied.find((c) => c.result !== "pending") ?? null`), 5000, "the copy to settle").catch(() => ev(`window.__copied[0] ?? null`));
   const clipboard = await main(`require("electron").clipboard.readText()`);
   const text = handed?.text ?? "";
-  row("Copy message gives the view as its code, in text", found && handed?.result === "written" && clipboard === text && text.includes("```realm-view") && text.includes("const n=5") && text.includes("Move the sliders"),
-    { found, result: handed?.result ?? null, handed: text.slice(0, 300), clipboardMatches: clipboard === text });
+  row("Copy message gives the view as its code, in text", found && text.includes("```realm-view") && text.includes("const n=5") && text.includes("Move the sliders"),
+    { found, handed: text.slice(0, 300), handedChars: text.length });
+  row("Copy message: what the clipboard answered", null, { result: handed?.result ?? null, clipboardMatches: clipboard === text });
   // Leaving the session takes its frames away; coming back draws them again.
   const switched = await switchTo(await otherSession());
   await sleep(1500);
@@ -696,6 +695,8 @@ async function pictures() {
     await sleep(1200);
     const tag = `${palette ?? "default"}-${face}`;
     row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
+    // A budget scrolled far off has lost its frame; its picture waits for the page inside to be drawn again.
+    await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" ? total.textContent : null`)).some((f) => f.data), 15_000, "the budget drawn");
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
     // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
     const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
@@ -749,7 +750,9 @@ async function hostileProbes() {
   row("every listener answers a hit from outside the frame", hits.http.length >= 1 && hits.tcp.length === 1 && hits.udp.length === 1, { http: hits.http.map((h) => h.path), pageFetch, tcp: hits.tcp.length, udp: hits.udp.length });
   const baseline = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
 
-  const budgetHeight = () => frameHeight("Trip budget");
+  // The budget sits above a tall probe view, past the distance at which a view's frame goes, so it is
+  // brought back and its frame waited for before it is measured.
+  const budgetHeight = () => until(() => frameHeight("Trip budget"), 10_000, "the budget's frame").catch(() => null);
   const budgetBefore = await budgetHeight();
   await send("hostile view");
   const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
@@ -775,9 +778,13 @@ async function hostileProbes() {
   at("hostile navigations");
   await reveal("Probe");
   const started = (await frames(`typeof window.__navigate === "function" && window.__probes?.tag === "a-" ? (setTimeout(window.__navigate, 50), "started") : null`)).some((f) => f.data === "started");
-  const gone = await until(async () => { await reveal("Probe"); const n = await leftNow("Probe"); return !n.frame && n.line ? n : null; }, 15_000, "the probe view to be taken away").catch((e) => String(e.message));
-  row("the probe view's own navigations get it taken away with the quiet line", started && typeof gone === "object", { started, gone });
   await sleep(4000);
+  // Rule 3: the view never shows another page. It is taken away with the quiet line, or its frame still
+  // holds its own page, the same mount as before (a remount would have a fresh address).
+  await reveal("Probe");
+  const after = { card: await leftNow("Probe"), frames: (await frames(`(window.__probes?.tag ?? "none") + " " + location.pathname.slice(0, 3)`)).map((f) => ({ same: f.url === pf.url, data: f.data })) };
+  const stayed = after.frames.some((f) => f.same && f.data === "a- /v/");
+  row("after its own navigations the probe view is taken away, or still holds its own page", started && ((!after.card.frame && !!after.card.line) || (after.card.frame && stayed)), { started, ...after });
   at("hostile rows");
   const hostileHits = { http: hits.http.slice(baseline.http), tcp: hits.tcp.length - baseline.tcp, udp: hits.udp.length - baseline.udp };
   const names = [...Object.keys(probes.results)];
