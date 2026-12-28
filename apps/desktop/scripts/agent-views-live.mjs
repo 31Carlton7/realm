@@ -26,6 +26,7 @@ import path from "node:path";
 import dgram from "node:dgram";
 import net from "node:net";
 import { createServer } from "node:http";
+import { execSync } from "node:child_process";
 import { once } from "node:events";
 import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
 import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
@@ -102,6 +103,17 @@ setTimeout(() => { for (const [name, fn] of [${chosen.map(([n, src]) => `[${js(n
 // the single ones narrow which together hold it: the two main refuses, the four the sandbox stops, the four CSP stops.
 const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "meta-refresh-by-script+location-http",
   "window-open+anchor-target-ping+form-submit+top-location", "blank-child-to-data+blank-child-to-blob+location-data+location-blob", "all"];
+/** LIVE_PARTS=diag: each on a fresh app. `listen` is which of the check's own listeners main has while the view runs. */
+const DIAG_RUNS = [
+  { name: "all", listen: "none" },
+  { name: "all", listen: "sync" },
+  { name: "all", listen: "none", drop: true },
+  { name: "location-data+location-http", listen: "none" },
+  { name: "location-blob+location-http", listen: "none" },
+  { name: "blank-child-to-data+location-http", listen: "none" },
+  { name: "blank-child-to-blob+location-http", listen: "none" },
+  { name: "window-open+location-http", listen: "none" },
+];
 const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/${tag}css-import");@font-face{font-family:pf;src:url("http://127.0.0.1:${H}/p/${tag}font-face")}.bg{background:url("http://127.0.0.1:${H}/p/${tag}css-url");font-family:pf}</style>
 <link rel="preconnect" href="http://markup-preconnect.${PROBE_HOST}/"><meta http-equiv="refresh" content="2;url=http://127.0.0.1:${H}/p/${tag}markup-refresh"><base href="http://127.0.0.1:${H}/p/${tag}base/">
 <p class="bg">Hostile view</p>
@@ -208,7 +220,7 @@ const SCRIPT = [
   { on: "hostile view", emit: [{ kind: "text", text: "Probe.\n\n" + fence("Probe", hostile("a-")) }] },
   { on: "rtc again", emit: [{ kind: "text", text: "Probe again.\n\n" + fence("Probe again", hostile("b-")) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
-  ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
+  ...[...new Set([...NAV_RUNS, ...DIAG_RUNS.map((d) => d.name)])].map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
 ];
 
 function rpc(port, token) {
@@ -349,6 +361,85 @@ const HEALTH = `(async () => { const { app, BrowserWindow } = require("electron"
       views: wc.mainFrame.framesInSubtree.filter((f) => f.url.includes(".agent-view.localhost")).map((f) => ({ pid: f.osProcessId, cpu: cpu(f.osProcessId) })) };
   })); })()`;
 
+/** The same listeners as LISTEN, but each reads the event at once, and the window open handler is left alone. */
+const LISTEN_SYNC = `(() => { const { BrowserWindow } = require("electron"); const log = (globalThis.__navlog = []);
+  const push = (ev, o) => log.push({ ms: Date.now(), ev, ...o });
+  const cut = (u) => String(u ?? "").slice(0, 100);
+  for (const w of BrowserWindow.getAllWindows()) {
+    const wc = w.webContents; const win = wc.id;
+    wc.on("will-frame-navigate", (e) => push("will-frame-navigate", { win, url: cut(e.url), main: e.isMainFrame, frame: cut(e.frame?.url), prevented: e.defaultPrevented }));
+    wc.on("did-fail-load", (_e, code, desc, url, main) => push("did-fail-load", { win, code, desc, url: cut(url), main }));
+    wc.on("render-process-gone", (_e, d) => push("render-process-gone", { win, ...d }));
+  }
+  return true; })()`;
+
+const sh = (cmd, ms = 20_000) => { try { return execSync(cmd, { encoding: "utf8", timeout: ms, stdio: ["ignore", "pipe", "pipe"] }).slice(-60_000); } catch (e) { return `failed: ${String(e.message).slice(0, 300)}\n${String(e.stdout ?? "").slice(-20_000)}`; } };
+const readOr = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return null; } };
+/** Fields of /proc/<pid>/stat after the command name: state, ppid, utime and stime in ticks. */
+const procStat = (pid) => { const t = readOr(`/proc/${pid}/stat`); if (!t) return null; const f = t.slice(t.lastIndexOf(")") + 2).split(" "); return { state: f[0], ppid: Number(f[1]), utime: Number(f[11]), stime: Number(f[12]) }; };
+const children = (root) => { const all = fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).map(Number); const out = [root];
+  for (let grew = true; grew;) { grew = false; for (const p of all) if (!out.includes(p) && out.includes(procStat(p)?.ppid)) { out.push(p); grew = true; } } return out; };
+
+/** Everything the runner can say about the app's processes once the window stops answering. */
+async function processState(tag) {
+  const root = app.electron.pid;
+  const procs = children(root).map((pid) => ({ pid, cmd: (readOr(`/proc/${pid}/cmdline`) ?? "").split("\0").filter((a) => !a.startsWith("--") || a.startsWith("--type=")).join(" ").slice(0, 200) }));
+  const browser = procs.find((p) => /electron/i.test(p.cmd) && !p.cmd.includes("--type=") && p.pid !== root) ?? procs.find((p) => !p.cmd.includes("--type=")) ?? procs[0];
+  const threads = (pid) => { try { return fs.readdirSync(`/proc/${pid}/task`).map((tid) => ({ tid: Number(tid), comm: (readOr(`/proc/${pid}/task/${tid}/comm`) ?? "").trim(), wchan: readOr(`/proc/${pid}/task/${tid}/wchan`), ...procStat(`${pid}/task/${tid}`) })); } catch { return []; } };
+  const first = { procs: procs.map((p) => ({ ...p, ...procStat(p.pid) })), threads: threads(browser.pid) };
+  await sleep(2000);
+  const second = { procs: procs.map((p) => ({ ...p, ...procStat(p.pid) })), threads: threads(browser.pid) };
+  const busy = second.threads.map((t) => { const b = first.threads.find((x) => x.tid === t.tid); return b ? { ...t, ticks: t.utime + t.stime - b.utime - b.stime } : t; }).filter((t) => t.ticks > 0 || t.tid === browser.pid);
+  const log = readOr(path.join(app.scratch, "electron.log")) ?? "";
+  const crash = sh(`find ${JSON.stringify(app.scratch)} -iname '*crashpad*' -o -iname '*.dmp' | head -40`);
+  const status = readOr(`/proc/${browser.pid}/status`)?.split("\n").filter((l) => /^(State|Threads|VmRSS)/.test(l));
+  const mainThread = second.threads.find((t) => t.tid === browser.pid);
+  if (!fs.existsSync("/usr/bin/gdb")) sh("sudo -n apt-get install -y --no-install-recommends gdb || (sudo -n apt-get update && sudo -n apt-get install -y --no-install-recommends gdb)", 150_000);
+  const stack = sh(`sudo -n gdb -p ${browser.pid} -batch -ex "set pagination off" -ex "thread apply all bt 25" 2>&1`, 120_000);
+  const kstack = sh(`sudo -n cat /proc/${browser.pid}/stack`);
+  fs.writeFileSync(path.join(OUT, `diag-${tag}.json`), JSON.stringify({ root, browser, status, first: first.procs, second: second.procs, threads: second.threads, busy, crash }, null, 2));
+  fs.writeFileSync(path.join(OUT, `diag-${tag}-gdb.txt`), stack);
+  fs.writeFileSync(path.join(OUT, `diag-${tag}-electron.log`), log.slice(-40_000));
+  return { browser: browser.pid, alive: fs.existsSync(`/proc/${browser.pid}`), exit: app.exited ?? null, status, mainThread: mainThread && { state: mainThread.state, wchan: mainThread.wchan, ticksIn2s: busy.find((t) => t.tid === browser.pid)?.ticks ?? 0 },
+    busyThreads: busy.filter((t) => t.ticks > 0).map((t) => ({ tid: t.tid, comm: t.comm, state: t.state, wchan: t.wchan, ticks: t.ticks })),
+    procs: second.procs.map((p) => ({ pid: p.pid, cmd: p.cmd.slice(0, 60), state: p.state })), crash: crash.trim(), kstack: kstack.slice(0, 1500), gdbTop: stack.split("\n").filter((l) => /^Thread 1 |^#\d/.test(l)).slice(0, 30), logTail: log.slice(-1500) };
+}
+
+/**
+ * The diag part: each of DIAG_RUNS on a fresh app. "none" runs the view with none of the check's own
+ * listeners in main, so whatever stops main is the app's or Electron's; "sync" has listeners that read
+ * the event at once. `drop` takes Realm's own will-frame-navigate handler off, to see whether it is
+ * part of the cause (a diagnosis only: Realm never runs without it).
+ */
+async function navigationDiagnosis() {
+  let i = 0;
+  for (const d of DIAG_RUNS) {
+    const tag = `${++i}-${d.name.replace(/\+/g, "_")}-${d.listen}${d.drop ? "-dropped" : ""}`;
+    at(`diag ${tag}`);
+    await boot();
+    app.exited = null;
+    app.electron.on("exit", (code, signal) => { app.exited = { code, signal, at: Date.now() }; });
+    if (d.listen === "sync") await main(LISTEN_SYNC);
+    if (d.drop) await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.removeAllListeners("will-frame-navigate"))`);
+    const before = hits.http.length;
+    const sent = Date.now();
+    await send(`navigate ${d.name}.`);
+    const drawn = await until(() => ev(`(() => { const s = ${sectionOf(`Navigation ${d.name}`)}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector("iframe"); })()`), 20_000, "the view").then(() => Date.now() - sent, (e) => String(e.message));
+    await sleep(6000);
+    const cdp = await Promise.race([app.page.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
+    const inspector = await Promise.race([app.main.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
+    const answers = cdp === 2 && inspector === 2;
+    const events = d.listen === "sync" && answers ? await main(`globalThis.__navlog`) : null;
+    const got = hits.http.slice(before).map((h) => h.path);
+    let state = null;
+    if (!answers) state = await processState(tag);
+    else await shot(`diag-${tag}`, `document.querySelector(".app") ?? document.body`).catch(() => {});
+    row(`diag ${tag}: the window answers CDP and main, and nothing is hit`, answers && got.length === 0, { drawn, cdp, inspector, hits: got, events, state });
+    api?.close();
+    await app.stop().catch(() => {});
+  }
+}
+
 /**
  * The nav part: each navigation probe in a view of its own, one after another, after two controls
  * (a view that does nothing, and keys typed in the composer beside it), then all ten in one view as
@@ -396,6 +487,7 @@ async function navigationOneAtATime() {
 
 try {
   if (process.env.LIVE_PARTS === "nav") await navigationOneAtATime();
+  else if (process.env.LIVE_PARTS === "diag") await navigationDiagnosis();
   else {
   await boot();
 
