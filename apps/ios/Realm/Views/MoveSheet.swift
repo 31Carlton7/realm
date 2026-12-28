@@ -77,7 +77,7 @@ struct MoveSheet: View {
             Section {
                 Label {
                     Text(refusal)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .fixedSize(horizontal: false, vertical: true)
                 } icon: {
                     Hugeicon("alert")
@@ -91,10 +91,10 @@ struct MoveSheet: View {
             Section(MoveWords.queued) {
                 Label {
                     Text(MoveWords.destination(pending.to, in: options))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                 } icon: {
                     Hugeicon("timer")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .listRowBackground(Fill.card)
                 .accessibilityIdentifier("move-queued")
@@ -116,34 +116,34 @@ struct MoveSheet: View {
                     Text(MoveWords.conversation(options.conversation, agent: agent))
                     if let changes = MoveWords.changes(options.changedFiles) { Text(changes) }
                 }
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .listRowBackground(Fill.card)
             }
             if let stops = options.stops, !stops.isEmpty {
                 Section {
                     ForEach(stops, id: \.self) { work in
                         Text(MoveWords.leftBehind(work))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                     }
                     .listRowBackground(Fill.card)
                 } header: {
-                    Text("Stops").foregroundStyle(Palette.ink2)
+                    Text("Stops").foregroundStyle(Theme.secondary)
                 } footer: {
                     Text("\(agent) is still running this. Stop and move stops it; it does not go with the session.")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             if !options.leftBehind.isEmpty {
                 Section {
                     ForEach(options.leftBehind, id: \.self) { thing in
                         Text(MoveWords.leftBehind(thing))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                     }
                     .listRowBackground(Fill.card)
                 } header: {
-                    Text("Stays here").foregroundStyle(Palette.ink2)
+                    Text("Stays here").foregroundStyle(Theme.secondary)
                 } footer: {
-                    Text("Your checkout is left as it is.").foregroundStyle(Palette.ink2)
+                    Text("Your checkout is left as it is.").foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -158,17 +158,17 @@ struct MoveSheet: View {
     private func place(title: String, line: String?, symbol: String, mono: Bool) -> some View {
         HStack(spacing: 12) {
             Hugeicon(symbol, .body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 if let line {
                     Group {
                         if mono { Text(line).mono(.footnote) } else { Text(line).font(.subheadline) }
                     }
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
                 }
@@ -185,7 +185,7 @@ struct MoveSheet: View {
                 self.place(title: title, line: line, symbol: symbol, mono: mono)
                 Spacer(minLength: 0)
                 Hugeicon("check", .body)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Theme.accent)
                     .opacity(target == place ? 1 : 0)
                     .accessibilityHidden(true)
             }

@@ -154,15 +154,15 @@ private struct QueueHead: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(QueueWords.title(queued.count))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityAddTraits(.isHeader)
                 Text(QueueWords.line(count: queued.count, working: working, held: queued.contains(where: \.held)))
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 if let next {
                     Text("Next: \(QueueWords.text(next))")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                 }
             }
@@ -176,7 +176,7 @@ private struct QueueHead: View {
                 }
                 .buttonStyle(.plain)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Palette.accentInk)
+                .foregroundStyle(Theme.accentText)
                 // Its words on the card's edge, and beside the title as tall as their line, so the head
                 // is as tall as its words; its target reaches out into the inset. At the accessibility
                 // sizes, on a line of its own under them, its words are taller than that line.
@@ -226,7 +226,7 @@ private struct QueueSheet: View {
                     Text(QueueWords.line(count: queued.count, working: status == .running || status == .waiting,
                                          held: queued.contains(where: \.held)))
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                     QueueRows(queued: queued, sessionId: sessionId, editing: $editing)
                 }
                 .padding(QueueLayout.inset)
@@ -305,14 +305,14 @@ private struct QueuedRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(QueueWords.text(message))
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 // Two lines over the composer; at the accessibility sizes a row is only ever in the
                 // queue's sheet, which scrolls.
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 8 : 2)
             if message.held {
                 Label(QueueWords.held(editingHere: editingHere), hugeicon: "edit")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -348,7 +348,7 @@ private struct QueuedRow: View {
                 Button { Task { await model.sendQueuedNow(message, in: sessionId) } } label: {
                     Text("Send now")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .padding(.horizontal, 12)
                         .frame(minHeight: QueueLayout.control)
                         .background(Fill.pill, in: Capsule())
@@ -394,7 +394,7 @@ private struct QueueButton: View {
     var body: some View {
         Button(action: action) {
             Hugeicon(symbol, .subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: ComposerLayout.button, height: ComposerLayout.button)
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.45)
@@ -434,7 +434,7 @@ private struct QueuedFiles: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .accessibilityHidden(true)
     }
 }
@@ -455,7 +455,7 @@ private struct QueuedPicture: View {
                     .scaledToFill()
             } else {
                 Hugeicon(FileKind.symbol(file.name), .caption)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
             }
         }
         .frame(width: side, height: side)
@@ -492,8 +492,8 @@ struct QueueEditSheet: View {
             Form {
                 Section {
                     TextField("Message", text: $text,
-                              prompt: Text("Message").foregroundStyle(Palette.ink3), axis: .vertical)
-                        .tint(Palette.accent)
+                              prompt: Text("Message").foregroundStyle(Theme.tertiary), axis: .vertical)
+                        .tint(Theme.accent)
                         .lineLimit(3...12)
                         .focused($focused)
                         .accessibilityLabel("Queued message")
@@ -501,19 +501,19 @@ struct QueueEditSheet: View {
                 } footer: {
                     Text(gone ? "It went while you were editing. Save puts your words in the message field."
                               : "Nothing in the queue goes until you save or cancel.")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 if !message.attachments.isEmpty {
                     Section {
                         ForEach(message.attachments) { file in
                             Label(file.name, hugeicon: FileKind.symbol(file.name))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                                 .listRowBackground(Fill.card)
                         }
                     } header: {
-                        Text("Files").foregroundStyle(Palette.ink2)
+                        Text("Files").foregroundStyle(Theme.secondary)
                     } footer: {
-                        Text("They go with it as they are.").foregroundStyle(Palette.ink2)
+                        Text("They go with it as they are.").foregroundStyle(Theme.secondary)
                     }
                 }
             }

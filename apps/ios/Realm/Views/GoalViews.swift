@@ -36,13 +36,13 @@ struct GoalSheet: View {
                                 .accessibilityIdentifier("goal-status")
                             Text(goal.objective)
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let note = goal.note, goal.status != .active {
                                 Text(note)
                                     .font(.subheadline)
-                                    .foregroundStyle(Palette.ink2)
+                                    .foregroundStyle(Theme.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -105,9 +105,9 @@ private struct GoalHistory: View {
 
     private func line(_ name: String, _ value: String) -> some View {
         HStack {
-            Text(name).foregroundStyle(Palette.ink2)
+            Text(name).foregroundStyle(Theme.secondary)
             Spacer()
-            Text(value).foregroundStyle(Palette.ink).monospacedDigit()
+            Text(value).foregroundStyle(Theme.label).monospacedDigit()
         }
         .font(.subheadline)
         .padding(.vertical, Spacing.twelve)
@@ -170,9 +170,9 @@ struct ProgressTrack: View {
 
     var body: some View {
         GeometryReader { proxy in
-            Capsule().fill(Palette.line)
+            Capsule().fill(Theme.separator)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(Palette.ink3)
+                    Capsule().fill(Theme.tertiary)
                         .frame(width: total > 0 ? proxy.size.width * CGFloat(done) / CGFloat(total) : 0)
                 }
         }
@@ -192,14 +192,14 @@ struct TodoLine: View {
             Group {
                 switch item.status {
                 case .inProgress: ProgressView().controlSize(.mini)
-                case .completed: Hugeicon("checkCircle").foregroundStyle(Palette.ink3)
-                case .pending: Hugeicon("circle").foregroundStyle(Palette.ink3)
+                case .completed: Hugeicon("checkCircle").foregroundStyle(Theme.tertiary)
+                case .pending: Hugeicon("circle").foregroundStyle(Theme.tertiary)
                 }
             }
             .frame(width: 16)
             Text(item.content)
-                .foregroundStyle(item.status == .completed ? Palette.ink3 : item.status == .inProgress ? Palette.ink : Palette.ink2)
-                .strikethrough(item.status == .completed, color: Palette.ink3)
+                .foregroundStyle(item.status == .completed ? Theme.tertiary : item.status == .inProgress ? Theme.label : Theme.secondary)
+                .strikethrough(item.status == .completed, color: Theme.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -236,12 +236,12 @@ struct GoalTurnLine: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity)
             if showsPrompt, let prompt {
                 Text(prompt)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(12)
@@ -269,7 +269,7 @@ struct RowGoal: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if dotted { Text("·").foregroundStyle(Palette.ink2) }
+            if dotted { Text("·").foregroundStyle(Theme.secondary) }
             HStack(spacing: Spacing.four) {
                 Hugeicon(goal.status == .blocked ? GoalStatus.blocked.symbol : "target", .caption)
                 Text(goal.status.label)

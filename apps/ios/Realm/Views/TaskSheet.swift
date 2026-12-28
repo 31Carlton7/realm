@@ -282,7 +282,7 @@ struct TaskSheet: View {
                         } else {
                             let ready = model.isConnected && draft.valid(first: first, kept: kept) && (task == nil || changed)
                             Button(task == nil ? "Create" : "Save") { save() }
-                                .foregroundStyle(ready ? Palette.ink : Palette.ink3)
+                                .foregroundStyle(ready ? Theme.label : Theme.tertiary)
                                 .disabled(!ready)
                                 .accessibilityIdentifier("task-save")
                         }
@@ -316,12 +316,12 @@ struct TaskSheet: View {
     private var words: some View {
         Section {
             if !draft.isCheckIn {
-                TextField("Task name", text: $draft.title, prompt: Text("Task name").foregroundStyle(Palette.ink3))
+                TextField("Task name", text: $draft.title, prompt: Text("Task name").foregroundStyle(Theme.tertiary))
                     .listRowBackground(Fill.card)
                     .accessibilityIdentifier("task-name")
             }
             TextField(draft.isCheckIn ? "What it is told" : "Instructions…", text: $draft.goal,
-                      prompt: Text(draft.isCheckIn ? "What it is told" : "Instructions…").foregroundStyle(Palette.ink3), axis: .vertical)
+                      prompt: Text(draft.isCheckIn ? "What it is told" : "Instructions…").foregroundStyle(Theme.tertiary), axis: .vertical)
                 .lineLimit(4...10)
                 .listRowBackground(Fill.card)
                 .accessibilityIdentifier("task-goal")
@@ -330,7 +330,7 @@ struct TaskSheet: View {
                 Text(failure).foregroundStyle(Tone.failed.agentColor)
             } else if draft.isCheckIn {
                 Text("Its chat gets this message at these times, and it reports there.")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -339,7 +339,7 @@ struct TaskSheet: View {
         Section {
             if !draft.isCheckIn {
                 Toggle("Repeat task", isOn: $draft.repeats)
-                    .tint(Palette.accent)
+                    .tint(Theme.accent)
                     .listRowBackground(Fill.card)
                     .accessibilityIdentifier("task-repeat")
             }
@@ -353,7 +353,7 @@ struct TaskSheet: View {
         } footer: {
             if answered {
                 Text(draft.whenLine(first: first, kept: kept))
-                    .foregroundStyle(first == nil && draft.expression != kept ? Tone.failed.agentColor : Palette.ink2)
+                    .foregroundStyle(first == nil && draft.expression != kept ? Tone.failed.agentColor : Theme.secondary)
                     .accessibilityIdentifier("task-when-line")
             }
         }
@@ -387,7 +387,7 @@ struct TaskSheet: View {
         }
         if draft.every == .custom {
             LabeledContent("Expression") {
-                TextField("0 9 * * *", text: $draft.cron, prompt: Text("0 9 * * *").foregroundStyle(Palette.ink3))
+                TextField("0 9 * * *", text: $draft.cron, prompt: Text("0 9 * * *").foregroundStyle(Theme.tertiary))
                     .mono(.body)
                     .multilineTextAlignment(.trailing)
                     .textInputAutocapitalization(.never)
@@ -478,11 +478,11 @@ struct TaskSheet: View {
                         if !draft.newSessionPerRun {
                             Text("Each run continues the last run’s session")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                         }
                     }
                 }
-                .tint(Palette.accent)
+                .tint(Theme.accent)
                 .listRowBackground(Fill.card)
                 .accessibilityIdentifier("task-new-session")
                 Toggle(isOn: $draft.archiveSucceeded) {
@@ -490,10 +490,10 @@ struct TaskSheet: View {
                         Text("Archive successful runs")
                         Text("Failed and interrupted runs stay visible")
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
-                .tint(Palette.accent)
+                .tint(Theme.accent)
                 .listRowBackground(Fill.card)
                 .accessibilityIdentifier("task-archive")
             }

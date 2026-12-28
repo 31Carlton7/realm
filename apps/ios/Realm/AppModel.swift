@@ -308,6 +308,10 @@ final class AppModel {
         guard !launched, !LaunchOptions.hostingUnitTests else { return }
         launched = true
         #if DEBUG
+        if Demo.on {
+            Demo.stage(self)
+            return
+        }
         if LaunchOptions.whatsNew { whatsNewShown = true }
         #endif
         UNUserNotificationCenter.current().setNotificationCategories(NotificationKinds.categories)

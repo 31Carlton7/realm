@@ -46,11 +46,11 @@ struct ShareView: View {
             Section {
                 ShareSummary(draft: draft)
                 TextField("Add a message", text: $draft.note,
-                          prompt: Text("Add a message").foregroundStyle(Palette.ink3), axis: .vertical)
+                          prompt: Text("Add a message").foregroundStyle(Theme.tertiary), axis: .vertical)
                     .lineLimit(1...4)
             } footer: {
                 if let problem = draft.problem {
-                    Text(problem).foregroundStyle(Palette.ink2)
+                    Text(problem).foregroundStyle(Theme.secondary)
                 }
             }
             .listRowBackground(Fill.card)
@@ -106,9 +106,9 @@ private struct ShareSummary: View {
     var body: some View {
         HStack(spacing: 12) {
             Hugeicon(draft.files.isEmpty ? "quote" : "attach")
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             Text(ShareWords.summary(files: draft.files.map(\.name), shared: draft.shared))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(2)
             Spacer(minLength: 0)
             if draft.loading > 0 { ProgressView() }
@@ -128,12 +128,12 @@ private struct TargetRow: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(1)
                     if let detail {
                         Text(detail)
                             .font(.footnote)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .lineLimit(1)
                     }
                 }
@@ -141,7 +141,7 @@ private struct TargetRow: View {
                 if chosen {
                     Hugeicon("check")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Theme.accent)
                 }
             }
             .contentShape(Rectangle())

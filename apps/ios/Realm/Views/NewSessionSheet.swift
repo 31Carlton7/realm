@@ -144,7 +144,7 @@ struct NewSessionSheet: View {
                                     .accessibilityHidden(true)
                                 Text("What would you like to work on?")
                                     .font(.subheadline)
-                                    .foregroundStyle(Palette.ink2)
+                                    .foregroundStyle(Theme.secondary)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, Spacing.twentyFour)
@@ -166,10 +166,10 @@ struct NewSessionSheet: View {
                                     .layoutValue(key: ComposerPart.self, value: .strip)
                             }
                             TextField(agent.map { "Message \($0.name)" } ?? "Message", text: draft,
-                                      prompt: Text(agent.map { "Message \($0.name)" } ?? "Message").foregroundStyle(Palette.ink3), axis: .vertical)
-                                .tint(Palette.accent)
+                                      prompt: Text(agent.map { "Message \($0.name)" } ?? "Message").foregroundStyle(Theme.tertiary), axis: .vertical)
+                                .tint(Theme.accent)
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2...6 : 4...12)
                                 .focused($focused)
                                 .padding(.vertical, Spacing.twelve)
@@ -213,7 +213,7 @@ struct NewSessionSheet: View {
                         if let note = state.note {
                             Label(note, hugeicon: state == .away ? "laptop" : "info")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                                 .padding(.horizontal, 4)
                                 .padding(.top, 4)
                         }
@@ -272,7 +272,7 @@ struct NewSessionSheet: View {
     private func spacePicker(_ spaces: [Space], space: Space?) -> some View {
         List {
             Label(model.macLine, hugeicon: "laptop")
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             Section(head: "Space") {
                 ForEach(spaces) { option in
                     Button { spaceId = option.id } label: {
@@ -281,7 +281,7 @@ struct NewSessionSheet: View {
                             Text(option.name)
                             Spacer()
                             if option.id == space?.id {
-                                Hugeicon("check").foregroundStyle(Palette.accentInk).accessibilityHidden(true)
+                                Hugeicon("check").foregroundStyle(Theme.accentText).accessibilityHidden(true)
                             }
                         }
                         .frame(minHeight: 44)

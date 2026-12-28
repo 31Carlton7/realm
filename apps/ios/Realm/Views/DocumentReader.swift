@@ -87,7 +87,7 @@ struct DocumentReader: View {
                     ForEach(lines.indices, id: \.self) { index in
                         Text(lines[index].isEmpty ? " " : lines[index])
                             .mono(.caption)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }
@@ -109,7 +109,7 @@ struct DocumentReader: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("This is the start of a \(size) file.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 if TextHead.next(truncated: true, size: preview.size) == .offer {
                     Button("Get the rest") { Task { await getWhole(thenPreview: false) } }
                         .buttonStyle(.bordered)
@@ -117,7 +117,7 @@ struct DocumentReader: View {
                 } else {
                     Text("The rest is on your Mac.")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
         }

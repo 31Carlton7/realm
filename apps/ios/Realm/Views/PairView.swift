@@ -60,7 +60,7 @@ struct PairView: View {
             HStack {
                 Text("Add a device")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Spacing.eight)
                 Button("Close", hugeicon: "close") { dismiss() }
@@ -72,12 +72,12 @@ struct PairView: View {
             }
             Text("On your Mac, open Realm Settings ▸ Devices and choose Pair an iPhone.")
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             VStack(spacing: Spacing.eight) {
                 Button(action: startScanning) {
                     Label("Scan a pairing code", hugeicon: "qrcode.viewfinder")
                 }
-                .buttonStyle(DeviceSheetButtonStyle(fill: Palette.accentFill, ink: .white))
+                .buttonStyle(DeviceSheetButtonStyle(fill: Theme.accentFill, ink: .white))
                 .accessibilityIdentifier("scan")
                 Button {
                     pasting = true
@@ -89,7 +89,7 @@ struct PairView: View {
             if let name = model.store.pairedMac?.macName {
                 Text("This will replace \(name) on this iPhone.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             pairingError
             cameraHelp
@@ -113,11 +113,11 @@ struct PairView: View {
                         .accessibilityHidden(true)
                     Text("Pair with your Mac")
                         .font(.title.bold())
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .accessibilityAddTraits(.isHeader)
                     Text("Realm runs your coding agents on your Mac. Pair this iPhone with it to see what they're doing, answer what they wait on, and send the next message.")
                         .font(.body)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 16) {
@@ -153,7 +153,7 @@ struct PairView: View {
         if case .failed(let message) = model.pairing {
             Label {
                 Text(message)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
                 Hugeicon("alert")
@@ -172,7 +172,7 @@ struct PairView: View {
             VStack(alignment: .leading, spacing: Spacing.eight) {
                 Text(cameraProblem)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if cameraSettings {
                     Button("Open Settings") {
@@ -199,11 +199,11 @@ struct PairView: View {
             Button("Paste the link") { pasting = true }
                 .font(.body.weight(.semibold))
                 .buttonStyle(.borderless)
-                .tint(Palette.accentInk)
+                .tint(Theme.accentText)
                 .frame(minHeight: 44)
             Text("The code is good for five minutes, and your Mac asks you to confirm before this iPhone can see anything.")
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -255,7 +255,7 @@ struct PairView: View {
 
 struct DeviceSheetButtonStyle: ButtonStyle {
     var fill = Palette.inset
-    var ink = Palette.ink
+    var ink = Theme.label
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -283,14 +283,14 @@ private struct Step: View {
             Text("\(number)")
                 .font(.subheadline.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(Palette.accentInk)
+                .foregroundStyle(Theme.accentText)
                 .frame(width: disc, height: disc)
-                .background(Palette.accentTint, in: Circle())
+                .background(Theme.accentTint, in: Circle())
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
             Text(text)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
-                .tint(Palette.accentInk)
+                .foregroundStyle(Theme.label)
+                .tint(Theme.accentText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -307,7 +307,7 @@ private struct PairingProgress: View {
                 .controlSize(.large)
             Text(text)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .multilineTextAlignment(.center)
         }
         .padding(32)
@@ -325,17 +325,17 @@ private struct ConfirmOnMac: View {
     var body: some View {
         VStack(spacing: Spacing.twenty) {
             Hugeicon("laptop", size: glyph, relativeTo: .title)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Theme.accent)
                 .scaleEffect(arrived ? 1 : 0.94)
                 .animation(.spring, value: arrived)
                 .accessibilityHidden(true)
             Text("Confirm on your Mac")
                 .font(.title3.bold())
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .accessibilityAddTraits(.isHeader)
             Text("\(macName) is asking whether to pair with this iPhone. Choose Pair there.")
                 .font(.body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             ProgressView()
@@ -362,8 +362,8 @@ private struct PasteLinkSheet: View {
             Form {
                 Section {
                     TextField("Pairing link", text: $link,
-                              prompt: Text("https://realm.computer/pair#1.…").foregroundStyle(Palette.ink3), axis: .vertical)
-                        .tint(Palette.accent)
+                              prompt: Text("https://realm.computer/pair#1.…").foregroundStyle(Theme.tertiary), axis: .vertical)
+                        .tint(Theme.accent)
                         .lineLimit(1...4)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -374,13 +374,13 @@ private struct PasteLinkSheet: View {
                 } footer: {
                     if rejectedLink == link {
                         Label {
-                            Text("That is not a Realm pairing link.").foregroundStyle(Palette.ink)
+                            Text("That is not a Realm pairing link.").foregroundStyle(Theme.label)
                         } icon: {
                             Hugeicon("alert").foregroundStyle(Tone.failed.agentColor)
                         }
                     } else {
                         Text("The link your Mac shows under the code, in Settings\u{00A0}▸ Devices.")
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
                 Section {
@@ -447,7 +447,7 @@ struct ScannerScreen: View {
                 Label(notOurs ? "That code is not a Realm pairing code." : "Point the camera at the code on your Mac.",
                       hugeicon: notOurs ? "alert" : "qrcode.viewfinder")
                     .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, Spacing.twenty)
                     .padding(.vertical, Spacing.sixteen)

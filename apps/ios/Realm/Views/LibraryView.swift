@@ -130,7 +130,7 @@ struct LibraryView: View {
                     } header: {
                         Button { model.path.append(.saved) } label: {
                             SectionHead(title: "Saved", opens: true) {
-                                Hugeicon("saved").foregroundStyle(Palette.ink2)
+                                Hugeicon("saved").foregroundStyle(Theme.secondary)
                             }
                             .contentShape(Rectangle())
                         }
@@ -147,7 +147,7 @@ struct LibraryView: View {
             } else if let found {
                 if !found.isEmpty {
                     Text(found.count == 1 ? "1 file" : "\(found.count) files")
-                        .foregroundStyle(Palette.ink2).font(.footnote).homeRow()
+                        .foregroundStyle(Theme.secondary).font(.footnote).homeRow()
                 }
                 ForEach(found) { file in
                     Button {
@@ -230,7 +230,7 @@ struct LibraryView: View {
             if head.more {
                 Button { model.path.append(.libraryFiles(shelf)) } label: {
                     SectionHead(title: shelf.title, opens: true) {
-                        Hugeicon(shelf.symbol).foregroundStyle(Palette.ink2)
+                        Hugeicon(shelf.symbol).foregroundStyle(Theme.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -238,7 +238,7 @@ struct LibraryView: View {
                 .listRowInsets(EdgeInsets())
             } else {
                 SectionHead(title: shelf.title) {
-                    Hugeicon(shelf.symbol).foregroundStyle(Palette.ink2)
+                    Hugeicon(shelf.symbol).foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -294,12 +294,12 @@ private struct SavedLine: View {
         VStack(alignment: .leading, spacing: Spacing.four) {
             Text(turn.text.isEmpty ? turn.attachments.joined(separator: ", ") : turn.text)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(turn.sessionTitle) · \(turn.spaceName)")
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
         }
         .padding(.vertical, Spacing.four)

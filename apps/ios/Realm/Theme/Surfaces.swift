@@ -37,12 +37,16 @@ enum Spacing {
 }
 
 enum Ground {
-    static let grouped = Palette.page
-    static let transcript = Color.dynamic(light: "Page", dark: "Canvas")
+    static let grouped = Theme.page
+    /// The screen's ground: the theme's paper. The Classic look keeps its Page in light and Canvas in dark.
+    static let transcript = Color(uiColor: UIColor { traits in
+        let classicLight = ThemeStore.resolved.withLock { $0.classic } && traits.userInterfaceStyle != .dark
+        return ThemeStore.color(classicLight ? .page : .background, traits: traits)
+    })
 }
 
 enum Fill {
-    static let card = Palette.fill1
+    static let card = Theme.surface
     static let bubble = Palette.fill2
     static let well = Palette.fill2
     static let pill = bubble
@@ -50,8 +54,8 @@ enum Fill {
     /// The card colour over an opaque ground so scrolled text cannot show through floating controls.
     static let floating = Palette.surface
     /// The primary fill is the accent's, with the white word the mockup sets on it (`--accent-fill`).
-    static let primary = Palette.accentFill
-    static let onPrimary = Color.white
+    static let primary = Theme.accentFill
+    static let onPrimary = Theme.onAccentFill
 }
 
 /// The primary button: a capsule of the accent's fill with white words on it, a shade lighter while pressed.
@@ -64,7 +68,7 @@ struct InkButtonStyle: ButtonStyle {
 /// Its quieter neighbour, as Manus sets "Not now" beside "Approve": the pill's grey, the words in ink.
 struct GreyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        CapsuleLabel(configuration: configuration, fill: Fill.pill, ink: Palette.ink)
+        CapsuleLabel(configuration: configuration, fill: Fill.pill, ink: Theme.label)
     }
 }
 
@@ -73,14 +77,14 @@ struct ChoiceButtonStyle: ButtonStyle {
     let suggested: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        CapsuleLabel(configuration: configuration, fill: suggested ? Fill.primary : Fill.pill, ink: suggested ? Fill.onPrimary : Palette.ink)
+        CapsuleLabel(configuration: configuration, fill: suggested ? Fill.primary : Fill.pill, ink: suggested ? Fill.onPrimary : Theme.label)
     }
 }
 
 /// A destructive step's button: the same capsule in the danger fill, with the white word it is solved for.
 struct DangerButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        CapsuleLabel(configuration: configuration, fill: Palette.dangerFill, ink: .white)
+        CapsuleLabel(configuration: configuration, fill: Theme.destructiveFill, ink: Theme.onDestructive)
     }
 }
 
@@ -100,7 +104,7 @@ private struct ChipButtonLabel: View {
     var body: some View {
         let shape = PillShape(oneLine: max(36, lineHeight + 16))
         configuration.label
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Theme.label)
             .padding(.horizontal, Spacing.sixteen)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
@@ -460,7 +464,7 @@ enum Tone {
         switch self {
         case .waiting: Palette.orange
         case .failed: Palette.red
-        case .quiet, .working, .done: Palette.ink2
+        case .quiet, .working, .done: Theme.secondary
         }
     }
 }
@@ -470,7 +474,7 @@ enum Tone {
 enum LinkInk {
     static let live = Palette.green
     static let halo = Palette.greenTint
-    static let away = Palette.ink3
+    static let away = Theme.tertiary
 }
 
 /// A diff's own colours, the desktop's diff tokens: added and removed lines, their counts and a new or
@@ -489,18 +493,18 @@ enum DestructiveInk {
 }
 
 /// A grouped list's quiet words in the secondary ink. iOS draws a section's head and footer, and a value
-/// beside its label, in its own grey, which measured 3.3:1 on the light grouped ground; `Palette.ink2`
+/// beside its label, in its own grey, which measured 3.3:1 on the light grouped ground; `Theme.secondary`
 /// reads at 6.5:1 there and on every card.
 extension Section where Parent == Text, Content: View, Footer == EmptyView {
     init(head: String, @ViewBuilder content: () -> Content) {
-        self.init(content: content, header: { Text(head).foregroundStyle(Palette.ink2) })
+        self.init(content: content, header: { Text(head).foregroundStyle(Theme.secondary) })
     }
 }
 
 struct ValueInk: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         LabeledContent {
-            configuration.content.foregroundStyle(Palette.ink2)
+            configuration.content.foregroundStyle(Theme.secondary)
         } label: {
             configuration.label
         }

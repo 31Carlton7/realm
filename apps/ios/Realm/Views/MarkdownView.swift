@@ -63,18 +63,18 @@ private struct BlockView: View {
         case .paragraph(let text) where text.holdsInlineMath:
             MathProseText(text: styled(text, base: .body), style: .body)
                 .lineSpacing(lineSpacing)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         case .paragraph(let text):
             Text(styled(text, base: .body))
                 .lineSpacing(lineSpacing)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let text):
             Text(styled(text, base: Self.headingStyle(level), weight: Self.headingWeight(level)))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .padding(.top, level <= 2 ? 6 : 2)
                 .accessibilityAddTraits(.isHeader)
                 .fixedSize(horizontal: false, vertical: true)
@@ -83,10 +83,10 @@ private struct BlockView: View {
         case .quote(let inner):
             HStack(alignment: .top, spacing: 12) {
                 Capsule()
-                    .fill(Palette.lineStrong)
+                    .fill(Theme.separatorStrong)
                     .frame(width: 3)
                 MarkdownView(blocks: inner)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .list(let list):
@@ -102,7 +102,7 @@ private struct BlockView: View {
         case .html(let html):
             Text(html)
                 .mono(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         case .math(let tex):
@@ -148,7 +148,7 @@ private struct BlockView: View {
                 text[run.range].font = font
             }
             if intent.contains(.strikethrough) { text[run.range].strikethroughStyle = .single }
-            if run.link != nil { text[run.range].foregroundColor = Palette.accentInk }
+            if run.link != nil { text[run.range].foregroundColor = Theme.accentText }
         }
         return findMark?.marked(text) ?? text
     }
@@ -170,11 +170,11 @@ struct CodeBlockView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(language ?? "Code")
                     .font(language == nil ? .footnote : RealmType.mono(.footnote))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 if let reason {
                     Text(reason)
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -184,7 +184,7 @@ struct CodeBlockView: View {
             ScrollView(.horizontal) {
                 Text(text)
                     .mono(.footnote)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineSpacing(2)
                     .textSelection(.enabled)
                     .fixedSize()
@@ -201,7 +201,7 @@ struct CodeBlockView: View {
                 copied = true
             } label: {
                 Hugeicon(copied ? "check" : "copy", .footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .touchTarget()
             }
             .buttonStyle(.plain)
@@ -243,17 +243,17 @@ private struct ListBlockView: View {
                 Hugeicon("squareRoundCorner")
                 if checked { Hugeicon("check", .caption) }
             }
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .accessibilityLabel(checked ? "Done" : "Not done")
         } else if list.ordered {
             Text("\(list.start + index).")
                 .font(.body)
                 .monospacedDigit()
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
         } else {
             Text("•")
                 .font(.body.weight(.bold))
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .accessibilityHidden(true)
         }
     }
@@ -271,7 +271,7 @@ private struct TableBlockView: View {
                     ForEach(Array(table.head.enumerated()), id: \.offset) { column, cell in
                         Text(cell)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .gridColumnAlignment(alignment(column))
                     }
                 }
@@ -285,7 +285,7 @@ private struct TableBlockView: View {
                             Text(cell)
                                 .font(.subheadline)
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                         }
                     }
                 }

@@ -467,7 +467,7 @@ private struct ExportTile: View {
 
     var body: some View {
         // Over a frame, white on a dark disc, so the ring reads on a bright frame too.
-        let ink = frame == nil ? Palette.ink2 : .white
+        let ink = frame == nil ? Theme.secondary : .white
         ZStack {
             if frame != nil {
                 Circle()
@@ -475,7 +475,7 @@ private struct ExportTile: View {
                     .frame(width: 34, height: 34)
             }
             Circle()
-                .stroke(frame == nil ? Palette.line : .white.opacity(0.35), lineWidth: 3)
+                .stroke(frame == nil ? Theme.separator : .white.opacity(0.35), lineWidth: 3)
                 .frame(width: 24, height: 24)
             Circle()
                 .trim(from: 0, to: max(0.03, progress))
@@ -616,17 +616,17 @@ struct AttachmentChip: View {
     var body: some View {
         HStack(spacing: 8) {
             Hugeicon(FileKind.symbol(name), .body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(name)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let size {
                     Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary))
                         .font(.caption)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
                 }
             }
@@ -645,19 +645,19 @@ struct SentFileChip: View {
     var body: some View {
         HStack(spacing: 10) {
             Hugeicon(FileKind.symbol(name), .body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: 36, height: 36)
                 .background(Fill.bubble, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let detail {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
@@ -668,7 +668,7 @@ struct SentFileChip: View {
         .frame(minHeight: 52)
         .background(Fill.card, in: RoundedRectangle(cornerRadius: SentPicture.corner, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: SentPicture.corner, style: .continuous).strokeBorder(Palette.line, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: SentPicture.corner, style: .continuous).strokeBorder(Theme.separator, lineWidth: 0.5)
         }
     }
 
@@ -907,7 +907,7 @@ struct SentPicture: View {
                     .transition(.opacity)
             } else {
                 Hugeicon("image", .title3)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
             }
         }
         .frame(width: side, height: side * Self.aspect)
@@ -944,7 +944,7 @@ struct SentVideo: View {
                     .videoLength(poster.duration)
             } else {
                 Hugeicon("video", .title3)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .frame(width: side, height: side * SentPicture.aspect)
                     .background(Fill.bubble)
             }
@@ -1024,7 +1024,7 @@ private struct PictureTile: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Palette.line, lineWidth: 1 / displayScale)
+                    .strokeBorder(Theme.separator, lineWidth: 1 / displayScale)
             }
     }
 }

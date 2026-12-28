@@ -145,10 +145,10 @@ struct ComposerView: View {
                     .transition(.opacity)
             }
             TextField(placeholder(session), text: draft, selection: $selection,
-                      prompt: Text(placeholder(session)).foregroundStyle(Palette.ink3), axis: .vertical)
-                .tint(Palette.accent)
+                      prompt: Text(placeholder(session)).foregroundStyle(Theme.tertiary), axis: .vertical)
+                .tint(Theme.accent)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 // Then it scrolls; at the accessibility sizes sooner, so the newest row stays in view.
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1...4 : 1...8)
                 .onKeyPress(.escape) {
@@ -511,7 +511,7 @@ struct AddMenu: View {
             // A bar's button keeps its size at every text size, as the system's do; a long press shows it large.
             // In a ring, as Manus draws its `+`.
             Hugeicon("add", .body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(width: 32, height: 32)
                 .overlay(Circle().strokeBorder(Palette.divider, lineWidth: 1))
                 .frame(width: ComposerLayout.button, height: ComposerLayout.button)
@@ -597,7 +597,7 @@ struct PrimaryGlyph: View {
     var body: some View {
         // Ink, not the accent, as Manus's send and stop are: black on the light face, white on the dark.
         let (fill, ink): (Color, Color) = switch kind {
-        case .send where !enabled: (Palette.mark, Palette.ink3)
+        case .send where !enabled: (Palette.mark, Theme.tertiary)
         case .stop, .send, .queue, .steer: (Fill.primary, Fill.onPrimary)
         }
         Hugeicon(kind.symbol, kind == .stop ? .caption : .subheadline)

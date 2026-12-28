@@ -264,18 +264,18 @@ private struct ReviewRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 Text(review.title)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(ax ? 6 : 2)
                 Text(ReviewWords.reach(review))
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 if let words = ReviewStage(review.state).words {
                     Text(words)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -400,21 +400,21 @@ private struct ReviewDrafts: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(ReviewWords.reach(review))
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 if let words = ReviewStage(review.state).words {
                     Text(words)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                 }
             }
             if let note = review.note, !note.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your last note")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(Spacing.sixteen)
@@ -442,12 +442,12 @@ private struct ReviewItemView: View {
             if !place.isEmpty {
                 Text(place)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             if let title = item.title, !title.isEmpty {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityAddTraits(.isHeader)
             }
             VStack(alignment: .leading, spacing: Spacing.sixteen) {
@@ -508,7 +508,7 @@ private struct ReviewPictures: View {
             ForEach(files.filter { !$0.isImage }) { file in
                 Label(file.name, hugeicon: FileKind.symbol(file.name))
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .quickLookPreview($previewing, in: images.compactMap { pictures[$0.path]?.file })
@@ -527,7 +527,7 @@ private struct ReviewPictures: View {
                     .clipShape(RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous)
-                            .strokeBorder(Palette.line, lineWidth: 1 / displayScale)
+                            .strokeBorder(Theme.separator, lineWidth: 1 / displayScale)
                     }
                     .transition(.opacity)
             } else {
@@ -567,7 +567,7 @@ private struct DecisionDock: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(ReviewWords.approving(review))
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 choose(.approve)
@@ -611,7 +611,7 @@ private struct DecisionDock: View {
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
-        .tint(Palette.ink)
+        .tint(Theme.label)
         Button {
             choose(.reject)
         } label: {
@@ -639,13 +639,13 @@ private struct DecisionNoteSheet: View {
             Form {
                 Section {
                     TextField(note.prompt, text: $text,
-                              prompt: Text(note.prompt).foregroundStyle(Palette.ink3), axis: .vertical)
-                        .tint(Palette.accent)
+                              prompt: Text(note.prompt).foregroundStyle(Theme.tertiary), axis: .vertical)
+                        .tint(Theme.accent)
                         .lineLimit(3...10)
                         .focused($focused)
                         .listRowBackground(Fill.card)
                 } footer: {
-                    Text(note.footer).foregroundStyle(Palette.ink2)
+                    Text(note.footer).foregroundStyle(Theme.secondary)
                 }
             }
             .scrollContentBackground(.hidden)

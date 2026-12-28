@@ -82,12 +82,12 @@ struct UserBubble: View {
             Spacer(minLength: 56)
             if saved {
                 Hugeicon("savedFilled", .footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .accessibilityLabel("Saved")
             }
             Text(findMark?.marked(Self.named(text)) ?? Self.named(text))
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .padding(.horizontal, Spacing.sixteen)
                 .padding(.vertical, Spacing.eight)
                 .background(Fill.bubble, in: RoundedRectangle(cornerRadius: Radius.bubble, style: .continuous))
@@ -115,7 +115,7 @@ struct UserBubble: View {
         for chip in Mentions.chips(in: text) {
             shown += AttributedString(text[cursor..<chip.range.lowerBound])
             var name = AttributedString("@\(chip.label)")
-            name.foregroundColor = Palette.accent
+            name.foregroundColor = Theme.accent
             name.font = .body.weight(.medium)
             shown += name
             cursor = chip.range.upperBound
@@ -178,7 +178,7 @@ struct OutgoingStatusView: View {
                 HStack(spacing: Spacing.eight) {
                     Button("Delete", role: .destructive) { model.discard(item) }
                     Button("Try again") { model.retry(item) }
-                        .tint(Palette.ink)
+                        .tint(Theme.label)
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
@@ -303,7 +303,7 @@ private struct ToolGroupLine: View {
                     ToolStateGlyph(state: state, kind: kind, waiting: waiting)
                 } label: {
                     Text(words)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 } end: {
                     if state == .error { FailedPill() }
                 }
@@ -343,10 +343,10 @@ struct FoldedWork: View {
             } label: {
                 LedgerRow(open: open, fillsWhenOpen: false) {
                     Hugeicon("toolLayers", .callout)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 } label: {
                     Text(Self.summary(rows))
-                        .foregroundStyle(open ? Palette.ink : Palette.ink2)
+                        .foregroundStyle(open ? Theme.label : Theme.secondary)
                 } end: {
                     EmptyView()
                 }
@@ -423,7 +423,7 @@ struct LiveLine: View {
                 .accessibilityHidden(true)
             Text(word)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .shimmer(when: true)
         }
         .frame(minHeight: 32)
@@ -646,7 +646,7 @@ extension View {
     func steps() -> some View {
         padding(.leading, 13)
             .overlay(alignment: .leading) {
-                Rectangle().fill(Palette.lineStrong).frame(width: 1)
+                Rectangle().fill(Theme.separatorStrong).frame(width: 1)
             }
             .padding(.leading, 7)
             .padding(.bottom, 6)
@@ -686,7 +686,7 @@ struct LedgerRow<Glyph: View, Label: View, End: View>: View {
                 }
             }
             .font(.footnote.monospacedDigit())
-            .foregroundStyle(Palette.ink3)
+            .foregroundStyle(Theme.tertiary)
         }
         .frame(minHeight: 32)
         .padding(.horizontal, isOpen ? 8 : 0)
@@ -746,7 +746,7 @@ private struct ToolLine: View {
                     // set at its own width, a long name pushed every row of the transcript off screen.
                     Text(words.verb)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .layoutPriority(1)
                     if let object = words.object {
                         ToolObject(text: ToolWords.shown(object, kind: kind), code: kind.objectIsCode)
@@ -783,16 +783,16 @@ private struct ToolLine: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 7) {
                     if kind == .run {
-                        Text("$").foregroundStyle(Palette.ink3)
+                        Text("$").foregroundStyle(Theme.tertiary)
                     }
                     Text(ToolWords.shown(summary, kind: kind))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
                     Text("\(lines.count) \(lines.count == 1 ? "line" : "lines")")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .padding(.trailing, 6)
                 }
                 .font(.custom(RealmType.monoName, size: 12.5, relativeTo: .footnote))
@@ -805,7 +805,7 @@ private struct ToolLine: View {
                     Text(lines.prefix(Self.previewLines).joined(separator: "\n"))
                         .font(.custom(RealmType.monoName, size: 12, relativeTo: .caption))
                         .lineSpacing(19 - 12 * 1.32)
-                        .foregroundStyle(detail == nil ? Palette.ink2 : Palette.ink)
+                        .foregroundStyle(detail == nil ? Theme.secondary : Theme.label)
                         .textSelection(.enabled)
                         .fixedSize()
                         .padding(.horizontal, 12)
@@ -842,7 +842,7 @@ private struct ToolObject: View {
                 Text(text).font(.footnote)
             }
         }
-        .foregroundStyle(Palette.ink2)
+        .foregroundStyle(Theme.secondary)
         .lineLimit(1)
         .truncationMode(.middle)
     }
@@ -858,9 +858,9 @@ private struct ToolStateGlyph: View {
 
     var body: some View {
         let (symbol, color): (String, Color) = switch state {
-        case .running where waiting: ("alertCircle", Palette.ink2)
+        case .running where waiting: ("alertCircle", Theme.secondary)
         case .running: ("progress.indicator", Tone.working.agentColor)
-        case .done: (kind.glyph, Palette.ink3)
+        case .done: (kind.glyph, Theme.tertiary)
         case .error: ("errorCircle", Tone.failed.agentColor)
         }
         Hugeicon(symbol, .callout)
@@ -882,7 +882,7 @@ private struct OutputSheet: View {
             ScrollView([.horizontal, .vertical]) {
                 Text(output)
                     .mono(.caption)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .textSelection(.enabled)
                     .fixedSize()
                     .padding(16)
@@ -917,11 +917,11 @@ private struct ThinkingLine: View {
             } label: {
                 LedgerRow(open: open) {
                     Hugeicon("context", .callout)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 } label: {
                     Text("Thinking")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                 } end: {
                     EmptyView()
                 }
@@ -934,7 +934,7 @@ private struct ThinkingLine: View {
                 Text(text)
                     .font(.subheadline)
                     .italic()
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 16)
@@ -954,13 +954,13 @@ struct PlanCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Label("Plan", hugeicon: "plan")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 Spacer(minLength: 8)
                 if !steps.isEmpty {
                     Text(PlanSteps.progress(steps))
                         .font(.footnote)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             if !steps.isEmpty {
@@ -990,8 +990,8 @@ struct PlanSteps: View {
                         .glyphColumn(22, relativeTo: .body)
                     Text(step.text)
                         .font(.body)
-                        .foregroundStyle(step.status == "completed" ? Palette.ink2 : Palette.ink)
-                        .strikethrough(step.status == "completed", color: Palette.ink3)
+                        .foregroundStyle(step.status == "completed" ? Theme.secondary : Theme.label)
+                        .strikethrough(step.status == "completed", color: Theme.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
@@ -1062,11 +1062,11 @@ struct ChangesCard: View {
             VStack(alignment: .leading, spacing: Spacing.eight) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Hugeicon("diff", .footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(changes.map(ChangesWords.files) ?? summary)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .lineLimit(ax ? 4 : 2)
                         if ax, let changes, changes.countsLines {
                             LineCounts(additions: changes.additions, deletions: changes.deletions)
@@ -1077,7 +1077,7 @@ struct ChangesCard: View {
                         LineCounts(additions: changes.additions, deletions: changes.deletions)
                     }
                     Hugeicon("chevronRight", .caption)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 }
                 if let changes {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1086,7 +1086,7 @@ struct ChangesCard: View {
                             line {
                                 Text(ChangesWords.name(file.path))
                                     .mono(.footnote)
-                                    .foregroundStyle(Palette.ink2)
+                                    .foregroundStyle(Theme.secondary)
                                     .lineLimit(ax ? 3 : 1)
                                     .truncationMode(.middle)
                                 if !ax { Spacer(minLength: 8) }
@@ -1096,7 +1096,7 @@ struct ChangesCard: View {
                         if changes.totalFiles > Self.listed {
                             Text("\(changes.totalFiles - Self.listed) more")
                                 .font(.footnote)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                         }
                     }
                     .padding(.leading, 24)
@@ -1136,7 +1136,7 @@ struct LineCounts: View {
         if binary {
             Text("Binary")
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .fixedSize()
         } else {
             HStack(spacing: 6) {
@@ -1195,7 +1195,7 @@ struct MadeFilesRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(summary)
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             ScrollView(.horizontal) {
                 HStack(spacing: Spacing.eight) {
                     ForEach(files, id: \.path) { file in
@@ -1244,18 +1244,18 @@ private struct FileTile: View {
                         .overlay {
                             // A picture's edge, so a dark one does not bleed into the ground.
                             RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                                .strokeBorder(Palette.line, lineWidth: 1 / displayScale)
+                                .strokeBorder(Theme.separator, lineWidth: 1 / displayScale)
                         }
                         .transition(.opacity)
                 } else {
                     Hugeicon(FileKind.symbol(file.path), .title3)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .frame(width: side, height: side)
             Text(file.name)
                 .font(.caption)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(2)
                 .truncationMode(.middle)
                 .multilineTextAlignment(.center)
@@ -1299,7 +1299,7 @@ private struct NoticeLine: View {
     var body: some View {
         Label(text, hugeicon: "info")
             .font(.footnote)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
     }
@@ -1324,15 +1324,15 @@ private struct MoveLine: View {
                     ProgressView()
                         .controlSize(.mini)
                     Text(text)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             case .moved, .failed:
                 // The mark is part of the sentence, so a line that wraps stays centred as one.
                 let mark = move == .moved
-                    ? Hugeicon.inline("arrowRight", .footnote).foregroundStyle(Palette.ink2)
+                    ? Hugeicon.inline("arrowRight", .footnote).foregroundStyle(Theme.secondary)
                     : Hugeicon.inline("alert", .footnote).foregroundStyle(Tone.failed.agentColor)
                 Text("\(mark) \(text)")
-                    .foregroundStyle(move == .failed ? Palette.ink : Palette.ink2)
+                    .foregroundStyle(move == .failed ? Theme.label : Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(text)
             }
@@ -1340,7 +1340,7 @@ private struct MoveLine: View {
                 // A reason is often git's own output, read line by line from the left.
                 Text(detail)
                     .mono(.caption)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .lineLimit(move == .failed ? 6 : 2)
                     .truncationMode(move == .failed ? .tail : .middle)
                     .multilineTextAlignment(move == .failed ? .leading : .center)
@@ -1371,11 +1371,11 @@ private struct ErrorCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(text)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 if let hint, !hint.isEmpty {
                     Text(hint)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -1396,7 +1396,7 @@ struct OpenOnMacView: View {
     var body: some View {
         Label(Self.words, hugeicon: "laptop")
             .font(.footnote)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity)
             .accessibilityLabel("\(Self.words). This iPhone cannot show it yet.")
             .accessibilityIdentifier("open-on-mac-\(kind)")

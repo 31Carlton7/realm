@@ -33,7 +33,7 @@ public struct ConnectedMac: Sendable, Equatable {
     /// Socket created → channel ready: what a person waits for.
     public let connect: Duration
 
-    init(name: String, server: String, relay: URL? = nil, handshake: Duration, connect: Duration) {
+    public init(name: String, server: String, relay: URL? = nil, handshake: Duration, connect: Duration) {
         self.name = name
         self.server = server
         self.relay = relay

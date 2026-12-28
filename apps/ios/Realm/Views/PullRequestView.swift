@@ -58,17 +58,17 @@ struct PullRequestView: View {
                     StatePill(pr: pr)
                     Text(pr.title)
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     Text("\(pr.author ?? "ghost") · \(PullRequestWords.ago(pr.createdAt))")
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                     HStack(spacing: 6) {
                         Text("\(pr.headOwner.map { "\($0):" } ?? "")\(pr.head)")
                         Hugeicon("arrowRight", .caption).accessibilityLabel("into")
                         Text(pr.base)
                     }
                     .mono(.caption)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 }
@@ -91,22 +91,22 @@ struct PullRequestView: View {
                         .listRowBackground(Fill.card)
                 }
             } header: {
-                Text("Files changed · \(pr.changedFiles)").foregroundStyle(Palette.ink2)
+                Text("Files changed · \(pr.changedFiles)").foregroundStyle(Theme.secondary)
             } footer: {
-                if pr.filesTruncated { Text("GitHub lists the first 3,000.").foregroundStyle(Palette.ink2) }
+                if pr.filesTruncated { Text("GitHub lists the first 3,000.").foregroundStyle(Theme.secondary) }
             }
             Section(pr.comments.total > 0 ? "Comments · \(pr.comments.total)" : "Comments") {
                 if pr.comments.recent.isEmpty {
-                    Text("No comments").foregroundStyle(Palette.ink2).listRowBackground(Fill.card)
+                    Text("No comments").foregroundStyle(Theme.secondary).listRowBackground(Fill.card)
                 }
                 ForEach(Array(pr.comments.recent.enumerated()), id: \.offset) { _, comment in
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(comment.author ?? "ghost") · \(PullRequestWords.ago(comment.createdAt))")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                         Text(comment.body)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                     }
                     .padding(.vertical, 2)
                     .listRowBackground(Fill.card)
@@ -114,15 +114,15 @@ struct PullRequestView: View {
             }
             Section(head: "Reviews") {
                 if pr.reviewers.isEmpty {
-                    Text("Nobody yet").foregroundStyle(Palette.ink2).listRowBackground(Fill.card)
+                    Text("Nobody yet").foregroundStyle(Theme.secondary).listRowBackground(Fill.card)
                 }
                 ForEach(pr.reviewers, id: \.name) { reviewer in
                     HStack {
                         Text(reviewer.team ? "\(reviewer.name) (team)" : reviewer.name)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                         Spacer()
                         Text(PullRequestWords.reviewer(reviewer.state))
-                            .foregroundStyle(reviewer.state == "changes_requested" ? Tone.waiting.agentColor : Palette.ink2)
+                            .foregroundStyle(reviewer.state == "changes_requested" ? Tone.waiting.agentColor : Theme.secondary)
                     }
                     .font(.subheadline)
                     .listRowBackground(Fill.card)
@@ -131,7 +131,7 @@ struct PullRequestView: View {
             Section(head: "Description") {
                 Group {
                     if body.isEmpty {
-                        Text("No description provided.").foregroundStyle(Palette.ink2)
+                        Text("No description provided.").foregroundStyle(Theme.secondary)
                     } else {
                         MarkdownView(body)
                     }
@@ -163,7 +163,7 @@ private struct StatePill: View {
         let state = PullRequestWords.state(pr)
         Label(state.word, hugeicon: state.symbol)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Theme.label)
             .padding(.horizontal, Spacing.eight)
             .padding(.vertical, 4)
             .background(Palette.mark, in: Capsule())
@@ -176,10 +176,10 @@ private struct FactRow: View {
 
     var body: some View {
         Label {
-            Text(fact.text).foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Palette.ink)
+            Text(fact.text).foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Theme.label)
         } icon: {
             Hugeicon(fact.icon ?? Self.symbol(fact.tone))
-                .foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Palette.ink2)
+                .foregroundStyle(fact.tone == .bad ? Tone.failed.agentColor : Theme.secondary)
         }
         .font(.subheadline)
     }
@@ -202,13 +202,13 @@ private struct CheckRow: View {
         let failed = check.state == "failure"
         HStack(spacing: Spacing.eight) {
             Hugeicon(Self.symbol(check.state))
-                .foregroundStyle(failed ? Tone.failed.agentColor : Palette.ink3)
+                .foregroundStyle(failed ? Tone.failed.agentColor : Theme.tertiary)
                 .frame(width: 24)
             Text(check.name)
-                .foregroundStyle(failed ? Tone.failed.agentColor : Palette.ink)
+                .foregroundStyle(failed ? Tone.failed.agentColor : Theme.label)
             Spacer()
             Text(Self.word(check.state))
-                .foregroundStyle(failed ? Tone.failed.agentColor : Palette.ink2)
+                .foregroundStyle(failed ? Tone.failed.agentColor : Theme.secondary)
             if let url = check.url.flatMap(URL.init(string:)) {
                 Link(destination: url) {
                     Hugeicon("external", .caption)

@@ -66,17 +66,17 @@ struct TabChip: View {
     var body: some View {
         HStack(spacing: 8) {
             Hugeicon(TabWords.glyph(tab.kind), .body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(Mentions.tabName(tab))
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 HStack(spacing: 0) {
-                    Text(TabWords.line(tab, detail: detail, card: card)).foregroundStyle(Palette.ink2)
+                    Text(TabWords.line(tab, detail: detail, card: card)).foregroundStyle(Theme.secondary)
                     if let flag = TabWords.flag(card) {
-                        Text(" · ").foregroundStyle(Palette.ink2)
-                        Text(flag).foregroundStyle(Palette.ink2)
+                        Text(" · ").foregroundStyle(Theme.secondary)
+                        Text(flag).foregroundStyle(Theme.secondary)
                     }
                 }
                 .font(.caption)
@@ -85,7 +85,7 @@ struct TabChip: View {
             }
             if removable {
                 Hugeicon("close", .caption)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
             }
         }
         .padding(.horizontal, Spacing.eight)

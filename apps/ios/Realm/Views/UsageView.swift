@@ -48,7 +48,7 @@ struct WindowReading: Equatable {
 /// words saying which; the accent otherwise. The Mac's PlanCard draws past it in red.
 enum WindowTone {
     static func of(_ plan: PlanLimits, _ window: PlanWindow) -> Color {
-        plan.warns(window) ? Tone.waiting.agentColor : Palette.accent
+        plan.warns(window) ? Tone.waiting.agentColor : Theme.accent
     }
 }
 
@@ -111,7 +111,7 @@ struct SpendReading: Equatable {
     var tone: Color {
         switch level {
         case .near, .over: Tone.waiting.agentColor
-        case .within, nil: Palette.accent
+        case .within, nil: Theme.accent
         }
     }
 }
@@ -142,7 +142,7 @@ struct UsageView: View {
                     } header: {
                         Text(reporting.isEmpty ? "Plans" : "Other agents")
                             .textCase(nil)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
             }
@@ -193,7 +193,7 @@ private struct PlanSection: View {
             if let alert = plan.alert {
                 Label {
                     Text(alert)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                 } icon: {
                     Hugeicon("alert")
                         .foregroundStyle(Tone.waiting.agentColor)
@@ -210,14 +210,14 @@ private struct PlanSection: View {
             HStack(spacing: 6) {
                 AgentMark(kind: plan.agent, mark: plan.agentMark, colored: true, size: 17, relativeTo: .body)
                 Text(PlanWords.title(plan))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             .textCase(nil)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
         } footer: {
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                if let age = PlanWords.age(plan.at, now: context.date) { Text(age).foregroundStyle(Palette.ink2) }
+                if let age = PlanWords.age(plan.at, now: context.date) { Text(age).foregroundStyle(Theme.secondary) }
             }
         }
     }
@@ -235,7 +235,7 @@ private struct WindowRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(window.label)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 if let fraction = reading.fraction {
                     Gauge(value: fraction) { EmptyView() }
                         .gaugeStyle(.linearCapacity)
@@ -245,7 +245,7 @@ private struct WindowRow: View {
                 Text(reading.words)
                     .font(.footnote)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .ignore)
@@ -265,10 +265,10 @@ private struct SilentPlanRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(PlanWords.title(plan))
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 Text(plan.unavailable ?? "Nothing reported yet.")
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .listRowBackground(Fill.card)
@@ -288,7 +288,7 @@ private struct SpendSection: View {
                 Text(reading.total)
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 if let fraction = reading.fraction {
                     Gauge(value: fraction) { EmptyView() }
                         .gaugeStyle(.linearCapacity)
@@ -298,7 +298,7 @@ private struct SpendSection: View {
                 Text(reading.words)
                     .font(.footnote)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             .padding(.vertical, 4)
             .listRowBackground(Fill.card)
@@ -306,7 +306,7 @@ private struct SpendSection: View {
         } header: {
             Text("\(Date().formatted(.dateTime.month(.wide))) so far")
                 .textCase(nil)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
         }
         if !spend.topSessions.isEmpty {
             Section {
@@ -316,18 +316,18 @@ private struct SpendSection: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(session.title.isEmpty ? "Untitled session" : session.title)
                                     .font(.body)
-                                    .foregroundStyle(Palette.ink)
+                                    .foregroundStyle(Theme.label)
                                     .lineLimit(2)
                                 Text(session.spaceName)
                                     .font(.footnote)
-                                    .foregroundStyle(Palette.ink2)
+                                    .foregroundStyle(Theme.secondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 8)
                             Text(Money.text(session.cost))
                                 .font(.subheadline)
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                         }
                     }
                     .listRowBackground(Fill.card)
@@ -335,7 +335,7 @@ private struct SpendSection: View {
             } header: {
                 Text("Costliest sessions")
                     .textCase(nil)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
     }

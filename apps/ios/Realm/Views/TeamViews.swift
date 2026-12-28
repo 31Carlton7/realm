@@ -54,7 +54,7 @@ struct TeammateAvatar: View {
                     }
                     Text(teammate.name)
                         .font(.footnote.weight(unread ? .semibold : .regular))
-                        .foregroundStyle(unread ? Palette.ink : Palette.ink2)
+                        .foregroundStyle(unread ? Theme.label : Theme.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
                 }
@@ -85,7 +85,7 @@ struct TeamSection: View {
                 NavigationLink(value: Route.team) {
                     Text("All \(count) teammates")
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -95,7 +95,7 @@ struct TeamSection: View {
         } header: {
             // The button over the head rather than beside it, so the head's ground runs edge to edge.
             SectionHead(title: "Team") {
-                Hugeicon("team").foregroundStyle(Palette.ink2)
+                Hugeicon("team").foregroundStyle(Theme.secondary)
             }
             .overlay(alignment: .trailing) {
                 NewTeammateButton(spaceId: spaceId)
@@ -181,7 +181,7 @@ struct NewTeammateButton: View {
         Button("New teammate", hugeicon: "add") { model.newTeammateSpace = spaceId }
             .labelStyle(.iconOnly)
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
             .disabled(spaceId == nil || !model.isConnected || model.agentList == nil)
@@ -203,14 +203,14 @@ struct ArchivedTeam: View {
             HStack(spacing: 8) {
                 Text("Archived")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 Text("\(teammates.count)")
                     .font(.footnote)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                 Spacer()
                 Hugeicon("chevronRight", .footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .rotationEffect(.degrees(open ? 90 : 0))
             }
             .contentShape(Rectangle())
@@ -231,7 +231,7 @@ struct ArchivedTeam: View {
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button("Unarchive", hugeicon: "undo") { Task { await model.archive(teammate, false) } }
-                            .tint(Palette.accentFill)
+                            .tint(Theme.accentFill)
                             .disabled(!model.isConnected)
                     }
                     .accessibilityIdentifier("archived-\(teammate.handle)")
@@ -259,17 +259,17 @@ struct TeammateLink: View {
         .contextMenu { TeammateMenu(teammate: teammate, archiving: $archiving) }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Archive", hugeicon: "archive") { archiving = true }
-                .tint(Palette.accentFill)
+                .tint(Theme.accentFill)
                 .disabled(!model.isConnected)
             Button("Edit", hugeicon: "edit") { model.teammateEditing = teammate.id }
-                .tint(Palette.ink2)
+                .tint(Theme.secondary)
                 .disabled(!model.isConnected)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button(teammate.lead ? "Not the Lead" : "Make Lead", hugeicon: teammate.lead ? "star" : "star") {
                 Task { await model.toggleLead(teammate) }
             }
-            .tint(Palette.accentFill)
+            .tint(Theme.accentFill)
             .disabled(!model.isConnected)
         }
         .sensoryFeedback(.selection, trigger: teammate.lead)
@@ -349,11 +349,11 @@ struct TeammateRowView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(teammate.name)
                         .font(.body.weight(unread ? .semibold : .medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                     Text("@\(teammate.handle)")
                         .mono(.footnote)
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                         .layoutPriority(-1)
                     Spacer(minLength: 0)
@@ -362,7 +362,7 @@ struct TeammateRowView: View {
                             Text(Ago.text(at, now: context.date))
                                 .font(.footnote)
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.ink3)
+                                .foregroundStyle(Theme.tertiary)
                         }
                         .fixedSize()
                     }
@@ -391,7 +391,7 @@ private struct TeammateDoing: View {
         HStack(spacing: 6) {
             if let space {
                 SpaceGlyph(space: space, size: 15, relativeTo: .footnote, tiled: true)
-                Text(space.name).foregroundStyle(Palette.ink2).lineLimit(1).layoutPriority(1)
+                Text(space.name).foregroundStyle(Theme.secondary).lineLimit(1).layoutPriority(1)
                 if !doing.isEmpty { Text("·") }
             }
             if !archived, let word = TeammateWords.state(teammate.state) {
@@ -407,11 +407,11 @@ private struct TeammateDoing: View {
             if !doing.isEmpty {
                 Text(doing)
                     .lineLimit(1)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink3)
+        .foregroundStyle(Theme.tertiary)
         .accessibilityHidden(true)
     }
 }
@@ -443,10 +443,10 @@ struct TeammateTitle: View {
             VStack(alignment: .leading, spacing: Spacing.two) {
                 Text(teammate.name)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 Text(line)
                     .font(.caption)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .lineLimit(1)
@@ -470,7 +470,7 @@ struct TeammateSpeaker: View {
             TeammateSpaceMark(teammate: teammate, size: 20)
             Text(teammate.name)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -499,11 +499,11 @@ struct TeammateCallLine: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(name)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                         if teammate != nil {
                             Text("@\(call.handle)")
                                 .mono(.caption)
-                                .foregroundStyle(Palette.ink3)
+                                .foregroundStyle(Theme.tertiary)
                         }
                         Spacer(minLength: 4)
                         CallStanding(standing: standing)
@@ -512,7 +512,7 @@ struct TeammateCallLine: View {
                     if !call.message.isEmpty {
                         Text(call.message)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .lineLimit(3)
                             .multilineTextAlignment(.leading)
                     }
@@ -568,7 +568,7 @@ struct TeammateSaid: View {
                 TeammateMark(icon: teammate?.icon, size: 20, lead: teammate?.lead ?? false)
                 Text(teammate?.name ?? "A teammate")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
             }
             .accessibilityElement(children: .combine)
             MarkdownView(text)

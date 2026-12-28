@@ -352,13 +352,13 @@ private struct ScheduleEmpty: View {
         VStack(alignment: .leading, spacing: Spacing.eight) {
             Text("Schedule a task")
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
             Text("Realm starts an agent in one of your spaces on the clock you set, and keeps each run here to read and carry on.")
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             Button("New task", action: start)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.accentInk)
+                .foregroundStyle(Theme.accentText)
                 .padding(.top, 2)
                 .accessibilityIdentifier("task-new-empty")
         }
@@ -377,11 +377,11 @@ private struct SuggestionLine: View {
         VStack(alignment: .leading, spacing: Spacing.four) {
             Text(idea.title)
                 .font(.body)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(idea.blurb)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .lineLimit(2)
         }
         .padding(.vertical, 2)
@@ -507,14 +507,14 @@ private struct TaskRow: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if ScheduleWords.editable(task) {
                 Button("Delete", hugeicon: "trash") { deleting = true }
-                    .tint(Palette.dangerFill)
+                    .tint(Theme.destructiveFill)
             }
             if ScheduleWords.editable(task), !ScheduleWords.finished(task) {
                 Button(task.enabled ? "Pause" : "Resume", hugeicon: task.enabled ? "pause" : "play") { actions.setEnabled(!task.enabled, task) }
-                    .tint(Palette.ink2)
+                    .tint(Theme.secondary)
             }
             Button("Run now", hugeicon: "playFilled") { actions.runNow(task) }
-                .tint(Palette.accentFill)
+                .tint(Theme.accentFill)
         }
         .contextMenu {
             TaskMenuItems(task: task, actions: actions, edit: edit) { deleting = true }
@@ -547,12 +547,12 @@ private struct TaskLine: View {
             VStack(alignment: .leading, spacing: Spacing.four) {
                 Text(task.title)
                     .font(.body.weight(unread ? .semibold : .regular))
-                    .foregroundStyle(task.enabled ? Palette.ink : Palette.ink2)
+                    .foregroundStyle(task.enabled ? Theme.label : Theme.secondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2)
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(ScheduleWords.line(task, now: context.date))
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 targetLine
             }
@@ -583,7 +583,7 @@ private struct TaskLine: View {
                 .truncationMode(.middle)
         }
         .font(.footnote)
-        .foregroundStyle(Palette.ink3)
+        .foregroundStyle(Theme.tertiary)
     }
 }
 
@@ -682,15 +682,15 @@ struct ScheduledTaskView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(task.title)
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     Text(task.enabled ? task.when : "\(task.when) · Paused")
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 if let goal = task.goal {
                     Text(goal)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .textSelection(.enabled)
                 }
                 facts(task, teammate: teammate)
@@ -763,7 +763,7 @@ struct ScheduledTaskView: View {
         } else {
             Text(ScheduleWords.noRuns(task))
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -771,7 +771,7 @@ struct ScheduledTaskView: View {
 /// A line of what a task works with: its mark in a column of its own, so the words line up.
 private struct TaskFact<Mark: View>: View {
     let words: String
-    var tone: Color = Palette.ink2
+    var tone: Color = Theme.secondary
     @ViewBuilder let mark: Mark
     @ScaledMetric(relativeTo: .subheadline) private var markWidth: CGFloat = 20
 
@@ -801,25 +801,25 @@ private struct LastRunLine: View {
                 HStack(spacing: 6) {
                     Text(title)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     if let state { TaskRunWord(state: state) }
                 }
                 if let detail {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
                 if let error {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(4)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if opens {
                 Hugeicon("chevronRight", .footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .accessibilityHidden(true)
             }
         }
