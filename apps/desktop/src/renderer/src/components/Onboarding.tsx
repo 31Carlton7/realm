@@ -398,7 +398,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
     foot = (
       <div className="agent-card-signin">
         <span className="agent-card-status" data-busy><Spinner size={12} />Installing {copy.name}…</span>
-        {tail && <span className="agent-card-tail" title={job.command}>{tail}</span>}
+        {tail && !details && <span className="agent-card-tail" title={job.command}>{tail}</span>}
       </div>
     );
   } else if (a.state === "unknown") {

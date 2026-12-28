@@ -204,8 +204,11 @@ describe("first-run onboarding", () => {
     // Everything npm prints is one fold down, as it arrives; the card's own words stay on top.
     const id = store.getState().cliJobs.codex!.id;
     act(() => store.getState().applyCliOutput({ id, kind: "codex", chunk: "added 1 package in 3s\n" }));
+    expect(within(card("Codex")).getByText("added 1 package in 3s")).toBeInTheDocument();
     fireEvent.click(within(card("Codex")).getByRole("button", { name: "Codex details" }));
     expect(within(card("Codex")).getByLabelText("Install log")).toHaveTextContent("added 1 package in 3s");
+    // With the log open, its last line is not said twice above it.
+    expect(within(card("Codex")).getAllByText(/added 1 package in 3s/)).toHaveLength(1);
     expect(within(card("Codex")).getByText("npm install -g @openai/codex")).toBeInTheDocument();
     // A failed install keeps its log there, under the plain sentence and the way to try again.
     act(() => store.getState().applyCliDone({ id, kind: "codex", ok: false, code: 1, error: "npm exited with 1" }));
