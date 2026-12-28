@@ -10,12 +10,14 @@ const bodyOf = (selector: string): string => {
   expect(at, selector).toBeGreaterThan(-1);
   return css.slice(at, css.indexOf("}", at));
 };
-const px = (body: string, prop: string): number[] =>
-  (body.match(new RegExp(`${prop}:([^;]+)`))?.[1].match(/-?\d+(?:\.\d+)?px/g) ?? []).map(parseFloat);
+/** The lengths a declaration lists, in order; "0" counts as 0px. */
+const lengths = (body: string, prop: string): number[] =>
+  (body.match(new RegExp(`${prop}:([^;]+)`))?.[1] ?? "").trim().split(/[\s,()]+/).filter((v) => /^-?\d/.test(v)).map(parseFloat);
+const nth = (body: string, prop: string, i: number): number => lengths(body, prop)[i] ?? NaN;
 
 describe("tab hover fade", () => {
   const mask = bodyOf(".pane-tab:where(:not([data-active], [data-sound]):has(> .pane-tab-close)) .pane-tab-label");
-  const [clear, full] = px(mask, "mask-image");
+  const [clear = NaN, full = NaN] = (mask.match(/\d+px/g) ?? []).map(parseFloat);
 
   it("masks the label, never the title", () => {
     expect(mask).toContain("--tab-veil");
@@ -25,10 +27,10 @@ describe("tab hover fade", () => {
   });
 
   it("clears the ×, its hover disc included, from the label's right edge and no further", () => {
-    const tabPadEnd = parseFloat(bodyOf(".pane-tab").match(/padding:([^;]+)/)![1].trim().split(/\s+/)[1]);
-    const closeRight = px(bodyOf(".pane-tab:not([data-active]) .pane-tab-close"), "right")[0];
-    const closeW = px(bodyOf(".pane-tab .pane-tab-close"), "width")[0];
-    const disc = -px(bodyOf(":is(.pane-tab-close, .documents-tab-close, .tabs-list-close)::before"), "inset")[0];
+    const tabPadEnd = nth(bodyOf(".pane-tab"), "padding", 1);
+    const closeRight = nth(bodyOf(".pane-tab:not([data-active]) .pane-tab-close"), "right", 0);
+    const closeW = nth(bodyOf(".pane-tab .pane-tab-close"), "width", 0);
+    const disc = -nth(bodyOf(":is(.pane-tab-close, .documents-tab-close, .tabs-list-close)::before"), "inset", 0);
     expect(closeRight).toBe(tabPadEnd);
     expect(clear).toBeGreaterThanOrEqual(closeW + disc);
     expect(clear).toBeLessThanOrEqual(closeW + disc + 2);
