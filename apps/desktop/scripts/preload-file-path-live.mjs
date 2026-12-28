@@ -34,7 +34,7 @@ const accepted = new Set([real, fs.realpathSync(real)]);
 
 let app = null;
 try {
-  app = await launchLiveApp({ name: "preload-file-path" });
+  app = await launchLiveApp({ name: "preload-file-path", inspect: true });
   await setupLiveSpace(app.page, "Files");
   row("the preload ran in the window, sandboxed", true, await app.main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => ({ url: w.webContents.getURL().slice(0, 60), sandbox: (w.webContents.getLastWebPreferences() ?? {}).sandbox }))`));
 
