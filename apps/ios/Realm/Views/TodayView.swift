@@ -22,28 +22,15 @@ struct TodayView: View {
                     .listRowBackground(Color.clear)
             }
             if let home {
-                group("Needs your OK", sections.needsYou, home: home) { row in
-                    TodayRow(row: row, space: home.space(of: row), detail: waitingWords(row), trailing: answerable(row) == nil ? .chevron : .none) {
-                        if let request = answerable(row) {
-                            TodayAnswers(request: request, filled: row.id == firstAnswerable,
-                                         go: { go(request, in: row) },
-                                         later: { putOff.insert(request.requestId) })
-                        }
-                    }
-                }
-                group("Working on it", sections.working, home: home) { row in
-                    TodayRow(row: row, space: home.space(of: row), detail: row.spaceName, trailing: .working) { EmptyView() }
-                }
-                group("Ready for you", sections.ready, home: home) { row in
-                    TodayRow(row: row, space: home.space(of: row), detail: row.spaceName,
-                             trailing: .time(Date(timeIntervalSince1970: (row.activityAt ?? row.updatedAt) / 1000))) { EmptyView() }
-                }
+                group("Needs your OK", sections.needsYou) { needsRow($0, home: home, firstAnswerable: firstAnswerable) }
+                group("Working on it", sections.working) { workingRow($0, home: home) }
+                group("Ready for you", sections.ready) { readyRow($0, home: home) }
                 if sections.isEmpty {
                     EmptyState("Nothing waiting", icon: "chat", description: "Ask for something and it shows here.")
                         .listRowBackground(Color.clear)
                 }
             } else if model.shownLinkStatus.kind == .connecting || model.isConnected {
-                LoadingSections()
+                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }
         .listStyle(.insetGrouped)
@@ -59,9 +46,29 @@ struct TodayView: View {
         }
     }
 
+    private func needsRow(_ row: SessionRow, home: Home, firstAnswerable: String?) -> some View {
+        let request = answerable(row)
+        return TodayRow(row: row, space: home.space(of: row), detail: waitingWords(row), trailing: request == nil ? .chevron : .none) {
+            if let request {
+                TodayAnswers(request: request, filled: row.id == firstAnswerable,
+                             go: { go(request, in: row) },
+                             later: { putOff.insert(request.requestId) })
+            }
+        }
+    }
+
+    private func workingRow(_ row: SessionRow, home: Home) -> some View {
+        TodayRow(row: row, space: home.space(of: row), detail: row.spaceName, trailing: .working) { EmptyView() }
+    }
+
+    private func readyRow(_ row: SessionRow, home: Home) -> some View {
+        let at = Date(timeIntervalSince1970: (row.activityAt ?? row.updatedAt) / 1000)
+        return TodayRow(row: row, space: home.space(of: row), detail: row.spaceName, trailing: .time(at)) { EmptyView() }
+    }
+
     /// A section of rows on one well, headed by its name and count; nothing when it has no rows.
     @ViewBuilder
-    private func group<Row: View>(_ title: String, _ rows: [SessionRow], home: Home,
+    private func group<Row: View>(_ title: String, _ rows: [SessionRow],
                                   @ViewBuilder row: @escaping (SessionRow) -> Row) -> some View {
         if !rows.isEmpty {
             Section {
