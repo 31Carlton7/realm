@@ -1774,6 +1774,13 @@ state change.
   it now lists the rest of the space's own sessions in place, and Activity keeps its own toggle. For
   the same reason a Needs you row drops the name of the space on screen — the column's head already
   says it, and the title needs the width — and keeps it in its accessible name.
+- A space's own sessions and the runs its schedules started are two sides of one list, Sessions |
+  Scheduled, on the one segmented control in the caption's place, so the list does not move down.
+  Each side keeps its own five and its own "Show all", and the "+" makes what that side lists: a
+  session, or a task in the Schedules page's own sheet. A space with no runs shows no switch, only
+  the caption. The side not showing wears the unread dot while something new rests there, so a run
+  that landed is seen without the list being changed for it (the owner: "tab switcher between
+  scheduled and regular messages").
 - A long list of choices folds after three rows (the owner, 11-17, on Appearance's themes and
   backgrounds: "there's just so many lists of items and there's a lot to scroll through"). Under the
   rows a "Show all <n>" names the whole list's count, as the sidebar's does, and opens the rest IN

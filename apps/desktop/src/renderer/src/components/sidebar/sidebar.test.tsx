@@ -405,6 +405,67 @@ describe("the space's sessions", () => {
     expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
+  it("switches between Sessions and Scheduled, each side its own five, remembered per space", async () => {
+    // THE MUTANTS: runs left among the chats; one side's count on both; the pick written for every
+    // space, or not written at all.
+    const runOf = (i: number) => session(`r${i}`, "s1", { title: `Run ${i}`, activityAt: 2000 + i, dispatchedBy: { kind: "run", sessionId: null } });
+    const chatOf = (i: number) => session(`c${i}`, "s1", { title: `Chat ${i}`, activityAt: 1000 + i });
+    const runs = Array.from({ length: 7 }, (_, i) => runOf(i));
+    const chats = Array.from({ length: 6 }, (_, i) => chatOf(i));
+    const homework = session("h1", "s2", { title: "Essay run", dispatchedBy: { kind: "run", sessionId: null } });
+    const { store, api } = await mount(home({
+      items: { s1: [...runs, ...chats].map((m) => sessionItem(m.id, "s1", m.title)), s2: [sessionItem("h1", "s2", "Essay run")] },
+      sessions: [...runs, ...chats, homework],
+    }));
+    const titles = () => rowsIn("Versed");
+    await waitFor(() => expect(titles()).toEqual(["Chat 5", "Chat 4", "Chat 3", "Chat 2", "Chat 1"]));
+    const sessions = within(section("Versed")).getByRole("radio", { name: "Sessions" });
+    expect(sessions).toBeChecked();
+    expect(within(section("Versed")).getByRole("button", { name: "Show all 6" })).toBeInTheDocument();
+    fireEvent.click(within(section("Versed")).getByRole("radio", { name: "Scheduled" }));
+    await waitFor(() => expect(titles()).toEqual(["Run 6", "Run 5", "Run 4", "Run 3", "Run 2"]));
+    expect(within(section("Versed")).getByRole("button", { name: "Show all 7" })).toBeInTheDocument();
+    expect(store.getState().sidebarSides).toEqual({ s1: "scheduled" });
+    await waitFor(() => expect(api.data.settings["ui.sidebarSides"]).toEqual({ s1: "scheduled" }));
+    // Another space opens on its own side.
+    await act(async () => { await store.getState().selectSpace("s2"); });
+    await waitFor(() => expect(within(section("Homework")).getByRole("radio", { name: "Sessions" })).toBeChecked());
+  });
+
+  it("draws no switch in a space with no runs, and falls back to Sessions when the last run goes", async () => {
+    // THE MUTANT: a switch drawn over an empty side, or the stored pick dropped with the last run.
+    const run = session("r1", "s1", { title: "Nightly", activityAt: 2000, dispatchedBy: { kind: "run", sessionId: null } });
+    const { store } = await mount(home({
+      items: { s1: [sessionItem("a", "s1", "Alpha"), sessionItem("r1", "s1", "Nightly")] },
+      sessions: [session("a", "s1", { title: "Alpha", activityAt: 1000 }), run],
+      settings: { "ui.sidebarSides": { s1: "scheduled" } },
+    }));
+    await act(() => store.getState().hydrateSidebarPrefs());
+    await waitFor(() => expect(rowsIn("Versed")).toEqual(["Nightly"]));
+    expect(screen.queryByRole("radio")).not.toBeNull();
+    fireEvent.click(within(section("Versed")).getByRole("button", { name: "Archive Nightly" }));
+    await waitFor(() => expect(rowsIn("Versed")).toEqual(["Alpha"]));
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(within(section("Versed")).getByText("Sessions")).toBeInTheDocument();
+    expect(store.getState().sidebarSides).toEqual({ s1: "scheduled" });
+  });
+
+  it("marks Scheduled while a run nobody has opened waits there, and opens Schedule a task from its +", async () => {
+    // THE MUTANTS: no mark for a never-opened run; the "+" on Scheduled making a session.
+    const run = session("r1", "s1", { title: "Nightly", activityAt: 2000, dispatchedBy: { kind: "run", sessionId: null }, seenSeq: 0, lastEventSeq: 5 });
+    const { store, api } = await mount(home({
+      items: { s1: [sessionItem("a", "s1", "Alpha"), sessionItem("r1", "s1", "Nightly")] },
+      sessions: [session("a", "s1", { title: "Alpha", activityAt: 1000 }), run],
+    }));
+    const scheduled = await within(section("Versed")).findByRole("radio", { name: "Scheduled, new runs" });
+    fireEvent.click(scheduled);
+    await waitFor(() => expect(within(section("Versed")).getByRole("radio", { name: "Scheduled" })).toBeChecked());
+    fireEvent.click(within(section("Versed")).getByRole("button", { name: "Schedule a task in this space" }));
+    expect(store.getState().pageOverlay).toMatchObject({ kind: "schedules-page", spaceId: "s1" });
+    expect(store.getState().scheduleTaskFor).toBe("s1");
+    expect(api.calls).not.toContain("createSession:claude");
+  });
+
   it("offers a new session in an empty space from the Sessions header", async () => {
     const { api, store } = await mount(home({ items: { s1: [], s2: [] }, sessions: [] }));
     fireEvent.click(within(section("Versed")).getByRole("button", { name: "New session in this space" }));
@@ -470,6 +531,8 @@ describe("a session's row", () => {
 
   it("wears a clock when a schedule started it", async () => {
     await mount(home({ sessions: [session("a", "s1", { title: "Alpha", dispatchedBy: { kind: "run", sessionId: null } }), session("b", "s2", {})] }));
+    // A run is listed on the Scheduled side.
+    fireEvent.click(await within(section("Versed")).findByRole("radio", { name: "Scheduled" }));
     const row = within(section("Versed")).getByRole("button", { name: /^Alpha/ });
     expect(row).toHaveAccessibleName("Alpha, from a schedule");
     expect(row.querySelector("svg")).not.toBeNull();
