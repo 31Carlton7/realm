@@ -330,6 +330,21 @@ describe("sub-agents of sub-agents — on by default, warned about, never capped
     expect(app.agentRuns.depthOf(newest(spaceId, known).id)).toBe(3);
   });
 
+  it("counts the whole tree, from the session the user is in, in the warning", async () => {
+    // THE MUTANT: count only the caller's own sub-agents, or only one level of the tree.
+    const { spaceId, parentId } = await boot({ script: longScript(60), delayMs: 50 });
+    for (let i = 0; i < 5; i++) await app.agentRuns.start({ sessionId: parentId, spaceId }, { goal: `lead's part ${i}` });
+    const child = app.sessions.list(spaceId).find((x) => x.id !== parentId)!;
+    for (let i = 0; i < 5; i++) await app.agentRuns.start({ sessionId: child.id, spaceId }, { goal: `child's part ${i}` });
+    const grandchild = app.sessions.list(spaceId).find((x) => x.dispatchedBy?.sessionId === child.id)!;
+    const tenRunning = await app.agentRuns.start({ sessionId: grandchild.id, spaceId }, { goal: "one more" });
+    expect(text(tenRunning)).not.toContain("running in this tree");
+    const elevenRunning = await app.agentRuns.start({ sessionId: grandchild.id, spaceId }, { goal: "and another" });
+    expect(elevenRunning.isError).toBe(false);
+    expect(text(elevenRunning)).toContain("11 sub-agents are running in this tree.");
+    await app.sessions.interrupt(parentId, { subAgents: "too" });
+  }, 20_000);
+
   it("a grandchild never gets a mode above its parent's, whatever it asks for", async () => {
     // THE MUTANT: cap a grandchild at the LEAD's mode instead of its own parent's.
     const { spaceId, parentId } = await boot({ parentMode: "bypassPermissions" });
