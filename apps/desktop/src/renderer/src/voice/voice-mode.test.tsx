@@ -270,20 +270,18 @@ describe("where voice mode is offered", () => {
 
   it("sets the voice, speed, pause and hands-free once it is on, and not before", async () => {
     (window as { realm?: unknown }).realm = { capabilities: platformCapabilities("darwin", "26.0"), voice: { voices: async () => [{ id: "zoe", name: "Zoe", language: "en-US" }, { id: "sam", name: "Samantha", language: "en-US" }] } };
-    try {
-      const { api, store } = await mount();
-      render(<StoreContext.Provider value={store}><DictationTab /></StoreContext.Provider>);
-      const voice = await screen.findByRole("combobox", { name: "Voice" });
-      const own = [voice, screen.getByRole("slider", { name: "Speaking speed" }), screen.getByRole("slider", { name: "Send after a pause of" }), screen.getByRole("switch", { name: "Listen hands-free" })];
-      for (const control of own) expect(control).toBeDisabled();
-      fireEvent.click(screen.getByRole("switch", { name: "Voice mode" }));
-      await waitFor(() => { for (const control of own) expect(control).toBeEnabled(); });
-      await screen.findByRole("option", { name: "Best installed (Zoe)" });
-      fireEvent.change(voice, { target: { value: "sam" } });
-      fireEvent.change(own[1]!, { target: { value: "1.2" } });
-      fireEvent.change(own[2]!, { target: { value: "1200" } });
-      fireEvent.click(own[3]!);
-      await waitFor(() => expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ conversation: true, microphone: null, voice: "sam", rate: 1.2, endOfTurnMs: 1200, handsFree: false }));
-    } finally { delete (window as { realm?: unknown }).realm; }
+    const { api, store } = await mount();
+    render(<StoreContext.Provider value={store}><DictationTab /></StoreContext.Provider>);
+    const voice = await screen.findByRole("combobox", { name: "Voice" });
+    const own = [voice, screen.getByRole("slider", { name: "Speaking speed" }), screen.getByRole("slider", { name: "Send after a pause of" }), screen.getByRole("switch", { name: "Listen hands-free" })];
+    for (const control of own) expect(control).toBeDisabled();
+    fireEvent.click(screen.getByRole("switch", { name: "Voice mode" }));
+    await waitFor(() => { for (const control of own) expect(control).toBeEnabled(); });
+    await screen.findByRole("option", { name: "Best installed (Zoe)" });
+    fireEvent.change(voice, { target: { value: "sam" } });
+    fireEvent.change(own[1]!, { target: { value: "1.2" } });
+    fireEvent.change(own[2]!, { target: { value: "1200" } });
+    fireEvent.click(own[3]!);
+    await waitFor(() => expect(api.data.settings[VOICE_PREFS_KEY]).toEqual({ conversation: true, microphone: null, voice: "sam", rate: 1.2, endOfTurnMs: 1200, handsFree: false }));
   });
 });
