@@ -50,7 +50,9 @@ const BLOCKS: Record<string, string> = {
     "a quick read-only lookup. `constraints.model` takes a model as the user says it (\"GPT-6 Luna\", \"Opus 5.5\") " +
     "and Realm runs it on the agent that has it; when the user names models for the work, start one sub-agent per " +
     "model. `agent_peers` and `agent_ask` put one question to another session here; `agent_answer` replies to one " +
-    "put to you.",
+    "put to you. When a sub-agent of yours is waiting on a question or an approval, `agent_wait`, `agent_status` or " +
+    "a message from Realm says so, and `agent_reply` answers it if the answer follows from what you know; the " +
+    "user's own things (passwords, payments, anything sent under their name) stay with the user.",
 
   "realm-ui":
     "- **Asking the user.** `ui_ask` puts up to four questions on Realm's own card and waits: a choice (with " +

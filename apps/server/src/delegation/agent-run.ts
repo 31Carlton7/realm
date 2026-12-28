@@ -14,6 +14,7 @@ import { commitOf, workBase } from "../workspace/main-branch";
 import { isFromSomeone, type SessionService } from "../sessions/service";
 import type { SkillsService } from "../skills/service";
 import type { DeferredDelegation } from "./deferred";
+import type { ChildRequests } from "./requests";
 import { editedPaths, neverBegan, workingMs, type ActiveRun, type DelegationEngine, type SettledRun, type WorktreeFiles } from "./engine";
 import { defaultModelLabel, delegableModels, modelMenu, resolveModelName, type ModelResolution, type ProbedAgent } from "./models";
 
@@ -158,6 +159,9 @@ export class AgentRunService {
     settings: SettingsLike;
     sessions: Pick<SessionService, "create" | "send" | "get" | "events" | "interrupt" | "setOptions" | "listAll" | "suggestTitle" | "retitleIf" | "onMessage" | "queuedFor" | "readFromAgents" | "setEnvironment" | "completeDeferredGroup" | "publishDelegationGroup">;
     deferred?: DeferredDelegation;
+    /** The cards this session's sub-agents are waiting on (`delegation/requests.ts`): a wait listens
+     *  for them, and its result and `agent_status` list them. */
+    childRequests?: Pick<ChildRequests, "listen" | "unheard" | "block">;
     rpc: Pick<RpcServer, "broadcast">;
     /** The shared settle/drain + run registry — the SAME instance `BrowserAgentService` uses. */
     engine: DelegationEngine;
@@ -768,6 +772,12 @@ export class AgentRunService {
     return `\n\nYour agents not yet collected: ${open.join(", ")}. After you answer this, call ${AGENT_WAIT_TOOL_NAME} with those handles.`;
   }
 
+  /** `agent_status`'s lines for the cards this session's sub-agents are waiting on, after a blank one. */
+  private cardLines(sessionId: string): string[] {
+    const cards = this.d.childRequests?.block(sessionId) ?? "";
+    return cards ? ["", cards] : [];
+  }
+
   /** `agent_run`'s progress: "Dark-mode toggle working, 2:10". */
   private runningLine(run: ActiveRun): string {
     const { title, needsYou } = this.described(run.childSessionId);
@@ -865,11 +875,16 @@ export class AgentRunService {
     const stopListening = returnOnMessage
       ? this.d.sessions.onMessage(ctx.sessionId, ({ queued }) => { queuedMessage ||= queued; woke.abort(); })
       : () => {};
+    // A card a sub-agent raised that this session may answer ends the wait the same way.
+    const requests = returnOnMessage ? this.d.childRequests : undefined;
+    let asked = requests?.unheard(ctx.sessionId) ?? false;
+    if (asked) woke.abort();
+    const stopHearing = requests?.listen(ctx.sessionId, () => { asked = true; woke.abort(); }) ?? (() => {});
     const outcome = await this.d.engine.awaitRuns(runs, mode, Date.now() + timeoutMs, this.pollMs, {
       onTick: () => ctx.progress?.(this.waitingLine(runs), runs.filter((r) => r.done !== null).length, runs.length),
       signal: ctx.signal,
       wake: woke.signal,
-    }).finally(stopListening);
+    }).finally(() => { stopListening(); stopHearing(); });
     // The caller cancelled the call: nothing is claimed, so every report is still there for the next
     // wait, and every message still in the queue.
     if (outcome === "aborted" || ctx.signal?.aborted) return err(`The wait was cancelled. Nothing was collected; ${AGENT_WAIT_TOOL_NAME} again to collect.`);
@@ -885,7 +900,9 @@ export class AgentRunService {
     const open = runs.filter((r) => r.done === null).map((r) => r.childSessionId);
     // One in line is not running: it is named on its own below (`notBegun`).
     const stillRunning = runs.filter((r) => r.done === null && r.place === undefined).map((r) => r.childSessionId);
-    const head = outcome === "woken"
+    const head = outcome === "woken" && asked && !queuedMessage
+      ? askedHead(settledRuns.length, runs.length, stillRunning.map((id) => `${id} ("${this.described(id).title}")`))
+      : outcome === "woken"
       ? messageHead(settledRuns.length, runs.length, stillRunning.map((id) => `${id} ("${this.described(id).title}")`), told)
       : outcome === "timeout"
       ? `Waited ${Math.round(timeoutMs / 1000)}s; ${settledRuns.length} of ${runs.length} delegated agent${runs.length === 1 ? "" : "s"} finished. ${stillRunning.length > 0 ? `STILL RUNNING under their own budgets: ${stillRunning.join(", ")}. ` : ""}This timeout gave up on listening, it did not stop anything. Wait again to collect: ${open.join(", ")}.`
@@ -894,7 +911,8 @@ export class AgentRunService {
         : `All ${runs.length} delegated agent${runs.length === 1 ? "" : "s"} finished.`;
     const inLine = runs.filter((r) => r.place !== undefined).map((r) => `${r.childSessionId} (${placeInLine(r.place!)})`);
     const notBegun = inLine.length > 0 ? `\n\nWaiting for the Mac, not begun yet: ${inLine.join(", ")}. Each starts by itself when its turn comes; do not start a replacement.` : "";
-    const body = `${notBegun}${sections.length > 0 ? `\n\n${sections.join("\n\n")}` : ""}`;
+    const cards = this.d.childRequests?.block(ctx.sessionId) ?? "";
+    const body = `${notBegun}${cards ? `\n\n${cards}` : ""}${sections.length > 0 ? `\n\n${sections.join("\n\n")}` : ""}`;
     // A wait that collected nothing is an error result so the agent cannot mistake an empty report
     // for "they all came back with nothing to say".
     return settledRuns.length === 0 ? err(`${head}${body}`) : ok(`${head}${body}`);
@@ -1042,6 +1060,7 @@ export class AgentRunService {
       ...lines,
       "",
       collectable > 0 ? `Collect the finished ones with ${AGENT_WAIT_TOOL_NAME} — their reports are held until you do.` : `Collect with ${AGENT_WAIT_TOOL_NAME} when you are ready to block.`,
+      ...this.cardLines(ctx.sessionId),
     ].join("\n"));
   }
 }
@@ -1108,6 +1127,12 @@ function messageHead(finished: number, total: number, stillRunning: string[], to
     ? `${stillRunning.length > 0 ? ` Still running: ${stillRunning.join(", ")}.` : ""} Nothing was stopped; ${told && !told.finish ? "once you have answered, in this same turn," : "after you have answered the message,"} call ${AGENT_WAIT_TOOL_NAME} again with the same handles to collect the rest.`
     : "";
   return `A new message for you arrived while you waited, so this wait returned early.${read} ${finished} of ${total} delegated agent${total === 1 ? "" : "s"} finished.${again}${told ? `\n\n${told.text}` : ""}`;
+}
+
+/** The head of an `agent_wait` result that a sub-agent's card ended early. The card itself follows. */
+function askedHead(finished: number, total: number, stillRunning: string[]): string {
+  const again = finished < total ? `${stillRunning.length > 0 ? ` Still running: ${stillRunning.join(", ")}.` : ""} Nothing was stopped; call ${AGENT_WAIT_TOOL_NAME} again with the same handles to collect the rest.` : "";
+  return `A sub-agent of yours is waiting on a card you may answer, so this wait returned early. ${finished} of ${total} delegated agent${total === 1 ? "" : "s"} finished.${again}`;
 }
 
 /** One collected handle's block inside an `agent_wait` result. Deliberately the same vocabulary as
