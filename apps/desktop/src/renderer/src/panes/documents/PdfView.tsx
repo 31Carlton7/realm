@@ -266,6 +266,8 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
     const g = takePdfGoto(documentsId, path);
     if (!g) return;
     const to = agentPlace(g);
+    // Kept as the place too: a restore while the file is still being measured lands here, not where it was.
+    place.current = to;
     const near = Math.abs(scrollTopFor(layout, to) - el.scrollTop) < el.clientHeight * 2;
     goTo(to, near);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new ask moves the view, a new layout does not
