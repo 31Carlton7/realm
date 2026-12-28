@@ -195,6 +195,17 @@ describe("first-run onboarding", () => {
     expect(api.calls.some((c) => c.startsWith("runCli:codex:install") || c === "runCli:codex:install")).toBe(true);
     expect(within(card("Codex")).getByText("Installing Codex…")).toBeInTheDocument();
     expect(radio("Codex")).toBeChecked();
+    // Everything npm prints is one fold down, as it arrives; the card's own words stay on top.
+    const id = store.getState().cliJobs.codex!.id;
+    act(() => store.getState().applyCliOutput({ id, kind: "codex", chunk: "added 1 package in 3s\n" }));
+    fireEvent.click(within(card("Codex")).getByRole("button", { name: "Codex details" }));
+    expect(within(card("Codex")).getByLabelText("Install log")).toHaveTextContent("added 1 package in 3s");
+    expect(within(card("Codex")).getByText("npm install -g @openai/codex")).toBeInTheDocument();
+    // A failed install keeps its log there, under the plain sentence and the way to try again.
+    act(() => store.getState().applyCliDone({ id, kind: "codex", ok: false, code: 1, error: "npm exited with 1" }));
+    expect(within(card("Codex")).getByText("The install didn't finish. Try again.")).toBeInTheDocument();
+    expect(within(card("Codex")).getByRole("button", { name: "Install Codex" })).toBeInTheDocument();
+    expect(within(card("Codex")).getByLabelText("Install log")).toHaveTextContent("added 1 package in 3s");
   });
 
   it("where the install cannot run here, says why — and points at what provides npm", async () => {

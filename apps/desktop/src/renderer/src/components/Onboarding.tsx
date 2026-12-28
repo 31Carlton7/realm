@@ -1,7 +1,7 @@
 import { AGENT_CLI_COMMANDS, SYSTEM_BROWSER_FRAME, AGENT_META, SELECTABLE_AGENT_KINDS, type AgentKind, type AgentSignIn as SignInState, type CliStatus } from "@realm/contracts";
 import { Icon, tileGlyph } from "@realm/ui";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FALLBACK_AGENT, folderName, useApp, type AgentProbe } from "../state/store";
+import { FALLBACK_AGENT, folderName, useApp, type AgentProbe, type CliJob } from "../state/store";
 import { LEAD_AGENTS, LEAD_COPY, agentAvailability, isLead, type AgentAvailability, type LeadAgent } from "../state/agent-availability";
 import { capabilities } from "../platform";
 import { signInLive } from "./AccountSignIn";
@@ -438,32 +438,39 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
       </label>
       {foot}
       {a.state !== "unknown" && <button type="button" className="ob-btn icon ghost agent-card-more" aria-expanded={details}
-        aria-label={`${copy.name} details`} title="Version and where it is" onClick={() => setDetails(!details)}>
+        aria-label={`${copy.name} details`} title={job ? "Version, where it is and the install's log" : "Version and where it is"} onClick={() => setDetails(!details)}>
         <Glyph name="ArrowDown01" size={14} />
       </button>}
-      {details && a.state !== "unknown" && <AgentDetails kind={kind} availability={a} cli={cli} probe={probe.find((p) => p.kind === kind) ?? null} />}
+      {details && a.state !== "unknown" && <AgentDetails kind={kind} availability={a} cli={cli} probe={probe.find((p) => p.kind === kind) ?? null} job={job ?? null} />}
     </div>
   );
 }
 
 /**
- * What a card's plain words leave out: the version, where the command was found, and the command Realm
- * runs for the step the card offers. One fold under the card, for whoever wants to check it themselves.
+ * What a card's plain words leave out: the version, where the command was found, the command Realm
+ * runs for the step the card offers, and everything an install printed. One fold under the card, for
+ * whoever wants to check it themselves.
  */
-function AgentDetails({ kind, availability, cli, probe }: {
-  kind: LeadAgent; availability: AgentAvailability; cli: CliStatus | null; probe: AgentProbe | null;
+function AgentDetails({ kind, availability, cli, probe, job }: {
+  kind: LeadAgent; availability: AgentAvailability; cli: CliStatus | null; probe: AgentProbe | null; job: CliJob | null;
 }) {
+  const log = useRef<HTMLPreElement>(null);
+  useDissolve(log);
+  useEffect(() => { const el = log.current; if (el) el.scrollTop = el.scrollHeight; }, [job?.output]);
   const missing = availability.state === "missing";
   const found = cli?.binPath ? tildePath(cli.binPath) : missing ? `Not on this ${capabilities().machine}` : kind === "claude" ? "Realm’s own copy" : null;
   const rows: [string, string | null | undefined][] = [
     ["Version", cli?.version ?? probe?.version],
     ["Found at", found],
-    ["Installs with", missing ? cli?.command : null],
+    ["Installs with", job ? job.command : missing ? cli?.command : null],
     ["Signs in with", availability.state === "logged_out" ? AGENT_CLI_COMMANDS[kind].login : null],
   ];
-  return <dl className="agent-card-signin agent-card-details" data-selectable>
-    {rows.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-  </dl>;
+  return <div className="agent-card-signin agent-card-details" data-selectable>
+    <dl className="agent-card-facts">
+      {rows.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+    {job && <pre className="cli-job-output" ref={log} aria-label="Install log">{job.output || "Waiting for output…"}</pre>}
+  </div>;
 }
 
 function AgentSignIn({ kind, signIn: live }: { kind: LeadAgent; signIn: SignInState }) {

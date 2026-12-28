@@ -626,10 +626,11 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
 .agent-card > .agent-card-signin { order: 2; }
 .agent-card > .agent-card-details { order: 3; padding-top: var(--sp-1); }
 .agent-card-more[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.agent-card-details { margin: 0; }
-.agent-card-details > div { display: flex; gap: var(--sp-3); min-width: 0; max-width: 100%; }
-.agent-card-details dt { flex: none; width: 92px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
-.agent-card-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink); }
+.agent-card-facts { margin: 0; display: grid; gap: var(--sp-0-5); }
+.agent-card-facts > div { display: flex; gap: var(--sp-3); min-width: 0; max-width: 100%; }
+.agent-card-facts dt { flex: none; width: 92px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink-2); }
+.agent-card-details .cli-job-output { width: 100%; }
+.agent-card-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: var(--t-weight-regular) var(--t-meta)/var(--t-small-line) var(--font-mono); color: var(--ink); }
 .agent-card-status { display: inline-flex; align-items: center; gap: var(--sp-1-5); font-size: var(--t-small); color: var(--ink-2); }
 .agent-card-status[data-tone="ready"] > svg { color: var(--green); }
 .agent-card-action { gap: 8px; }
