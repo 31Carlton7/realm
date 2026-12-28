@@ -1581,12 +1581,13 @@ async function controlsPictures() {
   await drawnControls("trip actions", "Trip actions", "fill");
   await pressIn("Trip actions", "send");
   await settle();
-  await pressIn("Trip actions", "command");
-  await sleep(800);
-  row("controls pictures: the refused line under the view", null, await refusedLine("Trip actions"));
   await setDraft("Also check the return");
   await pressIn("Trip actions", "fill");
   await sleep(800);
+  // Last, so no later action clears the line.
+  await pressIn("Trip actions", "command");
+  await sleep(800);
+  row("controls pictures: the refused line under the view", null, await refusedLine("Trip actions"));
   await pictureSet("controls", async (tag) => {
     await reveal("Trip actions");
     await sleep(300);
