@@ -144,6 +144,7 @@ on:
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
+          - voice-mode-live.mjs
           - waiting-line-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
@@ -200,6 +201,7 @@ env:
     space-first-visit-live.mjs
     stopped-send-live.mjs
     subagent-loading-live.mjs
+    voice-mode-live.mjs
 
 jobs:
   plan:

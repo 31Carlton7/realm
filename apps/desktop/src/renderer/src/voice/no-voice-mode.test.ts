@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Methods } from "@realm/contracts";
 
-/** This build dictates and does not converse: voice mode (#287) is held back, and nothing a person can
- *  reach may open it. */
+/** This build dictates and does not converse yet: the server takes a spoken message, and nothing a
+ *  person can reach may send one. */
 const renderer = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(renderer, path), "utf8");
 
@@ -17,8 +17,7 @@ describe("dictation without voice mode", () => {
     }
   });
 
-  it("gives the UI no RPC that sends a message as spoken", () => {
+  it("has no RPC of its own", () => {
     expect(Object.keys(Methods).filter((m) => /voice/i.test(m))).toEqual([]);
-    expect(Methods["sessions.send"].params.safeParse({ id: "01ARZ3NDEKTSV4RRFFQ69G5FAV", text: "hi", spoken: true }).data).not.toHaveProperty("spoken");
   });
 });

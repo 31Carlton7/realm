@@ -9,6 +9,7 @@ import { createApp, type App } from "../app";
 import { connect } from "../ctl/client";
 import { runCtl } from "../ctl/commands";
 import { waitFor } from "../test-utils";
+import { SPOKEN_NOTE } from "../sessions/service";
 import { TokenFile } from "./tokens";
 
 const apps: App[] = [];
@@ -209,6 +210,12 @@ it("runs a hosted session on the other home and mirrors its events back, resumin
     expect(driven.person).toBe(false);
     expect(driven.message.from).toEqual({ sessionId: profile.id, title: "Driver" });
     expect(driven.echo).toContain(`"Driver", ${windowNote}`);
+
+    // Said in voice mode on the Mac, it is marked there too, and that agent is told it will be heard.
+    const spoken = await relay("said out loud", { byPerson: true, spoken: true });
+    expect(spoken.person).toBe(true);
+    expect(spoken.message.spoken).toBe(true);
+    expect(spoken.echo).toContain(SPOKEN_NOTE);
 
     // And the person's own message is still the person's over there.
     expect((await relay("the person's own", { byPerson: true })).person).toBe(true);

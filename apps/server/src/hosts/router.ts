@@ -301,8 +301,8 @@ export class HostRouter {
     return (await c.call<{ id: string }>("spaces.create", { profileId, name: this.d.spaceName(localSpaceId) ?? "Realm", deliveryId: `space:${localSpaceId}` })).id;
   }
 
-  async send(sessionId: string, text: string, attachments: { path: string; mime: string }[], delivery: "auto" | "queue" | "steer", relayed?: RelayedSender): Promise<void> {
-    this.hold(sessionId, "sessions.send", { text, ...(attachments.length > 0 ? { attachments } : {}), delivery, ...(relayed !== undefined ? { relayed } : {}) });
+  async send(sessionId: string, text: string, attachments: { path: string; mime: string }[], delivery: "auto" | "queue" | "steer", relayed?: RelayedSender, spoken?: true): Promise<void> {
+    this.hold(sessionId, "sessions.send", { text, ...(attachments.length > 0 ? { attachments } : {}), delivery, ...(relayed !== undefined ? { relayed } : {}), ...(spoken ? { spoken } : {}) });
   }
 
   async interrupt(sessionId: string): Promise<void> {
