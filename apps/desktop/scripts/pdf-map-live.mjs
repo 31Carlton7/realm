@@ -12,7 +12,8 @@
  *   4. pictures in Dark, Light, One (both faces) and Rosé Pine (both faces)
  *
  * LIVE_DO=speed instead times scrolling with the map's build against another: each name in LIVE_ORDER
- * (default a,b,a,b,…) is a build at apps/desktop/out-<name> with its server at apps/server/dist-<name>.
+ * (default a,b,a,b,…) is a build at apps/desktop/out-<name> with its server at apps/server/dist-<name>,
+ * moved in as out and dist for its launch.
  * Each launch scrolls a 600-page book and a 40-page dense file by the wheel and reports frames per
  * second, the worst gap between frames, and style and layout ms per second (from a trace). The first
  * launch is a warm-up and is reported but not counted. Rows go to results.json in LIVE_OUT.
@@ -170,20 +171,32 @@ async function measureScroll(c, file) {
   };
 }
 
-async function boot(build) {
+/** Puts out-<build> and dist-<build> in place as the app and its server for one launch, and back after:
+ *  the app finds its renderer by its own folder's name. */
+async function withBuild(build, fn) {
+  const pairs = [[path.join(repoRoot, `apps/desktop/out-${build}`), path.join(repoRoot, "apps/desktop/out")],
+    [path.join(repoRoot, `apps/server/dist-${build}`), path.join(repoRoot, "apps/server/dist")]];
+  for (const [from, to] of pairs) {
+    if (!fs.existsSync(from)) throw new Error(`no ${from}`);
+    if (fs.existsSync(to)) throw new Error(`${to} is in the way`);
+  }
+  for (const [from, to] of pairs) fs.renameSync(from, to);
+  try { return await fn(); } finally { for (const [from, to] of pairs) fs.renameSync(to, from); }
+}
+
+async function boot() {
   for (const p of [CDP_PORT, SERVER_PORT]) if (!(await portFree(p))) throw new Error(`port ${p} is in use — refusing to run`);
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-pdf-map-live-"));
   const wrapper = path.join(scratch, "wrapper.mjs");
   fs.writeFileSync(wrapper, ['import { app } from "electron";', 'app.setPath("userData", process.env.LIVE_USER_DATA);', "await import(process.env.LIVE_MAIN);"].join("\n"));
   const home = path.join(scratch, "home");
-  const out = build ? `out-${build}` : "out", dist = build ? `dist-${build}` : "dist";
   const electron = spawnLiveElectron([...UNTHROTTLED, wrapper], {
     env: {
       ...process.env,
       REALM_HOME: home, REALM_HTML_MENUS: "1", REALM_ENABLE_FAKE_AGENT: "1",
       REALM_PORT: String(SERVER_PORT), REALM_DEVTOOLS_PORT: String(CDP_PORT),
-      REALM_SERVER_ENTRY: path.join(repoRoot, `apps/server/${dist}/main.js`),
-      LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, `apps/desktop/${out}/main/index.js`),
+      REALM_SERVER_ENTRY: path.join(repoRoot, "apps/server/dist/main.js"),
+      LIVE_USER_DATA: path.join(scratch, "userData"), LIVE_MAIN: path.join(repoRoot, "apps/desktop/out/main/index.js"),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -233,7 +246,7 @@ async function boot(build) {
 const shapeAt = (shapes, y) => shapes.findIndex((s) => y >= s.y - 0.5 && y <= s.y + s.h + 0.5);
 
 async function checks() {
-  const { c, stop } = await boot(null);
+  const { c, stop } = await boot();
   try {
     // 1. Forty pages.
     await openFile(c, "lecture.pdf");
@@ -281,9 +294,10 @@ async function checks() {
     await until(() => evalIn(c, `/of 8/.test(document.querySelector('.pdf-find-count')?.textContent ?? '')`), 15000, "8 hits");
     await sleep(500);
     m = await mapState(c);
-    const landed = [...m.hits, ...m.current].map((y) => { const i = shapeAt(m.shapes, y); return { page: i + 1, at: i < 0 ? null : +((y - m.shapes[i].y) / m.shapes[i].h).toFixed(2) }; });
-    check("find's hits are ticks on pages 5, 10, … 40, the current one apart", landed.length === 8 && m.current.length === 1
-      && landed.every((l) => l.page % 5 === 0 && l.at > 0.3 && l.at < 0.56), landed);
+    const landed = m.hits.map((y) => { const i = shapeAt(m.shapes, y); return { page: i + 1, at: i < 0 ? null : +((y - m.shapes[i].y) / m.shapes[i].h).toFixed(2) }; });
+    const cur = shapeAt(m.shapes, m.current[0]) + 1;
+    check("find's hits are ticks on pages 5, 10, … 40, at the word's line, the current one apart", landed.length === 8 && m.current.length === 1
+      && landed.every((l) => l.page % 5 === 0 && l.at > 0.3 && l.at < 0.56) && cur === Number(m.field), { landed, current: cur, field: m.field });
     await shot(c, "map-dark-find", { x: m.box.x - 760, y: m.box.y - 52, width: 800, height: m.box.h + 52 });
 
     // Themes, with find up.
@@ -306,6 +320,9 @@ async function checks() {
     await until(async () => Number((await mapState(c)).field) > 560, 5000, "near the end");
     m = await mapState(c);
     check("a press near the foot of a 600-page map goes near the end", Number(m.field) > 560, { field: m.field, frame: m.frame });
+    check("a press leaves the keyboard in the pages, with no ring on the map", await evalIn(c, `document.activeElement === document.querySelector('.pdf-view')`));
+    await until(() => evalIn(c, `document.querySelectorAll('.pdf-page[data-painted]').length >= 1`), 20000, "the end painted");
+    await sleep(1500);
     await shot(c, "map-dark-long", { x: m.box.x - 760, y: m.box.y - 52, width: 800, height: m.box.h + 52 });
 
     // 3. One page, and a narrow pane.
@@ -330,16 +347,20 @@ async function speed() {
   const results = { order: ORDER, launches: [] };
   for (let n = 0; n < ORDER.length; n++) {
     const build = ORDER[n];
-    const { c, stop } = await boot(build);
     try {
-      const book = await measureScroll(c, "book.pdf");
-      const dense = await measureScroll(c, "dense.pdf");
-      results.launches.push({ n, build, warmup: n === 0, book, dense });
-      console.log(`${n} ${build}${n === 0 ? " (warm-up)" : ""} book ${js(book)} dense ${js(dense)}`);
+      await withBuild(build, async () => {
+        const { c, stop } = await boot();
+        try {
+          const book = await measureScroll(c, "book.pdf");
+          const dense = await measureScroll(c, "dense.pdf");
+          results.launches.push({ n, build, warmup: n === 0, book, dense });
+          console.log(`${n} ${build}${n === 0 ? " (warm-up)" : ""} book ${js(book)} dense ${js(dense)}`);
+        } finally { await stop(); }
+      });
     } catch (e) {
       console.log(`${n} ${build} FAILED ${e.message}`);
       results.launches.push({ n, build, error: e.message });
-    } finally { await stop(); }
+    }
     fs.writeFileSync(path.join(OUT, "results.json"), js(results, null, 2));
   }
   const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };

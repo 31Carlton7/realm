@@ -530,13 +530,14 @@ const PdfPageMap = memo(function PdfPageMap({ scroller, scrollerId, sizes, layou
      inside the frame is as much a target as one outside it. */
   const drag = useRef<{ grab: number; top: number; moved: boolean; page: number | null } | null>(null);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const box = root.current;
-    if (e.button !== 0 || !box || !scroller.current) return;
+    const box = root.current, el = scroller.current;
+    if (e.button !== 0 || !box || !el) return;
     e.preventDefault();
     // Read before anything is written, so the press costs no layout of its own.
     const top = box.getBoundingClientRect().top;
     const my = e.clientY - top;
-    box.focus({ preventScroll: true });
+    // The keyboard goes to the pages, as a press on a scroll bar leaves it there.
+    el.focus({ preventScroll: true });
     const f = drawn.current;
     const i = pageAtMap(map, my);
     let grab = my - f.y, page: number | null = i;
@@ -580,7 +581,7 @@ const PdfPageMap = memo(function PdfPageMap({ scroller, scrollerId, sizes, layou
         <svg className="pdf-map-art" width={MAP_COLUMN} height={room} aria-hidden="true">
           <path className="pdf-map-pages" d={pages} />
           {[...rows.keys()].sort((a, b) => markRank(a) - markRank(b)).map((kind) => (
-            <path key={kind} className="pdf-map-mark" data-kind={kind} d={rowsPath(rows.get(kind)!, MARK_INSET, MAP_COLUMN - 2 * MARK_INSET, kind === "current" ? 3 : 2)} />
+            <path key={kind} className="pdf-map-mark" data-kind={kind} d={kind === "current" ? rowsPath(rows.get(kind)!, 2, MAP_COLUMN - 4, 3) : rowsPath(rows.get(kind)!, MARK_INSET, MAP_COLUMN - 2 * MARK_INSET, 2)} />
           ))}
         </svg>
       )}

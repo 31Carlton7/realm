@@ -548,16 +548,16 @@ span.documents-name:hover { background: none; }
 .pdf-thumb:focus-visible .pdf-thumb-page { outline: var(--outline-focus); outline-offset: 2px; }
 /* The page map (PdfPageMap): a slim column at the pages' trailing edge, on the pane's own ground and
    told apart from the pages by its place, with no rule, as the strip is. Its pages take a scroll bar
-   thumb's fill, a rung toward the ink under the pointer; the frame round what is on screen is a fill
-   a rung under the ink with the strong line round it; find's hits are the accent, as they are on the
-   paper, the current one the accent's ink. Contained, so moving the frame lays out nothing outside it. */
+   thumb's fill, a rung toward the ink under the pointer; the frame round what is on screen is drawn
+   in the secondary ink with nothing inside it, so the pages show through it; find's hits are the
+   accent, as they are on the paper, the current one the accent's ink and the column's full width. Contained, so moving the frame lays out nothing outside it. */
 .pdf-map { flex: none; position: relative; width: 40px; contain: strict; outline: none; touch-action: none; }
 .pdf-map:focus-visible { outline: var(--outline-focus); outline-offset: -2px; }
 .pdf-map-art { position: absolute; inset: 0; display: block; }
 .pdf-map-pages { fill: var(--fill-3); transition: fill var(--dur-hover) var(--ease-out); }
 .pdf-map:is(:hover, :focus-visible) .pdf-map-pages { fill: var(--line-strong); }
 .pdf-map-frame { position: absolute; top: 0; left: 4px; right: 4px; border-radius: var(--r-xs); pointer-events: none;
-  background: var(--fill-2); outline: 1px solid var(--line-strong); outline-offset: -1px; }
+  outline: 1.5px solid var(--ink-2); outline-offset: -1.5px; }
 .pdf-map-mark { fill: var(--accent); }
 .pdf-map-mark[data-kind="current"] { fill: var(--accent-ink); }
 .pdf-message { display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center;
