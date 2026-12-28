@@ -146,6 +146,10 @@ Treat a Realm screen as a field of work, not a stack of cards.
   above the pane's middle, and the line under the card hangs below the block. The card is exactly as
   wide as the text column, edge for edge with the prose (the owner, 12-21: "the prompter should be
   just as wide as the text"); a setting that widens the text leaves the card at its own width, centred.
+- Where a started session is moved is not a layout's choice. A layout that drops the checkout chip once
+  the first message is sent (One row, under) leaves the move in the session's ⋯ menu, as Move to beside
+  Share as web page, in every layout: a row that comes and goes with a setting reads as a fault. It lists
+  the chip's own targets in the chip's own words, and opens the same Move sheet.
 - Attached files are one row of squares at the head of the card, every file the same square (the
   owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
   that counts the rest and opens them in place on more rows, with Show less at the end. They never
