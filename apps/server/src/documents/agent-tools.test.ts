@@ -19,6 +19,7 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
   const bases: (string | undefined)[] = [];
   const shows: (PdfShow | undefined)[] = [];
   const revealed: string[] = [];
+  const cleared: { abs: string; by: string }[] = [];
   let progress = emptyGuideProgress();
   const extractor = new TextExtractor(async () => "page one of the deck\npage two");
   const deps: DocsAgentToolsDeps = {
@@ -28,6 +29,7 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
     listForSpace: async (_s, dir): Promise<DocumentEntry[]> => (dir === "lectures"
       ? [{ path: "lectures/2026-09-01-pipelining.md", name: "2026-09-01-pipelining.md", isDir: false, size: 40 }]
       : [{ path: "lectures", name: "lectures", isDir: true, size: 0 }]),
+    clearPdfMarks: (_s, abs, by) => { cleared.push({ abs, by }); },
     openPath: async (p) => {
       // The real one reads the path as named against `base`, or the space's folder; this one knows the
       // fixture's files and answers NOT_FOUND for the rest, as the service does.
@@ -52,7 +54,7 @@ function harness(o: { enabled?: boolean; panes?: ReturnType<DocsAgentToolsDeps["
     const r = await provider.call(ctx, tool, args);
     return { text: r.content.map((c) => ("text" in c ? c.text : "")).join(""), isError: r.isError };
   };
-  return { root, provider, ctx, call, opened, openedBy, bases, shows, revealed, setProgress: (p: typeof progress) => { progress = p; } };
+  return { root, provider, ctx, call, opened, openedBy, bases, shows, revealed, cleared, setProgress: (p: typeof progress) => { progress = p; } };
 }
 
 describe("realm-docs provider", () => {
@@ -129,6 +131,16 @@ describe("realm-docs provider", () => {
     expect(readFileSync(file).equals(before)).toBe(true);
   });
 
+  /* THE mutant: the server folding a quote one way and the viewer another, so a quote over a hyphenated
+     line end was accepted ("highlighted") and drawn nowhere, or refused though the viewer finds it. */
+  it("docs_mark takes a quote over a hyphenated line end, read as the viewer's find reads it", async () => {
+    const h = harness();
+    writeFileSync(join(h.root, "deck.pdf"), makePdf(["Forwarding fixes data haz-", "ards in the pipeline"]));
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "data hazards in the" })).isError).toBe(false);
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "data haz- ards" })).isError).toBe(false);
+    expect((await h.call("docs_mark", { path: "deck.pdf", page: 1, quote: "data haz-ards" })).isError).toBe(true);
+  });
+
   it("docs_mark says so when the quote is not on the page, and marks nothing", async () => {
     const h = harness();
     writeFileSync(join(h.root, "deck.pdf"), makePdf(["Forwarding fixes data hazards"]));
@@ -142,12 +154,14 @@ describe("realm-docs provider", () => {
     expect(h.shows).toEqual([]);
   });
 
-  it("docs_mark clear drops only the calling session's marks", async () => {
+  /* THE mutant: a clear sent as an open, which opened the file and brought its tab to the front. */
+  it("docs_mark clear drops only the calling session's marks, and opens nothing", async () => {
     const h = harness();
     writeFileSync(join(h.root, "deck.pdf"), makePdf(["x"]));
     const r = await h.call("docs_mark", { path: "deck.pdf", clear: true });
     expect(r.isError).toBe(false);
-    expect(h.shows).toEqual([{ clearBy: "sess" }]);
+    expect(h.opened).toEqual([]);
+    expect(h.cleared).toEqual([{ abs: join(h.root, "deck.pdf"), by: "sess" }]);
   });
 
   it("docs_open opens a file the agent made outside the space, from where the session stands", async () => {

@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
+import { findText, foldFindQuery, type FindRun } from "@realm/contracts";
 
 /**
  * Plain text out of the files a course folder holds (Plan 22 W2), for `docs_search`.
@@ -121,28 +122,22 @@ export async function pdfText(buf: Buffer): Promise<string> {
   }
 }
 
-/**
- * One page of a PDF (from 1) and how many it has, for an agent's `docs_mark` and `docs_open` page. The
- * text is the page's runs end to end with a space where a line ends, as the viewer's find reads it, so
- * a quote found here is one the viewer can mark. Null text for a page past the end.
- */
-export async function pdfPage(abs: string, page: number): Promise<{ pages: number; text: string | null }> {
+/** One page of a PDF (from 1) as runs of text, and how many pages it has, for an agent's `docs_mark`
+ *  and `docs_open` page. Null runs for a page past the end. */
+export async function pdfPage(abs: string, page: number): Promise<{ pages: number; runs: FindRun[] | null }> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await readFile(abs)), useSystemFonts: true, disableFontFace: true, verbosity: 0 }).promise;
   try {
-    if (page < 1 || page > doc.numPages) return { pages: doc.numPages, text: null };
+    if (page < 1 || page > doc.numPages) return { pages: doc.numPages, runs: null };
     const content = await (await doc.getPage(page)).getTextContent();
-    let text = "";
-    for (const item of content.items) if ("str" in item) text += item.str + (item.hasEOL ? " " : "");
-    return { pages: doc.numPages, text };
+    return { pages: doc.numPages, runs: content.items.flatMap((it) => ("str" in it ? [{ str: it.str, eol: it.hasEOL }] : [])) };
   } finally {
     await doc.loadingTask.destroy();
   }
 }
 
-/** Whether `quote` is on a page's text, by find's rules: case and runs of spaces ignored. */
-export function quoteOnPage(text: string, quote: string): boolean {
-  const fold = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-  const q = fold(quote);
-  return q.length > 0 && fold(text).includes(q);
+/** Whether `quote` is on a page, by the viewer's find rules (`findText`). */
+export function quoteOnPage(runs: readonly FindRun[], quote: string): boolean {
+  const q = foldFindQuery(quote);
+  return q.length > 0 && findText(runs).text.includes(q);
 }

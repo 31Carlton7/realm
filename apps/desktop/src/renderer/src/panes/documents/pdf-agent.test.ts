@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPdfShow, clearPdfMarks, landPdfGoto, pendingPdfGoto, readPdfAgent } from "./pdf-agent";
+import { applyPdfShow, clearPdfMarks, clearPdfMarksBy, landPdfGoto, pendingPdfGoto, readPdfAgent } from "./pdf-agent";
 
 const mark = (id: string, by: string, page = 4) => ({ id, by, page, quote: "lighthouse" });
 
@@ -29,7 +29,7 @@ describe("an agent's PDF asks, held in memory", () => {
   it("an agent's clear drops its own marks only, and the person's clear drops them all", () => {
     applyPdfShow("d2", "a.pdf", { page: 4, mark: mark("1", "s1") });
     applyPdfShow("d2", "a.pdf", { page: 4, mark: mark("2", "s2") });
-    applyPdfShow("d2", "a.pdf", { clearBy: "s1" });
+    clearPdfMarksBy("d2", "a.pdf", "s1");
     expect(readPdfAgent("d2", "a.pdf").marks.map((m) => m.id)).toEqual(["2"]);
     clearPdfMarks("d2", "a.pdf");
     expect(readPdfAgent("d2", "a.pdf").marks).toEqual([]);

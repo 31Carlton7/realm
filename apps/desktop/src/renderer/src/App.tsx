@@ -60,7 +60,7 @@ import { installCaret } from "./caret";
 import { dropScrollForReload, keepScrollForReload } from "./panes/scroll-memory";
 import { unloadRefusal } from "./unload-guard";
 import "./panes";
-import { applyPdfShow } from "./panes/documents/pdf-agent";
+import { applyPdfShow, clearPdfMarksBy } from "./panes/documents/pdf-agent";
 
 /**
  * The rail, the sidebar column and the content beside it (Plan 27).
@@ -824,6 +824,7 @@ export function App() {
       if (p.pdf) applyPdfShow(p.documentsId, p.path, p.pdf);
       const st = store.getState(); st.run(() => st.applyDocumentOpenRequested(p));
     });
+    const offPC = rpc().on("documents.pdfMarksCleared", (p) => clearPdfMarksBy(p.documentsId, p.path, p.by));
     const offSA = rpc().on("session.agentOpened", (p) => { const st = store.getState(); st.run(() => st.applyAgentOpened(p)); });
     // An agent's approved `space_switch`. Never under someone typing: a keystroke into a field in the
     // last few seconds keeps the window where it is, and the agent is told it did not move.
@@ -971,7 +972,7 @@ export function App() {
     window.addEventListener("dragover", swallowDrop);
     window.addEventListener("drop", swallowDrop);
     return () => {
-      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
+      offS(); offI(); offW(); offSh(); offRun(); offSched(); offTeammates(); offTeamAccess(); offTeamBoard(); offP(); offK(); offTh(); offFo(); offAv(); offMem(); offMemLib(); offLibraryDetails(); offB(); offPages(); offDO(); offPC(); offSA(); offSO(); offSw(); offSet(); offRm(); offPr(); window.removeEventListener("keydown", onTyped, true); offSS(); offBA(); offBD(); offTD(); offMach(); offSim(); offGoal(); offMimg(); offE(); offSaved(); offPL(); offN(); offDN?.(); offR(); offBC(); offDel(); offSeen(); offM(); offMS(); offMT(); offASI(); offAcc(); offLaya(); offSetup(); offHeld(); offMC(); offCO(); offCD(); offC();
       window.removeEventListener("pagehide", onPageHide);
       offUnload?.();
       window.removeEventListener("dragover", swallowDrop);

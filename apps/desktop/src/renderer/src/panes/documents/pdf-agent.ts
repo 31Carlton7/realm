@@ -29,13 +29,18 @@ export const markTop = (m: PdfAgentMark): number => m.box?.y ?? 0;
 export function applyPdfShow(documentsId: string, path: string, show: PdfShow): void {
   const key = keyOf(documentsId, path);
   const cur = states.get(key) ?? EMPTY;
-  let marks = cur.marks;
-  if (show.clearBy) marks = marks.filter((m) => m.by !== show.clearBy);
-  if (show.mark) marks = [...marks, show.mark];
+  const marks = show.mark ? [...cur.marks, show.mark] : cur.marks;
   const goto = show.page !== undefined
     ? { page: show.page, at: show.mark ? markTop(show.mark) : 0, seq: ++seq, asked: performance.now(), ...(show.mark?.quote ? { quoteOf: show.mark.id } : {}) }
     : cur.goto;
   set(key, { marks, goto });
+}
+
+/** An agent's clear: only the marks its session made go. */
+export function clearPdfMarksBy(documentsId: string, path: string, by: string): void {
+  const key = keyOf(documentsId, path);
+  const cur = states.get(key);
+  if (cur?.marks.some((m) => m.by === by)) set(key, { ...cur, marks: cur.marks.filter((m) => m.by !== by) });
 }
 
 /** The person's Clear, or the tab closing: every mark on the file goes. */

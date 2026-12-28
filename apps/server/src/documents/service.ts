@@ -113,6 +113,17 @@ export class DocumentService {
     return { documentsId, itemId, environmentId: ws.environmentId, path: tab, line: found.line };
   }
 
+  /** Drops a session's `docs_mark` marks on a PDF in every pane of the space that has it open, without
+   *  opening it or changing the tab. */
+  clearPdfMarks(spaceId: string, abs: string, by: string): void {
+    for (const item of this.d.items.list(spaceId)) {
+      const ws = item.kind === "documents" && !item.archived ? this.d.documents.get(item.refId) : null;
+      if (!ws) continue;
+      const tab = relInRoot(this.rootOf(ws), abs) ?? abs;
+      if (ws.openPaths.includes(tab)) this.d.rpc.broadcast("documents.pdfMarksCleared", { documentsId: ws.id, path: tab, by });
+    }
+  }
+
   /** Whether this workspace may READ an absolute path outside its root: one a session recorded, or
    *  one opened by name into its tabs. The preview listener asks it for a PDF or a picture shown from
    *  outside the space. */

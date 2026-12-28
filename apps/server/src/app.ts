@@ -2065,6 +2065,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
     rootForSpace: (spaceId) => { try { return documents.rootForSpace(spaceId); } catch { return null; } },
     listForSpace: (spaceId, dir) => documents.list(documents.open({ spaceId }).documentsId, dir),
     openPath: (p) => documents.openPath(p),
+    clearPdfMarks: (spaceId, abs, by) => documents.clearPdfMarks(spaceId, abs, by),
     placeOf: (sessionId) => { const s = sessionsStore.get(sessionId); return s ? { environmentId: s.environmentId, cwd: s.cwd } : null; },
     reveal: (abs) => revealInFinder(abs),
     progressForSpace: (spaceId, path) => documents.progressRead(documents.open({ spaceId }).documentsId, path),
