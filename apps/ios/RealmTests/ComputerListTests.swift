@@ -34,9 +34,7 @@ struct ComputerListTests {
     }
 
     @Test func thePageNamesEachComputerAndWhatWorksOnIt() throws {
-        let model = AppModel()
-        model.work.stageDemo(computers: [Self.mac, Self.linux, Self.gcp])
-        let words = try Drawing.words(NavigationStack { ComputersView() }.environment(model), dark: false)
+        let words = try Drawing.words(List { ComputerSections(computers: [Self.mac, Self.linux, Self.gcp]) }.frame(height: 700), dark: false)
         for word in ["This Mac", "build-box", "gcp-small", "Fix the build", "Run the suite", "Waiting on you"] {
             #expect(words.contains(word), "\(word): \(words)")
         }
@@ -44,10 +42,8 @@ struct ComputerListTests {
     }
 
     @Test func aMacAloneSaysJustThisMac() throws {
-        let model = AppModel()
-        model.work.stageDemo(computers: [Self.mac])
         for dark in [true, false] {
-            let words = try Drawing.words(NavigationStack { ComputersView() }.environment(model), dark: dark)
+            let words = try Drawing.words(List { ComputerSections(computers: [Self.mac]) }.frame(height: 400), dark: dark)
             #expect(words.contains(ComputerList.emptyTitle) && words.contains("Computers"), "\(words)")
         }
     }

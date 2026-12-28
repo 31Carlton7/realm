@@ -44,40 +44,9 @@ struct ComputersView: View {
 
     var body: some View {
         let computers = model.work.computers
-        let sections = ComputerList.sections(computers ?? [])
         List {
-            if computers != nil {
-                if let mac = sections.mac {
-                    Section {
-                        ComputerRows(computer: mac)
-                    } header: {
-                        Text("This Mac")
-                            .textCase(nil)
-                            .foregroundStyle(Theme.secondary)
-                    }
-                }
-                Section {
-                    ForEach(sections.others) { computer in
-                        ComputerRows(computer: computer)
-                    }
-                    if sections.others.isEmpty {
-                        VStack(alignment: .leading, spacing: Spacing.four) {
-                            Text(ComputerList.emptyTitle)
-                                .typeScale(.body)
-                                .foregroundStyle(Theme.label)
-                            Text(ComputerList.emptyLine)
-                                .typeScale(.footnote)
-                                .foregroundStyle(Theme.secondary)
-                        }
-                        .padding(.vertical, Spacing.four)
-                        .listRowBackground(Fill.card)
-                        .accessibilityElement(children: .combine)
-                    }
-                } header: {
-                    Text("Computers")
-                        .textCase(nil)
-                        .foregroundStyle(Theme.secondary)
-                }
+            if let computers {
+                ComputerSections(computers: computers)
             }
         }
         .listStyle(.insetGrouped)
@@ -112,6 +81,46 @@ struct ComputersView: View {
         } catch {
             problem = AppModel.describe(error)
             if saying, model.work.computers != nil { model.show(toast: "Computers did not update. \(AppModel.describe(error))") }
+        }
+    }
+}
+
+/// This Mac under its own head, then the rest under Computers, or "Just this Mac" where there are none.
+struct ComputerSections: View {
+    let computers: [Computer]
+
+    var body: some View {
+        let sections = ComputerList.sections(computers)
+        if let mac = sections.mac {
+            Section {
+                ComputerRows(computer: mac)
+            } header: {
+                Text("This Mac")
+                    .textCase(nil)
+                    .foregroundStyle(Theme.secondary)
+            }
+        }
+        Section {
+            ForEach(sections.others) { computer in
+                ComputerRows(computer: computer)
+            }
+            if sections.others.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.four) {
+                    Text(ComputerList.emptyTitle)
+                        .typeScale(.body)
+                        .foregroundStyle(Theme.label)
+                    Text(ComputerList.emptyLine)
+                        .typeScale(.footnote)
+                        .foregroundStyle(Theme.secondary)
+                }
+                .padding(.vertical, Spacing.four)
+                .listRowBackground(Fill.card)
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            Text("Computers")
+                .textCase(nil)
+                .foregroundStyle(Theme.secondary)
         }
     }
 }
