@@ -9,7 +9,9 @@
  * is billed), writes one sample guide into a course space's guides/ folder, opens it in the Documents
  * pane, answers a quiz, checks it and flips a card so every state is on the page, and then, without
  * reloading the frame, switches the app's theme through Settings' own keys: default light, default dark,
- * Rosé Pine (dark) and One (light). For each it reads the guide's page, card, option, button and text
+ * Rosé Pine (dark), One (light), and last the owner's own look: his imported dark theme Atomize over the
+ * Sky Canyon wallpaper with the panes at 0 (set, then the window is drawn again and the guide reopened,
+ * since that look is read at load). For each it reads the guide's page, card, option, button and text
  * colours inside the frame and compares them with the window's own tokens, and takes a still of the
  * window. Rows are PASS or FAIL; stills are named <n>-<mode>-<theme>-top.png and -steps.png.
  *
@@ -272,7 +274,17 @@ const PASSES = [
   { mode: "dark", theme: "realm", name: "dark-default" },
   { mode: "dark", theme: "rosepine", name: "dark-rosepine" },
   { mode: "light", theme: "one", name: "light-one" },
+  { mode: "dark", theme: "atomize-color-theme", name: "dark-atomize", his: true },
 ];
+
+/** The owner's imported dark theme and the look it sits in, as frame-edge-live.mjs sets them. */
+const ATOMIZE = {
+  id: "atomize-color-theme", label: "Atomize", mode: "dark",
+  seed: { bg: "#282c34", ink: "#abb2bf", accent: "#6494ed", green: "#43d08a", orange: "#e0c285", red: "#ff6347",
+    syntax: { comment: "#5c6370", keyword: "#c678dd", string: "#98c379", number: "#d19a66", title: "#61afef", type: "#e5c07b", attr: "#e06c75" } },
+  source: { file: "Atomize-color-theme.json", derived: [] },
+};
+const HIS_LOOK = { "ui.themeName.dark": "atomize-color-theme", "ui.background": "sky-canyon", "ui.paneAlpha": 0, "ui.groundAlpha": 55, "ui.backgroundOriginal": false };
 
 async function main() {
   let c = await boot();
@@ -300,12 +312,32 @@ async function main() {
   await api.call("documents.openPath", { spaceId: school.id, path: `guides/${GUIDE_NAME}` });
   await until(() => evalIn(c, clickTab(`guides/${GUIDE_NAME}`)), 10_000, "guide tab");
 
-  const fc = await frameFor(GUIDE_NAME);
+  let fc = await frameFor(GUIDE_NAME);
   await until(() => evalIn(fc, `!!document.querySelector('.rg-progress')`), 20_000, "runtime");
   await evalIn(fc, WORK);
-  const targetId = fc.targetId;
+  let targetId = fc.targetId;
 
-  for (const { mode, theme, name } of PASSES) {
+  for (const { mode, theme, name, his } of PASSES) {
+    if (his) {
+      fs.mkdirSync(path.join(home, "themes"), { recursive: true });
+      fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+      for (const [key, value] of Object.entries(HIS_LOOK)) await api.call("settings.set", { key, value });
+      fc.close();
+      await evalIn(c, "location.reload()").catch(() => {});
+      await sleep(1000);
+      await until(() => evalIn(c, `!!document.querySelector(".sb-list") && !document.querySelector(".onboarding")`).catch(() => false), 30_000, "the window after the look's reload");
+      await c.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await c.send("Emulation.setDeviceMetricsOverride", { ...VIEWPORT, deviceScaleFactor: 1, mobile: false });
+      await evalIn(c, awake);
+      await until(() => evalIn(c, clickRow(STUDY)), 20_000, "Study row after reload");
+      await sleep(800);
+      await until(() => evalIn(c, `!!document.querySelector('.documents-pane')`).catch(() => false), 10_000, "documents pane after reload");
+      await until(() => evalIn(c, clickTab(`guides/${GUIDE_NAME}`)), 10_000, "guide tab after reload");
+      fc = await frameFor(GUIDE_NAME);
+      await until(() => evalIn(fc, `!!document.querySelector('.rg-progress')`), 20_000, "runtime after reload");
+      await evalIn(fc, WORK);
+      targetId = fc.targetId;
+    }
     if (mode === "dark") await api.call("settings.set", { key: "ui.themeName.dark", value: theme });
     else await api.call("settings.set", { key: "ui.themeName.light", value: theme });
     await api.call("settings.set", { key: "ui.theme", value: mode });
@@ -327,6 +359,7 @@ async function main() {
     note(`${L} font`, got.font);
     const still = await frameFor(GUIDE_NAME);
     check(`${L}: the same frame followed the theme, no reload`, still.targetId === targetId);
+    if (his) note(`${L} wallpaper`, await evalIn(c, `getComputedStyle(document.documentElement).getPropertyValue("--pane-alpha")`));
     still.close();
     await shot(c, `${name}-top`);
     await evalIn(fc, `(() => { document.querySelector('.rg-steps').scrollIntoView(); window.scrollBy(0, -40); return true; })()`);
