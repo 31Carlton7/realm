@@ -248,11 +248,11 @@ async function boot() {
     reapPort(SERVER_PORT);
     fs.rmSync(scratch, { recursive: true, force: true });
   };
-  return { c, api, tool, stop, home, folder, window };
+  return { c, api, tool, stop, home, folder, window, session };
 }
 
 async function main() {
-  const { c, api, tool, stop, home, folder, window } = await boot();
+  const { c, api, tool, stop, home, folder, window, session } = await boot();
   const sha = (name) => createHash("sha256").update(fs.readFileSync(path.join(folder, name))).digest("hex");
   const results = {};
   try {
