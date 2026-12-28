@@ -147,8 +147,8 @@ try {
 
   await api.call("notebooks.run", { kernelId: kernel.kernelId, cellId: "set", code: "x = 1" });
   await settled("set");
+  // The REST restart answers once the new kernel is up; only a restart after a crash says "restarting".
   await api.call("notebooks.restart", { kernelId: kernel.kernelId });
-  await until(async () => api.events.some((e) => e.event === "notebooks.status" && e.payload.state === "restarting"), 30_000, "restarting");
   await api.call("notebooks.run", { kernelId: kernel.kernelId, cellId: "read", code: "x" });
   await settled("read");
   row("restart forgets the kernel's state", outputsOf("read")[0]?.output.ename === "NameError", { read: cellsOf("read"), outputs: outputsOf("read").map((o) => o.output.ename) });
