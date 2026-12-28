@@ -16,6 +16,9 @@ export const BrowserInspectionSchema = z.object({
     type: z.object({ family: css, size: css, weight: css, leading: css, tracking: css }),
     colour: z.object({ ink: css, fill: css }),
     spacing: z.object({ padding: css, margin: css }),
+    /** Computed flex layout, and the size on each axis as a number of pixels, `Fill` or `Hug`.
+     *  Optional: an element sent by a build from before it was read carries none. */
+    layout: z.object({ display: css, direction: css, wrap: css, gap: css, justify: css, align: css, width: css, height: css }).optional(),
     shape: z.object({ radius: css, border: z.tuple([css, css, css, css]) }),
   }),
   source: DesignSourceSchema.nullable(),
@@ -40,7 +43,8 @@ export const DesignThemeSchema = z.object({
 export type DesignTheme = z.infer<typeof DesignThemeSchema>;
 
 /** The CSS properties an inspector edit may set on the selected element. */
-export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "line-height", "color", "background-color", "padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius"] as const;
+export const DESIGN_EDIT_PROPS = ["font-family", "font-size", "font-weight", "line-height", "color", "background-color", "padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius",
+  "width", "height", "display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items"] as const;
 /** One inspector edit to the live page; `text` replaces the element's text when it has no children. */
 export type DesignEdit = { prop: (typeof DESIGN_EDIT_PROPS)[number] | "text"; value: string };
 /** What the page's Ask box shows while an agent applies an edit to the selection. */

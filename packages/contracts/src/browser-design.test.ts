@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DesignElementSchema, designContext, designElementName } from "./browser-design";
+import { DESIGN_EDIT_PROPS, DesignElementSchema, designContext, designElementName } from "./browser-design";
 import { Methods } from "./rpc";
 import { newId } from "./ids";
 
@@ -28,6 +28,20 @@ describe("browser design contract", () => {
     expect(DesignElementSchema.safeParse({ ...element, text: "x".repeat(241) }).success).toBe(false);
     expect(DesignElementSchema.safeParse({ ...element, source: null }).success).toBe(true);
     expect(DesignElementSchema.safeParse({ ...element, source: undefined }).success).toBe(false);
+  });
+
+  it("carries the element's layout, and still takes an element sent without one", () => {
+    const layout = { display: "flex", direction: "row", wrap: "nowrap", gap: "6px", justify: "center", align: "center", width: "Hug", height: "40" };
+    const withLayout = { ...element, styles: { ...element.styles, layout } };
+    expect(DesignElementSchema.parse(withLayout).styles.layout).toEqual(layout);
+    expect(DesignElementSchema.parse(element).styles.layout).toBeUndefined();
+    expect(DesignElementSchema.safeParse({ ...withLayout, styles: { ...withLayout.styles, layout: { ...layout, gap: undefined } } }).success).toBe(false);
+  });
+
+  it("lets an edit set an element's size and flex layout", () => {
+    for (const prop of ["width", "height", "display", "flex-direction", "flex-wrap", "gap", "justify-content", "align-items"]) {
+      expect(DESIGN_EDIT_PROPS).toContain(prop);
+    }
   });
 
   it("types running edits, versions and restore directions across the wire", () => {

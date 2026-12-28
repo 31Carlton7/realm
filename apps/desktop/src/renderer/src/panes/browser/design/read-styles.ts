@@ -1,4 +1,4 @@
-import type { DesignElement } from "@realm/contracts";
+import type { DesignEdit, DesignElement } from "@realm/contracts";
 
 export const WEIGHTS: Record<string, string> = {
   "100": "Thin", "200": "Extra light", "300": "Light", "400": "Regular", "500": "Medium",
@@ -56,4 +56,53 @@ export function borderLabel(border: DesignElement["styles"]["shape"]["border"]):
   const widths = border.map((b) => parseFloat(b));
   const w = widths.find((n) => n > 0);
   return w === undefined ? "No border" : `${px(`${w}px`)} border`;
+}
+
+export type Layout = NonNullable<DesignElement["styles"]["layout"]>;
+export type Direction = "none" | "row" | "column" | "wrap";
+export const DIRECTIONS: Direction[] = ["none", "row", "column", "wrap"];
+
+/** A size typed into W or H: a number of pixels, `fill` or `hug`. */
+export function sizeEdits(prop: "width" | "height", typed: string): DesignEdit[] | null {
+  if (/^fill$/i.test(typed)) return [{ prop, value: "100%" }];
+  if (/^hug$/i.test(typed)) return [{ prop, value: "fit-content" }];
+  return /^\d+(\.\d+)?$/.test(typed) ? [{ prop, value: `${typed}px` }] : null;
+}
+
+export function directionOf(layout: Layout): Direction {
+  if (!/(^|-)flex$/.test(layout.display)) return "none";
+  if (layout.direction.startsWith("column")) return "column";
+  return layout.wrap && layout.wrap !== "nowrap" ? "wrap" : "row";
+}
+
+/** Row, column and wrap make the element a flex container (inline when it was inline); none puts back
+ *  the display it had, or a block when it was already flex. */
+export function directionEdits(direction: Direction, display: string): DesignEdit[] {
+  if (direction === "none") return [{ prop: "display", value: /(^|-)flex$/.test(display) ? "block" : display }];
+  return [
+    { prop: "display", value: display.startsWith("inline") ? "inline-flex" : "flex" },
+    { prop: "flex-direction", value: direction === "column" ? "column" : "row" },
+    { prop: "flex-wrap", value: direction === "wrap" ? "wrap" : "nowrap" },
+  ];
+}
+
+const PLACES = ["flex-start", "center", "flex-end"] as const;
+const placeOf = (value: string): number | null =>
+  /^(normal|stretch|start|flex-start|left|self-start|baseline)$/.test(value) ? 0
+    : value === "center" ? 1
+      : /^(end|flex-end|right|self-end)$/.test(value) ? 2 : null;
+
+/** The alignment grid's dot for a flex container, counted across then down from the top left: the main
+ *  axis runs across in a row and down in a column. Null when the content is spread (`space-between`). */
+export function alignCell(layout: Layout, direction: Direction): number | null {
+  const main = placeOf(layout.justify), cross = placeOf(layout.align);
+  if (main === null || cross === null) return null;
+  return direction === "column" ? main * 3 + cross : cross * 3 + main;
+}
+
+export function alignEdits(cell: number, direction: Direction): DesignEdit[] {
+  const across = PLACES[cell % 3]!, down = PLACES[Math.floor(cell / 3)]!;
+  return direction === "column"
+    ? [{ prop: "justify-content", value: down }, { prop: "align-items", value: across }]
+    : [{ prop: "justify-content", value: across }, { prop: "align-items", value: down }];
 }

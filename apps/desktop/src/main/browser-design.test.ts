@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { describePick, type CdpSend } from "./browser-agent";
+import { AXIS_SIZE_JS, describePick, type CdpSend } from "./browser-agent";
 import { mapDesignSource, reactCreationFrame } from "./browser-design-source";
 
 afterEach(() => document.body.replaceChildren());
@@ -40,6 +40,38 @@ describe("design inspection", () => {
         },
       },
     });
+  });
+
+  it("names a size Fill when it spans the parent's content box, Hug when it fits its content, else pixels", () => {
+    const axisSize = window.eval(`(${AXIS_SIZE_JS})`) as (axis: string, size: number, parent: number, fitted: number) => string;
+    expect(axisSize("width", 600, 600, 240)).toBe("Fill");
+    expect(axisSize("width", 600, 600, 600)).toBe("Fill");
+    expect(axisSize("width", 141, 600, 141)).toBe("Hug");
+    expect(axisSize("width", 320, 600, 141)).toBe("320");
+    expect(axisSize("height", 40, 40, 40)).toBe("Hug");
+    expect(axisSize("height", 64, 64, 40)).toBe("Fill");
+    expect(axisSize("height", 52.25, 300, 40)).toBe("52.3");
+    expect(axisSize("width", 0, 0, 0)).toBe("Hug");
+  });
+
+  it("reads a flex row's layout, and a block spanning its parent as Fill across and Hug down", async () => {
+    document.body.innerHTML = `<section style="padding: 0 20px"><div id="row" style="display: flex; flex-direction: row; gap: 6px;
+      justify-content: center; align-items: flex-end"><button>Start</button></div></section>`;
+    const section = document.querySelector("section")!;
+    const row = document.querySelector<HTMLElement>("#row")!;
+    section.getBoundingClientRect = () => new DOMRect(0, 0, 640, 200);
+    row.getBoundingClientRect = () => row.style.width === "fit-content" ? new DOMRect(20, 0, 80, 40)
+      : new DOMRect(20, 0, 600, 40);
+    const before = row.getAttribute("style");
+    const { inspection } = await pick(row);
+    expect(inspection?.styles.layout).toMatchObject({
+      display: "flex", direction: "row", justify: "center", align: "flex-end", width: "Fill", height: "Hug",
+    });
+    expect(row.getAttribute("style")).toBe(before);
+    const button = row.querySelector("button")!;
+    button.getBoundingClientRect = () => new DOMRect(20, 0, 80, 40);
+    expect((await pick(button)).inspection?.styles.layout).toMatchObject({ width: "Hug", height: "Hug" });
+    expect(button.hasAttribute("style")).toBe(false);
   });
 
   it("uses React's exact debug source and leaves other elements without a location", async () => {

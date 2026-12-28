@@ -1,17 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { DesignEdit, DesignElement } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { formatDuration } from "../../session/tool-group";
 import { SubagentModelMark } from "../../agents-tab/StateMark";
 import type { RunningEdit } from "./use-design-runs";
 import type { DesignChange } from "./use-design-mode";
-import { borderLabel, elementName, firstFont, hexOf, paddingVH, px, radiusLabel, weightName, WEIGHTS } from "./read-styles";
+import { alignCell, alignEdits, borderLabel, directionEdits, directionOf, DIRECTIONS, elementName, firstFont, hexOf, paddingVH, px, radiusLabel, sizeEdits,
+  weightName, WEIGHTS, type Direction, type Layout } from "./read-styles";
 
 type OnEdit = (key: string, change: DesignChange) => void;
 
 /** One editable field in the mock's compact row: a leading key or glyph, and the value, applied as typed. */
-function Field({ id, label, value, title, lead, mono, edited, onEdit, toEdits }: {
-  id: string; label: string; value: string; title?: string; lead?: ReactNode; mono?: boolean; edited: boolean;
+function Field({ id, label, value, title, lead, trail, mono, edited, onEdit, toEdits }: {
+  id: string; label: string; value: string; title?: string; lead?: ReactNode; trail?: string; mono?: boolean; edited: boolean;
   onEdit: OnEdit; toEdits(value: string): DesignEdit[] | null;
 }) {
   const [draft, setDraft] = useState(value);
@@ -24,11 +25,73 @@ function Field({ id, label, value, title, lead, mono, edited, onEdit, toEdits }:
         const edits = toEdits(next.trim());
         if (edits) onEdit(id, { label, from: value, to: next.trim(), edits });
       }} />
+    {trail && <span className="dm-v dm-quiet">{trail}</span>}
   </label>;
 }
 
 const pxOf = (prop: DesignEdit["prop"]) => (v: string) => (/^\d+(\.\d+)?$/.test(v) ? [{ prop, value: `${v}px` }] : null);
 const hexTo = (prop: DesignEdit["prop"]) => (v: string) => (/^#?[0-9a-f]{6}$/i.test(v) ? [{ prop, value: `#${v.replace("#", "")}` }] : null);
+
+const DIRECTION_NAMES: Record<Direction, string> = { none: "No layout", row: "Row", column: "Column", wrap: "Wrap" };
+const DIRECTION_GLYPHS = { none: "minus", row: "arrowRight", column: "arrowDown", wrap: "grid" } as const;
+const CELLS = ["Top left", "Top centre", "Top right", "Middle left", "Centre", "Middle right", "Bottom left", "Bottom centre", "Bottom right"];
+
+/** Layout: the size on each axis, the flex direction and gap, the alignment grid, padding, and margin
+ *  read-only under a fold. Gap and alignment are drawn only for a flex container. */
+function LayoutSection({ layout, rect, spacing, edited, onEdit }: {
+  layout: Layout; rect: DesignElement["rect"]; spacing: DesignElement["styles"]["spacing"]; edited: Set<string>; onEdit: OnEdit;
+}) {
+  const name = useId();
+  const [direction, setDirection] = useState(directionOf(layout));
+  const [cell, setCell] = useState(alignCell(layout, directionOf(layout)));
+  const field = (id: string) => ({ id, edited: edited.has(id), onEdit });
+  const pad = paddingVH(spacing.padding), mar = paddingVH(spacing.margin);
+  const size = (value: string, measured: number) => (/^(Fill|Hug)$/.test(value) ? String(Math.round(measured)) : undefined);
+  const align = (next: number, along: Direction) =>
+    onEdit("align", { label: "Alignment", from: cell === null ? "None" : CELLS[cell]!, to: CELLS[next]!, edits: alignEdits(next, along) });
+  const choose = (next: Direction) => {
+    onEdit("direction", { label: "Direction", from: DIRECTION_NAMES[directionOf(layout)], to: DIRECTION_NAMES[next], edits: directionEdits(next, layout.display) });
+    setDirection(next);
+    if (next !== "none" && cell !== null && edited.has("align")) align(cell, next);
+  };
+  return <div className="dm-sec">
+    <div className="dm-sec-t">Layout</div>
+    <div className="dm-r2">
+      <Field {...field("width")} label="Width" value={layout.width} lead={<span className="dm-k">W</span>} trail={size(layout.width, rect.w)} toEdits={(v) => sizeEdits("width", v)} />
+      <Field {...field("height")} label="Height" value={layout.height} lead={<span className="dm-k">H</span>} trail={size(layout.height, rect.h)} toEdits={(v) => sizeEdits("height", v)} />
+    </div>
+    <div className="dm-r2">
+      <fieldset className="seg dm-dir">
+        <legend className="visually-hidden">Direction</legend>
+        {DIRECTIONS.map((d) => <label key={d} className="seg-opt" title={DIRECTION_NAMES[d]} data-selected={direction === d || undefined}>
+          <input type="radio" name={name} value={d} aria-label={DIRECTION_NAMES[d]} checked={direction === d} onChange={() => choose(d)} />
+          <Icon name={DIRECTION_GLYPHS[d]} size={14} />
+        </label>)}
+      </fieldset>
+      {direction !== "none" && <Field {...field("gap")} label="Gap" title="Gap" value={px(layout.gap === "normal" ? "0px" : layout.gap)} lead={<Icon name="splitRight" size={14} />}
+        toEdits={pxOf("gap")} />}
+    </div>
+    <div className="dm-r2">
+      {direction !== "none" && <div className="dm-align" role="radiogroup" aria-label="Alignment">
+        {CELLS.map((label, i) => <button key={label} type="button" role="radio" aria-label={label} title={label} aria-checked={cell === i}
+          data-on={cell === i || undefined} onClick={() => { setCell(i); align(i, direction); }} />)}
+      </div>}
+      <div className="dm-col">
+        <Field {...field("padV")} label="Padding, top and bottom" title="Padding, top and bottom" value={pad.v} lead={<span className="dm-k">V</span>}
+          toEdits={(v) => pxOf("padding-top")(v) && [{ prop: "padding-top", value: `${v}px` }, { prop: "padding-bottom", value: `${v}px` }]} />
+        <Field {...field("padH")} label="Padding, left and right" title="Padding, left and right" value={pad.h} lead={<span className="dm-k">H</span>}
+          toEdits={(v) => pxOf("padding-left")(v) && [{ prop: "padding-left", value: `${v}px` }, { prop: "padding-right", value: `${v}px` }]} />
+      </div>
+    </div>
+    <details className="dm-fold">
+      <summary>Margin</summary>
+      <div className="dm-r2">
+        <div className="dm-field" title="Margin, top and bottom"><span className="dm-k">V</span><span className="dm-v dm-quiet">{mar.v}</span></div>
+        <div className="dm-field" title="Margin, left and right"><span className="dm-k">H</span><span className="dm-v dm-quiet">{mar.h}</span></div>
+      </div>
+    </details>
+  </div>;
+}
 
 /** Every agent editing a page at once, the selected element's own session first. */
 function Running({ runs, sessionId, element }: { runs: RunningEdit[]; sessionId: string | null; element: DesignElement | null }) {
@@ -96,8 +159,7 @@ export function Inspector({ element, runs = [], sessionId = null, changes = [], 
     </aside>;
   }
   const { name, tag } = elementName(element.selector, element.tag);
-  const { type, colour, spacing, shape } = element.styles;
-  const pad = paddingVH(spacing.padding);
+  const { type, colour, spacing, shape, layout } = element.styles;
   const file = element.source ? element.source.file.split("/").pop() ?? null : null;
   const field = (id: string) => ({ id, edited: edited.has(id), onEdit });
   const fill = hexOf(colour.fill), ink = hexOf(colour.ink);
@@ -112,6 +174,7 @@ export function Inspector({ element, runs = [], sessionId = null, changes = [], 
       <div className="dm-sec-t">Text</div>
       <Field {...field("text")} label="Text" value={element.text} toEdits={(v) => [{ prop: "text", value: v }]} />
     </div>}
+    {layout && <LayoutSection layout={layout} rect={element.rect} spacing={spacing} edited={edited} onEdit={onEdit} />}
     <div className="dm-sec">
       <div className="dm-sec-t">Type</div>
       <div className="dm-r2">
@@ -135,15 +198,6 @@ export function Inspector({ element, runs = [], sessionId = null, changes = [], 
       <div className="dm-r2">
         <Field {...field("fill")} label="Fill" value={fill ?? "None"} mono lead={<span className="dm-sw" data-none={fill === null || undefined} style={fill ? { background: `#${fill}` } : undefined} />} toEdits={hexTo("background-color")} />
         <Field {...field("ink")} label="Text colour" value={ink ?? "None"} mono lead={<span className="dm-sw" data-none={ink === null || undefined} style={ink ? { background: `#${ink}` } : undefined} />} toEdits={hexTo("color")} />
-      </div>
-    </div>
-    <div className="dm-sec">
-      <div className="dm-sec-t">Spacing</div>
-      <div className="dm-r2">
-        <Field {...field("padV")} label="Padding, top and bottom" title="Padding, top and bottom" value={pad.v} lead={<span className="dm-k">V</span>}
-          toEdits={(v) => pxOf("padding-top")(v) && [{ prop: "padding-top", value: `${v}px` }, { prop: "padding-bottom", value: `${v}px` }]} />
-        <Field {...field("padH")} label="Padding, left and right" title="Padding, left and right" value={pad.h} lead={<span className="dm-k">H</span>}
-          toEdits={(v) => pxOf("padding-left")(v) && [{ prop: "padding-left", value: `${v}px` }, { prop: "padding-right", value: `${v}px` }]} />
       </div>
     </div>
     <div className="dm-sec">
