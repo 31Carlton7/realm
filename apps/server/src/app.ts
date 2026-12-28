@@ -1974,7 +1974,6 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // `realm-agent` provider serving `browser_agent_run` + `agent_run`. A delegated child is a REAL
   // session whose specialization all rides existing seams — see each service's class doc comment,
   // including the bypass-is-never-inherited rule both tools carry.
-  // Each announce also reaches the sessions above a sub-agent's lead, with the strain the Agents tab warns of.
   const delegationTree: DelegationTree = {
     parentOf: (id) => { const s = sessionsStore.get(id); return s && isChild(s) ? s.dispatchedBy!.sessionId : null; },
     strain: (id) => { const s = sessionsStore.get(id); return s && agentRuns ? agentRuns.strain(id, s.agentKind) : null; },
