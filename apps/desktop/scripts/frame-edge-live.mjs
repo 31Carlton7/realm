@@ -274,7 +274,8 @@ try {
       await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
       await ground();
       await ev(`(async () => { const s = ${S}; await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`).catch(() => {});
-      await until(() => ev(`!!document.querySelector("textarea")`), 30_000, "the session after the look's reload");
+      // The session may come back on its sign-in card rather than its prompter: its pane is what counts.
+      await until(() => rectOf(`document.querySelector(".panehost > .view-main")`), 30_000, "the session after the look's reload");
       await sleep(600);
       if (!(await rectOf(`document.querySelector("#side-panel")`))) await openSideTool(page, null, "New tab");
       await until(() => rectOf(`document.querySelector("#side-panel")`), 15_000, "the side panel after the look's reload");
