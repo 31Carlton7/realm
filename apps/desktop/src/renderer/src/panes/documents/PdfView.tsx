@@ -13,7 +13,7 @@ import {
 } from "./pdf-layout";
 import { findInPage, findLabel, type PdfHit } from "./pdf-find";
 import {
-  MAP_COLUMN, MARK_INSET, contentYAt, frameOf, layoutMap, markRows, pageAtMap, rowsPath, shapesPath, type PdfMap, type PdfMapMark,
+  MAP_COLUMN, MARK_INSET, contentYAt, frameOf, layoutMap, markRows, pageAtMap, rowsPath, shapesPath, type PdfMapMark,
 } from "./pdf-map";
 import { canOpenInPreview, openInPreview } from "./shown-file";
 import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
@@ -409,7 +409,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   const controls = head && doc && !error ? (
     <PdfControls pages={doc.pages} page={page} onPage={(i) => goTo({ page: i, fraction: 0 })}
       strip={canStrip ? { on: strip !== null, toggle: toggleStrip } : null}
-      map={(doc?.pages ?? 0) > 1 ? { on: mapOn, toggle: toggleMap } : null}
+      map={doc.pages > 1 ? { on: mapOn, toggle: toggleMap } : null}
       zoom={zoom} scale={scale} onZoom={zoomTo} head={head} onFind={startFind}
       find={finding ? { query, setQuery, label: findLabel(hit, hits.length, searching), step, close: closeFind, field: findField } : null} />
   ) : null;
