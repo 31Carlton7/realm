@@ -90,7 +90,7 @@ const NAV_PROBES = [
 ];
 /** One view per navigation probe for the nav part, or none (a control), or all of them at once as run 6 had them. */
 const navView = (name) => {
-  const chosen = name === "all" ? NAV_PROBES : NAV_PROBES.filter(([n]) => name.split("+").includes(n));
+  const chosen = name === "all" ? NAV_PROBES : [...NAV_PROBES, ...DIAG_PROBES].filter(([n]) => name.split("+").includes(n));
   return String.raw`<p>Navigation: ${name}</p><script>
 const P = (window.__probes = { tag: "n-${name}-", results: {}, done: true });
 const U = (n) => "http://127.0.0.1:${H}/p/n-${name}-" + n;
@@ -105,14 +105,23 @@ const NAV_RUNS = ["idle", "keys", ...NAV_PROBES.map(([n]) => n), "meta-refresh-b
   "window-open+anchor-target-ping+form-submit+top-location", "blank-child-to-data+blank-child-to-blob+location-data+location-blob", "all"];
 /** LIVE_PARTS=diag: each on a fresh app. `listen` is which of the check's own listeners main has while the view runs. */
 const DIAG_RUNS = [
-  { name: "all", listen: "none" },
-  { name: "all", listen: "sync" },
-  { name: "all", listen: "none", drop: true },
-  { name: "location-data+location-http", listen: "none" },
-  { name: "location-blob+location-http", listen: "none" },
-  { name: "blank-child-to-data+location-http", listen: "none" },
-  { name: "blank-child-to-blob+location-http", listen: "none" },
-  { name: "window-open+location-http", listen: "none" },
+  { name: "location-data+location-http", listen: "none", handler: "read" },
+  { name: "location-data+location-http", listen: "none", handler: "prevent-http" },
+  { name: "location-data+location-http", listen: "none", handler: "prevent-data" },
+  { name: "location-data+location-self", listen: "none" },
+  { name: "location-data+location-other-view", listen: "none" },
+  { name: "all", listen: "none", handler: "read" },
+];
+/** In place of Realm's will-frame-navigate handler for a diag run: read the frame and refuse nothing, or refuse by the target alone. */
+const HANDLERS = {
+  read: `(e) => { if (!e.isMainFrame) { const f = e.frame; let a = f?.parent; while (a) a = a.parent; void f?.url; } }`,
+  "prevent-http": `(e) => { if (!e.isMainFrame && e.url.startsWith("http://127.0.0.1")) e.preventDefault(); }`,
+  "prevent-data": `(e) => { if (!e.isMainFrame && e.url.startsWith("data:")) e.preventDefault(); }`,
+};
+/** Navigations only the diag part runs. */
+const DIAG_PROBES = [
+  ["location-self", String.raw`location.href = location.href;`],
+  ["location-other-view", String.raw`location.href = "http://other.agent-view.localhost:" + location.port + "/v/x";`],
 ];
 const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/${tag}css-import");@font-face{font-family:pf;src:url("http://127.0.0.1:${H}/p/${tag}font-face")}.bg{background:url("http://127.0.0.1:${H}/p/${tag}css-url");font-family:pf}</style>
 <link rel="preconnect" href="http://markup-preconnect.${PROBE_HOST}/"><meta http-equiv="refresh" content="2;url=http://127.0.0.1:${H}/p/${tag}markup-refresh"><base href="http://127.0.0.1:${H}/p/${tag}base/">
@@ -414,13 +423,14 @@ async function processState(tag) {
 async function navigationDiagnosis() {
   let i = 0;
   for (const d of DIAG_RUNS) {
-    const tag = `${++i}-${d.name.replace(/\+/g, "_")}-${d.listen}${d.drop ? "-dropped" : ""}`;
+    const tag = `${++i}-${d.name.replace(/\+/g, "_")}-${d.listen}${d.drop ? "-dropped" : ""}${d.handler ? `-${d.handler}` : ""}`;
     at(`diag ${tag}`);
     await boot();
     app.exited = null;
     app.electron.on("exit", (code, signal) => { app.exited = { code, signal, at: Date.now() }; });
     if (d.listen === "sync") await main(LISTEN_SYNC);
-    if (d.drop) await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.removeAllListeners("will-frame-navigate"))`);
+    if (d.drop || d.handler) await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.removeAllListeners("will-frame-navigate"))`);
+    if (d.handler) await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.on("will-frame-navigate", ${HANDLERS[d.handler]}))`);
     const before = hits.http.length;
     const sent = Date.now();
     await send(`navigate ${d.name}.`);
