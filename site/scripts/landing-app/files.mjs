@@ -19,7 +19,8 @@ const REPORT = `<section><h3>How temperature changes the speed of catalase</h3><
 
 const RUBRIC = "# Lab 4 rubric\n\nOne point each.\n\n1. The question is stated\n2. The method can be repeated\n3. Three trials at each temperature\n4. Every axis has a name and a unit\n5. Error bars, and what they show\n6. The result is explained\n7. One thing you would change\n8. Sources\n"
 
-export async function drawFiles(site) {
+/** Runs `work` with one page to draw on: `picture` and `pdf` take the HTML inside its body, `url` a file of the site's. */
+export async function withPages(site, work) {
   const font = pathToFileURL(path.join(site, "../apps/desktop/src/renderer/src/assets/fonts/InterVariable.woff2")).href
   const css = `@font-face{font-family:Inter;src:url(${font});font-weight:100 900}:root{--font-ui:Inter}@page{size:612px 792px;margin:0}body{margin:0;color:#1a1c1f;font:400 13px/20px Inter}section{width:612px;height:792px;overflow:hidden;box-sizing:border-box;padding:52px 60px;break-after:page}section:last-child{break-after:auto}
 h3{text-wrap:balance;margin:0;font:650 23px/29px Inter;letter-spacing:-.02em}.by{margin:6px 0 18px;color:#6b6d70}h4{margin:18px 0 4px;font:600 14px/20px Inter}p{margin:0 0 8px;text-wrap:pretty}figure{margin:16px 0 0}figcaption{margin-top:8px;color:#54565a;font-size:11.5px;line-height:17px}table{width:100%;border-collapse:collapse}td,th{padding:7px 0;border-bottom:1px solid #e3e5e8;text-align:left}`
@@ -30,16 +31,24 @@ h3{text-wrap:balance;margin:0;font:650 23px/29px Inter;letter-spacing:-.02em}.by
       fs.writeFileSync(sheet, `<!doctype html><meta charset="utf-8"><style>${css}</style>${html}`)
       await send("Page.navigate", { url: pathToFileURL(sheet).href })
       await sleep(300)
-      while (!(await run(`Promise.all([400, 600, 650].map((w) => document.fonts.load(w + " 12px Inter"))).then(() => document.fonts.check("12px Inter"))`))) await sleep(100)
+      while (!(await run(`Promise.all([400, 600, 650].map((w) => document.fonts.load(w + " 12px Inter"))).then(() => document.fonts.check("12px Inter") && [...document.images].every((i) => i.complete))`))) await sleep(100)
     }
-    await send("Emulation.setDeviceMetricsOverride", { width: 544, height: 158, deviceScaleFactor: 4, mobile: false })
-    await show(`<div style="width:544px">${plan()}</div>`)
-    const garden = await send("Page.captureScreenshot", { format: "png" })
-    await show(REPORT)
-    const report = await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true })
-    return {
-      docs: { "garden-plan.png": Buffer.from(garden.data, "base64") },
-      school: { "lab-report-4.pdf": Buffer.from(report.data, "base64"), "rubric.md": RUBRIC },
-    }
+    return work({
+      url: (file) => pathToFileURL(path.join(site, "public", file)).href,
+      async picture(width, height, density, html) {
+        await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: density, mobile: false })
+        await show(html)
+        return Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")
+      },
+      async pdf(html) {
+        await show(html)
+        return Buffer.from((await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true })).data, "base64")
+      },
+    })
   })
 }
+
+export const drawFiles = (site) => withPages(site, async ({ picture, pdf }) => ({
+  docs: { "garden-plan.png": await picture(544, 158, 4, `<div style="width:544px">${plan()}</div>`) },
+  school: { "lab-report-4.pdf": await pdf(REPORT), "rubric.md": RUBRIC },
+}))

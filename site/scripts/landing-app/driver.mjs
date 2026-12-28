@@ -2,7 +2,7 @@
 import { createRequire } from "node:module"
 import path from "node:path"
 
-import { sleep, until } from "./app.mjs"
+import { sleep, until, zone } from "./app.mjs"
 
 const require = createRequire(import.meta.url)
 const sharp = createRequire(require.resolve("next/package.json"))("sharp")
@@ -20,7 +20,7 @@ const STORE = `window.__app ??= (() => {
 })()`
 
 /** `cdp` is the app's own DevTools client (its scripts/lib/live-app.mjs). */
-export async function drive({ cdp, api, ports, staged, pace }) {
+export async function drive({ cdp, api, ports, staged }) {
   const targets = async () => (await fetch(`http://127.0.0.1:${ports.cdp}/json/list`)).json()
   const connect = async (target) => {
     const c = await cdp(target.webSocketDebuggerUrl)
@@ -38,7 +38,7 @@ export async function drive({ cdp, api, ports, staged, pace }) {
   const app = (code) => page.eval(`${STORE};(async () => { const app = window.__app.getState(); ${code} })()`)
   const style = (id, css) => page.eval(`{ const s = document.getElementById("${id}") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "${id}" })); s.textContent = ${JSON.stringify(css)} }`)
   // The time under each answer is read in a zone where it is mid-morning.
-  const hour = new Date().getUTCHours(), offset = ((9 - hour + 36) % 24) - 12
+  const offset = zone()
   await page.send("Emulation.setTimezoneOverride", { timezoneId: `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}` })
   let views = [], held = null
   const seat = () => page.eval(`(() => { const e = document.querySelector(".browser-view-host"), r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, corner: parseFloat(getComputedStyle(e).getPropertyValue("--pane-view-radius")) || 0 } })()`)
@@ -65,13 +65,21 @@ export async function drive({ cdp, api, ports, staged, pace }) {
   }
 
   const d = {
-    page, api, app, staged, targets, connect, sleep, until, pace,
+    page, api, app, staged, targets, connect, sleep, until,
     session: (space, title) => staged[space].sessions[title],
     async size(width, height, density = 2) {
       await main.eval(`(async () => { for (const w of require("electron").BrowserWindow.getAllWindows()) if (await w.webContents.executeJavaScript("window.realm?.surface ?? null") === null) w.setContentSize(${width}, ${height}) })()`, { includeCommandLineAPI: true })
       await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: density, mobile: false })
       Object.assign(d, { width, height })
       await sleep(400)
+    },
+    /** Load the window again: the app keeps the panes it has shown on the page, hidden, and a scene starts without them. */
+    async fresh() {
+      await page.send("Page.reload")
+      await sleep(1000)
+      await until(() => page.eval(`!!document.querySelector(".app-rail") && !!document.querySelector(".panehost")`), 30_000, "the window")
+      await style("capture", STILL)
+      await sleep(500)
     },
     async open(space, title) {
       await app(`await app.selectSpace(${JSON.stringify(staged[space].id)}); await app.openItem(${JSON.stringify(d.session(space, title).itemId)})`)
@@ -114,7 +122,7 @@ export async function drive({ cdp, api, ports, staged, pace }) {
     /** Scroll the session's transcript to its start, or to the line that says `from`. */
     async read(from) {
       await page.eval(`(() => {
-        const box = document.querySelector(".panehost .transcript"), from = ${JSON.stringify(from ?? null)}
+        const box = [...document.querySelectorAll(".panehost .transcript")].find((e) => e.offsetParent), from = ${JSON.stringify(from ?? null)}
         const line = from && [...box.querySelectorAll("p")].find((p) => p.textContent.includes(from))
         box.scrollTop = line ? box.scrollTop + line.getBoundingClientRect().top - box.getBoundingClientRect().top - 24 : 0
       })()`)
@@ -129,6 +137,7 @@ export async function drive({ cdp, api, ports, staged, pace }) {
     },
     find: (selector, ms = 10_000) => until(() => page.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, left: r.x, top: r.y } : null })()`), ms, selector),
     click: (selector) => page.eval(`document.querySelector(${JSON.stringify(selector)}).click()`),
+    key: (key, code) => page.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, windowsVirtualKeyCode: code }),
     async press(c, { x, y }) {
       for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await c.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 })
     },
@@ -145,6 +154,12 @@ export async function drive({ cdp, api, ports, staged, pace }) {
       const c = await connect(target)
       views = [c]
       return c
+    },
+    /** Where a part of that page is in the window. */
+    async onPage(selector) {
+      const [view] = views, at = await seat()
+      const r = await view.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y } })()`)
+      return { x: at.x + r.x, y: at.y + r.y }
     },
     /** Photograph the page now, for `shot` to use: what an agent draws on it is gone a moment after it acts. */
     async hold() {
@@ -164,19 +179,20 @@ export async function drive({ cdp, api, ports, staged, pace }) {
       await page.send("Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: density, mobile: false })
       await until(() => page.eval(`document.fonts.status === "loaded" && [...document.images].every((i) => i.complete)`), 15_000, "the pictures")
       await sleep(500)
-      const { data } = await page.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { x: clip[0], y: clip[1], width: clip[2], height: clip[3], scale: 1 } } : {}) })
+      const { data } = await page.send("Page.captureScreenshot", { format: "png" })
       let png = Buffer.from(data, "base64")
-      const [ox, oy] = clip ?? [0, 0]
       for (const view of views) {
         const at = await seat()
         const inner = await sharp(held ?? (await photograph(view, density))).resize(Math.round(at.w) * density).png().toBuffer()
         const { width, height } = await sharp(inner).metadata()
         const cut = await sharp(inner).composite([{ input: Buffer.from(`<svg width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="${at.corner * density}"/></svg>`), blend: "dest-in" }]).png().toBuffer()
-        png = await sharp(png).composite([{ input: cut, left: Math.round((at.x - ox) * density), top: Math.round((at.y - oy) * density) }]).png().toBuffer()
+        png = await sharp(png).composite([{ input: cut, left: Math.round(at.x * density), top: Math.round(at.y * density) }]).png().toBuffer()
       }
       await page.send("Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: 2, mobile: false })
       await style("capture", STILL)
-      return png
+      if (!clip) return png
+      const [left, top, width, height] = clip.map((n) => n * density)
+      return sharp(png).extract({ left, top, width, height }).png().toBuffer()
     },
     close() { d.clearViews(); page.close(); main.close() },
   }

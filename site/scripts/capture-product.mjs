@@ -42,12 +42,13 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { CAPTURE_DENSITY, WINDOW } from "../lib/frames.ts"
 import { encode, rawDir } from "./encode-product.mjs"
-import { spawnLiveElectron, reapPort } from "../../apps/desktop/scripts/lib/live-app.mjs"
-import { daemonState } from "../../apps/desktop/scripts/lib/daemon-token.mjs"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 /** The checkout whose built app is photographed. The site's line isn't a release, so name the tag's worktree here. */
 const buildRoot = path.resolve(process.env.REALM_CAPTURE_BUILD ?? repoRoot)
+const fromBuild = (file) => import(pathToFileURL(path.join(buildRoot, "apps/desktop/scripts/lib", file)).href)
+const { spawnLiveElectron, reapPort } = await fromBuild("live-app.mjs")
+const { daemonState } = await fromBuild("daemon-token.mjs")
 const outputDir = path.join(repoRoot, "site/public/product")
 const sceneRawDir = path.join(rawDir, "scenes")
 const detailRawDir = path.join(rawDir, "details")
@@ -1667,14 +1668,18 @@ async function main() {
     fetch(`http://127.0.0.1:${cdpPort}/json/list`)
       .then((response) => response.json())
       .catch(() => [])
+  // The app's window, and not the quick chat's panel: that is a page of its own, always there and hidden.
+  const windowOf = async (found) => {
+    for (const target of found.filter((candidate) => candidate.type === "page" && candidate.url.startsWith("file://"))) {
+      const page = connectCdp(target.webSocketDebuggerUrl)
+      await page.ready
+      const { result } = await page.send("Runtime.evaluate", { expression: "window.realm && (window.realm.surface ?? 'window')", returnByValue: true })
+      if (result.value === "window") return page
+      page.close()
+    }
+  }
   const attach = async () => {
-    const target = await until(
-      async () => (await targets()).find((candidate) => candidate.type === "page" && candidate.url.startsWith("file://")),
-      40_000,
-      "the renderer",
-    )
-    const page = connectCdp(target.webSocketDebuggerUrl)
-    await page.ready
+    const page = await until(async () => windowOf(await targets()), 40_000, "the renderer")
     await page.send("Runtime.enable")
     await page.send("Page.enable")
     await page.send("Emulation.setDeviceMetricsOverride", { ...VIEWPORT, deviceScaleFactor: CAPTURE_DENSITY, mobile: false })

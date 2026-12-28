@@ -3,6 +3,8 @@ import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
 
+import { CONNECTIONS } from "./work.mjs"
+
 const FONT = "@font-face{font-family:Inter;src:url(/inter.woff2);font-weight:100 900}*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui;-webkit-font-smoothing:antialiased}"
 
 const NOTES = ["Cloud cover, 14:20", "Tide pool, low water", "Interview, harbor master", "Kelp transect 4", "Sketches"]
@@ -34,6 +36,22 @@ button{height:28px;padding:0 13px;border:0;border-radius:14px;background:#e4f1ee
 
 const LAB = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lab 4, Biology 110</title><style>${FONT}body{padding:40px;color:#1a1c1f}</style></head><body><h1>Lab 4: enzymes</h1><p>Due tonight at 11:59 PM.</p></body></html>`
 
+/** A connection's server, as far as listing its tools: the app says how many there are. */
+function listTools(name, request, response) {
+  if (request.method !== "POST") return response.writeHead(405).end()
+  let body = ""
+  request.on("data", (part) => (body += part)).on("end", () => {
+    const { id, method, params } = JSON.parse(body)
+    if (id === undefined) return response.writeHead(202).end()
+    const [, count] = CONNECTIONS.find(([known]) => known === name)
+    const result = {
+      initialize: { protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name, version: "1.0.0" } },
+      "tools/list": { tools: Array.from({ length: count }, (_, i) => ({ name: `tool_${i + 1}`, description: "", inputSchema: { type: "object" } })) },
+    }[method] ?? {}
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result }))
+  })
+}
+
 /** Serve the pages on a free port. The app's `--host-resolver-rules` give each its own name (`hosts`). */
 export async function serveWeb(site) {
   const art = path.join(site, "scripts/landing-art/photos"), landing = path.join(site, "public/landing/spaces")
@@ -42,6 +60,7 @@ export async function serveWeb(site) {
   const pages = { "localhost:3000": SITE, "northfork.camp": CAMP, "biology110.example": LAB }
   const server = http.createServer((request, response) => {
     const at = new URL(request.url, "http://x").pathname
+    if (at.startsWith("/mcp/")) return listTools(at.slice(5), request, response)
     if (files[at] && fs.existsSync(files[at])) return response.writeHead(200, { "Content-Type": { svg: "image/svg+xml", jpg: "image/jpeg", webp: "image/webp", woff2: "font/woff2" }[at.split(".").pop()] }).end(fs.readFileSync(files[at]))
     if (at === "/northfork.svg") return response.writeHead(200, { "Content-Type": "image/svg+xml" }).end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><path d="M11 2 21.500 20H.5Z" fill="#0f6b5c"/></svg>')
     const page = pages[request.headers.host]
@@ -50,5 +69,5 @@ export async function serveWeb(site) {
   })
   await new Promise((ready) => server.listen(0, "127.0.0.1", ready))
   const { port } = server.address()
-  return { server, rules: `MAP localhost:3000 127.0.0.1:${port}, MAP northfork.camp:80 127.0.0.1:${port}, MAP biology110.example:80 127.0.0.1:${port}`, urls: { site: "http://localhost:3000", camp: "http://northfork.camp/lakes", lab: "http://biology110.example/lab-4" } }
+  return { server, rules: `MAP localhost:3000 127.0.0.1:${port}, MAP northfork.camp:80 127.0.0.1:${port}, MAP biology110.example:80 127.0.0.1:${port}`, urls: { site: "http://localhost:3000", camp: "http://northfork.camp/lakes", lab: "http://biology110.example/lab-4", mcp: (name) => `http://127.0.0.1:${port}/mcp/${name}` } }
 }

@@ -4,8 +4,6 @@ import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { script, SPACES } from "./content.mjs"
-
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 export async function until(read, ms, what) {
   const start = Date.now()
@@ -46,7 +44,7 @@ export function rpcClient(port, token) {
  * scripted agent stands in for Claude and Codex, and no other agent, account or file of this Mac's is in reach.
  * The second start on a home already staged gives the script the panes it made (`panes`), for the agent to drive.
  */
-export async function boot({ build, scratch, web, pace, panes, serveSim }) {
+export async function boot({ cast, build, scratch, web, panes, serveSim }) {
   const { launchLiveApp } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/live-app.mjs")).href)
   const { setupLiveSpace } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/onboarding.mjs")).href)
   const user = path.join(scratch, "user"), bin = path.join(scratch, "bin")
@@ -59,7 +57,7 @@ export async function boot({ build, scratch, web, pace, panes, serveSim }) {
   // The simulator's stream is an npm tool the app runs with npx; its shims need a node on the path.
   if (!fs.existsSync(path.join(bin, "node"))) fs.symlinkSync(process.execPath, path.join(bin, "node"))
   const scriptFile = path.join(scratch, "script.json")
-  fs.writeFileSync(scriptFile, JSON.stringify(script({ web: web.urls, pace, panes })))
+  fs.writeFileSync(scriptFile, JSON.stringify(cast.script({ web: web.urls, panes, home: path.join(scratch, "home") })))
   for (const key of Object.keys(process.env)) if (/^(REALM_|CLAUDE|ANTHROPIC|OPENAI|CODEX)/.test(key)) delete process.env[key]
   return launchLiveApp({
     name: "landing",
@@ -81,7 +79,7 @@ export async function boot({ build, scratch, web, pace, panes, serveSim }) {
       return app
     }
     await until(() => app.page.eval(`!!document.querySelector('.onboarding')`), 60_000, "first run")
-    await setupLiveSpace(app.page, SPACES[0].name)
+    await setupLiveSpace(app.page, cast.SPACES[0].name)
     return app
   })
 }
@@ -89,13 +87,13 @@ export async function boot({ build, scratch, web, pace, panes, serveSim }) {
 const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=Sam", "-c", "user.email=sam@example.com", "-c", "commit.gpgsign=false", ...args], { cwd, stdio: "pipe" })
 
 /** The spaces, their teammates and files, and every session's first turn, through the calls the app itself makes. */
-export async function stage(api, { icons, files, log = () => {} }) {
+export async function stage(api, { cast, icons, files, web, log = () => {} }) {
   for (const [key, value] of [["ui.theme", "light"], ["sessions.defaultPermissionMode", "default"], ["notifications.sound", false], ["notifications.approvalPopups", false], ["ui.sidebarWidth", 236]]) await api.call("settings.set", { key, value })
   await api.call("agents.probe", { force: false })
   const [first] = await api.call("spaces.list")
   const [stray] = await api.call("sessions.listAllFull")
   const staged = {}
-  for (const [i, space] of SPACES.entries()) {
+  for (const [i, space] of cast.SPACES.entries()) {
     const icon = `asset:${(await api.call("iconAssets.upload", { profileId: first.profileId, path: icons[space.picture] })).id}`
     const made = i ? await api.call("spaces.create", { profileId: first.profileId, name: space.name, icon, color: space.color }) : await api.call("spaces.update", { id: first.id, name: space.name, icon, color: space.color })
     const folder = made.folderPath
@@ -109,7 +107,7 @@ export async function stage(api, { icons, files, log = () => {} }) {
       git(folder, "commit", "-qm", "Start the API")
     }
     const team = []
-    for (const mate of space.team) team.push(await api.call("teammates.create", { spaceId: made.id, agentKind: "claude", model: "claude-opus-5-6", ...mate }))
+    for (const { work, ...mate } of space.team) team.push(await api.call("teammates.create", { spaceId: made.id, agentKind: "claude", model: "claude-opus-5-6", ...mate }))
     staged[space.id] = { id: made.id, folder, sessions: {}, team: team.map((made) => made.homeSessionId) }
     for (const s of [...space.sessions].reverse()) {
       const { session, itemId } = await api.call("sessions.create", { spaceId: made.id, agentKind: s.agent ?? "claude", model: s.model ?? "claude-opus-5-6", effort: "high", permissionMode: "default", title: s.title })
@@ -119,34 +117,51 @@ export async function stage(api, { icons, files, log = () => {} }) {
   }
   if (stray) await api.call("sessions.delete", { id: stray.id })
   const status = async (id) => (await api.call("sessions.get", { id })).status
-  const say = async (space, s, said) => {
-    const { id } = staged[space.id].sessions[s.title]
-    await api.call("sessions.send", { id, text: said })
-    await until(async () => (await status(id)) === "idle" && (await api.call("sessions.events", { id })).some(({ event }) => event.type === "text" || event.type === "assistant_text"), 100_000, s.title)
+  const spoken = async (id) => (await api.call("sessions.events", { id })).filter(({ event }) => event.type === "assistant_text").length
+  const say = async (id, text, attachments = []) => {
+    const before = await spoken(id)
+    await api.call("sessions.send", { id, text, attachments })
+    await until(async () => (await status(id)) === "idle" && (await spoken(id)) > before, 100_000, text)
   }
   // A session that is working or asking in its picture is sent its message when its window is up. The rest answer now.
-  await Promise.all(SPACES.flatMap((space) => space.sessions.filter((s) => s.ago || s.early).map((s) => say(space, s, s.send))))
-  const camp = await api.call("browsers.create", { spaceId: staged.browser.id })
-  const phone = await api.call("simulators.create", { spaceId: staged.mobile.id, name: "iPhone 17 Pro" })
-  return { spaces: staged, panes: { camp, phone } }
+  await Promise.all(cast.SPACES.flatMap((space) => {
+    const { folder, sessions, team } = staged[space.id]
+    return [
+      ...space.sessions.filter((s) => s.ago || s.early).map((s) => say(sessions[s.title].id, s.send, s.gives ? [{ path: path.join(folder, s.gives), mime: "application/pdf" }] : [])),
+      ...space.team.map(async (mate, i) => { for (const { send } of mate.work ?? []) await say(team[i], send) }),
+    ]
+  }))
+  return { spaces: staged, panes: (await cast.finish?.({ api, staged, web, profileId: first.profileId })) ?? {} }
 }
 
-/** Put each quiet session's and teammate's last word as long ago as its row says. The app reads these when it loads. */
-export function age(home, staged) {
-  const now = Date.now()
-  const rows = SPACES.flatMap((space) => [
-    ...space.sessions.filter((s) => s.ago).map((s) => [staged[space.id].sessions[s.title].id, s.ago]),
-    ...staged[space.id].team.map((id, i) => [id, [4, 22, 48, 130][i] * 60_000]),
+/** How many hours from UTC it is mid-morning now: the zone the app's window tells the time in. */
+export const zone = () => ((9 - new Date().getUTCHours() + 36) % 24) - 12
+
+/** The time a clock in that zone read `hour:minute` yesterday. */
+const yesterday = ([hour, minute]) => {
+  const DAY = 86_400_000, ahead = zone() * 3_600_000
+  return Math.floor((Date.now() + ahead) / DAY) * DAY - DAY - ahead + (hour * 60 + minute) * 60_000
+}
+
+/** Put each quiet session's and teammate's last word as long ago as its row says, and each file's time with it. */
+export function age(home, staged, cast) {
+  const now = Date.now(), quote = (text) => `'${text.replaceAll("'", "''")}'`
+  const when = ({ ago, at }) => (at ? yesterday(at) : now - ago)
+  const rows = cast.SPACES.flatMap((space) => [
+    ...space.sessions.filter((s) => s.ago).map((s) => [staged[space.id].sessions[s.title].id, when(s)]),
+    ...staged[space.id].team.map((id, i) => [id, now - [4, 22, 48, 130][i] * 60_000]),
   ])
-  const sql = rows.map(([id, ago]) => {
-    const at = now - ago
-    return `UPDATE sessions SET activity_at=${at}, updated_at=${at}, created_at=${at - 60_000} WHERE id='${id}'; UPDATE items SET updated_at=${at}, created_at=${at - 60_000} WHERE ref_id='${id}';`
-  }).join("\n")
+  const files = cast.SPACES.flatMap((space) => [...space.sessions, ...space.team.flatMap((mate) => mate.work ?? [])]).filter((s) => s.makes ?? s.gives)
+  const sql = [
+    ...rows.map(([id, at]) => `UPDATE sessions SET activity_at=${at}, updated_at=${at}, created_at=${at - 60_000} WHERE id='${id}'; UPDATE items SET updated_at=${at}, created_at=${at - 60_000} WHERE ref_id='${id}';`),
+    ...files.map((file) => `UPDATE artifacts SET ts=${when(file)} WHERE name=${quote(path.basename(file.makes ?? file.gives))};`),
+    ...(cast.past?.(staged, now) ?? []),
+  ].join("\n")
   execFileSync("sqlite3", ["-cmd", ".timeout 10000", path.join(home, "realm.db"), sql], { stdio: "pipe" })
 }
 
 /** Stage the home with one start of the app, then start it again with everything in place. `stop` ends it for good. */
-export async function start({ build, scratch, web, pace, icons, files, log, serveSim }) {
+export async function start({ cast, build, scratch, web, icons, files, log, serveSim }) {
   const connect = async (app) => {
     const token = await until(async () => fs.readFileSync(path.join(scratch, "home/live-app-token"), "utf8").trim(), 20_000, "the app's token")
     const api = rpcClient(app.ports.server, token)
@@ -155,14 +170,14 @@ export async function start({ build, scratch, web, pace, icons, files, log, serv
     if (userName !== "Sam") throw new Error("the app greets the owner of this Mac by name")
     return api
   }
-  let app = await boot({ build, scratch, web, pace })
+  let app = await boot({ cast, build, scratch, web })
   try {
     let api = await connect(app)
-    const { spaces, panes } = await stage(api, { icons, files, log })
+    const { spaces, panes } = await stage(api, { cast, icons, files, web, log })
     api.close()
     await app.stop()
-    age(path.join(scratch, "home"), spaces)
-    app = await boot({ build, scratch, web, pace, panes, serveSim })
+    age(path.join(scratch, "home"), spaces, cast)
+    app = await boot({ cast, build, scratch, web, panes, serveSim })
     api = await connect(app)
     return { app, api, spaces, panes }
   } catch (failure) {

@@ -1,8 +1,24 @@
 /** Each landing picture's window: how a person gets the staged app there. */
 import { SPACES } from "./content.mjs"
+import { SPACES as WORK } from "./work.mjs"
 
 export const WINDOW = { width: 1320, height: 825, widths: [828, 1320, 1980, 2640, 3960] }
+export const FEATURE = { width: 1120, height: 700, widths: [828, 1120, 1680, 2240, 3360] }
+export const STEPS = { width: 640, height: 430, widths: [640, 1280, 1920] }
+export const TILE = { width: 420, height: 350, widths: [400, 800, 1200] }
 const first = (id) => SPACES.find((s) => s.id === id).sessions[0]
+
+/** The part of the window a tile shows, `top` over `expression`'s element: with it `left` in from the edge, or in the middle. */
+const around = async (d, expression, { top, left, size = TILE }) => {
+  const at = await d.page.eval(`(() => { const r = (${expression}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width } })()`)
+  return [Math.round(left === undefined ? at.x + (at.w - size.width) / 2 : at.x - left), Math.round(at.y - top), size.width, size.height]
+}
+
+const rail = async (d, name) => {
+  await d.click(`.app-rail button[aria-label="${name}"]`)
+  await d.sleep(2500)
+}
+const [review, , , logouts] = WORK[0].sessions
 
 /** Set a field of design mode's inspector, as typing in it does. */
 const field = (d, label, value) => d.page.eval(`(() => {
@@ -22,12 +38,19 @@ async function design(d, web) {
   await field(d, "Text", "Start free trial")
   await field(d, "Corner radius", "10")
   await d.press(web, await spot(`root?.querySelector("textarea")`))
+  await web.eval(`document.querySelector("realm-design-selection").shadowRoot.querySelector("textarea").style.caretColor = "transparent"`)
   await web.send("Input.insertText", { text: "Make it a pill with an arrow, in the logo’s blue" })
   await d.sleep(500)
 }
 
 export const SCENES = {
   "space-site": {
+    tiles: {
+      async design(d) {
+        const { x, y } = await d.onPage(".cta")
+        return [Math.round(x - 29), Math.round(y - 31), TILE.width, TILE.height]
+      },
+    },
     async set(d) {
       const { title, send } = first("site"), { id } = d.session("site", title)
       await d.open("site", title)
@@ -52,6 +75,7 @@ export const SCENES = {
     after: (d) => d.halt("docs", first("docs").title),
   },
   "space-mobile": {
+    phone: true,
     async set(d) {
       const { title, send } = first("mobile"), { id } = d.session("mobile", title), { simulatorId, itemId } = d.panes.phone
       await d.open("mobile", title)
@@ -64,7 +88,11 @@ export const SCENES = {
       await d.until(async () => (await d.events(id)).some((e) => e.type === "assistant_text"), 40_000, "the check")
       await d.sleep(1500)
     },
-    each: (d, mode) => d.phone.look(mode),
+    async each(d, mode) {
+      d.phone.look(mode)
+      await d.sleep(1500)
+    },
+    tiles: { simulator: (d) => around(d, `[...document.querySelectorAll(".panehost .panel[data-tabbed] img")].find((i) => i.naturalHeight > 1000)`, { top: 24 }) },
     after: (d) => d.halt("mobile", first("mobile").title),
   },
   "space-sheets": {
@@ -73,15 +101,6 @@ export const SCENES = {
       await d.open("sheets", title)
       await d.documents("sheets", title, ["sales.csv", "holiday-menu.md"])
       await d.divide(440)
-      await d.read()
-    },
-  },
-  "space-api": {
-    async set(d) {
-      const { title, sessions } = { ...first("api"), sessions: SPACES.find((s) => s.id === "api").sessions }
-      for (const s of sessions.filter((s) => s.asks)) await d.send("api", s.title, s.send)
-      await d.open("api", title)
-      await d.sleep(1500)
       await d.read()
     },
   },
@@ -111,5 +130,100 @@ export const SCENES = {
       await d.sleep(1500)
     },
     after: (d) => d.skip("school", first("school").title),
+  },
+  // Last of its home: its questions stay open, and every sidebar after it would list them.
+  "space-api": {
+    async set(d) {
+      const { title, sessions } = { ...first("api"), sessions: SPACES.find((s) => s.id === "api").sessions }
+      for (const s of sessions.filter((s) => s.asks)) await d.send("api", s.title, s.send)
+      await d.open("api", title)
+      await d.sleep(1500)
+      await d.read()
+    },
+  },
+  usage: {
+    cast: "work", width: 1200, height: 800, tiles: { usage: (d) => around(d, `[...document.querySelectorAll("*")].find((e) => e.childElementCount > 2 && /^Spend.*Tokens.*Sessions/s.test(e.innerText))`, { top: 14, left: 49 }) }, only: true,
+    async set(d) {
+      await d.app(`app.openSettingsPage("usage")`)
+      await d.sleep(2500)
+    },
+  },
+  connections: {
+    cast: "work", width: 738, height: 800, tiles: { connections: (d) => around(d, `[...document.querySelectorAll("button, [role=button], li, div")].findLast((e) => /^GitHub.*Linear.*Stripe/s.test(e.innerText))`, { top: 32, left: 14 }) }, only: true,
+    async set(d) {
+      const { servers } = await d.api.call("mcp.list", { spaceId: d.staged.harbor.id })
+      for (const { id } of servers) await d.api.call("mcp.tools.list", { id })
+      await rail(d, "Connections")
+    },
+  },
+  library: { cast: "work", ...FEATURE, set: (d) => rail(d, "Library") },
+  document: {
+    cast: "work", width: 1170, height: 800, tiles: { document: (d) => around(d, `[...document.querySelectorAll(".panehost h1")].find((e) => e.textContent === "Harbor API")`, { top: 28, left: 49 }) }, only: true,
+    async set(d) {
+      await d.open("harbor", "Draft the release notes")
+      await d.documents("harbor", "Draft the release notes", ["README.md"])
+    },
+  },
+  models: {
+    cast: "work", width: 1120, height: 1100, tiles: { models: (d) => around(d, `document.querySelector(".model-picker")`, { top: 40 }) }, only: true,
+    async set(d) {
+      const menu = async () => {
+        await d.click(".model-chip")
+        await d.find(".model-picker")
+        await d.sleep(500)
+      }
+      await d.open("harbor", logouts.title)
+      await menu()
+      for (const name of ["Fable 5.2", "Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "GPT-6 Astra", "GPT-6 Luna"]) {
+        const row = `[...document.querySelectorAll(".mp-row")].findLast((row) => row.querySelector(".mp-row-name").textContent === "${name}")`
+        await d.page.eval(`${row}.scrollIntoView({ block: "center" })`)
+        await d.sleep(150)
+        const at = await d.page.eval(`(() => { const r = ${row}.getBoundingClientRect(); return { x: r.x + 60, y: r.y + r.height / 2 } })()`)
+        // The star is there only under a moving pointer, and centred rows come to the same spot.
+        for (const x of [at.x - 8, at.x]) await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: at.y })
+        await d.until(() => d.page.eval(`!!${row}.querySelector(".mp-star")`), 5_000, `${name}’s star`)
+        await d.page.eval(`${row}.querySelector(".mp-star").click()`)
+        await d.sleep(150)
+      }
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 })
+      await d.key("Escape", 27)
+      await d.sleep(500)
+      await menu()
+      await d.page.eval(`document.querySelector(".mp-track").focus()`)
+      await d.key("End", 35)
+      await d.sleep(800)
+    },
+    async after(d) {
+      await d.key("Escape", 27)
+      await d.sleep(500)
+    },
+  },
+  steps: {
+    cast: "work", width: 952, height: 1000, tiles: { steps: (d) => around(d, `[...document.querySelectorAll(".panehost .transcript p")].find((p) => p.textContent.startsWith("The refresh handler"))`, { top: 22, left: 19, size: STEPS }) }, only: true,
+    async set(d) {
+      const { id } = d.session("harbor", logouts.title)
+      await d.send("harbor", logouts.title, logouts.send)
+      await d.open("harbor", logouts.title)
+      await d.until(async () => (await d.events(id)).filter((e) => e.type === "tool_call").length === 15, 60_000, "the last step")
+      await d.page.eval(`document.querySelectorAll(".tool-group-row")[1].click()`)
+      await d.sleep(2500)
+    },
+    after: (d) => d.halt("harbor", logouts.title),
+  },
+  agents: {
+    cast: "work", ...FEATURE,
+    async set(d) {
+      const { id } = d.session("harbor", review.title), started = Date.now()
+      await d.send("harbor", review.title, review.send)
+      await d.idle(id)
+      await d.send("harbor", review.title, review.then)
+      await d.idle(id)
+      const wait = (await d.events(id)).findLast((e) => e.type === "tool_result").payload.content
+      await d.api.call("sessions.send", { id, text: review.after, afterGroupId: /group (\w+)/.exec(wait)[1] })
+      await d.open("harbor", review.title)
+      await d.click(".prompter-stack [aria-expanded=false]")
+      await d.sleep(Math.max(1500, 108_000 - (Date.now() - started)))
+    },
+    each: (d) => d.read(),
   },
 }

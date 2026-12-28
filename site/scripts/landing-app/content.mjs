@@ -2,12 +2,12 @@
  * What the staged app holds for the landing page's captures: the spaces with their teammates and
  * sessions, what each session was asked, and the scripted answers it gives. Every name is made up.
  */
-const HELD = 45 * 60_000
-const tool = (name, input, more = {}) => ({ kind: "tool", name, input, result: "ok", ...more })
-const call = (name, input, more = {}) => ({ kind: "call", tool: name, input, ...more })
+export const HELD = 45 * 60_000
+export const tool = (name, input, more = {}) => ({ kind: "tool", name, input, result: "ok", ...more })
+export const call = (name, input, more = {}) => ({ kind: "call", tool: name, input, ...more })
 // Asked through Realm's own tool, whose card names the session's agent.
 const ask = (prompt, header, options) => call("realm-ui__ui_ask", { questions: [{ id: "answer", prompt, header, kind: "choice", options }] })
-const text = (said) => ({ kind: "text", text: said })
+export const text = (said) => ({ kind: "text", text: said })
 
 const LIMIT = `import type { NextFunction, Request, Response } from "express";
 
@@ -25,7 +25,7 @@ export function limit(req: Request, res: Response, next: NextFunction) {
   next();
 }
 `
-const SERVER = `import express from "express";
+export const SERVER = `import express from "express";
 import { logger } from "./logger";
 import { routes } from "./routes";
 
@@ -62,7 +62,7 @@ Two beds take the water from the roof. The plants in them don’t mind wet feet,
 | **Total** | **$3,000** |
 `
 
-const README = `# Harbor API
+export const README = `# Harbor API
 
 The HTTP API behind Harbor’s dashboard. \`GET /health\` answers \`{ ok: true }\` while the server is up.
 
@@ -80,12 +80,12 @@ npm run dev
 Each client gets 120 requests a minute. Past that the API answers 429 with the time to wait.
 `
 
-const LEAD = { name: "Lead", icon: { shape: "circle", color: "graphite" }, lead: true, brief: "Keeps the plan and hands out the work." }
-const mate = (name, shape, color, brief, group) => ({ name, icon: { shape, color }, brief, ...(group ? { group } : {}) })
-const CODE_TEAM = [LEAD, mate("Reviewer", "hexagon", "blue", "Reads every change before it ships."), mate("QA", "cloud", "teal", "Walks every screen before a release."), mate("Docs writer", "flower", "pink", "Keeps the docs in step.", "Writing")]
+export const LEAD = { name: "Lead", icon: { shape: "circle", color: "graphite" }, lead: true, brief: "Keeps the plan and hands out the work." }
+export const mate = (name, shape, color, brief, group) => ({ name, icon: { shape, color }, brief, ...(group ? { group } : {}) })
+export const CODE_TEAM = [LEAD, mate("Reviewer", "hexagon", "blue", "Reads every change before it ships."), mate("QA", "cloud", "teal", "Walks every screen before a release."), mate("Docs writer", "flower", "pink", "Keeps the docs in step.", "Writing")]
 
-const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
-const quiet = (title, ago) => ({ title, ago, send: title })
+export const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
+export const quiet = (title, ago) => ({ title, ago, send: title })
 
 /**
  * The spaces in the order of the window's rail. A session's `send` is its first message and `then` the next;
@@ -168,15 +168,15 @@ const profit = ([, made, sold, price, cost]) => sold * price - made * cost
 const best = [...SALES].sort((a, b) => profit(b) - profit(a)).slice(0, 5)
 const chart = { kind: "bars", title: "Profit last week", x: best.map(([item]) => item), series: [{ label: "Profit in dollars", values: best.map(profit) }] }
 
-/** What the scripted agent does with each message. `pace` stretches the turns whose length the picture reads out. */
-export const script = ({ pace = 1, web, panes = {} }) => [
+/** What the scripted agent does with each message. `holdMs` is how long a step took, as its row says. */
+export const script = ({ web, panes = {} }) => [
   { on: "Turn on design mode", emit: [
     call("realm-browser__browser_open", { url: web.site }),
     text("Click anything on the page to select it. What you change there lands here and in the code."),
   ] },
   { on: "Cut the grant proposal", emit: [
     tool("Read", { file_path: "proposal.md" }),
-    ...["The opening", "The history of the site", "The planting plan", "The budget"].map((part) => tool("Edit", { file_path: "proposal.md", old_string: part, new_string: part }, { holdMs: 12_000 * pace })),
+    ...["The opening", "The history of the site", "The planting plan", "The budget"].map((part) => tool("Edit", { file_path: "proposal.md", old_string: part, new_string: part }, { holdMs: 12_000 })),
     text("`proposal.md` fits on one page now. The budget adds up to $3,000, the most this grant gives.\n\nOne thing to check: I moved planting to April 17, after the last frost."),
   ] },
   { on: "Make the opening warmer", emit: [tool("Edit", { file_path: "proposal.md", old_string: "When it rains", new_string: "When it rains" }, { holdMs: HELD })] },
@@ -189,15 +189,15 @@ export const script = ({ pace = 1, web, panes = {} }) => [
     tool("Read", { file_path: "TrailPage.swift" }, { holdMs: HELD }),
   ] },
   { on: "What should we bake more of", emit: [
-    tool("Read", { file_path: "sales.csv" }, { holdMs: 14_000 * pace }),
-    tool("Edit", { file_path: "sales.csv", old_string: "Cost", new_string: "Cost,Profit" }, { holdMs: 17_000 * pace }),
+    tool("Read", { file_path: "sales.csv" }, { holdMs: 14_000 }),
+    tool("Edit", { file_path: "sales.csv", old_string: "Cost", new_string: "Cost,Profit" }, { holdMs: 17_000 }),
     text(`I added a Profit column to \`sales.csv\`. You made $3,136, and more than half of it came from three things.\n\n\`\`\`realm-chart\n${JSON.stringify(chart)}\n\`\`\`\n\nAlmond buns sold out, so bake more of those. Drop the fruit tart. It lost $54, and 29 of 60 went unsold.`),
   ] },
   { on: "Add rate limiting to the API so one", emit: [
-    tool("Read", { file_path: "src/server.ts" }, { holdMs: 8_000 * pace }),
-    tool("Write", { file_path: "src/limit.ts", content: LIMIT }, { apply: true, holdMs: 22_000 * pace }),
-    tool("Edit", { file_path: "src/server.ts", old_string: "app.use(logger);\n", new_string: 'app.use(logger);\napp.use(limit);\n' }, { apply: true, holdMs: 10_000 * pace }),
-    tool("Bash", { command: "npm test limit", description: "Run the limiter’s tests" }, { result: "2 passed", holdMs: 8_000 * pace }),
+    tool("Read", { file_path: "src/server.ts" }, { holdMs: 8_000 }),
+    tool("Write", { file_path: "src/limit.ts", content: LIMIT }, { apply: true, holdMs: 22_000 }),
+    tool("Edit", { file_path: "src/server.ts", old_string: "app.use(logger);\n", new_string: 'app.use(logger);\napp.use(limit);\n' }, { apply: true, holdMs: 10_000 }),
+    tool("Bash", { command: "npm test limit", description: "Run the limiter’s tests" }, { result: "2 passed", holdMs: 8_000 }),
     text("Rate limiting is in.\n\n| File | Change |\n| --- | --- |\n| `src/limit.ts` | New token-bucket middleware, 120 requests a minute per IP |\n| `src/server.ts` | Mounts it after the logger |\n\nOver the budget a client gets **429** with `Retry-After: 60`:\n\n```ts\nif (b.tokens < 1) { res.set('Retry-After', '60').status(429).end(); return; }\n```\n\nBoth tests pass. Want me to make the budget configurable per route?"),
   ] },
   { on: "Which database should the audit", emit: [ask("Which database should the audit log use?", "Database", [{ label: "Postgres" }, { label: "ClickHouse" }])] },
@@ -210,11 +210,17 @@ export const script = ({ pace = 1, web, panes = {} }) => [
     tool("Read", { file_path: "packing-list.md" }, { holdMs: HELD }),
   ] },
   { on: "My lab report is done", emit: [
-    tool("Read", { file_path: "lab-report-4.pdf" }, { holdMs: 9_000 * pace }),
-    tool("Read", { file_path: "rubric.md" }, { holdMs: 13_000 * pace }),
+    tool("Read", { file_path: "lab-report-4.pdf" }, { holdMs: 9_000 }),
+    tool("Read", { file_path: "rubric.md" }, { holdMs: 13_000 }),
     text("It covers all eight points on the rubric. I fixed one thing: the chart’s temperature axis had no unit, and that costs a point.\n\nIt’s attached to Lab 4 on the course site, ready to go."),
     ask("Submit lab-report-4.pdf?", "Due tonight at 11:59 PM", [{ label: "Submit it" }, { label: "Let me read it first" }]),
   ] },
   ...["Write the pricing FAQ", "Tidy the nav links"].map((on) => ({ on, emit: [tool("Read", { file_path: "app/page.tsx" }, { holdMs: HELD })] })),
   ...SPACES.flatMap((s) => s.sessions).filter((s) => s.ago).map(({ send }) => ({ on: send, emit: [text("Done.")] })),
 ]
+
+/** The browser pane and the simulator an agent drives, made ahead so that the script can name them. */
+export const finish = async ({ api, staged }) => ({
+  camp: await api.call("browsers.create", { spaceId: staged.browser.id }),
+  phone: await api.call("simulators.create", { spaceId: staged.mobile.id, name: "iPhone 17 Pro" }),
+})
