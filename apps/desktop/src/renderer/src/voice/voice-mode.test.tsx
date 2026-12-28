@@ -234,7 +234,10 @@ describe("the keyboard over the window", () => {
 });
 
 describe("where voice mode is offered", () => {
+  afterEach(() => { delete (window as { realm?: unknown }).realm; });
+
   async function pane(conversation: unknown) {
+    (window as { realm?: unknown }).realm = { capabilities: platformCapabilities("darwin", "26.0"), voice: {} };
     const { api, store } = await mount({ [VOICE_PREFS_KEY]: { conversation } });
     store.setState({ transcripts: { a: { lastSeq: 0, t: emptyTranscript() } } });
     render(<StoreContext.Provider value={store}><SessionPane item={item("i1", "s1", { kind: "session", refId: "a", title: "A" })} visible /></StoreContext.Provider>);

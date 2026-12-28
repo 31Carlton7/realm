@@ -34,7 +34,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-voice-mode-"));
 const scriptFile = path.join(scratch, "fake-script.json");
 fs.writeFileSync(scriptFile, js([
   { on: "repeat this back", emit: [{ kind: "echo" }] },
-  { on: "run the tests", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm test", description: "Run the tests" }, holdMs: 30_000, result: "ok" }] },
+  { on: "Run the tests", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm test", description: "Run the tests" }, holdMs: 30_000, result: "ok" }] },
   { on: "", emit: [{ kind: "text", text: "Two things changed today. Search now finds a note as soon as it is saved, and the nightly rebuild only runs when a file changed outside the app." }] },
 ]));
 

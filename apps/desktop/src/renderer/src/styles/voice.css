@@ -25,10 +25,10 @@ body[data-voice-mode] :is(.app, .quick-chat) { visibility: hidden; }
 :root[data-mode="light"] .voice-bars { color: var(--ink-2); }
 :root .voice-bars[data-side="realm"] { color: var(--accent); }
 .voice-view[data-phase="working"] .voice-bars > span { animation: rl-voice-working 1.4s var(--ease-in-out-strong) infinite; }
-.voice-view[data-phase="working"] .voice-bars > span:nth-child(2) { animation-delay: 120ms; }
-.voice-view[data-phase="working"] .voice-bars > span:nth-child(3) { animation-delay: 240ms; }
-.voice-view[data-phase="working"] .voice-bars > span:nth-child(4) { animation-delay: 360ms; }
-.voice-view[data-phase="working"] .voice-bars > span:nth-child(5) { animation-delay: 480ms; }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(2) { animation-delay: calc(3 * var(--stagger)); }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(3) { animation-delay: calc(6 * var(--stagger)); }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(4) { animation-delay: calc(9 * var(--stagger)); }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(5) { animation-delay: calc(12 * var(--stagger)); }
 @keyframes rl-voice-working { 0%, 60%, 100% { opacity: 0.35; scale: 1; } 30% { opacity: 1; scale: 1.2; } }
 :root:is([data-quiet="always"], [data-quiet="unfocused"]) .voice-view[data-phase="working"] .voice-bars > span { animation-play-state: paused; }
 /* At most three lines. Words being heard sit at the foot and push the oldest line off the top; a
