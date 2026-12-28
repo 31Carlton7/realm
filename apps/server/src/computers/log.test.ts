@@ -41,6 +41,7 @@ describe("redact", () => {
     const fp = "SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
     expect(redact(`was ${fp}, now ${fp} ${TOKEN}`)).toBe(`was ${fp}, now ${fp} [redacted]`);
     expect(redact(`SHA256:${"a".repeat(40)}`)).toBe("SHA256:[redacted]");
+    expect(redact(`SHA256:${"a".repeat(60)}`)).toBe("SHA256:[redacted]");
   });
 
   it("takes out a private key whose end was cut off, to the end of the text", () => {
