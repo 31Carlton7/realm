@@ -596,8 +596,7 @@ export class SessionService {
   list(spaceId: string): Session[] { return this.d.sessions.list(spaceId); }
   /** `null` = every profile. See `SessionsStore.listAll` for why the scoping is a join and not a filter. */
   listAll(profileId: string | null = null): Session[] { return this.d.sessions.listAll(profileId); }
-  /** `listAll` as list rows, each running session's newest checklist count riding on its row, so a
-   *  window opened mid-turn can say how far it has got. */
+  /** `listAll` as list rows, with each running session's newest checklist count (`progress`). */
   listRows(profileId: string | null = null): SessionListRow[] {
     const all = this.listAll(profileId);
     const plans = this.d.events.latestPlanProgress(all.filter((s) => s.status === "running").map((s) => s.id));

@@ -104,7 +104,6 @@ function HomeItem({ row, pending }: { row: HomeRow; pending: readonly PendingPer
   // A row that answers in place shows what its Allow would let happen, from the request's own fields.
   const answerable = row.state === "waiting" && !!pending?.length && pending.every(answersHere);
   const subject = answerable && pending?.[0] ? subjectOf(pending[0]) : null;
-  // One request whose whole command or file fits the row: the row carries its Allow and Deny.
   const request = answerable && pending?.length === 1 && rowCanAllow(pending[0]!) ? pending[0]! : null;
   const words = row.state === "failed" ? "stopped, something went wrong"
     : row.state === "running" ? (progressWords(progress) ?? startedWords(row.at, now))
