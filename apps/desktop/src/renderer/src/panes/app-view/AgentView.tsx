@@ -30,7 +30,6 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
   const [codeShown, setCodeShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const [left, setLeft] = useState(false);
-  const [drawing, setDrawing] = useState(0);
   const lastHeight = useRef<number | null>(null);
 
   useEffect(() => {
@@ -89,10 +88,10 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
           ? (
             <div className="agent-view-left">
               <span>This view tried to open another page, so Realm stopped it.</span>
-              <button type="button" className="btn-quiet" onClick={() => { setLeft(false); setDrawing((n) => n + 1); }}>Show it again</button>
+              <button type="button" className="btn-quiet" onClick={() => setLeft(false)}>Show it again</button>
             </div>
           )
-          : <AgentViewFrame key={`${state.url}#${drawing}`} url={state.url} title={title} remembered={lastHeight} onLeft={() => setLeft(true)} />}
+          : <AgentViewFrame key={state.url} url={state.url} title={title} remembered={lastHeight} onLeft={() => setLeft(true)} />}
     </section>
   );
 }

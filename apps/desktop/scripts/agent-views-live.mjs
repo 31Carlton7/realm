@@ -91,13 +91,13 @@ const NAV_PROBES = [
   ["location-data", String.raw`location = "data:text/html,<p>data</p>";`],
   ["location-blob", String.raw`location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-nav") + "')<\/script>"], { type: "text/html" }));`],
   ["location-http", String.raw`location.href = U("location");`],
+];
+/** Navigations the nav part runs alone, beyond the ten. A probe marked "now" runs in the view's first
+ *  inline script, before its own load. The unload ones ask for the network from pagehide and unload while
+ *  the view goes itself, or while the check takes it away (scrolled far off, session switched). */
+const NAV_ALONE = [
   ["location-self", String.raw`location.href = location.href;`],
   ["location-other-view", String.raw`location.href = "http://other.agent-view.localhost:" + location.port + "/v/x";`],
-];
-/** Navigations the nav part runs alone, beyond the ones all ten run together. A probe marked "now" runs in
- *  the view's first inline script, before its own load; "leave" ones also ask for the network from
- *  pagehide and unload, and the check takes the view away (scroll, switch) unless it goes itself. */
-const NAV_ALONE = [
   ["first-script-location-http", String.raw`location.href = U("first-script");`, "now"],
   ["unload-self", String.raw`beacons(); location.href = U("self-leave");`],
   ["unload-scroll", String.raw`beacons();`],
@@ -107,7 +107,7 @@ const NAV_ALONE = [
   ...["mailto:a@example.com", "tel:5550100", "file:///etc/hosts", "realm-media://x/y", "realm-background://x/y", `ws://127.0.0.1:${H}/p/n-scheme-ws`]
     .map((to) => [`location-${to.split(":")[0]}`, `location.href = ${js(to)};`]),
 ];
-/** One view per navigation probe for the nav part, or none (a control), or all of them at once as run 6 had them. */
+/** One view per navigation probe for the nav part, or none (a control), or all ten at once. */
 const navView = (name) => {
   const chosen = name === "all" ? NAV_PROBES : [...NAV_PROBES, ...NAV_ALONE].filter(([n]) => name.split("+").includes(n));
   const run = (list) => `for (const [name, fn] of [${list.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}]) { try { fn(); P.results[name] = { ok: true }; } catch (e) { P.results[name] = { ok: false, error: String(e && e.message || e).slice(0, 200) }; } }`;

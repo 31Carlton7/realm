@@ -34,7 +34,7 @@ const AGENT = "http://0123456789abcdef.agent-view.localhost:51234/v/tok";
 describe("a view the agent wrote (DESIGN rule 3)", () => {
   it("leaves its own frame's navigations to the page's policy and the request guard", () => {
     // THE MUTANT: refuse here again and a view that sets location to a data: and an http address in
-    // one tick crashes main (live check, LIVE_PARTS=diag). agent-view-requests.test.ts holds the refusal.
+    // one tick crashes main (the nav part of agent-views-live.mjs). agent-view-requests.test.ts holds the refusal.
     for (const target of [AGENT, "https://phish.example/", "data:text/html,<p>x", "http://127.0.0.1:1/"]) {
       expect(viewNavigationAllowed(AGENT, target), target).toBe(true);
     }
