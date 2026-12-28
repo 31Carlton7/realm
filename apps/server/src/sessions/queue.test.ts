@@ -865,3 +865,36 @@ describe("the person's messages and other agents'", () => {
     expect(app.sessions.queuedFor(session.id).map((w) => w.msg.text)).toEqual(["From @cto: one"]);
   });
 });
+
+/** A lead's "done" waits on its ask to a teammate. What ends the ask without the teammate answering it
+ *  must reach the notifications through the session service, not only when called directly. */
+describe("an asker held on its teammate", () => {
+  const leadDone = async (c: Awaited<ReturnType<typeof client>>, lead: string) =>
+    (await c.call("notifications.list", { cursor: null, limit: 50 })).result.notifications.some((n: Any) => n.category === "session_done" && n.sessionId === lead);
+
+  /** The lead asks the teammate mid-turn, so the ask waits in its queue; then the lead's own turn
+   *  settles, and the lead is held. */
+  async function leadAsks() {
+    const { c, sp, session: teammate } = await boot();
+    const lead = (await c.call("sessions.create", { spaceId: sp.id, agentKind: "fake" })).result.session;
+    await holdTurn(c, teammate.id);
+    await holdTurn(c, lead.id);
+    await app.sessions.send(teammate.id, { text: "From @lead: which file?", attachments: [], from: { sessionId: lead.id, title: "@lead" } }, "queue");
+    await releaseTurn(c, lead.id);
+    await waitFor(() => app.sessions.get(lead.id).status === "idle");
+    expect(await leadDone(c, lead.id)).toBe(false);
+    return { c, lead, teammate };
+  }
+
+  it("is told done when the person drops its ask from the teammate's queue", async () => {
+    const { c, lead, teammate } = await leadAsks();
+    await c.call("sessions.dequeue", { id: teammate.id, queuedId: app.sessions.queuedFor(teammate.id)[0]!.prompt.id });
+    await waitFor(() => leadDone(c, lead.id));
+  });
+
+  it("is told done when the teammate its ask waits on is deleted", async () => {
+    const { c, lead, teammate } = await leadAsks();
+    await c.call("sessions.delete", { id: teammate.id });
+    await waitFor(() => leadDone(c, lead.id));
+  });
+});
