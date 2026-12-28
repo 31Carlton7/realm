@@ -8318,7 +8318,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // than at the next window focus.
         // That agent alone, fresh — a second or so, where every agent's probe waits on the slowest
         // of them to say nothing about this one.
-        if (s.state === "done") get().run(() => get().probeAgent(s.kind));
+        if (s.state === "done") get().run(async () => {
+          await get().probeAgent(s.kind);
+          // …and its account asked who is signed in, for the card that says so.
+          await get().refreshAccounts(true);
+        });
       },
       async refreshAccounts(ask = false) {
         set({ accounts: await api.listAccounts(ask) });
