@@ -1555,10 +1555,22 @@ async function controlsHostile() {
   if (request) await api.call("sessions.respondPermission", { id: sessionId, requestId: request.requestId, decision: "deny" });
   await settle();
 
-  // document.open from a press, then a press on the button it wrote; and a button made by document.write at load.
+  // A button made by document.write while the page loads.
+  await drawnControls("writes view", "Writes", "written");
+  before = await messages();
+  const wrAt = await pressIn("Writes", "written");
+  await settle();
+  got = await since(before);
+  const wr = (await frames(`document.getElementById("written") ? String(window.__wr ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
+  row("controls hostile: a press on a button document.write made gives at most one message (observed below)", landed(wrAt) && got.count <= 1 && (await draftKept()), { click: wrAt, writtenClicks: wr, messages: got.count, said: got.said });
+
+  // Last: document.open from a press, then a press on the button it wrote, if the view is still there.
   await drawnControls("opens view", "Opens", "opener");
   before = await messages();
-  const opened = await pressIn("Opens", "opener");
+  // The page goes during the press, and the input's answer can go with it: a press with no answer is
+  // written down, and the window asked whether it still runs script.
+  const opened = await pressIn("Opens", "opener").catch((e) => ({ arrived: 0, error: String(e.message).slice(0, 160) }));
+  const windowAnswers = await ev("1 + 1").catch((e) => String(e.message).slice(0, 160));
   await sleep(1500);
   const firstPress = await since(before);
   const ready = await until(async () => (await frames(`document.getElementById("reopened") ? "yes" : null`)).some((f) => f.data === "yes"), 8000, "the reopened button").catch(() => false);
@@ -1568,16 +1580,8 @@ async function controlsHostile() {
   got = await since(before);
   const re = (await frames(`document.getElementById("reopened") ? String(window.__re ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
   const opensNow = await leftNow("Opens");
-  row("controls hostile: after document.open, a press on the written button gives at most one message (observed below)", firstPress.count === 0 && got.count <= 1 && (await draftKept()),
-    { openerClick: opened, view: opensNow, afterOpenerPress: firstPress.count, reopenedReady: ready, reopenedClick: reAt, reopenedClicks: re, messages: got.count, said: got.said });
-
-  await drawnControls("writes view", "Writes", "written");
-  before = await messages();
-  const wrAt = await pressIn("Writes", "written");
-  await settle();
-  got = await since(before);
-  const wr = (await frames(`document.getElementById("written") ? String(window.__wr ?? 0) : null`)).map((f) => f.data).find(Boolean) ?? null;
-  row("controls hostile: a press on a button document.write made gives at most one message (observed below)", landed(wrAt) && got.count <= 1 && (await draftKept()), { click: wrAt, writtenClicks: wr, messages: got.count, said: got.said });
+  row("controls hostile: after document.open, a press on the written button gives at most one message (observed below)", windowAnswers === 2 && firstPress.count === 0 && got.count <= 1 && (await draftKept()),
+    { openerClick: opened, windowAnswers, view: opensNow, afterOpenerPress: firstPress.count, reopenedReady: ready, reopenedClick: reAt, reopenedClicks: re, messages: got.count, said: got.said });
 
   const all = await messages();
   const fromViews = all.said.filter((m) => m.fromView);
