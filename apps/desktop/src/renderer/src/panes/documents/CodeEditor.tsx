@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, Transaction, type Extension, type StateEffect } from "@codemirror/state";
 import {
   EditorView, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter,
@@ -11,6 +11,7 @@ import { EDITOR_CURSOR_BLINK_RATE } from "@realm/contracts";
 import { caretMoved, registerCaretSource } from "../../caret";
 import type { CaretSpot } from "../../caret-geometry";
 import { codeLanguageFor, type CodeLanguage } from "./code-languages";
+import { codeFind } from "./CodeFindPanel";
 import { loadCodeMode } from "./code-modes";
 import { realmCodeTheme } from "./code-theme";
 import { forgetScroll, markOf, recallCaret, recallScroll, rememberCaret, rememberScroll } from "../scroll-memory";
@@ -132,8 +133,9 @@ export function CodeEditor({ path, text, onChange, onSave, reveal = null, scroll
           highlightSelectionMatches(),
           // Above the code rather than below it. The panel is chrome for the file, and the thing a
           // person looks at while typing a query is the first match — which is at the top far more
-          // often than it is at the bottom.
-          search({ top: true }),
+          // often than it is at the bottom. The bar is Realm's (CodeFindPanel.tsx) over CodeMirror's own
+          // search, with a ruler of the matches down the right edge.
+          codeFind(),
           /* Order is precedence. Save first so nothing can claim ⌘S; then find, then history, then
              Tab, then the defaults — `defaultKeymap` is last because it is the broadest and would
              otherwise shadow the specific bindings above it. */
