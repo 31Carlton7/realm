@@ -64,10 +64,13 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     }, () => setKept(true));
   }, [place?.sessionId, place?.viewId, mode, title, source]);
 
-  // A frame that goes (scrolled away, replaced by its tab, unmounted) writes what is waiting.
+  // A frame that goes (scrolled away, replaced by its tab, unmounted) writes what is waiting, and so does
+  // the window going (quit or reload), which unmounts nothing.
   useEffect(() => {
     if (!saver || !live) return;
-    return () => { void saver.flush(); };
+    const going = () => { void saver.flush(); };
+    window.addEventListener("pagehide", going);
+    return () => { window.removeEventListener("pagehide", going); void saver.flush(); };
   }, [saver, live]);
 
   useEffect(() => {

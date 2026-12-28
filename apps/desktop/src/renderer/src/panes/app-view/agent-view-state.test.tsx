@@ -162,4 +162,16 @@ describe("a view in a reply of a session", () => {
     // THE MUTANT: clear while the old frame still runs, and its next save puts the state back.
     expect(log.slice(log.lastIndexOf("agentViews.clear")).some((l) => l.startsWith("save"))).toBe(false);
   });
+
+  it("writes what is waiting when the window goes", async () => {
+    const { post } = await drawn();
+    post({ type: "realm-view:state", state: { controls: { b: "1" } } });
+    // Within the half second, so this one waits.
+    post({ type: "realm-view:state", state: { controls: { b: "2" } } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(log).not.toContain('save {"controls":{"b":"2"}}');
+    // THE MUTANT: write only when the frame unmounts, and a change just before quitting is lost.
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); await new Promise((r) => setTimeout(r, 20)); });
+    expect(log).toContain('save {"controls":{"b":"2"}}');
+  });
 });
