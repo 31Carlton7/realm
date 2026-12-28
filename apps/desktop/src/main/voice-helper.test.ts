@@ -1,10 +1,10 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { tempDir } from "@realm/test-utils";
 import { TranscriptHelper, VoiceHelper, installedVoices, type VoiceOwner } from "./voice-helper";
 
 /** A helper process that never runs: what main writes to it is kept, and `say` is its stdout. */
@@ -69,15 +69,13 @@ describe("VoiceHelper (voice mode)", () => {
 
 describe("installedVoices", () => {
   it("lists what the helper prints, and nothing when it cannot", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "realm-voices-"));
-    try {
-      const helper = (name: string, body: string) => { const bin = join(dir, name); writeFileSync(bin, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); return bin; };
-      const zoe = [{ id: "zoe", name: "Zoe", language: "en-US" }];
-      expect(await installedVoices(helper("good", `[ "$1" = voices ] && echo '${JSON.stringify(zoe)}'`))).toEqual(zoe);
-      expect(await installedVoices(helper("broken", "echo oops"))).toEqual([]);
-      expect(await installedVoices(helper("failed", "exit 1"))).toEqual([]);
-      expect(await installedVoices(null)).toEqual([]);
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    const dir = tempDir("realm-voices-");
+    const helper = (name: string, body: string) => { const bin = join(dir, name); writeFileSync(bin, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); return bin; };
+    const zoe = [{ id: "zoe", name: "Zoe", language: "en-US" }];
+    expect(await installedVoices(helper("good", `[ "$1" = voices ] && echo '${JSON.stringify(zoe)}'`))).toEqual(zoe);
+    expect(await installedVoices(helper("broken", "echo oops"))).toEqual([]);
+    expect(await installedVoices(helper("failed", "exit 1"))).toEqual([]);
+    expect(await installedVoices(null)).toEqual([]);
   });
 });
 

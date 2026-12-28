@@ -15,6 +15,7 @@
  *
  * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -230,6 +231,10 @@ try {
     check("offer: no button until voice mode is turned on", !(await ev(`!!${button}`)));
     await ev(`(() => { ${STORE}.getState().openSettingsPage("dictation"); return true; })()`);
     await until(() => ev(`!!document.querySelector('[data-setting="voice-mode"] input')`), 10_000, "the Dictation page");
+    const bin = path.join(import.meta.dirname, "../native/bin/realmvoice");
+    const asked = Date.now();
+    const installed = spawnSync(bin, ["voices"], { encoding: "utf8", timeout: 60_000 });
+    console.log(`realmvoice voices: ${Date.now() - asked} ms, exit ${installed.status}, ${installed.stdout.slice(0, 300)} ${installed.stderr.slice(0, 300)}`);
     const voices = await until(async () => { const names = await ev(`[...document.querySelectorAll('[data-setting="voice-voice"] option')].map((o) => o.textContent)`); return names.length > 1 && names; }, 15_000, "this Mac's voices");
     check("offer: the real helper lists this Mac's voices", voices[0].startsWith("Best installed ("), voices.slice(0, 4));
     await shots("7-settings-off");
