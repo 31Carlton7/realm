@@ -108,10 +108,18 @@ export type SendMessage = { text: string; attachments: { path: string; mime: str
   /** The person sent it: set by the RPC methods the person's windows and phone call, and by nothing an
    *  agent can reach. A turn is the person's (`personStartedTurn`) only when every message in it is. */
   byPerson?: boolean;
+  /** Transcribed from voice mode. Marks the transcript's message; the agent is told at the wire
+   *  (`SPOKEN_NOTE`). */
+  spoken?: true;
   /** The model, level and fast mode the session was set to when this message was queued, put back on
    *  the session as its turn goes out, as `permissionMode` is. A picker moved while it waits is about
    *  the messages typed after, not this one. Only for the agent it was queued on. */
   runsWith?: QueuedRun };
+
+/** What the agent is told about a message said aloud. Voice mode skips code and tables when it reads
+ *  a reply, so the agent is asked to keep the answer in prose and leave those in the chat. Added in
+ *  `resolveMentions` rather than kept on the message, so a retry of the turn says it once. */
+export const SPOKEN_NOTE = "\n\n[Realm] The person said this aloud in voice mode and it was transcribed, so a word may be misheard. Your reply will be read aloud: answer in short spoken sentences, and leave code, tables and long lists in the chat, saying that you have.";
 
 /** A message the person typed or another session sent, as opposed to one Realm wrote itself. */
 export const isFromSomeone = (msg: Pick<SendMessage, "byPerson" | "from">): boolean => msg.byPerson === true || msg.from !== undefined;
@@ -679,7 +687,7 @@ export class SessionService {
    * delegation and run services send into children they have just created — reads the setting.
    */
   async send(id: string, msg: SendMessage, delivery: "auto" | "queue" | "steer" = "auto", opts: { forwardMentions?: boolean } = {}): Promise<void> {
-    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, relayedOf(msg));
+    if (this.hosted(this.get(id))) return this.d.hostRouter!.send(id, msg.text, msg.attachments, delivery, relayedOf(msg), msg.spoken);
     if (!msg.designEdit) this.refuseDuringDesign(id);
     const mode = delivery === "auto" ? resolveMidTurnMode(this.d.settings.get(MID_TURN_MODE_KEY)) : delivery;
     if (this.d.awaitsGoal?.(id)) {
@@ -1182,8 +1190,9 @@ export class SessionService {
     const files = attachments ?? old.attachments;
     if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
     // Words an agent driving the window wrote are that agent's, whoever queued the message first:
-    // a person's queued message rewritten by an agent must not go out as the person's.
-    const { byPerson: _wasPerson, ...rest } = old;
+    // a person's queued message rewritten by an agent must not go out as the person's. Edited words are
+    // typed, so they are no longer what this Mac heard either.
+    const { byPerson: _wasPerson, spoken: _wasSpoken, ...rest } = old;
     const by: Partial<SendMessage> = sender.from ? { from: sender.from, windowDrive: sender.windowDrive } : { byPerson: old.byPerson };
     const msg: SendMessage = { ...rest, ...by, text, attachments: files,
       ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
@@ -1506,7 +1515,7 @@ export class SessionService {
     return sessionEvent("user_message", { text: msg.text, attachments: msg.attachments, ...(msg.goal ? { goal: msg.goal } : {}),
       ...(work ? { delegation: { groupId: work.groupId, deliveryId: work.deliveryId, kind: work.kind } } : {}),
       ...(msg.scheduled ? { scheduled: msg.scheduled } : {}), ...(msg.from ? { from: msg.from } : {}), ...(joined ? { joined } : {}), ...(msg.fyi ? { fyi: msg.fyi } : {}), ...(msg.board ? { board: msg.board } : {}), ...(refs.length ? { refs } : {}),
-      ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}) });
+      ...(msg.tabs?.cards.length ? { tabs: msg.tabs.cards } : {}), ...(msg.spoken ? { spoken: msg.spoken } : {}) });
   }
 
   /** What takes a message's queue row away, in the transaction that records it. */
@@ -1595,7 +1604,7 @@ export class SessionService {
     // if it is still attached.
     const context = elementContext(msg.elements ?? [], msg.attachments) + sessionRefContext(msg.sessionRefs ?? [])
       + mentionRefContext(refs, { macSkill: mac ? this.canonical(mac.path) : null, missing: files.missing, withheld: files.withheld })
-      + (msg.tabs?.context ?? "") + (msg.note ?? "") + (msg.windowDrive && msg.from ? windowDriveNote(msg.from.title) : "");
+      + (msg.tabs?.context ?? "") + (msg.note ?? "") + (msg.windowDrive && msg.from ? windowDriveNote(msg.from.title) : "") + (msg.spoken ? SPOKEN_NOTE : "");
     const attachments = [...msg.attachments, ...files.attach, ...(msg.tabs?.images ?? [])];
     if (tokens.length === 0) return { text: msg.text + context, attachments };
     const skills: SkillMention[] = [];
@@ -1999,9 +2008,9 @@ export class SessionService {
   private async resend(id: string, held: Held[]): Promise<void> {
     for (const h of held) {
       if (h.method !== "sessions.send") continue;
-      const p = h.params as { text: string; attachments?: { path: string; mime: string }[]; delivery: "auto" | "queue" | "steer"; relayed?: RelayedSender };
+      const p = h.params as { text: string; attachments?: { path: string; mime: string }[]; delivery: "auto" | "queue" | "steer"; relayed?: RelayedSender; spoken?: true };
       try {
-        await this.send(id, { text: p.text, attachments: p.attachments ?? [], ...(p.relayed ? relayedSender(p.relayed) : { byPerson: true }) }, p.delivery);
+        await this.send(id, { text: p.text, attachments: p.attachments ?? [], ...(p.relayed ? relayedSender(p.relayed) : { byPerson: true }), ...(p.spoken ? { spoken: p.spoken } : {}) }, p.delivery);
       } catch (e) {
         this.onEvent(id, sessionEvent("error", { message: `Could not send "${p.text.slice(0, 80)}" after the move: ${e instanceof Error ? e.message : String(e)}` }));
       }

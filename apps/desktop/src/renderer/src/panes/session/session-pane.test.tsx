@@ -383,6 +383,18 @@ describe("SessionPane", () => {
     expect([...document.querySelectorAll(".msg-teammate-head")].map((e) => e.textContent)).toEqual(["FYI from @design", "@design"]);
   });
 
+  it("says a message was spoken, above the person's own bubble, and says nothing over a typed one", async () => {
+    await mount("idle", reduceAll([
+      sessionEvent("user_message", { text: "What changed today?", attachments: [], spoken: true }),
+      sessionEvent("user_message", { text: "And yesterday?", attachments: [] }),
+    ]));
+    const [spoken, typed] = [...document.querySelectorAll(".msg-user-row")];
+    expect(spoken!.querySelector(".msg-user-from")).toHaveTextContent("Spoken");
+    expect(spoken!.querySelector(".msg-user")!.textContent).toBe("What changed today?");
+    expect(spoken!.hasAttribute("data-from")).toBe(false);
+    expect(typed!.querySelector(".msg-user-from")).toBeNull();
+  });
+
   it("names a scheduled run's task above its first message, and keeps the note Realm added for the agent out of the bubble", async () => {
     const note = "(Scheduled task \"Morning triage\". Nobody is watching this run: end with a short report.)";
     const goal = "Read the new issues and group them by area.";
