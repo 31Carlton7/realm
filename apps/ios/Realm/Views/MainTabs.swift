@@ -1,0 +1,150 @@
+import RealmKit
+import SwiftUI
+
+/// The four places at the root of the app, as the v4 tab bar holds them. Search is not one: it is a
+/// button in Home's bar.
+enum MainTab: String, Hashable, CaseIterable {
+    case home, spaces, team, files
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .spaces: "Spaces"
+        case .team: "Team"
+        case .files: "Files"
+        }
+    }
+}
+
+/// The app's root in the 4.0 look: the system's tab bar, in Liquid Glass, with new chat floating above it
+/// at the right. A session or a page opened from any tab pushes over the bar, on the one stack RootView
+/// keeps, so every place that appends to `model.path` still works.
+struct MainTabs: View {
+    @Environment(AppModel.self) private var model
+    @State private var keyboardShown = false
+
+    /// What clears the tab bar and new chat: the button's 56 points and the 16 between them.
+    static let bottomInset: CGFloat = 72
+
+    var body: some View {
+        @Bindable var model = model
+        TabView(selection: $model.tab) {
+            Tab(MainTab.home.title, image: "Icons/home", value: MainTab.home) {
+                HomeView()
+            }
+            .badge(model.store.home?.needsYou.count ?? 0)
+            Tab(MainTab.spaces.title, image: "Icons/grid", value: MainTab.spaces) {
+                SpacesView()
+            }
+            Tab(MainTab.team.title, image: "Icons/team", value: MainTab.team) {
+                TeamView()
+            }
+            Tab(MainTab.files.title, image: "Icons/folder", value: MainTab.files) {
+                LibraryView()
+            }
+        }
+        .contentMargins(.bottom, Self.bottomInset, for: .scrollContent)
+        // A title set inside a tab does not reach the stack around the tab bar, so the bar names the tab.
+        .navigationTitle(model.tab.title)
+        .toolbar(model.tab == .home ? .hidden : .visible, for: .navigationBar)
+        .overlay(alignment: .bottomTrailing) {
+            if !keyboardShown {
+                NewChatButton { model.newChatShown = true }
+                    .padding(.trailing, Spacing.sixteen)
+                    // 104 from the screen's foot, as the mockup sets it: 16 above the bar.
+                    .padding(.bottom, 70)
+            }
+        }
+        // Over a keyboard, new chat would sit on the keys: it steps away while one is up, as for Search.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
+        .sheet(isPresented: $model.newChatShown) {
+            NewSessionSheet(preferredSpaceId: nil, choosesSpaceFirst: true)
+        }
+    }
+}
+
+/// New chat: a glass circle floating over the tab bar.
+struct NewChatButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Hugeicon("edit", size: 24)
+                .foregroundStyle(Theme.label)
+                .frame(width: 56, height: 56)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("New chat")
+        .accessibilityIdentifier("new-chat")
+    }
+}
+
+/// Every space of the profile Home shows, each with its chats and how many need the person.
+struct SpacesView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let spaces = (model.store.home?.spaces ?? []).filter(model.profileChoice.includes)
+        List {
+            Section {
+                ForEach(spaces) { space in
+                    Button {
+                        model.path.append(.space(space.id))
+                    } label: {
+                        SpaceListRow(space: space)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Theme.surface)
+                }
+            } footer: {
+                Text("A space keeps its chats and files together.")
+                    .foregroundStyle(Theme.secondary)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Ground.transcript)
+        .softEdges(ground: Ground.transcript)
+        .overlay {
+            if spaces.isEmpty {
+                EmptyState("No spaces yet", icon: "grid", description: "Spaces from your Mac appear here.")
+            }
+        }
+        .navigationTitle("Spaces")
+    }
+}
+
+struct SpaceListRow: View {
+    let space: Space
+
+    var body: some View {
+        HStack(spacing: Spacing.sixteen) {
+            SpaceGlyph(space: space, size: 24, relativeTo: .body)
+            VStack(alignment: .leading, spacing: Spacing.two) {
+                Text(space.name)
+                    .typeScale(.body)
+                    .foregroundStyle(Theme.label)
+                Text(Self.words(space))
+                    .typeScale(.subheadline)
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 0)
+            Hugeicon("chevronRight", .footnote)
+                .foregroundStyle(Theme.tertiary)
+        }
+        .padding(.vertical, Spacing.four)
+        .contentShape(Rectangle())
+    }
+
+    /// "4 chats · 1 needs you", or "No chats yet".
+    static func words(_ space: Space) -> String {
+        let chats = space.sessions.count + space.more
+        guard chats > 0 else { return "No chats yet" }
+        let waiting = space.sessions.filter(\.needsYou).count
+        let count = chats == 1 ? "1 chat" : "\(chats) chats"
+        return waiting > 0 ? "\(count) · \(waiting) needs you" : count
+    }
+}

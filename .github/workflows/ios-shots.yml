@@ -26,6 +26,10 @@ env:
   SCREENS: |
     home -demo 1
     home-classic -demo 1 -look.classic <true/>
+    spaces -demo 1 -demoTab spaces
+    team -demo 1 -demoTab team
+    files -demo 1 -demoTab files
+    search -demo 1 -demoSearch Lis
 
 jobs:
   shots:
@@ -79,6 +83,11 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
             --cellularMode active --cellularBars 4 --wifiBars 3
+          # A fresh simulator's keyboard opens with its slide-to-type tip, which covers the search screen.
+          for domain in com.apple.Preferences com.apple.keyboard.preferences; do
+            xcrun simctl spawn "$UDID" defaults write "$domain" DidShowContinuousPathIntroduction -bool true
+            xcrun simctl spawn "$UDID" defaults write "$domain" KeyboardContinuousPathEnabled -bool false
+          done
           xcrun simctl install "$UDID" "$app"
           while read -r name args; do
             [ -n "$name" ] || continue

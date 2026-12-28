@@ -29,6 +29,8 @@ struct SearchAsk: Equatable {
 struct SearchHitsSection: View {
     let found: FoundSessions
     let home: Home
+    /// The 4.0 look's heading: "Chats 3", as the other sections count theirs.
+    var chats = false
 
     var body: some View {
         let spaces = Dictionary(home.spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -39,8 +41,12 @@ struct SearchHitsSection: View {
                     SearchHitLink(hit: hit, words: found.query, space: spaces[hit.session.spaceId])
                 }
             } header: {
-                SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
-                    Hugeicon("search").foregroundStyle(Theme.secondary)
+                if chats {
+                    SectionHead(title: "Chats \(found.hits.count)") { EmptyView() }
+                } else {
+                    SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
+                        Hugeicon("search").foregroundStyle(Theme.secondary)
+                    }
                 }
             }
         }
@@ -349,5 +355,104 @@ struct FindPlace: Equatable {
         guard let index else { return keys.last }
         let next = older ? index - 1 : index + 1
         return keys.indices.contains(next) ? keys[next] : nil
+    }
+}
+
+/// What was searched for last, newest first, kept on the phone.
+enum RecentSearches {
+    static let key = "search.recent"
+    static let limit = 5
+
+    static func list(_ stored: String) -> [String] {
+        stored.split(separator: "\n").map(String.init)
+    }
+
+    static func adding(_ words: String, to stored: String) -> String {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return stored }
+        let kept = list(stored).filter { $0.caseInsensitiveCompare(words) != .orderedSame }
+        return ([words] + kept).prefix(limit).joined(separator: "\n")
+    }
+}
+
+/// The searches made before, under the field while nothing is typed; one fills the field again.
+struct RecentSearchesSection: View {
+    let recent: [String]
+    let pick: (String) -> Void
+
+    var body: some View {
+        if !recent.isEmpty {
+            Section {
+                ForEach(recent, id: \.self) { words in
+                    Button {
+                        pick(words)
+                    } label: {
+                        HStack(spacing: Spacing.sixteen) {
+                            Hugeicon("clock", .body).foregroundStyle(Theme.secondary)
+                            Text(words).typeScale(.body).foregroundStyle(Theme.label)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .homeRow()
+                }
+            } header: {
+                SectionHead(title: "Recent") { EmptyView() }
+            }
+        }
+    }
+}
+
+/// The spaces and teammates whose names hold the words, after the chats the Mac found.
+struct SearchPlacesSections: View {
+    let words: String
+    let spaces: [Space]
+    let teammates: [Teammate]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let spaces = spaces.filter { $0.name.localizedStandardContains(words) }
+        let teammates = teammates.filter { $0.name.localizedStandardContains(words) || $0.brief.localizedStandardContains(words) }
+        if !spaces.isEmpty {
+            Section {
+                ForEach(spaces) { space in
+                    Button {
+                        model.path.append(.space(space.id))
+                    } label: {
+                        SpaceListRow(space: space)
+                    }
+                    .buttonStyle(.plain)
+                    .homeRow()
+                }
+            } header: {
+                SectionHead(title: "Spaces \(spaces.count)") { EmptyView() }
+            }
+        }
+        if !teammates.isEmpty {
+            Section {
+                ForEach(teammates) { teammate in
+                    Button {
+                        if let chat = teammate.chatId {
+                            model.path.append(.session(chat))
+                        } else {
+                            model.teammateEditing = teammate.id
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: Spacing.two) {
+                            Text(teammate.name).typeScale(.body).foregroundStyle(Theme.label)
+                            Text(teammate.brief).typeScale(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .homeRow()
+                }
+            } header: {
+                SectionHead(title: "Team \(teammates.count)") { EmptyView() }
+            }
+        }
     }
 }

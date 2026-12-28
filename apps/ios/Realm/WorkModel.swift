@@ -27,6 +27,10 @@ final class WorkModel {
     private(set) var infoUnsupported = false
     /// Every space's teammates, each space's Lead first, as the Mac last listed them; nil until it has.
     private(set) var teammates: [Teammate]?
+    #if DEBUG
+    /// The demo's team (`Demo`), as if the Mac had listed it.
+    func stageDemo(teammates: [Teammate]) { self.teammates = teammates }
+    #endif
     /// The Mac is older than teammates: Home has no Team, and nothing asks again.
     private(set) var teamUnsupported = false
     /// Every space's teammates put away, folded at the Team's end; empty from a Mac before archiving
