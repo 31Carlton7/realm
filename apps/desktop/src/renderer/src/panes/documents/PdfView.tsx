@@ -794,8 +794,7 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
     return () => { for (const [run, str] of touched) { const s = text.spans[run]; if (s) s.textContent = str; } };
   }, [text, hits, current, onRevealed]);
 
-  /* An agent's quotes, as boxes in fractions of the page, measured off the text layer once it is laid
-     out; a zoom scales the page and the fractions hold. */
+  /* An agent's quotes, as boxes in fractions of the page, measured off the text layer once it is laid out. */
   const [quoteBoxes, setQuoteBoxes] = useState<ReadonlyMap<string, Box[]>>(new Map());
   useEffect(() => {
     const host = sheet.current;
@@ -815,7 +814,8 @@ const PdfPage = memo(function PdfPage({ doc, index, top, left, size, scale, live
       next.set(mark.id, boxes);
     }
     setQuoteBoxes(next);
-  }, [text, agentMarks]);
+    // Measured again at each settled scale: read before the text layer took the new one, a stroke lands off its words.
+  }, [text, agentMarks, scale]);
 
   return (
     <div ref={sheet} className="pdf-page" data-painted={painted || undefined}
