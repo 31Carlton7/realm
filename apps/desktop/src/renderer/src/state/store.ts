@@ -5,7 +5,7 @@ import { prKey, prName, type PrRef } from "@realm/contracts";
 import { prKeyOfItem } from "../panes/pull-request/pr-item";
 import { destinationTarget } from "./page-item";
 import { MAC_SKILL_ID, MAX_TAB_REFS, keepLiveRefs, mentionRefLabel, type AppViewRef, type InstalledApp, type MentionRef, type TabCard, type TabEntry, type TabRef, type UnlabelledRef } from "@realm/contracts";
-import type { SavedTurn, SessionHeld } from "@realm/contracts";
+import type { HostKeyCheck, SavedTurn, SessionHeld } from "@realm/contracts";
 import { memoryLearningKey, memoryLearningOn } from "@realm/contracts";
 import { BACKGROUND_MOTION_SETTING, BACKGROUND_SETTING, DEFAULT_BACKGROUND, LEGACY_BACKGROUND_KEY, backgroundPref, migratedBackground } from "@realm/contracts";
 import { GALLERY } from "../panes/session/backdrop-gallery";
@@ -325,6 +325,9 @@ export type Api = TeammatesApi & {
   computerEdit(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** `computers.remove`: deletes what `computerState(id).removes` lists. */
   computerRemove(id: string): Promise<void>;
+  /** `computers.hostKey.check` and `.trust`, for a computer refused because its host key changed. */
+  computerHostKeyCheck(id: string): Promise<HostKeyCheck>;
+  computerHostKeyTrust(id: string, keys: string[]): Promise<void>;
   /** `computers.made`: what Realm made on each connected account that no row holds. */
   computerMade(): Promise<{ made: MadeByRealm[]; problems: string[] }>;
   /** `computers.update`: Update Realm on it, or Try again from `from`. */
@@ -1193,7 +1196,7 @@ export type Sheet =
    *  With `hostId`, the window opens on that computer's setup. */
   | { kind: "add-computer"; hostId?: string; name?: string }
   /** Edit computer: what is true of it now, and what its driver lets change. */
-  | { kind: "edit-computer"; hostId: string; remove?: boolean }
+  | { kind: "edit-computer"; hostId: string; remove?: boolean; hostKey?: boolean }
   /** The ask before a session goes to a computer whose Realm does not match this Mac's: `realm` is
    *  what `computers.version` said of it. */
   | { kind: "computer-older"; sessionId: string; hostId: string; name: string; realm: ComputerRealm }
@@ -2506,6 +2509,10 @@ export type AppState = TeammatesSlice & {
   editComputer(id: string, edit: ComputerEdit): Promise<ComputerState>;
   /** Removes a computer from the Edit window, and the lists that showed it. */
   removeComputer(id: string): Promise<void>;
+  /** The key Realm trusted for a computer refused for its host key, and the one it offers now. */
+  checkHostKey(id: string): Promise<HostKeyCheck>;
+  /** Pins the keys the person was shown and tries the computer again, then reads the lists that name it. */
+  trustHostKey(id: string, keys: string[]): Promise<void>;
   /** Update Realm on a computer, or Try again from `from` after it rolled back. */
   updateComputer(id: string, from?: SetupStepId): Promise<void>;
   loadHostProjects(hostId: string): Promise<void>;
@@ -7116,6 +7123,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         } finally {
           await Promise.all([get().loadCloud(), get().loadHosts()]);
         }
+      },
+      checkHostKey: (id) => api.computerHostKeyCheck(id),
+      async trustHostKey(id, keys) {
+        await api.computerHostKeyTrust(id, keys);
+        await Promise.all([get().loadHosts(), get().loadComputerSetup(id)]);
       },
       async updateComputer(id, from) { get().applyComputerSetup(await api.computerUpdate(id, from)); },
       async loadHostProjects(hostId) {

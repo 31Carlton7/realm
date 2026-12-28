@@ -136,6 +136,14 @@ button.cc-row:is([data-pressed], :active:focus-visible):not(:disabled) { backgro
 .cc-gone > div { display: flex; align-items: center; gap: 10px; min-height: 36px; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); color: var(--ink); }
 .cc-gone > div + div { border-top: var(--hairline-w) solid var(--line); }
 .cc-gone .cc-k { margin-left: auto; font-size: var(--t-small); }
+/* Check the new key: each key type with the fingerprint Realm trusted and the one offered now, whole
+   and selectable, laid out as Remove's list is. */
+.cc-keys { display: flex; flex-direction: column; padding: var(--sp-1) 14px; background: var(--fill-1);
+  border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }
+.cc-keys > div { display: flex; flex-direction: column; gap: var(--sp-1); padding: 10px 0; }
+.cc-keys > div + div { border-top: var(--hairline-w) solid var(--line); }
+.cc-keyrow { display: grid; grid-template-columns: 88px 1fr; align-items: baseline; gap: var(--sp-2); }
+.cc-keyrow code { font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-mono); color: var(--ink); overflow-wrap: anywhere; user-select: text; cursor: text; }
 /* Tabular figures space out the hyphens in names like build-box and e2-standard-4. */
 .cc-status .cc-tx .cc-ln { font-variant-numeric: normal; }
 /* Step 4's agents: a state in words, signed in with a green dot before it. */

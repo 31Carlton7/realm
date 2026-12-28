@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@realm/ui";
-import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type RemovedThing, type SetupState } from "@realm/contracts";
+import { realmRuns, type ComputerLabels, type ComputerState, type DriverOption, type HostKey, type HostKeyCheck, type RemovedThing, type SetupState } from "@realm/contracts";
 import { useApp } from "../state/store";
 import { HostMark } from "../panes/session/MachineChip";
 import { Frame, Status } from "./AddComputerSheet";
@@ -63,11 +63,12 @@ type Draft = { name: string; labels: string; options: Record<string, string>; id
 export function EditComputerSheet() {
   const sheet = useApp((s) => s.sheet);
   const opened = sheet?.kind === "edit-computer" ? sheet : null;
-  return opened ? <EditComputer hostId={opened.hostId} remove={opened.remove ?? false} /> : null;
+  return opened ? <EditComputer hostId={opened.hostId} remove={opened.remove ?? false} hostKey={opened.hostKey ?? false} /> : null;
 }
 
-/** `remove` opens straight on Remove's confirm, whose Cancel then closes the window. */
-function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
+/** `remove` opens straight on Remove's confirm, and `hostKey` on Check the new key, whose Cancel then
+ *  closes the window. */
+function EditComputer({ hostId, remove, hostKey }: { hostId: string; remove: boolean; hostKey: boolean }) {
   const readComputer = useApp((s) => s.readComputer);
   const closeSheet = useApp((s) => s.closeSheet);
   const run = useApp((s) => s.run);
@@ -75,6 +76,7 @@ function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(remove);
+  const [checkingKey, setCheckingKey] = useState(hostKey);
 
   useEffect(() => {
     let live = true;
@@ -94,7 +96,11 @@ function EditComputer({ hostId, remove }: { hostId: string; remove: boolean }) {
       : <Status tone="neu" glyph={<Spinner size={16} />} title="Asking for its state…" />} />;
   }
   if (removing) return <RemoveConfirm computer={computer} onCancel={remove ? closeSheet : () => setRemoving(false)} />;
-  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onClose={closeSheet} run={run} />;
+  if (checkingKey) {
+    const back = hostKey ? closeSheet : () => setCheckingKey(false);
+    return <HostKeyStep computer={computer} onCancel={back} onTrusted={() => { setComputer({ ...computer, identityChanged: false }); back(); }} />;
+  }
+  return <EditBody computer={computer} problem={problem} draft={draft} setDraft={setDraft} onComputer={setComputer} onRemove={() => setRemoving(true)} onCheckKey={() => setCheckingKey(true)} onClose={closeSheet} run={run} />;
 }
 
 const idleOf = (c: ComputerState) => (typeof c.options.idleStopMinutes === "number" ? c.options.idleStopMinutes : null);
@@ -103,9 +109,9 @@ function draftOf(c: ComputerState): Draft {
   return { name: c.name, labels: labelsText(c.labels), options: Object.fromEntries(Object.entries(c.options).map(([k, v]) => [k, String(v)])), idle: idleOf(c) };
 }
 
-function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onClose, run }: {
+function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, onCheckKey, onClose, run }: {
   computer: ComputerState; problem: string | null; draft: Draft; setDraft: (d: Draft) => void;
-  onComputer: (c: ComputerState) => void; onRemove: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
+  onComputer: (c: ComputerState) => void; onRemove: () => void; onCheckKey: () => void; onClose: () => void; run: (fn: () => Promise<unknown>) => void;
 }) {
   const powerComputer = useApp((s) => s.powerComputer);
   const editComputer = useApp((s) => s.editComputer);
@@ -180,6 +186,9 @@ function EditBody({ computer, problem, draft, setDraft, onComputer, onRemove, on
       <p className="cc-lede">{driver.name}{computer.account ? ` · ${computer.account}` : ""}</p>
       {facts}
       {problem && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={problem} />}
+      {computer.identityChanged && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`Realm won't connect to ${name}: its host key changed`}
+        line="The key it offers is not the one Realm trusted, so Realm logs in to nothing there until you check it."
+        act={<button type="button" className="btn sm" onClick={onCheckKey}>Check the new key</button>} />}
       <UpdateRow computer={computer} />
       <div className={labelled ? "cc-two" : undefined}>
         <label className="cc-fld"><span className="cc-lb">Name</span>
@@ -267,6 +276,74 @@ function UpdateRow({ computer }: { computer: ComputerState }) {
     row = <Status tone="neu" glyph={<Spinner size={16} />} title={`Updating Realm on ${computer.name}`} line="It waits until no turn is running there." act={log} />;
   }
   return row;
+}
+
+/** One key type's trusted and offered fingerprints, side by side. */
+type KeyPair = { type: string; trusted: string | null; offered: string | null };
+
+function pairs(check: HostKeyCheck): KeyPair[] {
+  const types = [...new Set([...check.offered, ...check.trusted].map((k) => k.type))];
+  const of = (keys: HostKey[], type: string) => keys.find((k) => k.type === type)?.fingerprint ?? null;
+  return types.map((type) => ({ type, trusted: of(check.trusted, type), offered: of(check.offered, type) }));
+}
+
+/**
+ * Check the new key, in the window's place: the key Realm trusted and the one the computer offers now,
+ * whole, and what a changed key can mean. Trusting is its own button, never the default and never
+ * pressed by Return, and pins exactly the keys shown here; Cancel changes nothing.
+ */
+export function HostKeyStep({ computer, onCancel, onTrusted }: { computer: ComputerState; onCancel: () => void; onTrusted: () => void }) {
+  const checkHostKey = useApp((s) => s.checkHostKey);
+  const trustHostKey = useApp((s) => s.trustHostKey);
+  const [check, setCheck] = useState<HostKeyCheck | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [trusting, setTrusting] = useState(false);
+  const read = () => {
+    setCheck(null);
+    setFailure(null);
+    checkHostKey(computer.id).then(setCheck, (e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
+  };
+  useEffect(read, [computer.id, checkHostKey]);
+  const trust = () => {
+    if (!check) return;
+    setTrusting(true);
+    setFailure(null);
+    trustHostKey(computer.id, check.offered.map((k) => k.line)).then(onTrusted, (e: unknown) => {
+      setFailure(e instanceof Error ? e.message : String(e));
+      setTrusting(false);
+    });
+  };
+  const provider = computer.driver.name;
+  return (
+    <Frame title="Check the new key" mark={<HostMark logo={computer.driver.logo} size={22} />} onCancel={onCancel} body={<>
+      <p className="cc-body-line">{computer.name} offers a host key that is not the one Realm trusted. It may have been rebuilt or reinstalled, or something else may be answering at its address.</p>
+      {check?.provider === "mismatch" && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={`${provider} shows a different key for this machine`}
+        line="Something other than your machine may be answering at its address. Don't trust this key." />}
+      {check?.provider === "match" && <Status tone="ok" glyph={<Icon name="checkCircle" size={18} />} title={`${provider} shows the same key for this machine`}
+        line="The new key is the one your provider shows. It is still yours to trust." />}
+      {failure !== null && <Status tone="bad" glyph={<Icon name="alert" size={18} />} title={failure}
+        act={check === null ? <button type="button" className="btn sm" onClick={read}>Check again</button> : undefined} />}
+      {check === null && failure === null && <Status tone="neu" glyph={<Spinner size={16} />} title={`Reading the key ${computer.name} offers…`} line="Realm only asks for its key, and logs in to nothing." />}
+      {check && (
+        <div className="cc-keys">
+          {pairs(check).map((p) => (
+            <div key={p.type}>
+              <span className="cc-k">{p.type}</span>
+              <span className="cc-keyrow"><span className="cc-k">Trusted</span><code>{p.trusted ?? "None"}</code></span>
+              <span className="cc-keyrow"><span className="cc-k">Offered now</span><code>{p.offered ?? "None"}</code></span>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="cc-quiet">Trust it only if you know why it changed. Ask whoever runs {computer.name}, or compare it with the key the computer shows itself.</p>
+    </>} foot={<>
+      <span className="cc-price" />
+      <button type="button" className="btn lg ghost" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn lg" data-no-agent="host-key" disabled={check === null || trusting} onClick={trust}>
+        {trusting && <Spinner size={14} />}Trust this key
+      </button>
+    </>} />
+  );
 }
 
 /** What a Remove that stopped short leaves: the machine may still bill, and its provider's page says.
