@@ -17,9 +17,9 @@
  * The rows measured: no generating canvas anywhere; the frame is 13 by 13 for an image and 16 by 10
  * for a video; no spinner while it fills and one once it holds; the held frame's fill at scaleY(0);
  * the fill runs 1.4s three times on transform and opacity alone; the row's height is the same running
- * and done; the stated size is printed. Then the fill is stepped through its first cycle frame by
- * frame (frames/, for a clip), a quiet window pauses the fill, and under Reduce motion the row opens
- * straight on the empty frame and its spinner.
+ * and done; the stated size is printed. Then, in the owner's dark, a quiet window pauses the fill,
+ * the fill is stepped through its first cycle frame by frame (frames/, for a clip), and under Reduce
+ * motion the row opens straight on the empty frame and its spinner.
  *
  * LIVE_PARTS: "default", "look", "frames", "reduced" narrow what runs (default all).
  */
@@ -151,6 +151,10 @@ async function shoot(base) {
 }
 
 let api, session;
+const motion = async (pref) => {
+  await api.call("settings.set", { key: "ui.reduceMotion", value: pref });
+  await ev(`window.realm.motion.set(${js(pref)})`);
+};
 const send = (text) => api.call("sessions.send", { id: session.id, text, attachments: [], mentions: [] });
 const idle = () => until(async () => (await api.call("sessions.get", { id: session.id })).status === "idle" || null, 40_000, "the turn to settle");
 
@@ -216,7 +220,8 @@ try {
   await api.call("settings.set", { key: "ui.lowPower", value: false });
   await until(() => ev(`!!document.querySelector(".composer")`), 30_000, "the session pane");
   // The runner's own accessibility settings are not the check's: motion runs unless a part asks it not to.
-  await ev(`window.realm.motion.set("off")`);
+  // Saved as the setting too, because a reload applies the saved one again.
+  await motion("off");
   await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5_000, "motion on");
 
   if (PARTS.includes("default")) {
@@ -226,12 +231,34 @@ try {
     }
   }
 
+  if (PARTS.includes("look")) {
+    fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
+    fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
+    for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
+    await page.send("Page.reload", {});
+    await until(() => ev(`!!document.querySelector(".composer")`), 30_000, "the app after the look's reload");
+    await prep();
+    await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5_000, "motion on after the reload");
+    await sleep(1200);
+    for (const mode of ["light", "dark"]) {
+      await face(mode);
+      for (const kind of ["image", "video"]) await runKind(`his-${mode}`, kind);
+    }
+  }
   if (PARTS.includes("frames")) {
     // The first fill, stepped 50ms at a time on the paused animation: every frame exact, for a clip.
     await face("dark");
     for (const kind of ["image", "video"]) {
       await send(KINDS[kind].ask);
       await until(() => ev(`${CARD}?.dataset.gen === "filling"`), 15_000, `${kind}: the filling row for frames`);
+      // A window nobody is looking at pauses the fill where it stands. Read before the steps below take
+      // the animation in hand: once script has paused or played it, the stylesheet's play state no
+      // longer reaches it.
+      await ev(`(() => { globalThis.__letQuiet = true; document.documentElement.setAttribute("data-quiet", "idle"); return true; })()`);
+      await sleep(200);
+      const quiet = await ev(`${FILL}?.getAnimations()[0]?.playState ?? null`);
+      await ev(`(() => { globalThis.__letQuiet = false; document.documentElement.removeAttribute("data-quiet"); return true; })()`);
+      row(`${kind}: a quiet window pauses the fill`, quiet === "paused", { quiet });
       await ev(`(() => { ${CARD}.scrollIntoView({ block: "center" }); ${FILL}.getAnimations()[0].pause(); return true; })()`);
       const b = await ev(`(() => { const r = ${CARD}.querySelector(".tool-row").getBoundingClientRect();
         return { x: Math.round(r.left - 6), y: Math.round(r.top - 6), width: Math.round(Math.min(r.width + 12, 560)), height: Math.round(r.height + 12) }; })()`);
@@ -241,12 +268,6 @@ try {
         await app.screenshot(path.join(OUT, "frames", `${kind}-${String(t).padStart(4, "0")}.png`), b);
       }
       await ev(`(() => { ${FILL}.getAnimations()[0].play(); return true; })()`);
-      // A window nobody is looking at pauses the fill where it stands.
-      await ev(`(() => { globalThis.__letQuiet = true; document.documentElement.setAttribute("data-quiet", "idle"); return true; })()`);
-      await sleep(200);
-      const quiet = await ev(`${FILL}?.getAnimations()[0]?.playState ?? null`);
-      await ev(`(() => { globalThis.__letQuiet = false; document.documentElement.removeAttribute("data-quiet"); return true; })()`);
-      row(`${kind}: a quiet window pauses the fill`, quiet === "paused", { quiet });
       await idle();
     }
     console.log(`FRAMES ${path.join(OUT, "frames")}`);
@@ -254,7 +275,7 @@ try {
 
   if (PARTS.includes("reduced")) {
     await face("dark");
-    await ev(`window.realm.motion.set("on")`);
+    await motion("on");
     await until(() => ev(`matchMedia("(prefers-reduced-motion: reduce)").matches`), 5_000, "Reduce motion");
     await send(KINDS.image.ask);
     await until(() => ev(`!!${CARD}?.dataset.gen && ${CARD}.dataset.state === "running"`), 15_000, "the reduced row");
@@ -262,24 +283,11 @@ try {
     const reduced = await read();
     row("Reduce motion: the empty frame and the spinner from the first frame, nothing animating",
       reduced.gen === "held" && reduced.spinner && reduced.anim === null && /^matrix\(1, 0, 0, 0,/.test(reduced.fillTransform ?? ""), reduced);
-    await shoot("reduced-dark-image-running");
+    await shoot("reduced-his-dark-image-running");
     await idle();
-    await ev(`window.realm.motion.set("off")`);
+    await motion("off");
   }
 
-  if (PARTS.includes("look")) {
-    fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
-    fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
-    for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
-    await page.send("Page.reload", {});
-    await until(() => ev(`!!document.querySelector(".composer")`), 30_000, "the app after the look's reload");
-    await prep();
-    await sleep(1200);
-    for (const mode of ["light", "dark"]) {
-      await face(mode);
-      for (const kind of ["image", "video"]) await runKind(`his-${mode}`, kind);
-    }
-  }
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
   await app.screenshot(path.join(OUT, "failure.png")).catch(() => {});
