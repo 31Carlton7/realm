@@ -60,6 +60,12 @@ export const SCENES = {
       const web = await d.web(d.urls.site)
       await d.divide(366)
       await design(d, web)
+      // The turn's footer names its verb at random, and a long one wraps onto a second line in this width.
+      await d.page.eval(`(() => {
+        const note = [...document.querySelectorAll(".panehost .transcript *")].find((e) => !e.childElementCount && / for <1s/.test(e.textContent))
+        if (note) { note.textContent = note.textContent.replace(/^.* for <1s/, "Pondered for <1s"); for (const e of [note, note.parentElement]) { e.style.whiteSpace = "nowrap"; e.style.flexWrap = "nowrap" } }
+      })()`)
+      await d.sleep(300)
     },
   },
   "space-docs": {
@@ -101,7 +107,7 @@ export const SCENES = {
       await d.open("sheets", title)
       await d.documents("sheets", title, ["sales.csv", "holiday-menu.md"])
       await d.divide(440)
-      await d.read()
+      await d.read("end")
     },
   },
   "space-browser": {
@@ -138,7 +144,7 @@ export const SCENES = {
       for (const s of sessions.filter((s) => s.asks)) await d.send("api", s.title, s.send)
       await d.open("api", title)
       await d.sleep(1500)
-      await d.read()
+      await d.read("end")
     },
   },
   usage: {
@@ -158,7 +164,7 @@ export const SCENES = {
   },
   library: { cast: "work", ...FEATURE, set: (d) => rail(d, "Library") },
   document: {
-    cast: "work", width: 1170, height: 800, tiles: { document: (d) => around(d, `[...document.querySelectorAll(".panehost h1")].find((e) => e.textContent === "Harbor API")`, { top: 28, left: 49 }) }, only: true,
+    cast: "work", width: 1170, height: 800, tiles: { document: (d) => around(d, `[...document.querySelectorAll(".panehost h1")].find((e) => e.textContent === "Harbor API")`, { top: 28, left: 47 }) }, only: true,
     async set(d) {
       await d.open("harbor", "Draft the release notes")
       await d.documents("harbor", "Draft the release notes", ["README.md"])

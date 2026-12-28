@@ -119,11 +119,12 @@ export async function drive({ cdp, api, ports, staged }) {
       await api.call("sessions.interrupt", { id: d.session(space, title).id })
       await d.idle(d.session(space, title).id)
     },
-    /** Scroll the session's transcript to its start, or to the line that says `from`. */
+    /** Scroll the session's transcript to its start, to the line that says `from`, or to its end for "end". */
     async read(from) {
       await page.eval(`(() => {
         const box = [...document.querySelectorAll(".panehost .transcript")].find((e) => e.offsetParent), from = ${JSON.stringify(from ?? null)}
         const line = from && [...box.querySelectorAll("p")].find((p) => p.textContent.includes(from))
+        if (from === "end") return void (box.scrollTop = box.scrollHeight)
         box.scrollTop = line ? box.scrollTop + line.getBoundingClientRect().top - box.getBoundingClientRect().top - 24 : 0
       })()`)
       await sleep(600)
