@@ -41,6 +41,7 @@ import { EggService } from "./eggs/service";
 import { createGoalProvider } from "./goals/agent-tools";
 import { createWorkspaceProvider } from "./workspace/agent-tools";
 import { createSessionOpenTools } from "./workspace/session-open";
+import { createSessionForkTools } from "./workspace/session-fork";
 import { createSpacesTools, pickFolder } from "./workspace/spaces";
 import { createSettingsTools } from "./workspace/settings";
 import { createCatalogTools } from "./workspace/catalog";
@@ -2116,6 +2117,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
       turnOf,
     }),
+    createSessionForkTools({
+      sessions: sessionsStore, broker: browserBroker,
+      // Built further down, after the session service; the tools only run once the app is up.
+      forks: { forkNow: (id, o) => forks!.forkNow(id, o), mergeBack: (id, summary) => forks!.mergeBack(id, summary) },
+      defaultMode: (kind) => resolveDefaultPermissionMode(kind, settings.get(DEFAULT_PERMISSION_MODE_KEY)),
+      placeModel: (caller, model) => agentRunsFinal.placeModel(caller, model),
+      delegated: { isChild: (id) => browserAgentsFinal.isChild(id) || agentRunsFinal.isChild(id) || reviewsFinal.isChild(id) },
+    }),
     createSpacesTools({
       spaces, projects, sessions, settings, broker: browserBroker, rpc, userHome, realmHome: opts.home,
       turnOrigin: (id) => team?.turnOrigin(id) ?? "something other than the person",
@@ -2273,7 +2282,9 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   forks = new ForkService({ adapters: adapterRegistry, checkpoints: new CheckpointsStore(db), environments, envService, worktrees,
     sessionsStore, events: sessionEvents, settings, git: checkpointGit, rpc,
     // A fork is a session like any other, so it takes the LISTED overload and gets an item.
-    createSession: (input) => sessions.create({ ...input, unlisted: false }) });
+    createSession: (input) => sessions.create({ ...input, unlisted: false }),
+    capture: (input) => checkpoints.capture(input),
+    send: (id, msg, delivery) => sessions.send(id, msg, delivery) });
   // Failover. Its three effects all land back on the session service — put an event on the
   // transcript, replay the turn, tear the adapter down — which is why it is built here rather than
   // beside the stores it reads.

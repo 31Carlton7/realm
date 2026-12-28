@@ -1618,5 +1618,8 @@ export function registerMethods(d: Deps): void {
   // ancestor transcript as text. The service broadcasts environments.changed; sessions.create's own
   // items.changed already rode out of createSession.
   reg("sessions.fork", (p) => d.forks.fork(p.checkpointId, p.agentKind));
+  reg("sessions.forkNow", (p, ctx) => d.forks.forkNow(p.id, { title: p.title, prompt: p.prompt, agentKind: p.agentKind, sender: senderOf(undefined, ctx) }));
+  reg("sessions.sideChat", (p) => d.forks.sideChat(p.id));
+  reg("sessions.mergeBack", (p) => d.forks.mergeBack(p.id, p.summary));
   reg("sessions.delete", async (p) => { await d.sessions.delete(p.id); await d.quickChats.deleted(p.id); return { ok: true as const }; });
 }

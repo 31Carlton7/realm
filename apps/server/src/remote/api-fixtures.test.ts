@@ -496,10 +496,9 @@ async function generate(): Promise<Record<string, unknown>> {
     "commands.expand": ((p: { args: string }) => ({ command: {}, text: `Write the changelog for ${p.args}.`, missing: [] })) as never,
     "goals.set": ((p: { status: Goal["status"]; note: string | null }) => ({ goal: { ...goal, status: p.status, note: p.note, updatedAt: 1_790_000_400_000 } })) as never,
     "goals.resume": (() => ({ goal: { ...blocked, status: "active", note: null, updatedAt: 1_790_000_400_000 } })) as never,
-    // The session actions: a checkpoint taken for a fork and the fork it makes, a move to another space,
+    // The session actions: a fork of the session as it is now, a move to another space,
     // a switch of agent and of account, and the theme column's one saved turn.
-    "checkpoints.capture": ((p: { environmentId: string; sessionId: string }) => ({ id: "01JCHECKPOINT0000000000000", environmentId: p.environmentId, sessionId: p.sessionId, kind: "manual" })) as never,
-    "sessions.fork": (() => {
+    "sessions.forkNow": (() => {
       sessions.push(session(FORK, "sp1", { title: "Fork: Theme column", lastEventSeq: 0, createdAt: 1_790_000_600_000, activityAt: 1_790_000_600_000, dispatchedBy: { kind: "fork", sessionId: S } }));
       items.push(item(FORK, "sp1", "Fork: Theme column"));
       return { session: sessions.at(-1), itemId: `i-${FORK}`, environment: {} };

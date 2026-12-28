@@ -172,6 +172,8 @@ const BLOCKS: Record<string, string> = {
     "When a tool says a pane is not open in the app, call `pane_show` (`realm-workspace__pane_show`) with the id " +
     "it named and retry, rather than asking the user to reopen it. `sessions_list` and `session_read` read this " +
     "space's sessions; `session_open` opens a new one beside yours when the user asks (it is not delegation). " +
+    "`session_fork` forks a session into a new worktree to try an approach without touching it, and the fork " +
+    "brings its result back as a short note with `session_merge_back`. " +
     "`space_list` and `space_switch` name and move between spaces; `space_create` makes one when the user asks " +
     "(only in their own turn, three at most, never a second space of a name they have); `project_list` names the folders " +
     "and repositories a space works in, and `project_link` and `project_unlink` attach or detach one when the user asks " +
