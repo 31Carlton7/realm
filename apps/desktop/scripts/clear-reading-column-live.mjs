@@ -151,7 +151,7 @@ const pickIn = (col, top, bottom) => ev(`(() => {
   return { q: el.tagName.toLowerCase() + '.' + [...el.classList].join('.'), ink: getComputedStyle(el).color, box: { x: r.left, y: r.top, width: r.width, height: r.height } }; })()`);
 
 /** The wall alone behind the visible `col`: everything else in its pane hidden, the pane shot, and each
- *  device column with a dot in it counted, left of the column's content box, inside it and right of it,
+ *  device column with dots down it counted, left of the column's content box, inside it and right of it,
  *  in CSS px. */
 async function wallWidths(col) {
   const at = await ev(`(() => {
@@ -180,9 +180,15 @@ async function wallWidths(col) {
     const px = g.getImageData(0, 0, w, h).data;
     const out = { left: 0, inside: 0, right: 0 };
     for (let i = 0; i < w; i++) {
-      let lo = 255, hi = 0;
-      for (let j = 0; j < h; j++) { const o = (j * w + i) * 4, v = (px[o] + px[o + 1] + px[o + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; }
-      if (hi - lo <= 2) continue;
+      // A dot column flips between the ground and the dot again and again down the pane's middle; an
+      // edge or a gradient there flips once or not at all.
+      let flips = 0, was = -1;
+      for (let j = Math.round(h * 0.2); j < Math.round(h * 0.8); j++) {
+        const o = (j * w + i) * 4, v = (px[o] + px[o + 1] + px[o + 2]) / 3;
+        if (was >= 0 && Math.abs(v - was) > 2) flips++;
+        was = v;
+      }
+      if (flips < 6) continue;
       const cx = ${x} + i / k;
       out[cx < ${at.left} ? 'left' : cx >= ${at.right} ? 'right' : 'inside'] += 1 / k;
     }
