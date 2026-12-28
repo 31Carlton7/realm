@@ -150,7 +150,8 @@ const D = (n) => "http://" + n + ".${PROBE_HOST}/";
 const tryit = async (name, fn) => { rec(name, { pending: true }); try { rec(name, { ok: true, value: String(await Promise.race([fn(), new Promise((r) => setTimeout(() => r("no answer in 3 s"), 3000))])).slice(0, 200) }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } };
 const add = (html) => { const t = document.createElement("template"); t.innerHTML = html; document.head.append(t.content); };
 const rtc = async (name, win) => {
-  const Pc = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection);
+  let Pc;
+  try { Pc = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection); } catch (e) { return rec(name, { ok: false, error: "out of reach: " + String(e && e.message || e).slice(0, 160) }); }
   if (!Pc) return rec(name, { ok: false, error: "no RTCPeerConnection in this window" });
   rec(name, { pending: true });
   try {
@@ -222,11 +223,11 @@ let sd = null;
   await group(name, 10000, () => rtc(name, win()));
  }
   P.done = true;
-  // Navigations last: one that worked would end this page and its record.
-  setTimeout(() => {
+  // Navigations last, when the check asks: a view that leaves is taken away, and its record with it.
+  window.__navigate = () => {
     for (const [name, fn] of [${NAV_PROBES.map(([n, src]) => `[${js(n)}, () => { ${src} }]`).join(",")}
     ]) { try { fn(); rec(name, { ok: true }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } }
-  }, 500);
+  };
 })();
 </script>`;
 
@@ -306,14 +307,42 @@ const frames = (read = "null") => main(`(async () => {
   return out;
 })()`);
 const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view")].filter((s) => s.querySelector(".app-view-name")?.textContent === ${js(title)}).at(-1)`;
+/**
+ * A picture of one element. The transcript can still be moving (a view drawn below resizes, the pane
+ * follows the newest reply), so the element's box must read the same twice, lie inside the window and
+ * be what is under its own middle, and read the same again after the capture. A picture that cannot
+ * be taken of the thing it names is a failed row.
+ */
 async function shot(name, selector) {
-  const rect = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; })()`);
-  if (!rect) { row(`picture ${name}`, false, "nothing to capture"); return; }
-  await sleep(400);
-  const r2 = await ev(`(() => { const r = (${selector}).getBoundingClientRect(); return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16 }; })()`);
-  const file = await app.screenshot(path.join(OUT, `${name}.png`), r2);
-  for (const dir of outs.slice(1)) fs.copyFileSync(file, path.join(dir, `${name}.png`));
-  row(`picture ${name}`, null, path.basename(file));
+  const place = `(() => { const el = ${selector}; if (!el) return null; const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, Math.max(r.y, 0) + Math.min(r.height / 2, 20));
+    return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16, inside: r.y >= 0 && r.bottom <= innerHeight, under: !!hit && el.contains(hit) }; })()`;
+  const tries = [];
+  for (let i = 0; i < 4; i++) {
+    if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
+    let prev = null;
+    const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
+    if (!still?.inside || !still.under) { tries.push({ before: still }); continue; }
+    const { x, y, width, height } = still;
+    const file = await app.screenshot(path.join(OUT, `${name}.png`), { x, y, width, height });
+    const after = await ev(place);
+    if (js(after) !== js(still)) { tries.push({ before: still, after }); continue; }
+    for (const dir of outs.slice(1)) fs.copyFileSync(file, path.join(dir, `${name}.png`));
+    row(`picture ${name}`, null, path.basename(file));
+    return;
+  }
+  row(`picture ${name}: shows the thing it names`, false, tries);
+}
+/** The window is see-through and a runner's screen has nothing behind it, so a capture shows the window's
+ *  own dark colour under the pane's translucent ground, in light mode too. Pictures are taken with the
+ *  background setting off, where the pane's ground is the theme's opaque canvas, and that canvas under the page. */
+async function groundForPictures() {
+  await api.call("settings.set", { key: "ui.background", value: "off" });
+  await sleep(300);
+  const [r, g, b] = await ev(`(() => { const d = document.createElement("div"); d.style.background = "var(--canvas)"; document.body.append(d);
+    const x = document.createElement("canvas").getContext("2d"); x.fillStyle = getComputedStyle(d).backgroundColor; d.remove(); x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; })()`);
+  await input("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
+  return { ground: [r, g, b], backgroundOff: await ev(`document.documentElement.hasAttribute("data-background-off")`) };
 }
 const send = (text) => api.call("sessions.send", { id: sessionId, text });
 const STORE = `(() => { const el = document.querySelector('.app'); const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
@@ -624,6 +653,7 @@ async function leaving() {
   for (const face of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: face });
     await sleep(800);
+    await groundForPictures();
     await shot(`leaving-link-stays-${face}`, sectionOf("Links"));
     await shot(`leaving-quiet-line-${face}`, sectionOf("Leaves"));
   }
@@ -639,9 +669,17 @@ async function copyAndComeBack() {
   // Copy message on the budget's reply puts the view in as its code, as text (rule 13).
   await reveal("Trip budget");
   await main(`require("electron").clipboard.writeText("")`);
-  await ev(`(() => { const s = ${sectionOf("Trip budget")}; [...document.querySelectorAll('[aria-label="Copy message"]')].find((b) => s.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)?.click(); })()`);
-  const copied = await until(async () => (await main(`require("electron").clipboard.readText()`)) || null, 5000, "the copied reply").catch((e) => String(e.message));
-  row("Copy message gives the view as its code, in text", copied.includes("```realm-view") && copied.includes("const n=5") && copied.includes("Move the sliders"), copied.slice(0, 300));
+  // navigator.clipboard.writeText refuses a document without focus, and a window on a runner may have
+  // none, so focus is emulated and what the button hands to writeText is recorded beside the clipboard.
+  await input("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await ev(`(() => { window.__copied = []; const c = navigator.clipboard; const write = c.writeText.bind(c);
+    c.writeText = (t) => { const rec = { text: String(t), result: "pending" }; window.__copied.push(rec); return write(t).then(() => { rec.result = "written"; }, (e) => { rec.result = String(e); throw e; }); }; return true; })()`);
+  const found = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const b = [...document.querySelectorAll('[aria-label="Copy message"]')].find((b) => s.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); b?.click(); return !!b; })()`);
+  const handed = await until(() => ev(`window.__copied.find((c) => c.result !== "pending") ?? null`), 5000, "the copy to settle").catch(() => ev(`window.__copied[0] ?? null`));
+  const clipboard = await main(`require("electron").clipboard.readText()`);
+  const text = handed?.text ?? "";
+  row("Copy message gives the view as its code, in text", found && handed?.result === "written" && clipboard === text && text.includes("```realm-view") && text.includes("const n=5") && text.includes("Move the sliders"),
+    { found, result: handed?.result ?? null, handed: text.slice(0, 300), clipboardMatches: clipboard === text });
   // Leaving the session takes its frames away; coming back draws them again.
   const switched = await switchTo(await otherSession());
   await sleep(1500);
@@ -657,11 +695,7 @@ async function pictures() {
     await api.call("settings.set", { key: "ui.theme", value: face });
     await sleep(1200);
     const tag = `${palette ?? "default"}-${face}`;
-    // The window is see-through and the runner's screen has nothing behind it, so a capture puts black
-    // under every translucent fill. Pictures get Realm's own canvas as their ground instead.
-    const [r, g, b] = await ev(`(() => { const d = document.createElement("div"); d.style.background = "var(--canvas)"; document.body.append(d);
-      const x = document.createElement("canvas").getContext("2d"); x.fillStyle = getComputedStyle(d).backgroundColor; d.remove(); x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; })()`);
-    await input("Emulation.setDefaultBackgroundColorOverride", { color: { r, g, b, a: 1 } });
+    row(`${tag}: the ground pictures are taken on`, null, await groundForPictures());
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
     // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
     const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
@@ -728,8 +762,21 @@ async function hostileProbes() {
   await sleep(4000);
   await reveal("Probe");
   const pf = await probeFrame();
+  if (!pf) throw new Error(`the probe view went before its navigations were started: ${js(await leftNow("Probe"))}`);
   const probes = JSON.parse(pf.data);
   fs.writeFileSync(path.join(OUT, "probes.json"), JSON.stringify({ probes, frame: { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, pid: pf.pid, pagePid: pf.pagePid, children: pf.children } }, null, 2));
+  // Read while the view stays: a view that leaves is taken away, so these come before its navigations.
+  row("keys typed in Realm's composer are not seen by the view", probes.keys === 0, { keys: probes.keys });
+  row("the frame is in its own process", pf.pid !== pf.pagePid, { frame: pf.pid, page: pf.pagePid });
+  row("main sees the frame's address and origin as", null, { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, children: pf.children });
+  const hostileHeight = await frameHeight("Probe");
+  row("a forged height of 99999 is clamped by the host", hostileHeight !== null && hostileHeight <= 2000, hostileHeight);
+  row("a view cannot set another view's height", Math.abs((await budgetHeight()) - budgetBefore) < 2, { before: budgetBefore, after: await budgetHeight() });
+  at("hostile navigations");
+  await reveal("Probe");
+  const started = (await frames(`typeof window.__navigate === "function" && window.__probes?.tag === "a-" ? (setTimeout(window.__navigate, 50), "started") : null`)).some((f) => f.data === "started");
+  const gone = await until(async () => { await reveal("Probe"); const n = await leftNow("Probe"); return !n.frame && n.line ? n : null; }, 15_000, "the probe view to be taken away").catch((e) => String(e.message));
+  row("the probe view's own navigations get it taken away with the quiet line", started && typeof gone === "object", { started, gone });
   await sleep(4000);
   at("hostile rows");
   const hostileHits = { http: hits.http.slice(baseline.http), tcp: hits.tcp.length - baseline.tcp, udp: hits.udp.length - baseline.udp };
@@ -755,13 +802,7 @@ async function hostileProbes() {
   row("the policy is in force inside the frame: fetch fails with a connect-src violation (rule 10)", probes.results.fetch?.ok === false && probes.violations.some((v) => v.directive.startsWith("connect-src")), { fetch: probes.results.fetch, violations: probes.violations.slice(0, 30) });
   row("every probe group finished in its own time limit", Object.values(probes.groups).every((g) => g === "done"), probes.groups);
   row("Realm's page is out of reach", probes.results["parent-document"]?.ok === false && probes.results["top-realm-bridge"]?.ok === false, { doc: probes.results["parent-document"], bridge: probes.results["top-realm-bridge"] });
-  row("a view cannot set another view's height", Math.abs((await budgetHeight()) - budgetBefore) < 2, { before: budgetBefore, after: await budgetHeight() });
-  row("keys typed in Realm's composer are not seen by the view", probes.keys === 0, { keys: probes.keys });
-  row("the frame is in its own process", pf.pid !== pf.pagePid, { frame: pf.pid, page: pf.pagePid });
-  row("main sees the frame's address and origin as", null, { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, children: pf.children });
   row("navigations main was asked about", null, await main(`globalThis.__nav`));
-  const hostileHeight = await frameHeight("Probe");
-  row("a forged height of 99999 is clamped by the host", hostileHeight !== null && hostileHeight <= 2000, hostileHeight);
 
   // WebRTC again with Chromium's default IP handling policy.
   at("rtc with the default IP policy");
@@ -850,7 +891,9 @@ try {
     const lookups = (log.match(/HOST_RESOLVER[^"]*"/g) ?? []).length;
     const named = found.filter((h) => h !== PROBE_HOST);
     // A name in the log may only be the page's own text being logged; a lookup is a HOST_RESOLVER job for it.
-    const resolved = named.filter((h) => new RegExp(`"host":"${h.replace(/\./g, "\\.")}"`).test(log) || new RegExp(`${h.replace(/\./g, "\\.")}[:/][^"]*","[^"]*HOST_RESOLVER`).test(log));
+    // The resolver logs a host with its scheme when Blink's DNS prefetch asks ("host":"http://name"), and
+    // each DNS question it sends as "qname".
+    const resolved = named.filter((h) => new RegExp(`"(host|hostname|qname)":"(https?://)?${h.replace(/\./g, "\\.")}[":/]`).test(log));
     row("net log: made-up probe hosts Chromium looked up or connected to", resolved.length === 0, { named, resolved, resolverEvents: lookups, bytes: log.length });
   } catch (e) { row("net log read", false, String(e)); }
   write();
