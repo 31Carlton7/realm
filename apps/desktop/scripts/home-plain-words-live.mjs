@@ -202,11 +202,10 @@ try {
   const named = (n) => home.find((g) => g.name === n);
   row("the groups stand in order: Needs your OK, Working on it, Ready for you", js(home.map((g) => g.name)) === js(["Needs your OK", "Working on it", "Ready for you"]), home.map((g) => g.name));
   const needs = named("Needs your OK");
-  row("Needs your OK holds the command, the file change, the question and the failure, and nothing from another profile",
-    needs?.rows.length === 4 && needs.rows.some((r) => r.startsWith("Fix the login redirect"))
-      && needs.rows.some((r) => r.startsWith("Tidy the README")) && needs.rows.some((r) => r.startsWith("Pick a cache store") && r.includes("has a question"))
-      && needs.rows.some((r) => r.startsWith("Deploy the preview") && r.includes("stopped, something went wrong"))
-      && !needs.rows.some((r) => r.startsWith("Away")), needs);
+  row("Needs your OK shows the command, the file change and the question first, and nothing from another profile",
+    needs?.rows.length === 3 && needs.rows[0].startsWith("Fix the login redirect")
+      && needs.rows[1].startsWith("Tidy the README") && needs.rows[2].startsWith("Pick a cache store") && needs.rows[2].includes("has a question")
+      && !JSON.stringify(needs).includes("Away"), needs);
   row("a group of four shows three and Show all 4", needs?.more === "Show all 4", needs?.more);
   row("the Codex command row shows the command, not the agent's reason, and answers in place",
     needs?.subjects.includes("pnpm test --filter web") && !JSON.stringify(needs).includes(REASON)
@@ -223,14 +222,15 @@ try {
   await ev(`(() => { [...document.querySelectorAll('section.home-group')].find((g) => g.getAttribute('aria-label') === "Needs your OK").querySelector('.home-more').click(); return true; })()`);
   await sleep(500);
   const opened = (await readHome())[0].find((g) => g.name === "Needs your OK");
-  row("Show all 4 opens the fourth row in place", opened.rows.length === 4 && opened.more === "Show fewer", opened);
+  row("Show all 4 opens the fourth row, the failure, in place", opened.rows.length === 4 && opened.more === "Show fewer"
+    && opened.rows[3].startsWith("Deploy the preview") && opened.rows[3].includes("stopped, something went wrong"), opened);
   // The row without a file to name offers no Allow.
   row("the file change that names no file offers no Allow", !opened.answers.some((a) => a.includes("Tidy the README")), opened.answers);
   await ev(`(() => { document.querySelector('.home-more[aria-expanded="true"]').click(); return true; })()`);
 
   // Under the group names, the picture was lowered until they read; the card did not move.
-  const geometry = await ev(`(() => { const card = document.querySelector('.session-pane[data-composer="hero"] .composer').getBoundingClientRect();
-    const groups = document.querySelector('.home-groups').getBoundingClientRect(); const pane = document.querySelector('.session-pane[data-composer="hero"]').getBoundingClientRect();
+  const geometry = await ev(`(() => { const home = document.querySelector('.home-groups'); const groups = home.getBoundingClientRect();
+    const card = home.closest('.composer-dock').querySelector('.composer').getBoundingClientRect(); const pane = home.closest('.session-pane').getBoundingClientRect();
     return { cardL: card.left, cardR: card.right, groupsL: groups.left, groupsR: groups.right, groupsTop: groups.top, cardBottom: card.bottom, paneBottom: pane.bottom, groupsBottom: groups.bottom }; })()`);
   row("the groups stand edge for edge with the card, under it, inside the pane",
     Math.abs(geometry.cardL - geometry.groupsL) < 1 && Math.abs(geometry.cardR - geometry.groupsR) < 1 && geometry.groupsTop > geometry.cardBottom && geometry.groupsBottom <= geometry.paneBottom + 0.5, geometry);
@@ -239,14 +239,16 @@ try {
     await face(mode);
     await shot(`home-1440-${mode}`);
   }
-  // The fade-in, caught mid-way: the home taken away and put back.
+  // The fade-in: the home taken away and put back, its opacity sampled on every frame as it arrives.
+  await ev(`window.realm?.motion?.set?.("on")`).catch(() => {});
   await ev(`(() => { const s = ${STORE}; s.setState({ home: "greeting" }); return true; })()`);
   await sleep(400);
-  await ev(`(() => { const s = ${STORE}; s.setState({ home: "plain" }); return true; })()`);
-  await sleep(90);
-  const fading = await ev(`Number(getComputedStyle(document.querySelector('.home-groups')).opacity)`);
-  row("the home fades in", fading < 1, { opacityAt90ms: fading });
-  await shot("home-1440-dark-fading");
+  const fade = await ev(`new Promise((done) => { ${STORE}.setState({ home: "plain" }); const seen = []; const t0 = performance.now();
+    const tick = () => { const el = document.querySelector('.home-groups'); if (el) seen.push(Number(getComputedStyle(el).opacity));
+      if (performance.now() - t0 < 600) requestAnimationFrame(tick); else done({ min: Math.min(...seen), last: seen.at(-1), frames: seen.length,
+        animation: el && getComputedStyle(el).animationName }); };
+    requestAnimationFrame(tick); })`);
+  row("the home fades in", fade.min < 1 && fade.last === 1, fade);
 
   // Just the ask box: the landing alone.
   await ev(`(async () => { await ${STORE}.getState().setHome("greeting"); return true; })()`);
@@ -265,7 +267,7 @@ try {
   await ev(`(async () => { await ${STORE}.getState().splitNewSession("row"); return true; })()`);
   await until(() => ev(`document.querySelectorAll('.session-pane').length >= 2 && document.querySelectorAll('.home-groups').length >= 1`), 20_000, "the split");
   await sleep(1500);
-  const widths = await ev(`[...document.querySelectorAll('.session-pane[data-composer="hero"]')].map((p) => Math.round(p.getBoundingClientRect().width))`);
+  const widths = await ev(`[...document.querySelectorAll('.session-pane[data-composer="hero"]')].map((p) => Math.round(p.getBoundingClientRect().width)).filter((w) => w > 0)`);
   const split = await readHome();
   row("each pane of the split draws the home at its narrower width", split.length === widths.length && split.every((h) => h.length === 3), { widths, groups: split.map((h) => h.length) });
   for (const mode of ["light", "dark"]) {
