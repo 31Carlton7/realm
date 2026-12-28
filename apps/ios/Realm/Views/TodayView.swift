@@ -2,8 +2,9 @@ import RealmKit
 import SwiftUI
 
 /// Home in the 4.0 look, in plain words: the ask field first, then what needs the person's OK, what is
-/// being worked on, and what is ready for them. A permission or a plan is answered from its row; a
-/// question opens its chat. The Home before it is Settings ▸ Classic Home.
+/// being worked on, and what is ready for them. A permission that names its command or file, or a plan,
+/// is answered from its row; any other permission and a question open their chat. The Home before it is
+/// Settings ▸ Classic Home.
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     /// Requests put off from here for now: their rows stay, without the buttons.
@@ -13,7 +14,7 @@ struct TodayView: View {
         let home = model.store.home.map { model.rowEdits.applied(to: $0) }
         let sections = home.map { TodaySections(home: $0, choice: model.profileChoice) } ?? TodaySections()
         // The one filled button on the screen is the first answerable row's.
-        let firstAnswerable = sections.needsYou.first { answerable($0) != nil }?.id
+        let firstAnswerable = sections.needsYou.first { waiting($0) != nil }?.id
 
         List {
             Section {
@@ -48,12 +49,12 @@ struct TodayView: View {
     }
 
     private func needsRow(_ row: SessionRow, home: Home, firstAnswerable: String?) -> some View {
-        let request = answerable(row)
-        return TodayRow(row: row, space: home.space(of: row), detail: waitingWords(row), trailing: request == nil ? .chevron : .none) {
-            if let request {
-                TodayAnswers(request: request, filled: row.id == firstAnswerable,
-                             go: { go(request, in: row) },
-                             later: { putOff.insert(request.requestId) })
+        let pending = waiting(row)
+        return TodayRow(row: row, space: home.space(of: row), detail: waitingWords(row), trailing: pending == nil ? .chevron : .none) {
+            if let pending {
+                TodayAnswers(answer: pending.answer, filled: row.id == firstAnswerable,
+                             go: { go(pending.answer, pending.request, in: row) },
+                             later: { putOff.insert(pending.request.requestId) })
             }
         }
     }
@@ -91,29 +92,26 @@ struct TodayView: View {
         }
     }
 
-    /// The permission or plan a row waits on, while it can be answered from here.
-    private func answerable(_ row: SessionRow) -> TranscriptRow.Request? {
+    /// The permission or plan a row waits on, and what its row offers, while it is unanswered here.
+    private func waiting(_ row: SessionRow) -> (request: TranscriptRow.Request, answer: TodayAnswer)? {
         guard let request = model.waitingRequests[row.id], !putOff.contains(request.requestId),
-              model.store.outbox.answer(for: request.requestId) == nil else { return nil }
-        switch request.kind {
-        case .permission, .plan: return request
-        case .questions: return nil
-        }
+              model.store.outbox.answer(for: request.requestId) == nil,
+              let answer = TodayAnswer(request) else { return nil }
+        return (request: request, answer: answer)
     }
 
-    /// A permission is allowed from its row; a plan is looked over in its chat.
-    private func go(_ request: TranscriptRow.Request, in row: SessionRow) {
-        if request.kind == .plan {
-            model.path.append(.session(row.id))
-        } else {
-            model.answer(.allow, to: request, in: row.id)
+    /// A permission is allowed from its row; a plan is looked over in its chat, and Open opens it.
+    private func go(_ answer: TodayAnswer, _ request: TranscriptRow.Request, in row: SessionRow) {
+        switch answer {
+        case .allow: model.answer(.allow, to: request, in: row.id)
+        case .lookOverPlan, .open: model.path.append(.session(row.id))
         }
     }
 
     private func waitingWords(_ row: SessionRow) -> String {
         guard let request = model.waitingRequests[row.id] else { return row.spaceName }
         switch request.kind {
-        case .permission: return [row.spaceName, request.summary].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .permission: return row.spaceName
         case .plan: return "\(row.spaceName) · a plan to look over"
         case .questions(let questions):
             let choices = questions.first?.options.count ?? 0
@@ -186,6 +184,27 @@ private struct AskField: View {
     }
 }
 
+/// What a waiting row offers on Today. A permission is allowed from its row only when the request names
+/// the command or file, which the row shows, so the person sees what they say yes to; otherwise the row
+/// only opens the chat. A card's title is never that: on Codex it is the agent's own reason.
+enum TodayAnswer: Equatable {
+    case allow(command: String)
+    case lookOverPlan
+    case open
+
+    /// Nil for questions, which are answered in their chat.
+    init?(_ request: TranscriptRow.Request) {
+        switch request.kind {
+        case .questions: return nil
+        case .plan: self = .lookOverPlan
+        case .permission:
+            // The Mac sends the tool's own name when the request carries no command or file.
+            let command = request.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            self = command.isEmpty || command == request.tool ? .open : .allow(command: command)
+        }
+    }
+}
+
 enum TodayTrailing {
     case none, chevron, working
     case time(Date)
@@ -249,22 +268,41 @@ private struct TodayRow<Answers: View>: View {
     }
 }
 
-/// Go and Later under a permission or a plan: Go filled when it is the screen's one filled button, else
-/// tinted; Later always tinted.
+/// What a waiting row is answered with: the command over Go ahead and Later, Look over plan and Later, or
+/// only Open. The first button is filled when it is the screen's one filled button, else tinted.
 private struct TodayAnswers: View {
-    let request: TranscriptRow.Request
+    let answer: TodayAnswer
     let filled: Bool
     let go: () -> Void
     let later: () -> Void
 
     var body: some View {
-        HStack(spacing: Spacing.eight) {
-            Button(request.kind == .plan ? "Look over plan" : "Go ahead", action: go)
-                .buttonStyle(TodayButtonStyle(filled: filled))
-                .accessibilityIdentifier("today-go")
-            Button("Later", action: later)
-                .buttonStyle(TodayButtonStyle(filled: false))
-                .accessibilityIdentifier("today-later")
+        VStack(alignment: .leading, spacing: Spacing.eight) {
+            if case .allow(let command) = answer {
+                Text(command)
+                    .mono(.footnote)
+                    .foregroundStyle(Theme.label)
+                    .lineLimit(2)
+                    .accessibilityIdentifier("today-command")
+            }
+            HStack(spacing: Spacing.eight) {
+                Button(title, action: go)
+                    .buttonStyle(TodayButtonStyle(filled: filled))
+                    .accessibilityIdentifier("today-go")
+                if answer != .open {
+                    Button("Later", action: later)
+                        .buttonStyle(TodayButtonStyle(filled: false))
+                        .accessibilityIdentifier("today-later")
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        switch answer {
+        case .allow: "Go ahead"
+        case .lookOverPlan: "Look over plan"
+        case .open: "Open"
         }
     }
 }
