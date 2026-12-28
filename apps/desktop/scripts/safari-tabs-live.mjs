@@ -13,7 +13,8 @@
  *      quiet mode's --mute-audio refuses; audio-indicators-live.mjs proves the strip's speaker).
  *      Then the list by keyboard, on the Documents row: Tab reaches the lit row's ×, Return on it and
  *      Delete on a row each close one tab, and once closing has taken Show all tabs away the keyboard
- *      is on the tab showing. And on both strips, one scrolled by hand stays there as a tab closes.
+ *      is on the tab showing. Return held on a × closes one tab, or only asks where the × asks. And on
+ *      both strips, one scrolled by hand stays there as a tab closes.
  *   3. The blue ring: which of a click, a right-click menu closed by the mouse or by Escape (on both
  *      strips), a pick from the list, and Tab leave a tab's label at :focus-visible.
  *   4. The two strips shot at each count and width in dark and light, and a clip in each face of the
@@ -368,6 +369,15 @@ try {
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: vk });
     await sleep(250);
   };
+  const holdReturn = async () => {
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    for (const autoRepeat of [false, true, true, true]) {
+      await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...enter, text: "\r", autoRepeat });
+      await sleep(100);
+    }
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", ...enter });
+    await sleep(500);
+  };
   const button = `${PANE}.querySelector('.tabs-show-all')`;
   const keyboard = () => ev(`(() => { const a = document.activeElement, row = a?.closest('.tabs-list-row');
     return { on: a?.className?.toString?.() || a?.nodeName, label: a?.getAttribute('aria-label') ?? a?.title ?? null, inLitRow: !!row?.hasAttribute('data-active'), visible: !!a?.matches(':focus-visible') }; })()`);
@@ -401,6 +411,22 @@ try {
   await press("Delete", 46);
   await sleep(300);
   check("Delete closes the lit row", (await list())?.length === count - 1, { was: count, now: (await list())?.length });
+  count = (await list()).length;
+  await press("Tab", 9);
+  await holdReturn();
+  check("Return held on a row's × closes that tab alone, with the list left up", (await list())?.length === count - 1, { was: count, now: (await list())?.length });
+  if (await list()) await press("Escape", 27);
+  await openList("pane");
+  await until(list, 3000, "the side panel's list");
+  await sleep(300);
+  await press("End", 35);
+  await press("Tab", 9);
+  count = (await list()).length;
+  await holdReturn();
+  const held = await keyboard();
+  check("Return held on a × that asks leaves it asking, with its tab still there", (await list())?.length === count && held.on.includes("tabs-list-confirm"), { was: count, now: (await list())?.length, keyboard: held });
+  if (await list()) await press("Escape", 27);
+  await openByKey();
   const runsOver = () => ev(`(() => { const sc = ${PANE}.querySelector('.documents-tabs-scroll'); return sc.scrollWidth - sc.clientWidth > 1; })()`);
   for (let i = 0; i < 20 && (await runsOver()); i++) {
     await ev(`(() => { [...document.querySelectorAll('.tabs-list-row:not([aria-selected=true]) .tabs-list-close')].at(-1).click(); return true; })()`);

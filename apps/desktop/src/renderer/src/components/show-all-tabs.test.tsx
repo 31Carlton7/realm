@@ -141,6 +141,24 @@ describe("Show all tabs", () => {
     expect(titles()).toEqual(["Pinned notes", "Alpha", "Charlie"]);
   });
 
+  it("lets a held Return neither answer a × that asks nor show a tab", () => {
+    // THE MUTANT: a button's repeats left to the browser, so one long press arms a page and deletes it.
+    const onShow = vi.fn();
+    render(<Strip onShow={onShow} />);
+    open();
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
+    fireEvent.click(within(rows()[2]!).getByRole("button", { name: "Delete Bravo" }));
+    const confirm = within(rows()[2]!).getByRole("button", { name: "Really delete Bravo?" });
+    confirm.focus();
+    // jsdom presses no button on Return: the key cancelled is what stops the browser doing it.
+    expect(fireEvent.keyDown(confirm, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(confirm, { key: "Enter" })).toBe(true);
+    list().focus();
+    fireEvent.keyDown(list(), { key: "Enter", repeat: true });
+    expect(onShow).not.toHaveBeenCalled();
+    expect(titles()).toEqual(["Pinned notes", "Alpha", "Bravo", "Charlie"]);
+  });
+
   it("has Tab reach the lit row's × and no other, and Return there press it rather than show the tab", () => {
     // THE MUTANTS: every × out of the Tab order, or the list's own Return taking the key from the button.
     const onShow = vi.fn();

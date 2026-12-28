@@ -126,10 +126,11 @@ function TabList({ anchorRef, returnTo, tabs, activeId, onShow, onClose, onDone 
       // A held key's repeats would answer a close that asks, and take one tab after another.
       if (tab && !e.repeat) shut(tab);
     } else if (e.key === "Enter" || e.key === " ") {
-      if (e.target instanceof HTMLButtonElement) return;
+      // A held key's repeats would press a × again, or show a tab once the × has gone.
+      if (e.target instanceof HTMLButtonElement && !e.repeat) return;
       e.preventDefault();
       const tab = tabs[row];
-      if (tab) show(tab);
+      if (tab && !e.repeat) show(tab);
     }
   };
   return (
