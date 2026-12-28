@@ -83,7 +83,7 @@ export function RuledLanding({ downloads }: { downloads: Downloads }) {
             <Tile shot="connections" alt="Connected apps: GitHub, Linear, Notion, Google Drive and Stripe" title="Connect an app once">
               Every agent in the space can use it. There is no config file per tool.
             </Tile>
-            <Tile shot="usage" alt="The Usage page: spend, tokens and sessions, with a chart of spend by day for Claude and Codex" title="See what it costs">
+            <Tile shot="usage" alt="The Usage page: spend and tokens, with a chart of spend by day for Claude and Codex" title="See what it costs">
               Spend and tokens by day, your plans’ limits and your heaviest sessions.
             </Tile>
           </Tiles>
