@@ -743,7 +743,8 @@ span.documents-name:hover { background: none; }
 .pdf-glassbar .pdf-tools-of, .pdf-glassbar .pdf-glass-val { min-width: 48px; text-align: center; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); padding: 0; background: none; border: 0; }
 .pdf-glass-vr { width: 1px; height: 16px; background: var(--line); margin: 0 4px; flex: none; }
 .pdf-glassbar .pdf-tools-page { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; }
-.pdf-glassbar .pdf-page-field { width: 2ch; height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
+/* Its width is the page count's digits, set on the field itself (PageField): two digits showed page 589 of 600 as "58". */
+.pdf-glassbar .pdf-page-field { height: auto; padding: 0; background: none; box-shadow: none; font: inherit; text-align: right; }
 .pdf-glassbar .pdf-page-field:focus { box-shadow: none; }
 .pdf-glassbar .pdf-tools-of { min-width: 0; }
 .pdf-glassbar .pdf-glass-val { min-width: 48px; height: auto; padding: 0; border-radius: 0; background: none; font: var(--t-weight-regular) var(--t-small)/var(--t-small-line) var(--font-ui); }
