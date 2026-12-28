@@ -695,14 +695,14 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   const shown = [...pinned, ...loose];
   // Past their minimum width the files scroll, and Show all tabs comes in after New. The file showing
   // stays in view as the row starts to run over and once a resize settles.
-  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`, () => { bringStrip(); bringPins(); });
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`, pinned.length > 0, () => { bringStrip(); bringPins(); });
   /* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and the
      extension is what chose the editor — so its tab keeps it. A document's is its name. */
   const nameOf = (path: string) => documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path);
   const tab = (path: string, pin: boolean) => {
     const b = buffers[path];
     return (
-      <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
+      <div key={path} className="documents-tab" role="tab" data-path={path} aria-selected={path === active}
         data-active={path === active || undefined} data-pinned={pin || undefined}
         onPointerDown={press.down}
         onContextMenu={(e) => { e.preventDefault(); press.menuOpened(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
@@ -759,6 +759,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
       </div>
       {menu}
       <ShowAllTabs shown={overflowing} activeId={home ? null : active}
+        labelOf={(path) => [...row.current?.querySelectorAll<HTMLElement>(".documents-tab") ?? []].find((el) => path === null ? el.matches(".documents-home-tab") : el.dataset.path === path)?.querySelector<HTMLElement>(".documents-tab-label") ?? null}
         tabs={shown.map((p) => ({ id: p, title: nameOf(p), icon: <FileMark path={p} size={14} />, closeLabel: `Close ${baseName(p)}` }))}
         onShow={onSelect} onClose={onClose} />
       {menuAt && tabs.includes(menuAt.path) && (
