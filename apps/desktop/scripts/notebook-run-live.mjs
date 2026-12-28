@@ -243,16 +243,28 @@ try {
     await until(async () => (await count("hello")) === "[5]", 20_000, "⇧↵ to run the cell");
     row("⇧↵ runs the cell and moves to the next code cell", (await ev(`document.activeElement?.dataset?.cell ?? null`)) === "slow", { count: await count("hello"), focus: await ev(`document.activeElement?.dataset?.cell ?? null`) });
 
-    // The shots of a run, in each look: done with output, busy, the error.
+    /** The pointer on a cell, which shows its Run under the count. */
+    const hover = async (id) => {
+      const at = await ev(`(() => { const r = ${CELL(id)}?.querySelector('.nb-source')?.getBoundingClientRect(); return r && { x: r.x + 40, y: r.y + 12 }; })()`);
+      await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+      await sleep(400);
+    };
+    const away = () => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: H - 4 });
+
+    // The shots of a run, in each look: done with output, a cell's Run under the pointer, busy, the error.
     for (const next of [HIS_LOOK, ...LOOKS.slice(0, 3)]) {
       await wear(next);
       await toTop();
       await ev(`document.activeElement?.blur?.() ?? true`);
       await shot("output-idle");
+      await hover("hello");
+      const shown = await ev(`getComputedStyle(${CELL("hello")}.querySelector('.nb-run')).opacity`);
+      row(`${look.name}: the cell's Run shows under the pointer`, shown === "1", { opacity: shown });
+      await shot("run-button");
+      await away();
       await clickRun("slow");
       await until(async () => (await chip()) === "Busy", 15_000, "the chip to read Busy");
       row(`${look.name}: the chip reads Busy and the cell [*] while it runs`, (await count("slow")) === "[*]", { chip: await chip(), count: await count("slow") });
-      await toCell("hello");
       await shot("busy");
       await settled("slow", 30_000);
       await toCell("zero");

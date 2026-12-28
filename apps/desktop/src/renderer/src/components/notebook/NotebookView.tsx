@@ -353,7 +353,7 @@ function Cell({ cell, first, startsNear, language, folder }: {
     cells[cells.indexOf(box.current!) + 1]?.focus();
   };
   return (
-    <section ref={box} className="nb-cell" data-kind={cell.kind} data-cell={cell.id} data-run={live?.state}
+    <section ref={box} className="nb-cell" data-kind={cell.kind} data-cell={cell.id}
       tabIndex={runs ? -1 : undefined} onKeyDown={runs ? onKeyDown : undefined}>
       <div className="nb-gutter">
         <span className="nb-count" aria-hidden={cell.kind !== "code" || undefined}>

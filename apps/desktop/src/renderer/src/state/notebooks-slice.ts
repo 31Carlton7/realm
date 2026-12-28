@@ -111,9 +111,13 @@ export function notebooksSlice<S extends Host>(api: NotebooksApi, get: () => S, 
     const kernel = runOf(path).kernel;
     return kernel && get().notebookKernelStates[kernel.kernelId] !== "dead" ? kernel.kernelId : null;
   };
+  const setState = (kernelId: string, state: KernelState) => set({ notebookKernelStates: { ...get().notebookKernelStates, [kernelId]: state } });
+  /** A restart in flight, by notebook. Jupyter answers it once the new kernel is up, and a cell sent
+   *  before then would go to the kernel being replaced. */
+  const restarts = new Map<string, Promise<void>>();
   const adopt = (k: NotebookKernel) => {
     put(k.path, { kernel: { kernelId: k.kernelId, displayName: k.displayName }, starting: false, error: null });
-    if (!(k.kernelId in get().notebookKernelStates)) set({ notebookKernelStates: { ...get().notebookKernelStates, [k.kernelId]: k.state } });
+    if (!(k.kernelId in get().notebookKernelStates)) setState(k.kernelId, k.state);
   };
 
   return {
@@ -124,6 +128,7 @@ export function notebooksSlice<S extends Host>(api: NotebooksApi, get: () => S, 
       let kernelId = live(path);
       put(path, { starting: kernelId === null, error: null });
       try {
+        await restarts.get(path);
         if (!kernelId) {
           const setup = await api.notebookSetup(path);
           if (setup.server === null) return put(path, { starting: false, setup, waiting: cells });
@@ -142,7 +147,16 @@ export function notebooksSlice<S extends Host>(api: NotebooksApi, get: () => S, 
     },
     async restartNotebook(path) {
       const kernelId = live(path);
-      if (kernelId) await api.notebookRestart(kernelId).catch((e) => put(path, { error: message(e) }));
+      if (!kernelId || restarts.has(path)) return;
+      setState(kernelId, "restarting");
+      const done = api.notebookRestart(kernelId)
+        .catch((e) => put(path, { error: message(e) }))
+        .finally(() => {
+          restarts.delete(path);
+          if (get().notebookKernelStates[kernelId] === "restarting") setState(kernelId, "idle");
+        });
+      restarts.set(path, done);
+      await done;
     },
     async installUvForNotebook(spaceId, path) {
       const before = runOf(path).setup;
@@ -164,9 +178,7 @@ export function notebooksSlice<S extends Host>(api: NotebooksApi, get: () => S, 
     async loadNotebookKernels() {
       for (const k of await api.notebookKernels()) if (!runOf(k.path).kernel) adopt(k);
     },
-    applyNotebookStatus({ kernelId, state }) {
-      set({ notebookKernelStates: { ...get().notebookKernelStates, [kernelId]: state } });
-    },
+    applyNotebookStatus({ kernelId, state }) { setState(kernelId, state); },
     applyNotebookOutput({ kernelId, cellId, output, displayId, replace }) {
       onKernel(kernelId, (path, run) => put(path, { cells: withOutput(run.cells, cellId, { output, displayId }, replace) }));
     },

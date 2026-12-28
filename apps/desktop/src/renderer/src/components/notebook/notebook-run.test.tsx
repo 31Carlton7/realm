@@ -93,6 +93,22 @@ describe("running a cell", () => {
     await waitFor(() => expect(api.calls).toContain("notebookRestart:k1"));
   });
 
+  it("holds a cell run during a restart until the new kernel is up", async () => {
+    const { api, cell } = setUp();
+    fireEvent.click(cell("a").querySelector("button.nb-run")!);
+    await waitFor(() => expect(api.calls).toContain("notebookRun:k1:a"));
+    let restarted!: () => void;
+    api.notebookRestart = async (kernelId) => { api.calls.push(`notebookRestart:${kernelId}`); await new Promise<void>((r) => { restarted = r; }); };
+    fireEvent.click(screen.getByRole("button", { name: "Restart" }));
+    await waitFor(() => expect(document.querySelector(".nb-chip")!.textContent).toBe("Restarting"));
+    fireEvent.click(cell("b").querySelector("button.nb-run")!);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.calls).not.toContain("notebookRun:k1:b");
+    await act(async () => restarted());
+    await waitFor(() => expect(api.calls).toContain("notebookRun:k1:b"));
+    expect(document.querySelector(".nb-chip")!.textContent).toBe("Idle");
+  });
+
   it("starts a new kernel once the last one has stopped", async () => {
     const { api, cell, send } = setUp();
     fireEvent.click(cell("a").querySelector("button.nb-run")!);

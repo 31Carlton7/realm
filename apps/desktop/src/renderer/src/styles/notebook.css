@@ -17,7 +17,9 @@
 .nb-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0 0 var(--sp-2) var(--nb-gutter); }
 .nb-kernel { display: flex; flex: 1 1 auto; align-items: center; gap: var(--sp-2); min-width: 0; margin: 0;
   font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); }
-.nb-kernel-name { color: var(--ink); }
+/* A narrow pane takes the kernel's name back first, then the controls never wrap under it. */
+.nb-kernel > * { flex: none; white-space: nowrap; }
+.nb-kernel-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .nb-runbar { display: flex; flex: none; align-items: center; gap: var(--sp-1); }
 /* Play and stop are always filled (design.md, Icons). */
 .nb-run-glyph path { fill: currentColor; }
