@@ -129,9 +129,10 @@ const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
  *  from the rim inward that stand 3 levels or more off that ground, lighter (dark) or darker (light),
  *  and keep the line's own colour: a dotted texture whose first row lies under the line is not the line. */
 function edgeOf(px, edge, inside) {
-  const ground = lum(px[inside]), own = lum(px[edge]);
+  const ground = lum(px[inside]);
+  const own = (p) => p.every((v, c) => Math.abs(v - px[edge][c]) <= 6);
   let linePx = 0;
-  for (let i = edge; i < inside && Math.abs(lum(px[i]) - ground) >= 3 && Math.abs(lum(px[i]) - own) <= 6; i++) linePx++;
+  for (let i = edge; i < inside && Math.abs(lum(px[i]) - ground) >= 3 && own(px[i]); i++) linePx++;
   return { linePx, linePt: linePx / DPR, line: px[edge], contact: px[edge - 1], ground: px[inside] };
 }
 
@@ -268,11 +269,12 @@ try {
       for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
       await page.send("Page.reload");
       await sleep(1000);
-      await until(() => ev(`!!document.querySelector("textarea") && !document.querySelector(".onboarding")`), 30_000, "the window after the look's reload");
+      await until(() => ev(`!!document.querySelector(".app") && !document.querySelector(".onboarding")`), 30_000, "the window after the look's reload");
       await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
       await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
       await ground();
       await ev(`(async () => { const s = ${S}; await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`).catch(() => {});
+      await until(() => ev(`!!document.querySelector("textarea")`), 30_000, "the session after the look's reload");
       await sleep(600);
       if (!(await rectOf(`document.querySelector("#side-panel")`))) await openSideTool(page, null, "New tab");
       await until(() => rectOf(`document.querySelector("#side-panel")`), 15_000, "the side panel after the look's reload");
