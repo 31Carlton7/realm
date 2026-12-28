@@ -120,6 +120,32 @@ describe("a file tab's menu", () => {
   });
 });
 
+describe("Show all tabs on the files", () => {
+  it("leaves the keyboard on the file showing once closing files has taken its button away", async () => {
+    // THE MUTANT: the file found by its label's title, which the tooltip layer holds blank while its tip is up.
+    let width = 900;
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(() => width);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
+    try {
+      await mount();
+      const plan = screen.getByTitle("plan.md");
+      plan.title = "";
+      const row = within(document.querySelector<HTMLElement>(".documents-tabs")!);
+      fireEvent.click(row.getByRole("button", { name: "Show all tabs" }));
+      width = 300;
+      const list = screen.getByRole("listbox", { name: "Tabs" });
+      fireEvent.keyDown(list, { key: "End" });
+      fireEvent.keyDown(list, { key: "Delete" });
+      await waitFor(() => expect(names(scroller())).toEqual(["plan", "notes"]));
+      fireEvent.keyDown(list, { key: "Escape" });
+      expect(row.queryByRole("button", { name: "Show all tabs" })).toBeNull();
+      expect(plan).toHaveFocus();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe("pinned files", () => {
   it("stand on the Library's side of the hairline, outside the scroller, and are still there after a relaunch", async () => {
     // THE MUTANTS: the pin drawn in the scroller, or never written to the strip's row.
