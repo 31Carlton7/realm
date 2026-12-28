@@ -1287,6 +1287,53 @@
       ],
       "computersOn": 2
     },
+    "computers.list": {
+      "computers": [
+        {
+          "id": "local",
+          "name": "This Mac",
+          "kind": "mac",
+          "driver": null,
+          "mark": "apple",
+          "line": "MacBook Pro · M4 Max",
+          "on": true,
+          "sessions": [
+            {
+              "id": "01JBUSY0000000000000000000",
+              "title": "Fixing the flaky queue test",
+              "spaceName": "Realm",
+              "status": "running"
+            },
+            {
+              "id": "01JSTARTED0000000000000000",
+              "title": "Reviewing pull request 214",
+              "spaceName": "Realm",
+              "status": "running"
+            }
+          ]
+        },
+        {
+          "id": "h-gcp",
+          "name": "gcp-small",
+          "kind": "gcp",
+          "driver": "Google Cloud",
+          "mark": "googleCloud",
+          "line": "Google Cloud · us-central1 · Running",
+          "on": true,
+          "sessions": []
+        },
+        {
+          "id": "h-linux",
+          "name": "build-box",
+          "kind": "existing",
+          "driver": "A computer you have",
+          "mark": "linux",
+          "line": "A computer you have · Paused, starts on send",
+          "on": false,
+          "sessions": []
+        }
+      ]
+    },
     "theme.get": {
       "light": {
         "name": "one",
