@@ -150,7 +150,7 @@ const readHome = () => ev(`[...document.querySelectorAll('.session-pane[data-com
     rows: [...g.querySelectorAll('.home-row')].map((b) => b.getAttribute('aria-label')),
     more: g.querySelector('.home-more')?.textContent ?? null,
     answers: [...g.querySelectorAll('.home-row-answer')].map((b) => b.getAttribute('aria-label')),
-    subjects: [...g.querySelectorAll('.home-row-subject')].map((c) => c.textContent) }))))`);
+    subjects: [...g.querySelectorAll('.home-row-subject')].map((c) => c.textContent) })))`);
 
 try {
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -194,7 +194,6 @@ try {
   await until(() => ev(`(async () => { const s = ${STORE}.getState(); if (!s.items.some((i) => i.id === ${js(fresh.itemId)})) return false; await s.openItem(${js(fresh.itemId)}); return true; })()`), 20_000, "the fresh session");
   await until(() => ev(`!!document.querySelector('.session-pane[data-composer="hero"] .home-groups')`), 20_000, "the home's groups");
   // The waiting rows read their requests from transcripts the home opens for them.
-  console.log("FIRST READ", js(await readHome().catch((e) => String(e))));
   await until(async () => JSON.stringify(await readHome()).includes("pnpm test"), 45_000, "the command on its row");
   await sleep(1200);
 
