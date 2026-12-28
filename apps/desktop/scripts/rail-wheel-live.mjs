@@ -129,7 +129,9 @@ async function launch(n) {
       const r = el.getBoundingClientRect(); const tiles = [...el.querySelectorAll('.rail-space')].map((t) => t.getBoundingClientRect());
       const mid = r.y + r.height / 2; const i = tiles.findIndex((t) => t.bottom > mid);
       return { x: Math.round(r.x + r.width / 2), tile: Math.round(tiles[i].y + tiles[i].height / 2), gap: Math.round((tiles[i].bottom + tiles[i + 1].top) / 2),
-        side: Math.round(r.x + 2), range: el.scrollHeight - el.clientHeight, top: el.scrollTop, stripH: Math.round(r.height) }; })()`);
+        side: Math.round(r.x + 2), range: el.scrollHeight - el.clientHeight, top: el.scrollTop, stripH: Math.round(r.height) }; })()`)
+      // Two frames, so the compositor has the new offset before a gesture latches to a scroller.
+      .then(async (at) => { await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`); await sleep(150); return at; });
     const run = async (name, variant, steps, { via = 0, shoot = false } = {}) => {
       await page.eval(`(() => { window.__rw.frames = []; window.__rw.wheels = []; window.__rw.on = true; return true; })()`);
       const frames = [];
