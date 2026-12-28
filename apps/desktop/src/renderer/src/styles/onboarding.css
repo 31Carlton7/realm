@@ -226,7 +226,8 @@
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status.done .hi { color: var(--green); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card .ob-btn, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .onboarding-extra .ob-btn { padding-inline: var(--sp-3); }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .more-agents { justify-self: start; margin: 0 0 0 var(--sp-1); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) :is(.more-agents, .more-looks) { justify-self: start; margin: 0 0 0 var(--sp-1); }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .more-looks[aria-expanded="true"] .hi { rotate: 180deg; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agents { display: grid; gap: var(--sp-1); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agent { min-height: 40px; padding: 0 var(--sp-3); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .other-agent .radio { order: -1; }

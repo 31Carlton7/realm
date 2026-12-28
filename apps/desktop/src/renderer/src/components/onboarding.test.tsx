@@ -449,6 +449,32 @@ describe("first-run onboarding", () => {
     expect(store.getState().spaces[0]!.icon).toBe("package");
   });
 
+  it("Get started asks only for the folder and name, with the icon and colour one fold down", async () => {
+    /* THE mutants: the pickers up front again on the short path, or a fold whose choice is lost. */
+    const { store, container } = await mountFresh();
+    getStarted();
+    next();
+    expect(setupStep()).toHaveTextContent("Space");
+    expect(screen.queryByRole("group", { name: "Space color" })).toBeNull();
+    expect(within(container.querySelector(".identity") as HTMLElement).queryByRole("button")).toBeNull();
+    const fold = screen.getByRole("button", { name: "Icon and colour" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    expect(within(container.querySelector(".identity") as HTMLElement).getByRole("button")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Terracotta" }));
+    next();
+    await waitFor(() => expect(store.getState().spaces).toHaveLength(1));
+    expect(store.getState().spaces[0]).toMatchObject({ name: "Home", color: "#c75f43", icon: "package" });
+  });
+
+  it("Set up myself shows the icon and colour up front, with no fold", async () => {
+    await mountFresh();
+    toSpace();
+    expect(screen.getByRole("group", { name: "Space color" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Icon and colour" })).toBeNull();
+  });
+
   it("marks exactly one colour as chosen", async () => {
     // A radiogroup where nothing is checked, or two things are, is a control that cannot say what it
     // will do — and this one has a default, so "nothing checked" would be a lie about the outcome.
