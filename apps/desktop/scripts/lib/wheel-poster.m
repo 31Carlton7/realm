@@ -3,6 +3,7 @@
 //   clang -bundle -undefined dynamic_lookup -fobjc-arc -framework AppKit -o wheel.node wheel-poster.m
 // In main: const w = require(".../wheel.node"); w.install(); w.post(win.getNativeWindowHandle(), x, y, dy, phase, momentum, via)
 #import <AppKit/AppKit.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 
 typedef struct napi_env__ *napi_env;
@@ -100,6 +101,14 @@ static napi_value Post(napi_env env, napi_callback_info info) {
   CGEventSetIntegerValueField(cg, kCGScrollWheelEventMomentumPhase, (int64_t)momentum);
   NSEvent *ev = [NSEvent eventWithCGEvent:cg];
   CFRelease(cg);
+  // A made event names no window, so its locationInWindow is a screen point. AppKit's own conversion
+  // gives it the window and the point in it, as the window server's events arrive.
+  NSString *bound = @"cgfields";
+  SEL relative = NSSelectorFromString(@"_eventRelativeToWindow:");
+  if (ev.window != win && [ev respondsToSelector:relative]) {
+    ev = ((NSEvent * (*)(id, SEL, NSWindow *))objc_msgSend)(ev, relative, win);
+    bound = @"_eventRelativeToWindow:";
+  }
   // What AppKit's own dispatch asks the frame view, for this point, while this event is current.
   NSView *frame = win.contentView.superview;
   NSString *hit = @"";
@@ -113,7 +122,7 @@ static napi_value Post(napi_env env, napi_callback_info info) {
   }
   hit = chain([frame hitTest:inWin]);
   NSDictionary *out = @{
-    @"how" : how, @"eventWindow" : @(ev.window == win), @"inWin" : @[ @(inWin.x), @(inWin.y) ], @"evInWin" : @[ @(ev.locationInWindow.x), @(ev.locationInWindow.y) ],
+    @"how" : how, @"bound" : bound, @"windowNumber" : @(ev.windowNumber), @"eventWindow" : @(ev.window == win), @"inWin" : @[ @(inWin.x), @(inWin.y) ], @"evInWin" : @[ @(ev.locationInWindow.x), @(ev.locationInWindow.y) ],
     @"dy" : @(ev.scrollingDeltaY), @"precise" : @(ev.hasPreciseScrollingDeltas), @"phase" : @(ev.phase), @"momentum" : @(ev.momentumPhase),
     @"hitNow" : hit, @"ignoresMouse" : @(win.ignoresMouseEvents)
   };

@@ -162,7 +162,7 @@ async function launch(n) {
         perEvent: sent.out.map((o) => [o.at, o.gap ? "gap" : "tile", o.dy, o.phase, o.momentum]),
       };
       L.tests.push(T);
-      console.log(`${n} ${variant} ${name} via${via}: sent ${T.sent} (over gap ${T.sentOverGap}) page wheels ${T.pageWheels} ${js(T.wheelTargets)} px ${T.px} moved ${T.framesMoved}/${T.frames} stall ${T.longestStallMs}ms views ${js(T.views)} how ${T.how} evWin ${T.eventWindow} ignores ${T.ignoresMouse}`);
+      console.log(`${n} ${variant} ${name} via${via}: sent ${T.sent} (over gap ${T.sentOverGap}) page wheels ${T.pageWheels} ${js(T.wheelTargets)} px ${T.px} moved ${T.framesMoved}/${T.frames} stall ${T.longestStallMs}ms views ${js(T.views)} how ${T.how} evWin ${T.eventWindow} bound ${T.first?.bound} at ${js(T.first?.inWin)}/${js(T.first?.evInWin)} ignores ${T.ignoresMouse}`);
       return T;
     };
 
@@ -201,9 +201,11 @@ async function launch(n) {
         L.tests.push({ name: `steps-${spot}`, variant, ...tally, hit: hits[0] });
         console.log(`${n} ${variant} steps-${spot}: sent ${tally.sent} page wheels ${tally.pageWheels} px ${tally.px} views ${js(tally.views)} hit ${hits[0]}`);
       }
-      // The same steps through [NSApp sendEvent:], to see the path matters (the gap's answer depends on the current event).
+      // The same step sent at once rather than through the run loop, to see the path matters: the gap's
+      // hit test reads the event AppKit's loop has current.
       geo = await spots(100);
-      await run("step-gap-sendEvent", variant, [{ at: 0, x: geo.x, y: geo.gap, dy: 2 * dir }], { via: 0 });
+      await run("step-gap-NSApp.sendEvent", variant, [{ at: 0, x: geo.x, y: geo.gap, dy: 2 * dir }], { via: 0 });
+      await run("step-gap-NSWindow.sendEvent", variant, [{ at: 0, x: geo.x, y: geo.gap, dy: 2 * dir }], { via: 2 });
 
       // A long scroll with the pointer still, tiles and gaps passing under it: trackpad-sized pixel steps at 60/s.
       geo = await spots(0);
