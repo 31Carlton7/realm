@@ -2140,6 +2140,16 @@ describe("Plan 9 W1 — the BUI bridge", () => {
     expect(bodiesFor(".sb-page-nav").join(" ")).toContain("-webkit-app-region: no-drag");
   });
 
+  it("the rail's spaces scroll with a gap between tiles under the pointer, as over a tile", () => {
+    /* The same fault in the rail: it is a window-drag region and only its buttons opt out, so a wheel
+       over the 8px gaps between space tiles went to the window and the strip stalled each time one
+       passed under a still pointer ("very laggy", 12-28). CDP's wheel events never meet the OS's
+       regions, so no live check sees it. The rest of the rail still drags the window. THE mutant: the
+       strip left to the rail's `drag`. */
+    expect(bodiesFor(".app-rail").join(" ")).toContain("-webkit-app-region: drag");
+    expect(bodiesFor(".rail-spaces").join(" ")).toContain("-webkit-app-region: no-drag");
+  });
+
   it("places 40px rail slots in a 52px rail below the title bar", () => {
     const rail = bodiesFor(".app-rail").join(" ");
     const root = RULES.filter((r) => r.selectors.includes(":root")).map((r) => r.body).join(" ");
