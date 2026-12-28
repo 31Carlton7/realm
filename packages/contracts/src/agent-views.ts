@@ -283,3 +283,53 @@ export function agentViewTitleRefusal(title: string): string | null {
   if (/[\n\r]/.test(title) || hasHiddenChars(title)) return "the view's title has characters that would not show";
   return null;
 }
+
+/**
+ * Live values (slice 4). A view can follow three things about the session it sits in, and only these:
+ * its latest test run, its sub-agents and its spend. Rule 6 said no Realm data goes into a view but
+ * theme values; this is the one loosening of it, and these three shapes are all of it.
+ *
+ * The view asks by name over the bridge (`realm.live(name, callback)`), Realm answers that frame's own
+ * window with `AGENT_VIEW_VALUE_MESSAGE`, at most once a second and only when the value changed. A view
+ * names no session: the values are always its own session's. Nothing in them names a session, item or
+ * agent by id, a path, a token, an account or a plan: titles and states, counts, the test runner's name,
+ * and money. They cannot leave the view by any way the policy and main's request guard leave open, and
+ * the one way out a view has, `realm.send` and `realm.fill` on a real press, shows its text to the person.
+ */
+export const AGENT_VIEW_LIVE_MESSAGE = "realm-view:live";
+export const AGENT_VIEW_VALUE_MESSAGE = "realm-view:value";
+export const AGENT_VIEW_LIVE_NAMES = ["tests", "agents", "spend"] as const;
+export type AgentViewLiveName = (typeof AGENT_VIEW_LIVE_NAMES)[number];
+/** How often one view is told a value, at most. */
+export const AGENT_VIEW_LIVE_MS = 1_000;
+export const AGENT_VIEW_LIVE_LIST_MAX = 50;
+export const AGENT_VIEW_LIVE_TEXT_MAX = 200;
+
+/** A view asks for a value (`on: true`) or stops asking (`on: false`). Nothing else is heard. */
+export const AgentViewLiveAskSchema = z.object({
+  type: z.literal(AGENT_VIEW_LIVE_MESSAGE),
+  name: z.enum(AGENT_VIEW_LIVE_NAMES),
+  on: z.boolean(),
+}).strict();
+
+export type AgentViewLiveAgentState = "waiting" | "running" | "needs you" | "done" | "failed" | "stopped";
+export type AgentViewLiveAgents = { title: string; state: AgentViewLiveAgentState; startedAt: number; endedAt: number | null }[];
+export type AgentViewLiveSpend = { tokens: number; costUsd: number | null; estimated: boolean };
+export type AgentViewLiveTests = {
+  state: "running" | "passed" | "failed" | "none";
+  passed: number | null; failed: number | null; skipped: number | null;
+  /** The test runner's name ("vitest", "pytest", "go test"), never the command line: a command can hold
+   *  a secret in an environment assignment or an argument, and the runner is what a view needs. */
+  command: string | null;
+  startedAt: number | null; endedAt: number | null;
+  failing: string[];
+};
+export type AgentViewLiveValue = AgentViewLiveTests | AgentViewLiveAgents | AgentViewLiveSpend;
+
+const HIDDEN_ALL = new RegExp(HIDDEN_CHARS.source, "gu");
+/** Text for a live value: the characters a person cannot see taken out, and cut to length. */
+export function liveText(text: string): string {
+  return [...text.replace(HIDDEN_ALL, "")].slice(0, AGENT_VIEW_LIVE_TEXT_MAX).join("");
+}
+/** A count, time or amount for a live value: a finite number, or null. */
+export const liveNumber = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) ? n : null);
