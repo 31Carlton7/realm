@@ -22,15 +22,23 @@ enum MainTab: String, Hashable, CaseIterable {
 struct MainTabs: View {
     @Environment(AppModel.self) private var model
     @State private var keyboardShown = false
+    @AppStorage(ThemeStore.classicHomeKey) private var classicHome = false
 
     /// What clears the tab bar and new chat: the button's 56 points and the 16 between them.
     static let bottomInset: CGFloat = 72
+
+    /// Today, unless the person keeps the Home before it, or is searching from it.
+    private var today: Bool { !classicHome && !model.todaySearching }
 
     var body: some View {
         @Bindable var model = model
         TabView(selection: $model.tab) {
             Tab(MainTab.home.title, image: "Icons/home", value: MainTab.home) {
-                HomeView()
+                if today {
+                    TodayView()
+                } else {
+                    HomeView()
+                }
             }
             .badge(model.store.home?.needsYou.count ?? 0)
             Tab(MainTab.spaces.title, image: "Icons/grid", value: MainTab.spaces) {
@@ -44,9 +52,30 @@ struct MainTabs: View {
             }
         }
         .contentMargins(.bottom, Self.bottomInset, for: .scrollContent)
-        // A title set inside a tab does not reach the stack around the tab bar, so the bar names the tab.
-        .navigationTitle(model.tab.title)
-        .toolbar(model.tab == .home ? .hidden : .visible, for: .navigationBar)
+        // A title or toolbar set inside a tab does not reach the stack around the tab bar, so the bar
+        // names the tab, and carries Today's subtitle and buttons.
+        .navigationTitle(model.tab == .home ? "Today" : model.tab.title)
+        .navigationSubtitle(model.tab == .home ? MacLine.words(model: model, compact: false) : "")
+        .toolbar {
+            if model.tab == .home, today {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        model.todaySearching = true
+                    } label: {
+                        Label("Search", hugeicon: "search")
+                    }
+                    .accessibilityIdentifier("search")
+                    Button {
+                        model.settingsShown = true
+                    } label: {
+                        Label("You", hugeicon: "user")
+                    }
+                    .accessibilityIdentifier("home-menu")
+                }
+            }
+        }
+        // The Home before Today draws its own header.
+        .toolbar(model.tab == .home && !today ? .hidden : .visible, for: .navigationBar)
         .overlay(alignment: .bottomTrailing) {
             if !keyboardShown {
                 NewChatButton { model.newChatShown = true }

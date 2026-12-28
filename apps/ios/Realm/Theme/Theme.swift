@@ -156,6 +156,8 @@ struct ThemeSet: Sendable, Equatable {
 final class ThemeStore {
     static let shared = ThemeStore()
     nonisolated static let classicKey = "look.classic"
+    /// Home as it was before Today, in the 4.0 look.
+    nonisolated static let classicHomeKey = "home.classic"
 
     /// What the colour providers read.
     nonisolated static let resolved = Mutex(Resolved(set: .standard, classic: UserDefaults.standard.bool(forKey: classicKey)))

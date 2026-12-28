@@ -25,6 +25,7 @@ env:
   # One screen per line: its file name, then the launch arguments that open it.
   SCREENS: |
     home -demo 1
+    home-tabbed-classic -demo 1 -home.classic <true/>
     home-classic -demo 1 -look.classic <true/>
     spaces -demo 1 -demoTab spaces
     team -demo 1 -demoTab team

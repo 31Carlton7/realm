@@ -158,14 +158,16 @@ struct HomeView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        #if DEBUG
         .onAppear {
+            if model.todaySearching { searching = true }
+            #if DEBUG
             if let words = Demo.searchWords {
                 searching = true
                 query = words
             }
+            #endif
         }
-        #endif
+        .onChange(of: searching) { if !searching { model.todaySearching = false } }
         .onChange(of: model.path.count) { before, after in
             if searching, after > before { recentSearches = RecentSearches.adding(query, to: recentSearches) }
         }
