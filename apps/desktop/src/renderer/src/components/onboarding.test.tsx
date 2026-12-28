@@ -169,10 +169,16 @@ describe("first-run onboarding", () => {
     expect(api.calls.some((c) => c.startsWith("createSpace"))).toBe(false);
     // Signed in: the card says so, and Codex is probed again at once — Codex alone.
     api.data.agentProbe = [claudeReady, { ...codexSignedOut, loggedIn: true }];
+    api.data.accounts = api.data.accounts.map((a) => a.kind === "codex" ? { ...a, signedIn: true, email: "sam@example.com", plan: "plus" } : a);
     const asked = api.calls.filter((c) => c === "probeAgent:codex").length;
     act(() => store.getState().applyAgentSignIn({ id: "si-codex", kind: "codex", state: "done", url: null, detail: null }));
     expect(within(card("Codex")).getByText("Signed in")).toBeInTheDocument();
     await waitFor(() => expect(store.getState().agentProbe.find((r) => r.kind === "codex")?.loggedIn).toBe(true));
+    // …and its account is asked who signed in, and the card names them, the plan one fold down.
+    await waitFor(() => expect(within(card("Codex")).getByText("Signed in as sam@example.com")).toBeInTheDocument());
+    expect(api.calls).toContain("listAccounts:true");
+    fireEvent.click(within(card("Codex")).getByRole("button", { name: "Codex details" }));
+    expect(within(card("Codex")).getByText("plus")).toBeInTheDocument();
     expect(api.calls.filter((c) => c === "probeAgent:codex").length).toBe(asked + 1);
   });
 

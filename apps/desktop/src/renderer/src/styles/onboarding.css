@@ -226,7 +226,9 @@
   color: var(--ink-2);
   background: var(--fill-2);
 }
-:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status.done { background: transparent; }
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status.done { background: transparent; flex-shrink: 1; min-width: 0; }
+/* "Signed in as" carries the account's email, the one word on the card of unbounded length. */
+:is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .ob-status.done .hi { color: var(--green); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .agent-card .ob-btn, :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .onboarding-extra .ob-btn { padding-inline: var(--sp-3); }
 :is(.onboarding-shell, .onboarding-ready-shell, .onboarding-sheet) .more-agents { justify-self: start; margin: 0 0 0 var(--sp-1); }

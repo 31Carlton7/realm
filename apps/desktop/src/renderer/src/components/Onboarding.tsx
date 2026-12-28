@@ -149,6 +149,7 @@ export function Onboarding() {
   const probeAgents = useApp((s) => s.probeAgents);
   const probeAgent = useApp((s) => s.probeAgent);
   const refreshCliStatus = useApp((s) => s.refreshCliStatus);
+  const refreshAccounts = useApp((s) => s.refreshAccounts);
   const setDefaultAgent = useApp((s) => s.setDefaultAgent);
   const completeOnboarding = useApp((s) => s.completeOnboarding);
   const openDestinationPage = useApp((s) => s.openDestinationPage);
@@ -185,7 +186,8 @@ export function Onboarding() {
     run(() => probeAgents());
     for (const k of LEAD_AGENTS) run(() => probeAgent(k));
     run(() => refreshCliStatus());
-  }, [probeAgents, probeAgent, refreshCliStatus, run]);
+    run(() => refreshAccounts(true));
+  }, [probeAgents, probeAgent, refreshCliStatus, refreshAccounts, run]);
 
   const availability = (k: AgentKind) => standing(k, agentProbe, agentsProbed);
   const others = SELECTABLE_AGENT_KINDS.filter((k) => !isLead(k));
@@ -372,6 +374,8 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   const cli = useApp((s) => s.cliStatus.find((r) => r.kind === kind) ?? null);
   const job = useApp((s) => s.cliJobs[kind]);
   const signIn = useApp((s) => s.agentSignIns[kind]);
+  /* The CLI's own login, the one first run signs in: the account kept where the CLI keeps its own. */
+  const account = useApp((s) => s.accounts.find((a) => a.kind === kind && a.configDir === null) ?? null);
   const runCliAction = useApp((s) => s.runCliAction);
   const startAgentSignIn = useApp((s) => s.startAgentSignIn);
   const run = useApp((s) => s.run);
@@ -395,7 +399,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
   } else if (a.state === "ready" || signIn?.state === "done") {
     foot = (
       <span className="ob-status done">
-        <Glyph name="Tick02" size={14} />{loggedIn || signIn?.state === "done" ? "Signed in" : "Ready"}
+        <Glyph name="Tick02" size={14} /><span className="ob-status-words">{!(loggedIn || signIn?.state === "done") ? "Ready" : account?.email ? `Signed in as ${account.email}` : "Signed in"}</span>
       </span>
     );
   } else if (a.state === "logged_out") {
@@ -441,7 +445,7 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
         aria-label={`${copy.name} details`} title={job ? "Version, where it is and the install's log" : "Version and where it is"} onClick={() => setDetails(!details)}>
         <Glyph name="ArrowDown01" size={14} />
       </button>}
-      {details && a.state !== "unknown" && <AgentDetails kind={kind} availability={a} cli={cli} probe={probe.find((p) => p.kind === kind) ?? null} job={job ?? null} />}
+      {details && a.state !== "unknown" && <AgentDetails kind={kind} availability={a} cli={cli} probe={probe.find((p) => p.kind === kind) ?? null} job={job ?? null} plan={account?.plan ?? null} />}
     </div>
   );
 }
@@ -451,8 +455,8 @@ function AgentCard({ kind, selected, onPick }: { kind: LeadAgent; selected: bool
  * runs for the step the card offers, and everything an install printed. One fold under the card, for
  * whoever wants to check it themselves.
  */
-function AgentDetails({ kind, availability, cli, probe, job }: {
-  kind: LeadAgent; availability: AgentAvailability; cli: CliStatus | null; probe: AgentProbe | null; job: CliJob | null;
+function AgentDetails({ kind, availability, cli, probe, job, plan }: {
+  kind: LeadAgent; availability: AgentAvailability; cli: CliStatus | null; probe: AgentProbe | null; job: CliJob | null; plan: string | null;
 }) {
   const log = useRef<HTMLPreElement>(null);
   useDissolve(log);
@@ -460,6 +464,7 @@ function AgentDetails({ kind, availability, cli, probe, job }: {
   const missing = availability.state === "missing";
   const found = cli?.binPath ? tildePath(cli.binPath) : missing ? `Not on this ${capabilities().machine}` : kind === "claude" ? "Realm’s own copy" : null;
   const rows: [string, string | null | undefined][] = [
+    ["Plan", plan],
     ["Version", cli?.version ?? probe?.version],
     ["Found at", found],
     ["Installs with", job ? job.command : missing ? cli?.command : null],

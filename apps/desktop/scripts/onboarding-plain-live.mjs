@@ -44,6 +44,9 @@ const codexBin = path.join(stubs, "codex");
 const pendingCodex = stub("pending-codex", `case "$1 $2" in
   "--version "*) echo "codex-cli 0.0.1";;
   "login status") if [ -f "$M" ]; then echo "Logged in using ChatGPT"; else echo "Not logged in"; exit 1; fi;;
+  "login ") echo "Starting local login server on http://localhost:1455."; echo "If your browser did not open, navigate to this URL to authenticate:"; echo ""
+    echo "https://auth.openai.com/oauth/authorize?response_type=code&client_id=stub-live&redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback&state=live"
+    for i in $(seq 1 600); do [ -f "${stubs}/login-go" ] && break; sleep 0.1; done; touch "$M"; echo "Successfully logged in"; exit 0;;
   *) echo "stub codex: $*"; exit 1;;
 esac`);
 fs.mkdirSync(path.join(stubs, "bin"));
@@ -112,6 +115,8 @@ try {
     return claude && codex && !claude.includes("Checking") && !codex.includes("Checking") ? { claude, codex } : null;
   }, 40_000, "both cards answered");
   row("Claude reads as signed in and Codex as not on this Mac, with Install", missing.claude.includes("Signed in") && missing.codex.includes("Install Codex"), missing);
+  const who = await until(async () => { const t = await cardText("Claude Code"); return t?.includes("Signed in as") ? t : null; }, 20_000, "Claude's account").catch(() => null);
+  row("Claude's card names the account it is signed in with", !!who && who.includes("sam@example.com"), who ?? await cardText("Claude Code"));
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-missing-${look.name}`); }
 
   await ev(`[...(${card("Codex")}).querySelectorAll('button')].find((b) => b.textContent.trim() === "Install Codex").click()`);
@@ -128,13 +133,23 @@ try {
     details.includes("codex-cli 0.0.1") && details.includes("codex login") && details.includes("added 1 package"), details);
   for (const look of LOOKS) { await setLook(look); await shoot(`agent-installed-${look.name}`); }
 
+  await ev(`(${card("Codex")}).querySelector('button[aria-label="Sign in with ChatGPT"]').click()`);
+  const waiting = await until(() => ev(`document.querySelector('.onboarding[data-step="sign-in"]')?.innerText ?? null`), 20_000, "the sign-in step").catch(() => null);
+  row("Sign in with ChatGPT runs Codex's login from inside Realm and waits on the browser", !!waiting && waiting.includes("Connect Codex"), waiting);
+  for (const look of LOOKS) { await setLook(look); await shoot(`signin-waiting-${look.name}`); }
+  fs.writeFileSync(path.join(stubs, "login-go"), "");
+  const signedIn = await until(async () => { const t = await cardText("Codex"); return t?.includes("Signed in") ? t : null; }, 30_000, "Codex signed in").catch(() => null);
+  row("when the login finishes, Codex's card says Signed in", !!signedIn, signedIn ?? await cardText("Codex"));
+  await ev(`(() => { const c = ${card("Codex")}; const m = c.querySelector('.agent-card-more'); if (m.getAttribute('aria-expanded') === 'true') m.click(); return true; })()`);
+  for (const look of LOOKS) { await setLook(look); await shoot(`agent-signed-in-${look.name}`); }
+
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");
   for (const look of LOOKS) { await setLook(look); await shoot(`space-${look.name}`); }
   await advanceSetup(page, "space");
   const landed = await until(() => ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer").catch(() => false);
   row("Get started goes from Space straight into the new space", landed === true, landed);
-  row("the stub npm did the install, and nothing was signed in", fs.existsSync(path.join(stubs, "npm-ran")) && !fs.existsSync(path.join(stubs, "codex-signed-in")), fs.readdirSync(stubs));
+  row("the stub npm did the install and the stub codex the sign-in", fs.existsSync(path.join(stubs, "npm-ran")) && fs.existsSync(path.join(stubs, "codex-signed-in")), fs.readdirSync(stubs));
 } catch (err) {
   row("ran to the end", false, String(err?.stack ?? err));
 } finally {
