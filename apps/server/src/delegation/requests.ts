@@ -1,4 +1,6 @@
-import { ASKS_IN_FULL_ACCESS, AgentReplyArgsSchema, REALM_TOOL_CLASSES, SETTING_LEADS_ANSWER_SUB_AGENTS, classifyTool, fenceAgentOutput, fullAccessAllows, isReadOnlyMode, namesCredential, permissionCommand, toolWords, type OpenChildRequest, type RiskClass, type SessionEventPayload } from "@realm/contracts";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { ASKS_IN_FULL_ACCESS, AgentReplyArgsSchema, REALM_TOOL_CLASSES, SETTING_LEADS_ANSWER_SUB_AGENTS, classifyTool, fenceAgentOutput, fullAccessAllows, isReadOnlyMode, isUnderRoot, namesCredential, permissionCommand, toolWords, type OpenChildRequest, type RiskClass, type SessionEventPayload } from "@realm/contracts";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { ProviderCallContext } from "../mcp/gateway";
 import { clip, err, ok, parseArgs } from "../mcp/tool-result";
@@ -17,8 +19,9 @@ type BrokerView = { owns(requestId: string): boolean; personOnly(requestId: stri
  *  own mode is what stands in the way. */
 export type LeadVerdict = { answerable: true } | { answerable: false; why: string; theirs: boolean };
 
-/** The tools Accept edits runs without asking: Claude's file edits inside the workspace. */
-const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+/** The tools Accept edits runs without asking, inside the workspace: Claude's file edits, by the
+ *  input field that names the file. */
+const EDIT_TOOLS: Readonly<Record<string, string>> = { Edit: "file_path", Write: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };
 
 /** Realm's own tools that hand over a secret or a sign-in, by the bare name the broker and the
  *  gateway both list them under. */
@@ -73,6 +76,7 @@ function personsThing(card: Card): string | null {
   if (card.ask) {
     if (card.ask.mode === "url" || card.ask.questions.some((q) => q.kind === "link")) return "a sign-in";
     if (card.ask.questions.some((q) => q.secret === true || namesCredential(q.prompt) || namesCredential(q.header ?? ""))) return "a password";
+    if (card.ask.mode === "form" || card.ask.asker.kind === "server") return "an MCP server's request";
     return null;
   }
   const command = permissionCommand(card);
@@ -84,8 +88,28 @@ function personsThing(card: Card): string | null {
   return WORD_THINGS.find(([set]) => words.some((w) => set.has(w)))?.[1] ?? null;
 }
 
+/** `path` with symlinks and `..` resolved, though the file or its folders may not exist yet. */
+function realTarget(path: string): string {
+  const rest: string[] = [];
+  for (let dir = path; ; dir = dirname(dir)) {
+    try { return join(realpathSync(dir), ...rest); } catch { /* not there yet: try its folder */ }
+    if (dirname(dir) === dir) return path;
+    rest.unshift(basename(dir));
+  }
+}
+
+/** Whether an edit tool's file is inside `cwd`. No path, a relative one, or no `cwd` is not. */
+function editsInside(card: Card, cwd: string | undefined): boolean {
+  const path = card.input[EDIT_TOOLS[card.toolName]!];
+  if (cwd === undefined || typeof path !== "string" || !isAbsolute(path)) return false;
+  let root: string;
+  try { root = realpathSync(cwd); } catch { return false; }
+  return isUnderRoot(root, realTarget(path));
+}
+
 /** Whether a session in `mode` would have run this call without a card. */
-function runsWithoutAsking(card: Card, mode: string, broker?: BrokerView): boolean {
+function runsWithoutAsking(card: Card, mode: string, at: LeadContext): boolean {
+  const { broker } = at;
   if (isReadOnlyMode(mode)) return false;
   if (broker?.owns(card.requestId)) return mode === "bypassPermissions" && broker.skippedUnderBypass(card.requestId);
   if (card.writeRoot || ASKS_IN_FULL_ACCESS.has(card.toolName)) return false;
@@ -93,24 +117,29 @@ function runsWithoutAsking(card: Card, mode: string, broker?: BrokerView): boole
     const command = permissionCommand(card);
     return command === null || (card.toolName === "Bash" ? fullAccessAllows(mode, card) : !/\brm\b/.test(command));
   }
-  return mode === "acceptEdits" && EDIT_TOOLS.has(card.toolName);
+  return mode === "acceptEdits" && Object.hasOwn(EDIT_TOOLS, card.toolName) && editsInside(card, at.childCwd);
 }
+
+/** What `leadAnswerable` knows beyond the card: the broker, for its own cards, and the sub-agent's
+ *  working directory, which is where Accept edits lets it write. */
+export type LeadContext = { broker?: BrokerView; childCwd?: string };
 
 /**
  * Whether a lead in `leadMode` may answer this card of its sub-agent's. All of these must hold:
  *
  *  1. It is a question, a plan (from a lead that may itself write), or a tool permission the lead's
  *     own mode would have run without asking. A child can never get through its lead what the lead
- *     itself would have had to ask the person for.
+ *     itself would have had to ask the person for. Accept edits covers edits inside the child's own
+ *     working directory only.
  *  2. Realm did not mark it person-only.
  *  3. The tool's class is not `irreversible-external`.
  *  4. It is not one of the person's things: a password or saved credential, a sign-in or its code, a
- *     payment, or anything sent outward under their name.
+ *     payment, anything sent outward under their name, or any request from an MCP server.
  *
  * Checked when the lead is told and again when it answers, against its mode at that moment.
  */
-export function leadAnswerable(card: Card, leadMode: string, broker?: BrokerView): LeadVerdict {
-  if (broker?.owns(card.requestId) && broker.personOnly(card.requestId)) return { answerable: false, why: "Realm keeps it for them alone", theirs: true };
+export function leadAnswerable(card: Card, leadMode: string, at: LeadContext = {}): LeadVerdict {
+  if (at.broker?.owns(card.requestId) && at.broker.personOnly(card.requestId)) return { answerable: false, why: "Realm keeps it for them alone", theirs: true };
   const thing = personsThing(card);
   if (thing) return { answerable: false, why: thing, theirs: true };
   if (!card.ask && riskOf(card.toolName) === "irreversible-external") return { answerable: false, why: "it cannot be taken back", theirs: true };
@@ -120,7 +149,7 @@ export function leadAnswerable(card: Card, leadMode: string, broker?: BrokerView
       ? { answerable: false, why: `you are in ${modeLabel(leadMode)}, which cannot approve work that writes`, theirs: false }
       : { answerable: true };
   }
-  return runsWithoutAsking(card, leadMode, broker)
+  return runsWithoutAsking(card, leadMode, at)
     ? { answerable: true }
     : { answerable: false, why: `your own mode (${modeLabel(leadMode)}) would have asked the user about it too`, theirs: false };
 }
@@ -184,7 +213,11 @@ export class ChildRequests {
   }
 
   private verdict(o: Open): LeadVerdict {
-    return leadAnswerable(o.card, this.modeOf(o.leadId), this.d.broker);
+    return leadAnswerable(o.card, this.modeOf(o.leadId), { broker: this.d.broker, childCwd: this.cwdOf(o.childId) });
+  }
+
+  private cwdOf(sessionId: string): string | undefined {
+    try { return this.d.sessions.get(sessionId).cwd; } catch { return undefined; }
   }
 
   private modeOf(sessionId: string): string {
@@ -304,7 +337,7 @@ export class ChildRequests {
       const who = by?.kind === "lead" ? (by.sessionId === ctx.sessionId ? "you" : `"${by.title}"`) : "the user";
       return err(`already answered by ${who}.`);
     }
-    const v = leadAnswerable(card, this.modeOf(ctx.sessionId), this.d.broker);
+    const v = leadAnswerable(card, this.modeOf(ctx.sessionId), { broker: this.d.broker, childCwd: this.cwdOf(handle) });
     if (!v.answerable) {
       return err(v.theirs
         ? `refused: only the user can answer this (${v.why.replace(/^an? /, "")}). It is waiting in their Needs you list.`

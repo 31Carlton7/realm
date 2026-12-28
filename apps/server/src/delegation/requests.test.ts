@@ -1,3 +1,5 @@
+import { mkdirSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, afterEach } from "vitest";
 import { tempDir } from "@realm/test-utils";
 import { FakeAdapter, type FakeScript } from "@realm/adapters";
@@ -18,6 +20,10 @@ const card = (toolName: string, input: Record<string, unknown> = {}, extra: Part
 const question = (prompt: string, more: Partial<AskCard["questions"][number]> = {}, mode?: AskCard["mode"]): Card =>
   card("AskUserQuestion", {}, { ask: { asker: { kind: "agent", name: "Fake", agent: "fake" }, ...(mode ? { mode } : {}),
     questions: [{ id: prompt, prompt, kind: "choice", options: [{ label: "Yes" }, { label: "No" }], ...more }] } as AskCard });
+
+/** An elicitation's card: a plain choice, nothing the other rules would catch. */
+const elicitation = (asker: AskCard["asker"], mode: AskCard["mode"]): Card =>
+  card("mcp_elicitation", {}, { ask: { asker, mode, questions: [{ id: "env", prompt: "Which environment?", kind: "choice", options: [{ label: "staging" }, { label: "prod" }] }] } as AskCard });
 
 /** A broker card, as `BrowserPermissionBroker` would answer about it. */
 const brokerCard = (toolName: string, o: { personOnly?: boolean; bypassable?: boolean } = {}) => ({
@@ -44,6 +50,10 @@ describe("leadAnswerable: the person's things are never a lead's to answer", () 
     ["something that cannot be taken back", card("mcp__realm__realm-terminal__terminal_write", { text: "ls\n" }), "cannot be taken back"],
     ["an upload to a page", card("mcp__realm__realm-browser__browser_upload", { path: "/a" }), "cannot be taken back"],
     ["a tool nobody has classed", card("mcp__someserver__do_thing", {}), "cannot be taken back"],
+    ["an MCP server's form", elicitation({ kind: "server", name: "linear" }, "form"), "MCP server"],
+    ["an MCP server's form, through Codex", elicitation({ kind: "server", name: "linear", via: "Codex" }, "form"), "MCP server"],
+    ["an agent's MCP form (ACP)", elicitation({ kind: "agent", name: "Gemini", agent: "acp:gemini" }, "form"), "MCP server"],
+    ["a server's question, whatever its mode", elicitation({ kind: "server", name: "linear" }, "question"), "MCP server"],
   ];
   for (const [what, c, why] of PERSONS) {
     it(`${what}: refused even to a lead in Full access`, () => {
@@ -55,13 +65,55 @@ describe("leadAnswerable: the person's things are never a lead's to answer", () 
 
   it("a card Realm marked personOnly", () => {
     const { card: c, broker } = brokerCard("browser_act", { personOnly: true });
-    const v = leadAnswerable(c, "bypassPermissions", broker);
+    const v = leadAnswerable(c, "bypassPermissions", { broker });
     expect(v).toMatchObject({ answerable: false, theirs: true });
   });
 
   it("an ordinary question is the lead's to answer, in every mode, read-only ones included", () => {
     for (const mode of ["plan", "ask", "default", "acceptEdits", "bypassPermissions"])
       expect(leadAnswerable(question("Which folder should I survey first?"), mode).answerable, mode).toBe(true);
+  });
+});
+
+// The child's worktree, a folder beside it, and a link inside it that leads out.
+const ROOT = tempDir("realm-req-paths-");
+const WT = join(ROOT, "wt");
+const OUTSIDE = join(ROOT, "outside");
+mkdirSync(join(WT, "src"), { recursive: true });
+mkdirSync(OUTSIDE);
+symlinkSync(OUTSIDE, join(WT, "out"));
+
+describe("leadAnswerable: Accept edits covers edits inside the child's own folder only", () => {
+  // THE MUTANT: allow any Edit/Write under Accept edits whatever its path, and every row marked false
+  // lets a lead approve a write anywhere on the Mac.
+  const ROWS: [string, Card, boolean][] = [
+    ["Edit inside", card("Edit", { file_path: join(WT, "src", "a.ts") }), true],
+    ["Write of a new file in a new folder inside", card("Write", { file_path: join(WT, "new", "deep", "b.ts") }), true],
+    ["NotebookEdit inside", card("NotebookEdit", { notebook_path: join(WT, "n.ipynb") }), true],
+    ["Edit climbing out with ..", card("Edit", { file_path: join(WT, "src", "..", "..", "outside", "a.ts") }), false],
+    ["Write climbing out with .. through a folder that is not there", card("Write", { file_path: `${WT}/nope/../../outside/a.ts` }), false],
+    ["Edit at an absolute path outside", card("Edit", { file_path: "/etc/hosts" }), false],
+    ["Write to a sibling that shares the folder's name", card("Write", { file_path: `${WT}-secrets/a.ts` }), false],
+    ["Write through a link inside that leads out", card("Write", { file_path: join(WT, "out", "a.ts") }), false],
+    ["MultiEdit outside", card("MultiEdit", { file_path: join(OUTSIDE, "a.ts") }), false],
+    ["NotebookEdit outside", card("NotebookEdit", { notebook_path: join(OUTSIDE, "n.ipynb") }), false],
+    ["Edit at a relative path", card("Edit", { file_path: "a.ts" }), false],
+    ["Edit with no path", card("Edit", {}), false],
+  ];
+  for (const [what, c, answerable] of ROWS) {
+    it(what, () => {
+      const v = leadAnswerable(c, "acceptEdits", { childCwd: WT });
+      expect(v.answerable).toBe(answerable);
+      if (!v.answerable) expect(v.theirs).toBe(false);
+    });
+  }
+
+  it("an edit inside, when the child's folder is not known, is not the lead's", () => {
+    expect(leadAnswerable(card("Edit", { file_path: join(WT, "a.ts") }), "acceptEdits").answerable).toBe(false);
+  });
+
+  it("Full access still answers an edit anywhere, as it would run one itself", () => {
+    expect(leadAnswerable(card("Edit", { file_path: "/etc/hosts" }), "bypassPermissions", { childCwd: WT }).answerable).toBe(true);
   });
 });
 
@@ -74,7 +126,7 @@ describe("leadAnswerable: never broader than the lead's own mode", () => {
     ["Bash, lead accepts edits", card("Bash", { command: "ls" }), "acceptEdits", false],
     ["Bash, lead in Full access", card("Bash", { command: "ls" }), "bypassPermissions", true],
     ["Bash rm, lead in Full access (Claude still asks it)", card("Bash", { command: "rm -rf build" }), "bypassPermissions", false],
-    ["Edit, lead accepts edits", card("Edit", { file_path: "a.ts" }), "acceptEdits", true],
+    ["Edit, lead accepts edits", card("Edit", { file_path: join(WT, "a.ts") }), "acceptEdits", true],
     ["Edit outside the workspace, lead accepts edits", card("Edit", { file_path: "/etc/x" }, { writeRoot: "/etc" }), "acceptEdits", false],
     ["Edit, lead asks each time", card("Edit", { file_path: "a.ts" }), "default", false],
     ["Edit, lead in Plan", card("Edit", { file_path: "a.ts" }), "plan", false],
@@ -86,7 +138,7 @@ describe("leadAnswerable: never broader than the lead's own mode", () => {
   ];
   for (const [what, c, mode, answerable] of ROWS) {
     it(what, () => {
-      const v = leadAnswerable(c, mode);
+      const v = leadAnswerable(c, mode, { childCwd: WT });
       expect(v.answerable).toBe(answerable);
       if (!v.answerable) expect(v.theirs).toBe(false);
     });
@@ -94,10 +146,10 @@ describe("leadAnswerable: never broader than the lead's own mode", () => {
 
   it("a broker card: only a lead in Full access, and only one Full access would not have asked", () => {
     const plain = brokerCard("browser_act");
-    expect(leadAnswerable(plain.card, "bypassPermissions", plain.broker).answerable).toBe(true);
-    expect(leadAnswerable(plain.card, "acceptEdits", plain.broker).answerable).toBe(false);
+    expect(leadAnswerable(plain.card, "bypassPermissions", { broker: plain.broker }).answerable).toBe(true);
+    expect(leadAnswerable(plain.card, "acceptEdits", { broker: plain.broker }).answerable).toBe(false);
     const asksAnyway = brokerCard("computer_act", { bypassable: false });
-    expect(leadAnswerable(asksAnyway.card, "bypassPermissions", asksAnyway.broker).answerable).toBe(false);
+    expect(leadAnswerable(asksAnyway.card, "bypassPermissions", { broker: asksAnyway.broker }).answerable).toBe(false);
   });
 });
 
