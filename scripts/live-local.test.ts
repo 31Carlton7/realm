@@ -1,10 +1,10 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "@realm/test-utils";
-import { checkFile, ensureBuild, failedLines, gitHubCommand, noRoom, sourceKey, takeTurn } from "./live-local.mjs";
+import { checkFile, cleanEnv, ensureBuild, failedLines, gitHubCommand, noRoom, sourceKey, takeTurn } from "./live-local.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The pid of a process that has ended. */
@@ -167,6 +167,22 @@ describe.skipIf(process.platform === "win32")("the build", () => {
     expect(sourceKey(dir)).toBe(key);
   });
 
+  it("sees a change of the same size made in the second the index was written", () => {
+    const { dir, write, git } = repo();
+    const file = "apps/server/src/main.ts";
+    const then = new Date(Date.now() - 60_000);
+    const stamp = (...files: string[]) => { for (const f of files) utimesSync(join(dir, f), then, then); };
+    git("config", "core.trustctime", "false");
+    write(file, "2");
+    stamp(file);
+    git("add", "-A");
+    stamp(".git/index");
+    const key = sourceKey(dir);
+    write(file, "3");
+    stamp(file);
+    expect(sourceKey(dir)).not.toBe(key);
+  });
+
   it("keeps its key for a change to a check, a test, the docs or the site", () => {
     const { dir, write } = repo();
     const key = sourceKey(dir);
@@ -201,6 +217,23 @@ describe.skipIf(process.platform === "win32")("the build", () => {
     await ensure(() => write("apps/server/src/main.ts", "2"));
     expect(await ensure(() => {})).toBe(true);
     expect(await ensure(() => {})).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("cleanEnv", () => {
+  it("hides the person's agents, home, settings and tokens, and keeps what a check needs", () => {
+    const theirs = tempDir("realm-live-local-bin-");
+    for (const name of ["claude", "hermes", "ffmpeg"]) { writeFileSync(join(theirs, name), `#!/bin/sh\necho ${name}\n`); chmodSync(join(theirs, name), 0o755); }
+    const env = cleanEnv({
+      PATH: `${theirs}:/usr/bin`, HOME: "/Users/ada", USER: "ada", LIVE_ONLY: "menus", REALM_AGENT_SHELL: "1", REALM_LIVE_SEEN_OK: "asked to see it",
+      REALM_HOME: "/Users/ada/Realm", REALM_BROWSER_DATA: "/Users/ada/Library", HERMES_HOME: "/Users/ada/.hermes", ANTHROPIC_API_KEY: "secret",
+    }, tempDir("realm-live-local-home-"));
+    const run = (script: string) => execFileSync("/bin/sh", ["-c", script], { env, encoding: "utf8" }).trim();
+    expect(run("command -v claude || command -v hermes || echo none")).toBe("none");
+    expect(run("ffmpeg")).toBe("ffmpeg");
+    expect(run("node -p process.version")).toBe(process.version);
+    expect(Object.keys(env).sort()).toEqual(["HOME", "LIVE_ONLY", "PATH", "REALM_AGENT_SHELL", "REALM_LIVE_SEEN_OK", "USER"]);
+    expect(env.HOME).not.toBe("/Users/ada");
   });
 });
 

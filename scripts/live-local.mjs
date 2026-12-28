@@ -15,9 +15,9 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, statfsSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { checkCommand, checkEnv, killStartedBy, runCheck } from "./live-checks.mjs";
@@ -123,8 +123,12 @@ const BUILT = ["apps/desktop/out/main/index.js", "apps/desktop/out/renderer/inde
 export function sourceKey(root) {
   const index = join(tmpdir(), `realm-live-index-${process.pid}`);
   try {
-    // A copy of the index, so nothing here stages the person's work.
-    copyFileSync(git(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"]), index);
+    // A copy of the index, so nothing here stages the person's work. It keeps its time, which git reads to
+    // tell that a file may have changed in the second the index was written.
+    const original = git(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+    const { atime, mtime } = statSync(original);
+    copyFileSync(original, index);
+    utimesSync(index, atime, mtime);
     const env = { ...process.env, GIT_INDEX_FILE: index };
     git(root, ["add", "-A", "--", ...SOURCE], env);
     const files = git(root, ["ls-files", "-s", "--", ...SOURCE], env).split("\n").filter((l) => !UNBUILT.test(l.split("\t")[1]));
@@ -176,6 +180,24 @@ function room(root) {
   return noRoom({ freeBytes: bavail * bsize, pressure });
 }
 
+const KEPT = /^(USER|LOGNAME|SHELL|LANG|LC_\w+|TERM|TZ|DISPLAY|XAUTHORITY|LIVE_\w+|REALM_AGENT_SHELL|REALM_LIVE_SEEN_OK)$/;
+/** What checks use that the system does not come with. */
+const TOOLS = ["npm", "npx", "ffmpeg", "ffprobe"];
+
+/** What a check starts from: `home`, an empty folder, and the system's own programs, as on a runner. With the
+ *  person's, the app finds the agents they have installed and starts them on their accounts and their data. */
+export function cleanEnv(env, home) {
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  for (const tool of TOOLS) {
+    const from = (env.PATH ?? "").split(delimiter).map((dir) => join(dir, tool)).find((file) => existsSync(file));
+    if (from) symlinkSync(from, join(bin, tool));
+  }
+  const kept = Object.entries(env).filter(([name]) => KEPT.test(name));
+  return { ...Object.fromEntries(kept), HOME: home, PATH: [bin, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter) };
+}
+
 export function gitHubCommand({ branch, checks, parts }) {
   const which = checks.length > 1 ? `-f scripts=${checks.join(",")}` : `-f script=${checks[0]}`;
   return `gh workflow run live-check.yml --ref ${branch} -f ref=${branch} ${which}${parts ? ` -f parts=${parts}` : ""}`;
@@ -200,11 +222,6 @@ async function main() {
   if (parts && checks.length > 1) throw new Error("--parts goes with a single check; run that one on its own");
   const maxWait = Number(values["max-wait"]);
   if (!(maxWait >= 0)) throw new Error("--max-wait takes minutes");
-
-  // A shell in the installed Realm points REALM_* at that app's helpers and its browser data. A runner has none of them.
-  for (const name of Object.keys(process.env)) {
-    if (name.startsWith("REALM_") && !["REALM_AGENT_SHELL", "REALM_LIVE_SEEN_OK"].includes(name)) delete process.env[name];
-  }
 
   const stopping = new AbortController();
   const { signal } = stopping;
@@ -245,7 +262,11 @@ async function main() {
     for (const check of checks) {
       const out = join(home, check);
       rmSync(out, { recursive: true, force: true });
-      const { result, seconds } = await runCheck(checkCommand(check), { out, env: checkEnv(out, parts), limitMs: CHECK_MINUTES * 60_000, signal, quiet: !verbose });
+      const scratch = mkdtempSync(join(tmpdir(), "live-home-"));
+      const { result, seconds } = await runCheck(checkCommand(check), {
+        out, env: checkEnv(out, parts), base: cleanEnv(process.env, scratch), limitMs: CHECK_MINUTES * 60_000, signal, quiet: !verbose,
+      });
+      rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
       if (signal.aborted) return 130;
       console.log(`${check} ${result} in ${seconds} s  ${out}`);
       if (result === "passed") continue;

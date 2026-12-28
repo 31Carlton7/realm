@@ -100,9 +100,9 @@ export async function killStartedBy(id) {
 }
 
 /** Run `command` with a temp folder of its own, its output in `<out>/console.txt` as well as here, and
- *  nothing it started left behind. `quiet` keeps its output to the file, and `signal` stops it early.
- *  Resolves to { result: "passed" | "failed" | "timed out" | "stopped", seconds }. */
-export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000, signal, quiet = false }) {
+ *  nothing it started left behind. `base` is the environment it starts from, `quiet` keeps its
+ *  output to the file, and `signal` stops it early. Resolves to { result: "passed" | "failed" | "timed out" | "stopped", seconds }. */
+export async function runCheck(command, { out, env = {}, base = process.env, limitMs, graceMs = 5000, signal, quiet = false }) {
   const unique = randomUUID();
   // Led by this process's pid, so another run can find what it left if it is killed.
   const id = `${process.pid}-${unique}`;
@@ -114,7 +114,7 @@ export async function runCheck(command, { out, env = {}, limitMs, graceMs = 5000
   const child = spawn(command[0], command.slice(1), {
     detached: true, // a process group of its own, for the SIGTERM below
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PYTHONPATH: PYTHON_DIR, PYTHONDONTWRITEBYTECODE: "1", ...env, TMPDIR: temp, LIVE_CHECK_ID: id },
+    env: { ...base, PYTHONPATH: PYTHON_DIR, PYTHONDONTWRITEBYTECODE: "1", ...env, TMPDIR: temp, LIVE_CHECK_ID: id },
   });
   for (const stream of [child.stdout, child.stderr]) {
     stream.on("data", (chunk) => { if (!quiet) process.stdout.write(chunk); log.write(chunk); });
