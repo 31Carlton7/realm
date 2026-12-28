@@ -29,7 +29,7 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var model = model
         TabView(selection: $model.tab) {
-            Tab(MainTab.home.title, systemImage: "house", value: MainTab.home) {
+            Tab(MainTab.home.title, image: "Icons/home", value: MainTab.home) {
                 HomeView()
             }
             .badge(model.store.home?.needsYou.count ?? 0)
@@ -107,6 +107,7 @@ struct SpacesView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Ground.transcript)
+        .softEdges(ground: Ground.transcript)
         .overlay {
             if spaces.isEmpty {
                 EmptyState("No spaces yet", icon: "grid", description: "Spaces from your Mac appear here.")

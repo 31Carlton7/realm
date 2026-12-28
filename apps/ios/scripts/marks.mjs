@@ -83,6 +83,7 @@ export const APP_ICONS = [
   "gauge",
   "grid",
   "hide",
+  "home",
   "image",
   "info",
   "key",
