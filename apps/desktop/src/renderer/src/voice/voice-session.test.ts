@@ -95,6 +95,13 @@ describe("VoiceSession", () => {
     await vi.waitFor(() => expect(session.sent).toEqual(["What changed today?"]));
   });
 
+  it("speaks with the voice and speed chosen in Settings, and warms that voice", async () => {
+    const { helper, session } = await boot({ voice: "com.apple.voice.premium.en-US.Zoe", rate: 1.2 });
+    expect(helper.commands[0]).toEqual({ t: "warm", voice: "com.apple.voice.premium.en-US.Zoe" });
+    session.set([{ kind: "assistant", messageId: "m", text: "Done.", streaming: false, ts: 0 }]);
+    expect(helper.commands.at(-1)).toEqual({ t: "speak", id: "s1", text: "Done.", voice: "com.apple.voice.premium.en-US.Zoe", rate: 1.2 });
+  });
+
   it("ignores a final from an older turn", async () => {
     const { helper, audio, session } = await boot();
     audio.frames(QUIET, 300);

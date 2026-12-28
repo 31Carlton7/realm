@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -23,6 +23,19 @@ export function voiceHelperPath(appPath: string, resourcesPath: string): string 
   if (existsSync(dev)) return dev;
   const packaged = join(resourcesPath, "realmvoice");
   return existsSync(packaged) ? packaged : null;
+}
+
+/** A voice installed on this Mac, for its language. */
+export type InstalledVoice = { id: string; name: string; language: string };
+
+/** This Mac's voices, best first. None where the helper is missing or cannot say. */
+export function installedVoices(bin: string | null): Promise<InstalledVoice[]> {
+  if (!bin) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    execFile(bin, ["voices"], { timeout: 10_000 }, (err, stdout) => {
+      try { resolve(err ? [] : JSON.parse(stdout) as InstalledVoice[]); } catch { resolve([]); }
+    });
+  });
 }
 
 /**

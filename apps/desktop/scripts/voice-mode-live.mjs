@@ -11,10 +11,12 @@
  *   talk     the view while it listens, hears, works, speaks and is muted: words said hands-free
  *            become a message, its reply is read back, and End gives the window back.
  *   offer    where there is dictation (a Mac), the prompter's button is absent until Settings turns
- *            it on.
+ *            it on. Its settings list the voices of the Mac it runs on; one with none says so.
  *
- * Every capture is taken dark and light. PNGs go to LIVE_OUT_DIR.
+ * Every capture is taken dark and light in Rosé Pine and One, and the settings and the prompter in
+ * Realm's default themes as well. PNGs go to LIVE_OUT_DIR.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -53,18 +55,23 @@ function rpc(port, token) {
   };
 }
 
+const HELPER = path.join(import.meta.dirname, "../native/bin/realmvoice");
 const app = await launchLiveApp({
   name: "voice-mode", inspect: true, timeoutMs: 60_000,
-  env: { REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile },
+  env: { REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_VOICE_BIN: HELPER },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--autoplay-policy=no-user-gesture-required"],
 });
 const { page } = app;
 const ev = (expr) => page.eval(expr);
 const SHOWN = (sel) => `[...document.querySelectorAll(${js(sel)})].findLast((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 0)`;
 
+const CHOSEN = { dark: "rosepine", light: "one" }, DEFAULTS = { dark: "realm", light: "codex" };
+const setThemes = async (themes) => { for (const [mode, name] of Object.entries(themes)) await api.call("settings.set", { key: `ui.themeName.${mode}`, value: name }); };
+
 /** The window in each face, and `sel` alone beside it when one is named. */
-async function shots(name, sel) {
-  for (const [mode, theme] of [["dark", "rosepine"], ["light", "one"]]) {
+async function shots(name, sel, themes = CHOSEN) {
+  await setThemes(themes);
+  for (const [mode, theme] of Object.entries(themes)) {
     await api.call("settings.set", { key: "ui.theme", value: mode });
     await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(theme)}`), 15_000, mode);
     await sleep(800);
@@ -131,7 +138,7 @@ try {
   await api.ready;
   const [space] = await api.call("spaces.list");
   // A runner may have Reduce motion on, which rightly holds the bars still, so the app is told not to follow it.
-  for (const [key, value] of Object.entries({ "ui.themeName.dark": "rosepine", "ui.themeName.light": "one", "ui.background": "off", "ui.reduceMotion": "off" })) await api.call("settings.set", { key, value });
+  for (const [key, value] of Object.entries({ "ui.background": "off", "ui.reduceMotion": "off" })) await api.call("settings.set", { key, value });
 
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", permissionMode: "default", title: "Morning catch-up" });
   const events = async () => (await api.call("sessions.events", { id: session.id, afterSeq: 0, limit: 500 })).map((e) => e.event);
@@ -229,13 +236,25 @@ try {
     check("offer: no button until voice mode is turned on", !(await ev(`!!${button}`)));
     await ev(`(() => { ${STORE}.getState().openSettingsPage("dictation"); return true; })()`);
     await until(() => ev(`!!document.querySelector('[data-setting="voice-mode"] input')`), 10_000, "the Dictation page");
+    const installed = JSON.parse(execFileSync(HELPER, ["voices"], { encoding: "utf8", timeout: 60_000 }));
+    if (installed.length) {
+      const wanted = [`Best installed (${installed[0].name})`, ...installed.map((v) => `${v.name} (${v.language})`)];
+      const listed = () => ev(`[...document.querySelectorAll('[data-setting="voice-voice"] option')].map((o) => o.textContent)`);
+      await until(async () => (await listed()).length > 1, 15_000, "this Mac's voices").catch(() => {});
+      const names = await listed();
+      check("offer: Settings lists this Mac's voices, best first", js(names) === js(wanted), names.slice(0, 4));
+    } else console.log("SKIP offer: this Mac has no voice for its language, so the list was not checked");
+    await shots("7-settings-off");
+    await shots("7-settings-off-default", null, DEFAULTS);
     await ev(`(() => { document.querySelector('[data-setting="voice-mode"] input').click(); return true; })()`);
     await sleep(500);
     await shots("7-settings");
+    await shots("7-settings-default", null, DEFAULTS);
     await ev(`(() => { ${STORE}.getState().closePageOverlay(); return true; })()`);
     await until(() => ev(`!!${button}`), 10_000, "the prompter's button");
     check("offer: the prompter has it once it is on", true);
     await shots("8-prompter", ".composer");
+    await shots("8-prompter-default", ".composer", DEFAULTS);
     await ev(`(() => { ${button}.click(); return true; })()`);
     await phase("listening");
     check("offer: the button opens voice mode on this session", true);

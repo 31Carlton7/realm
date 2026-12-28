@@ -59,3 +59,7 @@ body[data-voice-mode] :is(.app, .quick-chat) { visibility: hidden; }
 .voice-key[data-key="end"] .voice-disc { background: var(--danger-fill); color: var(--on-danger); }
 .voice-key[data-key="end"]:hover:not(:disabled, [data-on], [data-held]) .voice-disc { background: var(--danger-fill-hover); }
 .voice-key[data-key="end"]:is([data-pressed], :active:focus-visible):not(:disabled, [data-on]) .voice-disc { background: var(--danger-fill-press); }
+
+/* Settings ▸ Dictation: voice mode's own rows, dimmed until it is on, their sliders in one column. */
+[data-setting^="voice-"] select:disabled { opacity: .45; }
+[data-setting^="voice-"] .slider-value { min-width: 5ch; text-align: right; }

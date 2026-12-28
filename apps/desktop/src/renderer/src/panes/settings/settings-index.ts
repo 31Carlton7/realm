@@ -206,6 +206,10 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   // Dictation
   { id: "dictation-microphone", tab: "dictation", label: "Microphone", terms: "input device mic airpods headset voice dictate speech to text" },
   { id: "voice-mode", tab: "dictation", label: "Voice mode", terms: "talk speak conversation hands-free read aloud replies" },
+  { id: "voice-voice", tab: "dictation", label: "Voice", terms: "voice mode speech speak premium enhanced natural download read aloud tts" },
+  { id: "voice-rate", tab: "dictation", label: "Speaking speed", terms: "voice mode rate fast slow" },
+  { id: "voice-pause", tab: "dictation", label: "Send after a pause of", terms: "voice mode end of turn silence wait delay" },
+  { id: "voice-hands-free", tab: "dictation", label: "Listen hands-free", terms: "voice mode push to talk microphone" },
 
   // Devices
   { id: "pair-iphone", tab: "devices", label: "Pair an iPhone", terms: "phone mobile qr code scan" },
