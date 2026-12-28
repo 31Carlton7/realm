@@ -5254,7 +5254,7 @@ describe("row and control layout", () => {
        the line drawn as a hover edge or always on. */
     const line = bodiesFor(".sb-team[data-dividers] > .sb-team-group::after").join(" ");
     expect(line).toContain("background: var(--line)");
-    expect(line).toContain("height: var(--hairline-w)");
+    expect(line).toContain("height: 1px");
     expect(line).toContain("pointer-events: none");
     expect(line).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|oklch\(/i);
     expect(bodiesFor(':root[data-mode="light"] .sb-team[data-dividers] > .sb-team-group::after').join(" ")).toContain("background: var(--line-strong)");

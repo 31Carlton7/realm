@@ -26,7 +26,7 @@
    reads as a table. The caption's ::after, so the line is never a drop target of its own. */
 .sb-team[data-dividers] > .sb-team-group { position: relative; margin-top: var(--sp-2); }
 .sb-team[data-dividers] > .sb-team-group::after { content: ""; position: absolute; left: 10px; right: 10px; top: -6px;
-  height: var(--hairline-w); background: var(--line); pointer-events: none; }
+  height: 1px; background: var(--line); pointer-events: none; }
 /* Light needs the heavier step to read the same: light is not dark inverted. */
 :root[data-mode="light"] .sb-team[data-dividers] > .sb-team-group::after { background: var(--line-strong); }
 
