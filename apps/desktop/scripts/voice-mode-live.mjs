@@ -126,6 +126,8 @@ let api;
 try {
   await setupLiveSpace(page, "Atlas");
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // A runner may have Reduce motion on, which rightly holds the bars still.
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   await page.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
   api = rpc(app.ports.server, await daemonToken(app.home));
   await api.ready;
