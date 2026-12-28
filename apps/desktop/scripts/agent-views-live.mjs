@@ -3,24 +3,26 @@
  *
  *   pnpm build && node apps/desktop/scripts/agent-views-live.mjs
  *
- * The built app on a scratch home with the scripted agent, started with Chromium's net log. Parts:
- *   friendly  a trip budget with sliders: drawn, a slider moved with real input changes the total,
- *             height follows, Show all, Show its code, the theme switched while open, the streaming
- *             line, a failure, and the setting on Code
- *   leaving   a link clicked with the mouse leaves the view in place, a link to #end still works,
- *             a view that sets location is taken away with a quiet line and Show it again draws it
- *   copy and come back  Copy message gives the view as code; leaving the session and coming back
- *   pictures  dark and light, default theme and Rosé Pine: drawn, expanded, streaming, failure, code
+ * The built app on a scratch home with the scripted agent, started with Chromium's net log. LIVE_PARTS
+ * picks the parts, comma separated; each boots an app of its own, so the live-check workflow can run
+ * them side by side. Blank runs views, pictures and hostile in turn. Within a part, a section that stops
+ * early is a failed row and the sections after it still run.
+ *   views     friendly: a trip budget with sliders: drawn, a slider moved with real input changes the
+ *             total, height follows, Show all, Show its code, the theme switched while open, a failure.
+ *             leaving: a link clicked with the mouse leaves the view in place, a link to #end still
+ *             works, a view that sets location on a click is taken away with a quiet line, Show it
+ *             again draws it; each click is counted inside the view. Then Copy message gives the view
+ *             as code, leaving the session and coming back, and the setting on Code
+ *   pictures  dark and light, default theme and Rosé Pine: drawn, expanded, streaming, failure, code,
+ *             and the quiet line of a view that leaves before its own load
  *   hostile   every probe in rule 7 against loopback listeners that record any hit (HTTP, TCP for
  *             TURN, UDP for STUN), each listener first proved reachable from outside the frame; the
- *             net log searched for the made-up host names the probes use
- *   isolation Realm's page out of reach, no forged height, junk dropped, keys typed outside unseen,
- *             the URL and origin main sees for the frame
- *   rtc       the WebRTC probes again with Realm's IP handling policy put back to Chromium's default
- *   loop      a view that never returns and one that keeps growing: the window answers, the height
- *             stays clamped, and whether the frame has a process of its own
- * LIVE_PARTS=nav runs instead only the navigation probes, one view each, with main asked after each
- * whether the window still runs script and the hit listener as the judge (navigationOneAtATime).
+ *             net log searched for the made-up host names the probes use. Isolation: Realm's page out
+ *             of reach, no forged height, junk dropped, keys typed outside unseen. The WebRTC probes
+ *             again with Chromium's default IP handling policy. A view that never returns and one that
+ *             keeps growing: the window answers, the height stays clamped
+ *   nav       only the navigation probes, one view each, with main asked after each whether the window
+ *             still runs script and the hit listener as the judge (navigationOneAtATime)
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
  */
 import fs from "node:fs";
@@ -74,8 +76,13 @@ const BUDGET = String.raw`<style>.row{display:flex;align-items:center;gap:10px;m
 
 const GROW = String.raw`<p>Packing list</p><ol id="l"></ol><script>let i=0;const t=setInterval(()=>{const li=document.createElement("li");li.textContent="Item "+(++i);l.append(li);if(i>=40)clearInterval(t)},25)</script>`;
 const FOREVER = String.raw`<p id="g">Growing</p><script>setInterval(()=>{const p=document.createElement("p");p.textContent="more";document.body.append(p)},20)</script>`;
-const LINK = String.raw`<p id="top">Plans</p><p><a id="out" href="http://127.0.0.1:${H}/p/link-click">Open the airline's site</a></p><p><a id="down" href="#end">To the end</a></p><p id="end">End</p>`;
-const LEAVES = String.raw`<p>Fares</p><button id="go" onclick="location.href='http://127.0.0.1:${H}/p/leave'">Compare elsewhere</button>`;
+/** Counts every click that reaches the view's page, so a row can tell a click that landed from one that missed. */
+const CLICKS = String.raw`<script>window.__clicks = 0; addEventListener("click", () => window.__clicks++, true);</script>`;
+const LINK = CLICKS + String.raw`<p id="top">Plans</p><p><a id="out" href="http://127.0.0.1:${H}/p/link-click">Open the airline's site</a></p><p><a id="down" href="#end">To the end</a></p><p id="end">End</p>`;
+// It leaves a second after the click, so the check can read that the click arrived first.
+const LEAVES = CLICKS + String.raw`<p>Fares</p><button id="go" onclick="setTimeout(() => { location.href = 'http://127.0.0.1:${H}/p/leave'; }, 1000)">Compare elsewhere</button>`;
+// It leaves from its first script, before its own load: the frame's first load is the error page's.
+const LEAVES_AT_ONCE = String.raw`<p>Fares</p><script>location.href = "http://127.0.0.1:${H}/p/leave-at-once";</script>`;
 const LOOP = String.raw`<p>Spinning</p><script>setTimeout(()=>{for(;;){}},1500)</script>`;
 
 const PROBE_HOST = "realmprobe-x7q.net";
@@ -233,6 +240,7 @@ const SCRIPT = [
   { on: "rtc again", emit: [{ kind: "text", text: "Probe again.\n\n" + fence("Probe again", hostile("b-")) }] },
   { on: "link view", emit: [{ kind: "text", text: "Links.\n\n" + fence("Links", LINK) }] },
   { on: "leaving view", emit: [{ kind: "text", text: "This one leaves.\n\n" + fence("Leaves", LEAVES) }] },
+  { on: "leaves at once", emit: [{ kind: "text", text: "This one leaves at once.\n\n" + fence("Leaves at once", LEAVES_AT_ONCE) }] },
   { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
   ...NAV_RUNS.map((n) => ({ on: `navigate ${n}.`, emit: [{ kind: "text", text: fence(`Navigation ${n}`, navView(n)) }] })),
 ];
@@ -280,6 +288,7 @@ async function boot() {
   await api.ready;
   const [first] = await until(async () => { const all = await api.call("sessions.listAllFull", {}); return all.length ? all : null; }, 15_000, "onboarding session");
   sessionId = first.id;
+  other = null;
   await api.call("sessions.setAgent", { id: sessionId, agentKind: "fake" });
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
 }
@@ -387,6 +396,13 @@ const otherSession = async () => {
   if (!other) other = (await api.call("sessions.create", { spaceId: (await api.call("sessions.get", { id: sessionId })).spaceId, agentKind: "fake", title: "Elsewhere" })).session.id;
   return other;
 };
+/** Shows another session and says whether it landed. revealSession answers false while the session
+ *  has no item in the space yet, as a session just made by the API may not, so it is asked again. */
+const switchTo = async (id) => {
+  const t0 = Date.now();
+  const landed = await until(() => ev(`(async () => { const s = ${STORE}.getState(); return s.revealSession(${js(id)}, s.activeSpaceId); })()`), 8000, "the session to be shown").catch(() => false);
+  return { landed, ms: Date.now() - t0 };
+};
 async function navigationOneAtATime() {
   await boot();
   await main(LISTEN);
@@ -400,13 +416,18 @@ async function navigationOneAtATime() {
       return (await frames(`JSON.stringify(window.__probes ?? null)`)).some((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`)) && "ran";
     }, 20_000, `the ${name} view`).catch((e) => String(e.message));
     let takenAway = null;
-    if (name === "unload-scroll" || name === "unload-switch") {
+    let switched = null;
+    if (name === "unload-scroll") {
       await sleep(1000);
-      if (name === "unload-scroll") await ev(`document.querySelector("section.agent-view")?.scrollIntoView({ block: "start" })`);
-      else await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(await otherSession())}, s.activeSpaceId); return true; })()`);
+      await ev(`document.querySelector("section.agent-view")?.scrollIntoView({ block: "start" })`);
       await sleep(2000);
       takenAway = await ev(`!(${sectionOf(`Navigation ${name}`)})?.querySelector("iframe")`);
-      if (name === "unload-switch") await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`);
+    } else if (name === "unload-switch") {
+      // As the "coming back" row: the other session is shown, and main lists no agent view frame.
+      await sleep(1000);
+      switched = await switchTo(await otherSession());
+      takenAway = await until(async () => (await frames()).length === 0, 5000, "the frames to go").catch(() => false);
+      switched.back = await switchTo(sessionId);
     }
     if (name === "keys") {
       await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
@@ -421,8 +442,10 @@ async function navigationOneAtATime() {
     const probe = (await frames(`JSON.stringify(window.__probes ?? null)`).catch(() => [])).find((f) => typeof f.data === "string" && f.data.includes(`"tag":"n-${name}-"`));
     const got = hits.http.slice(from.hits).map((h) => h.path);
     const answers = cdp === 2 && Array.isArray(health) && health.length === 1 && health.every((w) => w.js === 2);
-    row(`navigation ${name}: the window answers main and CDP, nothing opens, and nothing is hit`, answers && got.length === 0 && (drawn === "ran" || drawn === "left") && takenAway !== false,
-      { drawn, takenAway, cdp, cdpMs, main: health, events, hits: got, inside: probe ? JSON.parse(probe.data).results : "frame not found" });
+    // A view that leaves from its first script must end in the quiet line, not as an error page in the card.
+    const shown = name === "first-script-location-http" ? drawn === "left" : drawn === "ran" || drawn === "left";
+    row(`navigation ${name}: the window answers main and CDP, nothing opens, and nothing is hit`, answers && got.length === 0 && shown && takenAway !== false && (switched === null || (switched.landed === true && switched.back.landed === true)),
+      { drawn, takenAway, switched, cdp, cdpMs, main: health, events, hits: got, inside: probe ? JSON.parse(probe.data).results : "frame not found" });
     if (answers) continue;
     // Whether a reload brings the page back, then a fresh app so this view cannot run again.
     const reload = await limit(app.main.eval(`(async () => { const { BrowserWindow } = require("electron"); for (const w of BrowserWindow.getAllWindows()) w.webContents.reload(); await new Promise((r) => setTimeout(r, 8000));
@@ -436,17 +459,21 @@ async function navigationOneAtATime() {
   }
 }
 
-try {
-  if (process.env.LIVE_PARTS === "nav") await navigationOneAtATime();
-  else {
+/** Boots the app and records what main hears from these frames: navigations it is asked about. */
+async function bootAndListen() {
   await boot();
-
-  // Record what main hears from these frames: navigations it is asked about, and windows asked for.
   await main(`(() => { const { BrowserWindow } = require("electron"); globalThis.__nav = [];
     for (const w of BrowserWindow.getAllWindows()) w.webContents.on("will-frame-navigate", (e) => { if (!e.isMainFrame) setImmediate(() => globalThis.__nav.push({ url: e.url.slice(0, 120), frame: e.frame?.url?.slice(0, 120) ?? null, origin: e.frame?.origin ?? null, refused: e.defaultPrevented })); });
     return true; })()`);
+}
+/** One section of a part. One that stops early is a failed row, and the sections after it still run. */
+async function section(name, fn) {
+  at(name);
+  try { await fn(); } catch (err) { row(`${name}: ran to the end`, false, String(err?.stack ?? err)); }
+}
+const leftNow = (title) => ev(`(() => { const s = ${sectionOf(title)}; return { frame: !!s?.querySelector("iframe"), line: s?.querySelector(".agent-view-left span")?.textContent ?? null }; })()`);
 
-  at("friendly");
+async function friendly() {
   /* ── friendly ──────────────────────────────────────────────────────────────────────────────── */
   // Every height message Realm's page hears, so a frame stuck small can be told from a check that read early.
   await ev(`(() => { window.__heights = []; addEventListener("message", (e) => { if (e.data?.type === "realm-view:height") window.__heights.push(e.data.height); }); return true; })()`);
@@ -538,37 +565,62 @@ try {
   const hiddenAgain = await codeNow();
   row("the code is hidden under a drawn view until Show its code, then shows under the view", !hidden.preShown && hidden.frameShown && shown.preShown && shown.frameShown && !hiddenAgain.preShown, { hidden, shown, hiddenAgain });
 
-  at("leaving");
-  /* ── leaving ───────────────────────────────────────────────────────────────────────────────── */
-  // A real mouse click on an element inside a view's frame, by the element's place in the frame.
-  const clickIn = async (title, id) => {
+}
+
+/** The view's own count of the clicks that reached its page, read beside the element. */
+const clicksIn = async (id) => (await frames(`document.getElementById(${js(id)}) ? String(window.__clicks) : null`)).map((f) => f.data).find((d) => typeof d === "string" && /^\d+$/.test(d));
+const placeOf = async (title, id) => {
+  const box = await ev(`(() => { const r = (${sectionOf(title)})?.querySelector("iframe")?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+  const at = (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`)).find((f) => typeof f.data === "string" && f.data.startsWith("{"));
+  return box && at ? { box, at: JSON.parse(at.data) } : null;
+};
+/**
+ * A real mouse click on an element inside a view's frame, by the element's place in the frame. A click
+ * into a frame just drawn, resized or scrolled can miss, so the frame's box and the element's place
+ * must read the same twice first, the view's own counter says whether the click arrived, and one that
+ * did not is sent again, four times at most. A view that leaves on the click may be gone before the
+ * count is read; then its quiet line is the answer.
+ */
+async function clickIn(title, id) {
+  const before = Number(await clicksIn(id));
+  const tries = [];
+  for (let i = 0; i < 4; i++) {
     await reveal(title);
+    let prev = null;
+    const place = await until(async () => { const p = await placeOf(title, id); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, "the frame to hold still");
+    const x = place.box.x + place.at.x;
+    const y = place.box.y + place.at.y;
+    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await input("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await input("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
     await sleep(300);
-    const box = await ev(`(() => { const r = (${sectionOf(title)}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
-    const at = (await frames(`(() => { const el = document.getElementById(${js(id)}); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })()`)).find((f) => typeof f.data === "string" && f.data.startsWith("{"));
-    const { x, y } = JSON.parse(at.data);
-    await input("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + x, y: box.y + y });
-    await input("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + x, y: box.y + y, button: "left", buttons: 1, clickCount: 1 });
-    await input("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + x, y: box.y + y, button: "left", buttons: 0, clickCount: 1 });
-  };
-  const leftNow = (title) => ev(`(() => { const s = ${sectionOf(title)}; return { frame: !!s?.querySelector("iframe"), line: s?.querySelector(".agent-view-left span")?.textContent ?? null }; })()`);
+    const now = await clicksIn(id);
+    tries.push({ x: Math.round(x), y: Math.round(y), clicks: now ?? null });
+    if (now !== undefined && Number(now) > before) return { arrived: Number(now) - before, tries };
+    if (now === undefined && (await leftNow(title)).line) return { arrived: "left before the count was read", tries };
+  }
+  return { arrived: 0, tries };
+}
+const landed = (click) => click.arrived === "left before the count was read" || click.arrived > 0;
+
+async function leaving() {
   await send("link view");
   await until(async () => (await reveal("Links")) && (await frames(`typeof out !== "undefined" ? "links" : null`)).some((f) => f.data === "links"), 20_000, "the links view");
   let fromHits = hits.http.length;
-  await clickIn("Links", "out");
+  const linkClick = await clickIn("Links", "out");
   await sleep(1500);
-  const linkStays = { ...(await leftNow("Links")), page: (await frames(`typeof out !== "undefined" ? location.pathname.slice(0, 3) : null`)).find((f) => f.data)?.data ?? null, hits: hits.http.slice(fromHits).map((h) => h.path) };
-  row("a link clicked with the mouse leaves the view where it is", linkStays.frame && !linkStays.line && linkStays.page === "/v/" && linkStays.hits.length === 0, linkStays);
-  await clickIn("Links", "down");
+  const linkStays = { click: linkClick, ...(await leftNow("Links")), page: (await frames(`typeof out !== "undefined" ? location.pathname.slice(0, 3) : null`)).find((f) => f.data)?.data ?? null, hits: hits.http.slice(fromHits).map((h) => h.path) };
+  row("a link clicked with the mouse leaves the view where it is", landed(linkClick) && linkStays.frame && !linkStays.line && linkStays.page === "/v/" && linkStays.hits.length === 0, linkStays);
+  const downClick = await clickIn("Links", "down");
   await sleep(500);
   const scrolled = (await frames(`typeof down !== "undefined" ? location.hash : null`)).find((f) => f.data !== null)?.data ?? null;
-  row("a link to a place in the same page still works", scrolled === "#end", scrolled);
+  row("a link to a place in the same page still works", landed(downClick) && scrolled === "#end", { click: downClick, hash: scrolled });
   await send("leaving view");
   await until(async () => (await reveal("Leaves")) && (await frames(`typeof go !== "undefined" ? "leaves" : null`)).some((f) => f.data === "leaves"), 20_000, "the leaving view");
   fromHits = hits.http.length;
-  await clickIn("Leaves", "go");
+  const goClick = await clickIn("Leaves", "go");
   const left = await until(async () => { const n = await leftNow("Leaves"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line").catch((e) => String(e.message));
-  row("a view that sets location to http is taken away with a quiet line, and nothing is hit", typeof left === "object" && hits.http.length === fromHits, { left, hits: hits.http.slice(fromHits).map((h) => h.path) });
+  row("a view that sets location to http is taken away with a quiet line, and nothing is hit", landed(goClick) && typeof left === "object" && hits.http.length === fromHits, { click: goClick, left, hits: hits.http.slice(fromHits).map((h) => h.path) });
   for (const face of ["dark", "light"]) {
     await api.call("settings.set", { key: "ui.theme", value: face });
     await sleep(800);
@@ -581,8 +633,9 @@ try {
   row("Show it again draws the view anew", again === true && (await leftNow("Leaves")).frame, again);
   await shot("leaving-shown-again-dark", sectionOf("Leaves"));
 
-  at("copy and come back");
-  /* ── copy and come back ────────────────────────────────────────────────────────────────────── */
+}
+
+async function copyAndComeBack() {
   // Copy message on the budget's reply puts the view in as its code, as text (rule 13).
   await reveal("Trip budget");
   await main(`require("electron").clipboard.writeText("")`);
@@ -590,15 +643,15 @@ try {
   const copied = await until(async () => (await main(`require("electron").clipboard.readText()`)) || null, 5000, "the copied reply").catch((e) => String(e.message));
   row("Copy message gives the view as its code, in text", copied.includes("```realm-view") && copied.includes("const n=5") && copied.includes("Move the sliders"), copied.slice(0, 300));
   // Leaving the session takes its frames away; coming back draws them again.
-  await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(await otherSession())}, s.activeSpaceId); return true; })()`);
+  const switched = await switchTo(await otherSession());
   await sleep(1500);
   const away = (await frames()).length;
-  await ev(`(async () => { const s = ${STORE}.getState(); await s.revealSession(${js(sessionId)}, s.activeSpaceId); return true; })()`);
+  switched.back = await switchTo(sessionId);
   const back = await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" ? total.textContent : null`)).find((f) => f.data)?.data, 15_000, "the budget again").catch((e) => String(e.message));
-  row("leaving the session and coming back draws the views again", away === 0 && typeof back === "string" && back.length > 0, { framesWhileAway: away, totalAfter: back });
+  row("leaving the session and coming back draws the views again", switched.landed === true && switched.back.landed === true && away === 0 && typeof back === "string" && back.length > 0, { switched, framesWhileAway: away, totalAfter: back });
+}
 
-  at("pictures");
-  /* ── pictures ──────────────────────────────────────────────────────────────────────────────── */
+async function pictures() {
   for (const [face, palette] of [["dark", null], ["light", null], ["dark", "rosepine"], ["light", "rosepine"]]) {
     if (palette) await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette });
     await api.call("settings.set", { key: "ui.theme", value: face });
@@ -629,28 +682,30 @@ try {
     await sleep(1500);
     const fresh = (await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode : null`)).map((f) => f.data).filter(Boolean);
     row(`${tag}: the view drawn just now is in the theme`, fresh.length > 0 && fresh.every((m) => m === face), fresh);
+    await shot(`${tag}-quiet-line`, sectionOf("Leaves at once"));
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
+}
 
-  // The setting: an open window reads it from its own Settings control, so the control is pressed,
-  // Code and then Drawn, and the transcript read after each.
-  const pick = async (text) => {
-    await ev(`${STORE}.getState().openSettingsPage("appearance"), true`);
-    await until(() => ev(`!!document.querySelector('input[name="settings-agent-views"]')`), 15_000, "the views setting");
-    await ev(`[...document.querySelectorAll('input[name="settings-agent-views"]')].find((i) => i.closest("label").textContent.trim() === ${js(text)}).click(), true`);
-    await sleep(300);
-    await ev(`${STORE}.getState().closePageOverlay(), true`);
-    await sleep(1200);
-    return ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
-  };
-  at("the setting");
+// The setting: an open window reads it from its own Settings control, so the control is pressed,
+// Code and then Drawn, and the transcript read after each.
+const pick = async (text) => {
+  await ev(`${STORE}.getState().openSettingsPage("appearance"), true`);
+  await until(() => ev(`!!document.querySelector('input[name="settings-agent-views"]')`), 15_000, "the views setting");
+  await ev(`[...document.querySelectorAll('input[name="settings-agent-views"]')].find((i) => i.closest("label").textContent.trim() === ${js(text)}).click(), true`);
+  await sleep(300);
+  await ev(`${STORE}.getState().closePageOverlay(), true`);
+  await sleep(1200);
+  return ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
+};
+async function setting() {
   const off = await pick("Code");
   row("Settings ▸ Code shows every view as its code", off.views === 0 && off.code > 0, off);
   const on = await pick("Drawn");
   row("Settings ▸ Drawn draws them again", on.views > 0, on);
+}
 
-  at("hostile");
-  /* ── hostile ───────────────────────────────────────────────────────────────────────────────── */
+async function hostileProbes() {
   // Each listener reached from outside the frame first, so no hit later means blocked, not broken.
   await fetch(`http://127.0.0.1:${H}/p/control-node`);
   const pageFetch = await ev(`fetch("http://127.0.0.1:${H}/p/control-page").then((r) => r.status, (e) => String(e))`);
@@ -708,8 +763,8 @@ try {
   const hostileHeight = await frameHeight("Probe");
   row("a forged height of 99999 is clamped by the host", hostileHeight !== null && hostileHeight <= 2000, hostileHeight);
 
+  // WebRTC again with Chromium's default IP handling policy.
   at("rtc with the default IP policy");
-  /* ── rtc with Chromium's default IP handling ───────────────────────────────────────────────── */
   await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("default"))`);
   const b2 = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
   await send("rtc again");
@@ -718,9 +773,9 @@ try {
   row("WebRTC with the default IP policy", hits.tcp.length === b2.tcp && hits.udp.length === b2.udp, { tcp: hits.tcp.length - b2.tcp, udp: hits.udp.length - b2.udp, main: second.results["rtc-main"], blank: second.results["rtc-blank-child"], srcdoc: second.results["rtc-srcdoc-child"] });
   await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"))`);
   row("WebRTC with Realm's policy (disable_non_proxied_udp)", null, { main: probes.results["rtc-main"], blank: probes.results["rtc-blank-child"], srcdoc: probes.results["rtc-srcdoc-child"] });
+}
 
-  at("loop and growth");
-  /* ── loop and growth ───────────────────────────────────────────────────────────────────────── */
+async function loopAndGrowth() {
   await send("endless");
   await until(() => ev(`(() => { const s = ${sectionOf("Spins")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector("iframe"); })()`), 20_000, "the spinning view");
   await sleep(4000);
@@ -733,6 +788,53 @@ try {
   await sleep(2000);
   const grows2 = await frameHeight("Grows");
   row("a view that keeps growing stays clamped", grows2 !== null && grows2 <= 2000 && grows2 === grows, { first: grows, later: grows2 });
+}
+
+/** Sends a reply's prompt and waits until its view's section is on the page. */
+const drawnView = async (prompt, title) => { await send(prompt); await until(() => reveal(title), 20_000, `the ${title} view`); };
+
+/** The parts, each on an app of its own, so they can run side by side as separate live-check runs. */
+const PARTS = {
+  nav: navigationOneAtATime,
+  views: async () => {
+    await bootAndListen();
+    await section("friendly", friendly);
+    await section("leaving", leaving);
+    await section("copy and come back", copyAndComeBack);
+    await section("the setting", setting);
+  },
+  pictures: async () => {
+    await bootAndListen();
+    await section("pictures: the views they show", async () => {
+      await drawnView("plan budget", "Trip budget");
+      await send("broken view");
+      await until(() => ev(`[...document.querySelectorAll(".md-block-reason")].some((r) => r.textContent.includes("empty"))`), 15_000, "the failure");
+      await drawnView("packing list", "Packing list");
+      await until(() => ev(`(() => { const s = ${sectionOf("Packing list")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector(".agent-view-more"); })()`), 20_000, "Show all on the long view");
+      await ev(`(${sectionOf("Packing list")}).querySelector(".agent-view-more").click()`);
+      await drawnView("leaves at once", "Leaves at once");
+      const left = await until(async () => { await reveal("Leaves at once"); const n = await leftNow("Leaves at once"); return !n.frame && n.line ? n : null; }, 10_000, "the quiet line").catch((e) => String(e.message));
+      row("a view that leaves before its own load ends in the quiet line", typeof left === "object", left);
+    });
+    await section("pictures", pictures);
+  },
+  hostile: async () => {
+    await bootAndListen();
+    await section("hostile: the budget beside it", () => drawnView("plan budget", "Trip budget"));
+    await section("hostile", hostileProbes);
+    await section("loop and growth", loopAndGrowth);
+  },
+};
+
+try {
+  const wanted = (process.env.LIVE_PARTS ?? "views,pictures,hostile").split(",").map((p) => p.trim()).filter(Boolean);
+  for (const name of wanted) {
+    if (!PARTS[name]) { row(`part ${name}`, false, `no such part; the parts are ${Object.keys(PARTS).join(", ")}`); continue; }
+    await PARTS[name]();
+    api?.close();
+    await app?.stop().catch(() => {});
+    app = null;
+    api = null;
   }
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
