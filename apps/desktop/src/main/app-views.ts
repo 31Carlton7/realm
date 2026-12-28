@@ -22,7 +22,10 @@ export function viewNavigationAllowed(frameUrl: string, target: string, ancestor
   // one here crashed Electron's main process (SIGTRAP). Realm's page refuses every scheme but http,
   // and the request guard cancels every http navigation of the frame (agent-view-requests.ts).
   if (isAgentViewUrl(frameUrl)) return true;
-  // A frame the view made inside itself is held to a blank page, which shares the view's policy and process.
+  // A frame the view made inside itself is refused every address but about:blank, when main is asked.
+  // Main is not asked about every one: a srcdoc child and a javascript: child load (seen live in
+  // agent-views-rtc-live.mjs), with the view's policy and process. That is no network rule, then;
+  // the request guard and the CSP are (agent-view-requests.ts).
   if (ancestors.some(isAgentViewUrl)) return target === "about:blank";
   if (!isAppViewUrl(frameUrl)) return true;
   try { return new URL(target).origin === new URL(frameUrl).origin; } catch { return false; }

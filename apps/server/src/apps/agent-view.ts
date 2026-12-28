@@ -62,6 +62,8 @@ const PRELUDE = `(() => {
     if (to.hash && to.href.split("#")[0] === location.href.split("#")[0]) return;
     e.preventDefault();
   }, true);
+  // The view's own globals only. A srcdoc or javascript: child has fresh ones, with RTCPeerConnection
+  // in them (agent-views-rtc-live.mjs): this is comfort, not a boundary.
   for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport", "WebSocket", "EventSource"]) {
     try { delete window[name]; } catch {}
   }
