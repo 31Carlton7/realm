@@ -98,8 +98,13 @@ export async function drive({ cdp, api, ports, staged, pace }) {
       for (const file of paths) opened = await api.call("documents.openPath", { spaceId: staged[space].id, path: file })
       await d.beside(d.session(space, title).id, opened.itemId)
       await sleep(1000)
-      const tab = JSON.stringify(path.parse(paths[0]).name)
-      await until(() => page.eval(`(() => { const tab = [...document.querySelectorAll('.panehost .panel[data-tabbed] [role="tab"]')].find((t) => t.textContent.trim() === ${tab}); tab?.click(); return tab?.getAttribute("aria-selected") === "true" })()`), 10_000, paths[0])
+      const name = JSON.stringify(path.parse(paths[0]).name)
+      const tab = `[...document.querySelectorAll('.documents-tab[role="tab"]')].find((t) => t.textContent.trim() === ${name})`
+      await until(async () => {
+        if (await page.eval(`${tab}?.getAttribute("aria-selected") === "true"`)) return true
+        await page.eval(`${tab}?.querySelector(".documents-tab-label").click()`)
+        await sleep(300)
+      }, 10_000, paths[0])
       await sleep(800)
     },
     async halt(space, title) {

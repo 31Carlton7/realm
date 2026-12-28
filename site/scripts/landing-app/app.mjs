@@ -46,7 +46,7 @@ export function rpcClient(port, token) {
  * scripted agent stands in for Claude and Codex, and no other agent, account or file of this Mac's is in reach.
  * The second start on a home already staged gives the script the panes it made (`panes`), for the agent to drive.
  */
-export async function boot({ build, scratch, web, pace, panes }) {
+export async function boot({ build, scratch, web, pace, panes, serveSim }) {
   const { launchLiveApp } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/live-app.mjs")).href)
   const { setupLiveSpace } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/onboarding.mjs")).href)
   const user = path.join(scratch, "user"), bin = path.join(scratch, "bin")
@@ -54,6 +54,10 @@ export async function boot({ build, scratch, web, pace, panes }) {
   fs.mkdirSync(bin, { recursive: true })
   // `id -F` is where the app reads the person's first name from.
   fs.writeFileSync(path.join(bin, "id"), '#!/bin/sh\n[ "$1" = -F ] && { echo "Sam Rivera"; exit; }\nexec /usr/bin/id "$@"\n', { mode: 0o755 })
+  // The app takes its path from a login shell, which puts the system's folders first.
+  fs.writeFileSync(path.join(user, ".bash_profile"), `export PATH="${bin}:$PATH"\n`)
+  // The simulator's stream is an npm tool the app runs with npx; its shims need a node on the path.
+  if (!fs.existsSync(path.join(bin, "node"))) fs.symlinkSync(process.execPath, path.join(bin, "node"))
   const scriptFile = path.join(scratch, "script.json")
   fs.writeFileSync(scriptFile, JSON.stringify(script({ web: web.urls, pace, panes })))
   for (const key of Object.keys(process.env)) if (/^(REALM_|CLAUDE|ANTHROPIC|OPENAI|CODEX)/.test(key)) delete process.env[key]
@@ -68,7 +72,7 @@ export async function boot({ build, scratch, web, pace, panes }) {
       REALM_PLYNN_MEETINGS_DIR: path.join(user, "meetings"), REALM_MEMORY_FALLBACK_DIR: path.join(user, "memory"),
       REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1",
       REALM_MACHINE_NAME: "Sam’s M4 MacBook Pro", REALM_NO_LAYA_AUTO_INSTALL: "1",
-      REALM_HOME: path.join(scratch, "home"),
+      REALM_HOME: path.join(scratch, "home"), ...(serveSim ? { REALM_SERVE_SIM_BIN: serveSim } : {}),
     },
   }).then(async (app) => {
     if (panes) {
@@ -142,11 +146,13 @@ export function age(home, staged) {
 }
 
 /** Stage the home with one start of the app, then start it again with everything in place. `stop` ends it for good. */
-export async function start({ build, scratch, web, pace, icons, files, log }) {
+export async function start({ build, scratch, web, pace, icons, files, log, serveSim }) {
   const connect = async (app) => {
     const token = await until(async () => fs.readFileSync(path.join(scratch, "home/live-app-token"), "utf8").trim(), 20_000, "the app's token")
     const api = rpcClient(app.ports.server, token)
     await api.ready
+    const { userName } = await api.call("system.info")
+    if (userName !== "Sam") throw new Error("the app greets the owner of this Mac by name")
     return api
   }
   let app = await boot({ build, scratch, web, pace })
@@ -156,7 +162,7 @@ export async function start({ build, scratch, web, pace, icons, files, log }) {
     api.close()
     await app.stop()
     age(path.join(scratch, "home"), spaces)
-    app = await boot({ build, scratch, web, pace, panes })
+    app = await boot({ build, scratch, web, pace, panes, serveSim })
     api = await connect(app)
     return { app, api, spaces, panes }
   } catch (failure) {

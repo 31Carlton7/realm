@@ -20,11 +20,11 @@ export async function buildTrailApp(into) {
     fs.writeFileSync(path.join(app, `map-${mode}.png`), trail.maps[mode])
     screens[mode] = [false, true].map((touch) => Array.from({ length: STEPS + 1 }, (_, i) => own(ridgeline(trail.at(i / STEPS), mode, `map-${mode}.png`, touch))))
   }
-  fs.writeFileSync(path.join(app, "index.html"), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=402,user-scalable=no,viewport-fit=cover"><style>*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}body{margin:0;touch-action:none}</style><body></body><script>
+  fs.writeFileSync(path.join(app, "index.html"), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=402,user-scalable=no,viewport-fit=cover"><style>*{box-sizing:border-box;-webkit-user-select:none;-webkit-touch-callout:none}body{margin:0;touch-action:none}#touch{position:fixed;inset:0;z-index:9}</style><body><div id="screen"></div><div id="touch"></div></body><script>
 const SCREENS = ${JSON.stringify(screens)}
 const dark = matchMedia("(prefers-color-scheme: dark)")
 let at = ${Math.round(0.08 * STEPS)}, held = false
-const show = () => (document.body.innerHTML = SCREENS[dark.matches ? "dark" : "light"][+held][at])
+const show = () => (document.getElementById("screen").innerHTML = SCREENS[dark.matches ? "dark" : "light"][+held][at])
 const follow = ({ touches: [{ clientX }] }) => ((at = Math.round(Math.min(1, Math.max(0, (clientX - 24) / 354)) * ${STEPS})), show())
 addEventListener("touchstart", (e) => { if (e.touches[0].clientY > 640 && e.touches[0].clientY < 780) (held = true), follow(e) })
 addEventListener("touchmove", (e) => held && follow(e))
@@ -37,4 +37,29 @@ show()
   execFileSync("xcrun", ["--sdk", "iphonesimulator", "swiftc", "-O", "-sdk", sdk, "-target", "arm64-apple-ios26.0-simulator", path.join(import.meta.dirname, "trail-app/main.swift"), "-o", path.join(app, "Ridgeline")], { stdio: "pipe" })
   execFileSync("codesign", ["-s", "-", "--force", app], { stdio: "pipe" })
   return app
+}
+
+const simctl = (...args) => execFileSync("xcrun", ["simctl", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim()
+
+/** The version of serve-sim the app pins, from npx's cache: the staged app has a home of its own, without one. */
+export const serveSimBin = (version) => execFileSync("npx", ["--yes", "--package", `serve-sim@${version}`, "--call", "command -v serve-sim"], { encoding: "utf8" }).trim()
+
+/** An iPhone 17 Pro of this run's own with the trail app open on it, started without Simulator.app. */
+export function startPhone(app) {
+  const udid = simctl("create", "iPhone 17 Pro", "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", "com.apple.CoreSimulator.SimRuntime.iOS-26-5")
+  const stop = () => {
+    try { simctl("shutdown", udid) } catch {}
+    simctl("delete", udid)
+  }
+  try {
+    simctl("boot", udid)
+    simctl("bootstatus", udid)
+    simctl("status_bar", udid, "override", "--time", "9:41", "--batteryState", "discharging", "--batteryLevel", "100", "--cellularBars", "4", "--wifiBars", "3")
+    simctl("install", udid, app)
+    simctl("launch", udid, BUNDLE)
+  } catch (failure) {
+    stop()
+    throw failure
+  }
+  return { udid, stop, look: (mode) => simctl("ui", udid, "appearance", mode) }
 }
