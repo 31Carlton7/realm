@@ -95,6 +95,7 @@ on:
           - meeting-assistant-live.mjs
           - modal-over-web-live.mjs
           - notebook-kernel-live.mjs
+          - notebook-run-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
           - opaque-menus-live.mjs
