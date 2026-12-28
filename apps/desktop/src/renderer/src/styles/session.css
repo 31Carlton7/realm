@@ -841,6 +841,8 @@ button.md-path { font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) 
 .subagents-list { list-style: none; margin: 0; padding: 0 12px; display: flex; flex-direction: column; }
 /* A tree under strain: the warning, on the list's own inset, over its first card. */
 .subagents-strain { padding: 0 12px var(--sp-2); }
+.subagents-strain .cc-status { align-items: center; }
+.subagents-strain .cc-g { margin-top: 0; }
 .subagent-card { display: flex; flex-direction: column; min-width: 0; }
 .subagent-summary { position: relative; display: flex; gap: 12px; width: 100%; min-width: 0; padding: 12px 10px 12px 12px;
   border: 0; background: none; text-align: left; border-radius: var(--sq-md); corner-shape: superellipse(var(--sq-k)); }

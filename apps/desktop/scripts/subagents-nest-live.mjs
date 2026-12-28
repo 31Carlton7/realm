@@ -188,4 +188,5 @@ try {
 } finally {
   api?.close();
   await app.stop();
+  web.kill();
 }
