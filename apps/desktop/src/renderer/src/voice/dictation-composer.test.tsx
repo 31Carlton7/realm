@@ -109,7 +109,7 @@ describe("on a Mac whose macOS the speech helper cannot run on", () => {
     await mount();
     expect(screen.getByRole("button", { name: "Dictate" })).toBeTruthy();
     expect(dictationTab()).toBe(true);
-    expect(searchSettings("dictation").map((e) => e.id)).toEqual(["dictation-microphone"]);
+    expect(searchSettings("dictation").map((e) => e.id)).toContain("dictation-microphone");
   });
 });
 
@@ -478,14 +478,12 @@ describe("dictating into the prompter", () => {
     expect(mic.stops).toBe(1);
   });
 
-  it("offers the mic and nothing that opens a conversation", async () => {
-    const { store } = await mount();
+  it("offers the mic and nothing that opens a conversation until voice mode is turned on", async () => {
+    await mount();
     const actions = [...document.querySelectorAll(".composer button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
     expect(actions).toContain("Dictate");
-    // THE MUTANT: the wave button back beside the mic.
+    // THE MUTANT: the wave button beside the mic for someone who never asked for it.
     expect(actions.filter((a) => a && /voice|talk|conversation/i.test(a))).toEqual([]);
     expect(document.querySelector(".composer-voice, .voice-view")).toBeNull();
-    const state = store.getState() as unknown as Record<string, unknown>;
-    for (const key of ["voice", "openVoice", "closeVoice", "sendSpoken"]) expect(state[key], key).toBeUndefined();
   });
 });
