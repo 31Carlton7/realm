@@ -440,6 +440,13 @@ describe("Claude's and Codex's command cards", () => {
     expect(root.querySelector(".permission-reason")).toHaveTextContent("“Tidy up”");
   });
 
+  it("say which folder a Codex file change's Allow can write to", () => {
+    // THE MUTANT: the folder left in the raw input only.
+    render(<PermissionCard permission={{ requestId: "f", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", reason: "Apply 1 edit", writeRoot: "/repo" }} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-head")).toHaveTextContent(/^Edit a\.ts$/);
+    expect(document.querySelector(".permission-write-root")).toHaveTextContent(/^Can write anywhere in \/repo for this session$/);
+  });
+
   it("keep the tool's name on a tool with no drawing", () => {
     render(<PermissionCard permission={{ requestId: "m", toolName: "mcp__linear__save_issue", input: { title: "Fix it" }, title: "Allow mcp__linear__save_issue?" }} onDecide={() => {}} />);
     expect(document.querySelector(".permission-tool .tool-name")).toHaveTextContent("mcp__linear__save_issue");

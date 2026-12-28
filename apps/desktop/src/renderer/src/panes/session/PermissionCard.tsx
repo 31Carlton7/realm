@@ -1,4 +1,4 @@
-import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, COMPUTER_ACCESSIBILITY_CARD, realmToolSummary, type Asker } from "@realm/contracts";
+import { AGENT_SIGNINS_CARD, AGENT_SIGNINS_OFFER, COMPUTER_ACCESSIBILITY_CARD, permissionCommand, realmToolSummary, writeAccessLine, type Asker } from "@realm/contracts";
 import { Icon } from "@realm/ui";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAppStoreMaybe, type PermissionDecision } from "../../state/store";
@@ -7,7 +7,7 @@ import type { PendingPermission } from "./transcript-model";
 import { clip, prettyJson, toolIcon, toolSummary, toolVerb } from "./tool-summary";
 import { ToolInputBody } from "./rich/ToolViews";
 import { useDissolve } from "../../components/ScrollFades";
-import { COMMAND_TOOLS, toolInputView, type ToolInputView } from "./rich/tool-view";
+import { toolInputView, type ToolInputView } from "./rich/tool-view";
 import { askerIcon, askerLine } from "./QuestionCard";
 
 /** §5's numbered-list pattern (`HJz3KMT`): the options are a list with kbd number chips, the
@@ -100,9 +100,7 @@ export function askedCommand(p: PendingPermission): string | null {
 
 /** The command a request would run, from whichever engine asks: a Bash or exec_command input's own, or an ACP call's. */
 export function requestCommand(p: PendingPermission): string | null {
-  const own = p.input.command;
-  if (COMMAND_TOOLS.has(p.toolName) && typeof own === "string" && own.trim()) return own;
-  return askedCommand(p);
+  return permissionCommand(p) ?? askedCommand(p);
 }
 
 /** A command's title when the title would only repeat the command, in the words Codex's own command request uses. */
@@ -234,6 +232,7 @@ export function PermissionCard({ permission, asker, onDecide, autoFocus = false,
       {preview
         ? <div className="permission-preview"><ToolInputBody view={preview} commandRef={cmd} /></div>
         : <div className="permission-tool"><Icon name={toolIcon(permission.toolName)} size={16} />{permission.toolName !== title && <span className="tool-name">{permission.toolName}</span>}{summary && <code>{summary}</code>}</div>}
+      {permission.writeRoot && <p className="permission-write-root">{writeAccessLine(permission.writeRoot)}</p>}
       {permission.reason && <p className="permission-reason">“{permission.reason}”</p>}
       <details className="permission-details"><summary>{preview ? "Raw input" : "Input"}</summary><pre ref={raw}>{prettyJson(permission.input)}</pre></details>
       <div className="permission-options">

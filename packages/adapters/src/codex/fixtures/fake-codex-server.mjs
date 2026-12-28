@@ -22,6 +22,8 @@
  *   APPROVE   runs one command that needs an approval decision
  *   USAGE     (modifier, with APPROVE) reports token usage before the turn ends (per-turn usage stamps)
  *   PATCH     edits a file and asks for a fileChange approval instead
+ *   MOVED     (modifier, with PATCH) revises the patch to a rename with `item/fileChange/patchUpdated` first
+ *   LATE      (modifier, with PATCH) completes the item before asking for its approval
  *   REFUSE    fails `turn/start` outright
  *   APPROVE2  runs two commands whose approvals are open at once      (waiting_permission bookkeeping)
  *   ODDBALL   asks a server request no client is expected to support  (-32601 answer path)
@@ -211,6 +213,13 @@ async function streamPatchTurn(threadId, turnId, text) {
   const changes = [{ path: "/repo/src/a.ts", kind: { type: "edit" }, diff: "@@\n-old\n+new" }];
   await openTurn(threadId, turnId, text);
   notify("item/started", { threadId, turnId, startedAtMs: Date.now(), item: { type: "fileChange", id: itemId, changes, status: "inProgress" } });
+  if (text.includes("MOVED")) {
+    const moved = [{ path: "/repo/src/a.ts", kind: { type: "update", move_path: "/repo/lib/b.ts" }, diff: "" }];
+    notify("item/fileChange/patchUpdated", { threadId, turnId, itemId, changes: moved });
+  }
+  if (text.includes("LATE")) {
+    notify("item/completed", { threadId, turnId, completedAtMs: Date.now(), item: { type: "fileChange", id: itemId, changes, status: "completed" } });
+  }
   const { reply } = ask("item/fileChange/requestApproval", {
     threadId, turnId, itemId, startedAtMs: Date.now(), reason: "Apply 1 edit to a.ts", grantRoot: "/repo",
     // FileChangeApprovalDecision, unlike the captured command flavour, does offer "decline".

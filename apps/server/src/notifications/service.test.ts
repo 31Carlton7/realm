@@ -43,6 +43,12 @@ describe("NotificationsService — permissions", () => {
     expect(feed().map((n) => [n.refId, n.body]).sort()).toEqual([["req-1", "rm -rf build"], ["req-2", "Fetch the docs"]]);
   });
 
+  it("says the command an ACP agent's request would run, and the folder a file change can write to", () => {
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-1", toolName: "Run step 1", input: { command: "echo 1" }, title: "Run step 1", suggestions: [], command: "echo 1" }));
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-2", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", suggestions: [], writeRoot: "/repo" }));
+    expect(feed().map((n) => [n.refId, n.body]).sort()).toEqual([["req-1", "echo 1"], ["req-2", "Edit a.ts · Can write anywhere in /repo for this session"]]);
+  });
+
   it("titles a sub-agent's request by its lead and then it — the person started the lead, not the child", () => {
     // THE MUTANT: the bare child title — "Dark-mode toggle" in a toast names nothing the person made.
     const lead = session({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA1", title: "Dark mode" });
