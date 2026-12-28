@@ -151,7 +151,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     );
   }
   return (
-    <section ref={box} className="app-view agent-view" data-mode={mode} data-state={state.kind} data-code={codeShown || undefined} aria-label={`View the agent made: ${title}`}>
+    <section ref={box} className="app-view agent-view" data-mode={mode} data-state={state.kind} data-near={near || undefined} data-code={codeShown || undefined} aria-label={`View the agent made: ${title}`}>
       <div className="app-view-head">
         <Icon name="app-view" size={14} className="app-view-mark" />
         <span className="app-view-name" title={title}>{title}</span>
