@@ -112,6 +112,16 @@ describe.skipIf(process.platform === "win32")("running checks", () => {
     expect(alive(pidIn(out))).toBe(false);
   }, 20_000);
 
+  it("stops a check early, with what it started", async () => {
+    const out = join(tempDir("realm-live-checks-"), "out");
+    const stopping = new AbortController();
+    const run = runCheck(node(`${detach} setInterval(() => {}, 1000)`), { out, limitMs: 15_000, graceMs: 300, signal: stopping.signal });
+    await vi.waitFor(() => pidIn(out), 10_000);
+    stopping.abort();
+    expect((await run).result).toBe("stopped");
+    expect(alive(pidIn(out))).toBe(false);
+  }, 20_000);
+
   it("has python3 take an address as its own name, with no lookup", async () => {
     const out = join(tempDir("realm-live-checks-"), "out");
     await runCheck(["python3", "-c", "import socket; print(socket.getfqdn('127.0.0.1'))"], { out, limitMs: 10_000 });

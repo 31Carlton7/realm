@@ -56,7 +56,7 @@ function rpc(port, token) {
 
 let W = 1440, H = 900;
 const app = await launchLiveApp({
-  name: "opaque-surfaces", inspect: true, timeoutMs: 60_000, env: { REALM_HTML_MENUS: "1" },
+  name: "opaque-surfaces", inspect: true, timeoutMs: 60_000, env: { REALM_HTML_MENUS: "1", REALM_FAKE_STANDS_IN: "claude,codex" },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page, main } = app;
