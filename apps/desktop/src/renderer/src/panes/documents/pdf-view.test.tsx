@@ -526,10 +526,10 @@ describe("the page map", () => {
   });
 
   /* THE mutant: a choice that forgets itself, so the map is back on every file. */
-  it("is turned off from the fit menu, and stays off", async () => {
+  it("is turned off from the document's More menu, and stays off", async () => {
     const first = renderPdf();
     await waitFor(() => expect(map()).not.toBeNull());
-    fireEvent.contextMenu(screen.getByTitle(/actual size/));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Page map" }));
     expect(map()).toBeNull();
     first.unmount();

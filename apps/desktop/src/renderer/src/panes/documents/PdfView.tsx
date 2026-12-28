@@ -15,6 +15,7 @@ import { findInPage, findLabel, type PdfHit } from "./pdf-find";
 import {
   MAP_COLUMN, MARK_INSET, contentYAt, frameOf, layoutMap, markRows, pageAtMap, rowsPath, shapesPath, type PdfMapMark,
 } from "./pdf-map";
+import { usePdfMapOn } from "./pdf-map-choice";
 import { canOpenInPreview, openInPreview } from "./shown-file";
 import { PdfOpenError, openPdf, type PdfDocument, type PdfLink, type PdfSource, type PdfTextLayer } from "./pdf-source";
 import { isOutsideTab } from "./home-model";
@@ -30,13 +31,6 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
 /** Under this, the page strip would take the pages' room: it is put away, and its toggle shows it over
  *  the pages as a side sheet instead. */
 const STRIP_MIN_PANE = 560;
-
-/** Whether the page map is out, for every PDF in the window, kept as the video viewer keeps its places. */
-const MAP_KEY = "realm.pdfMap";
-const readMapOn = (): boolean => globalThis.localStorage?.getItem(MAP_KEY) !== "off";
-const keepMapOn = (on: boolean): void => {
-  try { globalThis.localStorage?.setItem(MAP_KEY, on ? "on" : "off"); } catch { /* storage full or gone */ }
-};
 
 /**
  * A PDF, drawn by Realm rather than by Chromium's viewer (pdf.js through `pdf-source.ts`).
@@ -391,8 +385,7 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   // ---- the page map -----------------------------------------------------------------------------
   /* Out by default, on any file of more than one page, beside the pages in a pane wide enough for
      them; narrow, it gives way, as the strip's column does. */
-  const [mapOn, setMapOn] = useState(readMapOn);
-  const toggleMap = useCallback(() => setMapOn((v) => { keepMapOn(!v); return !v; }), []);
+  const mapOn = usePdfMapOn();
   const showMap = mapOn && !narrow && (doc?.pages ?? 0) > 1;
   const marks = useMemo<PdfMapMark[]>(() => {
     if (!finding) return NO_MARKS;
@@ -409,7 +402,6 @@ export function PdfView({ documentsId, path, version, scrollKey, head, filePath,
   const controls = head && doc && !error ? (
     <PdfControls pages={doc.pages} page={page} onPage={(i) => goTo({ page: i, fraction: 0 })}
       strip={canStrip ? { on: strip !== null, toggle: toggleStrip } : null}
-      map={doc.pages > 1 ? { on: mapOn, toggle: toggleMap } : null}
       zoom={zoom} scale={scale} onZoom={zoomTo} head={head} onFind={startFind}
       find={finding ? { query, setQuery, label: findLabel(hit, hits.length, searching), step, close: closeFind, field: findField } : null} />
   ) : null;
@@ -530,14 +522,14 @@ const PdfPageMap = memo(function PdfPageMap({ scroller, scrollerId, sizes, layou
      inside the frame is as much a target as one outside it. */
   const drag = useRef<{ grab: number; top: number; moved: boolean; page: number | null } | null>(null);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const box = root.current, el = scroller.current;
-    if (e.button !== 0 || !box || !el) return;
-    e.preventDefault();
+    const box = root.current;
+    if (e.button !== 0 || !box || !scroller.current) return;
+    // Left to the browser, a press focuses the map as a pointer focuses anything: the arrows step pages
+    // from there, and no focus ring is drawn. Focus put on the pages by script after the find field had
+    // it drew the keyboard's ring round the whole page area.
     // Read before anything is written, so the press costs no layout of its own.
     const top = box.getBoundingClientRect().top;
     const my = e.clientY - top;
-    // The keyboard goes to the pages, as a press on a scroll bar leaves it there.
-    el.focus({ preventScroll: true });
     const f = drawn.current;
     const i = pageAtMap(map, my);
     let grab = my - f.y, page: number | null = i;
@@ -782,12 +774,10 @@ type FindProps = {
  * button for the find field). Floating over the pages: the page ("3 of 42", a number you can type
  * over) and the zoom (−, the readout, +); the readout toggles fit width and 100%, and a right-click opens the fit menu.
  */
-function PdfControls({ pages, page, onPage, strip, map, zoom, scale, onZoom, head, find, onFind }: {
+function PdfControls({ pages, page, onPage, strip, zoom, scale, onZoom, head, find, onFind }: {
   pages: number; page: number; onPage: (i: number) => void;
   /** The page strip's toggle — only for a file long enough to need one. */
   strip: { on: boolean; toggle: () => void } | null;
-  /** The page map's choice, in the fit menu with the viewer's other choices — any file of two pages or more. */
-  map: { on: boolean; toggle: () => void } | null;
   zoom: PdfZoom; scale: number; onZoom: (z: PdfZoom) => void;
   head: HTMLElement; find: FindProps | null; onFind: () => void;
 }) {
@@ -797,7 +787,6 @@ function PdfControls({ pages, page, onPage, strip, map, zoom, scale, onZoom, hea
     { label: "Fit width", checked: zoom === "width", onSelect: () => onZoom("width") },
     { label: "Fit page", checked: zoom === "page", onSelect: () => onZoom("page") },
     { label: "Actual size", checked: zoom === 1, onSelect: () => onZoom(1) },
-    ...(map ? [{ kind: "separator" } as const, { label: "Page map", checked: map.on, onSelect: map.toggle }] : []),
   ];
   return (
     <>

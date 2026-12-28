@@ -26,6 +26,7 @@ import { folderName, isOutsideTab, tildePath } from "./home-model";
 import { NewMenu, iconFor } from "./NewMenu";
 import { PreviewFrame } from "./PreviewFrame";
 import { canOpenInPreview, canReveal, openInPreview, publishShownFile, revealPath, showInLabel } from "./shown-file";
+import { setPdfMapOn, usePdfMapOn } from "./pdf-map-choice";
 import { QuickLookView } from "./QuickLookView";
 import { PaneStage } from "../../components/viewer/ViewerStage";
 import { NotebookView } from "../../components/notebook/NotebookView";
@@ -853,12 +854,14 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
 }
 
 /** The bar's More: the actions the pane already has for this file, in one place. Reveal, Open with
- *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF. */
+ *  the default app, Copy path, a PDF's Preview and Share, Rename (inside the space only), Save as PDF,
+ *  and for a PDF whether its page map is out. */
 function DocumentMore({ kind, filePath, readOnly, onRename }: {
   kind: DocumentKind; filePath: string | null; readOnly: boolean; onRename: () => void;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const mapOn = usePdfMapOn();
   const items: MenuItem[] = [
     ...(!readOnly ? [{ label: "Rename", onSelect: onRename }] : []),
     ...(filePath && canReveal() ? [{ label: showInLabel(), ...fileManagerRowIcon(), onSelect: () => revealPath(filePath) }] : []),
@@ -866,6 +869,7 @@ function DocumentMore({ kind, filePath, readOnly, onRename }: {
     ...(filePath && kind === "pdf" && canOpenInPreview() ? [{ label: "Open in Preview", onSelect: () => openInPreview(filePath) }] : []),
     ...(filePath ? [{ label: "Copy path", onSelect: () => { void navigator.clipboard.writeText(filePath); } }] : []),
     ...(filePath && kind !== "pdf" ? downloadPdfItems(filePath) : []),
+    ...(kind === "pdf" ? [{ kind: "separator" } as const, { label: "Page map", checked: mapOn, onSelect: () => setPdfMapOn(!mapOn) }] : []),
   ];
   if (items.length === 0) return null;
   return (

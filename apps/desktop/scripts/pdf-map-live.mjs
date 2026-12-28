@@ -242,12 +242,21 @@ async function boot() {
   return { c, stop };
 }
 
+/** Puts a theme on and waits until the window wears it, so a picture is of the face it is named for. */
+async function theme(c, mode, name) {
+  await evalIn(c, `(async () => { const s = ${STORE}.getState(); await s.setThemeName(${js(mode)}, ${js(name)}); await s.setThemePref(${js(mode)}); return true; })()`);
+  const worn = await until(() => evalIn(c, `(() => { const r = document.documentElement; return r.dataset.mode === ${js(mode)} && (r.dataset.theme || "realm") === ${js(name)} ? r.dataset.mode + "/" + (r.dataset.theme || "realm") : null; })()`), 5000, `theme ${mode} ${name}`);
+  await sleep(600);
+  return worn;
+}
+
 /** The shape a point of the map is in, by index: the page under it while every page is its own. */
 const shapeAt = (shapes, y) => shapes.findIndex((s) => y >= s.y - 0.5 && y <= s.y + s.h + 0.5);
 
 async function checks() {
   const { c, stop } = await boot();
   try {
+    check("the window wears Realm's dark face", (await theme(c, "dark", "realm")) === "dark/realm");
     // 1. Forty pages.
     await openFile(c, "lecture.pdf");
     await sleep(500);
@@ -300,13 +309,25 @@ async function checks() {
       && landed.every((l) => l.page % 5 === 0 && l.at > 0.3 && l.at < 0.56) && cur === Number(m.field), { landed, current: cur, field: m.field });
     await shot(c, "map-dark-find", { x: m.box.x - 760, y: m.box.y - 52, width: 800, height: m.box.h + 52 });
 
+    // A press on the map, made while the find field has the keyboard, draws no focus ring anywhere.
+    await evalIn(c, `document.querySelector('.pdf-find-field').focus(); true`);
+    const s5 = m.shapes[4];
+    await mouse(c, "mousePressed", m.box.x + 20, m.box.y + s5.y + s5.h / 2);
+    await mouse(c, "mouseReleased", m.box.x + 20, m.box.y + s5.y + s5.h / 2);
+    await until(async () => (await mapState(c)).field === "5", 5000, "page 5");
+    const rings = await evalIn(c, `(() => { const a = document.activeElement; return { active: a?.className ?? null, ring: [...document.querySelectorAll('.pdf-map, .pdf-view')].filter((e) => e.matches(':focus-visible')).map((e) => e.className) }; })()`);
+    check("a mouse press on the map leaves it the keyboard and draws no focus ring", rings.active === "pdf-map" && rings.ring.length === 0, rings);
+
     // Themes, with find up.
-    for (const [mode, theme, name] of [["light", "realm", "light"], ["dark", "one", "one-dark"], ["light", "one", "one-light"], ["dark", "rosepine", "rosepine-dark"], ["light", "rosepine", "rosepine-dawn"], ["dark", "realm", "dark"]]) {
-      await evalIn(c, `(async () => { const s = ${STORE}.getState(); await s.setThemeName(${js(mode)}, ${js(theme)}); await s.setThemePref(${js(mode)}); return true; })()`);
-      await sleep(700);
+    const grounds = new Set();
+    for (const [mode, name, label] of [["light", "realm", "light"], ["dark", "one", "one-dark"], ["light", "one", "one-light"], ["dark", "rosepine", "rosepine-dark"], ["light", "rosepine", "rosepine-dawn"], ["dark", "realm", "dark"]]) {
+      const worn = await theme(c, mode, name);
+      grounds.add(await evalIn(c, `getComputedStyle(document.querySelector('.pdf-body')).backgroundColor + " " + getComputedStyle(document.querySelector('.pdf-map-pages')).fill`));
       const b = (await mapState(c)).box;
-      await shot(c, `map-${name}`, { x: b.x - 760, y: b.y - 52, width: 800, height: b.h + 52 });
+      await shot(c, `map-${label}`, { x: b.x - 760, y: b.y - 52, width: 800, height: b.h + 52 });
+      console.log("THEME", label, worn);
     }
+    check("each of the six faces paints the map differently", grounds.size === 6, [...grounds]);
     await evalIn(c, `(() => { const f = document.querySelector('.pdf-find-field'); f?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return true; })()`);
 
     // 2. Six hundred pages merge.
@@ -320,7 +341,13 @@ async function checks() {
     await until(async () => Number((await mapState(c)).field) > 560, 5000, "near the end");
     m = await mapState(c);
     check("a press near the foot of a 600-page map goes near the end", Number(m.field) > 560, { field: m.field, frame: m.frame });
-    check("a press leaves the keyboard in the pages, with no ring on the map", await evalIn(c, `document.activeElement === document.querySelector('.pdf-view')`));
+    // The keyboard still finds it: Tab from the pages lands on the map, and the map shows its ring.
+    await evalIn(c, `document.querySelector('.pdf-view').focus(); true`);
+    await c.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await sleep(200);
+    check("Tab from the pages reaches the map, which shows the keyboard's ring", await evalIn(c, `document.activeElement?.classList.contains('pdf-map') && document.activeElement.matches(':focus-visible')`));
+    await evalIn(c, `document.activeElement.blur(); true`);
     await until(() => evalIn(c, `document.querySelectorAll('.pdf-page[data-painted]').length >= 1`), 20000, "the end painted");
     await sleep(1500);
     await shot(c, "map-dark-long", { x: m.box.x - 760, y: m.box.y - 52, width: 800, height: m.box.h + 52 });
