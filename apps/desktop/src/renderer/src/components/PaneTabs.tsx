@@ -159,7 +159,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
   useWheelScrollsSideways(pinGroup, pinned.length > 0);
   /* Past their minimum width the tabs scroll, and Show all tabs comes in at the strip's end. The tab
      showing stays in view as the strip starts to run over and once a resize settles. */
-  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.map((t) => t.id).join()}|${loose.map((t) => t.id).join()}`, () => { bringStrip(); bringPins(); });
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.map((t) => t.id).join()}|${loose.map((t) => t.id).join()}`, pinned.length > 0, () => { bringStrip(); bringPins(); });
   const ids = tabs.map((t) => t.id);
   /** The tabs in the scroller, which is where a drag along the strip reorders. */
   const looseIds = loose.map((t) => t.id);
@@ -382,6 +382,7 @@ export function PaneTabs({ leafId, tabs, activeId, owners, onRename }: {
         {activeAgents ? <Icon name="add" size={16} /> : <ShellGlyph name="add" size={16} />}
       </button>
       <ShowAllTabs shown={overflowing} activeId={activeId}
+        labelOf={(id) => [...bar.current?.querySelectorAll<HTMLElement>(".pane-tab") ?? []].find((el) => el.dataset.id === id)?.querySelector<HTMLElement>(".pane-tab-label") ?? null}
         tabs={shown.map((t) => ({ id: t.id, title: titleOf(t), icon: glyphOf(t), closeLabel: closeLabelOf(t), asks: asksFirst(t),
           sound: t.kind === "browser" ? sounds.get(t.refId) : undefined }))}
         onShow={(id) => { if (id !== activeId) run(() => openItem(id, leafId)); }}

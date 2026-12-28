@@ -695,14 +695,14 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
   const shown = [...pinned, ...loose];
   // Past their minimum width the files scroll, and Show all tabs comes in after New. The file showing
   // stays in view as the row starts to run over and once a resize settles.
-  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`, () => { bringStrip(); bringPins(); });
+  const overflowing = useStripOverflows([pinGroup, strip], `${pinned.join()}|${loose.join()}`, pinned.length > 0, () => { bringStrip(); bringPins(); });
   /* A code file is told apart by its extension — greet.ts and greet.tsx are two files, and the
      extension is what chose the editor — so its tab keeps it. A document's is its name. */
   const nameOf = (path: string) => documentKindFor(path) === "code" || isNotebookPath(path) ? baseName(path) : documentStem(path);
   const tab = (path: string, pin: boolean) => {
     const b = buffers[path];
     return (
-      <div key={path} className="documents-tab" role="tab" aria-selected={path === active}
+      <div key={path} className="documents-tab" role="tab" data-path={path} aria-selected={path === active}
         data-active={path === active || undefined} data-pinned={pin || undefined}
         onPointerDown={press.down}
         onContextMenu={(e) => { e.preventDefault(); press.menuOpened(); setMenuAt({ path, x: e.clientX, y: e.clientY }); }}>
@@ -759,6 +759,7 @@ function TabStrip({ tabs, active, buffers, home, onHome, onSelect, onClose, onCl
       </div>
       {menu}
       <ShowAllTabs shown={overflowing} activeId={home ? null : active}
+        labelOf={(path) => [...row.current?.querySelectorAll<HTMLElement>(".documents-tab") ?? []].find((el) => path === null ? el.matches(".documents-home-tab") : el.dataset.path === path)?.querySelector<HTMLElement>(".documents-tab-label") ?? null}
         tabs={shown.map((p) => ({ id: p, title: nameOf(p), icon: <FileMark path={p} size={14} />, closeLabel: `Close ${baseName(p)}` }))}
         onShow={onSelect} onClose={onClose} />
       {menuAt && tabs.includes(menuAt.path) && (
@@ -790,12 +791,13 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
      claim a write nobody did. It still says when the file is gone or needs a decision. */
   const readOnly = readsOnly(buffer.path);
+  const outside = isOutsideTab(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
-      {!readOnly && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
+      {!outside && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
@@ -820,7 +822,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
       </span>
       {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
           it is the bar's own Show in Finder. */}
-      {readOnly && (
+      {outside && (
         <span className="documents-where" title={`Outside this space, so this pane reads it and never writes it.\n${buffer.path}`}>
           {tildePath(buffer.path.slice(0, buffer.path.lastIndexOf("/")) || "/")}
         </span>
