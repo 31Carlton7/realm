@@ -3,7 +3,7 @@ import { contrast, css, emitted, hexToOklch, luminance, parseOklch, type Oklch, 
 export type { SyntaxSeed, ThemeSeed } from "@realm/contracts";
 import type { Mode } from "./theme";
 import { accentFill } from "./accent-fill";
-import { accentProperties, neutralOverlays, paletteContrast } from "./palette-colours";
+import { accentProperties, neutralOverlays, paletteContrast, stackedContrast } from "./palette-colours";
 import { CODEX_EXTRA_VARS, CODEX_LIGHT_SEED, deriveCodex } from "./codex-theme";
 import { ABSOLUTELY_DARK_SEED, ABSOLUTELY_LIGHT_SEED } from "./absolutely-theme";
 
@@ -161,7 +161,8 @@ const YELLOW_HUE = 90;
 export const CONTRAST_FLOOR = {
   /** Primary UI text on every ground it lands on. WCAG AA for body copy. */
   ink: 4.5,
-  /** The secondary tier (`--rl-text-dim`): labels, metadata, the dim half of a row. AA large. */
+  /** The secondary tier (`--rl-text-dim`): labels, metadata, the dim half of a row. AA large. An
+   *  imported theme's is held to `ink` instead (`IMPORTED_INK2_FLOOR`). */
   ink2: 3,
   /** Hints, placeholders, timestamps. */
   ink3: 2.4,
@@ -325,10 +326,16 @@ export function themeVars(name: ThemeName, mode: Mode,
   return Object.fromEntries(keys.map((key) => [key, derived[key]!]));
 }
 
+/** An editor's foreground is softer than the inks the ramp was measured on: One Dark's #abb2bf put
+ *  labels at 3.7:1. So an import's labels and times are held to AA, with the little that 8-bit
+ *  rounding costs on screen. Where the theme's own ink misses that, `--ink-2` stops at the ink. */
+const IMPORTED_INK2_FLOOR = CONTRAST_FLOOR.ink + 0.05;
+const deriveImported: Derivation = (seed, mode, level) => deriveVars(seed, mode, level, true);
+
 /** The derivation itself, on a bare seed. Exported so the guardrail can feed it the seeds tokens.css
  *  was built from and check that what comes out IS tokens.css — the ramp constants above are only
  *  "measured off the shipped palette" for as long as something re-measures them. */
-export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = CONTRAST_RANGE.default): Record<string, string> {
+export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = CONTRAST_RANGE.default, imported = false): Record<string, string> {
   const r = mode === "dark" ? DARK : LIGHT;
   const spread = contrastScale(contrastLevel);
   const seedBg = hexToOklch(seed.bg);
@@ -344,6 +351,12 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
   const strongestCard = neutralOverlays(ink, alphas, CONTRAST_SPAN.hi)["--fill-1"];
   const onCard = (colour: Oklch) => paletteContrast(colour, strongestCard, canvas);
   const onFill = (token: "--fill-1" | "--fill-2") => (colour: Oklch) => paletteContrast(colour, overlays[token], canvas);
+
+  /** A selected row, the strongest ground a label or a time lands on: in a pane, and in the sidebar,
+   *  whose dark column is `--fill-1` over the page (sidebar.css). */
+  const onSelectedRow = (colour: Oklch) => Math.min(
+    stackedContrast(colour, canvas, [overlays["--fill-3"]]),
+    stackedContrast(colour, css(page), mode === "dark" ? [overlays["--fill-1"], overlays["--fill-3"]] : [overlays["--fill-3"]]));
 
   /** The ground a tier has the least contrast against — its binding case, whichever step of the
    *  ladder that turns out to be, so the derivation does not have to know that dark ramps climb and
@@ -377,7 +390,8 @@ export function deriveVars(seed: ThemeSeed, mode: Mode, contrastLevel: number = 
    *  the series, not of the themes. */
   const chart = { ...surface, l: clamp(surface.l, r.chartL.min, r.chartL.max) };
 
-  const ink2 = inkStep(ink, worst(["canvas", "surface", "inset", "hover"]), r.ink2 * spread, CONTRAST_FLOOR.ink2, onFill("--fill-2"));
+  const ink2 = inkStep(ink, worst(["canvas", "surface", "inset", "hover"]), r.ink2 * spread,
+    imported ? IMPORTED_INK2_FLOOR : CONTRAST_FLOOR.ink2, imported ? onSelectedRow : onFill("--fill-2"));
   const ink3 = inkStep(ink, worst(["canvas", "surface", "inset"]), r.ink3 * spread, CONTRAST_FLOOR.ink3, onFill("--fill-1"));
   const tip = r.tooltip({ bg: page, ink, ink2 });
 
@@ -669,14 +683,15 @@ export function themeSwatches(name: ThemeName, mode: Mode): [string, string, str
  * through the whole API rather than completing the table.
  *
  * Derivation stays pure: `deriveVars` still takes a seed and returns a palette, and nothing here
- * changes what a given seed produces. What the registry changes is only which NAMES resolve to one.
+ * changes what a given seed produces. The registry changes which NAMES resolve to one, and holds an
+ * import's `--ink-2` to a higher floor (`IMPORTED_INK2_FLOOR`).
  */
 let customThemes: readonly ThemeDef[] = [];
 
 /** Replace the imported set. The app calls this once on boot and again whenever the themes folder
  *  changes; it is a replace rather than a merge so a theme deleted on disk stops resolving. */
 export function setCustomThemes(defs: readonly ThemeDef[]): void {
-  customThemes = defs;
+  customThemes = defs.map((def) => ({ derive: deriveImported, ...def }));
 }
 
 /** Everything a name may resolve to: the vendored palettes, then the imported ones. Imports come
