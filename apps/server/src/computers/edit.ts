@@ -3,6 +3,7 @@ import type { CloudHostService } from "../cloud/hosts";
 import { CtlError } from "../ctl/errors";
 import type { CloudHostsStore, Computer } from "../store/cloud-hosts";
 import { NotFoundError } from "../store/rows";
+import { refuseUnlisted } from "./drivers";
 import { sshKeyComment } from "./ssh-keys";
 
 /** DevPod's four, from what a provider says about a machine. A machine between two states is busy. */
@@ -113,6 +114,7 @@ export class ComputerEdits {
         throw new CtlError("CLOUD_SPEC_FIXED", `${option?.label ?? key} can only be chosen when ${computer.name} is made`);
       }
     }
+    if (computer.spec) refuseUnlisted(driver, computer.spec, Object.fromEntries(options));
     const restarting = options.flatMap(([key, value]) => {
       const option = driver.options.find((o) => o.key === key)!;
       return option.mutable === "restart" && String(value) !== String(computer.spec![key as keyof CloudHostSpec]) ? [option] : [];

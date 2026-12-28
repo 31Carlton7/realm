@@ -6,6 +6,7 @@ import type { Duplex } from "node:stream";
 import type { ZodTypeAny, z } from "zod";
 import { parseWireMessage, type EventName, type EventPayload, type RpcResponse } from "@realm/contracts";
 import type { HandshakeLimiter } from "../access/limiter";
+import { CtlError, LinkError } from "../ctl/errors";
 import { RpcError } from "../store/rows";
 import { cliMayCall, type ServerOwner } from "./cli-methods";
 
@@ -299,7 +300,8 @@ export class RpcServer {
    * One call in process, down exactly the socket's path: the method's schema parses the params, the
    * handler runs, and its result comes back — with no socket, so the handler sees `client: null`.
    * Failures reject with the RpcError a socket would have been sent: the handler's own code kept,
-   * METHOD_NOT_FOUND and INVALID_PARAMS as the socket words them, anything else INTERNAL.
+   * METHOD_NOT_FOUND and INVALID_PARAMS as the socket words them, a CtlError's code kept (`toRpcError`),
+   * anything else INTERNAL.
    */
   async call(method: string, params: unknown, ctx: CallContext = IN_PROCESS): Promise<unknown> {
     try {
@@ -375,9 +377,11 @@ export class RpcServer {
   }
 }
 
-/** Only RpcError codes cross the wire; everything else is INTERNAL. */
+/** RpcError and CtlError codes cross the wire; everything else is INTERNAL. A LinkError's code is
+ *  another Realm's or a dropped link's (DISCONNECTED, TIMEOUT), which a client reading this server's
+ *  codes would take for its own, so it is INTERNAL too. */
 function toRpcError(e: unknown): { code: string; message: string } {
-  if (e instanceof RpcError) return { code: e.code, message: e.message };
+  if (e instanceof RpcError || (e instanceof CtlError && !(e instanceof LinkError))) return { code: e.code, message: e.message };
   const message = typeof e === "object" && e !== null && "message" in e ? String((e as { message: unknown }).message) : String(e);
   return { code: "INTERNAL", message };
 }

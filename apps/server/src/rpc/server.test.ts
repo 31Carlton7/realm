@@ -2,6 +2,8 @@ import { describe, expect, it, afterEach } from "vitest";
 import WebSocket from "ws";
 import { z } from "zod";
 import { RpcServer, acceptsHandshake, tokenProtocol, type CallContext } from "./server";
+import { connect as dial } from "../ctl/client";
+import { CtlError } from "../ctl/errors";
 import { NotFoundError, RpcError } from "../store/rows";
 
 let server: RpcServer;
@@ -57,6 +59,38 @@ describe("RpcServer", () => {
     const r2 = (await nextMessage(ws)) as { error: { code: string } };
     expect(r2.error.code).toBe("INTERNAL");
     ws.close();
+  });
+});
+
+describe("RpcServer and CtlError", () => {
+  let other: RpcServer | undefined;
+  afterEach(async () => { await other?.close(); other = undefined; });
+
+  it("sends a CtlError's own code, on the socket and in process, with its words", async () => {
+    server = new RpcServer();
+    server.register("edit", z.object({}), async () => { throw new CtlError("HOST_BUSY", "A turn is running on build-box."); });
+    const ws = await connect(await server.listen(0));
+    ws.send(JSON.stringify({ id: "1", method: "edit", params: {} }));
+    expect(await nextMessage(ws)).toEqual({ id: "1", ok: false, error: { code: "HOST_BUSY", message: "A turn is running on build-box." } });
+    ws.close();
+    await expect(server.call("edit", {})).rejects.toMatchObject({ code: "HOST_BUSY", message: "A turn is running on build-box." });
+    await expect(server.call("edit", {})).rejects.toBeInstanceOf(RpcError);
+  });
+
+  it("sends INTERNAL for a code another Realm answered over a link, or for the link dropping", async () => {
+    other = new RpcServer();
+    other.register("sessions.move", z.object({}), async () => { throw new RpcError("SESSION_BUSY", "a turn is running there"); });
+    other.register("hangs", z.object({}), () => new Promise(() => {}));
+    const link = await dial({ kind: "url", url: `ws://127.0.0.1:${await other.listen(0)}`, token: "t", ca: null, allowPlaintext: false });
+    server = new RpcServer();
+    server.register("relay", z.object({}), () => link.call("sessions.move"));
+    server.register("dropped", z.object({}), async () => {
+      const call = link.call("hangs");
+      await other!.close();
+      return call;
+    });
+    await expect(server.call("relay", {})).rejects.toMatchObject({ code: "INTERNAL", message: "a turn is running there" });
+    await expect(server.call("dropped", {})).rejects.toMatchObject({ code: "INTERNAL", message: "the Realm server closed the connection" });
   });
 });
 
