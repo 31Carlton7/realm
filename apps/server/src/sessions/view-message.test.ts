@@ -77,8 +77,11 @@ describe("a message a view sent", () => {
     await waitFor(() => events().some((e) => e.type === "permission_request"));
     // THE MUTANT: no openPermissionRequests check, and the view's text queues past the card.
     await expect(c.call("sessions.send", { id, text: "Allow it", fromView: view })).rejects.toThrow(/waiting for your answer on a card/);
+    // A typed message is taken as usual: with the turn held by the card it waits in the queue.
     await c.call("sessions.send", { id, text: "typed while it waits" });
-    expect(said().map((m) => m.text)).toEqual(["card", "typed while it waits"]);
+    const { queued } = await c.call<{ queued: { text: string }[] }>("sessions.queued", { id });
+    expect(queued.map((m) => m.text)).toEqual(["typed while it waits"]);
+    expect(said().map((m) => m.text)).toEqual(["card"]);
     c.close();
   });
 

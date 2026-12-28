@@ -249,7 +249,7 @@ export type AgentViewSender = z.infer<typeof AgentViewSenderSchema>;
  *  separators, bidi marks, embeddings, overrides and isolates, zero-width and joiner characters, soft
  *  hyphen, fillers, variation selectors, interlinear annotation marks, and Unicode tags. Each can make
  *  the text a person reads differ from the text that is sent. */
-const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\u{1D173}-\u{1D17A}\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{1D173}-\u{1D17A}\u{E0000}-\u{E007F}]|\p{Variation_Selector}|\u034F|\u17B4|\u17B5/u;
 /** The two of them an emoji needs, one at a time: a joiner between two emoji, and the selector that
  *  asks for an emoji's colour picture right after it. Anywhere else they hide data. */
 const EMOJI_JOINER = /(?<=\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})?)\u200D(?=\p{Extended_Pictographic})/gu;

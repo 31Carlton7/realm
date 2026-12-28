@@ -3,7 +3,10 @@ import { reportGestures } from "./agent-view-gestures";
 
 /** The frame preload's ear for presses, fed the events one physical act makes, in Chromium's order. */
 
-type Fake = Partial<PointerEvent & KeyboardEvent> & { type: string };
+type Fake = Partial<Omit<PointerEvent & KeyboardEvent, "target">> & { type: string; target?: Partial<HTMLElement> };
+const input = (type: string) => ({ tagName: "INPUT", type }) as Partial<HTMLInputElement>;
+/** A key went to `el`, inside a shadow root where target is only the host. */
+const keyIn = (el: Partial<HTMLElement>, key: string, more: Fake | object = {}): Fake => ({ type: "keydown", key, target: { tagName: "X-HOST" }, composedPath: () => [el as EventTarget], ...more });
 function frame() {
   const listeners = new Map<string, ((e: Event) => void)[]>();
   const report = vi.fn();
@@ -11,7 +14,7 @@ function frame() {
     expect(capture).toBe(true);
     listeners.set(type, [...(listeners.get(type) ?? []), fn]);
   } } as Pick<Window, "addEventListener">, report);
-  const fire = (...events: Fake[]) => { for (const e of events) for (const fn of listeners.get(e.type) ?? []) fn({ isTrusted: true, isPrimary: true, button: 0, ...e } as Event); };
+  const fire = (...events: Fake[]) => { for (const e of events) for (const fn of listeners.get(e.type) ?? []) fn({ isTrusted: true, isPrimary: true, button: 0, composedPath: () => [], ...e } as unknown as Event); };
   return { fire, report };
 }
 const press = [{ type: "pointerdown" }, { type: "pointerup" }, { type: "click" }];
@@ -57,5 +60,26 @@ describe("a press in an agent view", () => {
     expect(report).not.toHaveBeenCalled();
     fire(...press);
     expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it("is nothing for Space typed in a field, or Enter that makes a new line, or keys an input method is composing", () => {
+    const { fire, report } = frame();
+    // THE MUTANT: count Space wherever it goes, and a view can send at every word the person types. Or
+    // read e.target, the shadow root's host, and a field inside one takes Space as a press.
+    fire(keyIn(input("text"), " "), keyIn(input("search"), " "), keyIn({ tagName: "TEXTAREA" }, " "), keyIn({ tagName: "SELECT" }, " "));
+    fire(keyIn({ tagName: "DIV", isContentEditable: true }, " "));
+    // THE MUTANT: count Enter in any field, and every new line in a textarea or editable text is a gesture.
+    fire(keyIn({ tagName: "TEXTAREA" }, "Enter"), keyIn({ tagName: "P", isContentEditable: true }, "Enter"), keyIn({ tagName: "SELECT" }, "Enter"));
+    // THE MUTANT: no isComposing check, and the Enter that commits a word in an input method counts.
+    fire(keyIn(input("text"), "Enter", { isComposing: true }), keyIn({ tagName: "BUTTON" }, " ", { isComposing: true }));
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("is one gesture for Enter in a one-line field, which submits its form, and for Space on a button, checkbox or radio", () => {
+    const { fire, report } = frame();
+    fire(keyIn(input("text"), "Enter"));
+    expect(report).toHaveBeenCalledTimes(1);
+    fire(keyIn({ tagName: "BUTTON" }, " "), keyIn(input("checkbox"), " "), keyIn(input("radio"), " "), keyIn({ tagName: "DIV", isContentEditable: false }, " "));
+    expect(report).toHaveBeenCalledTimes(5);
   });
 });
