@@ -314,8 +314,8 @@ const frames = (read = "null") => main(`(async () => {
   const { webContents } = require("electron");
   const out = [];
   for (const wc of webContents.getAllWebContents()) for (const f of wc.mainFrame.framesInSubtree) {
-    if (!f.url.includes(".agent-view.localhost")) continue;
     let data = null;
+    try { if (!f.url.includes(".agent-view.localhost")) continue; } catch { continue; }
     try { data = await Promise.race([f.executeJavaScript(${js(read)}), new Promise((r) => setTimeout(() => r("timeout"), 3000))]); } catch (e) { data = "error: " + e.message; }
     // A frame can go while it is read (a view that leaves, a child taken away); it is then left out.
     try { out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data }); } catch {}
@@ -1029,8 +1029,9 @@ const drawnView = async (prompt, title) => { await send(prompt); await until(() 
 /* ── The tab and the state a view keeps (slice 2) ──────────────────────────────────────────────── */
 
 const tabSection = `document.querySelector(".app-view-pane section.agent-view")`;
-/** The value of the budget's Stay slider in every frame that has one, and the page's sections for it. */
-const stays = async () => (await frames(`typeof stay !== "undefined" ? stay.value : null`)).map((f) => f.data).filter((d) => typeof d === "string");
+/** The value of the budget's Stay slider in every frame that has one and has loaded (a kept value goes
+ *  back in at DOMContentLoaded, after the slider is there), and the page's sections for it. */
+const stays = async () => (await frames(`document.readyState === "complete" && typeof stay !== "undefined" ? stay.value : null`)).map((f) => f.data).filter((d) => typeof d === "string");
 const budgetNow = () => ev(`(() => { const s = ${sectionOf("Trip budget")}; const t = ${tabSection};
   return { inlineFrame: !!s?.querySelector("iframe"), inlineWhere: s?.querySelector(".app-view-where")?.textContent ?? null,
     tabFrame: !!t?.querySelector("iframe"), tabWhere: t?.querySelector(".app-view-where")?.textContent ?? null,
