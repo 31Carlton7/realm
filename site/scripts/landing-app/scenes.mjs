@@ -70,11 +70,11 @@ export const SCENES = {
   },
   "space-docs": {
     async set(d) {
-      const { title, then } = first("docs")
+      const { title, reply } = first("docs")
       await d.open("docs", title)
       await d.documents("docs", title, ["proposal.md", "plants.csv"])
       await d.divide(440)
-      await d.send("docs", title, then)
+      await d.send("docs", title, reply)
       await d.sleep(6000)
       await d.read("fits on one page now")
     },
@@ -227,7 +227,7 @@ export const SCENES = {
       const { id } = d.session("harbor", review.title), started = Date.now()
       await d.send("harbor", review.title, review.send)
       await d.idle(id)
-      await d.send("harbor", review.title, review.then)
+      await d.send("harbor", review.title, review.reply)
       await d.idle(id)
       const wait = (await d.events(id)).findLast((e) => e.type === "tool_result").payload.content
       await d.api.call("sessions.send", { id, text: review.after, afterGroupId: /group (\w+)/.exec(wait)[1] })

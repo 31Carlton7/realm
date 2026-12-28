@@ -12,7 +12,7 @@ export const SPACES = [
   {
     id: "harbor", name: "Harbor API", picture: "harbor.svg", color: "#5a4fc4", team: CODE_TEAM, repo: true,
     sessions: [
-      { title: "Review the auth PR before merge", send: "Review the auth PR (#214) before I merge it. Check security, tests and docs.", then: "How long does a session token last right now?", after: "Make it 12 hours once the review is done." },
+      { title: "Review the auth PR before merge", send: "Review the auth PR (#214) before I merge it. Check security, tests and docs.", reply: "How long does a session token last right now?", after: "Make it 12 hours once the review is done." },
       quiet("Add rate limiting to the API", HOUR), quiet("Draft the release notes", 2 * HOUR),
       { title: "Fix logouts on refresh", send: "People get logged out when they refresh. Find out why and fix it." },
       made("Quiz me on rate limits and keys", 4 * MINUTE, "guides/Rate limits and keys, study guide.html"),

@@ -88,7 +88,7 @@ export const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
 export const quiet = (title, ago) => ({ title, ago, send: title })
 
 /**
- * The spaces in the order of the window's rail. A session's `send` is its first message and `then` the next;
+ * The spaces in the order of the window's rail. A session's `send` is its first message and `reply` the next;
  * `ago` is how long since it last spoke, and `early` one that has answered before its window opens. The first of
  * each is the one its picture shows.
  */
@@ -106,7 +106,7 @@ export const SPACES = [
     id: "docs", name: "Riverside Garden", picture: "garden.svg", color: "#3fae62",
     team: [LEAD, mate("Editor", "drop", "violet", "Cuts every draft by a third."), mate("Researcher", "hexagon", "green", "Finds the source for every claim.")],
     sessions: [
-      { title: "Tighten the grant proposal", send: "Cut the grant proposal to one page and put the budget in a table.", early: true, then: "Good. Make the opening warmer, it’s for parents too." },
+      { title: "Tighten the grant proposal", send: "Cut the grant proposal to one page and put the budget in a table.", early: true, reply: "Good. Make the opening warmer, it’s for parents too." },
       quiet("Plants that like wet soil", 2 * HOUR), quiet("Letter to the school board", DAY), quiet("Volunteer days in April", 2 * DAY),
       quiet("Compare rain barrels", 3 * DAY), quiet("Ask the district about drainage", 4 * DAY), quiet("Name the two beds", 5 * DAY), quiet("Signs for each bed", 6 * DAY),
     ],
