@@ -44,7 +44,7 @@ export function DictationTab() {
         <li className="settings-row" data-setting="voice-voice">
           <div className="settings-row-main">
             <span className="settings-row-name">Voice</span>
-            <span className="settings-row-detail">Download more natural voices in System Settings ▸ Accessibility</span>
+            <span className="settings-row-detail">Download a more natural Premium or Enhanced voice in System Settings ▸ Accessibility</span>
           </div>
           <select aria-label="Voice" value={prefs.voice ?? ""} disabled={off}
             onChange={(e) => run(() => setVoicePrefs({ voice: e.target.value || null }))}>
