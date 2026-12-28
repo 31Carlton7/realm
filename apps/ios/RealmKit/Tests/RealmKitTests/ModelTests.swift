@@ -92,6 +92,21 @@ struct ModelTests {
         #expect(try JSONDecoder().decode(Home.self, from: try JSONEncoder().encode(home)) == home)
     }
 
+    @Test func aPermissionCarriesItsWholeCommandOnlyWhenTheMacSentOne() throws {
+        let rows = try Self.decode([TranscriptRow].self, #"""
+        [{"key":"r:1","seq":1,"kind":"request","requestId":"a","tool":"Bash","title":"Allow Bash?","summary":"ls -la","command":"ls -la","state":"pending","questions":null},
+         {"key":"r:2","seq":2,"kind":"request","requestId":"b","tool":"Bash","title":"Allow Bash?","summary":"pnpm test","state":"pending","questions":null}]
+        """#)
+        guard case .request(let whole) = rows[0].content, case .request(let firstLine) = rows[1].content else {
+            Issue.record("the request rows did not decode")
+            return
+        }
+        #expect(whole.command == "ls -la")
+        // A Mac before the field, or a command longer than one line, sends none.
+        #expect(firstLine.command == nil)
+        #expect(try JSONDecoder().decode([TranscriptRow].self, from: try JSONEncoder().encode(rows)) == rows)
+    }
+
     @Test func aQuestionSaysWhetherItTakesWordsOfYourOwn() throws {
         let questions = try Self.decode([Question].self, #"""
         [{"question":"Which?","header":"H","multiSelect":false,"options":[{"label":"A"}]},

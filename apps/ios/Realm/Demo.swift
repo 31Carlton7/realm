@@ -17,10 +17,23 @@ enum Demo {
         model.work.stageDemo(teammates: teammates)
         if let tab = UserDefaults.standard.string(forKey: "demoTab").flatMap(MainTab.init(rawValue:)) { model.tab = tab }
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
+        if searchWords != nil { model.todaySearching = true }
+        model.stageDemo(request: TranscriptRow.Request(requestId: "r-hotels", tool: "Bash", title: "Send emails",
+                                                       summary: "python3 mail.py --to hotels.csv --ask rates",
+                                                       command: "python3 mail.py --to hotels.csv --ask rates", state: .pending, questions: nil),
+                        in: hotels.id)
+        model.stageDemo(request: TranscriptRow.Request(requestId: "r-price", tool: "AskUserQuestion", title: "Price per night",
+                                                       summary: "", state: .pending, questions: [priceQuestion]),
+                        in: price.id)
     }
 
     /// `-demoSearch <words>`: Home opens with search showing those words.
     static var searchWords: String? { on ? UserDefaults.standard.string(forKey: "demoSearch") : nil }
+
+    static let priceQuestion = Question(question: "Price per night for the hotel?", header: "Price", multiSelect: false,
+                                        options: [QuestionOption(label: "Under €120", description: nil),
+                                                  QuestionOption(label: "€120 to €200", description: nil),
+                                                  QuestionOption(label: "Any", description: nil)])
 
     static let teammates = [
         Teammate(id: "planner", spaceId: "trip", name: "Trip planner", handle: "planner", brief: "Plans trips: Lisbon, Porto",

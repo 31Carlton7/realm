@@ -88,6 +88,10 @@ final class AppModel {
     var tab = MainTab.home
     /// New chat, from the button floating over the tab bar.
     var newChatShown = false
+    /// Today hands its Search to the Home before it, which searches in place.
+    var todaySearching = false
+    /// The permission, plan or question each waiting session asks, by session, as Today last read it.
+    private(set) var waitingRequests: [String: TranscriptRow.Request] = [:]
     /// Said after a memory is saved, made or deleted here, so the lists that show it read it again.
     var memoryChanges = 0
     /// Settings, in its sheet over Home.
@@ -842,6 +846,31 @@ final class AppModel {
             report(error)
         }
     }
+
+    /// Reads what each waiting session asks, so Today can answer it from the row: from a session open
+    /// here, else from its last rows on the Mac, closing it again unless it was opened meanwhile.
+    func peekRequests(_ sessionIds: [String]) async {
+        for id in sessionIds {
+            if let transcript = store.transcripts[id] {
+                waitingRequests[id] = PendingRequest.first(in: transcript, outbox: store.outbox)?.request
+                continue
+            }
+            guard let api, isConnected, !visibleSessions.contains(id) else { continue }
+            guard let opened = try? await api.openSession(id: id, limit: Self.peekedRows) else { continue }
+            if !visibleSessions.contains(id) { try? await api.closeSession(id: id) }
+            waitingRequests[id] = opened.rows.lazy.compactMap { row -> TranscriptRow.Request? in
+                guard case .request(let request) = row.content, request.state == .pending else { return nil }
+                return request
+            }.first
+        }
+    }
+
+    /// Enough of a waiting session's last rows to hold what it waits on.
+    static let peekedRows = 20
+
+    #if DEBUG
+    func stageDemo(request: TranscriptRow.Request, in sessionId: String) { waitingRequests[sessionId] = request }
+    #endif
 
     /// The session again with as many of its rows as the Mac sends, for a find that has reached the
     /// oldest of the rows here.
