@@ -26,38 +26,65 @@ pnpm dev        # http://localhost:3100
 
 ## The landing page
 
-`app/page.tsx` renders `components/realms/RealmsHome`: one flight across a field of Realm's mark,
-scrubbed by the reader's scroll and drawn by one WebGPU canvas behind the whole page (`Flight`, the
-stage in `components/realms/stage.ts` on the runtime in `components/field/`). The layout is the DOM's
-and the field reads it every frame from `data-field-anchor`: `copy` and `portal` for the opening's
-words and window, `k:<id>` for the words a stop is composed around (or `p:<id>` for its picture, where
-the words stand above it), `s:<id>` for the slot a chapter's picture lands in, `c:<name>` for any other
-words the field keeps its light off.
+`app/page.tsx` renders `components/ruled/RuledLanding`: a sky with Realm's window in it, then one ruled
+column, 1248 wide, whose sections meet at a line with a node of the mark's hexagon at each end.
 
 | Section | Component | What it does |
 | --- | --- | --- |
-| Opening | `realms/HeroParts`, `home/mini/MiniRealm` | The newest release's link, the headline, and a working sample of Realm's window you can click through, labelled as one; its copy is `content/mini-realm.ts`. |
-| What a realm holds | `realms/Chapter` (`stacked`) | The six things a space holds, then the whole window across the page. |
-| The claims | `realms/Chapter`, `realms/Screen` | One chapter per claim in `content/home.ts`, sides alternating: the words, and the part of the window the claim is about, photographed on its own. |
-| Teams | `realms/Team`, `lib/teammate-icon` | A space's teammates, clickable, with a teammate's icon at each of the team's doors in the field. |
-| Facts, questions | `realms/RealmsHome` | Where the work lives, and the questions. |
-| Close | `realms/RealmsHome` | The download once more as the camera climbs off the field. |
+| Opening | `ruled/Shot` (`Sky`), `ruled/Spaces` | The headline, the download, and Realm's window with three spaces to pick between. The picker is three radio buttons and CSS, so it works before the page's script runs. |
+| Agents | `ruled/Agents` | The coding agents Realm runs, by their own marks and wordmarks (`public/landing/agents/`, from `@lobehub/icons-static-svg` 1.107.0, MIT). Each is grey until the pointer is on it. |
+| Tiles | `Section`, `Tile` in `ruled/Parts` | Three crops of the app in a row, one claim each. |
+| Steps, sub-agents, Library | `Split`, `Feature` in `ruled/Parts`, `ruled/Window` | A claim beside or over the part of the window it is about, on a sky (`Stage`). |
+| Where it runs | `ruled/Drawings` | Three line drawings on the mark's geometry: the folder, the gateway, the closed box. |
+| Realm and the terminal | `ruled/Versus` | `comparison` in `content/home.ts` as a table; a stack of rows on a phone. |
+| Phone, close | `ruled/RuledLanding` | The iPhone app, and the download once more, on the sky. |
+| What's new | `ruled/Writing` | The newest articles, then releases, three in all, with no cover twice. |
 
-Words over the field stand on a pane of it (`realms/FieldPanel`): the field blurred and dimmed behind
-them, a hairline edge, and the blur carried a little past it. The composite pass dims the field inside
-exactly the pane's rounded rect and nowhere else.
+The headline is `site.headline` and the version is the changelog's newest release, so neither is written
+in the page. The header's star count is GitHub's, asked for once an hour (`lib/github.ts`); when GitHub
+does not answer, the button is the mark alone.
 
-A picture is `realms/Screen`: a capture at its own size and shape, never cropped by the page, with the
-surface's own corner and the one-device-pixel inset outline, set on a plate of the field's dark lit
-from above — a rim of the doorways' light, the lattice in its margin, the pointer's lamp on the rim in
-the flight. Its caption hangs from the middle of the plate's foot on a tab cut from it, and the hero's
-working sample wears the same plate with its label on the top edge. A claim can name a narrower
-capture for phones (`phone` in `content/home.ts`), taken in a window a phone's width.
+`/worlds` keeps the landing page before this one and `/2025` the one before that; neither is linked or
+indexed.
 
-The rules it keeps: every effect argues something the copy also says, motion follows the reader
-rather than looping, `prefers-reduced-motion` drops the transitions, and a picture is either a real
-capture or plainly drawn. Focus rings draw inside a clipped surface (the hero window, a card, a
-scrolling tab row) so the clip cannot cut them off.
+### Its pictures
+
+Everything in `public/landing/` is made by a script, and nothing on the page is drawn larger than its
+file:
+
+- `node scripts/shoot-landing.mjs <realm-3-0-design folder> [name…]` lays each scene of the 3.0 design
+  out at the app's own size and photographs it at three or four pixels to the point, in light and dark.
+  `content/landing.json` records the sizes `ruled/Shot` puts in `srcset`.
+  `DRAFT=<folder>` writes one PNG of each to look at and leaves the site's files alone.
+- `scripts/landing-art/` holds what is on the screens in those scenes: Ridgeline, the trail app an agent is
+  building (`trail`, `ridgeline`), the web pages and Library previews (`pages`), the four spaces that are
+  not about code (`everyday`: a document, a spreadsheet, a booking in the browser, a lab report), and the
+  teammates and agents, drawn from the same marks the app uses (`teammates`, `marks`). `iphone` draws the phone, at an iPhone 17 Pro's
+  measurements, because Apple's own frame art may not be redistributed.
+- `node scripts/render-sky.mjs` draws the sky with a shader and encodes it in Display P3. `--draft`
+  writes small ones to `.captures/sky` to look at.
+- `node scripts/render-grain.mjs` draws the grain, a 192px tile laid at the screen's own pixels.
+
+A picture is AVIF with full-resolution colour, because small coloured text goes soft without it, and one
+WebP for a browser with no AVIF. Both looks are in the markup and only the one in use is fetched.
+
+The opening walks through seven spaces by itself. `ruled/Spaces` lists them, and the order is also the
+rail's in every picture (`SPACES` in `landing-art/pages.mjs`), so a new one means shooting all seven
+again. `ruled/Tour` moves the picker on when the wash across the chosen tab ends, which is a CSS
+animation: change its length in `ruled.module.css`. It holds while a tab is pointed at or the opening is
+off screen, stops when a space is picked by hand, and starts stopped for a reader who asks for less
+motion or less data. With no script the tabs are plain radio buttons.
+
+The Personal space's picture is a crop of Frederic Church's "Twilight in the Wilderness", from the
+Cleveland Museum of Art's open collection (CC0). The campsites are public-domain photographs from
+Wikimedia Commons: [East Lake Campground](https://commons.wikimedia.org/wiki/File:EAST_LAKE_CAMPGROUND-DESCHUTES-105_(28698439706).jpg)
+(US Forest Service), [Stanton Mountain](https://commons.wikimedia.org/wiki/File:Stanton_Mountain_reflected_in_Lake_McDonald.jpg),
+[Jackson Lake](https://commons.wikimedia.org/wiki/File:Jackson_Lake_Reflection.jpg) (both National Park
+Service) and [Rocky Mountain National Park](https://commons.wikimedia.org/wiki/File:Rocky_Mountain_National_Park_lake_reflection.jpg). The names on the screens are made up: keep real
+projects, people and accounts out of them.
+
+Words over the sky stand in a `data-clear` block (`tests/clear-text.test.mjs` refuses any that do not),
+and `node scripts/check-hero-text.mjs` measures them against the pixels behind them.
 
 ## The docs
 
@@ -79,8 +106,11 @@ that is not there, or a figure whose capture was never taken. A figure is a whol
 the one surface it is about at the size it has in the app. Re-run it after a capture run retakes a
 scene, and re-read every caption beside what it rewrote.
 
-The layout (`app/docs/layout.tsx`) is the site's header and footer round a map of every page and the
-page itself. Below 1024px the map folds into one control at the head of the page.
+`/docs` is a front page of ruled cells under Realm's window, its four parts numbered on the picture. Every
+other page (`app/docs/(pages)/`) stands between two maps: the docs' own on the left, and the page's
+sections on the right with the one being read marked. Below 1240px the page's sections fold under its
+first lines, and below 1024px the docs' map folds into one control at the head of the page. A figure is a
+band across the column with the picture on it and its caption under that.
 
 ## The blog
 

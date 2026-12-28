@@ -220,7 +220,7 @@ export type Comparison = { task: string; realm: string; terminal: string }
 
 /** The same jobs, in Realm and in a terminal. */
 export const comparison: Comparison[] = [
-  { task: "Run your agent", realm: "Pick Claude Code, Codex, Cursor, Gemini or Antigravity for each session, each signed in the way it already is.", terminal: "Launch the agent from your shell" },
+  { task: "Run your agent", realm: "Pick Claude Code, Codex, Cursor, Gemini or Antigravity for each session", terminal: "Launch the agent from your shell" },
   { task: "Switch projects", realm: "Reopen a space and its saved panes", terminal: "Change directories or switch terminal tabs" },
   { task: "Review code changes", realm: "Open a turn’s diff from its changed-files list", terminal: "Inspect with Git or an editor" },
   { task: "Check an app", realm: "Open a browser or simulator beside the session", terminal: "Open the browser or simulator separately" },

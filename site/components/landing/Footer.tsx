@@ -1,6 +1,7 @@
 import Link from "next/link"
 
 import backdrops from "@/content/backdrops.json"
+import { ModeSwitch } from "@/components/site/ModeSwitch"
 import s from "@/components/site/site.module.css"
 import { latestRelease } from "@/lib/changelog"
 import { site } from "@/lib/site"
@@ -9,9 +10,8 @@ import { Mark } from "./Mark"
 import l from "./landing.module.css"
 
 /**
- * The site's foot on every page: the mark and the version, the links, and who makes Realm. A page that
- * shows the picture behind the new session passes `credits` for it; the landing page's hero no longer
- * does.
+ * The site's foot on every page: the mark, the links, who makes Realm, the newest version, and the light
+ * and dark switch. A page that shows the picture behind the new session passes `credits` for it.
  */
 export function Footer({ credits = false }: { credits?: boolean }) {
   return (
@@ -30,7 +30,6 @@ export function Footer({ credits = false }: { credits?: boolean }) {
         <a className={s.brand} href="/">
           <Mark className={s.brandMark} />
           <span>Realm</span>
-          <span className={s.ver}>{latestRelease.version.replace(/^v/, "")}</span>
         </a>
         <nav className={s.footLinks} aria-label="More">
           <Link href="/#product">Product</Link>
@@ -38,11 +37,13 @@ export function Footer({ credits = false }: { credits?: boolean }) {
           <Link href="/changelog">Changelog</Link>
           <Link href="/docs">Docs</Link>
           <Link href="/#download">Download</Link>
-          <a href={site.repo}>Source</a>
+          <a href={site.repo}>GitHub</a>
         </nav>
-        <span className={s.meta}>
-          Free and open source. Made by <a href={site.author.site.href}>{site.author.name}</a>.{" "}
-          <a href={site.author.x.href}>{site.author.x.handle}</a>
+        <span className={s.footEnd}>
+          <span className={s.meta}>
+            Made by <a href={site.author.site.href}>{site.author.name}</a>. Version&nbsp;<span className={s.ver}>{latestRelease.version.replace(/^v/, "")}</span>
+          </span>
+          <ModeSwitch />
         </span>
       </div>
     </footer>

@@ -1,11 +1,12 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { Contents } from "@/components/changelog/Contents"
+import d from "@/components/docs/docs.module.css"
 import { DocsProse } from "@/components/docs/DocsProse"
 import { inline } from "@/components/docs/inline"
+import { OnThisPage } from "@/components/docs/OnThisPage"
 import { PrevNext } from "@/components/docs/PrevNext"
-import u from "@/components/site/site.module.css"
+import { Nodes } from "@/components/ruled/Parts"
 import { allDocs, docBySlug, groupOf, headings, isUnlisted, neighbours } from "@/lib/docs"
 
 type Params = { params: Promise<{ slug: string }> }
@@ -33,8 +34,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 /**
  * One docs page: its group and title, the lede, the body, and the way on. Beside a wide page, a map of
- * its sections that marks the one being read (the changelog's rail); on a narrower one the same map
- * folds under the lede, where it is one tap rather than a column.
+ * its sections that marks the one being read; on a narrower one the same map folds under the lede, where
+ * it is one tap rather than a column.
  */
 export default async function DocPage({ params }: Params) {
   const { slug } = await params
@@ -44,44 +45,35 @@ export default async function DocPage({ params }: Params) {
   const group = groupOf(slug)
   const sections = headings(doc.body).filter((heading) => heading.level === 2)
   const { previous, next } = neighbours(slug)
+  const mapped = sections.length >= 2
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,44rem)_12.5rem] xl:justify-between xl:gap-x-12">
-      <article aria-labelledby="doc-title" className="min-w-0 max-w-[44rem]">
-        <header className="mb-12">
-          {group ? <p className={u.meta}>{group.title}</p> : null}
-          <h1 id="doc-title" className={`${u.display} mt-2`}>
-            {doc.title}
-          </h1>
-          <p className={`${u.lede} mt-[18px] max-w-[51ch]`}>{inline(doc.summary)}</p>
-          {sections.length >= 2 ? (
-            <details className="group mt-7 rounded-[12px] bg-canvas xl:hidden">
-              <summary className="row-link flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 rounded-[12px] px-4 text-[14px] text-ink-2 [--row-hover:var(--color-surface)] [&::-webkit-details-marker]:hidden">
-                On this page
-                <span aria-hidden className="text-ink-3 transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none">
-                  ›
-                </span>
-              </summary>
-              <ol className="px-4 pb-3">
+    <div className={d.page}>
+      <article className={d.article} aria-labelledby="doc-title">
+        <header className={d.head}>
+          {group ? <p>{group.title}</p> : null}
+          <h1 id="doc-title">{doc.title}</h1>
+          <p className={d.lede}>{inline(doc.summary)}</p>
+          {mapped ? (
+            <details className={d.fold}>
+              <summary>On this page</summary>
+              <ol>
                 {sections.map((section) => (
                   <li key={section.id}>
-                    <a href={`#${section.id}`} className="flex min-h-10 items-center text-[15px] text-ink-2 hover:text-ink">
-                      {section.text}
-                    </a>
+                    <a href={`#${section.id}`}>{section.text}</a>
                   </li>
                 ))}
               </ol>
             </details>
           ) : null}
         </header>
-        <DocsProse blocks={doc.body} />
+        <div className={d.body}>
+          <Nodes />
+          <DocsProse blocks={doc.body} />
+        </div>
         <PrevNext previous={previous ?? "home"} next={next} />
       </article>
-      <div className="hidden xl:block">
-        {sections.length >= 2 ? (
-          <Contents items={sections.map((section) => ({ id: section.id, label: section.text }))} />
-        ) : null}
-      </div>
+      <div className={d.toc}>{mapped ? <OnThisPage items={sections.map(({ id, text }) => ({ id, label: text }))} /> : null}</div>
     </div>
   )
 }

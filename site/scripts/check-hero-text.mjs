@@ -1,11 +1,11 @@
 // Local proof, not part of the build: the landing page's hero text never sits on a busy picture, and
-// holds its contrast, in light and dark. The Worlds hero is drawn as its one still frame (`?anim=off`,
-// as under Reduce Motion), then every word is hidden (visibility, so nothing moves) and photographed
-// again, and the ground inside each line of the hero's copy is read line by line
-// (Range.getClientRects per text node). A line fails if more than BUSY of its ground strays more than
-// STEP levels from the line's median, as a tile's frame or a pane would, or if the text's own colour
-// falls under MIN_CONTRAST against the worst of that ground. Words on a button stand on its own fill,
-// so they are left to scripts/check-contrast.mjs.
+// holds its contrast, in light and dark, over the sky (`data-sky`) and, at /worlds, over the Worlds
+// hero drawn as its one still frame (`?anim=off`, as under Reduce Motion). Every word is hidden
+// (visibility, so nothing moves) and photographed again, and the ground inside each line of the copy is
+// read line by line (Range.getClientRects per text node). A line fails if more than BUSY of its ground
+// strays more than STEP levels from the line's median, as a tile's frame or a pane would, or if the
+// text's own colour falls under MIN_CONTRAST against the worst of that ground. Words on a button stand
+// on its own fill, so they are left to scripts/check-contrast.mjs.
 //
 //   node scripts/check-hero-text.mjs <url> <out-dir> <cdp-port>
 //
@@ -123,25 +123,37 @@ const shot = async (clip) => Buffer.from((await send("Page.captureScreenshot", {
 // ---- In the page ----
 function lines() {
   const hero = document.querySelector("main > section")
+  // A header outside the hero is fixed over its sky, so its words are read as well.
+  const regions = [document.querySelector("main > header"), hero].filter(Boolean)
+  const nodes = regions.flatMap((region) => {
+    const walker = document.createTreeWalker(region, NodeFilter.SHOW_TEXT)
+    const found = []
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) found.push(n)
+    return found
+  })
   const out = []
-  const walker = document.createTreeWalker(hero, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+  for (const n of nodes) {
     if (!n.textContent.trim()) continue
     const el = n.parentElement
-    if (el.closest("header, [aria-hidden=true]")) continue
+    if (el.closest("section header, [aria-hidden=true], script, legend")) continue
     const box = el.getBoundingClientRect()
     if (box.width === 0 || getComputedStyle(el).display === "none") continue
     const named = el.closest("[class]")
+    // A link with no face of its own stands on the sky like any other words.
+    const control = el.closest("a, button, label")
     const cls = named ? String(named.className).split(/\s+/)[0].replace(/^.*?_(.*?)__.*$/, "$1") : el.tagName
+    // A tab slid out of its strip is not on the screen to be read.
+    const strip = el.closest("[data-tabs]")?.getBoundingClientRect()
     range.selectNodeContents(n)
     for (const r of range.getClientRects()) {
       if (r.width < 1 || r.height < 1) continue
+      if (strip && (r.left >= strip.right || r.right <= strip.left)) continue
       out.push({
         text: n.textContent.trim().slice(0, 40),
         where: `${el.tagName.toLowerCase()}.${cls}`,
         color: getComputedStyle(el).color,
-        onButton: !!el.closest("a, button"),
+        onButton: !!control && (control.tagName === "LABEL" || getComputedStyle(control).backgroundColor !== "rgba(0, 0, 0, 0)"),
         x: r.left + scrollX,
         y: r.top + scrollY,
         w: r.width,
@@ -150,7 +162,7 @@ function lines() {
     }
   }
   const canvas = hero.querySelector("canvas")
-  return { lines: out, scene: canvas.dataset.failed === undefined ? "drawn" : "fallback" }
+  return { lines: out, scene: !canvas ? "picture" : canvas.dataset.failed === undefined ? "drawn" : "fallback" }
 }
 
 async function settle() {
@@ -166,7 +178,7 @@ const hide = () =>
   evaluate(() => {
     const s = document.createElement("style")
     s.id = "hide-text"
-    s.textContent = "body * { visibility: hidden !important } canvas { visibility: visible !important }"
+    s.textContent = "body * { visibility: hidden !important } canvas, [data-sky], [data-sky] * { visibility: visible !important }"
     document.head.append(s)
     return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })

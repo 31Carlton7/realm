@@ -17,8 +17,8 @@
 }
 
 /* ---------- Type ---------- */
-.display { font-weight: 600; font-size: clamp(44px, 5vw, 72px); line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
-.h2 { font-weight: 600; font-size: clamp(32px, 3.4vw, 48px); line-height: 1.1; letter-spacing: -0.035em; text-wrap: balance; }
+.display { font-weight: 560; font-size: clamp(44px, 5vw, 72px); line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
+.h2 { font-weight: 560; font-size: clamp(32px, 3.4vw, 48px); line-height: 1.1; letter-spacing: -0.035em; text-wrap: balance; }
 .h3 { font-weight: 550; font-size: 24px; line-height: 32px; letter-spacing: -0.025em; }
 .lede { font-size: 20px; line-height: 28px; letter-spacing: -0.015em; color: var(--ink-2); text-wrap: pretty; }
 .body { font-size: 16px; line-height: 24px; color: var(--ink-2); text-wrap: pretty; }
@@ -27,20 +27,28 @@
 
 /* ---------- Buttons: primary, secondary and ghost, at lg and md ---------- */
 .btn {
-  display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px;
-  border: 0; cursor: pointer; white-space: nowrap; color: var(--ink); background: transparent;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
+  border: 0; border-radius: 11px; cursor: pointer; white-space: nowrap; color: var(--ink); background: transparent;
   font: 500 15px/20px var(--font-sans); letter-spacing: -0.01em;
   transition: background-color var(--dur-press) var(--ease-out-strong), filter var(--dur-press) var(--ease-out-strong);
 }
+@supports (corner-shape: superellipse(2)) { .btn { border-radius: 17px; corner-shape: superellipse(var(--sq-k)); } }
 .btn svg { width: 16px; height: 16px; flex: none; }
-.primary { background: var(--accent-fill); color: #fff; box-shadow: var(--shadow-control-fill); }
+.primary { background: var(--accent-fill); color: #fff; }
 .primary:hover { filter: brightness(1.08); }
 .primary:active { filter: brightness(0.92); transition-duration: 0ms; }
 .secondary { background: var(--fill-2); box-shadow: var(--shadow-control); backdrop-filter: blur(16px) saturate(1.6); }
 .secondary:hover { background: var(--fill-3); }
 .ghost { color: var(--ink-2); padding: 0 12px; }
 .ghost:hover { background: var(--fill-2); color: var(--ink); }
-.md { height: 32px; padding: 0 12px; font-size: 14px; }
+.ghost[aria-current] { color: var(--ink); }
+.tinted { background: var(--fill-2); }
+.tinted:hover { background: var(--fill-3); }
+.md { height: 32px; padding: 0 12px; font-size: 14px; gap: 6px; border-radius: 9px; }
+@supports (corner-shape: superellipse(2)) { .md { border-radius: 14px; corner-shape: superellipse(var(--sq-k)); } }
+/* Drawn at 40 and 32, pressed at 44. */
+.btn::after { content: ""; position: absolute; inset: -2px 0; }
+.md::after { inset: -6px 0; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- Header ---------- */
@@ -50,20 +58,14 @@
   color: var(--ink);
   transition: background-color 200ms var(--ease-fade), box-shadow 200ms var(--ease-fade);
 }
-.siteHead[data-scrolled] { background: var(--ground); box-shadow: 0 0.5px 0 var(--line-strong); }
-.brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; font-size: 17px; letter-spacing: -0.02em; }
-.brandMark { width: 22px; height: 26px; flex: none; }
-.ver { font: 500 11px/20px var(--font-mono); letter-spacing: 0; color: var(--ink-2); background: var(--fill-2); padding: 0 6px; border-radius: var(--r-xs); }
+.siteHead:is([data-scrolled], [data-lined]) { background: var(--ground); box-shadow: 0 var(--hairline) 0 var(--rule, var(--line-strong)); }
+.brand { display: flex; align-items: center; gap: 9px; min-height: 44px; font-weight: 600; font-size: 18px; line-height: 24px; letter-spacing: -0.03em; }
+.brandMark { width: auto; height: 22px; flex: none; }
+.stars { font-variant-numeric: tabular-nums; }
 .siteNav { display: flex; align-items: center; gap: 4px; }
-.link { height: 44px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-sm); color: var(--ink-2); font-size: 14px; font-weight: 500; transition: background-color var(--dur-hover) var(--ease-out-strong), color var(--dur-hover) var(--ease-out-strong); }
-.link:hover { background: var(--fill-2); color: var(--ink); transition-duration: 0ms; }
-.link[aria-current] { color: var(--ink); }
-.siteNav .btn { height: 44px; }
-.siteNav .primary { padding-inline: 14px; }
-.modeBtn { width: 44px; height: 44px; padding: 0; justify-content: center; margin: 0; }
-.moon { display: none; }
-:global([data-mode="dark"]) .modeBtn .sun { display: none; }
-:global([data-mode="dark"]) .modeBtn .moon { display: block; }
+.siteNav .btn { flex: none; }
+.siteNav .btn:not(.ghost) { margin-left: 4px; }
+.siteNav .tinted { padding-inline: 10px; }
 
 /* ---------- The column, panels and captures ---------- */
 .wrap {
@@ -134,6 +136,25 @@
   padding-block: 42px;
 }
 
+.ver { font-variant-numeric: tabular-nums; }
+
+.footEnd { display: flex; align-items: center; gap: 20px; }
+
+/* Light and dark. Which one is on is read off the page itself, so it is right before the page wakes. */
+.modes { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--fill-2); }
+.modes button { position: relative; display: grid; place-items: center; width: 34px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ink-3); cursor: pointer; }
+.modes button::after { content: ""; position: absolute; inset: -10px 0; }
+.modes button:hover { color: var(--ink); }
+.modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:global([data-mode="light"]) .modes [data-pick="light"],
+:global([data-mode="dark"]) .modes [data-pick="dark"] { background: var(--mode-on); color: var(--ink); box-shadow: 0 0 0 0.5px var(--line-strong); }
+.modes { --mode-on: #fff; }
+:global([data-mode="dark"]) .modes { --mode-on: #3a3c40; }
+@supports (corner-shape: superellipse(2)) {
+  .modes { border-radius: 16px; corner-shape: superellipse(var(--sq-k)); }
+  .modes button { border-radius: 13px; corner-shape: superellipse(var(--sq-k)); }
+}
+
 .footLinks {
   display: flex;
   flex-wrap: wrap;
@@ -148,32 +169,30 @@
   color: var(--ink-2);
 }
 .footLinks a:hover, .textLink:hover { color: var(--ink); text-decoration: underline; }
-.footLinks a:focus-visible, .textLink:focus-visible, .brand:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.footLinks a:focus-visible, .textLink:focus-visible, .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 980px) {
   .siteHead { height: 64px; padding-inline: 16px; }
-  .siteHead .brand { gap: 7px; }
-  .brandMark { width: 19px; height: 23px; }
+  .siteHead .brand { gap: 8px; }
   .siteNav { gap: 0; }
-  .link { padding-inline: 8px; }
-  .navProduct, .navDocs { display: none !important; }
+  .siteNav .ghost { padding-inline: 10px; }
   .siteFoot { padding-block: 26px; gap: 12px; }
-  .footLinks { width: 100%; }
+  .footLinks, .footEnd { width: 100%; }
+  .footEnd { justify-content: space-between; }
 }
 
-@media (max-width: 520px) {
-  .siteHead .ver { display: none; }
+@media (max-width: 480px) {
+  .navChangelog { display: none; }
 }
-@media (max-width: 365px) {
-  .siteNav:has(.navChangelog[aria-current]) .navBlog,
-  .siteNav .navChangelog:not([aria-current]) { display: none; }
+@media (max-width: 389px) {
+  .stars { display: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .secondary { backdrop-filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .siteHead, .link { transition: none; }
+  .btn, .siteHead { transition: none; }
 }
 
 /* ---------- A page past the landing one ---------- */
@@ -182,9 +201,10 @@
   flex-direction: column;
   min-height: 100dvh;
 }
-.subpage > footer { margin-top: auto; }
+.field { display: flex; flex-direction: column; flex: 1; }
+.field > :last-child { margin-top: auto; }
 
 /* An index (the changelog, the blog, a missing page) starts on a wash of blue that settles into the ground. */
-.wash {
+.subpage.wash {
   background: linear-gradient(177deg, var(--index-wash), var(--ground) 480px);
 }
