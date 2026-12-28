@@ -153,14 +153,15 @@ const req = (toolName: string, input: Record<string, unknown>, extra: Partial<Pe
   ({ requestId: "r", toolName, input, title: toolName, ...extra });
 
 describe("which rows answer themselves", () => {
-  it("answers a short one-line command or file on the row, and nothing it cannot show whole", () => {
+  it("answers a short one-line command on the row, and nothing it cannot show whole", () => {
     // THE MUTANTS: the newline is ignored (a two-line command gets an Allow beside its first line);
     // the limit is dropped; a plan or a question gets a row Allow.
     expect(rowCanAllow(req("Bash", { command: "pnpm test" }))).toBe(true);
     expect(rowCanAllow(req("Bash", { command: "cd web\npnpm test" }))).toBe(false);
     expect(rowCanAllow(req("Bash", { command: "x".repeat(ROW_ALLOW_MAX) }))).toBe(true);
     expect(rowCanAllow(req("Bash", { command: "x".repeat(ROW_ALLOW_MAX + 1) }))).toBe(false);
-    expect(rowCanAllow(req("Edit", { file_path: "/repo/src/app.ts", old_string: "a", new_string: "b" }))).toBe(true);
+    expect(rowCanAllow(req("Edit", { file_path: "/repo/src/app.ts", old_string: "a", new_string: "b" }))).toBe(false);
+    expect(rowCanAllow(req("Write", { file_path: "/repo/src/app.ts", content: "a" }))).toBe(false);
     expect(rowCanAllow(req("Edit", { file_path: `/repo/${"deep/".repeat(12)}app.ts`, old_string: "a", new_string: "b" }))).toBe(false);
     expect(rowCanAllow(req("ExitPlanMode", { plan: "1. Do it" }))).toBe(false);
     expect(rowCanAllow(req("AskUserQuestion", { questions: [{ question: "Which?", header: "Pick", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] }))).toBe(false);
@@ -234,6 +235,17 @@ describe("a row's Allow and Deny", () => {
     fireEvent.click(within(answer()).getByRole("button", { name: "Allow" }));
     await waitFor(() => expect(within(answer()).getByRole("alert").textContent).toBe("Realm couldn't send your answer. Try again."));
     expect((within(answer()).getByRole("button", { name: "Allow" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("answers on the row only when one request is waiting", async () => {
+    // THE MUTANT: the one-request check is dropped, and Allow on the row answers only the first of two.
+    await mount(ONE, { events: { build: [permission("build", "r1", "Bash", { command: "pnpm test" }, "Bash"), { ...permission("build", "r2", "Bash", { command: "pnpm build" }, "Bash"), seq: 2 }] } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Answer Fix the login bug here" })).toBeTruthy());
+    expect(screen.queryByRole("group", { name: "Answer Fix the login bug" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    cleanup();
+    await mount(ONE, { events: { build: [permission("build", "r1", "Bash", { command: "pnpm test" }, "Bash")] } });
+    await waitFor(() => expect(screen.getByRole("group", { name: "Answer Fix the login bug" })).toBeTruthy());
   });
 
   it("keeps a long command on the card the chevron opens", async () => {
