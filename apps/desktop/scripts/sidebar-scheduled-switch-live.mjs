@@ -204,13 +204,13 @@ try {
   // Its + opens the Schedules page's own sheet, in this space.
   await ev(`(() => { document.querySelector('.sb-section-head[data-side-switch] > .icon-btn').click(); return true; })()`);
   // The Space field is under the sheet's Advanced.
-  const dialog = `[...document.querySelectorAll('[role=dialog]')].find((x) => /Schedule a task/.test(x.textContent))`;
+  const dialog = `document.querySelector('[role=dialog][aria-label="Schedule a task"]')`;
   await until(() => ev(`!!${dialog}`), 10_000, "the Schedule a task sheet");
-  await ev(`(() => { const b = [...${dialog}.querySelectorAll('button')].find((x) => /Advanced/.test(x.textContent)); b?.click(); return !!b; })()`);
-  await sleep(500);
-  const sheet = await ev(`(() => ({ space: ${dialog}.querySelector('select[aria-label=Space]')?.value ?? null, page: ${STORE}.getState().pageOverlay?.kind ?? null }))()`);
+  const advanced = await ev(`(() => { const b = [...${dialog}.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Advanced'); b?.click(); return !!b; })()`);
+  const sheet = await until(() => ev(`(() => { const v = ${dialog}?.querySelector('select[aria-label=Space]')?.value;
+    return v ? { space: v, page: ${STORE}.getState().pageOverlay?.kind ?? null } : null; })()`), 5_000, "the sheet's Space field").catch(() => ({ space: null, advanced }));
   row("1: Scheduled's + opens Schedule a task in this space", sheet.space === atlas.id && sheet.page === "schedules-page", sheet);
-  await shoot("schedule-a-task.png");
+  await app.screenshot(path.join(OUT, "schedule-a-task.png"));
   await ev(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`);
   await sleep(400);
   await ev(`(() => { ${STORE}.getState().closePageOverlay(); return true; })()`);
