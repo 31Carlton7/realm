@@ -269,6 +269,9 @@ describe("first-run onboarding", () => {
     next();
     next();
     await waitFor(() => expect(setupStep()).toHaveTextContent("Ready"));
+    // Set up myself's Ready keeps every step it walked; Get started's lists only its four (below).
+    expect(within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem").map((row) => row.textContent))
+      .toEqual(["Welcome", "Agent", "Space", "Appearance", "Extras", "Ready"]);
     expect(container.querySelector(".onboarding-ready-art img")).toBe(art);
     expect(art).toHaveAttribute("src", expect.stringContaining("ready"));
     expect(container.querySelector(".onboarding-ready-shell .model-chip > svg.hi")).toHaveAttribute("width", "14");
@@ -292,7 +295,9 @@ describe("first-run onboarding", () => {
     next();
     next();
     const asks = await screen.findByRole("group", { name: "First asks" }, { timeout: 4000 });
-    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Welcome", "Agent", "Space", "Ready"]);
+    expect(within(screen.getByRole("list", { name: "Setup progress" })).getAllByRole("listitem").map((row) => row.textContent))
+      .toEqual(["Welcome", "Agent", "Space", "Ready"]);
+    expect(setupStep()).toHaveTextContent("Ready");
     const buttons = within(asks).getAllByRole("button");
     expect(buttons).toHaveLength(3);
     const id = store.getState().onboardingSessionId!;
