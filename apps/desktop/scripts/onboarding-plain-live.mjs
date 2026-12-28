@@ -4,9 +4,11 @@
  *
  *   pnpm build && node apps/desktop/scripts/onboarding-plain-live.mjs
  *
- * Boots the built app quietly on a scratch home with stub `claude` (signed in) and `codex` (signed out)
- * binaries reached through REALM_CLAUDE_BIN / REALM_CODEX_BIN, so no real CLI, sign-in or home is
- * touched. Captures each step in Rosé Pine dark and One light. Rows and pictures go in LIVE_OUT.
+ * Boots the built app quietly on a scratch home with a stub `claude` (signed in) reached through
+ * REALM_CLAUDE_BIN, and no `codex` until Install runs a stub `npm` that writes one (signed out) where
+ * REALM_CODEX_BIN points. The stub npm is first on PATH through a stub login shell, and holds the
+ * install open until the check has its pictures. No real CLI, sign-in, package or home is touched.
+ * Captures each step in Rosé Pine dark and One light. Rows and pictures go in LIVE_OUT.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -38,11 +40,24 @@ const claudeBin = stub("claude", `case "$1 $2" in
   "auth status") if [ -f "$M" ]; then echo '{"loggedIn":true,"authMethod":"claude.ai","email":"sam@example.com"}'; else echo '{"loggedIn":false}'; exit 1; fi;;
   *) echo "stub claude: $*"; exit 0;;
 esac`);
-const codexBin = stub("codex", `case "$1 $2" in
+const codexBin = path.join(stubs, "codex");
+const pendingCodex = stub("pending-codex", `case "$1 $2" in
   "--version "*) echo "codex-cli 0.0.1";;
   "login status") if [ -f "$M" ]; then echo "Logged in using ChatGPT"; else echo "Not logged in"; exit 1; fi;;
   *) echo "stub codex: $*"; exit 1;;
 esac`);
+fs.mkdirSync(path.join(stubs, "bin"));
+const go = path.join(stubs, "npm-go");
+stub("bin/npm", `[ "$*" = "install -g @openai/codex" ] || { echo "stub npm: $*"; exit 1; }
+touch "${stubs}/npm-ran"
+echo "npm warn deprecated stub-dependency@1.0.0: kept for the picture"
+for i in $(seq 1 600); do [ -f "${go}" ] && break; sleep 0.1; done
+cp "${pendingCodex}" "${codexBin}"; sed -i.bak 's/pending-codex-signed-in/codex-signed-in/' "${codexBin}"
+echo ""; echo "added 1 package in 3s"`);
+/* main asks the login shell for PATH and puts its answer first, so the stub npm goes in through it. */
+const shell = stub("bin/login-shell", `cmd="\${@: -1}"
+export PATH="${stubs}/bin:$PATH"
+exec /bin/bash --noprofile --norc -c "$cmd"`);
 
 const LOOKS = [{ name: "rosepine-dark", mode: "dark", theme: "rosepine" }, { name: "one-light", mode: "light", theme: "one" }];
 const STORE = `(() => { const el = document.querySelector('.onboarding-shell, .app'); const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
@@ -50,7 +65,8 @@ const STORE = `(() => { const el = document.querySelector('.onboarding-shell, .a
 
 const app = await launchLiveApp({
   name: "onboarding-plain", timeoutMs: 60_000,
-  env: { REALM_CLAUDE_BIN: claudeBin, REALM_CODEX_BIN: codexBin, REALM_NO_LAYA_AUTO_INSTALL: "1" },
+  env: { REALM_CLAUDE_BIN: claudeBin, REALM_CODEX_BIN: codexBin, REALM_NO_LAYA_AUTO_INSTALL: "1",
+    SHELL: shell, PATH: `${path.join(stubs, "bin")}:${process.env.PATH}` },
   args: ["--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows"],
 });
 const { page } = app;
@@ -91,17 +107,26 @@ try {
 
   await advanceSetup(page, "welcome");
   await waitForSetup(page, "agent");
-  const states = await until(async () => {
+  const missing = await until(async () => {
     const claude = await cardText("Claude Code"), codex = await cardText("Codex");
     return claude && codex && !claude.includes("Checking") && !codex.includes("Checking") ? { claude, codex } : null;
   }, 40_000, "both cards answered");
-  row("Claude reads as signed in and Codex as installed but not signed in, in words",
-    states.claude.includes("Signed in") && states.codex.includes("Installed, not signed in"), states);
+  row("Claude reads as signed in and Codex as not on this Mac, with Install", missing.claude.includes("Signed in") && missing.codex.includes("Install Codex"), missing);
+  for (const look of LOOKS) { await setLook(look); await shoot(`agent-missing-${look.name}`); }
+
+  await ev(`[...(${card("Codex")}).querySelectorAll('button')].find((b) => b.textContent.trim() === "Install Codex").click()`);
   await ev(`(${card("Codex")}).querySelector('.agent-card-more').click()`);
-  const details = await until(() => ev(`(${card("Codex")}).querySelector('dl')?.innerText ?? null`), 5_000, "Codex details");
-  row("Codex's fold names its version, where it was found and its sign-in command",
-    details.includes("codex-cli 0.0.1") && details.includes("codex login"), details);
-  for (const look of LOOKS) { await setLook(look); await shoot(`agent-${look.name}`); }
+  const log = await until(() => ev(`(() => { const t = (${card("Codex")}).querySelector('.cli-job-output')?.textContent ?? ""; return t.includes("deprecated") ? t : null; })()`), 30_000, "npm's first line in the fold").catch(() => null);
+  row("Install runs, and what npm prints is in the fold as it arrives", !!log && (await cardText("Codex")).includes("Installing Codex"), { log, ran: fs.existsSync(path.join(stubs, "npm-ran")) });
+  for (const look of LOOKS) { await setLook(look); await shoot(`agent-installing-${look.name}`); }
+  fs.writeFileSync(go, "");
+
+  const installed = await until(async () => { const t = await cardText("Codex"); return t?.includes("Installed, not signed in") ? t : null; }, 40_000, "Codex installed").catch(() => null);
+  row("after the install, Codex reads as installed but not signed in", !!installed, installed ?? await cardText("Codex"));
+  const details = await until(() => ev(`(${card("Codex")}).querySelector('.agent-card-details')?.innerText ?? null`), 5_000, "Codex details");
+  row("Codex's fold names its version, its sign-in command and the install's log",
+    details.includes("codex-cli 0.0.1") && details.includes("codex login") && details.includes("added 1 package"), details);
+  for (const look of LOOKS) { await setLook(look); await shoot(`agent-installed-${look.name}`); }
 
   await advanceSetup(page, "agent");
   await waitForSetup(page, "space");
@@ -109,7 +134,7 @@ try {
   await advanceSetup(page, "space");
   const landed = await until(() => ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer").catch(() => false);
   row("Get started goes from Space straight into the new space", landed === true, landed);
-  row("the stubs, not the real CLIs, were asked", !fs.existsSync(path.join(stubs, "codex-signed-in")), fs.readdirSync(stubs));
+  row("the stub npm did the install, and nothing was signed in", fs.existsSync(path.join(stubs, "npm-ran")) && !fs.existsSync(path.join(stubs, "codex-signed-in")), fs.readdirSync(stubs));
 } catch (err) {
   row("ran to the end", false, String(err?.stack ?? err));
 } finally {
