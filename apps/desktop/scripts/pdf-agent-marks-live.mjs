@@ -14,7 +14,7 @@
  *   5. Clear marks clears them; an agent's clear clears its own; a closed and reopened tab has none
  *   6. scrolling the book with no marks and with a mark on every tenth page, in the same run
  *   7. whole-window pictures in One (light) and Atomize (dark), set through settings and a reload,
- *      after which the marks made before the reload are gone
+ *      after which the marks made before the reload are gone, with one note folded in a second picture
  *
  * Ports: LIVE_CDP_PORT (9243) and LIVE_SERVER_PORT (8803). Touches only its scratch dir. Pictures and
  * results go to LIVE_OUT.
@@ -305,9 +305,6 @@ async function main() {
     check("the marks are their own kind on the page map", mapped !== null, mapped?.mapAgent ?? 0);
     await window();
     check("the file on disk is byte for byte the same", sha("lecture.pdf") === before);
-    await evalIn(c, `document.activeElement?.blur(); true`);
-    await sleep(600);
-    await shot(c, "window-realm-dark-marks");
 
     // 5. Clearing.
     await evalIn(c, `document.querySelector('.pdf-clear-marks').click(); true`);
@@ -366,6 +363,8 @@ async function main() {
     await sleep(1000);
     v = await viewer(c);
     check("after a restart of the window the marks are gone", v.boxes === 0 && v.notes.length === 0 && v.mapAgent === 0, v);
+    // The pictures show the other chat: this one prints REVEAL's dump, a local token in it.
+    await evalIn(c, `(() => { [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes("New session")).click(); return true; })()`);
     for (const [mode, label, name] of [["light", "one-light", "one"], ["dark", "atomize", "atomize-color-theme"]]) {
       await api.call("settings.set", { key: "ui.theme", value: mode });
       await until(() => evalIn(c, `document.documentElement.dataset.mode === ${js(mode)} && document.documentElement.dataset.theme === ${js(name)}`), 10000, label);
@@ -376,6 +375,11 @@ async function main() {
       await evalIn(c, `document.activeElement?.blur(); true`);
       await sleep(1200);
       await shot(c, `window-${label}-marks`);
+      await evalIn(c, `[...document.querySelectorAll('.pdf-agent-note')].find((n) => n.textContent.startsWith("The word")).click(); document.activeElement?.blur(); true`);
+      await sleep(400);
+      const foldedNote = await evalIn(c, `!!document.querySelector('.pdf-agent-note-folded')`);
+      check(`a pressed note folds to a marker (${label})`, foldedNote);
+      await shot(c, `window-${label}-folded`);
     }
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
