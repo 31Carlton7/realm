@@ -9,6 +9,7 @@
  * buffer and scales it up with nearest-neighbour. It draws on demand; only a drift redraws on a clock.
  */
 import type { Rgb } from "./hero-backdrop";
+import type { Track } from "./chat-backdrop";
 
 /** What `treatWallpaper` is given, less the picture: effect.js's DEFAULTS where the mockup does not set it. */
 export type WallLook = {
@@ -101,7 +102,7 @@ precision highp float;
 uniform sampler2D u_img;
 uniform vec2 u_res, u_origin, u_grid, u_imgSize;
 uniform float u_time, u_lo, u_hi, u_contrast, u_invert, u_density, u_period;
-uniform vec3 u_bg, u_far;
+uniform vec3 u_bg, u_far, u_track;
 out vec4 o;
 const float BAYER4[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
 void main() {
@@ -119,8 +120,16 @@ void main() {
   float v = clamp((L * 255.0 - u_lo) / (u_hi - u_lo), 0.0, 1.0);
   v = v < 0.5 ? 0.5 * pow(2.0 * v, u_contrast) : 1.0 - 0.5 * pow(2.0 * (1.0 - v), u_contrast);
   if (u_invert > 0.5) v = 1.0 - v;
+  float reach = min(v, u_density);
+  // No dots over the reading column (u_track: its left, its right and the feather, in device px),
+  // coming back over the feather so the clear has no edge.
+  if (u_track.z > 0.0) {
+    float d = max(u_track.x - frag.x, frag.x - u_track.y);
+    float s = clamp(d / u_track.z, 0.0, 1.0);
+    reach *= d <= 0.0 ? 0.0 : s * s * (3.0 - 2.0 * s);
+  }
   int k = int(mod(cell.y, 4.0)) * 4 + int(mod(cell.x, 4.0));
-  float on = min(v, u_density) > (BAYER4[k] + 0.5) / 16.0 ? 1.0 : 0.0;
+  float on = reach > (BAYER4[k] + 0.5) / 16.0 ? 1.0 : 0.0;
   o = vec4((u_bg + (u_far - u_bg) * on) / 255.0, 1.0);
 }`;
 
@@ -194,7 +203,7 @@ export class WallRenderer {
   /** One frame in the canvas's bottom-right `size` (the whole canvas by default). `dpr` maps the look's CSS cell
    *  onto it; `time` is seconds of drift, 0 for still. */
   draw(look: WallLook, tones: ReturnType<typeof wallTones>, levels: [number, number], dpr: number, time: number,
-    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }) {
+    size: { w: number; h: number } = { w: this.canvas.width, h: this.canvas.height }, clear?: Track) {
     if (!this.ready) return;
     const gl = this.gl;
     const { w: W, h: H } = size;
@@ -213,6 +222,7 @@ export class WallRenderer {
     gl.uniform1f(this.u("u_density"), DENSITY_CAP);
     gl.uniform3fv(this.u("u_bg"), tones.bg);
     gl.uniform3fv(this.u("u_far"), tones.far);
+    gl.uniform3f(this.u("u_track"), clear?.x0 ?? 0, clear?.x1 ?? 0, clear?.feather ?? 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

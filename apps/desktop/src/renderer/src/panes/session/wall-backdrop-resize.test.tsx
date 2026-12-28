@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { WALL_SETTLE_MS, WallBackdrop } from "./WallBackdrop";
 import { wallSample } from "./wall-gl";
+import { TRACK } from "./chat-backdrop";
 import type { Backdrop } from "./backdrop-gallery";
 import { StoreContext, createAppStore } from "../../state/store";
 import { fakeApi } from "../../state/store.test-fakes";
@@ -9,11 +10,12 @@ import { fakeApi } from "../../state/store.test-fakes";
 /* jsdom has no WebGL, no layout, no 2D context and no frames: the renderer records its draws, the
    theme is a fixed one, the pane's width is the test's, and frames and the ResizeObserver are run by hand. */
 const draws: { w: number; h: number }[] = [];
+const clears: unknown[] = [];
 vi.mock("./wall-gl", async (actual) => ({
   ...(await actual<typeof import("./wall-gl")>()),
   WallRenderer: class {
     use() {}
-    draw(_l: unknown, _t: unknown, _v: unknown, _d: number, _time: number, size: { w: number; h: number }) { draws.push(size); }
+    draw(_l: unknown, _t: unknown, _v: unknown, _d: number, _time: number, size: { w: number; h: number }, clear?: unknown) { draws.push(size); clears.push(clear); }
     destroy() {}
   },
   wallSample: vi.fn(() => new Uint8ClampedArray(4)),
@@ -40,6 +42,7 @@ beforeEach(() => {
   observers = [];
   frames = [];
   draws.length = 0;
+  clears.length = 0;
   vi.mocked(wallSample).mockClear();
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
     constructor(private cb: ResizeObserverCallback) {}
@@ -113,5 +116,40 @@ describe("the wallpaper while its pane changes size", () => {
     const drawn = draws.length;
     observe(1100);
     expect(draws.length).toBe(drawn);
+  });
+});
+
+describe("the dither over the reading column", () => {
+  const backdrop = { key: "wave", effect: "dither", moves: false, image: { light: "wave.jpg", dark: "wave.jpg" }, loop: null } as Backdrop;
+  /** The pane is 1000 wide at the origin; its column is the box the test gives it. */
+  const column = { left: 240, right: 760 };
+  beforeEach(() => { column.left = 240; column.right = 760; });
+  const draw = async (cls: string) => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const c = this.classList.contains(cls) ? column : { left: 0, right: width };
+      return { x: c.left, y: 0, left: c.left, top: 0, width: c.right - c.left, height: 800, right: c.right, bottom: 800, toJSON() {} } as DOMRect;
+    });
+    const store = createAppStore(fakeApi({}));
+    render(<StoreContext.Provider value={store}><div><div className={cls} /><WallBackdrop backdrop={backdrop} /></div></StoreContext.Provider>);
+    await act(async () => {});
+    flush();
+  };
+
+  it("hands the shader the transcript column's bounds, padded and feathered as the transcript's track is", async () => {
+    await draw("transcript-col");
+    expect(clears.at(-1)).toEqual({ x0: 240 - TRACK.pad, x1: 760 + TRACK.pad, feather: TRACK.feather });
+  });
+
+  it("does the same for a page's content column, and follows it when the pane resizes", async () => {
+    await draw("page-content");
+    expect(clears.at(-1)).toEqual({ x0: 240 - TRACK.pad, x1: 760 + TRACK.pad, feather: TRACK.feather });
+    column.left = 100; column.right = 900;
+    resizeTo(900);
+    expect(clears.at(-1)).toEqual({ x0: 100 - TRACK.pad, x1: 900 + TRACK.pad, feather: TRACK.feather });
+  });
+
+  it("leaves the whole wall dithered while the pane has no column, as the hero is", async () => {
+    await draw("somewhere-else");
+    expect(clears.at(-1)).toBeUndefined();
   });
 });

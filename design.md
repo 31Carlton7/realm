@@ -717,12 +717,17 @@ Rules:
   looks are data (`gallery.json`), and the same file, the effects and the settings keys are what the
   phone reads.
 - A full page (Home, the Library, Connections, Schedules, Changes, Settings, a profile) wears the
-  space's wallpaper too, quieter than a session does: nearly black and white, low in contrast,
-  blurred, and mixed into `--canvas`, so it reads as the page's own tint and the text stays easy to
-  read. A page is never a blank ground (the owner, 12-01). The wallpaper is a sibling under the
-  content with a filter of its own, so no ancestor of the content takes a filter, a mask or an
-  opacity, and glass on the page still has something to blur. Like a session's, it runs to the pane's
-  bottom edge with no fade (the owner, 12-17).
+  space's wallpaper too, quieter than a session does: nearly black and white, low in contrast, the
+  same sharp dither and not a blurred picture, and mixed into `--canvas`, so it reads as the page's
+  own tint, and the text stays easy to read. A page is never a blank ground (the owner, 12-01). The
+  wallpaper is a sibling under the content with a filter of its own, so no ancestor of the content
+  takes a filter, a mask or an opacity, and glass on the page still has something to blur. Like a
+  session's, it runs to the pane's bottom edge with no fade (the owner, 12-17).
+- Text sits on plain canvas. The wall's dither is cleared over the reading column (`.transcript-col`,
+  `.page-content`) and comes back across the transcript track's own pad and feather (`TRACK`), so
+  it stays at the column's edges and on the empty session's hero, where there is no text to cover.
+  Dots behind words cost contrast: in his dark look the worst pixel behind body text was 4.05:1,
+  and 6.03:1 with the column cleared. `clear-reading-column-live.mjs` measures it.
 
 The light theme is an equal mode, not an inverted dark screenshot. Use its authored token values.
 

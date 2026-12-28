@@ -50,6 +50,7 @@ on:
           - browser-menu-live.mjs
           - blaxel-options-live.mjs
           - chip-computer-live.mjs
+          - clear-reading-column-live.mjs
           - clone-signin-live.mjs
           - cloud-accounts-live.mjs
           - cloud-cli-disconnect-live.mjs

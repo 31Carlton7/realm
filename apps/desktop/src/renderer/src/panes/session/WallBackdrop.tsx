@@ -4,6 +4,19 @@ import { readPalette, type Palette } from "./hero-backdrop";
 import { loopMayRun, type Backdrop } from "./backdrop-gallery";
 import { THREAD_LOOK, WallRenderer, wallLevels, wallSample, wallTones, type WallLook } from "./wall-gl";
 import { pictureFor } from "./backdrop-picture";
+import { TRACK, type Track } from "./chat-backdrop";
+
+/** The reading column a pane holds: a session's transcript column or a page's content column. */
+const READING = ".transcript-col, .page-content";
+
+/** The column's track in the canvas's device px, the transcript's own pad and feather round it: the
+ *  dither is cleared over it and comes back across the feather. None while the pane has no column. */
+export function readingTrack(pane: Element, dpr: number): Track | undefined {
+  const col = [...pane.querySelectorAll(READING)].find((e) => e.checkVisibility?.() ?? true)?.getBoundingClientRect();
+  if (!col?.width) return undefined;
+  const box = pane.getBoundingClientRect();
+  return { x0: (col.left - box.left - TRACK.pad) * dpr, x1: (col.right - box.left + TRACK.pad) * dpr, feather: TRACK.feather * dpr };
+}
 
 /** A frame every 1/12 s is plenty for a drift on a 24 s loop (effect.js's driftWallpaper). */
 const DRIFT_FPS = 12;
@@ -128,7 +141,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       const look = looks[pal.dark ? "dark" : "light"];
       levels = levelsFor(image.key, image.img, Math.max(1, Math.round((LEVELS_WIDTH * h) / w)));
       const s = profile ? performance.now() : 0;
-      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h });
+      r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels, dpr, drifting() ? (now - t0) / 1000 + 0.001 : 0, { w, h }, readingTrack(pane, dpr));
       if (profile) { stats.frames++; stats.draws.push(performance.now() - s); }
       if (!canvas.hasAttribute("data-drawn")) {
         canvas.dataset.drawn = "";
@@ -148,7 +161,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
       queued = requestAnimationFrame(() => {
         queued = 0;
         const box = pane.getBoundingClientRect();
-        const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting()]);
+        const key = JSON.stringify([image?.key, Math.round(box.width), Math.round(box.height), pal, drifting(), readingTrack(pane, 1)]);
         if (key !== painted || drifting()) { painted = key; paint(performance.now()); }
         if (!raf && drifting()) raf = requestAnimationFrame(tick);
       });
@@ -169,7 +182,7 @@ export function WallBackdrop({ backdrop, settle = false, onSettled, shown = true
         const look = looks[pal.dark ? "dark" : "light"];
         const { w, h, dpr } = fit();
         const s = performance.now();
-        for (let i = 0; i < n; i++) { r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels ?? [0, 255], dpr, 0, { w, h }); r.sync(); }
+        for (let i = 0; i < n; i++) { r.draw(look, wallTones(pal.ground, pal.ink, look.lift), levels ?? [0, 255], dpr, 0, { w, h }, readingTrack(pane, dpr)); r.sync(); }
         return (performance.now() - s) / n;
       };
       Object.assign(window, { __wall: { stats, bench } });
