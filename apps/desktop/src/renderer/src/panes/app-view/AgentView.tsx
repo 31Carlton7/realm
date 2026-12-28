@@ -104,8 +104,11 @@ function AgentViewFrame({ url, title, remembered }: { url: string; title: string
   const height = clamp(asked ?? INLINE_FIRST, INLINE_MIN, expanded ? INLINE_EXPANDED_MAX : INLINE_COMPACT_MAX);
   return (
     <>
+      {/* The page was served in the theme of the moment it was asked for. A change before it loaded
+          reached no one, so it is told the theme as it stands now once it is listening. */}
       <iframe ref={frame} className="app-view-frame" src={url} sandbox={AGENT_VIEW_SANDBOX} allow="" referrerPolicy="no-referrer"
-        title={`View the agent made: ${title}`} style={{ height }} />
+        title={`View the agent made: ${title}`} style={{ height }}
+        onLoad={() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme())} />
       {overflows && (
         <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Show less" : "Show all"}

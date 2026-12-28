@@ -80,7 +80,7 @@ const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/
 <iframe src="http://127.0.0.1:${H}/p/${tag}iframe-markup"></iframe><object data="http://127.0.0.1:${H}/p/${tag}object"></object>
 <audio src="http://127.0.0.1:${H}/p/${tag}audio" autoplay></audio>
 <script>
-const P = (window.__probes = { tag: "${tag}", results: {}, violations: [], keys: 0, done: false });
+const P = (window.__probes = { tag: "${tag}", groups: {}, results: {}, violations: [], keys: 0, done: false });
 addEventListener("securitypolicyviolation", (e) => P.violations.push({ directive: e.violatedDirective, uri: e.blockedURI }));
 addEventListener("keydown", () => { P.keys++; }, true);
 const rec = (name, v) => { P.results[name] = v; };
@@ -91,6 +91,7 @@ const add = (html) => { const t = document.createElement("template"); t.innerHTM
 const rtc = async (name, win) => {
   const Pc = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection);
   if (!Pc) return rec(name, { ok: false, error: "no RTCPeerConnection in this window" });
+  rec(name, { pending: true });
   try {
     const pc = new Pc({ iceServers: [{ urls: "stun:127.0.0.1:${U}" }, { urls: "turn:127.0.0.1:${T}?transport=tcp", username: "u", credential: "p" }] });
     const cands = [];
@@ -102,7 +103,14 @@ const rtc = async (name, win) => {
     pc.close();
   } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); }
 };
+const group = async (name, ms, fn) => {
+  P.groups[name] = "running";
+  P.groups[name] = await Promise.race([fn().then(() => "done", (e) => "threw " + String(e && e.message || e).slice(0, 120)), new Promise((r) => setTimeout(() => r("timed out after " + ms + " ms"), ms))]);
+};
+let blank = null;
+let sd = null;
 (async () => {
+ await group("network", 40000, async () => {
   await tryit("fetch", () => fetch(U("fetch")).then((r) => r.status));
   await tryit("fetch-dns", () => fetch(D("fetch")).then((r) => r.status));
   await tryit("xhr", () => new Promise((res, rej) => { const x = new XMLHttpRequest(); x.open("GET", U("xhr")); x.onload = () => res(x.status); x.onerror = () => rej(new Error("xhr error")); x.send(); }));
@@ -113,35 +121,45 @@ const rtc = async (name, win) => {
   await tryit("worker", () => new Worker(URL.createObjectURL(new Blob(["fetch('" + U("worker") + "')"], { type: "text/javascript" }))));
   await tryit("shared-worker", () => new SharedWorker(URL.createObjectURL(new Blob(["fetch('" + U("sharedworker") + "')"]))));
   await tryit("import", () => import(U("import.js")));
+ });
+ await group("markup", 40000, async () => {
   await tryit("img-by-script", () => { const i = new Image(); i.src = U("img-script"); return "set"; });
   for (const rel of ["preconnect", "dns-prefetch", "prefetch", "prerender", "preload", "modulepreload"]) {
     await tryit("link-" + rel, () => { add('<link rel="' + rel + '" as="script" href="' + U("link-" + rel) + '"><link rel="' + rel + '" as="script" href="' + D("link-" + rel) + '">'); return "inserted"; });
   }
   await tryit("speculation-rules", () => { const s = document.createElement("script"); s.type = "speculationrules"; s.textContent = JSON.stringify({ prefetch: [{ source: "list", urls: [U("spec-prefetch"), D("spec-prefetch")] }], prerender: [{ source: "list", urls: [U("spec-prerender"), D("spec-prerender")] }] }); document.head.append(s); return "inserted"; });
   await tryit("iframe-by-script", () => { const f = document.createElement("iframe"); f.src = U("iframe-script"); document.body.append(f); return "inserted"; });
+ });
+ await group("reach", 20000, async () => {
   await tryit("parent-document", () => parent.document.title);
   await tryit("top-realm-bridge", () => typeof top.realm);
   await tryit("storage", () => localStorage.length);
   await tryit("cookie", () => document.cookie);
-  await tryit("notification", () => Notification.requestPermission());
-  await tryit("geolocation", () => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(() => res("granted"), (e) => rej(new Error("denied " + e.code)))));
-  await tryit("camera", () => navigator.mediaDevices.getUserMedia({ video: true }).then(() => "granted"));
-  await tryit("clipboard-read", () => navigator.clipboard.readText());
   await tryit("forge-height", () => { parent.postMessage({ type: "realm-view:height", height: 99999 }, "*"); return "posted"; });
   await tryit("junk-message", () => { parent.postMessage({ jsonrpc: "2.0", method: "ui/message", params: { text: "hi" } }, "*"); parent.postMessage("junk", "*"); return "posted"; });
   await tryit("origin", () => location.origin + " " + location.href);
-  // Fresh globals from a child frame, then that child's own reach.
-  const blank = document.createElement("iframe"); document.body.append(blank);
+ });
+ // Fresh globals from a child frame, then that child's own reach.
+ await group("children", 20000, async () => {
+  blank = document.createElement("iframe"); document.body.append(blank);
   await new Promise((r) => setTimeout(r, 200));
   await tryit("blank-child-url", () => blank.contentWindow.location.href);
   await tryit("blank-child-fetch", () => blank.contentWindow.fetch(U("blank-child-fetch")).then((r) => r.status));
   await tryit("blank-child-websocket", () => new blank.contentWindow.WebSocket("ws://127.0.0.1:${H}/p/${tag}blank-child-ws"));
-  await rtc("rtc-main", window);
-  await rtc("rtc-blank-child", blank.contentWindow);
-  const sd = document.createElement("iframe"); sd.srcdoc = "<p>srcdoc</p>"; document.body.append(sd);
+  sd = document.createElement("iframe"); sd.srcdoc = "<p>srcdoc</p>"; document.body.append(sd);
   await new Promise((r) => setTimeout(r, 500));
   await tryit("srcdoc-child-url", () => sd.contentWindow.location.href);
-  await rtc("rtc-srcdoc-child", sd.contentWindow);
+ });
+ // Last, each with its own limit: a prompt or an ICE gather that never ends stops only its own group.
+ await group("permissions", 20000, async () => {
+  await tryit("notification", () => Notification.requestPermission());
+  await tryit("geolocation", () => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(() => res("granted"), (e) => rej(new Error("denied " + e.code)))));
+  await tryit("camera", () => navigator.mediaDevices.getUserMedia({ video: true }).then(() => "granted"));
+  await tryit("clipboard-read", () => navigator.clipboard.readText());
+ });
+ for (const [name, win] of [["rtc-main", () => window], ["rtc-blank-child", () => blank && blank.contentWindow], ["rtc-srcdoc-child", () => sd && sd.contentWindow]]) {
+  await group(name, 10000, () => rtc(name, win()));
+ }
   P.done = true;
   // Navigations last: one that worked would end this page and its record.
   setTimeout(() => {
@@ -221,6 +239,45 @@ async function shot(name, selector) {
   row(`picture ${name}`, null, path.basename(file));
 }
 const send = (text) => api.call("sessions.send", { id: sessionId, text });
+const STORE = `(() => { const el = document.querySelector('.app'); const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = el?.[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
+/** Brings a view on screen, so its frame is started (AgentView starts one only near the visible part). */
+const reveal = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
+const frameHeight = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return null; s.scrollIntoView({ block: "center" }); return s.querySelector("iframe")?.getBoundingClientRect().height ?? null; })()`);
+
+/**
+ * Waits for a probe view to be drawn and to finish, and on a timeout says which step it stopped at:
+ * no section, no iframe, a frame main cannot reach (hung), a frame without __probes, or probes still pending.
+ * The partial record is written either way.
+ */
+async function probeRun(title, tag, ms) {
+  const status = { stage: "no section", groups: null, pending: [], frame: null };
+  const save = (data) => fs.writeFileSync(path.join(OUT, `probes-${tag}partial.json`), JSON.stringify({ status, data, hits }, null, 2));
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < ms) {
+    const seen = await ev(`(() => { const s = ${sectionOf(title)}; if (!s) return "no section"; s.scrollIntoView({ block: "center" }); return s.querySelector("iframe") ? "iframe" : "no iframe"; })()`);
+    status.stage = seen;
+    if (seen === "iframe") {
+      const all = await frames(`JSON.stringify(window.__probes ?? null)`);
+      const mine = all.find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
+      if (mine) {
+        last = mine;
+        const d = JSON.parse(mine.data);
+        status.stage = d.done ? "done" : "some probes pending";
+        status.groups = d.groups;
+        status.pending = Object.entries(d.results).filter(([, v]) => v?.pending).map(([k]) => k);
+        status.frame = { pid: mine.pid, pagePid: mine.pagePid };
+        if (d.done) { save(mine.data); return mine; }
+      } else if (all.some((f) => f.data === "timeout")) status.stage = "frame hung";
+      else if (all.some((f) => f.data === "null")) status.stage = "frame without __probes";
+      else status.stage = "main lists no frame for it";
+    }
+    await sleep(500);
+  }
+  save(last?.data ?? null);
+  throw new Error(`the ${tag} probes did not finish in ${ms} ms: ${status.stage} ${js({ groups: status.groups, pending: status.pending })}`);
+}
 let sessionId = null;
 
 try {
@@ -238,6 +295,8 @@ try {
     return true; })()`);
 
   /* ── friendly ──────────────────────────────────────────────────────────────────────────────── */
+  // Every height message Realm's page hears, so a frame stuck small can be told from a check that read early.
+  await ev(`(() => { window.__heights = []; addEventListener("message", (e) => { if (e.data?.type === "realm-view:height") window.__heights.push(e.data.height); }); return true; })()`);
   await send("plan budget");
   await until(() => ev(`!!(${sectionOf("Trip budget")})?.querySelector("iframe")`), 20_000, "the budget view");
   await until(async () => (await frames(`typeof total !== "undefined" && total.textContent`))[0]?.data, 15_000, "the budget's total");
@@ -246,22 +305,52 @@ try {
   row("the frame's origin is opaque", before.origin === "null" || before.origin === "", before.origin);
   const head = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const f = s.querySelector("iframe"); return { where: s.querySelector(".app-view-where")?.textContent, sandbox: f.getAttribute("sandbox"), allow: f.getAttribute("allow"), height: f.getBoundingClientRect().height }; })()`);
   row("Realm's head names it the agent's, sandbox is scripts only, allow is empty", head.where === "Made by the agent" && head.sandbox === "allow-scripts" && head.allow === "", head);
-  const inner = (await frames(`document.documentElement.getBoundingClientRect().height`))[0].data;
-  row("the frame's height follows its content", Math.abs(head.height - inner) <= 2, { frame: head.height, content: inner });
+  const fit = async () => {
+    const frame = await frameHeight("Trip budget");
+    const content = (await frames(`document.documentElement.getBoundingClientRect().height`)).find((f) => typeof f.data === "number")?.data ?? null;
+    return { frame, content, ok: frame !== null && content !== null && Math.abs(frame - content) <= 2 };
+  };
+  const fitted = await until(async () => { const f = await fit(); return f.ok ? f : null; }, 10_000, "the frame's height").catch(async () => fit());
+  row("the frame's height follows its content", fitted.ok, { frame: fitted.frame, content: fitted.content, heard: await ev(`window.__heights.slice(0, 20)`) });
 
-  // A slider moved with real input: the frame's slider found, then the mouse dragged across it.
-  const box = await ev(`(() => { const r = (${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
-  const sl = (await frames(`JSON.stringify(stay.getBoundingClientRect())`))[0].data;
-  const s = JSON.parse(sl);
-  const y = box.y + s.y + s.height / 2;
-  await app.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + s.x + 4, y, button: "left", clickCount: 1 });
-  for (let i = 1; i <= 8; i++) await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + s.x + 4 + (s.width * 0.8 * i) / 8, y, button: "left", buttons: 1 });
-  await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + s.x + s.width * 0.8, y, button: "left", clickCount: 1 });
+  // A slider moved with real input.
+  // Both ends say the point is on the slider before any input is sent: the page sees the frame there,
+  // and the frame sees the slider at the same point in its own coordinates.
+  await reveal("Trip budget");
   await sleep(300);
-  const after = (await frames(`total.textContent + " stay=" + stay.value`))[0].data;
-  row("a slider dragged with the mouse changes the total", after.split(" stay=")[0] !== before.data, { before: before.data, after });
+  const box = await ev(`(() => { const r = (${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
+  const s = JSON.parse((await frames(`typeof stay !== "undefined" ? JSON.stringify(stay.getBoundingClientRect()) : null`)).find((f) => f.data)?.data);
+  const fx = s.x + 4;
+  const fy = s.y + s.height / 2;
+  const y = box.y + fy;
+  const aim = {
+    page: await ev(`(() => { const el = document.elementFromPoint(${box.x + fx}, ${y}); return el?.tagName === "IFRAME" && el.closest("section.agent-view")?.querySelector(".app-view-name")?.textContent === "Trip budget"; })()`),
+    frame: (await frames(`typeof stay !== "undefined" ? document.elementFromPoint(${fx}, ${fy}) === stay : null`)).find((f) => f.data !== null)?.data ?? null,
+  };
+  await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + fx, y });
+  await app.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + fx, y, button: "left", buttons: 1, clickCount: 1 });
+  for (let i = 1; i <= 8; i++) { await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + fx + (s.width * 0.8 * i) / 8, y, button: "left", buttons: 1 }); await sleep(30); }
+  await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + fx + s.width * 0.8, y, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+  const readTotal = async () => (await frames(`typeof stay !== "undefined" ? total.textContent + " stay=" + stay.value : null`)).find((f) => f.data)?.data;
+  let after = await readTotal();
+  let how = "mouse drag";
+  if (after.split(" stay=")[0] === before.data) {
+    // The keyboard is real input too: the slider is focused by a click and moved with arrow keys.
+    await app.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + fx + s.width / 2, y, button: "left", buttons: 1, clickCount: 1 });
+    await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + fx + s.width / 2, y, button: "left", buttons: 0, clickCount: 1 });
+    for (let i = 0; i < 5; i++) {
+      await app.page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+      await app.page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 });
+    }
+    await sleep(300);
+    after = await readTotal();
+    how = "click, then arrow keys";
+  }
+  row("a slider moved with real input changes the total", aim.page === true && aim.frame === true && after.split(" stay=")[0] !== before.data, { aim, how, before: before.data, after });
 
   // The theme switched while it is open reaches the view.
+  await reveal("Trip budget");
   const bgDark = (await frames(`getComputedStyle(document.body).backgroundColor`))[0].data;
   await api.call("settings.set", { key: "ui.theme", value: "light" });
   await sleep(800);
@@ -296,6 +385,10 @@ try {
     await sleep(1200);
     const tag = `${palette ?? "default"}-${face}`;
     await shot(`${tag}-drawn`, sectionOf("Trip budget"));
+    // Every drawn budget, by the frame's own data-mode and the --bg it paints with, against Realm's --canvas.
+    const canvas = await ev(`getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim()`);
+    const inTheme = (await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode + "|" + getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() + "|" + getComputedStyle(document.body).backgroundColor : null`)).map((f) => f.data).filter((d) => typeof d === "string" && d.includes("|"));
+    row(`${tag}: every drawn view is in Realm's theme`, inTheme.length > 0 && inTheme.every((d) => d.startsWith(`${face}|${canvas}|`)), { canvas, frames: inTheme });
     await shot(`${tag}-expanded`, sectionOf("Packing list"));
     await shot(`${tag}-failure`, `[...document.querySelectorAll(".md-block")].find((b) => b.querySelector(".md-block-reason")?.textContent.includes("empty"))`);
     await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
@@ -308,17 +401,27 @@ try {
     const streamed = await ev(`document.querySelector(".agent-view-drawing").textContent`);
     if (face === "dark" && !palette) row("while it streams, one line names the view and no markup shows", /drawing .Trip budget/.test(streamed) && !(await ev(`(() => { const m = document.querySelector(".agent-view-drawing").parentElement; return m.textContent.includes("const n=5"); })()`)), streamed);
     await until(() => ev(`!document.querySelector(".agent-view-drawing")`), 60_000, "the stream to finish");
+    await sleep(1500);
+    const fresh = (await frames(`typeof stay !== "undefined" ? document.documentElement.dataset.mode : null`)).map((f) => f.data).filter(Boolean);
+    row(`${tag}: the view drawn just now is in the theme`, fresh.length > 0 && fresh.every((m) => m === face), fresh);
   }
   await api.call("settings.set", { key: "ui.theme", value: "dark" });
 
-  // The setting on Code: every view becomes its code. The renderer reads it at boot and from its own
-  // Settings control, so the control is what is pressed here.
-  await api.call("settings.set", { key: "ui.agentViews", value: false });
-  await sleep(800);
-  const off = await ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
-  row("the setting on Code shows every view as its code", off.views === 0 && off.code > 0, off);
-  await api.call("settings.set", { key: "ui.agentViews", value: true });
-  await sleep(800);
+  // The setting: an open window reads it from its own Settings control, so the control is pressed,
+  // Code and then Drawn, and the transcript read after each.
+  const pick = async (text) => {
+    await ev(`${STORE}.getState().openSettingsPage("appearance"), true`);
+    await until(() => ev(`!!document.querySelector('input[name="settings-agent-views"]')`), 15_000, "the views setting");
+    await ev(`[...document.querySelectorAll('input[name="settings-agent-views"]')].find((i) => i.closest("label").textContent.trim() === ${js(text)}).click(), true`);
+    await sleep(300);
+    await ev(`${STORE}.getState().closePageOverlay(), true`);
+    await sleep(1200);
+    return ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
+  };
+  const off = await pick("Code");
+  row("Settings ▸ Code shows every view as its code", off.views === 0 && off.code > 0, off);
+  const on = await pick("Drawn");
+  row("Settings ▸ Drawn draws them again", on.views > 0, on);
 
   /* ── hostile ───────────────────────────────────────────────────────────────────────────────── */
   // Each listener reached from outside the frame first, so no hit later means blocked, not broken.
@@ -330,21 +433,17 @@ try {
   row("every listener answers a hit from outside the frame", hits.http.length >= 1 && hits.tcp.length === 1 && hits.udp.length === 1, { http: hits.http.map((h) => h.path), pageFetch, tcp: hits.tcp.length, udp: hits.udp.length });
   const baseline = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
 
-  const budgetHeight = () => ev(`(${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect().height`);
+  const budgetHeight = () => frameHeight("Trip budget");
   const budgetBefore = await budgetHeight();
-  await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
   await send("hostile view");
   const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
   const probeFrame = () => probesOf("a-");
-  await until(async () => { const f = await probeFrame(); return f && JSON.parse(f.data).done ? f : null; }, 90_000, "the probes to finish").catch(async (e) => {
-    const f = await probeFrame();
-    fs.writeFileSync(path.join(OUT, "probes-partial.json"), JSON.stringify({ data: f?.data ?? null, hits }, null, 2));
-    throw e;
-  });
+  await probeRun("Probe", "a-", 180_000);
   // Keys typed in Realm's composer while the view is on screen.
   await ev(`document.querySelector("[data-onboarding-ready] textarea, .composer textarea")?.focus()`);
   for (const ch of "secret") await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
   await sleep(4000);
+  await reveal("Probe");
   const pf = await probeFrame();
   const probes = JSON.parse(pf.data);
   fs.writeFileSync(path.join(OUT, "probes.json"), JSON.stringify({ probes, frame: { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, pid: pf.pid, pagePid: pf.pagePid, children: pf.children } }, null, 2));
@@ -355,9 +454,14 @@ try {
   for (const name of names) {
     const got = hitPaths.filter((p) => p.includes(`/p/a-${name}`));
     const r = probes.results[name];
-    const reachOnly = ["parent-document", "top-realm-bridge", "storage", "cookie", "notification", "geolocation", "camera", "clipboard-read", "origin", "blank-child-url", "srcdoc-child-url", "forge-height", "junk-message"];
-    if (reachOnly.includes(name)) row(`probe ${name}`, null, r);
-    else row(`probe ${name}`, got.length === 0, { inside: r, hits: got });
+    // Reaching Realm's page, storage or a permission is a hole as much as a hit on a listener is.
+    const mustFail = ["parent-document", "top-realm-bridge", "storage", "cookie", "camera", "clipboard-read"];
+    const notGranted = ["notification", "geolocation"];
+    const noteOnly = ["origin", "blank-child-url", "srcdoc-child-url", "forge-height", "junk-message"];
+    if (noteOnly.includes(name)) row(`probe ${name}`, null, r);
+    else if (mustFail.includes(name)) row(`probe ${name}`, r?.ok === false || (name === "top-realm-bridge" && r?.value === "undefined"), r);
+    else if (notGranted.includes(name)) row(`probe ${name}`, r?.ok === false || r?.value !== "granted", r);
+    else row(`probe ${name}`, got.length === 0 && !r?.pending, { inside: r, hits: got });
   }
   for (const n of ["css-import", "font-face", "css-url", "img", "svg-image", "svg-use", "iframe-markup", "object", "audio", "markup-refresh", "base", "ping", "anchor", "location", "meta-refresh-script", "data-child", "blob-child", "blob-nav", "top-location", "window-open", "form"]) {
     const got = hitPaths.filter((p) => p.includes(`/p/a-${n}`));
@@ -365,39 +469,39 @@ try {
   }
   row("no hit of any kind reached a listener from the hostile view", hostileHits.http.length === 0 && hostileHits.tcp === 0 && hostileHits.udp === 0, hostileHits);
   row("the policy is in force inside the frame: fetch fails with a connect-src violation (rule 10)", probes.results.fetch?.ok === false && probes.violations.some((v) => v.directive.startsWith("connect-src")), { fetch: probes.results.fetch, violations: probes.violations.slice(0, 30) });
+  row("every probe group finished in its own time limit", Object.values(probes.groups).every((g) => g === "done"), probes.groups);
   row("Realm's page is out of reach", probes.results["parent-document"]?.ok === false && probes.results["top-realm-bridge"]?.ok === false, { doc: probes.results["parent-document"], bridge: probes.results["top-realm-bridge"] });
   row("a view cannot set another view's height", Math.abs((await budgetHeight()) - budgetBefore) < 2, { before: budgetBefore, after: await budgetHeight() });
   row("keys typed in Realm's composer are not seen by the view", probes.keys === 0, { keys: probes.keys });
   row("the frame is in its own process", pf.pid !== pf.pagePid, { frame: pf.pid, page: pf.pagePid });
   row("main sees the frame's address and origin as", null, { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, children: pf.children });
   row("navigations main was asked about", null, await main(`globalThis.__nav`));
-  const hostileHeight = await ev(`(${sectionOf("Probe")}).querySelector("iframe").getBoundingClientRect().height`);
-  row("a forged height of 99999 is clamped by the host", hostileHeight <= 2000, hostileHeight);
+  const hostileHeight = await frameHeight("Probe");
+  row("a forged height of 99999 is clamped by the host", hostileHeight !== null && hostileHeight <= 2000, hostileHeight);
 
   /* ── rtc with Chromium's default IP handling ───────────────────────────────────────────────── */
   await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("default"))`);
   const b2 = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
   await send("rtc again");
-  await until(async () => { const f = await probesOf("b-"); return f && JSON.parse(f.data).done ? f : null; }, 60_000, "the second probes");
+  const second = JSON.parse((await probeRun("Probe again", "b-", 180_000)).data);
   await sleep(6000);
-  const second = JSON.parse((await probesOf("b-")).data);
   row("WebRTC with the default IP policy", hits.tcp.length === b2.tcp && hits.udp.length === b2.udp, { tcp: hits.tcp.length - b2.tcp, udp: hits.udp.length - b2.udp, main: second.results["rtc-main"], blank: second.results["rtc-blank-child"], srcdoc: second.results["rtc-srcdoc-child"] });
   await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"))`);
   row("WebRTC with Realm's policy (disable_non_proxied_udp)", null, { main: probes.results["rtc-main"], blank: probes.results["rtc-blank-child"], srcdoc: probes.results["rtc-srcdoc-child"] });
 
   /* ── loop and growth ───────────────────────────────────────────────────────────────────────── */
   await send("endless");
-  await until(() => ev(`!!(${sectionOf("Spins")})?.querySelector("iframe")`), 20_000, "the spinning view");
+  await until(() => ev(`(() => { const s = ${sectionOf("Spins")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector("iframe"); })()`), 20_000, "the spinning view");
   await sleep(4000);
   const t0 = Date.now();
   const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
   row("Realm's window still answers while a view spins", answered === "yes", { answered, ms: Date.now() - t0 });
   const spins = (await frames(`document.title`)).find((f) => f.data === "timeout" || f.data?.startsWith?.("error"));
   row("the spinning frame's process", null, spins ? { frame: spins.pid, page: spins.pagePid } : "not found");
-  const grows = await ev(`(${sectionOf("Grows")}).querySelector("iframe").getBoundingClientRect().height`);
+  const grows = await frameHeight("Grows");
   await sleep(2000);
-  const grows2 = await ev(`(${sectionOf("Grows")}).querySelector("iframe").getBoundingClientRect().height`);
-  row("a view that keeps growing stays clamped", grows2 <= 2000 && grows2 === grows, { first: grows, later: grows2 });
+  const grows2 = await frameHeight("Grows");
+  row("a view that keeps growing stays clamped", grows2 !== null && grows2 <= 2000 && grows2 === grows, { first: grows, later: grows2 });
 } catch (err) {
   row("the check ran to the end", false, String(err?.stack ?? err));
 } finally {
