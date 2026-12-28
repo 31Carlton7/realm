@@ -1027,5 +1027,6 @@ function DraftedComposer(props: Omit<ComponentProps<typeof Composer>, "draft" | 
   const draft = useApp((s) => s.drafts[id] ?? "");
   const setDraft = useApp((s) => s.setDraft);
   const onDraftChange = useCallback((text: string) => setDraft(id, text), [setDraft, id]);
-  return <Composer {...props} draft={draft} onDraftChange={onDraftChange} />;
+  const prompterLayout = useApp((s) => s.prompterLayout);
+  return <Composer {...props} draft={draft} onDraftChange={onDraftChange} prompterLayout={prompterLayout} />;
 }
