@@ -1566,6 +1566,8 @@ button.edit-file:hover { background: var(--fill-2); }
 .app-view[data-elsewhere] { padding-bottom: 0; }
 .agent-view[data-mode="tab"] { padding-top: 0; }
 .agent-view .app-view-actions { align-items: center; }
+/* A narrow tab squeezes the title, never the button: "Start over" stays on one line. */
+.agent-view-again { flex: none; white-space: nowrap; }
 .app-view[data-state="unavailable"] { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; }
 .app-view-note { margin: 0; flex: 1; min-width: 0; color: var(--ink-2); font-size: var(--t-meta); }
 /* As a tab, the whole pane — detached from its edges at the sidebar's inset, as the machine screen is,
