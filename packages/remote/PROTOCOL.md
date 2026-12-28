@@ -416,7 +416,7 @@ then the fields its kind adds:
 | `assistant` | `text`, `streaming: bool` |
 | `thinking` | `text` |
 | `tool` | `name`, `summary`, `state: "running"\|"done"\|"error"`, `detail: string\|null`, `teammate?: {id: string\|null, handle, message}` |
-| `request` | `requestId`, `tool`, `title`, `summary`, `state: "pending"\|"allowed"\|"denied"`, `questions: [Question] \| null`, `asker?`, `message?`, `answers?`, `plan?: {text: string\|null, steps: [{text, status}] \| null}` |
+| `request` | `requestId`, `tool`, `title`, `summary`, `state: "pending"\|"allowed"\|"denied"`, `questions: [Question] \| null`, `command?`, `asker?`, `message?`, `answers?`, `plan?: {text: string\|null, steps: [{text, status}] \| null}` |
 | `plan` | `text: string\|null`, `steps: [{text, status}] \| null` |
 | `notice` | `text`, `checkpointId?`, `files?: [{path, size}]`, `move?: "moving"\|"moved"\|"failed"`, `detail?`, `goal?: "continuation"\|"budget"` |
 | `error` | `text`, `hint: string\|null` |

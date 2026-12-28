@@ -19,7 +19,8 @@ enum Demo {
         UserDefaults.standard.set("hotel prices\nreceipts December", forKey: RecentSearches.key)
         if searchWords != nil { model.todaySearching = true }
         model.stageDemo(request: TranscriptRow.Request(requestId: "r-hotels", tool: "Bash", title: "Send emails",
-                                                       summary: "python3 mail.py --to hotels.csv --ask rates", state: .pending, questions: nil),
+                                                       summary: "python3 mail.py --to hotels.csv --ask rates",
+                                                       command: "python3 mail.py --to hotels.csv --ask rates", state: .pending, questions: nil),
                         in: hotels.id)
         model.stageDemo(request: TranscriptRow.Request(requestId: "r-price", tool: "AskUserQuestion", title: "Price per night",
                                                        summary: "", state: .pending, questions: [priceQuestion]),

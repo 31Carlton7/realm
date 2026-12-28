@@ -185,9 +185,10 @@ private struct AskField: View {
     }
 }
 
-/// What a waiting row offers on Today. A permission is allowed from its row only when the request names
-/// the command or file, which the row shows, so the person sees what they say yes to; otherwise the row
-/// only opens the chat. A card's title is never that: on Codex it is the agent's own reason.
+/// What a waiting row offers on Today. A permission is allowed from its row only under the whole command
+/// or file the Mac sent with it, which the row shows in full, so the person sees all they say yes to;
+/// otherwise the row only opens the chat. The summary is never that, since it keeps only a first line,
+/// and nor is a card's title, which on Codex is the agent's own reason.
 enum TodayAnswer: Equatable {
     case allow(command: String)
     case lookOverPlan
@@ -199,9 +200,8 @@ enum TodayAnswer: Equatable {
         case .questions: return nil
         case .plan: self = .lookOverPlan
         case .permission:
-            // The Mac sends the tool's own name when the request carries no command or file.
-            let command = request.summary.trimmingCharacters(in: .whitespacesAndNewlines)
-            self = command.isEmpty || command == request.tool ? .open : .allow(command: command)
+            // A Mac sends no command when allowing runs more than one short line, and an older Mac never does.
+            if let command = request.command, !command.isEmpty { self = .allow(command: command) } else { self = .open }
         }
     }
 }
@@ -280,10 +280,11 @@ private struct TodayAnswers: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.eight) {
             if case .allow(let command) = answer {
+                // Never clipped: it is at most 300 characters, and every one of them is allowed.
                 Text(command)
                     .mono(.footnote)
                     .foregroundStyle(Theme.label)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("today-command")
             }
             HStack(spacing: Spacing.eight) {

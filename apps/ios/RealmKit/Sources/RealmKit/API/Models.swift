@@ -463,6 +463,9 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         public let tool: String
         public let title: String
         public let summary: String
+        /// On a permission: the whole command or path allowing it runs, when the Mac sent one. Nil when it
+        /// runs more than one short line shows, and from a Mac before Today's rows.
+        public let command: String?
         public let state: RequestState
         public let questions: [Question]?
         /// Who asks the questions: the agent's name, or "<name>'s MCP server".
@@ -474,12 +477,14 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
         /// On a plan to approve (`ExitPlanMode`): the plan's text, and its steps where the agent kept them.
         public let plan: PendingPlan?
 
-        public init(requestId: String, tool: String, title: String, summary: String, state: RequestState, questions: [Question]?,
-                    asker: String? = nil, message: String? = nil, answers: [String: AnswerValue]? = nil, plan: PendingPlan? = nil) {
+        public init(requestId: String, tool: String, title: String, summary: String, command: String? = nil, state: RequestState,
+                    questions: [Question]?, asker: String? = nil, message: String? = nil, answers: [String: AnswerValue]? = nil,
+                    plan: PendingPlan? = nil) {
             self.requestId = requestId
             self.tool = tool
             self.title = title
             self.summary = summary
+            self.command = command
             self.state = state
             self.questions = questions
             self.asker = asker
@@ -553,7 +558,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case key, seq, kind, type, goal
         case text, streaming, name, summary, state, detail
-        case requestId, tool, title, questions, steps, hint
+        case requestId, tool, title, command, questions, steps, hint
         case asker, message, answers, plan, checkpointId, files, move
         case sentFiles = "attachments"
         case sentTabs = "tabs"
@@ -605,6 +610,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
                 tool: (try c.decodeIfPresent(String.self, forKey: .tool)) ?? "",
                 title: (try c.decodeIfPresent(String.self, forKey: .title)) ?? "",
                 summary: (try c.decodeIfPresent(String.self, forKey: .summary)) ?? "",
+                command: try? c.decodeIfPresent(String.self, forKey: .command),
                 state: try c.decode(RequestState.self, forKey: .state),
                 questions: try c.decodeIfPresent([Question].self, forKey: .questions),
                 asker: try? c.decodeIfPresent(String.self, forKey: .asker),
@@ -652,6 +658,7 @@ public struct TranscriptRow: Codable, Sendable, Hashable, Identifiable {
             try c.encode(request.tool, forKey: .tool)
             try c.encode(request.title, forKey: .title)
             try c.encode(request.summary, forKey: .summary)
+            try c.encodeIfPresent(request.command, forKey: .command)
             try c.encode(request.state, forKey: .state)
             try c.encode(request.questions, forKey: .questions)
             try c.encodeIfPresent(request.asker, forKey: .asker)
