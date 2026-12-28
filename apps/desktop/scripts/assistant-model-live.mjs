@@ -101,6 +101,10 @@ try {
     await until(() => ev(`document.documentElement.dataset.mode === ${js(mode)}`), 10_000, mode);
     await sleep(600);
   };
+  const closePicker = async () => {
+    await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
+    await until(() => ev(`!document.querySelector('[role="dialog"][aria-label="Model picker"]')`), 5_000, "the picker closed");
+  };
   const pickOpus = async () => {
     await ev(`document.querySelector('${ROW} button[aria-label="Model"]').click(); true`);
     await until(() => ev(`!!document.querySelector('[role="dialog"][aria-label="Model picker"]')`), 5_000, "the picker");
@@ -116,8 +120,7 @@ try {
     await ev(`document.querySelector('${ROW} button[aria-label="Model"]').click(); true`);
     await until(() => ev(`!!document.querySelector('[role="dialog"][aria-label="Model picker"]')`), 5_000, "the picker");
     const others = await ev(`[...document.querySelectorAll('[role="dialog"][aria-label="Model picker"] [role="option"]')].filter((r) => /GPT|Gemini|Codex/.test(r.textContent)).length`);
-    await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
-    await sleep(300);
+    await closePicker();
     return others === 0;
   })());
 
@@ -147,13 +150,13 @@ try {
   check("the chip names Opus", /Opus/.test(await rowChip() ?? ""), await rowChip());
   const used = await answerModel();
   check("the next answer starts on the pick", used === stored.model, used);
-  for (const look of looks.slice().reverse()) {
-    for (const mode of ["light", "dark"]) {
-      await setMode(mode);
-      await openRow();
-      await shoot(`row-opus-${look.name}-${mode}`);
-    }
-    break;
+  // A pick leaves the picker open for the model's levels; the first picture has it, the rest do not.
+  await shoot("row-opus-picker-his-dark");
+  await closePicker();
+  for (const mode of ["light", "dark"]) {
+    await setMode(mode);
+    await openRow();
+    await shoot(`row-opus-his-${mode}`);
   }
 
   await ev(`[...document.querySelectorAll('${ROW} button')].find((b) => /Use the Quick chat model/.test(b.textContent)).click(); true`);
