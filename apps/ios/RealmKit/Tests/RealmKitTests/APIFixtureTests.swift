@@ -66,6 +66,14 @@ struct APIFixtureTests {
     }
 
     @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
+    func wordsSaidAloudAreMarkedSoAndOnlyThose() throws {
+        let opened = try Self.decode(OpenedSession.self, "calls", "session.open:moved")
+        #expect(opened.rows.filter(\.spoken).map(\.key) == ["u:1"])
+        #expect(try JSONDecoder().decode(TranscriptRow.self, from: JSONEncoder().encode(opened.rows[0])).spoken)
+        #expect(try !Self.opened().rows.contains(where: \.spoken))
+    }
+
+    @Test(.enabled(if: available, "ts-api.json is not written yet (the server's suite writes it)"))
     func computersComeMacFirstEachOnOrOffWithWhatWorksOnIt() throws {
         struct Computers: Decodable { let computers: [Computer] }
         let computers = try Self.decode(Computers.self, "calls", "computers.list").computers

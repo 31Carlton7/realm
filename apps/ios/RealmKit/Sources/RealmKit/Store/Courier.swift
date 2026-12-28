@@ -22,7 +22,7 @@ extension MobileAPI: OutboxTransport {
         case .message(let text):
             try await send(id: item.sessionId, text: text, delivery: item.delivery, attachments: files,
                            mentionRefs: item.mentionRefs, tabs: item.tabs, uploads: item.attachments.compactMap(\.uploadId),
-                           timeout: Self.deliveryTimeout(for: files))
+                           spoken: item.spoken, timeout: Self.deliveryTimeout(for: files))
         case .answer(let requestId, let decision, let answers):
             try await answer(id: item.sessionId, requestId: requestId, decision: decision,
                              values: item.answerValues ?? answers?.mapValues(AnswerValue.one), timeout: Self.deliveryTimeout)

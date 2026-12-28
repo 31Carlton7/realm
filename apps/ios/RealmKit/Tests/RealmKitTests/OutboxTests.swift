@@ -51,6 +51,21 @@ struct OutboxTests {
         return store
     }
 
+    @Test func wordsSaidAloudGoAsSpokenAndAnOlderOutboxReadsAsTyped() async throws {
+        let store = Self.openStore()
+        let transport = ScriptedTransport()
+        let said = store.enqueueMessage("what changed today", spoken: true, in: "s1")
+        store.enqueueMessage("typed", in: "s1")
+        await Courier(store: store).deliver("s1", via: transport)
+        #expect(transport.delivered.map(\.spoken) == [true, false])
+        // Kept across a relaunch, and an item saved before voice has no field and reads as typed.
+        let saved = try JSONEncoder().encode(said)
+        #expect(try JSONDecoder().decode(OutgoingItem.self, from: saved).spoken)
+        var old = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        old["spoken"] = nil
+        #expect(try !JSONDecoder().decode(OutgoingItem.self, from: JSONSerialization.data(withJSONObject: old)).spoken)
+    }
+
     @Test func aMessageIsDeliveredThenSettledByItsOwnRow() async {
         let store = Self.openStore()
         let transport = ScriptedTransport()
