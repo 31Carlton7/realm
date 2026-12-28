@@ -437,5 +437,54 @@ async function main() {
   console.log(failures === 0 ? "ALL PASS" : `${failures} FAILED`);
 }
 
-main().catch((e) => { console.error("FATAL", e.stack ?? e.message); process.exitCode = 1; })
+
+/* Throwaway: which part of the marks costs scrolling. Six variants, six rounds each, the order
+   rotated each round; a variant is a style tag laid over the same 60 marks. */
+const VARIANTS = {
+  "no marks": null,
+  "marks as they are": "",
+  "blend off": ".pdf-agent-highlight { mix-blend-mode: normal !important; }",
+  "highlights hidden": ".pdf-agent-highlight { display: none !important; }",
+  "notes hidden": ".pdf-agent-note, .pdf-agent-note-folded { display: none !important; }",
+  "boxes hidden": ".pdf-agent-box { display: none !important; }",
+};
+async function parts() {
+  const { c, tool, stop } = await boot();
+  try {
+    await c.send("Performance.enable", { timeDomain: "timeTicks" });
+    await tool("docs_open", { path: "book.pdf", page: 1 });
+    await fieldIs(c, 1);
+    await sleep(1500);
+    await scrollBook(c, "warm-up");
+    const names = Object.keys(VARIANTS), rows = [];
+    let marked = false;
+    for (let round = 0; round < 6; round++) {
+      for (let k = 0; k < names.length; k++) {
+        const name = names[(k + round) % names.length], css = VARIANTS[name];
+        if (css === null && marked) { await tool("docs_mark", { path: "book.pdf", clear: true }); marked = false; }
+        if (css !== null && !marked) {
+          for (let p = 10; p <= 600; p += 10) await tool("docs_mark", { path: "book.pdf", page: p, quote: "pack my box", note: `Mark on page ${p}`, box: { x: 0.1, y: 0.3, w: 0.5, h: 0.1 } });
+          await until(() => evalIn(c, `[...document.querySelectorAll('.pdf-page')][599]?.querySelector('.pdf-agent-highlight') != null`), 20000, "the last quote placed");
+          marked = true;
+        }
+        await evalIn(c, `(() => { let t = document.getElementById('parts-variant'); if (!t) { t = document.createElement('style'); t.id = 'parts-variant'; document.head.append(t); } t.textContent = ${js(css ?? "")}; return true; })()`);
+        await tool("docs_open", { path: "book.pdf", page: 1 });
+        await fieldIs(c, 1);
+        await sleep(1500);
+        rows.push({ round, ...(await scrollBook(c, name)) });
+      }
+    }
+    const median = (xs) => { const o = [...xs].sort((a, b) => a - b), m = o.length / 2; return o.length % 2 ? o[Math.floor(m)] : (o[m - 1] + o[m]) / 2; };
+    for (const name of names) {
+      const mine = rows.filter((r) => r.label === name);
+      const of = (k) => ({ median: median(mine.map((r) => r[k])), min: Math.min(...mine.map((r) => r[k])), max: Math.max(...mine.map((r) => r[k])) });
+      console.log("PARTS " + js({ variant: name, fps: of("fps"), dropped: of("dropped"), scriptMsPerS: of("scriptMsPerS"), layoutMsPerS: of("layoutMsPerS"), styleMsPerS: of("styleMsPerS") }));
+    }
+    fs.writeFileSync(path.join(OUT, "parts.json"), js(rows, null, 2));
+  } finally {
+    await stop();
+  }
+}
+
+parts().catch((e) => { console.error("FATAL", e.stack ?? e.message); process.exitCode = 1; })
   .finally(() => setTimeout(() => process.exit(process.exitCode ?? 0), 500));
