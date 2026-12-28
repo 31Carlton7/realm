@@ -210,7 +210,7 @@
   transition: background-color var(--dur-hover) var(--ease-out-strong); }
 .browser-stage[data-devtools="right"] .browser-devtools-split::before { inset: 0 auto 0 calc(50% - var(--hairline-w) / 2); width: var(--hairline-w); height: auto; }
 .browser-devtools-split:hover::before { background: var(--line-strong); }
-.dm-insp { width: 264px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
+.dm-insp { width: 300px; flex: none; border-left: var(--hairline-w) solid var(--line); background: var(--canvas); display: flex; flex-direction: column; overflow: hidden; }
 .dm-head { padding: 14px 16px 12px; }
 .dm-name { display: flex; align-items: center; gap: 8px; font: var(--t-weight-semibold) var(--t-body)/var(--t-body-line) var(--font-ui); color: var(--ink); }
 .dm-tagchip { font: var(--t-weight-medium) var(--t-micro)/var(--t-micro-line) var(--font-ui); color: var(--accent-ink); background: var(--accent-tint); border-radius: var(--r-xs); padding: 3px 6px; }
@@ -229,6 +229,20 @@
 .dm-chev { margin-left: auto; color: var(--ink-3); }
 .dm-sw { width: 16px; height: 16px; flex: none; border-radius: var(--r-xs); box-shadow: var(--shadow-hairline); }
 .dm-sw[data-none] { background: repeating-conic-gradient(var(--fill-3) 0 25%, transparent 0 50%) 0 0 / 8px 8px; }
+/* Layout: the direction is Realm's one segmented control at the field's height, glyphs in equal
+   segments; the alignment grid is nine dots on a field's ground, the chosen one a square in the accent. */
+.seg.dm-dir { --seg-h: var(--h-md); display: grid; grid-template-columns: repeat(4, 1fr); min-width: 0; }
+.dm-dir .seg-opt { display: grid; place-items: center; padding: 0; }
+.dm-align { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); height: 70px; padding: 8px 10px; background: var(--fill-2); border-radius: var(--sq-sm); corner-shape: superellipse(var(--sq-k)); }
+.dm-align > button { display: grid; place-items: center; padding: 0; border: 0; background: none; }
+.dm-align > button::before { content: ""; width: 4px; height: 4px; border-radius: var(--r-pill); background: var(--ink-3); opacity: .7; }
+.dm-align > button[data-on]::before { width: 10px; height: 10px; border-radius: calc(var(--r-xs) - var(--sp-1)); background: var(--accent); opacity: 1; }
+.dm-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* With no alignment grid beside them, the two padding fields share the row. */
+.dm-r2 > .dm-col:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+.dm-fold { margin-top: 6px; }
+.dm-fold > summary { padding: 4px 0; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
+.dm-fold[open] > summary { margin-bottom: 2px; }
 .dm-note { margin-top: auto; padding: 12px 16px 14px; border-top: var(--hairline-w) solid var(--line); display: flex; align-items: center; gap: 6px; font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-3); }
 .dm-note b { font-weight: var(--t-weight-medium); color: var(--ink-2); font-family: var(--font-mono); }
 .dm-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 0 24px; }
