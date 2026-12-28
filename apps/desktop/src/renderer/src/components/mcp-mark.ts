@@ -19,7 +19,7 @@ const REALM_SERVER_MARKS: Record<string, IconName> = {
  */
 const VENDOR_MARKS: Record<string, IconName> = {
   gmail: "gmail", googlecalendar: "googleCalendar", googledrive: "googleDrive",
-  notion: "notion", linear: "linear", figma: "figma", github: "github", slack: "slack",
+  notion: "notion", linear: "linear", figma: "figma", paper: "paper", github: "github", slack: "slack",
   posthog: "posthog", vercel: "vercel", stripe: "stripe", sentry: "sentry", supabase: "supabase",
   atlassian: "atlassian", confluence: "atlassian", jira: "jira",
 };

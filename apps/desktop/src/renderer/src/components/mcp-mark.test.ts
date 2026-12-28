@@ -11,7 +11,7 @@ describe("an MCP server's calls wear its app's mark", () => {
       ["claude_ai_Notion", "notion"], ["claude_ai_Linear", "linear"], ["claude_ai_Figma", "figma"], ["claude_ai_PostHog", "posthog"],
       // Rows someone added in Connections, under names of their own.
       ["gmail", "gmail"], ["gmail-work", "gmail"], ["google-drive", "googleDrive"], ["google_calendar_personal", "googleCalendar"],
-      ["github", "github"], ["slack", "slack"], ["vercel", "vercel"], ["stripe", "stripe"], ["sentry", "sentry"],
+      ["paper", "paper"], ["github", "github"], ["slack", "slack"], ["vercel", "vercel"], ["stripe", "stripe"], ["sentry", "sentry"],
       ["supabase", "supabase"], ["atlassian", "atlassian"], ["confluence", "atlassian"], ["jira", "jira"],
     ];
     for (const [server, mark] of cases) expect(mcpServerMark(server), server).toBe(mark);

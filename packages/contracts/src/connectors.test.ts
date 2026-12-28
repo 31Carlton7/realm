@@ -33,3 +33,15 @@ describe("the Figma desktop app's server", () => {
     expect(connectorById(connectorById("figma")!.desktop!)?.id).toBe("figma-desktop");
   });
 });
+
+describe("Paper Desktop's server", () => {
+  it("is the app's own loopback endpoint over streamable HTTP, with no sign-in", () => {
+    /* paper.design/docs/mcp (checked 2026-12-28). */
+    expect(connectorById("paper-desktop")).toMatchObject({ url: "http://127.0.0.1:29979/mcp", transport: "http", oauth: "none" });
+    expect(connectorById("paper-desktop")?.offline).toBeTruthy();
+  });
+
+  it("is what the Paper card offers when its sign-in is refused", () => {
+    expect(connectorById(connectorById("paper")!.desktop!)?.id).toBe("paper-desktop");
+  });
+});

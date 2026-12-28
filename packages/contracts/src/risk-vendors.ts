@@ -18,6 +18,12 @@ const X: RiskClass = "irreversible-external";
 
 const rows = (cls: RiskClass, names: string): [string, RiskClass][] => names.trim().split(/\s+/).map((n) => [n, cls]);
 
+/* Paper publishes no tool list: its support page (paper.design/docs/support, checked 2026-12-28) names
+   `get_basic_info` and no other tool, so that is the whole table until a real Paper Desktop's
+   `tools/list` is read. Its remote server and its desktop app serve the same tools, so both connectors
+   share it. */
+const PAPER: Readonly<Record<string, RiskClass>> = Object.fromEntries(rows(R, `get_basic_info`));
+
 export const VENDOR_TOOL_CLASSES: Readonly<Record<string, Readonly<Record<string, RiskClass>>>> = {
   linear: Object.fromEntries([
     ...rows(R, `extract_images get_agent_skill get_attachment get_diff get_diff_threads get_document get_issue get_issue_status
@@ -41,6 +47,8 @@ export const VENDOR_TOOL_CLASSES: Readonly<Record<string, Readonly<Record<string
       get_code_connect_suggestions get_context_for_code_connect search_design_system whoami`),
     ...rows(U, `add_code_connect_map send_code_connect_mappings use_figma create_new_file generate_diagram upload_assets`),
   ]),
+  paper: PAPER,
+  "paper-desktop": PAPER,
   github: Object.fromEntries([
     ...rows(R, `get_me get_issue list_issues search_issues get_pull_request list_pull_requests get_pull_request_files
       get_pull_request_status get_pull_request_comments get_pull_request_reviews search_code search_repositories search_users

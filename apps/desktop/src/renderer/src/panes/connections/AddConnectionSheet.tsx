@@ -8,7 +8,8 @@ import { addressUrl, looksLikeAddress } from "./connection-state";
 /** One line under an app's name in the grid. */
 const TAGLINE: Record<string, string> = {
   linear: "Issues", notion: "Docs and wikis", slack: "Channels and threads", github: "Repos and PRs",
-  atlassian: "Jira and Confluence", figma: "Designs", "figma-desktop": "Desktop app", sentry: "Errors",
+  atlassian: "Jira and Confluence", figma: "Designs", "figma-desktop": "Desktop app",
+  paper: "Designs", "paper-desktop": "Desktop app", sentry: "Errors",
 };
 
 /**

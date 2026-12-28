@@ -72,6 +72,12 @@ describe("the vendor table", () => {
     expect(vendorToolClass("evil.example.com", "save_issue")).toBeNull();
   });
 
+  it("classes Paper's tools the same through its remote server and through Paper Desktop", () => {
+    expect(vendorToolClass("mcp.paper.design", "get_basic_info")).toBe("read");
+    expect(vendorToolClass("127.0.0.1:29979", "get_basic_info")).toBe("read");
+    expect(vendorToolClass("127.0.0.1:29979", "write_html")).toBeNull();
+  });
+
   it("never classes a name the floor catches below reversible", () => {
     for (const [id, tools] of Object.entries(VENDOR_TOOL_CLASSES)) {
       for (const [tool, cls] of Object.entries(tools)) {

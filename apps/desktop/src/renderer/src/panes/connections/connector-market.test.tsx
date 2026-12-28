@@ -93,6 +93,32 @@ describe("adding an app", () => {
     expect(within(listed("Figma (desktop app)")).queryByRole("button")).toBeNull();
   });
 
+  it("shows Paper beside Figma in its own mark, and Paper desktop connects with one click and no sign-in", async () => {
+    /* The mutants: Paper drawn on the plain plug tile, or its desktop server started on OAuth. */
+    const { api, opened, store } = await mount();
+    openAdd();
+    for (const name of ["Paper", "Paper (desktop app)"]) {
+      expect(tile(name).querySelector(".brand:not(.brand-plain)")).not.toBeNull();
+    }
+    expect(tile("Paper (desktop app)")).toHaveTextContent("Paper desktopDesktop app");
+    fireEvent.click(tile("Paper (desktop app)"));
+    await waitFor(() => expect(store.getState().mcpServers.some((s) => s.name === "realm-paper-desktop")).toBe(true));
+    const row = store.getState().mcpServers.find((s) => s.name === "realm-paper-desktop")!;
+    expect(row).toMatchObject({ transport: "http", url: "http://127.0.0.1:29979/mcp" });
+    expect(api.calls).not.toContain(`startMcpOauth:${row.id}`);
+    expect(opened).toHaveLength(0);
+    expect(within(listed("Paper (desktop app)")).queryByRole("button")).toBeNull();
+  });
+
+  it("a refused Paper offers Paper Desktop's server", async () => {
+    await mount({ mcpOauthStart: { mcp101: "registration-refused" } });
+    openAdd();
+    fireEvent.click(tile("Paper"));
+    expect(await screen.findByRole("button", { name: "Use Paper desktop app" })).toBeInTheDocument();
+    // claude.ai carries no Paper connector, so Claude sessions are not pointed at one.
+    expect(screen.queryByText(/Claude sessions can use Paper/)).toBeNull();
+  });
+
   it("points Claude sessions at claude.ai's connector only while Figma's sign-in is refused", async () => {
     /* Linear is refused too (mcp101), and claude.ai's connector is a claim made for Figma alone. */
     await mount({ mcpOauthStart: { mcp101: "registration-refused", mcp102: "registration-refused" } });
