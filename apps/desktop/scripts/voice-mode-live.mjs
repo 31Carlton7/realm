@@ -228,9 +228,11 @@ try {
     check("offer: no button until voice mode is turned on", !(await ev(`!!${button}`)));
     await ev(`(() => { ${STORE}.getState().openSettingsPage("dictation"); return true; })()`);
     await until(() => ev(`!!document.querySelector('[data-setting="voice-mode"] input')`), 10_000, "the Dictation page");
-    await ev(`(() => { document.querySelector('[data-setting="voice-mode"] input').click(); return true; })()`);
     const voices = await until(async () => { const names = await ev(`[...document.querySelectorAll('[data-setting="voice-voice"] option')].map((o) => o.textContent)`); return names.length > 1 && names; }, 15_000, "this Mac's voices");
     check("offer: the real helper lists this Mac's voices", voices[0].startsWith("Best installed ("), voices.slice(0, 4));
+    await shots("7-settings-off");
+    await ev(`(() => { document.querySelector('[data-setting="voice-mode"] input').click(); return true; })()`);
+    await sleep(500);
     await shots("7-settings");
     await ev(`(() => { ${STORE}.getState().closePageOverlay(); return true; })()`);
     await until(() => ev(`!!${button}`), 10_000, "the prompter's button");

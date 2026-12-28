@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../../state/store";
 import { END_OF_TURN_RANGE, RATE_RANGE } from "../../voice/voice-prefs";
+import { Slider } from "./SettingsShared";
 
 /** Which microphone Realm hears, and voice mode: whether the prompter offers it, and how it sounds. */
 export function DictationTab() {
