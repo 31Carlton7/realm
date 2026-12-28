@@ -183,6 +183,14 @@ describe("the session_fork and session_merge_back tools", () => {
     await waitFor(async () => (await userMessages(c, source.id)).length === 2);
     expect((await userMessages(c, source.id))[1].text).toContain("B is faster");
 
+    // A third session may not speak for the fork.
+    const bystander = (await c.call("sessions.create", { spaceId: source.spaceId, agentKind: "fake", permissionMode: "bypassPermissions" })).result.session;
+    const other = await connect(bystander.id, source.spaceId);
+    const foreign = await other.callTool({ name: "realm-workspace__session_merge_back", arguments: { sessionId: forkId, summary: "not mine" } });
+    expect(foreign.isError).toBe(true);
+    expect((await userMessages(c, source.id)).map((e: Any) => e.text).join()).not.toContain("not mine");
+    await other.close();
+
     // A session that is not a fork has nowhere to merge back to.
     const refused = await lead.callTool({ name: "realm-workspace__session_merge_back", arguments: { summary: "x" } });
     expect(refused.isError).toBe(true);
