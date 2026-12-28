@@ -98,6 +98,19 @@ const cloudHostTunnelBackfill = `UPDATE cloud_hosts SET endpoint_json = '{"kind"
  *  such a session starts on its own here never shows on that Mac (`refuseThroughLink`). */
 const sessionThroughLinkMigration = "ALTER TABLE sessions ADD COLUMN made_through_link INTEGER NOT NULL DEFAULT 0;";
 
+/** Views the agent wrote that Realm keeps: opened as a tab, or holding state they saved
+ *  (`store/agent-views.ts`). Keyed by session and view; the rows go with their session. */
+const agentViewsMigration = `
+  CREATE TABLE IF NOT EXISTS agent_views (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    source TEXT NOT NULL,
+    state_json TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, id));
+`;
+
 export const migrations: string[] = [
   // v1
   `
@@ -1641,6 +1654,7 @@ export const migrations: string[] = [
   cloudHostNeverMadeMigration,
   cloudHostTunnelBackfill,
   sessionThroughLinkMigration,
+  agentViewsMigration,
 ];
 
 /** The `[table, column]` a migration adds, for an ALTER that a database which already has the column

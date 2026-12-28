@@ -1,4 +1,5 @@
-import type { AgentViewTheme, MethodResult } from "@realm/contracts";
+import type { AgentViewPlace, AgentViewTheme, MethodResult } from "@realm/contracts";
+import type { AgentViewsStore } from "../store/agent-views";
 import { agentViewDocument } from "./agent-view";
 import { RpcError } from "../store/rows";
 import type { McpGateway } from "../mcp/gateway";
@@ -22,7 +23,7 @@ import type { AppViews } from "./views";
  */
 export class AppViewService {
   constructor(private readonly d: {
-    views: AppViews; hub: McpHub; mcp: McpService; servers: McpServersStore; sessions: SessionsStore; server: AppViewServer;
+    views: AppViews; agentViews: AgentViewsStore; hub: McpHub; mcp: McpService; servers: McpServersStore; sessions: SessionsStore; server: AppViewServer;
     /** Where a view's own tool call goes once the user has allowed it — the gateway's policy and
      *  Activity, exactly as an agent's call meets them. */
     gateway: Pick<McpGateway, "callForView">;
@@ -57,9 +58,13 @@ export class AppViewService {
 
   /** A view the agent wrote in its reply: wrapped in the theme it starts in, served under the fixed
    *  policy. Nothing of the session goes with it. */
-  agentView(html: string, theme: AgentViewTheme): { url: string; origin: string } {
-    return this.d.server.serveAgentView(agentViewDocument(html, theme));
+  agentView(html: string, theme: AgentViewTheme, place?: AgentViewPlace): { url: string; origin: string; kept: boolean } {
+    const state = place ? this.d.agentViews.get(place)?.state ?? null : null;
+    return { ...this.d.server.serveAgentView(agentViewDocument(html, theme, state)), kept: state !== null };
   }
+
+  /** The kept views themselves (`store/agent-views.ts`). */
+  get agentViews(): AgentViewsStore { return this.d.agentViews; }
 
   release(url: string): void {
     this.d.server.release(url);

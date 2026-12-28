@@ -1,0 +1,94 @@
+import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import { tempDir } from "@realm/test-utils";
+import { AGENT_VIEW_STATE_MAX, AGENT_VIEWS_PER_SESSION, agentViewId } from "@realm/contracts";
+import { describe, expect, it } from "vitest";
+import { openDatabase } from "../db/database";
+import { migrations } from "../db/migrations";
+import { AgentViewsStore } from "./agent-views";
+
+/** A database as it stood before agent views, by hand: the sessions table and nothing of this slice. */
+function previous(): string {
+  const path = join(tempDir("realm-agent-views-"), "realm.db");
+  const old = new DatabaseSync(path);
+  old.exec(`
+    CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+    INSERT INTO schema_version VALUES (${migrations.length - 1}, 100);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL);
+    INSERT INTO sessions VALUES ('a', 'A', 1), ('b', 'B', 2);
+  `);
+  old.close();
+  return path;
+}
+
+const view = "<input id=b type=range>";
+const one = agentViewId("msg_1", 0, view);
+
+describe("views the agent wrote that Realm keeps", () => {
+  it("adds its table to the previous schema, and running it again changes nothing", () => {
+    const db = openDatabase(previous());
+    const store = new AgentViewsStore(db);
+    store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    expect(store.save({ sessionId: "a", viewId: one }, { controls: { b: "7" } })).toBe(true);
+    db.exec(migrations[migrations.length - 1]!);
+    expect(store.get({ sessionId: "a", viewId: one })).toEqual({ title: "Tip", source: view, state: { controls: { b: "7" } } });
+    db.close();
+  });
+
+  it("keeps two identical views in one message apart", () => {
+    const store = new AgentViewsStore(openDatabase(previous()));
+    const second = agentViewId("msg_1", 1, view);
+    expect(second).not.toBe(one);
+    for (const viewId of [one, second]) store.keep({ sessionId: "a", viewId, title: "Tip", source: view });
+    store.save({ sessionId: "a", viewId: one }, { controls: { b: "1" } });
+    store.save({ sessionId: "a", viewId: second }, { controls: { b: "2" } });
+    expect(store.get({ sessionId: "a", viewId: one })?.state).toEqual({ controls: { b: "1" } });
+    expect(store.get({ sessionId: "a", viewId: second })?.state).toEqual({ controls: { b: "2" } });
+  });
+
+  it("never hands one session's state to another's view, even a fork's with the same message", () => {
+    const store = new AgentViewsStore(openDatabase(previous()));
+    store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    store.save({ sessionId: "a", viewId: one }, { own: { secret: 1 } });
+    expect(store.get({ sessionId: "b", viewId: one })).toBeNull();
+    // A save named for the other session writes nothing at all.
+    expect(store.save({ sessionId: "b", viewId: one }, { own: 2 })).toBe(false);
+    expect(store.get({ sessionId: "a", viewId: one })?.state).toEqual({ own: { secret: 1 } });
+  });
+
+  it("refuses a state over the limit and keeps the last good one", () => {
+    const store = new AgentViewsStore(openDatabase(previous()));
+    store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    store.save({ sessionId: "a", viewId: one }, { own: "ok" });
+    expect(store.save({ sessionId: "a", viewId: one }, { own: "x".repeat(AGENT_VIEW_STATE_MAX) })).toBe(false);
+    expect(store.get({ sessionId: "a", viewId: one })?.state).toEqual({ own: "ok" });
+  });
+
+  it("clears on Start over, and the view stays kept", () => {
+    const store = new AgentViewsStore(openDatabase(previous()));
+    store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    store.save({ sessionId: "a", viewId: one }, { own: 1 });
+    store.clear({ sessionId: "a", viewId: one });
+    expect(store.get({ sessionId: "a", viewId: one })).toEqual({ title: "Tip", source: view, state: null });
+  });
+
+  it("goes with its session", () => {
+    const db = openDatabase(previous());
+    const store = new AgentViewsStore(db);
+    store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    store.keep({ sessionId: "b", viewId: one, title: "Tip", source: view });
+    db.exec("DELETE FROM sessions WHERE id = 'a'");
+    expect(store.get({ sessionId: "a", viewId: one })).toBeNull();
+    expect(store.get({ sessionId: "b", viewId: one })).not.toBeNull();
+  });
+
+  it("holds a session to its bound, the least recently touched going first", () => {
+    const db = openDatabase(previous());
+    const store = new AgentViewsStore(db);
+    for (let i = 0; i <= AGENT_VIEWS_PER_SESSION; i++) store.keep({ sessionId: "a", viewId: `v${i}`, title: "T", source: view });
+    expect(db.prepare("SELECT count(*) AS n FROM agent_views WHERE session_id = 'a'").get()).toEqual({ n: AGENT_VIEWS_PER_SESSION });
+    expect(store.get({ sessionId: "a", viewId: "v0" })).toBeNull();
+    expect(store.get({ sessionId: "a", viewId: `v${AGENT_VIEWS_PER_SESSION}` })).not.toBeNull();
+  });
+});

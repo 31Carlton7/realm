@@ -124,3 +124,69 @@ export const AGENT_VIEW_THEME_MESSAGE = "realm-view:theme";
 
 /** Whether views the agent writes are drawn. On unless switched off; off shows the fence as code. */
 export const AGENT_VIEWS_KEY = "ui.agentViews";
+
+/**
+ * What a view keeps between draws (slice 2). An opaque origin has no storage of its own, so it hands
+ * its state to Realm through the bridge and Realm serves it back, as data, in the next page it draws.
+ *
+ * `own` is what the view gave `realm.save`; `controls` is what Realm's own script kept of its inputs,
+ * selects and textareas that have an id, for a view that never calls save. Either way it is held to
+ * `AGENT_VIEW_STATE_MAX` characters of JSON, and a save over it is refused whole.
+ */
+export const AGENT_VIEW_STATE_MAX = 16_384;
+/** The most views one session keeps state or a tab for. Past it the least recently touched goes. */
+export const AGENT_VIEWS_PER_SESSION = 200;
+export const AGENT_VIEW_STATE_MESSAGE = "realm-view:state";
+
+/** The JSON a state is stored as, or null when it is not JSON or is over the limit. */
+export function agentViewStateJson(state: unknown): string | null {
+  let json: string | undefined;
+  try { json = JSON.stringify(state); } catch { return null; }
+  return json !== undefined && json.length <= AGENT_VIEW_STATE_MAX ? json : null;
+}
+
+export const AgentViewStateSchema = z.object({
+  own: z.unknown().optional(),
+  controls: z.record(z.union([z.string().max(AGENT_VIEW_STATE_MAX), z.boolean()])).optional(),
+}).strict().refine((s) => agentViewStateJson(s) !== null, { message: `a view keeps at most ${AGENT_VIEW_STATE_MAX} characters of state` });
+export type AgentViewState = z.infer<typeof AgentViewStateSchema>;
+
+export const AgentViewStateMessageSchema = z.object({
+  type: z.literal(AGENT_VIEW_STATE_MESSAGE),
+  state: AgentViewStateSchema,
+}).strict();
+
+/**
+ * Which view in a session this is: the reply's message id, the fence's place among the views in that
+ * message, and a hash of its body. The message id is the agent's own and is the same while it streams,
+ * once it is final, after a reload and in a fork, so the id is too. Two identical views in one message
+ * differ by place; a view edited in place differs by hash.
+ */
+export function agentViewId(messageId: string, index: number, source: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < source.length; i++) h = Math.imul(h ^ source.charCodeAt(i), 0x01000193);
+  return `${messageId}:${index}:${(h >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+export const AgentViewIdSchema = z.string().min(1).max(300);
+export const AgentViewPlaceSchema = z.object({ sessionId: z.string().min(1), viewId: AgentViewIdSchema }).strict();
+export type AgentViewPlace = z.infer<typeof AgentViewPlaceSchema>;
+
+/**
+ * A view open as a tab is an item of the existing kind "app-view", whose refId starts with this. A new
+ * kind would break an older window or phone, which parse item kinds with a closed enum; an older one
+ * reads this refId as an MCP view it no longer has and says so.
+ */
+export const AGENT_VIEW_TAB_PREFIX = "agent-view:";
+
+export function agentViewTabRef(p: AgentViewPlace): string {
+  return `${AGENT_VIEW_TAB_PREFIX}${p.sessionId}/${p.viewId}`;
+}
+
+export function parseAgentViewTabRef(refId: string): AgentViewPlace | null {
+  if (!refId.startsWith(AGENT_VIEW_TAB_PREFIX)) return null;
+  const rest = refId.slice(AGENT_VIEW_TAB_PREFIX.length);
+  const slash = rest.indexOf("/");
+  const place = { sessionId: rest.slice(0, slash), viewId: rest.slice(slash + 1) };
+  return slash > 0 && AgentViewPlaceSchema.safeParse(place).success ? place : null;
+}

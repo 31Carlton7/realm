@@ -1,5 +1,5 @@
-import { agentViewTitle, fenceClosed, isAgentViewFence, parseAgentView, uiBlockKind, type UiBlockKind } from "@realm/contracts";
-import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { agentViewId, agentViewTitle, fenceClosed, isAgentViewFence, parseAgentView, uiBlockKind, type UiBlockKind } from "@realm/contracts";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AgentView } from "../../app-view/AgentView";
 import { UiBlockPortal } from "./UiBlock";
@@ -81,19 +81,26 @@ export function useUiBlockPortals(body: RefObject<HTMLDivElement | null>, html: 
   }, [html, body]);
   let views = 0;
   return refs.map((r, i) => createPortal(r.kind === "agent-view"
-    ? <AgentViewPortal title={r.title} source={r.source} reasonSlot={r.reason} overCount={++views > AGENT_VIEWS_PER_MESSAGE} />
+    ? <AgentViewPortal title={r.title} source={r.source} reasonSlot={r.reason} index={views} overCount={++views > AGENT_VIEWS_PER_MESSAGE} />
     : <UiBlockPortal kind={r.kind} source={r.source} reasonSlot={r.reason} />, r.el, String(i)));
 }
 
 /** The most views drawn in one message; the rest stay code (DESIGN rule 15). */
 export const AGENT_VIEWS_PER_MESSAGE = 8;
 
+/** The reply a Markdown body is, when it is one of a session's: what a view in it is kept under. Absent
+ *  (a plan, a document, a read-only mount), views are drawn and keep nothing. */
+export const AgentViewMessage = createContext<{ sessionId: string; messageId: string } | null>(null);
+
 /** A closed ```realm-view fence: the view, or its code with the reason it stayed code. */
-function AgentViewPortal({ title, source, reasonSlot, overCount }: { title: string; source: string; reasonSlot: HTMLElement | null; overCount: boolean }) {
+function AgentViewPortal({ title, source, reasonSlot, index, overCount }: { title: string; source: string; reasonSlot: HTMLElement | null; index: number; overCount: boolean }) {
+  const message = useContext(AgentViewMessage);
+  const place = useMemo(() => message ? { sessionId: message.sessionId, viewId: agentViewId(message.messageId, index, source) } : null,
+    [message?.sessionId, message?.messageId, index, source]);
   const parsed = useMemo(() => parseAgentView(source), [source]);
   const [failed, setFailed] = useState<string | null>(null);
   const onFailed = useCallback((reason: string) => setFailed(reason), []);
   const reason = overCount ? `only the first ${AGENT_VIEWS_PER_MESSAGE} views in a message are drawn` : parsed.ok ? failed : parsed.reason;
   if (reason) return reasonSlot ? createPortal(<>Not drawn: {reason}</>, reasonSlot) : null;
-  return <AgentView title={title} source={source} onFailed={onFailed} />;
+  return <AgentView title={title} source={source} onFailed={onFailed} place={place} />;
 }

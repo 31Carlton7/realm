@@ -1,9 +1,10 @@
 import { Icon } from "@realm/ui";
-import { AGENT_VIEW_SANDBOX } from "@realm/contracts";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AGENT_VIEW_SANDBOX, agentViewTabRef, findLeafOfItem, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { rpc } from "../../rpc/client";
+import { useAppStoreMaybe } from "../../state/store";
 import { INLINE_COMPACT_MAX, INLINE_EXPANDED_MAX } from "./AppView";
-import { agentViewReceiver, agentViewTheme, sendAgentViewTheme } from "./agent-bridge";
+import { agentViewReceiver, agentViewSaver, agentViewTheme, liveAgentViewSavers, sendAgentViewTheme } from "./agent-bridge";
 import { onThemeChange } from "./host-context";
 
 const INLINE_MIN = 48;
@@ -16,37 +17,79 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 type State = { kind: "idle" } | { kind: "ready"; url: string } | { kind: "failed"; reason: string };
 
+const noSubscribe = () => () => {};
+
 /**
- * A view the agent wrote in its reply (```realm-view), framed in the transcript.
+ * A view the agent wrote in its reply (```realm-view), framed in the transcript or as a tab.
  *
  * The frame is served by Realm's views listener on a host of its own under a fixed policy
  * (`contracts/agent-views.ts`), sandboxed to scripts alone. The head around it is Realm's: it names
  * the view as text and says the agent made it, so nothing drawn inside can pass for Realm's own card.
+ * It is drawn in the tab as well, for that reason.
+ *
+ * With a `place` (a reply of a session), what the view saves through the bridge is kept by Realm and
+ * served back into its next page, and it can be opened as a tab. Only one copy runs: while the tab is
+ * on screen the reply says where it went.
  */
-export function AgentView({ title, source, onFailed }: { title: string; source: string; onFailed: (reason: string) => void }) {
+export function AgentView({ title, source, onFailed, place = null, mode = "inline" }: {
+  title: string; source: string; onFailed: (reason: string) => void; place?: AgentViewPlace | null; mode?: "inline" | "tab";
+}) {
   const box = useRef<HTMLElement>(null);
-  const [near, setNear] = useState(false);
+  const [near, setNear] = useState(mode === "tab");
   const [state, setState] = useState<State>({ kind: "idle" });
   const [codeShown, setCodeShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const [left, setLeft] = useState(false);
+  const [kept, setKept] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const lastHeight = useRef<number | null>(null);
+  const store = useAppStoreMaybe();
+  const ref = place ? agentViewTabRef(place) : null;
+  // The tab this view has on screen, when it has one; the reply then shows a line, not a second copy.
+  const tabItemId = useSyncExternalStore(store?.subscribe ?? noSubscribe, () => {
+    const s = store?.getState();
+    if (mode !== "inline" || !ref || !s?.layout) return null;
+    const item = s.items.find((i) => i.kind === "app-view" && i.refId === ref && !i.archived);
+    return item && findLeafOfItem(s.layout, item.id) ? item.id : null;
+  });
+  const live = tabItemId === null;
+
+  const saver = useMemo(() => {
+    if (!place) return null;
+    let made = mode === "tab";
+    return agentViewSaver(async (state: AgentViewState) => {
+      if (!made) { await rpc().call("agentViews.keep", { ...place, title, source }); made = true; }
+      return rpc().call("agentViews.save", { ...place, state });
+    });
+  }, [place?.sessionId, place?.viewId, mode, title, source]);
 
   useEffect(() => {
+    if (!saver || !ref || !live) return;
+    liveAgentViewSavers.set(ref, saver);
+    return () => {
+      if (liveAgentViewSavers.get(ref) === saver) liveAgentViewSavers.delete(ref);
+      void saver.flush();
+    };
+  }, [saver, ref, live]);
+
+  useEffect(() => {
+    if (mode === "tab") return;
     const el = box.current;
     if (!el || typeof IntersectionObserver === "undefined") { setNear(true); return; }
     const io = new IntersectionObserver(([entry]) => setNear(!!entry?.isIntersecting), { rootMargin: NEAR });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [mode, live]);
 
   useEffect(() => {
-    if (!near) return;
+    if (!near || !live) return;
     let cancelled = false;
     let mounted: string | null = null;
-    rpc().call("apps.agentView", { html: source, theme: agentViewTheme() }).then((r) => {
+    // What is waiting to be written goes first, so the page is served with the last change in it.
+    void (saver?.flush() ?? Promise.resolve()).then(() => rpc().call("apps.agentView", { html: source, theme: agentViewTheme(), ...(place ? { place } : {}) })).then((r) => {
       if (cancelled) { void rpc().call("apps.release", { url: r.url }).catch(() => {}); return; }
       mounted = r.url;
+      setKept(r.kept);
       setState({ kind: "ready", url: r.url });
     }, (e: unknown) => {
       if (cancelled) return;
@@ -59,31 +102,71 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
       if (mounted) void rpc().call("apps.release", { url: mounted }).catch(() => {});
       setState({ kind: "idle" });
     };
-  }, [near, source, onFailed]);
+  }, [near, live, source, onFailed, attempt]);
 
   const copy = () => {
     void navigator.clipboard.writeText(source).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
   };
+  const openTab = async () => {
+    if (!place || !saver || !store) return;
+    await saver.flush();
+    await rpc().call("agentViews.keep", { ...place, title, source });
+    await store.getState().openAgentView(place, title);
+  };
+  const startOver = async () => {
+    if (!place) return;
+    await saver?.flush();
+    await rpc().call("agentViews.clear", place);
+    setKept(false);
+    setLeft(false);
+    setAttempt((n) => n + 1);
+  };
 
   if (state.kind === "failed") return null;
+  if (!live) {
+    return (
+      <section ref={box} className="app-view agent-view" data-mode="inline" data-elsewhere="" aria-label={`View the agent made: ${title}`}>
+        <div className="app-view-head">
+          <Icon name="app-view" size={14} className="app-view-mark" />
+          <span className="app-view-name" title={title}>{title}</span>
+          <span className="app-view-where">Showing in a tab</span>
+          <span className="app-view-actions">
+            <button type="button" className="icon-btn" aria-label="Go to the tab" title="Go to the tab" onClick={() => tabItemId && void store?.getState().openItem(tabItemId)}>
+              <Icon name="panelRight" size={14} />
+            </button>
+          </span>
+        </div>
+      </section>
+    );
+  }
   return (
-    <section ref={box} className="app-view agent-view" data-mode="inline" data-state={state.kind} data-code={codeShown || undefined} aria-label={`View the agent made: ${title}`}>
+    <section ref={box} className="app-view agent-view" data-mode={mode} data-state={state.kind} data-code={codeShown || undefined} aria-label={`View the agent made: ${title}`}>
       <div className="app-view-head">
         <Icon name="app-view" size={14} className="app-view-mark" />
         <span className="app-view-name" title={title}>{title}</span>
         <span className="app-view-where">Made by the agent</span>
         <span className="app-view-actions">
-          <button type="button" className="icon-btn" aria-pressed={codeShown} aria-label={codeShown ? "Hide its code" : "Show its code"}
-            title={codeShown ? "Hide its code" : "Show its code"} onClick={() => setCodeShown(!codeShown)}>
-            <Icon name="code" size={14} />
-          </button>
+          {kept && (
+            <button type="button" className="btn-quiet agent-view-again" onClick={() => void startOver()}>Start over</button>
+          )}
+          {mode === "inline" && (
+            <button type="button" className="icon-btn" aria-pressed={codeShown} aria-label={codeShown ? "Hide its code" : "Show its code"}
+              title={codeShown ? "Hide its code" : "Show its code"} onClick={() => setCodeShown(!codeShown)}>
+              <Icon name="code" size={14} />
+            </button>
+          )}
           <button type="button" className="icon-btn" aria-label="Copy its code" title={copied ? "Copied" : "Copy its code"} onClick={copy}>
             <Icon name={copied ? "check" : "copy"} size={14} />
           </button>
+          {mode === "inline" && place && store && (
+            <button type="button" className="icon-btn" aria-label="Open in a tab" title="Open in a tab beside the session" onClick={() => void openTab()}>
+              <Icon name="panelRight" size={14} />
+            </button>
+          )}
         </span>
       </div>
       {state.kind !== "ready"
-        ? <div className="app-view-loading" style={{ height: lastHeight.current ?? INLINE_FIRST }}>Drawing {title}…</div>
+        ? <div className="app-view-loading" style={mode === "inline" ? { height: lastHeight.current ?? INLINE_FIRST } : undefined}>Drawing {title}…</div>
         : left
           ? (
             <div className="agent-view-left">
@@ -91,7 +174,8 @@ export function AgentView({ title, source, onFailed }: { title: string; source: 
               <button type="button" className="btn-quiet" onClick={() => setLeft(false)}>Show it again</button>
             </div>
           )
-          : <AgentViewFrame key={state.url} url={state.url} title={title} remembered={lastHeight} onLeft={() => setLeft(true)} />}
+          : <AgentViewFrame key={state.url} url={state.url} title={title} mode={mode} remembered={lastHeight} onLeft={() => setLeft(true)}
+              onState={saver ? (s) => { setKept(true); saver.push(s); } : undefined} />}
     </section>
   );
 }
@@ -107,32 +191,37 @@ const LOADED_WAIT_MS = 1000;
  * mark behind it is a leave too. The mark can be forged by the view; it only decides what Realm
  * shows in the card, so that is no hole.
  */
-function AgentViewFrame({ url, title, remembered, onLeft }: { url: string; title: string; remembered: { current: number | null }; onLeft: () => void }) {
+function AgentViewFrame({ url, title, mode, remembered, onLeft, onState }: {
+  url: string; title: string; mode: "inline" | "tab"; remembered: { current: number | null }; onLeft: () => void; onState?: (state: AgentViewState) => void;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loads = useRef(0);
   const loaded = useRef(false);
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [asked, setAsked] = useState<number | null>(remembered.current);
   const [expanded, setExpanded] = useState(false);
+  const stateTo = useRef(onState);
+  stateTo.current = onState;
 
   useLayoutEffect(() => {
     const receive = agentViewReceiver({
       target: () => frame.current?.contentWindow ?? null,
       onHeight: (h, mark) => { if (mark) loaded.current = true; remembered.current = h; setAsked(h); },
+      onState: (s) => stateTo.current?.(s),
     });
     window.addEventListener("message", receive);
     const stop = onThemeChange(() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme()));
     return () => { window.removeEventListener("message", receive); stop(); clearTimeout(wait.current); };
   }, [remembered]);
 
-  const overflows = asked !== null && asked > INLINE_COMPACT_MAX;
-  const height = clamp(asked ?? INLINE_FIRST, INLINE_MIN, expanded ? INLINE_EXPANDED_MAX : INLINE_COMPACT_MAX);
+  const overflows = mode === "inline" && asked !== null && asked > INLINE_COMPACT_MAX;
+  const height = mode === "tab" ? undefined : clamp(asked ?? INLINE_FIRST, INLINE_MIN, expanded ? INLINE_EXPANDED_MAX : INLINE_COMPACT_MAX);
   return (
     <>
       {/* The page was served in the theme of the moment it was asked for. A change before it loaded
           reached no one, so it is told the theme as it stands now once it is listening. */}
       <iframe ref={frame} className="app-view-frame" src={url} sandbox={AGENT_VIEW_SANDBOX} allow="" referrerPolicy="no-referrer"
-        title={`View the agent made: ${title}`} style={{ height }}
+        title={`View the agent made: ${title}`} style={height !== undefined ? { height } : undefined}
         onLoad={() => {
           if (++loads.current > 1) { onLeft(); return; }
           sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());

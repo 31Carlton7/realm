@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AgentViewHeightSchema, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewTabRef, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView, parseAgentViewTabRef } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
 
 describe("agent views", () => {
@@ -40,5 +40,29 @@ describe("agent views", () => {
     expect(isAppViewUrl(url)).toBe(false);
     expect(isAgentViewUrl("http://agent-view.localhost:5000/")).toBe(false);
     expect(isAgentViewUrl("null")).toBe(false);
+  });
+});
+
+describe("a view's kept state", () => {
+  it("takes what Realm's script and realm.save send, and nothing more", () => {
+    const ok = (state: unknown) => AgentViewStateMessageSchema.safeParse({ type: "realm-view:state", state }).success;
+    expect(ok({ controls: { b: "12", c: true } })).toBe(true);
+    expect(ok({ own: { a: [1, 2] } })).toBe(true);
+    expect(ok({ own: "x".repeat(AGENT_VIEW_STATE_MAX - 20) })).toBe(true);
+    expect(ok({ own: "x".repeat(AGENT_VIEW_STATE_MAX) })).toBe(false);
+    expect(ok({ controls: { b: 1 } })).toBe(false);
+    expect(ok({ own: 1, extra: 1 })).toBe(false);
+    expect(AgentViewStateMessageSchema.safeParse({ type: "realm-view:state", state: {}, to: "agent" }).success).toBe(false);
+    expect(ok({ own: 10n })).toBe(false);
+  });
+
+  it("is keyed so identical views differ by place, and the tab ref reads back", () => {
+    const a = agentViewId("msg_1", 0, "<p>x</p>");
+    expect(agentViewId("msg_1", 0, "<p>x</p>")).toBe(a);
+    expect(agentViewId("msg_1", 1, "<p>x</p>")).not.toBe(a);
+    expect(agentViewId("msg_1", 0, "<p>y</p>")).not.toBe(a);
+    expect(parseAgentViewTabRef(agentViewTabRef({ sessionId: "s1", viewId: a }))).toEqual({ sessionId: "s1", viewId: a });
+    expect(parseAgentViewTabRef("app_123")).toBeNull();
+    expect(parseAgentViewTabRef("agent-view:/x")).toBeNull();
   });
 });

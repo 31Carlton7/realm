@@ -21,6 +21,7 @@ import { TerminalPermission, inlineChoices } from "./TerminalPermission";
 import { PlanCard } from "./PlanCard";
 import { AnsweredQuestion } from "./QuestionCard";
 import { ToolChanges } from "./rich/ToolViews";
+import { AgentViewMessage } from "./rich/ui-block-md";
 import { DrawnToolSteps, ToolCard, ToolCwd, ToolGroup, ToolWaiting, SubagentToolLedger } from "./ToolCard";
 import { isDelegationLine, LeadSessionContext } from "./DelegationLine";
 import { DelegationGroupCard, delegationGroupSize, type GroupCardActions } from "./DelegationGroupCard";
@@ -314,7 +315,9 @@ function UserAttachments({ attachments }: { attachments: readonly { path: string
  * strip that appeared, changed and disappeared as the sentence completed would be worse than one
  * that waits for the full stop.
  */
-const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks }: {
+const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter, cwd, actions, hover = false, quote, onPath, sources = NO_SOURCES, fileLinks, place = null }: {
+  /** The session and message this reply is, so a view in it keeps its state. */
+  place?: { sessionId: string; messageId: string } | null;
   text: string; streaming: boolean; enter: boolean; cwd: string | null;
   /** The checkout, for the files this message names — handed over only once it has finished, for
    *  the media strip's reason: half a path is a different path. */
@@ -335,19 +338,23 @@ const AssistantMessage = memo(function AssistantMessage({ text, streaming, enter
   const candidates = useMemo(() => (streaming ? [] : mediaCandidatesIn(text, cwd)), [streaming, text, cwd]);
   const files = useMediaFiles(candidates);
   const cite = useMemo(() => sources.map((s) => s.url), [sources]);
+  const viewPlace = useMemo(() => place, [place?.sessionId, place?.messageId]);
   return (
     // `data-enter` rides the ROW, not the prose: §6's entrance rule reaches `.transcript-col`'s
     // direct children only, and the message stopped being one the moment it grew a wrapper.
     <div className="msg-assistant-row" data-enter={enter || undefined}
       data-hover-actions={(!actions && hover) || undefined}
       data-state={streaming ? "streaming" : "complete"} aria-busy={streaming}>
-      <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
+      <AgentViewMessage.Provider value={viewPlace}>
+        <Markdown className="msg-assistant" text={text} cite={cite} onPath={onPath} arrive streaming={streaming} files={streaming ? undefined : fileLinks} />
+      </AgentViewMessage.Provider>
       <MediaStrip files={files} />
       {actions ?? (hover && <MessageActions text={text} hover onQuote={quote && (() => quote(text))} />)}
       {!streaming && sources.length > 0 && <MessageSources sources={sources} />}
     </div>
   );
 }, (a, b) => a.text === b.text && a.streaming === b.streaming && a.enter === b.enter && a.cwd === b.cwd
+  && a.place?.sessionId === b.place?.sessionId && a.place?.messageId === b.place?.messageId
   && a.actions === b.actions && a.hover === b.hover && a.quote === b.quote && a.onPath === b.onPath && a.fileLinks === b.fileLinks
   // A settled message's sources are found again on every frame of the transcript, as a new array of
   // the same pages: the memo would never hold if it compared them by identity.
@@ -1239,7 +1246,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               const bar = settled && key === lastAssistantKey;
               const message = <AssistantMessage key={key} text={b.text} streaming={b.streaming} enter={enter} cwd={cwd}
                 actions={bar && !footerKey ? answerActions() : null} hover={!bar && closing.bare.has(key)} quote={quote} onPath={messagePath} fileLinks={fileLinks}
-                sources={sourcesByKey.get(key)} />;
+                sources={sourcesByKey.get(key)} place={sessionId ? { sessionId, messageId: b.messageId } : null} />;
               return report && settled && key === lastAssistantKey
                 ? <ReportFold key={key} id={report.id} text={b.text} failed={report.failed} className="msg-report">{message}</ReportFold>
                 : message;
