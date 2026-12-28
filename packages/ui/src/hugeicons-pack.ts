@@ -17,9 +17,6 @@ export function hasHugeiconsPro(pack = HUGEICONS_PRO): boolean {
     // Not `import { createRequire } from "node:module"`: the server bundles this package beside its own
     // banner's import of it, and a second one stops the bundle parsing (bundle-banner.test.ts).
     const { createRequire } = process.getBuiltinModule("node:module") as typeof import("node:module");
-    // Not `import { createRequire } from "node:module"`: the server bundle inlines this package beside a
-    // banner that already imports it, and a second import is a SyntaxError at boot (bundle-banner.test.ts).
-    const { createRequire } = process.getBuiltinModule("node:module") as typeof import("node:module");
     createRequire(import.meta.url).resolve(pack);
     return true;
   } catch {
