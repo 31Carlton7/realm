@@ -58,9 +58,10 @@ export class AppViewService {
 
   /** A view the agent wrote in its reply: wrapped in the theme it starts in, served under the fixed
    *  policy. Nothing of the session goes with it. */
-  agentView(html: string, theme: AgentViewTheme, place?: AgentViewPlace): { url: string; origin: string; kept: boolean } {
-    const state = place ? this.d.agentViews.get(place)?.state ?? null : null;
-    return { ...this.d.server.serveAgentView(agentViewPage(html, theme, state)), kept: state !== null };
+  agentView(html: string, theme: AgentViewTheme, place?: AgentViewPlace): { url: string; origin: string; kept: boolean; ref: string | null } {
+    const row = place ? this.d.agentViews.get(place) : null;
+    const state = row?.state ?? null;
+    return { ...this.d.server.serveAgentView(agentViewPage(html, theme, state)), kept: state !== null, ref: row?.ref ?? null };
   }
 
   /** The kept views themselves (`store/agent-views.ts`). */

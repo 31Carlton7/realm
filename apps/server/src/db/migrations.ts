@@ -104,6 +104,7 @@ const agentViewsMigration = `
   CREATE TABLE IF NOT EXISTS agent_views (
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
+    ref TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
     source TEXT NOT NULL,
     state_json TEXT,

@@ -5,9 +5,11 @@ import { AgentView } from "./AgentView";
 import { agentViewReceiver, agentViewSaver } from "./agent-bridge";
 
 const log = vi.hoisted(() => [] as string[]);
+const REF = vi.hoisted(() => "01ARZ3NDEKTSV4RRFFQ69G5FAV");
 const call = vi.hoisted(() => vi.fn(async (method: string, params?: unknown) => {
   log.push(method === "agentViews.save" ? `save ${JSON.stringify((params as { state: unknown }).state)}` : method);
-  if (method === "apps.agentView") return { url: `http://0123456789abcdef.agent-view.localhost:1/v/${log.length}`, kept: false };
+  if (method === "apps.agentView") return { url: `http://0123456789abcdef.agent-view.localhost:1/v/${log.length}`, kept: false, ref: null };
+  if (method === "agentViews.keep") return { ref: REF };
   return { ok: true };
 }));
 vi.mock("../../rpc/client", () => ({ rpc: () => ({ call }) }));
@@ -84,7 +86,7 @@ describe("a view in a reply of a session", () => {
     post({ type: "realm-view:state", state: { controls: { b: "2" } } });
     post({ type: "realm-view:state", state: { controls: { b: "3" } } });
     await act(async () => { fireEvent.click(getByRole("button", { name: "Open in a tab" })); });
-    await waitFor(() => expect(openAgentView).toHaveBeenCalledWith(place, "Tip"));
+    await waitFor(() => expect(openAgentView).toHaveBeenCalledWith(place.sessionId, REF, "Tip"));
     // THE MUTANT: open the tab without the flush, and the tab draws the view without its last change.
     expect(log.indexOf('save {"controls":{"b":"3"}}')).toBeGreaterThan(-1);
     expect(log.indexOf('save {"controls":{"b":"3"}}')).toBeLessThan(log.indexOf("openAgentView"));

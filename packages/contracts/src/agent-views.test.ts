@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewTabRef, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView, parseAgentViewTabRef } from "./agent-views";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
 
 describe("agent views", () => {
@@ -56,13 +56,10 @@ describe("a view's kept state", () => {
     expect(ok({ own: 10n })).toBe(false);
   });
 
-  it("is keyed so identical views differ by place, and the tab ref reads back", () => {
+  it("is keyed so identical views differ by place", () => {
     const a = agentViewId("msg_1", 0, "<p>x</p>");
     expect(agentViewId("msg_1", 0, "<p>x</p>")).toBe(a);
     expect(agentViewId("msg_1", 1, "<p>x</p>")).not.toBe(a);
     expect(agentViewId("msg_1", 0, "<p>y</p>")).not.toBe(a);
-    expect(parseAgentViewTabRef(agentViewTabRef({ sessionId: "s1", viewId: a }))).toEqual({ sessionId: "s1", viewId: a });
-    expect(parseAgentViewTabRef("app_123")).toBeNull();
-    expect(parseAgentViewTabRef("agent-view:/x")).toBeNull();
   });
 });

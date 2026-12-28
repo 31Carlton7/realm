@@ -1,10 +1,10 @@
 import { Icon } from "@realm/ui";
-import { AGENT_VIEW_SANDBOX, agentViewTabRef, findLeafOfItem, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
+import { AGENT_VIEW_SANDBOX, findLeafOfItem, type AgentViewPlace, type AgentViewState } from "@realm/contracts";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { rpc } from "../../rpc/client";
 import { useAppStoreMaybe } from "../../state/store";
 import { INLINE_COMPACT_MAX, INLINE_EXPANDED_MAX } from "./AppView";
-import { agentViewReceiver, agentViewSaver, agentViewTheme, liveAgentViewSavers, sendAgentViewTheme } from "./agent-bridge";
+import { agentViewReceiver, agentViewSaver, agentViewTheme, sendAgentViewTheme } from "./agent-bridge";
 import { onThemeChange } from "./host-context";
 
 const INLINE_MIN = 48;
@@ -44,7 +44,8 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   const [attempt, setAttempt] = useState(0);
   const lastHeight = useRef<number | null>(null);
   const store = useAppStoreMaybe();
-  const ref = place ? agentViewTabRef(place) : null;
+  // The kept row's id, which is its tab's refId: told by the server when the view is kept.
+  const [ref, setRef] = useState<string | null>(null);
   // The tab this view has on screen, when it has one; the reply then shows a line, not a second copy.
   const tabItemId = useSyncExternalStore(store?.subscribe ?? noSubscribe, () => {
     const s = store?.getState();
@@ -58,19 +59,16 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
     if (!place) return null;
     let made = mode === "tab";
     return agentViewSaver(async (state: AgentViewState) => {
-      if (!made) { await rpc().call("agentViews.keep", { ...place, title, source }); made = true; }
+      if (!made) { setRef((await rpc().call("agentViews.keep", { ...place, title, source })).ref); made = true; }
       return rpc().call("agentViews.save", { ...place, state });
     });
   }, [place?.sessionId, place?.viewId, mode, title, source]);
 
+  // A frame that goes (scrolled away, replaced by its tab, unmounted) writes what is waiting.
   useEffect(() => {
-    if (!saver || !ref || !live) return;
-    liveAgentViewSavers.set(ref, saver);
-    return () => {
-      if (liveAgentViewSavers.get(ref) === saver) liveAgentViewSavers.delete(ref);
-      void saver.flush();
-    };
-  }, [saver, ref, live]);
+    if (!saver || !live) return;
+    return () => { void saver.flush(); };
+  }, [saver, live]);
 
   useEffect(() => {
     if (mode === "tab") return;
@@ -90,6 +88,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
       if (cancelled) { void rpc().call("apps.release", { url: r.url }).catch(() => {}); return; }
       mounted = r.url;
       setKept(r.kept);
+      if (r.ref) setRef(r.ref);
       setState({ kind: "ready", url: r.url });
     }, (e: unknown) => {
       if (cancelled) return;
@@ -110,8 +109,9 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   const openTab = async () => {
     if (!place || !saver || !store) return;
     await saver.flush();
-    await rpc().call("agentViews.keep", { ...place, title, source });
-    await store.getState().openAgentView(place, title);
+    const kept = await rpc().call("agentViews.keep", { ...place, title, source });
+    setRef(kept.ref);
+    await store.getState().openAgentView(place.sessionId, kept.ref, title);
   };
   const startOver = async () => {
     if (!place) return;

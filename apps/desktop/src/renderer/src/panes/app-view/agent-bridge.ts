@@ -53,9 +53,6 @@ export function agentViewSaver(send: (state: AgentViewState) => Promise<unknown>
 }
 export type AgentViewSaver = ReturnType<typeof agentViewSaver>;
 
-/** The saver of each view drawn now, by its tab ref, so opening the tab can write what is waiting. */
-export const liveAgentViewSavers = new Map<string, AgentViewSaver>();
-
 /** The theme a view is served in, and told again on a change: Realm's tokens under the view's names. */
 export function agentViewTheme(doc: Document = document): AgentViewTheme {
   const style = doc.defaultView?.getComputedStyle(doc.documentElement);

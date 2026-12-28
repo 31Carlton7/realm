@@ -682,11 +682,8 @@ export function registerMethods(d: Deps): void {
   });
   reg("apps.view", (p) => d.appViews.open(p.viewId));
   reg("apps.agentView", (p) => d.appViews.agentView(p.html, p.theme, p.place));
-  reg("agentViews.keep", (p) => { d.appViews.agentViews.keep(p); return { ok: true as const }; });
-  reg("agentViews.get", (p) => {
-    const v = d.appViews.agentViews.get(p);
-    return v ? { title: v.title, source: v.source, kept: v.state !== null } : null;
-  });
+  reg("agentViews.keep", (p) => ({ ref: d.appViews.agentViews.keep(p) }));
+  reg("agentViews.byRef", (p) => d.appViews.agentViews.byRef(p.ref));
   reg("agentViews.save", (p) => ({ ok: d.appViews.agentViews.save(p, p.state) }));
   reg("agentViews.clear", (p) => { d.appViews.agentViews.clear(p); return { ok: true as const }; });
   reg("apps.release", (p) => { d.appViews.release(p.url); return { ok: true as const }; });

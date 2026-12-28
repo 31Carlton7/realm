@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
-import { AGENT_VIEW_STATE_MAX, AGENT_VIEWS_PER_SESSION, agentViewId } from "@realm/contracts";
+import { AGENT_VIEW_STATE_MAX, AGENT_VIEWS_PER_SESSION, ItemSchema, agentViewId } from "@realm/contracts";
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "../db/database";
 import { migrations } from "../db/migrations";
@@ -29,10 +29,10 @@ describe("views the agent wrote that Realm keeps", () => {
   it("adds its table to the previous schema, and running it again changes nothing", () => {
     const db = openDatabase(previous());
     const store = new AgentViewsStore(db);
-    store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    const ref = store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
     expect(store.save({ sessionId: "a", viewId: one }, { controls: { b: "7" } })).toBe(true);
     db.exec(migrations[migrations.length - 1]!);
-    expect(store.get({ sessionId: "a", viewId: one })).toEqual({ title: "Tip", source: view, state: { controls: { b: "7" } } });
+    expect(store.get({ sessionId: "a", viewId: one })).toEqual({ ref, title: "Tip", source: view, state: { controls: { b: "7" } } });
     db.close();
   });
 
@@ -70,7 +70,18 @@ describe("views the agent wrote that Realm keeps", () => {
     store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
     store.save({ sessionId: "a", viewId: one }, { own: 1 });
     store.clear({ sessionId: "a", viewId: one });
-    expect(store.get({ sessionId: "a", viewId: one })).toEqual({ title: "Tip", source: view, state: null });
+    expect(store.get({ sessionId: "a", viewId: one })).toMatchObject({ title: "Tip", source: view, state: null });
+  });
+
+  it("gives each kept view a ref an item can carry, the same on every keep", () => {
+    const store = new AgentViewsStore(openDatabase(previous()));
+    const ref = store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view });
+    expect(store.keep({ sessionId: "a", viewId: one, title: "Tip", source: view })).toBe(ref);
+    expect(store.keep({ sessionId: "b", viewId: one, title: "Tip", source: view })).not.toBe(ref);
+    // An older window or phone parses every item with this schema; a refId it refuses breaks its list.
+    expect(ItemSchema.shape.refId.safeParse(ref).success).toBe(true);
+    expect(store.byRef(ref)).toEqual({ ref, sessionId: "a", viewId: one, title: "Tip", source: view, kept: false });
+    expect(store.byRef("01ARZ3NDEKTSV4RRFFQ69G5FAV")).toBeNull();
   });
 
   it("goes with its session", () => {

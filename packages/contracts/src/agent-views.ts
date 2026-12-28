@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdSchema } from "./ids";
 
 /**
  * Views the agent makes: a ```realm-view fence in a reply, whose body is a small HTML fragment with
@@ -192,20 +193,12 @@ export const AgentViewPlaceSchema = z.object({ sessionId: z.string().min(1), vie
 export type AgentViewPlace = z.infer<typeof AgentViewPlaceSchema>;
 
 /**
- * A view open as a tab is an item of the existing kind "app-view", whose refId starts with this. A new
- * kind would break an older window or phone, which parse item kinds with a closed enum; an older one
- * reads this refId as an MCP view it no longer has and says so.
+ * A view open as a tab is an item of the existing kind "app-view" whose refId is the kept row's own
+ * `ref`, a ULID like every refId. A new kind, or a refId that is not a ULID, would break an older window
+ * or phone, which parse items with a closed enum and an id schema; an older one reads this refId as an
+ * MCP view it does not have and says so.
  */
-export const AGENT_VIEW_TAB_PREFIX = "agent-view:";
-
-export function agentViewTabRef(p: AgentViewPlace): string {
-  return `${AGENT_VIEW_TAB_PREFIX}${p.sessionId}/${p.viewId}`;
-}
-
-export function parseAgentViewTabRef(refId: string): AgentViewPlace | null {
-  if (!refId.startsWith(AGENT_VIEW_TAB_PREFIX)) return null;
-  const rest = refId.slice(AGENT_VIEW_TAB_PREFIX.length);
-  const slash = rest.indexOf("/");
-  const place = { sessionId: rest.slice(0, slash), viewId: rest.slice(slash + 1) };
-  return slash > 0 && AgentViewPlaceSchema.safeParse(place).success ? place : null;
-}
+export const AgentViewKeptSchema = z.object({
+  ref: IdSchema, sessionId: z.string(), viewId: z.string(), title: z.string(), source: z.string(), kept: z.boolean(),
+});
+export type AgentViewKept = z.infer<typeof AgentViewKeptSchema>;
