@@ -71,7 +71,8 @@ const app = await launchLiveApp({
 const { page, main } = app;
 const ev = (expr) => page.eval(expr);
 
-const CARD = `document.querySelector(".permission-card")`;
+// The first visible one: a transcript shown before stays mounted, hidden, with its own card.
+const CARD = `[...document.querySelectorAll(".permission-card")].find((e) => e.offsetParent !== null)`;
 const FRONT = `document.querySelector("section.ap .ap-front > .ap-card:not(.behind)")`;
 const rectOf = (sel, pad = 0) => ev(`(() => { const e = ${sel}; if (!e) return null; const r = e.getBoundingClientRect();
   return { x: Math.max(0, r.x - ${pad}), y: Math.max(0, r.y - ${pad}), width: r.width + 2 * ${pad}, height: r.height + 2 * ${pad} }; })()`);
@@ -152,8 +153,8 @@ try {
 
     await until(() => ev(`!!${FRONT}`), 15_000, "the popup");
     const what = await textOf(`${FRONT}.querySelector(".ap-what")`);
-    const well = await textOf(`${FRONT}.querySelector(".ap-well")`);
-    row(`${mode}: the popup names the file change and the folder it can write to`, what === "Edit README.md" && well === WRITES, { what, well });
+    const popupWrites = await textOf(`${FRONT}.querySelector(".ap-writes")`);
+    row(`${mode}: the popup names the file change and the folder it can write to`, what === "Edit README.md" && popupWrites === WRITES, { what, writes: popupWrites });
     await shot(`${mode}-patch-popup`, await rectOf(FRONT, 16));
     await shot(`${mode}-patch-window`);
   }

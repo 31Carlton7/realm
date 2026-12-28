@@ -1,4 +1,4 @@
-import { COMPUTER_ACCESSIBILITY_CARD, writeAccessLine, type Asker, type SessionListRow } from "@realm/contracts";
+import { COMPUTER_ACCESSIBILITY_CARD, type Asker, type SessionListRow } from "@realm/contracts";
 import type { NeedsYouRow } from "./sidebar/model";
 import { askedCommand, optionsFor } from "../panes/session/PermissionCard";
 import { askCardFor } from "../panes/session/QuestionCard";
@@ -75,7 +75,7 @@ export function approvalsFrom(
         // An ACP command is said as a Bash one is: its title IS the command, which the well shows.
         const command = askedCommand(permission);
         out.push({ ...base, kind: "permission", asker: askerOf(row.session), what: command ? WHAT.Bash! : WHAT[permission.toolName] ?? permission.title,
-          detail: command ?? (permission.writeRoot ? writeAccessLine(permission.writeRoot) : toolSummary(permission.toolName, permission.input)),
+          detail: command ?? toolSummary(permission.toolName, permission.input),
           alwaysLabel: options.find((o) => o.decision === "allow_always")?.label ?? null,
           scopeCommand: SCOPED_AGENTS.has(row.session.agentKind) && permission.toolName === "Bash" && typeof permission.input.command === "string" && permission.input.command.trim()
             ? permission.input.command : null });

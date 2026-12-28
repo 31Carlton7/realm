@@ -171,12 +171,12 @@ describe("Approval popups", () => {
     expect(front.querySelector(".ap-well")).toHaveTextContent(/^rm -rf build$/);
   });
 
-  it("says a Codex file change by its files, with the folder its Allow can write to in the well", async () => {
+  it("says a Codex file change by its files, and the folder its Allow can write to in full", async () => {
     await mount({ events: { build: [{ seq: 1, sessionId: "build", event: sessionEvent("permission_request", {
       requestId: "r1", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", reason: "Apply 1 edit", writeRoot: "/repo", suggestions: [] }) }] } });
     const front = await within(await screen.findByRole("region", { name: "Waiting on you" })).findByRole("group", { name: /Edit a\.ts/ });
     expect(front.querySelector(".ap-what")).toHaveTextContent(/^Edit a\.ts$/);
-    expect(front.querySelector(".ap-well")).toHaveTextContent(/^Can write anywhere in \/repo for this session$/);
+    expect(front.querySelector(".ap-writes")).toHaveTextContent(/^Can write anywhere in \/repo for this session$/);
   });
 
   it("opens Allow always's scope line on the narrowest scope, and sends the one picked", async () => {
