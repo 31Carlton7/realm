@@ -8,7 +8,7 @@ import { zone } from "./app.mjs"
 import { SCENES } from "./scenes.mjs"
 import { SPACES } from "./work.mjs"
 
-const [, , , , guide] = SPACES[0].sessions
+const [review, , , , guide] = SPACES[0].sessions
 const SCRIPTS = [["Test", "pnpm -r test"], ["Typecheck", "pnpm -r typecheck"], ["Dev server", "pnpm dev --port 3100"]]
 
 /** The box of the first element `expression` finds, grown by `pad` points (a number, or [top, right, bottom, left]). */
@@ -346,6 +346,23 @@ export const DOCS = {
       return sides(d, [rail, t, d.width, d.height])
     },
     after: (d) => d.page.send("Emulation.setTimezoneOverride", { timezoneId: `Etc/GMT${zone() > 0 ? "-" : "+"}${Math.abs(zone())}` }),
+  },
+  delegation: {
+    width: 1320, height: 900,
+    async set(d) {
+      const { id } = d.session("harbor", review.title)
+      await d.send("harbor", review.title, review.send)
+      await d.open("harbor", review.title)
+      await d.app(`await app.openAgentsTab(${JSON.stringify(id)})`)
+      // Test coverage reports after its 46-second command; the other two are still reading and editing.
+      await d.until(() => d.page.eval(`/Done/.test(document.querySelector(".panehost .panel[data-tabbed]")?.innerText ?? "")`), 90_000, "a sub-agent done")
+      await d.sleep(1500)
+    },
+    async clip(d) {
+      const [l, t, r] = await edges(d, `document.querySelector(".panehost .panel[data-tabbed] .pane-slot")`)
+      const [, , , b] = await edges(d, `[...document.querySelectorAll(".panehost .panel[data-tabbed] *")].filter((e) => e.offsetParent && e.innerText?.trim() === "Open").pop()`)
+      return sides(d, [l, t, r, b + 18])
+    },
   },
   models: {
     width: 1120, height: 1100,

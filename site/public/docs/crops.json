@@ -78,5 +78,10 @@
     "width": 1188,
     "height": 820,
     "radius": 12
+  },
+  "delegation": {
+    "width": 495,
+    "height": 252,
+    "radius": 12
   }
 }
