@@ -48,8 +48,8 @@ export const forgetHomeSections = (): void => sectionPicks.clear();
 export const showLibrarySide = (documentsId: string, sessionId: string | null): void => { sectionPicks.set(paneKeyOf(documentsId, sessionId), "library"); };
 /** A folder of the space's checkout, by its path from the root, and how much is in it. */
 type Folder = { name: string; path: string; items: number | null };
-/** What one open folder holds: its folders, then its files. */
-type Inside = { folder: string; forQuery: string; folders: Folder[]; files: HomeFile[] };
+/** What one open folder holds: its folders, then its files. `missing` when it is no longer on disk. */
+type Inside = { folder: string; forQuery: string; folders: Folder[]; files: HomeFile[]; missing?: boolean };
 
 type Lists = {
   forQuery: string; forSession: string | null;
@@ -317,7 +317,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
         const folders = await foldersWithCounts(listDocumentEntries, documentsId, found.filter((e) => e.isDir));
         const files = found.filter((e) => !e.isDir).map((e) => checkoutFileOf(e.path, root));
         if (live) setInside({ folder, forQuery: q, folders, files });
-      }).catch(() => { if (live) setInside({ folder, forQuery: q, folders: [], files: [] }); });
+      }).catch((e: { code?: unknown }) => { if (live) setInside({ folder, forQuery: q, folders: [], files: [], missing: e.code === "NOT_FOUND" }); });
     }, SEARCH_DEBOUNCE_MS);
     return () => { live = false; clearTimeout(t); };
   }, [folder, documentsId, root, q, beat, foldersMade, listDocumentEntries]);
@@ -605,7 +605,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
     <div className="docs-home docs-lib library-items" onKeyDown={onKeyDown}>
       <div className="lib-bar">
         <FolderCrumb folder={folder} here onFolder={(f) => { if (f === "") pickSection("library"); onFolder(f); }} />
-        <span className="meta">{nothing ? "Empty" : `${count.toLocaleString()} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
+        <span className="meta">{insideShown?.missing ? "Missing" : nothing ? "Empty" : `${count.toLocaleString()} ${count === 1 ? "item" : "items"}${fresh > 0 ? ` · ${fresh} new` : ""}`}</span>
         {!nothing && (
           <div className="desktop-search">
             <label className="search-glass"><Icon name="search" size={16} />
@@ -702,7 +702,7 @@ export function DocumentsHome({ spaceId, documentsId, root, sessionId, searchAsk
             {!browse.foldersOnTop && foldersGroup(folderFolders)}
             {folderFiles.length === 0 && folderFolders.length === 0 && naming === null && (
               <p className="docs-home-note docs-home-none">
-                {insideShown!.forQuery ? `No file matches “${insideShown!.forQuery}”.` : filtered ? "No file of this kind here." : "This folder is empty."}
+                {insideShown!.missing ? `${folderName(folder)} is no longer on disk.` : insideShown!.forQuery ? `No file matches “${insideShown!.forQuery}”.` : filtered ? "No file of this kind here." : "This folder is empty."}
               </p>
             )}
           </>

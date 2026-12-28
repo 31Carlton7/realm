@@ -399,6 +399,14 @@ describe("a notebook", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Read-only");
   });
 
+  it("says which of the space's folders it is in, and never that it is outside the space", async () => {
+    // THE MUTANT: the crumb kept for the files the pane writes, which a notebook is not.
+    const { ui } = renderPane({ "week 3/churn.ipynb": nb }, ["week 3/churn.ipynb"], "week 3/churn.ipynb");
+    await screen.findByRole("tab", { name: /^churn\.ipynb/ });
+    await waitFor(() => expect([...ui.container.querySelectorAll(".documents-crumb .seg")].map((n) => n.textContent)).toEqual(["Library", "week 3"]));
+    expect(ui.container.querySelector(".documents-where")).toBeNull();
+  });
+
   it("shows its JSON in Source, read-only: typing changes nothing", async () => {
     const { ui, api } = renderPane({ "churn.ipynb": nb }, ["churn.ipynb"], "churn.ipynb");
     fireEvent.click(await screen.findByRole("button", { name: "Source" }));

@@ -791,12 +791,13 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
   /* Realm never writes a PDF, and outside the space nothing is saved, so "Saved" beside either would
      claim a write nobody did. It still says when the file is gone or needs a decision. */
   const readOnly = readsOnly(buffer.path);
+  const outside = isOutsideTab(buffer.path);
   const state = buffer.missing ? "missing" : readOnly ? "read-only" : buffer.conflict ? "conflict" : buffer.dirty ? "dirty" : "clean";
   const stateLabel = { conflict: "Needs a decision", missing: "Deleted on disk", dirty: "Saving…", clean: kind === "pdf" ? meta : kind === "video" ? "" : "Saved", "read-only": "Read-only" }[state];
   return (
     <div className="documents-head">
       <Icon name={iconFor(buffer.path)} size={14} className="documents-head-glyph" />
-      {!readOnly && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
+      {!outside && <FolderCrumb className="documents-crumb library-items" label="Path" folder={buffer.path.split("/").slice(0, -1).join("/")} here={false} onFolder={onFolder} />}
       {readOnly
         ? <span className="documents-name" title={buffer.path}>
             {documentStem(buffer.path)}
@@ -821,7 +822,7 @@ function DocumentHead({ buffer, kind, mode, onSetMode, renaming, onRenaming, onR
       </span>
       {/* Where an outside file lives: the unbounded part of the row, so it yields first. The way to
           it is the bar's own Show in Finder. */}
-      {readOnly && (
+      {outside && (
         <span className="documents-where" title={`Outside this space, so this pane reads it and never writes it.\n${buffer.path}`}>
           {tildePath(buffer.path.slice(0, buffer.path.lastIndexOf("/")) || "/")}
         </span>

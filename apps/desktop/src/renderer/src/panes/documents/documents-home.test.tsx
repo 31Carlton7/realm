@@ -1283,6 +1283,23 @@ describe("the pane's one Back and Forward, through folders and files", () => {
     await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
   });
 
+  it("says a folder deleted since it was visited is gone, rather than empty", async () => {
+    // THE MUTANT: a listing refused as NOT_FOUND shown as a folder with nothing in it.
+    const { api } = await walkIn();
+    const list = api.listDocumentEntries;
+    api.listDocumentEntries = async (documentsId, at) => {
+      if (at === "reports") throw Object.assign(new Error("no such directory: reports"), { code: "NOT_FOUND" });
+      return list(documentsId, at);
+    };
+    fireEvent.click(back());
+    fireEvent.click(back());
+    fireEvent.click(back());
+    await waitFor(() => expect(crumb()).toEqual(["Library", "reports"]));
+    expect(await screen.findByText("reports is no longer on disk.")).toBeInTheDocument();
+    expect(screen.queryByText("This folder is empty.")).toBeNull();
+    expect(screen.queryByText("0 items")).toBeNull();
+  });
+
   it("says where a file lives, and opens its folders in the home", async () => {
     // THE MUTANTS: no crumb, a crumb that opens the wrong folder, or a crumb click that leaves no stop.
     await mount({ entries: CHECKOUT, artifacts: [art("a1", "lead", "plan.md", 100)], files: { "reports/old/q2.md": "# Q2" } });

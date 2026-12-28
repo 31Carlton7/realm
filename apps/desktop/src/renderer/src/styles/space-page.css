@@ -39,9 +39,13 @@
 /* A page of several sections (Environment, Sessions): each under its own heading. */
 .space-merged-section + .space-merged-section { margin-top: 32px; }
 .page-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.page-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
+.page-row { position: relative; isolation: isolate; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; text-align: left;
   border: none; border-radius: var(--r-ctl); corner-shape: var(--corner-sm); background: none; color: var(--ink-2); font-size: var(--t-small); }
-.page-row:hover { background: var(--fill-2); }
+/* The hover is a layer under the row, as on a sidebar row (sidebar.css), so the selected fill comes and
+   goes on the frame a row is chosen while the hover still eases. */
+.page-row:not([data-selected])::before { content: ""; position: absolute; inset: 0; z-index: var(--z-local-background); pointer-events: none;
+  border-radius: inherit; corner-shape: inherit; background: var(--fill-2); opacity: 0; transition: opacity var(--dur-hover) var(--ease-out); }
+.page-row:not([data-selected]):hover::before { opacity: 1; }
 /* The TITLE is the row's elastic column — it claims the free space and ellipsises, and everything
    after it packs against the right edge. It used to size to its content while `.page-row-dim` and
    `.item-status` BOTH carried `margin-left: auto`, so the leftover space split evenly between them
