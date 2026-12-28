@@ -343,7 +343,7 @@
 .meeting-line[data-source="me"] .meeting-who { color: var(--ink); }
 .meeting-words { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .meeting-line[data-partial] .meeting-words { color: var(--ink-2); }
-.meeting-time { font-size: var(--t-micro); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.meeting-time { font-size: var(--t-micro); font-variant-numeric: tabular-nums; color: var(--ink-2); }
 /* A question he typed: his own words, in the column with the call's, set off by a tint. */
 .meeting-asked { align-self: flex-end; max-width: 85%; padding: 6px 10px; border-radius: var(--r-panel); corner-shape: var(--corner-lg); background: var(--fill-1);
   font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink); overflow-wrap: anywhere; }

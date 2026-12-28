@@ -29,14 +29,23 @@ export function accentProperties({ label, fill, hover, press }: AccentFill) {
   };
 }
 
+const blend = (under: readonly number[], fill: string): number[] => {
+  const alpha = Number(/\/ ([\d.]+)\)/.exec(fill)?.[1] ?? 1);
+  const overlay = srgb(parseOklch(fill));
+  return under.map((channel, i) => channel * (1 - alpha) + overlay[i]! * alpha);
+};
+
+/** An ink's contrast on a ground with fills laid over it, in the order they are painted. */
+export function stackedContrast(ink: Oklch, ground: string, fills: readonly string[]): number {
+  const fg = luminance(ink);
+  const bg = srgbLuminance(fills.reduce(blend, srgb(parseOklch(ground))));
+  return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+}
+
 function colourLuminance(value: string, canvas: string): number {
   const colour = parseOklch(value);
-  const match = /\/ ([\d.]+)\)/.exec(value);
-  if (!match) return luminance(colour);
-  const alpha = Number(match[1]);
-  const overlay = srgb(colour);
-  return srgbLuminance(srgb(parseOklch(canvas)).map((channel, i) =>
-    channel * (1 - alpha) + overlay[i]! * alpha));
+  if (!value.includes("/")) return luminance(colour);
+  return srgbLuminance(blend(srgb(parseOklch(canvas)), value));
 }
 
 export function paletteContrast(ink: Oklch, value: string, canvas: string): number {

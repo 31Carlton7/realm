@@ -1,4 +1,4 @@
-import { appendDelta, bareToolName, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
+import { appendDelta, bareToolName, HARNESS_AGENT_TOOLS, type MovePlace, type MoveStep, type AcpSessionMode, type AppViewRef, type AskAnswers, type AskCard, type MentionRef, type SessionEvent, type TabCard, type SessionEventPayload, type TurnChanges, type FilesMade, type TurnDeliverables, type DelegationGroup } from "@realm/contracts";
 import { questionOf } from "@realm/view";
 
 export type PlanStep = NonNullable<SessionEventPayload<"plan">["steps"]>[number];
@@ -156,7 +156,11 @@ export type Rating = "up" | "down";
  *  `toolKind` is the ACP kind of the call the request is about, taken from that call's block: an ACP
  *  agent names its request by the call's title, so the kind is the only thing that says it runs a
  *  command. Absent for every other agent, and where no call matches. */
-export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string };
+export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string;
+  /** The agent's own words on why it asks (`permission_request.reason`). */
+  reason?: string;
+  /** The folder an Allow also lets the agent write anywhere in (`permission_request.writeRoot`). */
+  writeRoot?: string };
 export type Usage = { costUsd: number; inputTokens: number; outputTokens: number; numTurns: number;
   /** How much of the window the conversation occupies, as the harness measured it — see the `usage`
    *  event's own note for why this is never derived from the numbers beside it. Undefined for every
@@ -432,7 +436,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
       return ahead ? { ...t, blocks, allowedAhead: t.allowedAhead!.filter((id) => id !== e.payload.toolUseId) } : { ...t, blocks };
     }
     case "tool_result": {
-      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: e.payload.content, isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
+      const settle = (b: ToolBlock): ToolBlock => ({ ...b, result: { content: agentReportOf(b.name, e.payload.content), isError: e.payload.isError, ...(e.payload.patch ? { patch: e.payload.patch } : {}) }, ...(e.payload.view ? { view: e.payload.view } : {}),
         // Never over a background agent's stop, which can land first: that is when it really ended.
         ...(b.endedAt === undefined ? { endedAt: e.ts } : {}) });
       const i = findLast(blocks, (b) => b.kind === "tool" && b.toolUseId === e.payload.toolUseId);
@@ -465,7 +469,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "permission_request": {
       const asked = blocks.findLast((b): b is ToolBlock => b.kind === "tool" && b.result === null && asksAbout(b, e.payload));
       const toolKind = asked?.toolKind;
-      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}) };
+      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}), ...(e.payload.reason ? { reason: e.payload.reason } : {}), ...(e.payload.writeRoot ? { writeRoot: e.payload.writeRoot } : {}) };
       const card = questionOf(e.payload);
       if (card && !blocks.some((b) => b.kind === "question" && b.requestId === p.requestId)) {
         const question: Block = { kind: "question", requestId: p.requestId, card, input: e.payload.input, ts: e.ts };
@@ -700,6 +704,14 @@ export function prependTranscript(older: Transcript, newer: Transcript, earlier:
     ...(earlier === undefined ? {} : { earlier }),
     ...(earlierAgents ? { earlierAgents: earlierAgents.filter((b) => !held.has(b.toolUseId)) } : {}),
   };
+}
+
+/** Claude CLI 2.1.354 opens an Agent call's result with a `<tools-used-before-summary>` line that is
+ *  for the model, not the reader. Dropped here, as the result is folded, so a stored session and a live
+ *  one read alike; the parent agent still receives the text as the CLI sent it. Only the very start. */
+const TOOLS_USED_HEAD = /^\s*<tools-used-before-summary>[^<]*<\/tools-used-before-summary>\s*/;
+function agentReportOf(toolName: string, content: string): string {
+  return (HARNESS_AGENT_TOOLS as readonly string[]).includes(bareToolName(toolName)) ? content.replace(TOOLS_USED_HEAD, "") : content;
 }
 
 /** Settle a call the transcript's blocks do not hold when it is one of its `earlierAgents`. */

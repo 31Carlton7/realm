@@ -91,6 +91,18 @@ describe("a tool call a sub-agent made", () => {
 });
 
 describe("transcript model", () => {
+  it("keeps an agent's reason on its pending request", () => {
+    const t = reduceTranscript(emptyTranscript(), sessionEvent("permission_request", { requestId: "r1", toolName: "exec_command",
+      input: { command: "ls", cwd: "/w" }, title: "ls", reason: "List the files", suggestions: [] }));
+    expect(t.pendingPermissions[0]).toMatchObject({ title: "ls", reason: "List the files" });
+  });
+
+  it("keeps the folder a file change's Allow can write to on its pending request", () => {
+    const t = reduceTranscript(emptyTranscript(), sessionEvent("permission_request", { requestId: "r1", toolName: "apply_patch",
+      input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", writeRoot: "/repo", suggestions: [] }));
+    expect(t.pendingPermissions[0]).toMatchObject({ writeRoot: "/repo" });
+  });
+
   it("builds blocks: user, assistant (deltas then final), tool with result, permission pending→resolved", () => {
     let t = emptyTranscript();
     t = reduceTranscript(t, sessionEvent("user_message", { text: "hi", attachments: [] }));
@@ -151,6 +163,30 @@ describe("transcript model", () => {
     t = reduceTranscript(t, sessionEvent("assistant_text", { messageId: "m1", text: "A" }));
     t = reduceTranscript(t, sessionEvent("assistant_delta", { messageId: "m2", delta: "B" }));
     expect(t.blocks.filter((b) => b.kind === "assistant")).toHaveLength(2);
+  });
+  describe("an Agent call's result opened by the CLI's tools-used line", () => {
+    const TAG = "  <tools-used-before-summary>Bash, Read</tools-used-before-summary>\n  \n  ";
+    const resultOf = (name: string, content: string) => {
+      const t = reduceAll([
+        sessionEvent("tool_call", { toolUseId: "a1", name, input: { description: "look" }, parentToolUseId: null }),
+        sessionEvent("tool_result", { toolUseId: "a1", content, isError: false }),
+      ]);
+      const b = t.blocks.find((x) => x.kind === "tool");
+      return b?.kind === "tool" ? b.result?.content : undefined;
+    };
+    it("drops the line at the very start", () => {
+      expect(resultOf("Agent", `${TAG}Added the column.`)).toBe("Added the column.");
+      expect(resultOf("Task", `${TAG}Added the column.`)).toBe("Added the column.");
+    });
+    it("keeps the same line when the report mentions it further down or in a fence", () => {
+      const mid = "It prints\n```\n<tools-used-before-summary>Bash</tools-used-before-summary>\n```";
+      expect(resultOf("Agent", mid)).toBe(mid);
+      expect(resultOf("Agent", `${TAG}${mid}`)).toBe(mid);
+    });
+    it("leaves another tool's output alone, and a result that is only the line becomes empty", () => {
+      expect(resultOf("Bash", `${TAG}x`)).toBe(`${TAG}x`);
+      expect(resultOf("Agent", TAG.trimEnd())).toBe("");
+    });
   });
   it("assistant_text without prior deltas appends; thinking and error blocks; tool_result for unknown tool is ignored", () => {
     const t = reduceAll([

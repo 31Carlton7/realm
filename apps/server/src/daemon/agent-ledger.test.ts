@@ -1,8 +1,8 @@
-import { statSync } from "node:fs";
+import { chmodSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@realm/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentLedger, parsePs, realLedgerFs, type LedgerFs, type PsRun } from "./agent-ledger";
+import { AgentLedger, PS_TIMEOUT_MS, parsePs, realLedgerFs, realPs, type LedgerFs, type PsExec, type PsRun } from "./agent-ledger";
 
 /** ps and the file are both fakes here: nothing in this file starts, reads or signals a process. */
 const FILE = "/home/state/agents.jsonl";
@@ -44,6 +44,34 @@ describe("parsePs", () => {
   });
 });
 
+describe("realPs", () => {
+  /** An execFile that records what it was asked and answers as told; it starts nothing. */
+  function fakeExec(answer: { err?: Error & { code?: number | string | null; killed?: boolean }; stdout?: string }) {
+    const calls: { file: string; args: string[]; options: Parameters<PsExec>[2] }[] = [];
+    const exec: PsExec = (file, args, options, done) => {
+      calls.push({ file, args, options });
+      done(answer.err ?? null, answer.stdout ?? "");
+    };
+    return { exec, calls };
+  }
+
+  it("asks ps for one pid in the C locale and UTC, with a time limit", async () => {
+    // MUTANT: drop LC_ALL or TZ and the start times a server records stop matching another's.
+    const { exec, calls } = fakeExec({ stdout: "  1 Fri Dec 25 10:00:00 2026 /app/Realm\n" });
+    expect(await realPs(exec)(4242)).toBe("  1 Fri Dec 25 10:00:00 2026 /app/Realm\n");
+    expect(calls).toHaveLength(1);
+    const [{ file, args, options }] = calls as [typeof calls[number]];
+    expect({ file, args, LC_ALL: options.env.LC_ALL, TZ: options.env.TZ, timeout: options.timeout, encoding: options.encoding })
+      .toEqual({ file: "ps", args: ["-o", "ppid=,lstart=,comm=", "-p", "4242"], LC_ALL: "C", TZ: "UTC", timeout: PS_TIMEOUT_MS, encoding: "utf8" });
+  });
+
+  it("reads exit 1 as no such process, and rejects when ps was stopped at its time limit", async () => {
+    expect(await realPs(fakeExec({ err: Object.assign(new Error("exit 1"), { code: 1 }) }).exec)(4242)).toBeNull();
+    const timedOut = Object.assign(new Error("ps timed out"), { code: null, killed: true });
+    await expect(realPs(fakeExec({ err: timedOut }).exec)(4242)).rejects.toBe(timedOut);
+  });
+});
+
 describe("AgentLedger, while the server runs", () => {
   it("writes a line for each agent kept, and drops it when the agent exits", async () => {
     // MUTANT: let `exited` keep the line and every normal quit leaves a record behind.
@@ -77,6 +105,33 @@ describe("AgentLedger, while the server runs", () => {
     await realLedgerFs.replace(file, "b\n");
     expect({ mode: statSync(file).mode & 0o777, text: await realLedgerFs.read(file) }).toEqual({ mode: 0o600, text: "b\n" });
     expect(await realLedgerFs.read(join(file, "..", "none.jsonl"))).toBeNull();
+  });
+
+  it("replaces the file through a new file renamed over it, leaving no temp file", async () => {
+    // MUTANT: write the file in place and a crash mid-write leaves half a ledger.
+    const dir = join(tempDir("realm-ledger-"), "state");
+    const file = join(dir, "agents.jsonl");
+    await realLedgerFs.append(file, "a\n");
+    const before = statSync(file).ino;
+    await realLedgerFs.replace(file, "b\n");
+    expect(statSync(file).ino).not.toBe(before);
+    expect(readdirSync(dir)).toEqual(["agents.jsonl"]);
+  });
+
+  it("starts an append on a new line after a line a crash cut short", async () => {
+    const file = join(tempDir("realm-ledger-"), "state", "agents.jsonl");
+    await realLedgerFs.append(file, '{"serverPid":90,"serverSt');
+    await realLedgerFs.append(file, "a\n");
+    await realLedgerFs.append(file, "b\n");
+    expect(await realLedgerFs.read(file)).toBe('{"serverPid":90,"serverSt\na\nb\n');
+  });
+
+  it("makes an existing file readable by its owner alone when it appends", async () => {
+    const file = join(tempDir("realm-ledger-"), "agents.jsonl");
+    writeFileSync(file, "a\n");
+    chmodSync(file, 0o644);
+    await realLedgerFs.append(file, "b\n");
+    expect({ mode: statSync(file).mode & 0o777, text: await realLedgerFs.read(file) }).toEqual({ mode: 0o600, text: "a\nb\n" });
   });
 });
 
@@ -121,6 +176,41 @@ describe("AgentLedger's check at launch", () => {
     expect(file.writes).toEqual(["replace"]);
   });
 
+  it("names an agent whose server pid now belongs to a process that started later", async () => {
+    // MUTANT: drop the server start-time match and a reused server pid hides every leftover.
+    const { ps } = fakePs({
+      ...now,
+      90: { ppid: 1, start: "Fri Dec 25 09:30:00 2026", comm: "/usr/sbin/cron" },
+      301: { ppid: 1, start: "Thu Dec 24 09:05:00 2026", comm: "/opt/bin/claude" },
+    });
+    const file = fakeFs(record({ pid: 301 }));
+    const lines: string[] = [];
+    const counts = await new AgentLedger({ file: FILE, serverPid: SERVER, ps, fs: file.fs, log: (l) => lines.push(l) }).check();
+    expect(counts).toMatchObject({ records: 1, candidates: 1, serverRunning: 0 });
+    expect(lines[0]).toBe("leftover check: would end agent pid 301 (claude), started Thu Dec 24 09:05:00 2026 UTC, ppid 1, server pid 90 gone");
+  });
+
+  it("reads a pid that is not an integer above 1 as an unreadable line, and never asks ps about it", async () => {
+    // MUTANT: accept a string pid, or pid 1, 0 or -1, and ps is asked about init, a group or everything.
+    const { ps, asked } = fakePs({ ...now, 1: { ppid: 0, start: "Thu Dec 24 09:05:00 2026", comm: "/opt/bin/claude" } });
+    const raw = (o: Record<string, unknown>) => JSON.stringify({ serverPid: 90, serverStart: "Thu Dec 24 09:00:00 2026", start: "Thu Dec 24 09:05:00 2026", comm: "/opt/bin/claude", ...o });
+    const file = fakeFs([
+      raw({ pid: "301" }),
+      raw({ pid: 1 }),
+      raw({ pid: 0 }),
+      raw({ pid: -1 }),
+      raw({ pid: 301.5 }),
+      raw({ pid: 301, serverPid: "90" }),
+      raw({ pid: 301, serverPid: 1 }),
+      raw({ pid: 301, serverPid: 0 }),
+      raw({ pid: 301, serverPid: -1 }),
+    ].join("\n"));
+    const ledger = new AgentLedger({ file: FILE, serverPid: SERVER, ps, fs: file.fs, log: () => {} });
+    expect(await ledger.check()).toMatchObject({ records: 0, candidates: 0, unreadable: 9 });
+    expect(asked).toEqual([]);
+    expect(file.text()).toBe("");
+  });
+
   it("treats this server's own lines as a running server's", async () => {
     const { ps } = fakePs({ ...now, 201: { ppid: SERVER, start: "Fri Dec 25 10:01:00 2026", comm: "/opt/bin/claude" } });
     const file = fakeFs();
@@ -158,6 +248,39 @@ describe("AgentLedger's check at launch", () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(await checking).toBeNull();
     expect({ lines, writes: file.writes }).toEqual({ lines: ["leftover check: gave up after 3000 ms"], writes: [] });
+  });
+
+  it("neither logs nor rewrites when ps answers after the time limit", async () => {
+    // MUTANT: drop the gave-up check and a late ps rewrites the file and logs verdicts after "gave up".
+    vi.useFakeTimers();
+    const { ps: answer } = fakePs(now);
+    const ps: PsRun = (pid) => new Promise((resolve) => { setTimeout(() => resolve(answer(pid)), 4000); });
+    const file = fakeFs(record({ pid: 301 }));
+    const lines: string[] = [];
+    const ledger = new AgentLedger({ file: FILE, serverPid: SERVER, ps, fs: file.fs, log: (l) => lines.push(l) });
+    const checking = ledger.check({ timeoutMs: 3000 });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await checking).toBeNull();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await ledger.settled();
+    expect({ lines, writes: file.writes }).toEqual({ lines: ["leftover check: gave up after 3000 ms"], writes: [] });
+  });
+
+  it("drops its rewrite and its counts when the limit passes while the rewrite waits its turn", async () => {
+    // MUTANT: check only inside the loop and a rewrite queued behind a slow write still runs late.
+    vi.useFakeTimers();
+    const { ps: answer } = fakePs({ ...now, 500: { ppid: SERVER, start: "Fri Dec 25 10:01:00 2026", comm: "/opt/bin/claude" } });
+    const ps: PsRun = (pid) => pid === 500 ? new Promise((resolve) => { setTimeout(() => resolve(answer(pid)), 4000); }) : answer(pid);
+    const file = fakeFs(record({ pid: 301 }));
+    const lines: string[] = [];
+    const ledger = new AgentLedger({ file: FILE, serverPid: SERVER, ps, fs: file.fs, log: (l) => lines.push(l) });
+    ledger.kept(500);
+    const checking = ledger.check({ timeoutMs: 3000 });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await checking).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    await ledger.settled();
+    expect({ lines, writes: file.writes }).toEqual({ lines: ["leftover check: left pid 301 (claude) alone, gone", "leftover check: gave up after 3000 ms"], writes: ["append"] });
   });
 
   it("finds nothing to do when there is no file", async () => {

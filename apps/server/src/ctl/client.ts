@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { classifyAddress } from "../access/listen";
-import { CtlError } from "./errors";
+import { CtlError, LinkError } from "./errors";
 
 export { CtlError };
 
@@ -61,19 +61,19 @@ export function checkServerUrl(raw: string, allowPlaintext: boolean): URL {
 /** TLS failures that mean "this certificate is not one you trust", as Node names them. */
 const UNTRUSTED = new Set(["DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "CERT_NOT_YET_VALID"]);
 
-function dialError(where: string, e: Error & { code?: string }): CtlError {
+function dialError(where: string, e: Error & { code?: string }): LinkError {
   const code = e.code ?? "";
-  if (UNTRUSTED.has(code)) return new CtlError("TLS_UNTRUSTED", `${where} presented a certificate this machine does not trust (${code}). For a self-signed certificate, pass it with --ca <cert.pem>`);
-  if (code === "ECONNREFUSED") return new CtlError("NOT_RUNNING", `nothing is listening at ${where}`);
-  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return new CtlError("UNREACHABLE", `${where} has a name this machine cannot resolve`);
-  return new CtlError("NOT_RUNNING", `${where} did not answer: ${e.message}`);
+  if (UNTRUSTED.has(code)) return new LinkError("TLS_UNTRUSTED", `${where} presented a certificate this machine does not trust (${code}). For a self-signed certificate, pass it with --ca <cert.pem>`);
+  if (code === "ECONNREFUSED") return new LinkError("NOT_RUNNING", `nothing is listening at ${where}`);
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return new LinkError("UNREACHABLE", `${where} has a name this machine cannot resolve`);
+  return new LinkError("NOT_RUNNING", `${where} did not answer: ${e.message}`);
 }
 
-function refusedError(where: string, status: number): CtlError {
-  if (status === 401) return new CtlError("UNAUTHORIZED", `${where} refused the access token`);
-  if (status === 403) return new CtlError("FORBIDDEN", `${where} refused this client`);
-  if (status === 429) return new CtlError("RATE_LIMITED", `${where} is refusing this address for a minute after too many refused tokens`);
-  return new CtlError("NOT_REALM", `${where} answered HTTP ${status}, not a Realm server's handshake`);
+function refusedError(where: string, status: number): LinkError {
+  if (status === 401) return new LinkError("UNAUTHORIZED", `${where} refused the access token`);
+  if (status === 403) return new LinkError("FORBIDDEN", `${where} refused this client`);
+  if (status === 429) return new LinkError("RATE_LIMITED", `${where} is refusing this address for a minute after too many refused tokens`);
+  return new LinkError("NOT_REALM", `${where} answered HTTP ${status}, not a Realm server's handshake`);
 }
 
 export async function connect(target: Target, opts: { timeoutMs?: number } = {}): Promise<CtlClient> {
@@ -107,10 +107,10 @@ export async function connect(target: Target, opts: { timeoutMs?: number } = {})
     if (!p) return;
     pending.delete(m.id!); clearTimeout(p.timer);
     if (m.ok) p.resolve(m.result);
-    else p.reject(new CtlError(m.error?.code ?? "ERROR", m.error?.message ?? "the server refused the call"));
+    else p.reject(new LinkError(m.error?.code ?? "ERROR", m.error?.message ?? "the server refused the call"));
   });
   ws.on("close", () => {
-    for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new CtlError("DISCONNECTED", "the Realm server closed the connection")); pending.delete(id); }
+    for (const [id, p] of pending) { clearTimeout(p.timer); p.reject(new LinkError("DISCONNECTED", "the Realm server closed the connection")); pending.delete(id); }
     if (!closing) for (const l of closeListeners) l();
   });
   // After open, an error is followed by close, which is where pending calls are failed.
@@ -119,10 +119,10 @@ export async function connect(target: Target, opts: { timeoutMs?: number } = {})
   return {
     call<T>(method: string, params: unknown = {}): Promise<T> {
       // Refused before anything is written, so a caller knows this call never left.
-      if (ws.readyState !== WebSocket.OPEN) return Promise.reject(new CtlError("NOT_CONNECTED", "the connection to the Realm server is closed"));
+      if (ws.readyState !== WebSocket.OPEN) return Promise.reject(new LinkError("NOT_CONNECTED", "the connection to the Realm server is closed"));
       const id = String(++n);
       return new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => { pending.delete(id); reject(new CtlError("TIMEOUT", `${method} did not answer within ${timeoutMs} ms`)); }, timeoutMs);
+        const timer = setTimeout(() => { pending.delete(id); reject(new LinkError("TIMEOUT", `${method} did not answer within ${timeoutMs} ms`)); }, timeoutMs);
         pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
         ws.send(JSON.stringify({ id, method, params }));
       });

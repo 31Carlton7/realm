@@ -294,6 +294,7 @@ describe("CloudHostService", () => {
     const o = made.spec.blaxel!;
     const changes: [CloudHostSpec, string][] = [
       [{ ...made.spec, region: "eu-lon-1" }, "region"],
+      [{ ...made.spec, region: "ap-tyo-1" }, "region"],
       [{ ...made.spec, diskGb: 80 }, "volume"],
       [{ ...made.spec, blaxel: { ...o, image: "blaxel/node:latest" } }, "image"],
       [{ ...made.spec, blaxel: { ...o, ports: [] } }, "ports"],
@@ -336,8 +337,10 @@ describe("CloudHostService", () => {
     function vmOn(fails: string[], describeFailsAfter = Infinity) {
       const vm = { name: "realm-h1", status: "RUNNING", machineType: "zones/us-central1-a/machineTypes/e2-standard-4" };
       let described = 0;
+      const verbs: string[] = [];
       const run: Gcloud = async (args) => {
         const verb = args[2]!;
+        verbs.push(verb);
         if (fails.includes(verb)) throw fail(verb);
         if (verb === "describe") {
           if (++described > describeFailsAfter) throw fail(verb);
@@ -353,8 +356,15 @@ describe("CloudHostService", () => {
       store.insert({ id: "h1", spaceId: null, name: "realm-h1", spec: DEFAULT_CLOUD_HOST_SPECS.gcp, account: null, accountId: null });
       store.setCreated("h1", REF, null, null);
       store.setState("h1", "running", 1);
-      return { hosts, change: () => hosts.update("h1", { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "e2-standard-8" }) };
+      return { hosts, verbs, change: (size = "e2-standard-8") => hosts.update("h1", { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size }) };
     }
+
+    it("refuses a type the driver does not offer without asking Google anything", async () => {
+      const { hosts, verbs, change } = vmOn([]);
+      await expect(change("n2-standard-2")).rejects.toMatchObject({ code: "CLOUD_SPEC_FIXED", message: expect.stringContaining("not n2-standard-2") });
+      expect(verbs).toEqual([]);
+      expect(hosts.get("h1")).toMatchObject({ spec: { size: "e2-standard-4" }, lastState: "running" });
+    });
 
     it("keeps the new type Google reports when the start after it fails, and passes the start's error on", async () => {
       const { hosts, change } = vmOn(["start"]);

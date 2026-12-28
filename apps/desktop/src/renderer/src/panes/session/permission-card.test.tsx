@@ -431,6 +431,22 @@ describe("Claude's and Codex's command cards", () => {
     }
   });
 
+  it("title a Codex command that names itself as a question, and quote Codex's reason under it", () => {
+    // THE MUTANTS: the command printed as the title and again in the preview, or the reason left out.
+    render(<PermissionCard permission={{ requestId: "x", toolName: "exec_command", input: { command: "rm -rf build", cwd: "/w" }, title: "rm -rf build", reason: "Tidy up" }} onDecide={() => {}} />);
+    const root = document.querySelector(".permission-card") as HTMLElement;
+    expect(root.querySelector(".permission-head")).toHaveTextContent(/^Run this command\?$/);
+    expect(root.querySelector(".permission-preview .cmd-line code")).toHaveTextContent(/^rm -rf build$/);
+    expect(root.querySelector(".permission-reason")).toHaveTextContent("“Tidy up”");
+  });
+
+  it("say which folder a Codex file change's Allow can write to", () => {
+    // THE MUTANT: the folder left in the raw input only.
+    render(<PermissionCard permission={{ requestId: "f", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", reason: "Apply 1 edit", writeRoot: "/repo" }} onDecide={() => {}} />);
+    expect(document.querySelector(".permission-head")).toHaveTextContent(/^Edit a\.ts$/);
+    expect(document.querySelector(".permission-write-root")).toHaveTextContent(/^Can write anywhere in \/repo for this session$/);
+  });
+
   it("keep the tool's name on a tool with no drawing", () => {
     render(<PermissionCard permission={{ requestId: "m", toolName: "mcp__linear__save_issue", input: { title: "Fix it" }, title: "Allow mcp__linear__save_issue?" }} onDecide={() => {}} />);
     expect(document.querySelector(".permission-tool .tool-name")).toHaveTextContent("mcp__linear__save_issue");

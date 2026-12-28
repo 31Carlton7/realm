@@ -786,6 +786,35 @@ describe("a strip with more tabs than room", () => {
     await act(() => new Promise((r) => setTimeout(r, SETTLE_MS + 20)));
     expect(tabs.scrollLeft).toBe(308);
   });
+
+  it("stays where it was scrolled by hand when a tab opens or closes behind the one showing", async () => {
+    // An observer reports each box once when it starts watching it. THE MUTANT: a new observer for each
+    // new list of tabs, whose first report reads as a resize and pulls the strip back to the tab showing.
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private cb: () => void) {}
+      observe(el: Element) { if (el.classList.contains("pane-tabs")) queueMicrotask(() => act(() => this.cb())); }
+      unobserve() {}
+      disconnect() {}
+    });
+    const settle = () => act(() => new Promise((r) => setTimeout(r, SETTLE_MS + 20)));
+    // Running over from the start, so the tab that opens is not what begins it.
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(900);
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
+    const { store, rerender } = await mount();
+    const tabs = screen.getByRole("tablist", { name: "Tabs" });
+    tabs.style.setProperty("--fade-w", "28px");
+    placeKid();
+    await store.getState().openItem("i-kid", side(store).id);
+    rerender();
+    await settle();
+    expect(tabs.scrollLeft).toBe(308);
+    tabs.scrollLeft = 0;
+    await store.getState().openPageTab("br", "https://example.com/pay", { background: true, focus: false });
+    rerender();
+    expect(strip().getAllByRole("tab")).toHaveLength(3);
+    await settle();
+    expect(tabs.scrollLeft).toBe(0);
+  });
 });
 
 describe("every tab's glyph", () => {

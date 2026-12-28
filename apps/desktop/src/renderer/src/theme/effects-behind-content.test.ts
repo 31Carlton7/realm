@@ -67,6 +67,7 @@ const SURFACE_LAYERS = [
   ":is(.pane-tab-close, .documents-tab-close, .tabs-list-close)::before",
   ".item:not([data-active])::before",
   '.sb-subagent-row:not([aria-current="true"])::before',
+  ".page-row:not([data-selected])::before",
   ".active-agent .active-agent-badge::before",
 ];
 

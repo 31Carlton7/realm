@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { BAR_CHROME, actionsThatFit } from "./components/pane-bar-fit";
 import { TOOLBAR_BUTTON, TOOLBAR_CHROME } from "./panes/simulator/toolbar-fit";
 import { REALM_SEED, deriveVars } from "@realm/ui";
-import { AGENT_FRAME, contrast, hexToOklch } from "@realm/contracts";
+import { themeVars } from "@realm/ui/src/themes";
+import { AGENT_FRAME, contrast, hexToOklch, parseOklch } from "@realm/contracts";
 import { AGENT_CURSOR, AGENT_CURSOR_PALETTE, AGENT_CURSOR_PILL, AGENT_MOTION, cursorColour, cursorHue } from "../../main/agent-cursor";
 import { PICTURE_RADIUS, SCREEN_INSET, SCREEN_PAD, SCREEN_RADIUS } from "./panes/machine/fit";
 import { PRESSABLE } from "./press-tracking";
@@ -6591,6 +6592,14 @@ describe("Settings' search and grouped rail", () => {
     expect(bodiesFor(":root[data-squircle] .search-field").join(" ")).toContain("--sq-fill: var(--fill-2)");
   });
 
+  it("never clamps a settings caption", () => {
+    /* Two lines was a clamp on every caption in Settings, and Keep terminal scrollback lost the
+       sentence saying what turning it off deletes. THE mutant: the clamp back on either class. */
+    const captions = RULES.filter((r) => r.selectors.some((s) => /\.settings-row-(?:desc|detail)/.test(s)));
+    expect(captions.length).toBeGreaterThan(0);
+    for (const r of captions) expect(r.body, r.selectors.join(", ")).not.toMatch(/line-clamp|overflow:\s*hidden|white-space:\s*nowrap/);
+  });
+
   it("marks a landed row with an edge down its inside, never a ring", () => {
     /* A ring on a meshed row redraws the box the mesh removed and crosses the dividers either side
        of it. THE mutant: `inset 0 0 0 1.5px`. */
@@ -7258,11 +7267,38 @@ it("draws a disclosure with the icon set's chevron, never a typed triangle", () 
 /* Text a person has to read sits in the reading tier, `--ink-2`, which themes.test.ts holds to 4.5:1 on
    every ground in the default faces. The hint tier measured 2.8 to 3.5:1 under these. */
 it("sets what is read in the reading tier, never the hint tier", () => {
-  const read = [".group-label", ".sb-lens-title", ".summary-row-meta", ".msg-run", ".msg-run-at", ".msg-transcript-summary"];
+  const read = [".group-label", ".sb-lens-title", ".summary-row-meta", ".msg-run", ".msg-run-at", ".msg-transcript-summary",
+    ".page-rail-head", ".list-head", ".task-lens-heading", ".spaces-section-head", ".tm-day-label", ".new-tab-label",
+    ".item-age", ".sb-card-when", ".msg-user-at", ".tm-age", ".activity-time", ".cp-when", ".meeting-time", ".sched-card-when"];
   for (const selector of read) {
     // THE MUTANT: any one of them back on `--ink-3`.
     const colours = bodiesFor(selector).join(" ").match(/(?:^|[ ;])color: [^;]+/g) ?? [];
     expect(colours.map((c) => c.trim().replace(/^;\s*/, "")), selector).toEqual(["color: var(--ink-2)"]);
+  }
+});
+
+/* `.group-label` was in the reading tier all along, and a heavier rule for the sidebar's own heads put
+   them back on `--ink-3`: 3.1:1 in dark. So the labels a second rule reaches are read off the cascade. */
+it("keeps section labels and timestamps in the reading tier where a heavier rule reaches them", () => {
+  const host = document.createElement("div");
+  host.innerHTML = `
+    <section class="sb-section sb-sessions"><div class="sb-section-head"><span class="group-label">Sessions</span></div>
+      <div class="sb-row"><button class="item-row"><span class="item-age">2h</span></button></div></section>
+    <section class="sb-needs"><div class="group-label">Needs you</div></section>
+    <div class="sb-page-nav"><nav class="page-rail settings-rail"><div class="page-rail-head">Personal</div></nav></div>
+    <div class="session-pane"><div class="transcript-col"><div class="msg-user-row"><div class="msg-user-meta"><time class="msg-user-at">2:14 PM</time></div></div></div></div>`;
+  for (const words of host.querySelectorAll(".group-label, .item-age, .page-rail-head, .msg-user-at")) {
+    // THE MUTANT: the sidebar's own rule, or any of the others, on `--ink-3`.
+    expect(cascaded(words, "color"), words.textContent!).toBe("var(--ink-2)");
+  }
+});
+
+it("holds that tier to 4.5:1 on the grounds labels stand on, in the default faces, Rosé Pine and One", () => {
+  for (const [name, mode] of [["realm", "dark"], ["realm", "light"], ["rosepine", "dark"], ["one", "light"]] as const) {
+    const vars = name === "realm" ? deriveVars(REALM_SEED[mode], mode) : themeVars(name, mode);
+    for (const ground of ["--page", "--canvas", "--prompter-ground"]) {
+      expect(contrast(parseOklch(vars["--ink-2"]!), parseOklch(vars[ground]!)), `${name} ${mode} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
   }
 });
 

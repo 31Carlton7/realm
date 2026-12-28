@@ -117,6 +117,19 @@ describe("every hover eases in and out", () => {
     expect(card && resolveProperty(restRulesFor(card), "pointer-events")).toBe("none");
   });
 
+  /* Choosing a run is a cut both ways, as choosing a sidebar row is: only the layer the hover lights
+     eases. With `.page-row` back in motion.css's list, or its hover painted on the row itself, the run
+     no longer selected fades out while the next is already lit. */
+  it("eases a run's row under the pointer and never its selected fill", () => {
+    const rules = parsedRules();
+    expect(eased(resolveTransition(rules.filter((p) => p.alt === ".page-row"))).size).toBe(0);
+    const layer = rules.filter((p) => p.alt === ".page-row:not([data-selected])::before");
+    expect(easedDuration(resolveTransition(layer), "opacity")).toBe("var(--dur-hover)");
+    expect(resolveProperty(layer, "background")).toBe("var(--fill-2)");
+    expect(rules.filter((p) => p.alt.startsWith(".page-row:") && p.alt.includes(":hover")).map((p) => p.alt))
+      .toEqual([".page-row:not([data-selected]):hover::before"]);
+  });
+
   /* A row in a menu or a list lights under the pointer on the hover ease, and the arrow keys move the
      highlight instantly (nav-keys.ts marks the root while they do). */
   it("eases a menu row under the pointer and moves it instantly under the arrow keys", () => {

@@ -249,7 +249,7 @@ describe("HostRouter", () => {
     const { local } = setup(host);
     const refused = router.clone("h1", local.session.spaceId, "https://github.com/acme/private-app.git");
     await expect(refused).rejects.toMatchObject({ code: "GIT_AUTH", message: expect.stringContaining("needs a sign-in") });
-    // Only an RpcError's code crosses to the window; any other error reaches it as INTERNAL.
+    // A host's code arrives as a LinkError, which reaches the window as INTERNAL unless it is an RpcError.
     await expect(refused).rejects.toBeInstanceOf(RpcError);
   });
 

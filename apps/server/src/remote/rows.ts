@@ -1,5 +1,5 @@
 import {
-  appendDelta, bareToolName, goalTurnLabel, moveFailedSentence, normalizeHandle, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords,
+  appendDelta, bareToolName, goalTurnLabel, moveFailedSentence, normalizeHandle, permissionCommand, realmToolSummary, TEAM_MESSAGE_TOOL, teammateByHandle, teammateWords, writeAccessLine,
   type AskCard, type AskQuestion, type MoveStep, type PendingMove, type QueuedPrompt, type SessionEvent, type SessionEventType, type StoredSessionEvent, type TabCard,
 } from "@realm/contracts";
 import { givenAttachmentName } from "@realm/contracts/src/temp-attachments";
@@ -222,9 +222,13 @@ export class SessionProjector {
         const asked = questionOf(ev.payload);
         const card = asked && asked.refused === undefined ? asked : null;
         const { input } = ev.payload;
+        // A command is read whole before it is allowed, as a plan is.
+        const command = permissionCommand(ev.payload);
+        const summary = command ? clip(command, PLAN_LIMIT)
+          : ev.payload.writeRoot ? writeAccessLine(ev.payload.writeRoot) : summarize(ev.payload.toolName, input);
         return put({
           key: `r:${ev.payload.requestId}`, seq, kind: "request", requestId: ev.payload.requestId, tool: ev.payload.toolName, title: ev.payload.title,
-          summary: summarize(ev.payload.toolName, input), state: "pending", questions: card ? card.questions.map(questionRow) : null,
+          summary, state: "pending", questions: card ? card.questions.map(questionRow) : null,
           ...(card ? { asker: askerOf(card), ...(card.message ? { message: card.message } : {}) } : {}),
           ...(ev.payload.toolName === "ExitPlanMode" ? { plan: {
             text: typeof input.plan === "string" ? clip(input.plan, PLAN_LIMIT) : this.lastPlan?.text ?? null,

@@ -165,7 +165,7 @@
 .spaces-search kbd { padding: 1px 5px; border: var(--hairline-w) solid var(--line-strong); border-radius: var(--r-xs); }
 .spaces-list { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 14px; --fade-top-h: 24px; --fade-h: 28px; }
 .spaces-section + .spaces-section { margin-top: 14px; }
-.spaces-section-head { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-3); }
+.spaces-section-head { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: var(--t-meta); font-weight: var(--t-weight-medium); color: var(--ink-2); }
 .spaces-section-dot { width: 7px; height: 7px; border-radius: var(--r-pill); corner-shape: round; flex: none; }
 .spaces-section-count { font-variant-numeric: tabular-nums; }
 /* Fixed three columns: SpaceOverview's arrow keys step by that stride, so the two must agree. */
@@ -195,7 +195,7 @@
 .confirm-stack { display: flex; flex-direction: column; gap: 8px; }
 .confirm-line, .confirm-body { margin: 0; font-size: var(--t-body); line-height: var(--t-body-line); }
 .confirm-line { color: var(--ink); }
-.confirm-line time, .confirm-line .confirm-when { color: var(--ink-3); margin-left: 6px; }
+.confirm-line time, .confirm-line .confirm-when { color: var(--ink-2); margin-left: 6px; }
 .confirm-body { color: var(--ink-2); }
 .confirm-body b { font-weight: var(--t-weight-medium); color: var(--ink); }
 .confirm-warn { margin: 0; font-size: var(--t-meta); color: var(--orange); }

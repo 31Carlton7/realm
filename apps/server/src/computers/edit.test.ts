@@ -23,6 +23,7 @@ function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; u
   const forgotten: string[] = [];
   const told: [string, number | null][] = [];
   const askedBusy: string[] = [];
+  const tunnelsClosed: string[] = [];
   let clock = 5_000;
   const edits = new ComputerEdits({
     store, hosts,
@@ -40,9 +41,10 @@ function setup(o: { held?: { key: boolean; token: boolean }; hidden?: boolean; u
       return o.turn ?? false;
     },
     guard: () => { if (o.hidden) throw new Error("disconnected"); },
+    closeTunnel: (id) => { tunnelsClosed.push(id); },
     clock: () => clock,
   });
-  return { store, setups, gcp, blaxel, hosts, edits, forgotten, told, askedBusy, tick: (ms: number) => { clock += ms; } };
+  return { store, setups, gcp, blaxel, hosts, edits, forgotten, told, askedBusy, tunnelsClosed, tick: (ms: number) => { clock += ms; } };
 }
 
 describe("ComputerEdits", () => {
@@ -80,6 +82,42 @@ describe("ComputerEdits", () => {
     tick(1_000);
     expect(await edits.start(made.id)).toMatchObject({ status: "running", since: 7_000 });
     expect(gcp.calls.filter((c) => /^(start|pause) /.test(c))).toEqual([`pause ${made.providerRef}`, `start ${made.providerRef}`]);
+  });
+
+  it("leaves a machine its provider already says is stopped, or running, where it is, and closes its tunnel on Stop", async () => {
+    const { hosts, gcp, edits, tunnelsClosed } = setup();
+    const made = await hosts.add("gcp", null);
+    expect(await edits.start(made.id)).toMatchObject({ status: "running" });
+    expect(tunnelsClosed).toEqual([]);
+    gcp.idle(made.providerRef!);
+    expect(await edits.stop(made.id)).toMatchObject({ status: "stopped" });
+    expect(gcp.calls.filter((c) => /^(start|pause) /.test(c))).toEqual([]);
+    expect(tunnelsClosed).toEqual([made.id]);
+  });
+
+  it("stops a machine whose state could not be read first, rather than taking it for stopped", async () => {
+    const { hosts, gcp, edits } = setup();
+    const made = await hosts.add("gcp", null);
+    const state = gcp.state.bind(gcp);
+    let failed = false;
+    gcp.state = async (ref) => {
+      if (failed) return state(ref);
+      failed = true;
+      throw new CtlError("CLOUD_SIGNED_OUT", "Not signed in to Google Cloud.");
+    };
+    expect(await edits.stop(made.id)).toMatchObject({ status: "stopped" });
+    expect(gcp.calls).toContain(`pause ${made.providerRef}`);
+  });
+
+  it("keeps a machine whose Remove did not finish marked so through Stop and Start", async () => {
+    const { hosts, gcp, edits } = setup();
+    const made = await hosts.add("gcp", null);
+    gcp.trouble = { destroy: "fails" };
+    await expect(hosts.remove(made.id)).rejects.toThrow(/may still be billing/);
+    expect(await edits.stop(made.id)).toMatchObject({ status: "stopped" });
+    expect(await edits.stop(made.id)).toMatchObject({ status: "stopped" });
+    expect(await edits.start(made.id)).toMatchObject({ status: "running" });
+    expect(hosts.list()).toMatchObject([{ id: made.id, lastState: "destroying", removeUnfinished: { consoleUrl: expect.stringContaining(made.providerRef!) } }]);
   });
 
   it("says a VM is stopped only when its provider says so, and never starts it to find out", async () => {
@@ -203,6 +241,29 @@ describe("ComputerEdits", () => {
       expect(gcp.calls.some((c) => c.startsWith("update") || c.startsWith("pause"))).toBe(false);
       expect(store.get(made.id)).toMatchObject({ name: made.name, spec: { size: "e2-standard-4" } });
     }
+  });
+
+  it("refuses a machine type the driver does not offer before asking the provider or Realm there anything", async () => {
+    const { hosts, setups, gcp, edits, store, told, askedBusy } = setup();
+    const made = await hosts.add("gcp", null);
+    setups.setState(made.id, "ready");
+    const asked = gcp.calls.length;
+    const refused = edits.edit(made.id, { name: "renamed", options: { size: "n2-standard-2", idleStopMinutes: 60 } });
+    await expect(refused).rejects.toBeInstanceOf(CtlError);
+    await expect(refused).rejects.toMatchObject({ code: "CLOUD_SPEC_FIXED", message: expect.stringContaining("not n2-standard-2") });
+    expect(gcp.calls.slice(asked)).toEqual([]);
+    expect(told).toEqual([]);
+    expect(askedBusy).toEqual([]);
+    expect(store.get(made.id)).toMatchObject({ name: made.name, spec: { size: "e2-standard-4", idleStopMinutes: 30 } });
+  });
+
+  it("saves the other fields of a machine made with a type the driver no longer offers", async () => {
+    const { hosts, setups, gcp, edits } = setup();
+    const made = await hosts.add("gcp", null, { ...DEFAULT_CLOUD_HOST_SPECS.gcp, size: "n2-standard-2" });
+    setups.setState(made.id, "ready");
+    const state = await edits.edit(made.id, { name: "renamed", options: { size: "n2-standard-2", idleStopMinutes: 60 } });
+    expect(state).toMatchObject({ name: "renamed", options: { size: "n2-standard-2", idleStopMinutes: 60 } });
+    expect(gcp.calls.some((c) => c.startsWith("update"))).toBe(false);
   });
 
   it("changes a stopped VM's machine type, or one with no Realm on it, without asking Realm there", async () => {

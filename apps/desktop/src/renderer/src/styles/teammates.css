@@ -60,7 +60,7 @@
 .tm-now-row .status-dot { flex: none; align-self: center; }
 .tm-now-row .tm-trail { gap: 8px; height: 20px; }
 /* Done: a caption per day, then its rows. */
-.tm-day-label { margin: 6px 0 2px; padding: 0 8px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.tm-day-label { margin: 6px 0 2px; padding: 0 8px; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 .tm-sessions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 /* How far in a session's line stands: one step for each hand-off above it (`--tm-depth`, on the item). */
 .tm-sessions > li { --tm-depth: 0; }
@@ -76,7 +76,9 @@
 .tm-session-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tm-failed-why { font-size: var(--t-small); line-height: var(--t-small-line); color: var(--orange); }
 .tm-handoff-mark { flex: none; color: var(--ink-3); }
-.tm-handoffs, .tm-age { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tm-handoffs, .tm-age { flex: none; font-size: var(--t-meta); line-height: var(--t-meta-line); font-variant-numeric: tabular-nums; }
+.tm-handoffs { color: var(--ink-3); }
+.tm-age { color: var(--ink-2); }
 .tm-session .tm-age { min-width: 28px; text-align: right; }
 /* What a session came to: a quiet chip, amber only for a failure. */
 .tm-outcome { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: var(--r-chip); corner-shape: var(--corner-sm);

@@ -34,7 +34,19 @@ describe("NotificationsService — permissions", () => {
   it("a permission_request opens a pending row carrying the session, space, and requestId", () => {
     svc.handleSessionEvent(session({ status: "running" }), sessionEvent("permission_request", { requestId: "req-1", toolName: "Bash", input: { command: "ls" }, title: "Run ls", suggestions: [] }));
     const n = feed()[0]!;
-    expect(n).toMatchObject({ category: "permission", refId: "req-1", sessionId: session().id, spaceId: session().spaceId, title: "Fix the login flow", body: "Run ls", actedAt: null, readAt: null });
+    expect(n).toMatchObject({ category: "permission", refId: "req-1", sessionId: session().id, spaceId: session().spaceId, title: "Fix the login flow", body: "ls", actedAt: null, readAt: null });
+  });
+
+  it("says the command a command request would run, whatever its title says", () => {
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-1", toolName: "exec_command", input: { command: "rm -rf build", cwd: "/repo" }, title: "Tidy up", suggestions: [] }));
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-2", toolName: "WebFetch", input: { url: "https://example.com" }, title: "Fetch the docs", suggestions: [] }));
+    expect(feed().map((n) => [n.refId, n.body]).sort()).toEqual([["req-1", "rm -rf build"], ["req-2", "Fetch the docs"]]);
+  });
+
+  it("says the command an ACP agent's request would run, and the folder a file change can write to", () => {
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-1", toolName: "Run step 1", input: { command: "echo 1" }, title: "Run step 1", suggestions: [], command: "echo 1" }));
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-2", toolName: "apply_patch", input: { itemId: "i1", grantRoot: "/repo" }, title: "Edit a.ts", suggestions: [], writeRoot: "/repo" }));
+    expect(feed().map((n) => [n.refId, n.body]).sort()).toEqual([["req-1", "echo 1"], ["req-2", "Edit a.ts · Can write anywhere in /repo for this session"]]);
   });
 
   it("titles a sub-agent's request by its lead and then it — the person started the lead, not the child", () => {
@@ -609,12 +621,56 @@ describe("NotificationsService — a team's work is done once", () => {
     expect(done()).toEqual([["Lead", "Finished a turn"]]);
   });
 
-  it("an ask read into a turn that is not the lead's tells the lead", () => {
+  /** The lead is idle and held on an ask waiting in FIXES's queue, which then joins the turn FIXES is in. */
+  const askJoins = () => {
     start(LEAD);
     waiting = [{ to: FIXES, from: LEAD }];
     settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
     waiting = [];
-    svc.handleSessionEvent(at(FIXES, "running"), sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+    svc.handleSessionEvent(rows[FIXES]!, sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+  };
+
+  it("an ask joined into the person's turn holds the lead until that turn ends, and the turn is still told to the person", () => {
+    start(FIXES);
+    askJoins();
+    expect(done()).toEqual([]);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().sort()).toEqual([["Fixes", "Finished a turn"], ["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask joined into another sender's turn holds the lead until that turn ends, and the turn stays that sender's", () => {
+    start(REVIEW);
+    start(FIXES, REVIEW);
+    askJoins();
+    settle(rows[REVIEW]!, "idle"); at(REVIEW, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().sort()).toEqual([["Lead", "Finished a turn"], ["Review", "Finished a turn"]]);
+  });
+
+  it("a lead whose ask joined a turn and that settles after it is held until that turn ends", () => {
+    start(FIXES);
+    start(LEAD);
+    svc.handleSessionEvent(rows[FIXES]!, sessionEvent("user_message", { text: "go", attachments: [], from: { sessionId: LEAD, title: "Lead" }, joined: true }));
+    settle(rows[LEAD]!, "idle"); at(LEAD, "idle");
+    expect(done()).toEqual([]);
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done().sort()).toEqual([["Fixes", "Finished a turn"], ["Lead", "Finished a turn"]]);
+  });
+
+  it("an ask joined into a turn is answered when that turn ends, even if more work keeps the teammate going", () => {
+    start(FIXES);
+    askJoins();
+    waiting = [{ to: FIXES, from: "person" }];
+    settle(rows[FIXES]!, "idle"); at(FIXES, "idle");
+    expect(done()).toEqual([["Lead", "Finished a turn"]]);
+  });
+
+  it("the teammate's session deleted under a joined ask tells the lead", () => {
+    start(FIXES);
+    askJoins();
+    delete rows[FIXES];
+    svc.workChanged(FIXES);
     expect(done()).toEqual([["Lead", "Finished a turn"]]);
   });
 
