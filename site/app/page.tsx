@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 
-import { Landing } from "@/components/landing/Landing"
-import { latestRelease } from "@/lib/changelog"
+import { RuledLanding } from "@/components/ruled/RuledLanding"
 import { doorwayVideo } from "@/lib/og/doorway"
 import { downloads } from "@/lib/release"
 import { siteOpenGraph } from "@/lib/site"
@@ -13,12 +12,9 @@ export const metadata: Metadata = {
 }
 
 /**
- * The landing page: the Worlds hero, a turning row of spaces, then the 3.0 design's sections
- * (components/landing). The version it names is the changelog's newest, which
+ * The landing page (components/ruled). The version it names is the changelog's newest, which
  * scripts/check-release-drift.mjs holds it to.
  */
 export default async function HomePage() {
-  return (
-    <Landing downloads={await downloads()} changelog={latestRelease.slug} />
-  )
+  return <RuledLanding downloads={await downloads()} />
 }

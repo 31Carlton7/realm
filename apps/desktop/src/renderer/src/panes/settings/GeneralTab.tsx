@@ -283,10 +283,10 @@ export function GeneralTab() {
       <h3 className="settings-head">Storage</h3>
       <ul className="settings-list">
         <li className="settings-row" data-setting="event-retention"
-          title={EVENT_RETENTION_COPY.rule}>
+          title={`${EVENT_RETENTION_COPY.rule} ${EVENT_RETENTION_COPY.timing} ${EVENT_RETENTION_COPY.compaction}`}>
           <div className="settings-row-main">
             <span className="settings-row-name">{EVENT_RETENTION_COPY.label}</span>
-            <span className="settings-row-desc">{EVENT_RETENTION_COPY.detail} {EVENT_RETENTION_COPY.compaction}</span>
+            <span className="settings-row-desc">{EVENT_RETENTION_COPY.detail}</span>
           </div>
           <fieldset className="settings-tabs" aria-label={EVENT_RETENTION_COPY.label}>
             {retentionChoicesFor(eventRetentionDays).map((c) => (

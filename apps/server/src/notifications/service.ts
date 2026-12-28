@@ -61,6 +61,9 @@ export class NotificationsService {
   /** Sessions whose own settle said nothing because their work was still going. Each is looked at
    *  again when something it may have waited on goes away (`recheck`). */
   private readonly held = new Set<string>();
+  /** Whose work the asks that joined a running turn belong to, by the session running it: that work
+   *  waits for the turn to end. */
+  private readonly joinedInto = new Map<string, Set<string>>();
   constructor(private d: { store: NotificationsStore; settings: SettingsStore; rpc: RpcServer; relay?: NotificationRelay;
     /** Space names, for the relay line. Optional: a server built without it relays exactly as it did
      *  before, naming the session and not where it lives. */
@@ -190,6 +193,8 @@ export class NotificationsService {
     }
     if (ev.type === "user_message") { this.turnStarted(session, ev.payload); return; }
     if (ev.type === "status" && SETTLED_FROM.has(session.status) && SETTLED_TO.has(ev.payload.status)) {
+      // The turn has answered every ask that joined it.
+      if (this.joinedInto.delete(session.id)) this.recheck();
       // A crash under an unanswered card leaves no permission_response behind — close the row honestly
       // rather than leaving it "pending" for a session that can no longer answer.
       if (session.status === "waiting_permission") {
@@ -228,6 +233,7 @@ export class NotificationsService {
     const children = this.d.sessions?.listDispatchedBy(sessionId) ?? [];
     if (children.some((c) => c.id !== settling && this.isChild(c) && (SETTLED_FROM.has(c.status) || this.d.awaitsGoal?.(c.id)))) return true;
     if ([...this.working].some(([id, owner]) => owner === sessionId && this.d.sessions?.get(id))) return true;
+    if ([...this.joinedInto.values()].some((owners) => owners.has(sessionId))) return true;
     if (interrupted) return false;
     // What a helper sent is waited on by the session whose work it is, so only that session reads it.
     if (!this.working.has(sessionId)) {
@@ -247,13 +253,19 @@ export class NotificationsService {
   }
 
   /** A turn began. One another session's agent asked for does that session's work; one the person,
-   *  a clock or a board row started is this session's own. A goal's next turn, a sub-agent's report,
-   *  and a message joining a turn already going change nothing, and a sub-agent's turns are always
-   *  its lead's work. A message that left someone's work, or joined a turn that is not theirs, may
-   *  have been the last of it, so whoever waited on it is looked at again. */
+   *  a clock or a board row started is this session's own. A goal's next turn and a sub-agent's
+   *  report change nothing, and a sub-agent's turns are always its lead's work. A message joining a
+   *  turn already going leaves the turn whose it was, and holds its sender's work until that turn
+   *  ends. A message that left someone's work may have been the last of it, so whoever waited on it
+   *  is looked at again. */
   private turnStarted(session: Session, m: Extract<SessionEvent, { type: "user_message" }>["payload"]): void {
     if (m.fyi) return;
-    if (m.joined) { if (m.from) this.recheck(); return; }
+    if (m.joined) {
+      if (!m.from) return;
+      const owner = this.workFor.get(m.from.sessionId) ?? m.from.sessionId;
+      this.joinedInto.set(session.id, (this.joinedInto.get(session.id) ?? new Set()).add(owner));
+      return;
+    }
     this.held.delete(session.id);
     if (m.goal || m.delegation || this.isChild(session)) return;
     const sender = m.from?.sessionId;
@@ -270,6 +282,7 @@ export class NotificationsService {
     if (!this.d.sessions?.get(sessionId)) {
       this.working.delete(sessionId);
       this.held.delete(sessionId);
+      this.joinedInto.delete(sessionId);
       for (const [id, owner] of this.workFor) if (id === sessionId || owner === sessionId) this.workFor.delete(id);
     }
     this.recheck();

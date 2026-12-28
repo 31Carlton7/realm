@@ -6,7 +6,7 @@ import { Mark } from "@/components/landing/Mark"
  * Two sizes: `nav` for the landing page and header, `display` for the share card, where the whole
  * image is read at thumbnail size and a nav-sized mark would be a smudge.
  *
- * Every size carries the app icon's three flat blue planes. The header and footer draw them inline,
+ * Every size carries the mark in one flat blue. The header and footer draw it inline,
  * and the share card reads them from public/realm-mark.svg.
  * `nameClassName` lets a crowded bar keep the name for screen readers while it shows the mark alone.
  * scripts/render-icons.mjs draws both from the same silhouette and doorway.

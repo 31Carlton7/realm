@@ -146,6 +146,10 @@ Treat a Realm screen as a field of work, not a stack of cards.
   above the pane's middle, and the line under the card hangs below the block. The card is exactly as
   wide as the text column, edge for edge with the prose (the owner, 12-21: "the prompter should be
   just as wide as the text"); a setting that widens the text leaves the card at its own width, centred.
+- Where a started session is moved is not a layout's choice. A layout that drops the checkout chip once
+  the first message is sent (One row, under) leaves the move in the session's ⋯ menu, as Move to beside
+  Share as web page, in every layout: a row that comes and goes with a setting reads as a fault. It lists
+  the chip's own targets in the chip's own words, and opens the same Move sheet.
 - Attached files are one row of squares at the head of the card, every file the same square (the
   owner, 12-21: "square previews instead of pills"). When they do not fit, the row ends in a square
   that counts the rest and opens them in place on more rows, with Show less at the end. They never
@@ -749,7 +753,10 @@ different values from dark to reach the same contrast, and that is a reason to a
 accept less. That ink is `--ink-2`. `--ink-3` falls short of 4.5:1 in both faces, so it is left to
 what a reader may skip (a count, a placeholder), and a section's name, a time or an age, a run's line
 and a session's closing line take `--ink-2`. A time looked skippable on paper and was hard to read in
-dark (12-27); its size and its place at the row's end keep it under the title.
+dark (12-27); its size and its place at the row's end keep it under the title. A theme imported from an
+editor is held to the same 4.5:1, a selected row's age included, because an editor's foreground is
+softer than the inks the ramp was drawn for. Its quiet ink brightens only as far as that needs, and
+never past the theme's own ink.
 
 ## Elevation
 

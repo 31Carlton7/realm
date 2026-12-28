@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 
 import b from "@/components/blog/blog.module.css"
 import { BackLink, Contents } from "@/components/changelog/Contents"
-import { Onward } from "@/components/changelog/Onward"
+import { Onward, Shipped } from "@/components/changelog/Onward"
 import { inline, Prose } from "@/components/changelog/Prose"
 import { Cover } from "@/components/Cover"
 import { Subpage } from "@/components/landing/Subpage"
@@ -56,39 +56,42 @@ export default async function ChangelogEntryPage({ params }: Params) {
 
   return (
     <Subpage current="changelog">
-      <main className={`${u.wrap} ${b.articlePage}`}>
-        <BackLink href="/changelog" label="Back to changelog" />
-        <article aria-labelledby="entry-title">
-          <header className={b.articleHead}>
-            <h1 className={u.display} id="entry-title">
-              {releaseTitle(entry)}
-            </h1>
-            {repeatsSummary ? null : <p className={`${u.lede} ${b.summary}`}>{inline(entry.summary)}</p>}
-            <p className={`${u.meta} ${b.articleMeta}`}>
-              <time dateTime={entry.date}>{formatLongDate(entry.date)}</time>
-              {entry.version ? <span className={`${b.dot} ${b.mono}`}>{entry.version}</span> : <span className={b.dot}>{entry.area}</span>}
-              {!entry.version && release ? (
-                <span className={b.dot}>
-                  Shipped in{" "}
-                  <Link href={`/changelog/${release.slug}`} className={b.mono}>
-                    {release.version}
-                  </Link>
-                </span>
-              ) : null}
-              {withdrawn ? <span className={`${b.dot} ${b.withdrawn}`}>Withdrawn</span> : null}
-            </p>
-          </header>
-          {cover ? (
-            <figure className={`${b.releaseCover} ${u.sqPanel}`} aria-hidden="true">
-              <Cover name={cover} sizes="min(1080px, 100vw - 40px)" />
-            </figure>
-          ) : null}
-          <div className={b.articleLayout}>
-            <Contents items={sections.map((section) => ({ id: section.id, label: section.text }))} />
-            <Prose blocks={entry.body} />
-          </div>
-        </article>
+      <main className={b.entry}>
+        <div className={`${u.wrap} ${b.articlePage}`}>
+          <BackLink href="/changelog" label="Back to changelog" />
+          <article aria-labelledby="entry-title">
+            <header className={b.articleHead}>
+              <h1 className={u.display} id="entry-title">
+                {releaseTitle(entry)}
+              </h1>
+              {repeatsSummary ? null : <p className={`${u.lede} ${b.summary}`}>{inline(entry.summary)}</p>}
+              <p className={`${u.meta} ${b.articleMeta}`}>
+                <time dateTime={entry.date}>{formatLongDate(entry.date)}</time>
+                {entry.version ? <span className={`${b.dot} ${b.mono}`}>{entry.version}</span> : <span className={b.dot}>{entry.area}</span>}
+                {!entry.version && release ? (
+                  <span className={b.dot}>
+                    Shipped in{" "}
+                    <Link href={`/changelog/${release.slug}`} className={b.mono}>
+                      {release.version}
+                    </Link>
+                  </span>
+                ) : null}
+                {withdrawn ? <span className={`${b.dot} ${b.withdrawn}`}>Withdrawn</span> : null}
+              </p>
+            </header>
+            {cover ? (
+              <figure className={`${b.releaseCover} ${u.sqPanel}`} aria-hidden="true">
+                <Cover name={cover} sizes="min(1080px, 100vw - 40px)" />
+              </figure>
+            ) : null}
+            <div className={b.articleLayout}>
+              <Contents items={sections.map((section) => ({ id: section.id, label: section.text }))} />
+              <Prose blocks={entry.body} />
+            </div>
+          </article>
 
+          <Shipped entry={entry} />
+        </div>
         <Onward entry={entry} />
       </main>
     </Subpage>

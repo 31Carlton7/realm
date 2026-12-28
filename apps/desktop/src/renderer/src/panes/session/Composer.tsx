@@ -377,6 +377,24 @@ export function environmentLabel(e: Environment, spaceName: string): string {
 }
 
 /**
+ * The checkouts a session can be placed in, as menu rows: the chip's menu and the session's ⋯ menu
+ * ("Move to") list the same targets in the same words.
+ */
+export function checkoutMenuItems({ environments, currentId, spaceName, spaceIcon, hasNewWorktree, pick, newWorktree }: {
+  environments: Environment[]; currentId: string; spaceName: string; spaceIcon?: string | null; hasNewWorktree: boolean;
+  pick: (environmentId: string) => void; newWorktree: () => void;
+}): MenuItem[] {
+  return [
+    ...environments.map((e): MenuItem => ({ label: environmentLabel(e, spaceName), checked: e.id === currentId, onSelect: () => pick(e.id),
+      icon: e.kind === "worktree" ? <Icon name="branch" size={16} /> : spaceIcon ? <SpaceIcon icon={spaceIcon} size={16} /> : <Icon name="folder" size={16} /> })),
+    ...(hasNewWorktree ? [
+      ...(environments.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
+      { label: "New worktree…", onSelect: newWorktree },
+    ] : []),
+  ];
+}
+
+/**
  * A connector row's honest state (Plan 12 W1). The dot renders the hub's LAST KNOWN connection state —
  * `mcp.list` reads rows and held status, and `mcp.serverStatus` broadcasts patch the cache live; nothing
  * about opening this menu ever dials a server. `idle` means the hub has not connected yet, and it says
@@ -1254,14 +1272,8 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
   // sidebar's to offer. While a move is waiting or under way there is nothing to pick.
   const movable = !canSwitchAgent && onMoveSession !== undefined && status !== "moving" && pendingMove === null
     && (environments.length > 1 || onNewWorktree !== undefined);
-  const checkoutItems = (pick: (environmentId: string) => void, newWorktree: () => void): MenuItem[] => [
-    ...environments.map((e): MenuItem => ({ label: environmentLabel(e, spaceName), checked: e.id === session.environmentId, onSelect: () => pick(e.id),
-      icon: e.kind === "worktree" ? <Icon name="branch" size={16} /> : spaceIcon ? <SpaceIcon icon={spaceIcon} size={16} /> : <Icon name="folder" size={16} /> })),
-    ...(onNewWorktree ? [
-      ...(environments.length > 0 ? [{ kind: "separator" } as MenuItem] : []),
-      { label: "New worktree…", onSelect: newWorktree },
-    ] : []),
-  ];
+  const checkoutItems = (pick: (environmentId: string) => void, newWorktree: () => void): MenuItem[] =>
+    checkoutMenuItems({ environments, currentId: session.environmentId, spaceName, spaceIcon, hasNewWorktree: onNewWorktree !== undefined, pick, newWorktree });
   // On another computer the chip picks the project there instead: the checkouts above are this Mac's.
   const hostName = hosts.find((h) => h.id === session.host)?.name ?? "that computer";
   const hostProjectItems: MenuItem[] = !canSwitchAgent || !onPickHostProject ? [] : [

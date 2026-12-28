@@ -118,6 +118,7 @@ on:
           - schedule-form-agent-live.mjs
           - schedule-mode-live.mjs
           - session-ground-live.mjs
+          - session-menu-move-live.mjs
           - session-open-motion-live.mjs
           - settings-border-live.mjs
           - settings-set-live.mjs

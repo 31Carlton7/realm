@@ -1,6 +1,8 @@
-import { Figure } from "@/components/changelog/Figure"
-import { Screen } from "@/components/realms/Screen"
+import type { CSSProperties, ReactNode } from "react"
+
+import type { ScreenImage } from "@/components/realms/Screen"
 import { headings, type Block, type Shot } from "@/lib/docs"
+import { CAPTURE_DENSITY } from "@/lib/frames"
 import { partImage, sceneImage } from "@/lib/pictures"
 import crops from "@/public/docs/crops.json"
 
@@ -104,21 +106,50 @@ export function DocsProse({ blocks }: { blocks: Block[] }) {
   )
 }
 
-const SIZES = "(min-width: 1024px) 704px, 100vw"
+const SIZES = "(min-width: 1024px) 672px, 100vw"
 
-/** A capture, shown as the rest of the site shows one (components/realms/Screen): a whole window, a
- *  part of one photographed on its own, or a crop, drawn near the size it has in the app. */
-function DocFigure({ shot, alt, caption, phoneCaption }: { shot: Shot; alt: string; caption: React.ReactNode; phoneCaption?: React.ReactNode }) {
-  if ("detail" in shot) return <Figure image={shot.detail} alt={alt} caption={caption} />
+/** The capture a figure shows: a whole window, a part of one photographed on its own, a crop, or one of the changelog's. */
+function capture(shot: Shot): ScreenImage | null {
+  if ("detail" in shot) return { src: shot.detail.src, width: shot.detail.width / CAPTURE_DENSITY, height: shot.detail.height / CAPTURE_DENSITY, radius: 12 }
   if ("crop" in shot) {
     const crop = (crops as Record<string, { width: number; height: number; radius: number }>)[shot.crop]
-    if (!crop) return null
-    return <Screen image={{ src: `/docs/${shot.crop}.webp`, ...crop }} alt={alt} caption={caption} sizes={SIZES} />
+    return crop ? { src: `/docs/${shot.crop}.webp`, ...crop } : null
   }
-  if ("part" in shot) {
-    const image = partImage(shot.part)
-    const phone = partImage(`${shot.part}-phone`)
-    return image ? <Screen image={image} alt={alt} caption={caption} phone={phone ? { image: phone, caption: phoneCaption } : undefined} sizes={SIZES} /> : null
-  }
-  return <Screen kind="window" image={sceneImage(shot.scene)} alt={alt} caption={caption} zoom={1} sizes={SIZES} />
+  return "part" in shot ? partImage(shot.part) : sceneImage(shot.scene)
+}
+
+/**
+ * A capture on a band across the column, near the size it has in the app, with what it shows under it. A
+ * part that was photographed again for a phone is swapped for that on one, and its caption with it.
+ */
+function DocFigure({ shot, alt, caption, phoneCaption }: { shot: Shot; alt: string; caption: ReactNode; phoneCaption?: ReactNode }) {
+  const image = capture(shot)
+  if (!image) return null
+  const phone = "part" in shot ? partImage(`${shot.part}-phone`) : null
+  const shape = {
+    "--wide": `${image.width}px`,
+    "--aspect": image.width / image.height,
+    "--corner": image.radius / image.width,
+    ...(phone ? { "--phone-wide": `${phone.width}px`, "--phone-aspect": phone.width / phone.height, "--phone-corner": phone.radius / phone.width } : {}),
+  } as CSSProperties
+  return (
+    <figure className={styles.figure} style={shape} data-phone={phone ? "" : undefined}>
+      <div>
+        <picture>
+          {phone ? <source media="(max-width: 639px)" srcSet={phone.src} width={phone.width} height={phone.height} /> : null}
+          <img src={image.src} srcSet={image.srcSet} sizes={image.srcSet ? SIZES : undefined} alt={alt} width={image.width} height={image.height} loading="lazy" decoding="async" draggable={false} />
+        </picture>
+      </div>
+      <figcaption>
+        {phone && phoneCaption ? (
+          <>
+            <span className="max-sm:hidden">{caption}</span>
+            <span className="sm:hidden">{phoneCaption}</span>
+          </>
+        ) : (
+          caption
+        )}
+      </figcaption>
+    </figure>
+  )
 }
