@@ -245,19 +245,41 @@ export type AgentViewAction = z.infer<typeof AgentViewActionSchema>;
 export const AgentViewSenderSchema = z.object({ title: z.string().min(1).max(AGENT_VIEW_TITLE_MAX) }).strict();
 export type AgentViewSender = z.infer<typeof AgentViewSenderSchema>;
 
-/** Control characters other than tab and new line, bidi embeddings, overrides and isolates, and
- *  zero-width characters: each can make the text a person reads differ from the text that is sent. */
-const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/;
+/** Characters a person cannot see: controls other than tab and new line, the line and paragraph
+ *  separators, bidi marks, embeddings, overrides and isolates, zero-width and joiner characters, soft
+ *  hyphen, fillers, variation selectors, interlinear annotation marks, and Unicode tags. Each can make
+ *  the text a person reads differ from the text that is sent. */
+const HIDDEN_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\uFFF9-\uFFFB\u{1D173}-\u{1D17A}\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+/** The two of them an emoji needs, one at a time: a joiner between two emoji, and the selector that
+ *  asks for an emoji's colour picture right after it. Anywhere else they hide data. */
+const EMOJI_JOINER = /(?<=\p{Extended_Pictographic}(?:\u{FE0F}|\p{Emoji_Modifier})?)\u200D(?=\p{Extended_Pictographic})/gu;
+const EMOJI_SELECTOR = /(?<=\p{Emoji})\u{FE0F}/gu;
+const CHIP_TOKEN = /@\[[^\][\n]+\]/;
+
+/** Whether `text` holds a character the person would not see, emoji sequences aside. */
+export function hasHiddenChars(text: string): boolean {
+  return HIDDEN_CHARS.test(text.replace(EMOJI_JOINER, "").replace(EMOJI_SELECTOR, ""));
+}
 
 /**
  * Why a view's text is refused, or null when it may be filled or sent. Nothing is stripped or cut. A
  * text that starts with "/" or "!" is refused too: the prompter and the agents' own CLIs read those as
- * a command or a shell line, and a view's text is never either.
+ * a command or a shell line, and a view's text is never either. So is an `@[name]` token, which the
+ * prompter would turn back into a file, app or picked element the person once named.
  */
 export function agentViewTextRefusal(text: string): string | null {
   if (text.trim() === "") return "the text is empty";
   if (text.length > AGENT_VIEW_TEXT_MAX) return `the text is longer than ${AGENT_VIEW_TEXT_MAX.toLocaleString("en-US")} characters`;
-  if (HIDDEN_CHARS.test(text)) return "the text has characters that would not show";
+  if (hasHiddenChars(text)) return "the text has characters that would not show";
   if (/^\s*[/!]/.test(text)) return "the text starts with / or !, which Realm would read as a command";
+  if (CHIP_TOKEN.test(text)) return "the text names a file or item with @[...], which Realm would attach";
+  return null;
+}
+
+/** Why a view's title may not name a message it sent, or null. The agent writes it too: one line, every
+ *  character visible. */
+export function agentViewTitleRefusal(title: string): string | null {
+  if (title.trim() === "" || title.length > AGENT_VIEW_TITLE_MAX) return "the view's title is empty or too long";
+  if (/[\n\r]/.test(title) || hasHiddenChars(title)) return "the view's title has characters that would not show";
   return null;
 }

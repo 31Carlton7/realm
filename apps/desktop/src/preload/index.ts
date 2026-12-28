@@ -3,6 +3,7 @@ import type { BrowserCredentialEdit, CalendarAccess, KeychainPasswordsStatus, Qu
 import type { BackgroundImage, BackgroundsAdded, BlockedDownload, BrowserAnnotateResult, BrowserCredential, BrowserLoadError, DesignAsk, DesignEdit, DesignPending, DesignTheme, BrowserCredentialInput, BrowserDownloadResult, BrowserFindResult, BrowserMenuState, BrowserPickedElement, BrowserScreenshotSaved, BrowserSignInShare, MediaFile, Passkey, PasskeyNotice, UnlockPolicy, UnlockPolicyStatus, ReducedMotionPref, EditorId, InstalledEditor, InstalledApp, GlobalKeysEvent, GlobalKeysState, HoldKey, DoubleTapModifier, AssistantPageAction } from "@realm/contracts";
 import { platformCapabilities } from "@realm/contracts/src/platform";
 import { SUB_FRAME_REMOVED_GLOBALS, isAgentViewUrl } from "@realm/contracts/src/agent-views";
+import { reportGestures } from "./agent-view-gestures";
 import type { LinkSkin } from "../main/browser-host";
 import type { BackdropState } from "../main/backdrop-state";
 import type { TccRow } from "../main/tcc";
@@ -27,25 +28,9 @@ function removeFromSubFrame(): void {
     args: [SUB_FRAME_REMOVED_GLOBALS],
   });
 }
-/**
- * In an agent view's own frame, the preload also hears the person's real clicks and Enter or Space
- * presses, first, in the capture phase, in its isolated world where `isTrusted` cannot be forged and
- * the page cannot reach. Each one goes to main synchronously, before the page's own handlers run, so
- * the gesture is in main's book before the page can ask to spend it (main/agent-view-gestures.ts).
- * Frames inside a view (about:blank, srcdoc) report nothing.
- */
-function reportGestures(): void {
-  const heard = (e: Event) => {
-    if (!e.isTrusted) return;
-    if (e.type === "keydown" && ((e as KeyboardEvent).repeat || !["Enter", " "].includes((e as KeyboardEvent).key))) return;
-    ipcRenderer.sendSync("agent-view:gesture");
-  };
-  window.addEventListener("click", heard, true);
-  window.addEventListener("keydown", heard, true);
-}
 if (!process.isMainFrame) {
   removeFromSubFrame();
-  if (isAgentViewUrl(location.href)) reportGestures();
+  if (isAgentViewUrl(location.href)) reportGestures(window, () => ipcRenderer.sendSync("agent-view:gesture"));
 }
 else contextBridge.exposeInMainWorld("realm", {
   port: port === undefined ? NaN : Number(port), home: arg("realm-home") ?? "",
@@ -152,13 +137,13 @@ else contextBridge.exposeInMainWorld("realm", {
   motion: {
     set: (pref: ReducedMotionPref): Promise<void> => ipcRenderer.invoke("motion:set", pref),
   },
-  /** The element picker over this window (main/app-pick.ts): whether the person is picking, and the
-   *  picture of a pick — the window's own capture of the element and a margin, kept where a pasted
-   *  image goes. `ground` is the theme's page colour the capture's translucency is laid over. */
-  /** Spends a real click or key press the person made in the agent view at `url`, for one fill or send. */
+  /** Spends a press the person made in the agent view at `url`, for one fill or send. */
   agentViews: {
     spendGesture: (url: string): Promise<boolean> => ipcRenderer.invoke("agent-view:spend", url),
   },
+  /** The element picker over this window (main/app-pick.ts): whether the person is picking, and the
+   *  picture of a pick — the window's own capture of the element and a margin, kept where a pasted
+   *  image goes. `ground` is the theme's page colour the capture's translucency is laid over. */
   appPick: {
     arm: (on: boolean): void => ipcRenderer.send("app-pick:arm", on),
     capture: (rect: { x: number; y: number; w: number; h: number }, ground: [number, number, number] | null, name: string): Promise<{ file: PickedFile | null; webView: boolean }> =>

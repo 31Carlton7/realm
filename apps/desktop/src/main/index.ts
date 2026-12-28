@@ -657,6 +657,8 @@ const appPicks = registerAppPick({
    down while anyone is picking, so an agent's click can never land as the person's pick. */
 let appDriveWindow: number | null = null;
 const agentViewGestureBook = agentViewGestures();
+/** Windows with gestures in the book, each cleared from it when it goes. */
+const gestureWindows = new Set<number>();
 const appDriveHost = new AppDriveHost({
   picking: () => appPicks.any(),
   attach: () => {
@@ -2515,7 +2517,11 @@ ipcMain.on("agent-view:gesture", (e) => {
   e.returnValue = null;
   const frame = e.senderFrame;
   if (!frame || frame.parent === null || frame.parent.parent !== null || appDriveHost.acting) return;
-  agentViewGestureBook.record(e.sender.id, frame.url);
+  const windowId = e.sender.id;
+  if (agentViewGestureBook.record(windowId, frame.url) && !gestureWindows.has(windowId)) {
+    gestureWindows.add(windowId);
+    e.sender.once("destroyed", () => { gestureWindows.delete(windowId); agentViewGestureBook.forget(windowId); });
+  }
 });
 /** Realm's page spends a view's gesture on one fill or send. Only a window's own page may. */
 ipcMain.handle("agent-view:spend", (e, url: unknown) =>

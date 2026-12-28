@@ -78,7 +78,8 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
         return !!s.sessions[sessionId] && !s.items.some((i) => i.kind === "session" && i.refId === sessionId && i.archived);
       },
       cardWaiting: () => (store.getState().transcripts[sessionId]?.t.pendingPermissions.length ?? 0) > 0,
-      sends: () => store.getState().agentViewsSend,
+      sends: () => store.getState().agentViewsSend === true,
+      draft: () => store.getState().drafts[sessionId] ?? "",
       fill: (text) => store.getState().fillFromView(sessionId, text),
       send: (text) => store.getState().sendFromView(sessionId, text, title),
     }).then((r) => { if (r) setRefused("refused" in r ? r.refused : null); });

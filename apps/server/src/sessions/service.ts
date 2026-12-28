@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal } from "@realm/contracts";
+import { LOCAL_HOST, designContext, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal, agentViewTitleRefusal } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -127,7 +127,7 @@ export const SPOKEN_NOTE = "\n\n[Realm] The person said this aloud in voice mode
 /** What the agent is told about a message a view sent, so it does not take the view's text for something
  *  the person typed. Added at the wire like `SPOKEN_NOTE`, so the transcript keeps the text exactly. */
 export function fromViewNote(title: string): string {
-  return `\n\n[Realm] This message was sent by the view "${title}" that you wrote, when the person clicked a control in it. It is the view's text, not words the person typed.`;
+  return `\n\n[Realm] This message was sent by the view ${JSON.stringify(title)} that you wrote, when the person clicked a control in it. It is the view's text, not words the person typed.`;
 }
 
 /** A message the person typed or another session sent, as opposed to one Realm wrote itself. */
@@ -1210,8 +1210,8 @@ export class SessionService {
     if (text.length === 0 && files.length === 0 && !old.tabs?.cards.length) throw new Error("a message needs text or at least one attachment");
     // Words an agent driving the window wrote are that agent's, whoever queued the message first:
     // a person's queued message rewritten by an agent must not go out as the person's. Edited words are
-    // typed, so they are no longer what this Mac heard either.
-    const { byPerson: _wasPerson, spoken: _wasSpoken, ...rest } = old;
+    // typed, so they are no longer what this Mac heard, or what a view sent, either.
+    const { byPerson: _wasPerson, spoken: _wasSpoken, fromView: _wasView, ...rest } = old;
     const by: Partial<SendMessage> = sender.from ? { from: sender.from, windowDrive: sender.windowDrive } : { byPerson: old.byPerson };
     const msg: SendMessage = { ...rest, ...by, text, attachments: files,
       ...(old.elements ? { elements: keepLiveChips(text, old.elements) } : {}),
@@ -1772,7 +1772,8 @@ export class SessionService {
    */
   private refuseFromView(id: string, msg: SendMessage): void {
     const refusal = agentViewTextRefusal(msg.text);
-    if (refusal) throw new RpcError("VIEW_SEND_REFUSED", `Realm did not send the view's message: ${refusal}`);
+    const titled = msg.fromView ? agentViewTitleRefusal(msg.fromView.title) : null;
+    if (refusal ?? titled) throw new RpcError("VIEW_SEND_REFUSED", `Realm did not send the view's message: ${refusal ?? titled}`);
     if (msg.attachments.length || msg.mentions?.length || msg.elements?.length || msg.sessionRefs?.length || msg.mentionRefs?.length || msg.tabRefs?.length) {
       throw new RpcError("VIEW_SEND_REFUSED", "Realm did not send the view's message: a view sends text alone");
     }

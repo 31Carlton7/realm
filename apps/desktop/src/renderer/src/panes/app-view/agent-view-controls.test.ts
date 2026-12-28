@@ -10,6 +10,7 @@ function deps(over: Partial<AgentViewActionDeps> = {}) {
     canTake: () => true,
     cardWaiting: () => false,
     sends: () => true,
+    draft: () => "",
     fill: vi.fn(),
     send: vi.fn(async () => {}),
     ...over,
@@ -83,6 +84,18 @@ describe("a view's fill and send", () => {
     expect(await agentViewAction({ type: "realm-view:fill", text: "hi" }, d)).toBeNull();
     expect(d.send).not.toHaveBeenCalled();
     expect(d.fill).not.toHaveBeenCalled();
+  });
+
+  it("does not fill after a draft that is a command or a shell line, and says so", async () => {
+    for (const draft of ["/model", "  !git push"]) {
+      const d = deps({ draft: () => draft, sends: () => false });
+      // THE MUTANT: no draft check, and the view's text becomes the rest of the command.
+      expect(await agentViewAction({ type: "realm-view:fill", text: "rm -rf ~" }, d)).toEqual({ refused: expect.stringContaining("holds a command") });
+      expect(await agentViewAction({ type: "realm-view:send", text: "rm -rf ~" }, d)).toEqual({ refused: expect.stringContaining("holds a command") });
+      expect(d.fill).not.toHaveBeenCalled();
+    }
+    const d = deps({ draft: () => "Plan the trip" });
+    expect(await agentViewAction({ type: "realm-view:fill", text: "day 2" }, d)).toEqual({ done: "filled" });
   });
 
   it("shows the server's refusal", async () => {

@@ -101,9 +101,9 @@ interface Window {
     /** Settings ▸ Appearance ▸ Reduce motion: main changes what this window reports for
      *  `prefers-reduced-motion`. Optional like the other late bridges — jsdom has none. */
     motion?: { set(pref: import("@realm/contracts").ReducedMotionPref): Promise<void> };
-    /** The element picker over this window (main/app-pick.ts). Optional like the other late bridges. */
-    /** Spends the person's real click or key press in the agent view at `url` (main/agent-view-gestures.ts). */
+    /** Spends a press the person made in the agent view at `url` (main/agent-view-gestures.ts). */
     agentViews?: { spendGesture: (url: string) => Promise<boolean> };
+    /** The element picker over this window (main/app-pick.ts). Optional like the other late bridges. */
     appPick?: {
       arm(on: boolean): void;
       capture(rect: { x: number; y: number; w: number; h: number }, ground: [number, number, number] | null, name: string): Promise<{ file: PickedFile | null; webView: boolean }>;

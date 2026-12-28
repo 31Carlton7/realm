@@ -525,7 +525,7 @@ export function AppearanceTab() {
   const setTerminalPrompter = useApp((s) => s.setTerminalPrompter);
   const agentViews = useApp((s) => s.agentViews);
   const setAgentViews = useApp((s) => s.setAgentViews);
-  const agentViewsSend = useApp((s) => s.agentViewsSend);
+  const agentViewsSend = useApp((s) => s.agentViewsSend !== false);
   const setAgentViewsSend = useApp((s) => s.setAgentViewsSend);
   const mine = useYourBackgrounds() ?? [];
   const sliderRow = (id: string, label: string, control: React.ReactNode) => (

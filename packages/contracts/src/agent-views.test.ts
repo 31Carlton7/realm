@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewStateJson, agentViewTextRefusal, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
+import { AGENT_VIEW_SANDBOX, AGENT_VIEW_SOURCE_MAX, AGENT_VIEW_STATE_MAX, AgentViewHeightSchema, AgentViewStateMessageSchema, agentViewId, agentViewStateJson, agentViewTextRefusal, agentViewTitleRefusal, agentViewTitle, isAgentViewFence, isAgentViewUrl, parseAgentView } from "./agent-views";
 import { isAppViewUrl } from "./mcp-apps";
 
 describe("agent views", () => {
@@ -112,5 +112,36 @@ describe("a view's text to fill or send", () => {
       expect(agentViewTextRefusal(`a${c}b`)).toMatch(/would not show/);
     }
     for (const t of ["/compact", " /model opus", "!ls", "\n!rm -rf ~"]) expect(agentViewTextRefusal(t)).toMatch(/command/);
+  });
+
+  it("refuses every character the person could not see, tags and selectors used as data included", () => {
+    const hidden = ["\u00AD", "\u034F", "\u115F", "\u1160", "\u17B4", "\u17B5", "\u180B", "\u180E", "\u180F", "\u2028", "\u2029", "\u3164", "\uFFA0", "\uFFF9", "\uFFFB",
+      "\u{E0001}", "\u{E0041}", "\u{E007F}", "\u{E0100}", "\u{E01EF}", "\uFE00", "\uFE0E", "\uFE0F", "\u200D"];
+    // THE MUTANT: the old list, which let every one of these through to the agent.
+    for (const c of hidden) expect(agentViewTextRefusal(`pay ${c}rent`), c.codePointAt(0)!.toString(16)).toMatch(/would not show/);
+    // Data hidden in a run of selectors after an emoji, or in joiners doubled between two.
+    expect(agentViewTextRefusal("ok \u2764\uFE0F\uFE0F\uFE0E")).toMatch(/would not show/);
+    expect(agentViewTextRefusal("\u{1F469}\u200D\u200D\u{1F4BB}")).toMatch(/would not show/);
+    expect(agentViewTextRefusal("\u{1F469}\u200D")).toMatch(/would not show/);
+  });
+
+  it("takes emoji that need a joiner or a selector, one at a time", () => {
+    // THE MUTANT: refuse U+200D and U+FE0F everywhere, and an ordinary family or heart is refused.
+    for (const t of ["\u2764\uFE0F thanks", "\u{1F469}\u200D\u{1F4BB} at work", "\u{1F469}\u{1F3FD}\u200D\u{1F4BB}", "\u2764\uFE0F\u200D\u{1F525}", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "1\uFE0F\u20E3"]) {
+      expect(agentViewTextRefusal(t), t).toBeNull();
+    }
+  });
+
+  it("refuses an @[name] token, which the prompter would attach", () => {
+    expect(agentViewTextRefusal("see @[notes.md] please")).toMatch(/attach/);
+    expect(agentViewTextRefusal("email me@x.com, or @mac")).toBeNull();
+  });
+});
+
+describe("a view's title on a message it sent", () => {
+  it("is one line of visible characters", () => {
+    expect(agentViewTitleRefusal("Trip budget")).toBeNull();
+    expect(agentViewTitleRefusal("Say \"hi\" \u2764\uFE0F")).toBeNull();
+    for (const t of ["Trip\nbudget", "Trip\rbudget", "Trip\u2028budget", "Trip\u{E0041}", "Trip\u202Ebudget", "", "x".repeat(81)]) expect(agentViewTitleRefusal(t), JSON.stringify(t)).not.toBeNull();
   });
 });

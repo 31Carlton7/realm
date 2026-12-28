@@ -11,6 +11,8 @@ export type AgentViewActionDeps = {
   cardWaiting: () => boolean;
   /** Settings ▸ Views can send messages. Off, a send fills the prompter. */
   sends: () => boolean;
+  /** What is in the session's prompter now. */
+  draft: () => string;
   fill: (text: string) => void;
   send: (text: string) => Promise<void>;
 };
@@ -30,7 +32,12 @@ export async function agentViewAction(message: unknown, d: AgentViewActionDeps):
   if (!d.canTake()) return null;
   const refusal = agentViewTextRefusal(m.data.text);
   if (refusal) return { refused: `Realm did not use the view's text: ${refusal}.` };
-  if (m.data.type !== AGENT_VIEW_SEND_MESSAGE || !d.sends()) { d.fill(m.data.text); return { done: "filled" }; }
+  if (m.data.type !== AGENT_VIEW_SEND_MESSAGE || !d.sends()) {
+    // After a draft that is a command or a shell line, the view's text would become part of it.
+    if (/^\s*[/!]/.test(d.draft())) return { refused: "Realm did not use the view's text: the prompter holds a command, and the text would become part of it." };
+    d.fill(m.data.text);
+    return { done: "filled" };
+  }
   if (d.cardWaiting()) return { refused: "The view's message was not sent: the session is waiting for your answer on a card." };
   try {
     await d.send(m.data.text);
