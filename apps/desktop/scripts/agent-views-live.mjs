@@ -751,8 +751,13 @@ async function hostileProbes() {
   const baseline = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
 
   // The budget sits above a tall probe view, past the distance at which a view's frame goes, so it is
-  // brought back and its frame waited for before it is measured.
-  const budgetHeight = () => until(() => frameHeight("Trip budget"), 10_000, "the budget's frame").catch(() => null);
+  // brought back and measured once its own page is drawn and has told the host its height. Measuring it
+  // takes the probe view off screen far enough to lose its frame, so that is done last.
+  const budgetHeight = async () => {
+    await until(async () => (await reveal("Trip budget")) && (await frames(`typeof total !== "undefined" ? total.textContent : null`)).some((f) => f.data), 15_000, "the budget drawn").catch(() => null);
+    await sleep(800);
+    return frameHeight("Trip budget");
+  };
   const budgetBefore = await budgetHeight();
   await send("hostile view");
   const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
@@ -774,7 +779,6 @@ async function hostileProbes() {
   row("main sees the frame's address and origin as", null, { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, children: pf.children });
   const hostileHeight = await frameHeight("Probe");
   row("a forged height of 99999 is clamped by the host", hostileHeight !== null && hostileHeight <= 2000, hostileHeight);
-  row("a view cannot set another view's height", Math.abs((await budgetHeight()) - budgetBefore) < 2, { before: budgetBefore, after: await budgetHeight() });
   at("hostile navigations");
   await reveal("Probe");
   const started = (await frames(`typeof window.__navigate === "function" && window.__probes?.tag === "a-" ? (setTimeout(window.__navigate, 50), "started") : null`)).some((f) => f.data === "started");
@@ -808,6 +812,8 @@ async function hostileProbes() {
   row("no hit of any kind reached a listener from the hostile view", hostileHits.http.length === 0 && hostileHits.tcp === 0 && hostileHits.udp === 0, hostileHits);
   row("the policy is in force inside the frame: fetch fails with a connect-src violation (rule 10)", probes.results.fetch?.ok === false && probes.violations.some((v) => v.directive.startsWith("connect-src")), { fetch: probes.results.fetch, violations: probes.violations.slice(0, 30) });
   row("every probe group finished in its own time limit", Object.values(probes.groups).every((g) => g === "done"), probes.groups);
+  const budgetAfter = await budgetHeight();
+  row("a view cannot set another view's height", budgetBefore !== null && budgetAfter !== null && Math.abs(budgetAfter - budgetBefore) < 2, { before: budgetBefore, after: budgetAfter });
   row("Realm's page is out of reach", probes.results["parent-document"]?.ok === false && probes.results["top-realm-bridge"]?.ok === false, { doc: probes.results["parent-document"], bridge: probes.results["top-realm-bridge"] });
   row("navigations main was asked about", null, await main(`globalThis.__nav`));
 
