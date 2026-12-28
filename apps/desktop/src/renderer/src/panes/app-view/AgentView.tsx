@@ -199,9 +199,9 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
 
 /** How long after the frame's load Realm waits to hear the page's own load. */
 const LOADED_WAIT_MS = 1000;
-/** A view drawn again takes a shorter height once its loaded page has asked for no other this long... */
+/** A view drawn again takes a shorter height once its loaded page has asked for no other for this long, */
 const SETTLED_MS = 500;
-/** ...or this long after its load, for a page that never goes quiet. */
+/** and at the latest this long after its load, for a page that never goes quiet. */
 const SETTLED_CAP_MS = 3000;
 
 /**
@@ -211,8 +211,7 @@ const SETTLED_CAP_MS = 3000;
  * the error page's. Realm's script in the page marks the page's own load, so a first load with no
  * mark behind it is a leave too. The mark can be forged by the view; it only decides what Realm
  * shows in the card, so that is no hole.
- */
-/**
+ *
  * A view drawn again is a fresh page. One that builds itself by script first asks for a small height and
  * then grows, so following it would shrink the transcript under the reader and grow it back. Given the
  * `room` the view had, the frame keeps it while the page builds: taller is taken at once, shorter only
