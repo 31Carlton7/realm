@@ -683,6 +683,7 @@ function PageField({ page, pages, onPage }: { page: number; pages: number; onPag
   };
   return (
     <input className="pdf-page-field" aria-label={`Page, of ${pages}`} inputMode="numeric" size={3}
+      style={{ width: `${String(pages).length}ch` }}
       value={draft ?? String(page + 1)}
       onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 5))}
