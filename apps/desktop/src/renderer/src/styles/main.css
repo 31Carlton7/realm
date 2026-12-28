@@ -217,13 +217,11 @@ button.panel-title:hover { background: var(--fill-2); }
 .panel-bar[data-subagents] .pane-tab-label { white-space: nowrap; }
 .pane-tab[data-active] .pane-tab-label > svg { color: var(--ink-2); }
 /* A background tab clears the ×'s spot on the ×'s own fade: a registered number in a mask that is on
-   at rest, since a gradient swapped in on hover would cut in. The mask is on the label, which spans the
-   tab up to its 6px end padding, so it is measured from where the × is and not from the end of a
-   centred name: on the title it took the last letters of "Computers" with the × far away. The × is
-   12px wide at the label's right edge and its hover disc 3px more, so the label is clear for 16px and
-   back to full over the 12px before that. Only a name that runs under the × fades. A tab with sound,
-   or one asking to confirm, has its × in the row, so the name never reaches it. Held at the label's
-   own weight so a pin cut to its glyph drops the mask. */
+   at rest, since a gradient swapped in on hover would cut in. The mask is on the label, which ends at
+   the tab's 6px end padding where the × does, so only a name that runs under the × fades; on the
+   centred title it took the end of a short name with the × far away. Clear for the × (12px) and its
+   hover disc (3px more), back to full over 12px. A tab with sound or asking to confirm has its × in
+   the row, and the selector keeps the label's weight so a pin cut to its glyph can drop the mask. */
 @property --tab-veil { syntax: "<number>"; inherits: false; initial-value: 0; }
 .pane-tab:where(:not([data-active], [data-sound]):has(> .pane-tab-close)) .pane-tab-label {
   mask-image: linear-gradient(to left, oklch(0 0 0 / calc(1 - var(--tab-veil))) 16px, #000 28px); }

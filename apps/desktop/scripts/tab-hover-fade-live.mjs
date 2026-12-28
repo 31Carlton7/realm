@@ -30,7 +30,7 @@ const js = (v) => JSON.stringify(v);
 const OUT = process.env.LIVE_OUT ?? path.join(os.tmpdir(), "realm-tab-hover-fade");
 const SHOTS = process.env.LIVE_SHOT_DIR ?? path.join(OUT, "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
-const WIDE = { width: 1600, height: 900 }, NARROW = { width: 1040, height: 900 };
+const WIDE = { width: 1800, height: 900 }, NARROW = { width: 1040, height: 900 };
 const SIDE = `[...document.querySelectorAll('.panehost .panel[data-tabbed]')].find((p) => p.getBoundingClientRect().width > 0)`;
 const PANE = `[...document.querySelectorAll('.documents-pane')].find((p) => p.getBoundingClientRect().width > 0)`;
 const LONG = "Syllabus, grading and every deadline for the whole semester";
@@ -135,7 +135,8 @@ try {
   const space = (await api.call("spaces.list", {}))[0];
   const session = (await api.call("sessions.listAllFull", {}))[0];
   await api.call("sessions.setAgent", { id: session.id, agentKind: "fake" }).catch(() => {});
-  const FILES = ["Computers.md", "Documents.md", `${LONG}.md`, "notes.md"];
+  // The long one last, so it is the file showing and the short ones are background tabs.
+  const FILES = ["Computers.md", "Documents.md", `${LONG}.md`];
   for (const f of FILES) fs.writeFileSync(path.join(space.folderPath, f), `# ${f}\n`);
 
   await openSideTool(page, null, "Documents");
@@ -155,6 +156,10 @@ try {
     await until(() => app.main.eval(`require("electron").webContents.getAllWebContents().some((w) => w.getURL() === ${js(url)} && !w.isLoading())`), 15_000, url);
   };
   for (const t of ["Computers", "Documents", LONG]) await newTab(pageUrl(t));
+  // Quiet mode mutes every page from birth, and a muted tab keeps its speaker and × in the row. Unmuted
+  // (the process stays silent), a page's tab is an ordinary one with its × over its end.
+  await ev(`(() => { for (const b of ${SIDE}.querySelectorAll('.pane-tab[data-sound] .pane-tab-sound')) b.click(); return true; })()`);
+  await until(() => ev(`!${SIDE}.querySelector('.pane-tab[data-sound]')`), 8000, "the pages unmuted");
   // The panel's own Documents tab is the first one; bring it back to the front.
   await ev(`(() => { const t = ${SIDE}.querySelector('.pane-tabs > .pane-tab'); if (!t.hasAttribute('data-active')) t.querySelector('.pane-tab-label').click(); return true; })()`);
   await until(() => ev(`!!${PANE}?.querySelector('.documents-tabs')`), 8000, "the Documents tab in front");
@@ -228,6 +233,16 @@ try {
     await size(s);
     await sleep(800);
     await face("dark");
+    // The label's click layer fills the tab, padding included, under the label's mask.
+    for (const t of await tabsOf("pane")) {
+      if (t.active) continue;
+      await hover(tabExpr("pane", t.i), true);
+      const y = (t.tab.top + t.tab.bottom) / 2;
+      const hits = await ev(`[${t.tab.left + 3}, ${t.label.right - 22}].map((x) => !!document.elementFromPoint(x, ${y})?.closest('.pane-tab-label'))`);
+      const close = await ev(`!!document.elementFromPoint(${t.tab.right - 12}, ${y})?.closest('.pane-tab-close')`);
+      await hover(tabExpr("pane", t.i), false);
+      check(`pane ${width} "${t.name.slice(0, 24)}": hovered, the padding and the faded end take the label's click, the × its own`, hits.every(Boolean) && close, { hits, close });
+    }
     for (const which of ["pane", "docs"]) {
       for (const t of await tabsOf(which)) {
         if (t.active) continue;
