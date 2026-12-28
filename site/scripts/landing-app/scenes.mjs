@@ -214,6 +214,11 @@ export const SCENES = {
       await d.page.eval(`document.querySelectorAll(".tool-group-row")[1].click()`)
       await d.sleep(2500)
     },
+    // The pointer rests on the sidebar after the clicks, and a row there shows its name over the steps.
+    async each(d) {
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: d.width - 2, y: d.height - 2 })
+      await d.sleep(800)
+    },
     after: (d) => d.halt("harbor", logouts.title),
   },
   agents: {
