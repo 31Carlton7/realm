@@ -11,7 +11,7 @@
  * reloading the frame, switches the app's theme through Settings' own keys: default light, default dark,
  * Rosé Pine (dark) and One (light). For each it reads the guide's page, card, option, button and text
  * colours inside the frame and compares them with the window's own tokens, and takes a still of the
- * window. Rows are PASS or FAIL; stills are named <n>-<mode>-<theme>.png.
+ * window. Rows are PASS or FAIL; stills are named <n>-<mode>-<theme>-top.png and -steps.png.
  *
  * Env: LIVE_SERVER_PORT (8806), LIVE_CDP_PORT (9246), LIVE_OUT_DIR (stills), LIVE_SCRATCH_DIR,
  * LIVE_LABEL (a tag for the run). Kills only what listens on its own ports, and deletes its scratch home.
@@ -237,7 +237,7 @@ const FRAME_COLOURS = `(() => {
     text: css(document.body, "color"),
     link: css(q("a") ?? q("details.rg-reveal > summary"), "color"),
     card: css(q(".rg-quiz"), "backgroundColor"),
-    option: css(q('.rg-options > li:not([data-result]):not([aria-checked="true"])'), "backgroundColor"),
+    option: css(q('.rg-options > li[data-result=""]'), "backgroundColor"),
     check: css(q(".rg-check"), "backgroundColor"),
     checkText: css(q(".rg-check"), "color"),
     right: css(checkedRight, "borderTopColor"),
@@ -328,7 +328,11 @@ async function main() {
     const still = await frameFor(GUIDE_NAME);
     check(`${L}: the same frame followed the theme, no reload`, still.targetId === targetId);
     still.close();
-    await shot(c, name);
+    await shot(c, `${name}-top`);
+    await evalIn(fc, `(() => { document.querySelector('.rg-steps').scrollIntoView(); window.scrollBy(0, -40); return true; })()`);
+    await sleep(500);
+    await shot(c, `${name}-steps`);
+    await evalIn(fc, `(() => { window.scrollTo(0, 0); return true; })()`);
   }
   fc.close();
 }
