@@ -1,4 +1,4 @@
-import { COMPUTER_ACCESSIBILITY_CARD, type SessionListRow } from "@realm/contracts";
+import { COMPUTER_ACCESSIBILITY_CARD, type DelegatedProgress, type SessionListRow } from "@realm/contracts";
 import { isChild, liveItems, sessionOf, spaceOfSession } from "@realm/view";
 import { isUnread } from "../../state/attention";
 import { needsYouOf } from "../sidebar/use-sidebar-model";
@@ -88,6 +88,38 @@ export function answersHere(p: PendingPermission): boolean {
   if (isPlanDecision(p) || p.toolName === COMPUTER_ACCESSIBILITY_CARD) return false;
   if (optionsFor(p.toolName, p.input).some((o) => o.turnsOnSignins || o.opensSignins)) return false;
   return subjectOf(p) !== null;
+}
+
+/** The longest command or file a row shows whole beside its Allow and Deny. The home is drawn down to
+ *  the narrowest pane a split allows (`PANE_MIN`, 280px wide; it is hidden only by height). There the
+ *  card is 232px, and the well's padding and the strip's inset (the title's start, the chevron's end)
+ *  leave the command 180px: 25 characters of the code face at the meta size, 7.2px each, with Deny and
+ *  Allow gone under it. Two lines there is as far as a row may grow, so 50. At 1440 wide the same text
+ *  takes one line beside the buttons. */
+export const ROW_ALLOW_MAX = 50;
+
+/** A permission the row itself may answer: one whose command or file is a single line short enough
+ *  to show whole, so the Allow beside it never stands next to a part of what it allows. A request
+ *  that also grants a folder to write in says so only on its card, so it answers there. */
+export function rowCanAllow(p: PendingPermission): boolean {
+  if (askCardFor(p) || p.writeRoot || !answersHere(p)) return false;
+  const subject = subjectOf(p);
+  return subject !== null && !/[\r\n]/.test(subject.text) && subject.text.length <= ROW_ALLOW_MAX;
+}
+
+/** What a row's quiet line shows of a command or file: a request of several lines gives its first and
+ *  " …", so "cd web" over "pnpm test" never reads as one command, "cd web pnpm test". One line is
+ *  returned as it is; the row's own ellipsis cuts a long one. */
+export function summaryOf(text: string): string {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
+  return lines.length > 1 ? `${lines[0]!.trimEnd()} …` : text.trim();
+}
+
+/** "3 of 7 done" while a checklist is under way. Null with none, an empty one, or one finished, which
+ *  may be an earlier ask's; the row then says when it started. */
+export function progressWords(progress: DelegatedProgress | undefined): string | null {
+  if (!progress || progress.total === 0 || progress.done >= progress.total) return null;
+  return `${progress.done} of ${progress.total} done`;
 }
 
 /** What the agent is waiting on, in the words a person would use. Undefined while its requests are

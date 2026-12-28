@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PrRefSchema } from "./code-review";
-import { AgentKindSchema, IdSchema, SessionSchema } from "./entities";
+import { AgentKindSchema, IdSchema, PlanProgressSchema, SessionSchema } from "./entities";
 import { SessionEventSchema } from "./session-events";
 import { SkillIdSchema } from "./skills";
 
@@ -144,11 +144,7 @@ export const DelegatedRunSchema = z.object({
 });
 export type DelegatedRun = z.infer<typeof DelegatedRunSchema>;
 
-const DelegatedProgressSchema = z.object({
-  seq: z.number().int().positive(),
-  done: z.number().int().nonnegative(),
-  total: z.number().int().nonnegative(),
-});
+const DelegatedProgressSchema = PlanProgressSchema;
 export type DelegatedProgress = z.infer<typeof DelegatedProgressSchema>;
 
 /**

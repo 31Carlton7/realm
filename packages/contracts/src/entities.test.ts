@@ -85,14 +85,15 @@ describe("a queued message", () => {
   });
 
   it("a session's list row carries what the home's lists route and draw by, and none of its options or checkout", () => {
-    expect(Object.keys(SessionListRowSchema.shape).sort()).toEqual(["activityAt", "agentKind", "createdAt", "dispatchedBy", "host", "id", "lastEventSeq", "seenSeq",
+    expect(Object.keys(SessionListRowSchema.shape).sort()).toEqual(["activityAt", "agentKind", "createdAt", "dispatchedBy", "host", "id", "lastEventSeq", "progress", "seenSeq",
       "spaceId", "status", "teammateHome", "teammateId", "title", "updatedAt"]);
     const session: Session = SessionSchema.parse({ id: newId(), spaceId: newId(), projectId: newId(), agentKind: "fake", model: "fake-xl", effort: "high",
       permissionMode: "plan", fastMode: true, environmentId: newId(), cwd: "/work/repo", status: "idle", providerSessionId: "p-1", title: "Fix it",
       lastEventSeq: 9, seenSeq: 4, terminalItemId: newId(), dispatchedBy: { sessionId: newId(), kind: "agent_run" }, teammateId: newId(), teammateHome: false,
       activityAt: 3, accountId: "acct", createdAt: 1, updatedAt: 2 });
     const row = sessionListRow(session);
-    expect(Object.keys(row).sort()).toEqual(Object.keys(SessionListRowSchema.shape).sort());
+    // The checklist count is the server's to add, for a running session only (`SessionService.listRows`).
+    expect(Object.keys(row).sort()).toEqual(Object.keys(SessionListRowSchema.shape).filter((k) => k !== "progress").sort());
     expect(SessionListRowSchema.strict().parse(row)).toEqual(row);
     expect(Methods["sessions.listAll"].result.element).toBe(SessionListRowSchema);
     expect(Methods["sessions.listAllFull"].result.element).toBe(SessionSchema);

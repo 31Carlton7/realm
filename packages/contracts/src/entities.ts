@@ -459,6 +459,14 @@ export const SessionSchema = z.object({
 });
 export type Session = z.infer<typeof SessionSchema>;
 
+/** How far a checklist (TodoWrite's, or a Codex plan) has got: the event it was read from, the steps
+ *  completed and the steps in all. */
+export const PlanProgressSchema = z.object({
+  seq: z.number().int().positive(),
+  done: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+});
+
 /**
  * A session as `sessions.listAll` lists it: what every reader of the whole home's list draws or
  * routes by (a row's title and status, its space, its read mark, whose child or teammate it is, and
@@ -469,6 +477,10 @@ export type Session = z.infer<typeof SessionSchema>;
 export const SessionListRowSchema = SessionSchema.pick({
   id: true, spaceId: true, agentKind: true, status: true, title: true, lastEventSeq: true, seenSeq: true,
   dispatchedBy: true, teammateId: true, teammateHome: true, activityAt: true, host: true, createdAt: true, updatedAt: true,
+}).extend({
+  /** A running session's newest checklist, counted (`planProgressOf`), so a window opened mid-turn can
+   *  say how far it has got. Absent on every other row. */
+  progress: PlanProgressSchema.optional(),
 });
 export type SessionListRow = z.infer<typeof SessionListRowSchema>;
 /** A session's list row: `SessionListRowSchema`'s fields of it, and nothing else on the wire. */

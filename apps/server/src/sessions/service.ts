@@ -1,4 +1,4 @@
-import { LOCAL_HOST, designContext, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal } from "@realm/contracts";
+import { LOCAL_HOST, designContext, sessionListRow, type SessionListRow, designElementName, type Checkpoint, type DesignElement, type DesignRun, type HostProject, type RelayedSender, type AgentViewSender, agentViewTextRefusal } from "@realm/contracts";
 import { realpathSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -605,6 +605,15 @@ export class SessionService {
   list(spaceId: string): Session[] { return this.d.sessions.list(spaceId); }
   /** `null` = every profile. See `SessionsStore.listAll` for why the scoping is a join and not a filter. */
   listAll(profileId: string | null = null): Session[] { return this.d.sessions.listAll(profileId); }
+  /** `listAll` as list rows, with each running session's newest checklist count (`progress`). */
+  listRows(profileId: string | null = null): SessionListRow[] {
+    const all = this.listAll(profileId);
+    const plans = this.d.events.latestPlanProgress(all.filter((s) => s.status === "running").map((s) => s.id));
+    return all.map((s) => {
+      const progress = plans.get(s.id);
+      return progress ? { ...sessionListRow(s), progress } : sessionListRow(s);
+    });
+  }
   /** Each of a space's sessions' newest reply, as one line (`SessionEventsStore.lastReplies`). */
   lastReplies(spaceId: string): { sessionId: string; lastReply: string | null }[] { return this.d.events.lastReplies(spaceId); }
   /** How far the user has read this session. See `sessions.markSeen` in the contract. A mark that
