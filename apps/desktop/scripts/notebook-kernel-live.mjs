@@ -83,7 +83,7 @@ try {
 
   const cellsOf = (cellId) => api.events.filter((e) => e.event === "notebooks.cell" && e.payload.cellId === cellId).map((e) => e.payload);
   const outputsOf = (cellId) => api.events.filter((e) => e.event === "notebooks.output" && e.payload.cellId === cellId).map((e) => e.payload);
-  const settled = (cellId, ms = 60_000) => until(() => cellsOf(cellId).find((c) => ["done", "failed", "aborted"].includes(c.state)), ms, `cell ${cellId} to finish`);
+  const settled = (cellId, ms = 60_000) => until(async () => cellsOf(cellId).find((c) => ["done", "failed", "aborted"].includes(c.state)), ms, `cell ${cellId} to finish`);
 
   const before = await api.call("notebooks.setup", { path: notebook });
   row("notebooks.setup reports what this runner has, and starts nothing", processes(`--ServerApp.root_dir=${folder}`).length === 0, before);
@@ -139,7 +139,7 @@ try {
     { zero: cellsOf("zero"), error: outputsOf("zero").map((o) => o.output.ename), behind: cellsOf("behind") });
 
   await api.call("notebooks.run", { kernelId: kernel.kernelId, cellId: "sleep", code: "import time\ntime.sleep(120)" });
-  await until(() => cellsOf("sleep").some((c) => c.state === "running"), 30_000, "the sleep to start");
+  await until(async () => cellsOf("sleep").some((c) => c.state === "running"), 30_000, "the sleep to start");
   const asked = Date.now();
   await api.call("notebooks.interrupt", { kernelId: kernel.kernelId });
   await settled("sleep", 30_000);
@@ -148,13 +148,13 @@ try {
   await api.call("notebooks.run", { kernelId: kernel.kernelId, cellId: "set", code: "x = 1" });
   await settled("set");
   await api.call("notebooks.restart", { kernelId: kernel.kernelId });
-  await until(() => api.events.some((e) => e.event === "notebooks.status" && e.payload.state === "restarting"), 30_000, "restarting");
+  await until(async () => api.events.some((e) => e.event === "notebooks.status" && e.payload.state === "restarting"), 30_000, "restarting");
   await api.call("notebooks.run", { kernelId: kernel.kernelId, cellId: "read", code: "x" });
   await settled("read");
   row("restart forgets the kernel's state", outputsOf("read")[0]?.output.ename === "NameError", { read: cellsOf("read"), outputs: outputsOf("read").map((o) => o.output.ename) });
 
   await api.call("notebooks.stop", { kernelId: kernel.kernelId });
-  await until(() => processes(`--ServerApp.root_dir=${folder}`).length === 0, 20_000, "the server to stop").catch(() => null);
+  await until(async () => processes(`--ServerApp.root_dir=${folder}`).length === 0, 20_000, "the server to stop").catch(() => null);
   row("stopping the last kernel stops the server", processes(`--ServerApp.root_dir=${folder}`).length === 0 && (await api.call("notebooks.kernels", {})).kernels.length === 0,
     { left: processes(`--ServerApp.root_dir=${folder}`) });
 
@@ -166,7 +166,7 @@ try {
   api = null;
   process.kill(pid, "SIGKILL");
   const killedAt = Date.now();
-  await until(() => processes(`--ServerApp.root_dir=${folder}`).length === 0, 30_000, "the orphaned server to stop").catch(() => null);
+  await until(async () => processes(`--ServerApp.root_dir=${folder}`).length === 0, 30_000, "the orphaned server to stop").catch(() => null);
   await sleep(500);
   row("a SIGKILLed realm-server leaves no Jupyter Server running", started.length > 0 && processes(`--ServerApp.root_dir=${folder}`).length === 0 && processes("ipykernel_launcher").length === 0,
     { started, ms: Date.now() - killedAt, left: processes(`--ServerApp.root_dir=${folder}`), kernels: processes("ipykernel_launcher") });
