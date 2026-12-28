@@ -567,6 +567,36 @@ export function defaultAdapters(): AdapterRegistry {
       { kind: "text", text: "The sub-agent did the copy pass itself." },
     ],
   }, {
+    // A tree three levels deep and eleven sub-agents wide, still working: the Agents tab's nesting and
+    // the warning a tree of more than ten draws (subagents-nest-live.mjs). Each lead waits on its own.
+    on: "Run the release checks as a tree", emit: [
+      { kind: "text", text: "Four checks that do not depend on each other, so four sub-agents." },
+      ...["Check the desktop build", "Check the server", "Check the phone app", "Check the site"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the release.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, {
+    on: "Check the desktop build for the release", emit: [
+      ...["Build the renderer", "Build main", "Sign the bundle"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the desktop check.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, {
+    on: "Build the renderer for the desktop check", emit: [
+      ...["Bundle the styles", "Bundle the scripts"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the renderer build.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, {
+    on: "Check the server for the release", emit: [
+      ...["Run the server suite", "Check the migrations"]
+        .map((title) => ({ kind: "call" as const, tool: "realm-agent__agent_start", input: { title, goal: `${title} for the server check.` } })),
+      { kind: "call", tool: "realm-agent__agent_wait", input: {} },
+    ],
+  }, ...["Build main for", "Sign the bundle for", "Check the phone app for", "Check the site for", "Bundle the styles for", "Bundle the scripts for",
+    "Run the server suite for", "Check the migrations for"].map((on) => ({
+    on, emit: [{ kind: "text" as const, paceMs: 4000, text: "Working through it step by step, reading each file it touches before changing anything, and running the checks again at the end so the report says what passed." }],
+  })), {
     on: "Try to start another agent", emit: [
       { kind: "call", tool: "realm-agent__agent_start", input: { goal: "Do the copy pass" } },
       { kind: "text", text: "I can't start a sub-agent from here, so I did the copy pass myself." },
