@@ -1,4 +1,4 @@
-# Temporary (tmp/speed-rail-scroll): wheel scrolls over the rail's spaces, builds timed in turn on one Mac.
+# Temporary (tmp/speed-rail-wheel): real AppKit scrolls over the rail's spaces (job wheel), and the CDP timings of tmp/speed-rail-scroll.
 #   gh workflow run live-check.yml --ref tmp/speed-rail-scroll -f ref=<new sha> [-f base=<old sha>]
 name: Live check
 on:
@@ -73,6 +73,15 @@ jobs:
           git show "$GITHUB_SHA:apps/desktop/scripts/rail-scroll-live.mjs" > apps/desktop/scripts/rail-scroll-live.mjs
           f=rail-scroll-live.mjs
           case "$WHAT" in
+            wheel*)
+              git show "$GITHUB_SHA:apps/desktop/scripts/rail-wheel-live.mjs" > apps/desktop/scripts/rail-wheel-live.mjs
+              git show "$GITHUB_SHA:apps/desktop/scripts/lib/wheel-poster.m" > "$RUNNER_TEMP/wheel-poster.m"
+              clang -bundle -undefined dynamic_lookup -fobjc-arc -framework AppKit -o "$RUNNER_TEMP/wheel.node" "$RUNNER_TEMP/wheel-poster.m"
+              codesign -s - -f "$RUNNER_TEMP/wheel.node"
+              export WHEEL_ADDON="$RUNNER_TEMP/wheel.node" LIVE_ORDER="${ORDER:-1,2,3}" LIVE_RECORD=1
+              [ -z "$QUICK" ] || export LIVE_ORDER=1
+              node apps/desktop/scripts/rail-wheel-live.mjs 2>&1 | tee "$OUT/console.txt"
+              exit 0 ;;
             versions) export LIVE_ORDER="${ORDER:-a,a,b,a,b,a,b,a,b,a,b,a,b}" LIVE_VARIANTS=base LIVE_ROUNDS=3 LIVE_HEIGHTS=760,900 ;;
             leads-*) export LIVE_ORDER="${ORDER:-b,b,b}" LIVE_HEIGHTS="${WHAT#leads-}" LIVE_TRACE=1 LIVE_STREAM=1 ;;
             record) export LIVE_ORDER="${ORDER:-a,b}" LIVE_VARIANTS=base LIVE_ROUNDS=1 LIVE_HEIGHTS=760 LIVE_RECORD=1 LIVE_THROTTLE=1 ;;
