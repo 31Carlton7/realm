@@ -84,6 +84,7 @@
 }
 /* The command or the file an Allow would let happen: machine words, so mono. */
 .home-row-subject { font-family: var(--font-mono); font-size: var(--t-meta); color: var(--ink); }
+.home-row-subject { letter-spacing: normal; }
 .home-row-where { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--t-meta); color: var(--ink-2); }
 .home-row-answer {
