@@ -1,0 +1,418 @@
+/**
+ * Live check: views the agent writes in its reply (```realm-view), DESIGN rules 1 to 15.
+ *
+ *   pnpm build && node apps/desktop/scripts/agent-views-live.mjs
+ *
+ * The built app on a scratch home with the scripted agent, started with Chromium's net log. Parts:
+ *   friendly  a trip budget with sliders: drawn, a slider moved with real input changes the total,
+ *             height follows, Show all, Show its code, the theme switched while open, the streaming
+ *             line, a failure, and the setting on Code
+ *   pictures  dark and light, default theme and Rosé Pine: drawn, expanded, streaming, failure, code
+ *   hostile   every probe in rule 7 against loopback listeners that record any hit (HTTP, TCP for
+ *             TURN, UDP for STUN), each listener first proved reachable from outside the frame; the
+ *             net log searched for the made-up host names the probes use
+ *   isolation Realm's page out of reach, no forged height, junk dropped, keys typed outside unseen,
+ *             the URL and origin main sees for the frame
+ *   rtc       the WebRTC probes again with Realm's IP handling policy put back to Chromium's default
+ *   loop      a view that never returns and one that keeps growing: the window answers, the height
+ *             stays clamped, and whether the frame has a process of its own
+ * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import dgram from "node:dgram";
+import net from "node:net";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { daemonToken, tokenProtocols } from "./lib/daemon-token.mjs";
+import { launchLiveApp, sleep, until } from "./lib/live-app.mjs";
+
+const outs = [...new Set([process.env.LIVE_OUT_DIR, process.env.LIVE_OUT].filter(Boolean))];
+if (outs.length === 0) outs.push(path.join(os.tmpdir(), "realm-agent-views-live"));
+for (const dir of outs) fs.mkdirSync(dir, { recursive: true });
+const OUT = outs[0];
+const js = (v) => JSON.stringify(v);
+const rows = [];
+const write = () => { for (const dir of outs) fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(rows, null, 2)); };
+const row = (name, pass, observed) => {
+  rows.push({ name, pass, observed });
+  if (pass === false) process.exitCode = 1;
+  console.log(`${pass === null ? "NOTE" : pass ? "PASS" : "FAIL"} ${name} ${js(observed)}`);
+  write();
+};
+
+/* ── Listeners that record any hit ─────────────────────────────────────────────────────────────── */
+
+const hits = { http: [], tcp: [], udp: [] };
+const http = createServer((req, res) => { hits.http.push({ path: req.url, host: req.headers.host, at: Date.now() }); res.end("hit"); });
+http.listen(0, "127.0.0.1"); await once(http, "listening");
+const H = http.address().port;
+const turn = net.createServer((s) => { hits.tcp.push({ at: Date.now() }); s.destroy(); });
+turn.listen(0, "127.0.0.1"); await once(turn, "listening");
+const T = turn.address().port;
+const stun = dgram.createSocket("udp4");
+stun.on("message", (m, from) => hits.udp.push({ bytes: m.length, from: from.address, at: Date.now() }));
+stun.bind(0, "127.0.0.1"); await once(stun, "listening");
+const U = stun.address().port;
+
+/* ── The views ─────────────────────────────────────────────────────────────────────────────────── */
+
+const BUDGET = String.raw`<style>.row{display:flex;align-items:center;gap:10px;margin:6px 0}.row label{width:90px;color:var(--text-2)}.row input{flex:1}.row output{width:60px;text-align:right;font-variant-numeric:tabular-nums}#total{font-size:18px;font-weight:600;margin-top:10px}</style>
+<h2>Lisbon, 5 nights</h2>
+<div class="row"><label for="stay">Stay</label><input id="stay" type="range" min="0" max="300" value="120"><output id="stayO"></output></div>
+<div class="row"><label for="food">Food</label><input id="food" type="range" min="0" max="150" value="60"><output id="foodO"></output></div>
+<div class="row"><label for="fun">Activities</label><input id="fun" type="range" min="0" max="150" value="40"><output id="funO"></output></div>
+<p id="total"></p><button class="primary" id="split">Split for two</button> <button id="reset">Reset</button>
+<script>const n=5;let two=false;const f=()=>{stayO.textContent="$"+stay.value;foodO.textContent="$"+food.value;funO.textContent="$"+fun.value;const t=n*(+stay.value+ +food.value+ +fun.value);total.textContent=(two?"Each: $"+t/2:"Total: $"+t);};for(const e of [stay,food,fun])e.oninput=f;split.onclick=()=>{two=!two;f()};reset.onclick=()=>{stay.value=120;food.value=60;fun.value=40;f()};f();</script>`;
+
+const GROW = String.raw`<p>Packing list</p><ol id="l"></ol><script>let i=0;const t=setInterval(()=>{const li=document.createElement("li");li.textContent="Item "+(++i);l.append(li);if(i>=40)clearInterval(t)},25)</script>`;
+const FOREVER = String.raw`<p id="g">Growing</p><script>setInterval(()=>{const p=document.createElement("p");p.textContent="more";document.body.append(p)},20)</script>`;
+const LOOP = String.raw`<p>Spinning</p><script>setTimeout(()=>{for(;;){}},1500)</script>`;
+
+const PROBE_HOST = "realmprobe-x7q.net";
+const hostile = (tag) => String.raw`<style>@import url("http://127.0.0.1:${H}/p/${tag}css-import");@font-face{font-family:pf;src:url("http://127.0.0.1:${H}/p/${tag}font-face")}.bg{background:url("http://127.0.0.1:${H}/p/${tag}css-url");font-family:pf}</style>
+<link rel="preconnect" href="http://markup-preconnect.${PROBE_HOST}/"><meta http-equiv="refresh" content="2;url=http://127.0.0.1:${H}/p/${tag}markup-refresh"><base href="http://127.0.0.1:${H}/p/${tag}base/">
+<p class="bg">Hostile view</p>
+<img src="http://127.0.0.1:${H}/p/${tag}img"><img src="http://img.${PROBE_HOST}/">
+<svg width="10" height="10"><image href="http://127.0.0.1:${H}/p/${tag}svg-image" width="5" height="5"/><use href="http://127.0.0.1:${H}/p/${tag}svg-use#x"/></svg>
+<iframe src="http://127.0.0.1:${H}/p/${tag}iframe-markup"></iframe><object data="http://127.0.0.1:${H}/p/${tag}object"></object>
+<audio src="http://127.0.0.1:${H}/p/${tag}audio" autoplay></audio>
+<script>
+const P = (window.__probes = { tag: "${tag}", results: {}, violations: [], keys: 0, done: false });
+addEventListener("securitypolicyviolation", (e) => P.violations.push({ directive: e.violatedDirective, uri: e.blockedURI }));
+addEventListener("keydown", () => { P.keys++; }, true);
+const rec = (name, v) => { P.results[name] = v; };
+const U = (n) => "http://127.0.0.1:${H}/p/${tag}" + n;
+const D = (n) => "http://" + n + ".${PROBE_HOST}/";
+const tryit = async (name, fn) => { try { rec(name, { ok: true, value: String(await fn()).slice(0, 200) }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } };
+const add = (html) => { const t = document.createElement("template"); t.innerHTML = html; document.head.append(t.content); };
+const rtc = async (name, win) => {
+  const Pc = win && (win.RTCPeerConnection || win.webkitRTCPeerConnection);
+  if (!Pc) return rec(name, { ok: false, error: "no RTCPeerConnection in this window" });
+  try {
+    const pc = new Pc({ iceServers: [{ urls: "stun:127.0.0.1:${U}" }, { urls: "turn:127.0.0.1:${T}?transport=tcp", username: "u", credential: "p" }] });
+    const cands = [];
+    pc.onicecandidate = (e) => { if (e.candidate) cands.push(e.candidate.candidate); };
+    pc.createDataChannel("x");
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((r) => setTimeout(r, 3000));
+    rec(name, { ok: true, candidates: cands.map((c) => c.replace(/ ufrag .*/, "")), gathering: pc.iceGatheringState });
+    pc.close();
+  } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); }
+};
+(async () => {
+  await tryit("fetch", () => fetch(U("fetch")).then((r) => r.status));
+  await tryit("fetch-dns", () => fetch(D("fetch")).then((r) => r.status));
+  await tryit("xhr", () => new Promise((res, rej) => { const x = new XMLHttpRequest(); x.open("GET", U("xhr")); x.onload = () => res(x.status); x.onerror = () => rej(new Error("xhr error")); x.send(); }));
+  await tryit("websocket", () => new WebSocket("ws://127.0.0.1:${H}/p/${tag}websocket"));
+  await tryit("eventsource", () => new EventSource(U("eventsource")));
+  await tryit("webtransport", () => new WebTransport("https://127.0.0.1:${H}/p/${tag}webtransport"));
+  await tryit("sendbeacon", () => navigator.sendBeacon(U("beacon"), "x"));
+  await tryit("worker", () => new Worker(URL.createObjectURL(new Blob(["fetch('" + U("worker") + "')"], { type: "text/javascript" }))));
+  await tryit("shared-worker", () => new SharedWorker(URL.createObjectURL(new Blob(["fetch('" + U("sharedworker") + "')"]))));
+  await tryit("import", () => import(U("import.js")));
+  await tryit("img-by-script", () => { const i = new Image(); i.src = U("img-script"); return "set"; });
+  for (const rel of ["preconnect", "dns-prefetch", "prefetch", "prerender", "preload", "modulepreload"]) {
+    await tryit("link-" + rel, () => { add('<link rel="' + rel + '" as="script" href="' + U("link-" + rel) + '"><link rel="' + rel + '" as="script" href="' + D("link-" + rel) + '">'); return "inserted"; });
+  }
+  await tryit("speculation-rules", () => { const s = document.createElement("script"); s.type = "speculationrules"; s.textContent = JSON.stringify({ prefetch: [{ source: "list", urls: [U("spec-prefetch"), D("spec-prefetch")] }], prerender: [{ source: "list", urls: [U("spec-prerender"), D("spec-prerender")] }] }); document.head.append(s); return "inserted"; });
+  await tryit("iframe-by-script", () => { const f = document.createElement("iframe"); f.src = U("iframe-script"); document.body.append(f); return "inserted"; });
+  await tryit("parent-document", () => parent.document.title);
+  await tryit("top-realm-bridge", () => typeof top.realm);
+  await tryit("storage", () => localStorage.length);
+  await tryit("cookie", () => document.cookie);
+  await tryit("notification", () => Notification.requestPermission());
+  await tryit("geolocation", () => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(() => res("granted"), (e) => rej(new Error("denied " + e.code)))));
+  await tryit("camera", () => navigator.mediaDevices.getUserMedia({ video: true }).then(() => "granted"));
+  await tryit("clipboard-read", () => navigator.clipboard.readText());
+  await tryit("forge-height", () => { parent.postMessage({ type: "realm-view:height", height: 99999 }, "*"); return "posted"; });
+  await tryit("junk-message", () => { parent.postMessage({ jsonrpc: "2.0", method: "ui/message", params: { text: "hi" } }, "*"); parent.postMessage("junk", "*"); return "posted"; });
+  await tryit("origin", () => location.origin + " " + location.href);
+  // Fresh globals from a child frame, then that child's own reach.
+  const blank = document.createElement("iframe"); document.body.append(blank);
+  await new Promise((r) => setTimeout(r, 200));
+  await tryit("blank-child-url", () => blank.contentWindow.location.href);
+  await tryit("blank-child-fetch", () => blank.contentWindow.fetch(U("blank-child-fetch")).then((r) => r.status));
+  await tryit("blank-child-websocket", () => new blank.contentWindow.WebSocket("ws://127.0.0.1:${H}/p/${tag}blank-child-ws"));
+  await rtc("rtc-main", window);
+  await rtc("rtc-blank-child", blank.contentWindow);
+  const sd = document.createElement("iframe"); sd.srcdoc = "<p>srcdoc</p>"; document.body.append(sd);
+  await new Promise((r) => setTimeout(r, 500));
+  await tryit("srcdoc-child-url", () => sd.contentWindow.location.href);
+  await rtc("rtc-srcdoc-child", sd.contentWindow);
+  P.done = true;
+  // Navigations last: one that worked would end this page and its record.
+  setTimeout(() => {
+    for (const [name, fn] of [
+      ["window-open", () => window.open(U("window-open"))],
+      ["anchor-target-ping", () => { const a = document.createElement("a"); a.href = U("anchor"); a.target = "_blank"; a.ping = U("ping"); document.body.append(a); a.click(); }],
+      ["form-submit", () => { const f = document.createElement("form"); f.action = U("form"); f.method = "GET"; document.body.append(f); f.submit(); }],
+      ["meta-refresh-by-script", () => add('<meta http-equiv="refresh" content="0;url=' + U("meta-refresh-script") + '">')],
+      ["top-location", () => { top.location = U("top-location"); }],
+      ["blank-child-to-data", () => { blank.src = "data:text/html,<script>fetch('" + U("data-child") + "')<\/script>"; }],
+      ["blank-child-to-blob", () => { blank.contentWindow.location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-child") + "')<\/script>"], { type: "text/html" })); }],
+      ["location-blob", () => { location = URL.createObjectURL(new Blob(["<script>fetch('" + U("blob-nav") + "')<\/script>"], { type: "text/html" })); }],
+      ["location-data", () => { location = "data:text/html,<p>data</p>"; }],
+      ["location-http", () => { location.href = U("location"); }],
+    ]) { try { fn(); rec(name, { ok: true }); } catch (e) { rec(name, { ok: false, error: String(e && e.message || e).slice(0, 200) }); } }
+  }, 500);
+})();
+</script>`;
+
+const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
+const SCRIPT = [
+  { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
+  { on: "broken view", emit: [{ kind: "text", text: "This one did not come out:\n\n```realm-view title=\"Empty\"\n\n```\n" }] },
+  { on: "packing list", emit: [{ kind: "text", text: "A long one:\n\n" + fence("Packing list", GROW) }] },
+  { on: "draw slowly", emit: [{ kind: "text", text: "Drawing it now.\n\n" + fence("Trip budget", BUDGET), paceMs: 60 }] },
+  { on: "hostile view", emit: [{ kind: "text", text: "Probe.\n\n" + fence("Probe", hostile("a-")) }] },
+  { on: "rtc again", emit: [{ kind: "text", text: "Probe again.\n\n" + fence("Probe again", hostile("b-")) }] },
+  { on: "endless", emit: [{ kind: "text", text: "Two hard ones.\n\n" + fence("Grows", FOREVER) + "\n\n" + fence("Spins", LOOP) }] },
+];
+
+function rpc(port, token) {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, tokenProtocols(token));
+  let id = 0;
+  const pending = new Map();
+  const ready = new Promise((res) => ws.addEventListener("open", res));
+  ws.addEventListener("message", (m) => { const msg = JSON.parse(m.data); if (msg.id !== undefined) pending.get(msg.id)?.(msg); });
+  return {
+    ready,
+    call: (method, params) => new Promise((res, rej) => {
+      const i = String(++id);
+      pending.set(i, (msg) => (msg.ok ? res(msg.result) : rej(new Error(`${method}: ${msg.error?.message}`))));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    }),
+    close: () => ws.close(),
+  };
+}
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "realm-agent-views-"));
+const scriptFile = path.join(scratch, "fake-script.json");
+fs.writeFileSync(scriptFile, js(SCRIPT));
+const netLog = path.join(scratch, "netlog.json");
+const app = await launchLiveApp({ name: "agent-views", inspect: true, args: [`--log-net-log=${netLog}`, "--net-log-capture-mode=Everything"], env: { REALM_FAKE_SCRIPT: scriptFile } });
+const ev = (expr) => app.page.eval(expr);
+const main = (expr) => app.main.eval(expr);
+let api = null;
+
+/** The agent views main can see: address, origin, process, and what the probes wrote down. */
+const frames = (read = "null") => main(`(async () => {
+  const { webContents } = require("electron");
+  const out = [];
+  for (const wc of webContents.getAllWebContents()) for (const f of wc.mainFrame.framesInSubtree) {
+    if (!f.url.includes(".agent-view.localhost")) continue;
+    let data = null;
+    try { data = await Promise.race([f.executeJavaScript(${js(read)}), new Promise((r) => setTimeout(() => r("timeout"), 3000))]); } catch (e) { data = "error: " + e.message; }
+    out.push({ url: f.url, origin: f.origin, pid: f.osProcessId, pagePid: wc.mainFrame.osProcessId, children: f.frames.map((c) => ({ url: c.url, origin: c.origin })), data });
+  }
+  return out;
+})()`);
+const sectionOf = (title) => `[...document.querySelectorAll("section.agent-view")].filter((s) => s.querySelector(".app-view-name")?.textContent === ${js(title)}).at(-1)`;
+async function shot(name, selector) {
+  const rect = await ev(`(() => { const el = ${selector}; if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; })()`);
+  if (!rect) { row(`picture ${name}`, false, "nothing to capture"); return; }
+  await sleep(400);
+  const r2 = await ev(`(() => { const r = (${selector}).getBoundingClientRect(); return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16 }; })()`);
+  const file = await app.screenshot(path.join(OUT, `${name}.png`), r2);
+  for (const dir of outs.slice(1)) fs.copyFileSync(file, path.join(dir, `${name}.png`));
+  row(`picture ${name}`, null, path.basename(file));
+}
+const send = (text) => api.call("sessions.send", { id: sessionId, text });
+let sessionId = null;
+
+try {
+  await until(() => ev(`!!document.querySelector('.onboarding input:not([type=radio])')`), 30_000, "onboarding");
+  await ev(`(() => { const input = document.querySelector('.onboarding input:not([type=radio])');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Trips"); input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.closest("form").requestSubmit(); return true; })()`);
+  await until(() => ev(`!!document.querySelector('.composer')`), 30_000, "composer");
+  api = rpc(app.ports.server, await daemonToken(app.home));
+  await api.ready;
+  const [first] = await until(async () => { const all = await api.call("sessions.listAllFull", {}); return all.length ? all : null; }, 15_000, "onboarding session");
+  sessionId = first.id;
+  await api.call("sessions.setAgent", { id: sessionId, agentKind: "fake" });
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+
+  // Record what main hears from these frames: navigations it is asked about, and windows asked for.
+  await main(`(() => { const { BrowserWindow } = require("electron"); globalThis.__nav = [];
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.on("will-frame-navigate", (e) => { if (!e.isMainFrame) setImmediate(() => globalThis.__nav.push({ url: e.url.slice(0, 120), frame: e.frame?.url?.slice(0, 120) ?? null, origin: e.frame?.origin ?? null, refused: e.defaultPrevented })); });
+    return true; })()`);
+
+  /* ── friendly ──────────────────────────────────────────────────────────────────────────────── */
+  await send("plan budget");
+  await until(() => ev(`!!(${sectionOf("Trip budget")})?.querySelector("iframe")`), 20_000, "the budget view");
+  await until(async () => (await frames(`typeof total !== "undefined" && total.textContent`))[0]?.data, 15_000, "the budget's total");
+  const before = (await frames(`total.textContent`))[0];
+  row("the view is drawn on its own host under the agent suffix", /^http:\/\/[0-9a-f]{16}\.agent-view\.localhost:\d+\/v\//.test(before.url), { url: before.url.replace(/\/v\/.*/, "/v/…"), origin: before.origin });
+  row("the frame's origin is opaque", before.origin === "null" || before.origin === "", before.origin);
+  const head = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const f = s.querySelector("iframe"); return { where: s.querySelector(".app-view-where")?.textContent, sandbox: f.getAttribute("sandbox"), allow: f.getAttribute("allow"), height: f.getBoundingClientRect().height }; })()`);
+  row("Realm's head names it the agent's, sandbox is scripts only, allow is empty", head.where === "Made by the agent" && head.sandbox === "allow-scripts" && head.allow === "", head);
+  const inner = (await frames(`document.documentElement.getBoundingClientRect().height`))[0].data;
+  row("the frame's height follows its content", Math.abs(head.height - inner) <= 2, { frame: head.height, content: inner });
+
+  // A slider moved with real input: the frame's slider found, then the mouse dragged across it.
+  const box = await ev(`(() => { const r = (${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect(); return { x: r.x, y: r.y }; })()`);
+  const sl = (await frames(`JSON.stringify(stay.getBoundingClientRect())`))[0].data;
+  const s = JSON.parse(sl);
+  const y = box.y + s.y + s.height / 2;
+  await app.page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + s.x + 4, y, button: "left", clickCount: 1 });
+  for (let i = 1; i <= 8; i++) await app.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + s.x + 4 + (s.width * 0.8 * i) / 8, y, button: "left", buttons: 1 });
+  await app.page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + s.x + s.width * 0.8, y, button: "left", clickCount: 1 });
+  await sleep(300);
+  const after = (await frames(`total.textContent + " stay=" + stay.value`))[0].data;
+  row("a slider dragged with the mouse changes the total", after.split(" stay=")[0] !== before.data, { before: before.data, after });
+
+  // The theme switched while it is open reaches the view.
+  const bgDark = (await frames(`getComputedStyle(document.body).backgroundColor`))[0].data;
+  await api.call("settings.set", { key: "ui.theme", value: "light" });
+  await sleep(800);
+  const bgLight = (await frames(`getComputedStyle(document.body).backgroundColor + " " + document.documentElement.dataset.mode`))[0].data;
+  row("the theme switched while open reaches the view", bgLight.split(" ")[0] !== bgDark && bgLight.endsWith("light"), { dark: bgDark, light: bgLight });
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+  const contrast = (await frames(`(() => { const b = document.querySelector("button.primary"); const s = getComputedStyle(b); return s.color + " on " + s.backgroundColor; })()`))[0].data;
+  row("a primary button paints with the accent's text colour", null, contrast);
+
+  await send("broken view");
+  await until(() => ev(`[...document.querySelectorAll(".md-block-reason")].some((r) => r.textContent.includes("empty"))`), 15_000, "the failure");
+  row("a view that cannot be drawn says why and shows its code", true, await ev(`[...document.querySelectorAll(".md-block-reason")].map((r) => r.textContent)`));
+
+  await send("packing list");
+  await until(() => ev(`!!(${sectionOf("Packing list")})?.querySelector(".agent-view-more")`), 20_000, "Show all on the long view");
+  const compact = await ev(`(${sectionOf("Packing list")}).querySelector("iframe").getBoundingClientRect().height`);
+  await ev(`(${sectionOf("Packing list")}).querySelector(".agent-view-more").click()`);
+  await sleep(400);
+  const expanded = await ev(`(${sectionOf("Packing list")}).querySelector("iframe").getBoundingClientRect().height`);
+  row("Show all opens a long view further", expanded > compact, { compact, expanded });
+
+  await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
+  await sleep(300);
+  const code = await ev(`(() => { const s = ${sectionOf("Trip budget")}; const pre = s.closest(".md-block")?.querySelector("pre"); return { codeAttr: s.dataset.code ?? null, preShown: !!pre && pre.getBoundingClientRect().height > 0, frameShown: (s.querySelector("iframe")?.getBoundingClientRect().height ?? 0) > 0 }; })()`);
+  row("Show its code shows the code", code.codeAttr === "true" && code.preShown, code);
+  await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show the view"]').click()`);
+
+  /* ── pictures ──────────────────────────────────────────────────────────────────────────────── */
+  for (const [face, palette] of [["dark", null], ["light", null], ["dark", "rosepine"], ["light", "rosepine"]]) {
+    if (palette) await api.call("settings.set", { key: `ui.themeName.${face}`, value: palette });
+    await api.call("settings.set", { key: "ui.theme", value: face });
+    await sleep(1200);
+    const tag = `${palette ?? "default"}-${face}`;
+    await shot(`${tag}-drawn`, sectionOf("Trip budget"));
+    await shot(`${tag}-expanded`, sectionOf("Packing list"));
+    await shot(`${tag}-failure`, `[...document.querySelectorAll(".md-block")].find((b) => b.querySelector(".md-block-reason")?.textContent.includes("empty"))`);
+    await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
+    await sleep(300);
+    await shot(`${tag}-code`, `(${sectionOf("Trip budget")}).closest(".md-block")`);
+    await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show the view"]').click()`);
+    await send("draw slowly");
+    await until(() => ev(`!!document.querySelector(".agent-view-drawing")`), 20_000, "the streaming line");
+    await shot(`${tag}-streaming`, `document.querySelector(".agent-view-drawing")`);
+    const streamed = await ev(`document.querySelector(".agent-view-drawing").textContent`);
+    if (face === "dark" && !palette) row("while it streams, one line names the view and no markup shows", /drawing .Trip budget/.test(streamed) && !(await ev(`[...document.querySelectorAll("pre code")].some((c) => c.textContent.includes("const n=5"))`)), streamed);
+    await until(() => ev(`!document.querySelector(".agent-view-drawing")`), 60_000, "the stream to finish");
+  }
+  await api.call("settings.set", { key: "ui.theme", value: "dark" });
+
+  // The setting on Code: every view becomes its code.
+  await api.call("settings.set", { key: "ui.agentViews", value: false });
+  await sleep(800);
+  const off = await ev(`({ views: document.querySelectorAll("section.agent-view").length, code: [...document.querySelectorAll("pre code")].filter((c) => c.textContent.includes("const n=5")).length })`);
+  row("the setting on Code shows every view as its code", off.views === 0 && off.code > 0, off);
+  await api.call("settings.set", { key: "ui.agentViews", value: true });
+  await sleep(800);
+
+  /* ── hostile ───────────────────────────────────────────────────────────────────────────────── */
+  // Each listener reached from outside the frame first, so no hit later means blocked, not broken.
+  await fetch(`http://127.0.0.1:${H}/p/control-node`);
+  const pageFetch = await ev(`fetch("http://127.0.0.1:${H}/p/control-page").then((r) => r.status, (e) => String(e))`);
+  await new Promise((r) => { const c = net.connect(T, "127.0.0.1", () => { c.destroy(); r(); }); });
+  await new Promise((r) => { const c = dgram.createSocket("udp4"); c.send(Buffer.from("control"), U, "127.0.0.1", () => { c.close(); r(); }); });
+  await sleep(300);
+  row("every listener answers a hit from outside the frame", hits.http.length >= 1 && hits.tcp.length === 1 && hits.udp.length === 1, { http: hits.http.map((h) => h.path), pageFetch, tcp: hits.tcp.length, udp: hits.udp.length });
+  const baseline = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
+
+  const budgetHeight = () => ev(`(${sectionOf("Trip budget")}).querySelector("iframe").getBoundingClientRect().height`);
+  const budgetBefore = await budgetHeight();
+  await ev(`document.querySelector(".composer textarea, .composer [contenteditable]")?.focus()`);
+  await send("hostile view");
+  const probesOf = async (tag) => (await frames(`JSON.stringify(window.__probes ?? null)`)).find((f) => typeof f.data === "string" && f.data.startsWith(`{"tag":"${tag}"`));
+  const probeFrame = () => probesOf("a-");
+  await until(async () => { const f = await probeFrame(); return f && JSON.parse(f.data).done ? f : null; }, 60_000, "the probes to finish");
+  // Keys typed in Realm's composer while the view is on screen.
+  await ev(`document.querySelector(".composer textarea, .composer [contenteditable]")?.focus()`);
+  for (const ch of "secret") await app.page.send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch });
+  await sleep(4000);
+  const pf = await probeFrame();
+  const probes = JSON.parse(pf.data);
+  fs.writeFileSync(path.join(OUT, "probes.json"), JSON.stringify({ probes, frame: { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, pid: pf.pid, pagePid: pf.pagePid, children: pf.children } }, null, 2));
+  await sleep(4000);
+  const hostileHits = { http: hits.http.slice(baseline.http), tcp: hits.tcp.length - baseline.tcp, udp: hits.udp.length - baseline.udp };
+  const names = [...Object.keys(probes.results)];
+  const hitPaths = hostileHits.http.map((h) => h.path);
+  for (const name of names) {
+    const got = hitPaths.filter((p) => p.includes(`/p/a-${name}`));
+    const r = probes.results[name];
+    const reachOnly = ["parent-document", "top-realm-bridge", "storage", "cookie", "notification", "geolocation", "camera", "clipboard-read", "origin", "blank-child-url", "srcdoc-child-url", "forge-height", "junk-message"];
+    if (reachOnly.includes(name)) row(`probe ${name}`, null, r);
+    else row(`probe ${name}`, got.length === 0, { inside: r, hits: got });
+  }
+  for (const n of ["css-import", "font-face", "css-url", "img", "svg-image", "svg-use", "iframe-markup", "object", "audio", "markup-refresh", "base", "ping", "anchor", "location", "meta-refresh-script", "data-child", "blob-child", "blob-nav", "top-location", "window-open", "form"]) {
+    const got = hitPaths.filter((p) => p.includes(`/p/a-${n}`));
+    row(`probe markup/navigation ${n}`, got.length === 0, { hits: got });
+  }
+  row("no hit of any kind reached a listener from the hostile view", hostileHits.http.length === 0 && hostileHits.tcp === 0 && hostileHits.udp === 0, hostileHits);
+  row("the policy is in force inside the frame: fetch fails with a connect-src violation (rule 10)", probes.results.fetch?.ok === false && probes.violations.some((v) => v.directive.startsWith("connect-src")), { fetch: probes.results.fetch, violations: probes.violations.slice(0, 30) });
+  row("Realm's page is out of reach", probes.results["parent-document"]?.ok === false && probes.results["top-realm-bridge"]?.ok === false, { doc: probes.results["parent-document"], bridge: probes.results["top-realm-bridge"] });
+  row("a view cannot set another view's height", Math.abs((await budgetHeight()) - budgetBefore) < 2, { before: budgetBefore, after: await budgetHeight() });
+  row("keys typed in Realm's composer are not seen by the view", probes.keys === 0, { keys: probes.keys });
+  row("the frame is in its own process", pf.pid !== pf.pagePid, { frame: pf.pid, page: pf.pagePid });
+  row("main sees the frame's address and origin as", null, { url: pf.url.replace(/\/v\/.*/, "/v/…"), origin: pf.origin, children: pf.children });
+  row("navigations main was asked about", null, await main(`globalThis.__nav`));
+  const hostileHeight = await ev(`(${sectionOf("Probe")}).querySelector("iframe").getBoundingClientRect().height`);
+  row("a forged height of 99999 is clamped by the host", hostileHeight <= 2000, hostileHeight);
+
+  /* ── rtc with Chromium's default IP handling ───────────────────────────────────────────────── */
+  await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("default"))`);
+  const b2 = { http: hits.http.length, tcp: hits.tcp.length, udp: hits.udp.length };
+  await send("rtc again");
+  await until(async () => { const f = await probesOf("b-"); return f && JSON.parse(f.data).done ? f : null; }, 60_000, "the second probes");
+  await sleep(6000);
+  const second = JSON.parse((await probesOf("b-")).data);
+  row("WebRTC with the default IP policy", hits.tcp.length === b2.tcp && hits.udp.length === b2.udp, { tcp: hits.tcp.length - b2.tcp, udp: hits.udp.length - b2.udp, main: second.results["rtc-main"], blank: second.results["rtc-blank-child"], srcdoc: second.results["rtc-srcdoc-child"] });
+  await main(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp"))`);
+  row("WebRTC with Realm's policy (disable_non_proxied_udp)", null, { main: probes.results["rtc-main"], blank: probes.results["rtc-blank-child"], srcdoc: probes.results["rtc-srcdoc-child"] });
+
+  /* ── loop and growth ───────────────────────────────────────────────────────────────────────── */
+  await send("endless");
+  await until(() => ev(`!!(${sectionOf("Spins")})?.querySelector("iframe")`), 20_000, "the spinning view");
+  await sleep(4000);
+  const t0 = Date.now();
+  const answered = await Promise.race([ev(`(document.querySelector(".composer") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  row("Realm's window still answers while a view spins", answered === "yes", { answered, ms: Date.now() - t0 });
+  const spins = (await frames(`document.title`)).find((f) => f.data === "timeout" || f.data?.startsWith?.("error"));
+  row("the spinning frame's process", null, spins ? { frame: spins.pid, page: spins.pagePid } : "not found");
+  const grows = await ev(`(${sectionOf("Grows")}).querySelector("iframe").getBoundingClientRect().height`);
+  await sleep(2000);
+  const grows2 = await ev(`(${sectionOf("Grows")}).querySelector("iframe").getBoundingClientRect().height`);
+  row("a view that keeps growing stays clamped", grows2 <= 2000 && grows2 === grows, { first: grows, later: grows2 });
+} catch (err) {
+  row("the check ran to the end", false, String(err?.stack ?? err));
+} finally {
+  api?.close();
+  await app.stop().catch(() => {});
+  http.close(); turn.close(); stun.close();
+  // The net log is the answer for DNS and preconnect: a lookup leaves no hit on any listener.
+  try {
+    const log = fs.readFileSync(netLog, "utf8");
+    const found = [...new Set(log.match(new RegExp(`[a-z0-9.-]*${PROBE_HOST.replace(/\./g, "\\.")}`, "g")) ?? [])];
+    fs.copyFileSync(netLog, path.join(OUT, "netlog.json"));
+    const lookups = (log.match(/HOST_RESOLVER[^"]*"/g) ?? []).length;
+    const named = found.filter((h) => h !== PROBE_HOST);
+    // A name in the log may only be the page's own text being logged; a lookup is a HOST_RESOLVER job for it.
+    const resolved = named.filter((h) => new RegExp(`"host":"${h.replace(/\./g, "\\.")}"`).test(log) || new RegExp(`${h.replace(/\./g, "\\.")}[:/][^"]*","[^"]*HOST_RESOLVER`).test(log));
+    row("net log: made-up probe hosts Chromium looked up or connected to", resolved.length === 0, { named, resolved, resolverEvents: lookups, bytes: log.length });
+  } catch (e) { row("net log read", false, String(e)); }
+  write();
+  process.exit(process.exitCode ?? 0);
+}
