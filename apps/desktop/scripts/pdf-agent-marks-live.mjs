@@ -13,8 +13,8 @@
  *   4. the marks are their own kind on the page map
  *   5. Clear marks clears them; an agent's clear clears its own; a closed and reopened tab has none
  *   6. scrolling the book with no marks and with a mark on every tenth page, six rounds each after a
- *      warm-up, reported (fps, dropped frames, script, layout and style ms per second), not judged;
- *      and the time from the 60th mark to its quote drawn
+ *      warm-up in swapped order, the median fps with marks within 15% of none; dropped frames, script,
+ *      layout and style ms per second reported beside it, and the time from the 60th mark to its quote drawn
  *   7. whole-window pictures in One (light) and Atomize (dark), set through settings and a reload,
  *      after which the marks made before the reload are gone, with one note folded in a second picture
  *
@@ -335,42 +335,8 @@ async function main() {
     check("a closed and reopened file has no marks", v.boxes === 0 && v.highlights === 0 && v.mapAgent === 0, v);
     check("the file is still byte for byte the same", sha("lecture.pdf") === before);
 
-    // 6. Scrolling the book, with no marks and with a mark on every tenth page.
-    await tool("docs_open", { path: "book.pdf", page: 1 });
-    await fieldIs(c, 1);
-    await sleep(1500);
-    // A warm-up round, not counted, then none and 60 marks alternated six times each, so a runner's
-    // noise falls on both. Reported, not judged: the spread on a shared runner is wider than the effect.
-    await c.send("Performance.enable", { timeDomain: "timeTicks" });
-    await scrollBook(c, "warm-up");
-    const rows = [], placedMs = [];
-    for (let round = 0; round < 6; round++) {
-      await tool("docs_mark", { path: "book.pdf", clear: true });
-      await tool("docs_open", { path: "book.pdf", page: 1 });
-      await fieldIs(c, 1);
-      await sleep(1500);
-      rows.push(await scrollBook(c, "no marks"));
-      for (let p = 10; p < 600; p += 10) await tool("docs_mark", { path: "book.pdf", page: p, quote: "pack my box", note: `Mark on page ${p}`, box: { x: 0.1, y: 0.3, w: 0.5, h: 0.1 } });
-      // The 60th mark, timed from its answer to its quote drawn on page 600: the lookups behind it done.
-      await tool("docs_mark", { path: "book.pdf", page: 600, quote: "pack my box", note: "Mark on page 600" });
-      const marked = Date.now();
-      await until(() => evalIn(c, `[...document.querySelectorAll('.pdf-page')][599]?.querySelector('.pdf-agent-highlight') != null`), 20000, "the last quote placed");
-      placedMs.push(Date.now() - marked);
-      await tool("docs_open", { path: "book.pdf", page: 1 });
-      await fieldIs(c, 1);
-      await sleep(1500);
-      rows.push(await scrollBook(c, "60 marks"));
-    }
-    const summary = (label) => {
-      const of = (k) => { const xs = rows.filter((r) => r.label === label).map((r) => r[k]).sort((a, b) => a - b); return { median: xs[Math.floor(xs.length / 2)], min: xs[0], max: xs.at(-1) }; };
-      return Object.fromEntries(["fps", "dropped", "scriptMsPerS", "layoutMsPerS", "styleMsPerS"].map((k) => [k, of(k)]));
-    };
-    results.scroll = { rows, none: summary("no marks"), marked: summary("60 marks"), placedMs };
-    console.log("SCROLL-SUMMARY " + js({ none: results.scroll.none, marked: results.scroll.marked }));
-    console.log("MARK-TO-PLACED-MS " + js(placedMs));
-    check("six alternated scroll rounds of each kind were measured", rows.length === 12, rows.length);
-
-    // 7. The look, set through settings and a reload; the marks made before it are gone.
+    // 7. The look, set through settings and a reload; the marks made before it are gone. Before the
+    // scroll rounds, so a late failure cannot cost the pictures.
     fs.mkdirSync(path.join(home, "themes"), { recursive: true });
     fs.writeFileSync(path.join(home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
     for (const [key, value] of Object.entries(LOOK)) await api.call("settings.set", { key, value });
@@ -417,6 +383,49 @@ async function main() {
       check(`a pressed note folds to a marker (${label})`, foldedNote);
       await shot(c, `window-${label}-folded`);
     }
+
+    // 6. Scrolling the book, with no marks and with a mark on every tenth page.
+    await tool("docs_open", { path: "book.pdf", page: 1 });
+    await fieldIs(c, 1);
+    await sleep(1500);
+    // A warm-up round, not counted, then six rounds of each kind, the order swapped every other round
+    // so a runner drifting over the run falls on both. Judged on the medians of the six.
+    await c.send("Performance.enable", { timeDomain: "timeTicks" });
+    await scrollBook(c, "warm-up");
+    const rows = [], placedMs = [];
+    const bare = async () => {
+      await tool("docs_mark", { path: "book.pdf", clear: true });
+      await tool("docs_open", { path: "book.pdf", page: 1 });
+      await fieldIs(c, 1);
+      await sleep(1500);
+      rows.push(await scrollBook(c, "no marks"));
+    };
+    const marked = async () => {
+      await tool("docs_mark", { path: "book.pdf", clear: true });
+      for (let p = 10; p < 600; p += 10) await tool("docs_mark", { path: "book.pdf", page: p, quote: "pack my box", note: `Mark on page ${p}`, box: { x: 0.1, y: 0.3, w: 0.5, h: 0.1 } });
+      // The 60th mark, timed from its answer to its quote drawn on page 600: the lookups behind it done.
+      await tool("docs_mark", { path: "book.pdf", page: 600, quote: "pack my box", note: "Mark on page 600" });
+      const at = Date.now();
+      await until(() => evalIn(c, `[...document.querySelectorAll('.pdf-page')][599]?.querySelector('.pdf-agent-highlight') != null`), 20000, "the last quote placed");
+      placedMs.push(Date.now() - at);
+      await tool("docs_open", { path: "book.pdf", page: 1 });
+      await fieldIs(c, 1);
+      await sleep(1500);
+      rows.push(await scrollBook(c, "60 marks"));
+    };
+    for (let round = 0; round < 6; round++) {
+      if (round % 2 === 0) { await bare(); await marked(); } else { await marked(); await bare(); }
+    }
+    const median = (xs) => { const o = [...xs].sort((a, b) => a - b), m = o.length / 2; return o.length % 2 ? o[Math.floor(m)] : (o[m - 1] + o[m]) / 2; };
+    const summary = (label) => {
+      const of = (k) => { const xs = rows.filter((r) => r.label === label).map((r) => r[k]); return { median: median(xs), min: Math.min(...xs), max: Math.max(...xs) }; };
+      return Object.fromEntries(["fps", "dropped", "scriptMsPerS", "layoutMsPerS", "styleMsPerS"].map((k) => [k, of(k)]));
+    };
+    results.scroll = { rows, none: summary("no marks"), marked: summary("60 marks"), placedMs };
+    console.log("SCROLL-SUMMARY " + js({ none: results.scroll.none, marked: results.scroll.marked }));
+    console.log("MARK-TO-PLACED-MS " + js(placedMs));
+    check("scrolling with 60 marks keeps the median frame rate within 15% of none", results.scroll.marked.fps.median >= results.scroll.none.fps.median * 0.85,
+      { none: results.scroll.none.fps.median, marked: results.scroll.marked.fps.median });
     const errs = c.events.filter((e) => /^(ERROR|EXC)/.test(e) && !e.includes("Autofill"));
     check("no renderer errors", errs.length === 0, errs.slice(0, 6));
   } finally {
