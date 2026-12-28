@@ -630,7 +630,6 @@ export function sessionEvent<T extends SessionEventType>(type: T, payload: Sessi
   return { type, ts, payload } as SessionEventOf<T>;
 }
 
-/** Event types the server persists; the rest (assistant_delta) are ephemeral. */
 /** Tools whose request runs `input.command`. */
 const COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "exec_command"]);
 
@@ -646,6 +645,7 @@ export function writeAccessLine(root: string): string {
   return `Can write anywhere in ${root} for this session`;
 }
 
+/** Event types the server persists; the rest (assistant_delta) are ephemeral. */
 export const PERSISTED_EVENT_TYPES: SessionEventType[] = ["user_message", "delegation_completed", "assistant_text", "thinking", "tool_call", "tool_result", "background_task", "permission_request", "permission_response", "status", "error", "usage", "init", "plan", "feedback", "handoff", "compacted", "context_reset", "access_changed", "space_made", "signin_filled", "moving", "moved", "move_failed", "summary", "prompt_hint", "design_edit", "turn_changes", "files_made", "turn_deliverables"];
 
 /**
