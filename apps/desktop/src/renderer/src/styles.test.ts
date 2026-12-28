@@ -2788,7 +2788,8 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
        invisible for as long as the window stays unfocused; a transcript an agent was talking into
        went blank. So every selector the quiet rules pause must name an animation that never ends —
        or the shimmer, which ends on purpose (three sweeps, the 2026-10-12 power audit) and has no invisible frame:
-       paused mid-sweep it is the words with the band standing on them. */
+       paused mid-sweep it is the words with the band standing on them. A generating frame's fill is the
+       same: three fills, and paused mid-fill it is the frame partly filled, its outline always drawn. */
     const shimmer = new Set(RULES.find((r) => r.selectors.includes(".shimmer-text"))!.selectors);
     for (const part of paused.flatMap(partsOf)) {
       if (!part.startsWith(":root[data-quiet] ")) continue;
@@ -2799,6 +2800,7 @@ describe("Plan 9 W3 — composer + chrome in BUI language", () => {
       expect(declaring.length, `${target} is paused when quiet but declares no animation`).toBeGreaterThan(0);
       for (const b of declaring) {
         if (shimmer.has(target)) { expect(b, target).toContain("animation: shimmer-text"); continue; }
+        if (target === ".gen-frame > i") { expect(b, target).toContain("animation: gen-fill"); continue; }
         expect(b, `${target} is paused when quiet but its animation ends`).toContain("infinite");
       }
     }
