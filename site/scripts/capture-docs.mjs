@@ -17,7 +17,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { start } from "./landing-app/app.mjs"
+import { boot, sleep, start, until } from "./landing-app/app.mjs"
 import { drive } from "./landing-app/driver.mjs"
 import { DOCS } from "./landing-app/docs-scenes.mjs"
 import { drawWorkFiles } from "./landing-app/work-files.mjs"
@@ -59,7 +59,7 @@ async function shoot({ build, scratch, web, into }) {
     staged = await start({ cast: work, build, scratch, web, icons, files: await drawWorkFiles(site) })
     const { cdp } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/live-app.mjs")).href)
     d = Object.assign(await drive({ cdp, api: staged.api, ports: staged.app.ports, staged: staged.spaces }), { urls: web.urls, panes: staged.panes })
-    for (const [name, scene] of chosen) {
+    for (const [name, scene] of chosen.filter(([, scene]) => !scene.firstRun)) {
       try {
         await d.fresh()
         await d.app(`app.setBackground("off"); app.setSidebarWidth(236)`)
@@ -85,6 +85,25 @@ async function shoot({ build, scratch, web, into }) {
   }
 }
 
+/** A scene on a new home's first-run page, before any space is made: its own start of the app. */
+async function shootFirstRun({ build, scratch, web, into, name, scene }) {
+  fs.mkdirSync(scratch, { recursive: true })
+  const app = await boot({ cast: work, build, scratch, web, firstRun: true })
+  try {
+    const { page } = app
+    const d = { page, width: scene.width, height: scene.height, sleep, until }
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] })
+    await page.send("Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: DENSITY, mobile: false })
+    await scene.set(d)
+    const [x, y, width, height] = await scene.clip(d)
+    const { data } = await page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: 1 } })
+    fs.writeFileSync(path.join(into, `${name}.png`), Buffer.from(data, "base64"))
+    console.log(`  ✓ ${name}`)
+  } finally {
+    await app.stop()
+  }
+}
+
 if (encodeOnly) await encode(folder)
 else {
   if (process.env.STAGE_REALM_HOME && fs.existsSync(process.env.STAGE_REALM_HOME)) throw new Error(`${process.env.STAGE_REALM_HOME} is there already`)
@@ -93,7 +112,8 @@ else {
   fs.mkdirSync(into, { recursive: true })
   const web = await serveWeb(site)
   try {
-    await shoot({ build: path.resolve(folder), scratch: path.join(scratch, "work"), web, into })
+    if (chosen.some(([, scene]) => !scene.firstRun)) await shoot({ build: path.resolve(folder), scratch: path.join(scratch, "work"), web, into })
+    for (const [name, scene] of chosen.filter(([, scene]) => scene.firstRun)) await shootFirstRun({ build: path.resolve(folder), scratch: path.join(scratch, name), web, into, name, scene })
     if (!process.env.DRAFT && !process.exitCode) await encode(into)
   } finally {
     web.server.close()

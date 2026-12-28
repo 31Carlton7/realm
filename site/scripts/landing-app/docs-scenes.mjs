@@ -364,6 +364,18 @@ export const DOCS = {
       return sides(d, [l, t, r, b + 18])
     },
   },
+  "onboarding-agents": {
+    // On a home of its own, left on its first-run page: capture-docs.mjs starts it apart from the rest.
+    firstRun: true,
+    width: 1100, height: 800,
+    async set(d) {
+      await d.page.eval(`[...document.querySelectorAll(".onboarding button")].find((b) => /Get started/.test(b.innerText)).click()`)
+      await d.until(() => d.page.eval(`/Choose your agent/.test(document.querySelector(".onboarding").innerText)`), 10_000, "the agent step")
+      await d.sleep(3000)
+    },
+    radius: 24,
+    clip: (d) => box(d, holder("Choose your agent", "Continue")),
+  },
   models: {
     width: 1120, height: 1100,
     set: (d) => SCENES.models.set(d),

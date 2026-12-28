@@ -35,11 +35,11 @@ export default page({
     h2("Choose your agent"),
     figure(
       { crop: "onboarding-agents" },
-      "The first step of Realm's first run, titled Choose your agent. Two cards, Claude (Claude Code, by Anthropic) and Codex (ChatGPT's coding agent, by OpenAI), each marked Signed in, with Claude selected. Under them, a fold reading 11 more agents.",
+      "The agent step of Realm's first run, titled Choose your agent, with the line Use an account you already have. Two cards, Claude Code by Anthropic and Codex by OpenAI, each marked Signed in, with Claude Code selected. Under them, a fold reading More agents, then Back, Skip and Continue.",
       "The agent step, with Claude and Codex both signed in.",
     ),
     p(
-      "Realm opens on one page, **Welcome to Realm**. Its first step, **Choose your agent**, has a card for Claude and one for Codex, and each card does whatever its state needs, in place:",
+      "Realm opens on **Welcome to Realm**, with the setup steps listed down the side: Welcome, Agent, Space, Appearance, Extras and Ready. **Get started** goes on to **Choose your agent**, which has a card for Claude and one for Codex, and each card does whatever its state needs, in place:",
     ),
     ul(
       "**Install Codex** when Codex isn't installed yet. Claude needs no install: Realm carries the copy its sessions run.",
@@ -47,11 +47,11 @@ export default page({
       "**Signed in** or **Ready** once it can run. Pick the card you want your first session to use.",
     ),
     p(
-      "Eleven more agents are folded under **11 more agents**: Cursor, Gemini, OpenCode, GitHub Copilot, goose, Qwen Code, Grok, fx, DeepSeek, OpenHands and Hermes. Each of them installs and signs in from its first session, or from **Settings ▸ Engines**.",
+      "Eleven more agents are folded under **More agents**: Cursor, Gemini, OpenCode, GitHub Copilot, goose, Qwen Code, Grok, fx, DeepSeek, OpenHands and Hermes. Each of them installs and signs in from its first session, or from **Settings ▸ Engines**.",
     ),
 
     h2("Name your first space"),
-    p("The second step, **Name your space**, makes your first space. A space keeps one project's sessions, files and memory together."),
+    p("The next step, **Name your space**, makes your first space. A space keeps one project's sessions, files and memory together."),
     steps(
       "Type a **Name**. The tile beside it and the swatches under it set the space's icon and colour.",
       "Under **Folder**, press **Choose folder…** or drop a repository onto it. The folder is optional: without one, the page shows the folder Realm will make for the space under `~/Realm`, and sessions run there.",

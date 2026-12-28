@@ -46,8 +46,9 @@ export function rpcClient(port, token) {
  * Start `build`'s app in quiet mode, on a home of its own under `scratch`. The environment is an allowlist: the
  * scripted agent stands in for Claude and Codex, and no other agent, account or file of this Mac's is in reach.
  * The second start on a home already staged gives the script the panes it made (`panes`), for the agent to drive.
+ * `firstRun` leaves the app on its first-run page.
  */
-export async function boot({ cast, build, scratch, web, panes, serveSim }) {
+export async function boot({ cast, build, scratch, web, panes, serveSim, firstRun }) {
   const { launchLiveApp } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/live-app.mjs")).href)
   const { setupLiveSpace } = await import(pathToFileURL(path.join(build, "apps/desktop/scripts/lib/onboarding.mjs")).href)
   const user = path.join(scratch, "user"), bin = path.join(scratch, "bin")
@@ -82,6 +83,7 @@ export async function boot({ cast, build, scratch, web, panes, serveSim }) {
       return app
     }
     await until(() => app.page.eval(`!!document.querySelector('.onboarding')`), 60_000, "first run")
+    if (firstRun) return app
     await setupLiveSpace(app.page, cast.SPACES[0].name)
     return app
   })
