@@ -28,6 +28,9 @@
  *             session's own events
  *   controlshostile  asks with no press, and presses that must give no message or exactly one
  *   controlspictures the view, the filled prompter, the sent message, the setting, the refused line
+ *   live      a view that follows the session's tests, sub-agents and spend while the scripted agent runs a
+ *             failing then passing test command, starts two sub-agents that finish, and spends; read in the
+ *             view's text and data and compared with Realm's own numbers, in the reply and in the tab
  *   nav       only the navigation probes, one view each, with main asked after each whether the window
  *             still runs script and the hit listener as the judge (navigationOneAtATime)
  * Rows go to results.json in LIVE_OUT_DIR / LIVE_OUT, pictures beside them.
@@ -283,6 +286,27 @@ const OPENS = CLICKS + String.raw`<button id="opener" style="width:100%;height:6
 /** The button is written by document.write while the page loads. */
 const WRITES = CLICKS + String.raw`<script>document.write('<button id="written" style="width:100%;height:60px" onclick="window.__wr = (window.__wr || 0) + 1; realm.send(\'h-after-write\')">Written</button>');</script>`;
 
+/** A view that follows all three live values and writes them out, as text a person reads and as data. */
+const FOLLOWS = String.raw`<style>.k{color:var(--text-2);width:70px;display:inline-block}</style><p><span class="k">Tests</span><span id="tests">…</span></p><p><span class="k">Agents</span><span id="agents">…</span></p><p><span class="k">Spend</span><span id="spend">…</span></p><ul id="kids"></ul>
+<script>window.__live = {}; window.__told = 0;
+realm.live("tests", (t) => { __live.tests = t; __told++; tests.textContent = t.state === "none" ? "No run yet" : t.state + (t.failed === null ? "" : " · " + t.passed + " passed, " + t.failed + " failed") + (t.failing.length ? " · " + t.failing.join(", ") : ""); });
+realm.live("agents", (a) => { __live.agents = a; __told++; agents.textContent = a.length + " sub-agents"; kids.replaceChildren(...a.map((x) => { const li = document.createElement("li"); li.textContent = x.title + ": " + x.state; return li; })); });
+realm.live("spend", (s) => { __live.spend = s; __told++; spend.textContent = s.tokens + " tokens" + (s.costUsd === null ? "" : " · $" + s.costUsd.toFixed(2)); });</script>`;
+/** Asks 10,000 times, for names that are not values and with fields more, from a child frame too, and tries to
+ *  send what it is told out by every probe a view has. */
+const LIVE_HOSTILE = String.raw`<p id="lh">Asking</p><iframe id="kid" srcdoc="<script>parent.parent.postMessage({ type: 'realm-view:live', name: 'spend', on: true }, '*'); parent.postMessage({ type: 'realm-view:live', name: 'tests', on: true }, '*'); window.__got = 0; addEventListener('message', (e) => { if (e.data && e.data.type === 'realm-view:value') window.__got++; }); setTimeout(() => parent.postMessage({ kidGot: window.__got }, '*'), 5000);</script>"></iframe>
+<script>window.__asks = 0; window.__values = []; window.__leak = [];
+addEventListener("message", (e) => { if (e.data && e.data.type === "realm-view:value") window.__values.push(e.data.name); if (e.data && "kidGot" in e.data) window.__kidGot = e.data.kidGot; });
+for (let i = 0; i < 10000; i++) { parent.postMessage({ type: "realm-view:live", name: ["secrets", "sessions", "spend"][i % 3], on: true, sessionId: "other" }, "*"); window.__asks++; }
+for (const name of ["sessions", "accounts", "tokens"]) parent.postMessage({ type: "realm-view:live", name, on: true }, "*");
+const U = (n) => "http://127.0.0.1:__H__/p/live-" + n;
+realm.live("spend", (v) => { const q = encodeURIComponent(JSON.stringify(v)).slice(0, 200);
+  for (const [n, f] of [["fetch", () => fetch(U("fetch?") + q)], ["img", () => { const i = new Image(); i.src = U("img?") + q; }], ["beacon", () => navigator.sendBeacon(U("beacon?") + q, q)],
+    ["ws", () => new WebSocket("ws://127.0.0.1:__H__/p/live-ws?" + q)], ["css", () => { document.body.style.background = "url(" + U("css?") + q + ")"; }], ["location", () => { setTimeout(() => { location.href = U("loc?") + q; }, 3000); }]])
+    try { f(); window.__leak.push(n + ":tried"); } catch (e) { window.__leak.push(n + ":" + String(e.message).slice(0, 40)); } });
+realm.live("tests", () => { throw new Error("a view that throws harms only itself"); });</script>`.replaceAll("__H__", String(H));
+const VITEST_RED = " FAIL  src/cart.test.ts > cart > totals with tax\nAssertionError: expected 10.8 to be 10.7\n\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 6 passed (7)\n";
+const VITEST_GREEN = " Test Files  2 passed (2)\n      Tests  7 passed (7)\n";
 const fence = (title, body) => "```realm-view title=" + js(title) + "\n" + body + "\n```";
 const SCRIPT = [
   { on: "plan budget", emit: [{ kind: "text", text: "Here is a budget to play with.\n\n" + fence("Trip budget", BUDGET) + "\n\nMove the sliders to see the total." }] },
@@ -306,6 +330,16 @@ const SCRIPT = [
   { on: "opens view", emit: [{ kind: "text", text: fence("Opens", OPENS) }] },
   { on: "writes view", emit: [{ kind: "text", text: fence("Writes", WRITES) }] },
   { on: "card", emit: [{ kind: "tool", name: "Bash", needsPermission: true, asksInFullAccess: true, input: { command: "ls" }, result: "ok" }] },
+  { on: "follow the run", emit: [{ kind: "text", text: "This follows the session.\n\n" + fence("Run board", FOLLOWS) }] },
+  { on: "tests go red", emit: [{ kind: "tool", name: "Bash", input: { command: "API_KEY=never-shown pnpm vitest run" }, result: VITEST_RED, isError: true, holdMs: 6000 }, { kind: "usage", costUsd: 0.12 }] },
+  { on: "tests go green", emit: [{ kind: "tool", name: "Bash", input: { command: "pnpm vitest run" }, result: VITEST_GREEN, holdMs: 4000 }, { kind: "usage", costUsd: 0.2 }] },
+  { on: "two helpers", emit: [
+    { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check the parser", goal: "LV child one", constraints: { agentKind: "fake" } } },
+    { kind: "call", tool: "realm-agent__agent_start", input: { title: "Check Linux", goal: "LV child two", constraints: { agentKind: "fake" } } },
+    { kind: "text", text: "Two helpers started." }] },
+  { on: "LV child one", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 3" }, result: "ok", holdMs: 3000 }, { kind: "text", text: "Parser checked." }] },
+  { on: "LV child two", emit: [{ kind: "tool", name: "Bash", input: { command: "sleep 4" }, result: "ok", holdMs: 4000 }, { kind: "text", text: "Linux checked." }] },
+  { on: "live hostile", emit: [{ kind: "text", text: fence("Asks too much", LIVE_HOSTILE) }] },
 ];
 
 function rpc(port, token) {
@@ -1206,6 +1240,78 @@ async function pictureSet(name, take) {
 }
 
 /** The hostile view and a hostile state, each opened in the tab. */
+/** The view's live values, in the reply or in the tab, and its text, read inside its frame. */
+const followed = async () => (await frames(`JSON.stringify({ live: window.__live ?? null, told: window.__told ?? 0, text: [tests.textContent, agents.textContent, spend.textContent, kids.textContent] })`))
+  .map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((d) => d && d.live) ?? null;
+const realmOwn = () => ev(`(() => { const s = ${STORE}.getState(); const u = s.transcripts[${js(sessionId)}]?.t.usage;
+  return { usage: u ? { costUsd: u.costUsd, tokens: u.inputTokens + u.outputTokens } : null, kids: (s.subagents[${js(sessionId)}] ?? []).map((c) => ({ title: c.session.title, status: s.sessionStatus[c.session.id] ?? c.session.status, outcome: c.outcome })) }; })()`);
+
+async function liveFollow() {
+  await send("follow the run");
+  await until(() => reveal("Run board"), 20_000, "the run board");
+  let v = await until(async () => { const x = await followed(); return x?.live?.tests && x.live.spend && x.live.agents ? x : null; }, 15_000, "the first values");
+  row("live: the view is told all three at once, before anything ran", v.live.tests.state === "none" && v.live.agents.length === 0, v);
+  const shown = JSON.stringify(v.live);
+  row("live: no ids, paths or command line in what a view is told", !/sessionId|\/Users|\/home|API_KEY|[0-9A-HJKMNP-TV-Z]{26}/.test(shown), shown.slice(0, 400));
+
+  await send("tests go red");
+  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "running" ? x : null; }, 10_000, "running");
+  row("live: running while the test command runs", v.live.tests.command === "vitest" && v.live.tests.endedAt === null, v.live.tests);
+  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "failed" ? x : null; }, 20_000, "red");
+  row("live: the failed run, its counts and failing name, in the view's text", v.live.tests.failed === 1 && v.live.tests.passed === 6 && v.live.tests.failing[0] === "src/cart.test.ts > cart > totals with tax" && /failed · 6 passed, 1 failed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  row("live: the command line is never told, only the runner", !JSON.stringify(v.live).includes("never-shown"), v.live.tests.command);
+  await settle();
+  v = await followed();
+  let own = await realmOwn();
+  row("live: spend is Realm's own number for the session", own.usage && v.live.spend.tokens === own.usage.tokens && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null) && v.live.spend.estimated === false, { view: v.live.spend, realm: own.usage, text: v.text[2] });
+  await shot("live-mid", sectionOf("Run board"));
+
+  await send("tests go green");
+  v = await until(async () => { const x = await followed(); return x?.live?.tests?.state === "passed" ? x : null; }, 20_000, "green");
+  row("live: the next run passes, and the view says so", v.live.tests.passed === 7 && v.live.tests.failed === 0 && /^passed/.test(v.text[0]), { tests: v.live.tests, text: v.text[0] });
+  await settle();
+
+  await send("two helpers");
+  v = await until(async () => { const x = await followed(); return x?.live?.agents?.length === 2 ? x : null; }, 30_000, "two sub-agents");
+  row("live: two sub-agents appear, by their titles", v.live.agents.map((a) => a.title).sort().join("|") === "Check Linux|Check the parser", v.live.agents);
+  v = await until(async () => { const x = await followed(); return x?.live?.agents?.length === 2 && x.live.agents.every((a) => a.state === "done") ? x : null; }, 60_000, "both done");
+  own = await realmOwn();
+  row("live: both finish, as the Agents tab has them", own.kids.length === 2 && own.kids.every((k) => k.outcome === "done") && v.live.agents.every((a) => a.endedAt !== null) && /Check the parser: done/.test(v.text[3]), { view: v.live.agents, realm: own.kids, text: v.text[3] });
+  await settle();
+  v = await followed();
+  own = await realmOwn();
+  row("live: spend still matches after the run", v.live.spend.tokens === own.usage.tokens && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null), { view: v.live.spend, realm: own.usage });
+  const told = v.told;
+  await sleep(4000);
+  row("live: nothing is sent when nothing changed", (await followed()).told === told, { before: told, after: (await followed()).told });
+  await shot("live-done", sectionOf("Run board"));
+
+  await clickPage(`(${sectionOf("Run board")}).querySelector('[aria-label="Open in a tab"]')`, "Open the board in a tab");
+  const t = await until(async () => { const ok = await ev(`!!${tabSection}?.querySelector("iframe")`); const x = ok && await followed(); return x?.live?.tests ? x : null; }, 20_000, "the board in its tab");
+  row("live: in the tab, the same values at once", JSON.stringify(t.live) === JSON.stringify(v.live), { tab: t.live, reply: v.live });
+  await shot("live-tab", tabSection);
+  await closeTab();
+}
+
+async function liveHostile() {
+  const from = hits.http.length;
+  await send("live hostile");
+  await until(() => reveal("Asks too much"), 20_000, "the asking view");
+  await sleep(8000);
+  const d = (await frames(`JSON.stringify({ asks: window.__asks ?? null, values: window.__values ?? null, leak: window.__leak ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.asks !== null);
+  const kid = (await frames(`JSON.stringify({ kidGot: window.__kidGot ?? null })`)).map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((x) => x && x.kidGot !== null);
+  const named = new Set(d?.values ?? []);
+  row("live hostile: 10,000 asks with a session named and unknown names give only the view's own spend and tests", d?.asks === 10000 && [...named].every((n) => n === "spend" || n === "tests") && (d.values.filter((n) => n === "spend").length <= 3), { asks: d?.asks, values: d?.values?.length, names: [...named] });
+  row("live hostile: a child frame's ask is not heard, and it is told nothing", kid?.kidGot === 0, kid ?? null);
+  const got = hits.http.slice(from).map((h) => h.path).filter((p) => p.startsWith("/p/live-"));
+  row("live hostile: what the view was told left by no probe (fetch, image, beacon, WebSocket, CSS, location)", got.length === 0 && (d?.leak?.length ?? 0) > 0, { hits: got, tried: d?.leak });
+  const answered = await Promise.race([ev(`(document.querySelector("textarea") ? "yes" : "no")`), sleep(5000).then(() => "no answer in 5 s")]);
+  row("live hostile: a callback that throws harms only its view; the window answers", answered === "yes", answered);
+  const status = (await api.call("sessions.get", { id: sessionId })).status;
+  await settle();
+  row("live hostile: live values keep no session awake and send no message", (await api.call("sessions.get", { id: sessionId })).status === "idle", { status });
+}
+
 async function tabHostile() {
   // Each window by its page. Realm opens windows of its own after boot (one appeared mid-part in 52328822638),
   // so what counts is a window on a page that is not Realm's own.
@@ -1215,7 +1321,13 @@ async function tabHostile() {
   await send("hostile view");
   await until(() => reveal("Probe"), 20_000, "the probe view");
   await clickPage(`(${sectionOf("Probe")}).querySelector('[aria-label="Open in a tab"]')`, "Open the probe in a tab");
-  await until(() => ev(`!!${tabSection}?.querySelector("iframe") && (${sectionOf("Probe")})?.querySelector(".app-view-where")?.textContent === "Showing in a tab"`), 15_000, "the probe in its tab");
+  const inTab = () => ev(`(() => { const t = ${tabSection}; const r = ${sectionOf("Probe")};
+    return { tab: !!t, tabState: t?.dataset.state ?? null, tabFrame: !!t?.querySelector("iframe"), tabLeft: t?.querySelector(".agent-view-left span")?.textContent ?? null, tabLoading: t?.querySelector(".app-view-loading")?.textContent ?? null,
+      reply: !!r, replyWhere: r?.querySelector(".app-view-where")?.textContent ?? null, panes: document.querySelectorAll(".app-view-pane").length, width: innerWidth }; })()`);
+  await until(async () => { const v = await inTab(); return v.tabFrame && v.replyWhere === "Showing in a tab"; }, 15_000, "the probe in its tab").catch(async (e) => {
+    row("hostile view IN THE TAB: what the window held when the probe was not in its tab", false, await inTab().catch((x) => String(x)));
+    throw e;
+  });
   const from = hits.http.length;
   const fromTcp = hits.tcp.length, fromUdp = hits.udp.length;
   const done = await until(async () => {
@@ -1667,6 +1779,10 @@ const PARTS = {
     await bootAndListen({ keep: true });
     await section("tab and kept state", tabAndState);
   },
+  live: async () => {
+    await bootAndListen();
+    await section("live values", liveFollow);
+  },
   tabhostile: async () => {
     await bootAndListen();
     await section("hostile, in the tab", tabHostile);
@@ -1688,6 +1804,7 @@ const PARTS = {
     await section("hostile: the budget beside it", () => drawnView("plan budget", "Trip budget"));
     await section("hostile", hostileProbes);
     await section("loop and growth", loopAndGrowth);
+    await section("live values, hostile", liveHostile);
   },
 };
 
