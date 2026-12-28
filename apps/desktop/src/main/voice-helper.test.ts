@@ -45,6 +45,25 @@ describe("VoiceHelper (dictation)", () => {
   });
 });
 
+describe("VoiceHelper (voice mode)", () => {
+  it("speaks and stops for the window that owns it, and hands that window what to play", async () => {
+    const f = fakeSpawn();
+    const voice = new VoiceHelper(() => "/bin/realmvoice", f.spawnHelper);
+    const { o, sent } = owner();
+    const started = voice.start(o);
+    f.runs[0]!.say({ t: "ready", stt: "analyzer" });
+    await started;
+    voice.command(owner(2).o, { t: "speak", id: "s1", text: "Not yours." });
+    voice.command(o, { t: "warm" });
+    voice.command(o, { t: "speak", id: "s1", text: "Done." });
+    voice.command(o, { t: "hush" });
+    f.runs[0]!.say({ t: "audio", id: "s1", rate: 22_050, pcm: "AQA=" });
+    await flush();
+    expect(f.runs[0]!.written).toEqual([{ t: "warm" }, { t: "speak", id: "s1", text: "Done." }, { t: "hush" }]);
+    expect(sent).toEqual([{ channel: "realm:voice", event: { t: "audio", id: "s1", rate: 22_050, pcm: "AQA=" } }]);
+  });
+});
+
 describe("TranscriptHelper (a meeting's transcript)", () => {
   async function started(systemAudio: string) {
     const f = fakeSpawn();

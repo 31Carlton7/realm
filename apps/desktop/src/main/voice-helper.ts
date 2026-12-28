@@ -6,7 +6,8 @@ import { join } from "node:path";
  *  may tell it (audio travels on its own channel, as bytes) and where its events go. */
 type HelperWire = { args: string[]; commands: Set<string>; channel: string };
 
-const DICTATION: HelperWire = { args: [], commands: new Set(["listen", "end", "cancel"]), channel: "realm:voice" };
+/** Dictation and voice mode, which speaks as well. */
+const CONVERSATION: HelperWire = { args: [], commands: new Set(["listen", "end", "cancel", "warm", "speak", "hush"]), channel: "realm:voice" };
 
 /** The line the helper sends once it can listen: whether this Mac has a recogniser for its language. */
 export type VoiceReady = { t: "ready"; stt: "analyzer" | "none" };
@@ -34,7 +35,7 @@ export class VoiceHelper {
   protected ready: Promise<VoiceStart> | null = null;
   protected owner: VoiceOwner | null = null;
 
-  constructor(private readonly bin: () => string | null, private readonly spawnHelper: typeof spawn = spawn, private readonly wire: HelperWire = DICTATION) {}
+  constructor(private readonly bin: () => string | null, private readonly spawnHelper: typeof spawn = spawn, private readonly wire: HelperWire = CONVERSATION) {}
 
   start(owner: VoiceOwner): Promise<VoiceStart> {
     this.owner = owner;
