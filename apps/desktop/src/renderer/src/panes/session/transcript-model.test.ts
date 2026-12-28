@@ -652,3 +652,40 @@ describe("an ACP agent's permission request", () => {
     expect(t.pendingPermissions[0]).not.toHaveProperty("toolKind");
   });
 });
+
+/** A sub-agent's card its lead answered (`permission_response.answeredBy`): the call or the question
+ *  it was about says so. */
+describe("a card the sub-agent's lead answered", () => {
+  const lead = { kind: "lead" as const, sessionId: "01J00000000000000000000LEAD", title: "Theme migration", note: "inside the task" };
+
+  it("marks the call it allowed, with the lead's name and note", () => {
+    const t = reduceAll([
+      sessionEvent("tool_call", { toolUseId: "u1", name: "Bash", input: { command: "ls" }, parentToolUseId: null }, 1),
+      sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Allow Bash?", suggestions: [] }, 2),
+      sessionEvent("permission_response", { requestId: "r1", decision: "allow", answeredBy: lead }, 3),
+    ]);
+    const call = t.blocks.find((b) => b.kind === "tool");
+    expect(call?.kind === "tool" && call.answeredByLead).toEqual({ title: "Theme migration", note: "inside the task", decision: "allow" });
+    expect(t.pendingPermissions).toEqual([]);
+  });
+
+  it("marks the question it answered", () => {
+    const ask = { asker: { kind: "agent" as const, name: "Fake", agent: "fake" as const }, mode: "question" as const, questions: [{ id: "q", prompt: "Which?", kind: "text" as const }] };
+    const t = reduceAll([
+      sessionEvent("permission_request", { requestId: "r2", toolName: "AskUserQuestion", input: {}, title: "Question", suggestions: [], ask }, 1),
+      sessionEvent("permission_response", { requestId: "r2", decision: "allow", answers: { q: "src" }, answeredBy: lead }, 2),
+    ]);
+    const q = t.blocks.find((b) => b.kind === "question");
+    expect(q?.kind === "question" && q.answeredByLead).toEqual({ title: "Theme migration", note: "inside the task", decision: "allow" });
+  });
+
+  it("marks nothing the person answered", () => {
+    const t = reduceAll([
+      sessionEvent("tool_call", { toolUseId: "u1", name: "Bash", input: { command: "ls" }, parentToolUseId: null }, 1),
+      sessionEvent("permission_request", { requestId: "r1", toolName: "Bash", input: { command: "ls" }, title: "Allow Bash?", suggestions: [] }, 2),
+      sessionEvent("permission_response", { requestId: "r1", decision: "allow" }, 3),
+    ]);
+    const call = t.blocks.find((b) => b.kind === "tool");
+    expect(call?.kind === "tool" && call.answeredByLead).toBeFalsy();
+  });
+});

@@ -296,6 +296,11 @@ const ToolCardBody = memo(function ToolCardBody({ block, sessionStatus, enter = 
           {state === "error" && <span className="tool-failed"><Icon name="alertCircle" size={12} />{exit ? `Failed, exit ${exit.code}` : "Failed"}</span>}
           {state === "waiting" && <span className="tool-meta" data-tone="warning">Waiting for you</span>}
           {state === "none" && <span className="tool-meta" data-tone="quiet">Stopped</span>}
+          {block.answeredByLead && (
+            <span className="tool-meta" data-tone="quiet" title={`${block.answeredByLead.title} ${block.answeredByLead.decision === "deny" ? "denied" : "allowed"} it${block.answeredByLead.note ? `: ${block.answeredByLead.note}` : ""}`}>
+              {block.answeredByLead.decision === "deny" ? "Denied by its lead" : "Allowed by its lead"}
+            </span>
+          )}
           {block.ranUnasked && state !== "error" && (
             <span className="tool-meta" data-tone="quiet" title="The agent's CLI asked about this call, and Full access allowed it without asking you.">Ran without asking</span>
           )}
