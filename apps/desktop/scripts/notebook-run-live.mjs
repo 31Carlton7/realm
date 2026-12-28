@@ -279,11 +279,12 @@ try {
     const stopped = await ev(`${CELL("forever")}?.querySelector('.nb-error-text')?.textContent ?? null`);
     row("Interrupt stops a running cell", stopped?.startsWith("KeyboardInterrupt") === true, { stopped });
 
-    await clickHead("Restart");
-    await until(async () => (await chip()) === "Idle", 30_000, "the kernel back after Restart").catch(() => null);
+    const restarting = await clickHead("Restart") && await until(async () => (await chip()) === "Restarting", 5_000, "the chip to read Restarting").then(() => true, () => false);
+    // Pressed while the restart is still going: the run waits for the new kernel rather than being lost.
     await clickRun("hello");
-    await settled("hello");
-    row("Restart starts the count again", (await count("hello")) === "[1]", { count: await count("hello"), chip: await chip() });
+    await until(async () => (await count("hello")) === "[1]", 60_000, "the run after Restart").catch(() => null);
+    row("Restart reads Restarting, and a run pressed during it starts the count again", restarting && (await count("hello")) === "[1]",
+      { restarting, count: await count("hello"), chip: await chip() });
   }
 } catch (e) {
   row("the check ran to the end", false, { error: e instanceof Error ? e.message : String(e) });
