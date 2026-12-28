@@ -1,7 +1,7 @@
 /**
  * Encodes each cover (public/covers/<name>-1600.webp, one per name in content/covers.json) into the two
  * other files the site serves: `<name>-800.webp` for a narrow screen, and `<name>-og.jpg`, the centre of
- * it at the size a share card gives it.
+ * it at a share card's size.
  *
  *   node scripts/encode-covers.mjs   # again whenever a cover changes
  */
@@ -21,6 +21,6 @@ const { order, extra } = JSON.parse(fs.readFileSync(path.join(site, "content/cov
 for (const name of [...order, ...extra]) {
   const source = path.join(dir, `${name}-1600.webp`)
   await sharp(source).resize({ width: 800 }).webp({ quality: 82, effort: 6 }).toFile(path.join(dir, `${name}-800.webp`))
-  await sharp(source).resize({ width: 680, height: 630, fit: "cover" }).jpeg({ quality: 85 }).toFile(path.join(dir, `${name}-og.jpg`))
+  await sharp(source).resize({ width: 1200, height: 630, fit: "cover" }).jpeg({ quality: 85, mozjpeg: true }).toFile(path.join(dir, `${name}-og.jpg`))
   console.log(name)
 }
