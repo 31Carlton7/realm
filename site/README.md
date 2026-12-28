@@ -167,6 +167,23 @@ one before it.
 Because of that fetch, `/` and `/changelog` revalidate hourly rather than being pure static output;
 the entry pages are fully prerendered.
 
+## The landing page's app pictures
+
+`scripts/capture-landing.mjs` photographs the landing page's app windows and tiles in a released
+build, light and dark, and encodes them to `public/landing/` (AVIF at each width, one WebP, and each
+picture's size in `content/landing.json`). The app runs hidden on a scratch home with made-up
+spaces and a scripted agent (`scripts/landing-app/`), so no real name or account is in a picture.
+
+```sh
+# the built checkout of a release (for 3.2.1: the v3.2.1 tag, built)
+DRAFT=<folder> node scripts/capture-landing.mjs <built checkout> [name…]   # PNGs only, to look at
+node scripts/capture-landing.mjs --encode <folder> [name…]                 # encode the PNGs in a folder
+```
+
+`name` is a window (`space-site`, `space-sheets`, …) or a tile (`design`, `usage`, …); with none, every
+picture is retaken. `scripts/capture-product.mjs` takes `REALM_CAPTURE_BUILD=<built checkout>` to
+photograph a release's build instead of this one, but its scenes follow the newest UI, not 3.2.1's.
+
 ## The feature captures
 
 `scripts/capture-product.mjs` boots the BUILT app (`pnpm build` at the repo root first) on a

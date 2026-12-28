@@ -58,7 +58,7 @@ const views = (on, off) => `<span class="seg sm"><span class="on">${on}</span><s
 /* ---- Riverside Garden: a grant proposal, with the plan of the garden in it ---- */
 
 /** The garden from above: the school's roof, two beds that curve round a path, and what is planted in them. */
-function plan() {
+export function plan() {
   let seed = 11
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const beds = [
@@ -205,7 +205,7 @@ const browser = {
 /* ---- Biology 110: a finished lab report, checked and about to go in ---- */
 
 const RUNS = [[10, 4.1, 0.6], [20, 8.4, 0.8], [30, 13.7, 0.9], [37, 16.2, 0.7], [50, 10.8, 1], [60, 4.3, 0.7], [70, 0.9, 0.4]]
-function chart() {
+export function chart() {
   const x = (t) => 34 + ((t - 5) / 70) * 366, y = (v) => 150 - (v / 18) * 138
   const pts = RUNS.map(([t, v]) => [x(t), y(v)])
   // A smooth line through the points: each leaves in the direction of its neighbours.
