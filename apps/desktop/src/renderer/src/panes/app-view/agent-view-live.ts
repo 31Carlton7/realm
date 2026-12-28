@@ -1,9 +1,12 @@
 import { AGENT_VIEW_LIVE_LIST_MAX, AGENT_VIEW_LIVE_MS, AgentViewLiveAskSchema, liveNumber, liveText, type AgentViewLiveAgents, type AgentViewLiveAgentState, type AgentViewLiveName, type AgentViewLiveSpend, type AgentViewLiveTests, type AgentViewLiveValue } from "@realm/contracts";
 import type { AppState } from "../../state/store";
-import { childTitle, isLive, subagentState, type SubagentState } from "../agents-tab/subagent-state";
+import { agentsTabEntries, childTitle, isLive, subagentState, type SubagentState } from "../agents-tab/subagent-state";
+import { harnessAgents } from "../session/DelegatedRuns";
 import { sessionSpend } from "../session/session-spend";
 import type { Block } from "../session/transcript-model";
-import { latestTestRun, type CommandRun } from "./live-tests";
+import { latestTestRun, testRunValue } from "./live-tests";
+
+const NO_TEST_RUN = latestTestRun([]);
 
 /**
  * What a view the agent wrote can follow about its own session (slice 4): read from what this window
@@ -19,12 +22,28 @@ const AGENT_STATE: Record<SubagentState, AgentViewLiveAgentState> = {
 
 export function liveAgents(s: AppState, sessionId: string): AgentViewLiveAgents | undefined {
   const children = s.subagents[sessionId];
-  if (!children) return undefined;
+  const t = s.transcripts[sessionId]?.t;
+  if (!children && !t) return undefined;
+  // The Agents tab's own list: its delegated children and the lead's harness sub-agents, in its order.
+  const status = s.sessionStatus[sessionId];
+  const leadLive = status === undefined || status === "running" || status === "waiting_permission";
+  const own = t ? [...harnessAgents(t.earlierAgents ?? [], false), ...harnessAgents(t.blocks, leadLive)] : [];
   const runs = s.delegatedRuns[sessionId];
-  return children.slice(0, AGENT_VIEW_LIVE_LIST_MAX).map((c) => {
-    const state = subagentState(c, s.sessionStatus[c.session.id], runs?.find((r) => r.sessionId === c.session.id));
-    return { title: liveText(childTitle(c)), state: AGENT_STATE[state], startedAt: liveNumber(c.startedAt) ?? 0,
-      endedAt: isLive(state) ? null : liveNumber(c.settledAt) };
+  const { ordered, stateOf } = agentsTabEntries(children ?? [], own,
+    (c) => subagentState(c, s.sessionStatus[c.session.id], runs?.find((r) => r.sessionId === c.session.id)));
+  // Past the cap, the live ones and then the newest stay, still in the tab's order.
+  let kept = ordered;
+  if (ordered.length > AGENT_VIEW_LIVE_LIST_MAX) {
+    const rank = ordered.map((e, i) => ({ i, live: isLive(stateOf(e)), at: e.startedAt }))
+      .sort((a, b) => Number(b.live) - Number(a.live) || b.at - a.at).slice(0, AGENT_VIEW_LIVE_LIST_MAX);
+    const keep = new Set(rank.map((r) => r.i));
+    kept = ordered.filter((_, i) => keep.has(i));
+  }
+  return kept.map((e) => {
+    const state = stateOf(e);
+    const title = e.harness ? e.harness.label : childTitle(e.child!);
+    const endedAt = isLive(state) ? null : e.harness ? e.harness.endedAt : e.child!.settledAt;
+    return { title: liveText(title), state: AGENT_STATE[state], startedAt: liveNumber(e.startedAt) ?? 0, endedAt: liveNumber(endedAt) };
   });
 }
 
@@ -32,38 +51,43 @@ export function liveSpend(s: AppState, sessionId: string): AgentViewLiveSpend | 
   const usage = s.transcripts[sessionId]?.t.usage;
   if (!usage) return undefined;
   const spend = sessionSpend(usage);
-  return { tokens: liveNumber(spend.tokens) ?? 0, costUsd: liveNumber(spend.costUsd), estimated: spend.estimated };
+  return { context: liveNumber(spend.context) ?? 0, output: liveNumber(spend.output) ?? 0, turns: liveNumber(spend.turns) ?? 0, costUsd: liveNumber(spend.costUsd) };
 }
 
 const SHELL_TOOLS = new Set(["Bash", "exec_command", "shell", "local_shell"]);
+const SHELL = /^(ba|z|da|k)?sh$/;
 
-/** A tool block's command line, when it ran one. */
+/** A tool block's command line, when it ran one. Codex's array form `["bash", "-lc", script]` is its script. */
 export function commandOf(block: Extract<Block, { kind: "tool" }>): string | null {
   if (!SHELL_TOOLS.has(block.name) && block.toolKind !== "execute") return null;
   const c = block.input.command ?? block.input.cmd;
   if (typeof c === "string") return c;
-  if (Array.isArray(c) && c.every((w) => typeof w === "string")) return (c as string[]).join(" ");
-  return null;
+  if (!Array.isArray(c) || !c.every((w) => typeof w === "string")) return null;
+  const words = c as string[];
+  if (words.length === 3 && SHELL.test(words[0]!.split("/").at(-1)!) && /^-[a-z]*c[a-z]*$/.test(words[1]!)) return words[2]!;
+  // Each word as the shell would have it, so a word with a space or an operator in it stays one word.
+  return words.map((w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)).join(" ");
 }
 
-// The last read, by the blocks it was read from: a session's blocks change on every streamed word, but
-// a view asks at most once a second, and a second view on the same session shares the read.
-let testsRead: { blocks: readonly Block[]; value: AgentViewLiveTests } | null = null;
+// Each command item's reading, by the item: a session's blocks change on every streamed word, and an
+// item, once its result is in, is not read again. Held weakly, so a closed session's go with it.
+const runRead = new WeakMap<object, { result: unknown; value: AgentViewLiveTests | null }>();
 
 export function liveTests(s: AppState, sessionId: string): AgentViewLiveTests | undefined {
   const blocks = s.transcripts[sessionId]?.t.blocks;
   if (!blocks) return undefined;
-  if (testsRead?.blocks === blocks) return testsRead.value;
-  const runs: CommandRun[] = [];
-  for (const b of blocks) {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]!;
     if (b.kind !== "tool") continue;
+    const known = runRead.get(b);
+    if (known && known.result === b.result) { if (known.value) return known.value; continue; }
     const command = commandOf(b);
-    if (command === null) continue;
-    runs.push({ command, output: b.result?.content ?? null, isError: b.result?.isError ?? false, startedAt: b.ts, endedAt: b.endedAt ?? null });
+    const value = command === null ? null : testRunValue({ command, output: b.result?.content ?? null, isError: b.result?.isError ?? false,
+      startedAt: b.ts, endedAt: b.endedAt ?? null, background: b.input.run_in_background === true });
+    runRead.set(b, { result: b.result, value });
+    if (value) return value;
   }
-  const value = latestTestRun(runs);
-  testsRead = { blocks, value };
-  return value;
+  return NO_TEST_RUN;
 }
 
 export function liveValue(s: AppState, sessionId: string, name: AgentViewLiveName): AgentViewLiveValue | undefined {
@@ -79,12 +103,19 @@ export function liveValue(s: AppState, sessionId: string, name: AgentViewLiveNam
  * `ask` takes the view's message unread and holds it to the schema: an unknown name, an extra field or
  * an ask already held does nothing.
  */
-export function agentViewLiveFeed(d: { read: (name: AgentViewLiveName) => AgentViewLiveValue | undefined; post: (name: AgentViewLiveName, value: AgentViewLiveValue) => void; ms?: number }) {
+export function agentViewLiveFeed(d: { read: (name: AgentViewLiveName) => AgentViewLiveValue | undefined; post: (name: AgentViewLiveName, value: AgentViewLiveValue) => void; ms?: number; now?: () => number }) {
   const ms = d.ms ?? AGENT_VIEW_LIVE_MS;
+  const now = d.now ?? Date.now;
   const asked = new Set<AgentViewLiveName>();
   const sent = new Map<AgentViewLiveName, string>();
+  // When each name was last read. Kept when a view stops asking, so asking again and again is held to
+  // the same one read a second; the timer brings the value the moment that second is up.
+  const readAt = new Map<AgentViewLiveName, number>();
   let timer: ReturnType<typeof setInterval> | null = null;
   const tell = (name: AgentViewLiveName) => {
+    const at = now();
+    if (at - (readAt.get(name) ?? -Infinity) < ms) return;
+    readAt.set(name, at);
     const value = d.read(name);
     if (value === undefined) return;
     const json = JSON.stringify(value);
@@ -106,7 +137,7 @@ export function agentViewLiveFeed(d: { read: (name: AgentViewLiveName) => AgentV
         return;
       }
       asked.add(name);
-      // The value as it stands now, at once: a view drawn again has it on its first frame.
+      // The value as it stands now, at once (or when its second is up): a view drawn again has it on its first frame.
       tell(name);
       if (timer === null) timer = setInterval(tick, ms);
     },

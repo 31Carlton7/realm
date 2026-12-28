@@ -1,5 +1,6 @@
 import type { DelegatedChild, DelegationOutcome } from "@realm/contracts";
 import { isLive, type SubagentState } from "@realm/view";
+import type { HarnessAgent } from "../session/DelegatedRuns";
 
 /**
  * Where one sub-agent stands, in the words its lead's Agents tab and transcript use for it: the state
@@ -57,6 +58,18 @@ const ORDER: Record<SubagentState, number> = { waiting: 0, working: 1, queued: 1
 /** The tab's order: by `ORDER`, then by when each started, oldest first. A sorted copy. */
 export function orchestratorOrder<T extends { startedAt: number }>(children: readonly T[], stateOf: (c: T) => SubagentState): T[] {
   return [...children].sort((a, b) => ORDER[stateOf(a)] - ORDER[stateOf(b)] || a.startedAt - b.startedAt);
+}
+
+/** One card of the tab: a delegated child, or one of the lead's own harness sub-agents. */
+export type AgentsTabEntry = { startedAt: number; child?: DelegatedChild; harness?: HarnessAgent };
+
+/** The tab's cards, in its order: the delegated children and the lead's own harness sub-agents together. */
+export function agentsTabEntries(children: readonly DelegatedChild[], own: readonly HarnessAgent[], childState: (c: DelegatedChild) => SubagentState): {
+  ordered: AgentsTabEntry[]; stateOf: (e: AgentsTabEntry) => SubagentState;
+} {
+  const stateOf = (e: AgentsTabEntry): SubagentState => e.harness ? e.harness.state : childState(e.child!);
+  const entries: AgentsTabEntry[] = [...children.map((c) => ({ startedAt: c.startedAt, child: c })), ...own.map((h) => ({ startedAt: h.startedAt, harness: h }))];
+  return { ordered: orchestratorOrder(entries, stateOf), stateOf };
 }
 
 /** The roll-up over the cards, in words, most urgent first: "1 needs you · 3 running · 1 done". */

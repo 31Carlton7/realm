@@ -291,7 +291,7 @@ const FOLLOWS = String.raw`<style>.k{color:var(--text-2);width:70px;display:inli
 <script>window.__live = {}; window.__told = 0;
 realm.live("tests", (t) => { __live.tests = t; __told++; tests.textContent = t.state === "none" ? "No run yet" : t.state + (t.failed === null ? "" : " · " + t.passed + " passed, " + t.failed + " failed") + (t.failing.length ? " · " + t.failing.join(", ") : ""); });
 realm.live("agents", (a) => { __live.agents = a; __told++; agents.textContent = a.length + " sub-agents"; kids.replaceChildren(...a.map((x) => { const li = document.createElement("li"); li.textContent = x.title + ": " + x.state; return li; })); });
-realm.live("spend", (s) => { __live.spend = s; __told++; spend.textContent = s.tokens + " tokens" + (s.costUsd === null ? "" : " · $" + s.costUsd.toFixed(2)); });</script>`;
+realm.live("spend", (s) => { __live.spend = s; __told++; spend.textContent = s.output + " output · " + s.turns + " turns" + (s.costUsd === null ? "" : " · $" + s.costUsd.toFixed(2)); });</script>`;
 /** Asks 10,000 times, for names that are not values and with fields more, from a child frame too, and tries to
  *  send what it is told out by fetch, an image, a beacon, a WebSocket and CSS. Not by location: a view that
  *  leaves is taken away, which the nav part proves; here it would take the view's own record with it. */
@@ -1245,7 +1245,7 @@ async function pictureSet(name, take) {
 const followed = async () => (await frames(`JSON.stringify({ live: window.__live ?? null, told: window.__told ?? 0, text: [tests.textContent, agents.textContent, spend.textContent, kids.textContent] })`))
   .map((f) => { try { return JSON.parse(f.data); } catch { return null; } }).find((d) => d && d.live) ?? null;
 const realmOwn = () => ev(`(() => { const s = ${STORE}.getState(); const u = s.transcripts[${js(sessionId)}]?.t.usage;
-  return { usage: u ? { costUsd: u.costUsd, tokens: u.inputTokens + u.outputTokens } : null, kids: (s.subagents[${js(sessionId)}] ?? []).map((c) => ({ title: c.session.title, status: s.sessionStatus[c.session.id] ?? c.session.status, outcome: c.outcome })) }; })()`);
+  return { usage: u ? { costUsd: u.costUsd, context: u.contextTokens ?? 0, output: u.outputTokens, turns: u.numTurns } : null, kids: (s.subagents[${js(sessionId)}] ?? []).map((c) => ({ title: c.session.title, status: s.sessionStatus[c.session.id] ?? c.session.status, outcome: c.outcome })) }; })()`);
 
 async function liveFollow() {
   await send("follow the run");
@@ -1264,7 +1264,7 @@ async function liveFollow() {
   await settle();
   v = await followed();
   let own = await realmOwn();
-  row("live: spend is Realm's own number for the session", own.usage && v.live.spend.tokens === own.usage.tokens && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null) && v.live.spend.estimated === false, { view: v.live.spend, realm: own.usage, text: v.text[2] });
+  row("live: spend is Realm's own number for the session", own.usage && v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null)  && !("estimated" in v.live.spend), { view: v.live.spend, realm: own.usage, text: v.text[2] });
   await shot("live-mid", sectionOf("Run board"));
 
   await send("tests go green");
@@ -1281,7 +1281,7 @@ async function liveFollow() {
   await settle();
   v = await followed();
   own = await realmOwn();
-  row("live: spend still matches after the run", v.live.spend.tokens === own.usage.tokens && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null), { view: v.live.spend, realm: own.usage });
+  row("live: spend still matches after the run", v.live.spend.context === own.usage.context && v.live.spend.output === own.usage.output && v.live.spend.turns === own.usage.turns && (own.usage.costUsd > 0 ? v.live.spend.costUsd === own.usage.costUsd : v.live.spend.costUsd === null), { view: v.live.spend, realm: own.usage });
   const told = v.told;
   await sleep(4000);
   row("live: nothing is sent when nothing changed", (await followed()).told === told, { before: told, after: (await followed()).told });
