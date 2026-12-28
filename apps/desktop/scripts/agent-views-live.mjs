@@ -334,7 +334,6 @@ async function shot(name, selector) {
     return { x: Math.max(0, r.x - 8), y: Math.max(0, r.y - 8), width: r.width + 16, height: r.height + 16, inside: r.y >= 0 && r.bottom <= innerHeight, under: !!hit && el.contains(hit) }; })()`;
   const tries = [];
   for (let i = 0; i < 4; i++) {
-    await wheelOverTranscript(selector);
     if (!(await ev(`(() => { const el = ${selector}; el?.scrollIntoView({ block: "center" }); return !!el; })()`))) { row(`picture ${name}`, false, "nothing to capture"); return; }
     let prev = null;
     const still = await until(async () => { await sleep(250); const p = await ev(place); const same = p && prev && js(p) === js(prev); prev = p; return same ? p : null; }, 5000, `${name} to hold still`).catch(() => prev);
@@ -361,31 +360,25 @@ async function groundForPictures() {
 const send = (text) => api.call("sessions.send", { id: sessionId, text });
 const STORE = `(() => { const el = document.querySelector('.app'); const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   for (let f = el?.[k]; f; f = f.return) { const v = f.memoizedProps?.value; if (v && typeof v.getState === 'function') return v; } return null; })()`;
-/** A person scrolls with the wheel, and a wheel over the transcript ends a prompt's landing (Transcript's
- *  onWheel). A bare scrollIntoView does not: the landing still owns the scroll, and the next change of
- *  height above the landed prompt writes its old place back. One wheel notch over the transcript, beside
- *  any frame, goes first. */
-async function wheelOverTranscript(selector) {
-  const at = await ev(`(() => { const t = (${selector})?.closest(".transcript"); if (!t) return null; const r = t.getBoundingClientRect(), y = r.top + r.height / 2;
-    for (const x of [r.left + 4, r.right - 4]) { const hit = document.elementFromPoint(x, y); if (hit && t.contains(hit) && hit.tagName !== "IFRAME") return { x, y }; } return null; })()`);
-  if (at) await input("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY: -1 });
-  return !!at;
-}
 /** Brings a view on screen, so its frame is started (AgentView starts one only near the visible part). */
-const reveal = async (title) => {
-  await wheelOverTranscript(sectionOf(title));
-  return ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
-};
+const reveal = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return false; s.scrollIntoView({ block: "center" }); return true; })()`);
 /** What a reveal did, for a row that failed or timed out: the transcript's scroll before scrollIntoView,
  *  right after it, a frame later and 250 ms later, its size, whether a prompt is landing, and what the
  *  section holds then. */
 const scrollRecord = (selector) => ev(`(async () => { const s = ${selector}; if (!s) return { section: false };
   const t = s.closest(".transcript"); const top = () => t?.scrollTop ?? null;
+  // The Transcript's refs in hook order (an element as "el", a function as "fn"), to tell which guard held.
+  const refs = () => { const k = t && Object.keys(t).find((x) => x.startsWith("__reactFiber$")); let f = k ? t[k] : null; while (f && typeof f.type !== "function") f = f.return;
+    const out = []; for (let h = f?.memoizedState; h; h = h.next) { const v = h.memoizedState;
+      if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && "current" in v) { const c = v.current;
+        out.push(c === null || c === undefined ? null : typeof c === "function" ? "fn" : c instanceof Element ? "el" : typeof c === "object" ? "obj" : c); } } return out; };
+  const refsBefore = refs(), clientWidth = t?.clientWidth ?? null;
+  const scrolls = []; const heard = () => scrolls.push(t.scrollTop); t?.addEventListener("scroll", heard);
   const before = top(); s.scrollIntoView({ block: "center" }); const now = top();
-  await new Promise((r) => requestAnimationFrame(() => r())); const frame = top();
-  await new Promise((r) => setTimeout(r, 250)); const later = top();
+  await new Promise((r) => requestAnimationFrame(() => r())); const frame = top(); const refsFrame = refs();
+  await new Promise((r) => setTimeout(r, 250)); const later = top(); t?.removeEventListener("scroll", heard);
   const r = s.getBoundingClientRect();
-  return { before, now, frame, later, scrollHeight: t?.scrollHeight ?? null, clientHeight: t?.clientHeight ?? null, landing: t?.getAttribute("data-landing") ?? null,
+  return { before, now, frame, later, scrolls, clientWidth, refsBefore, refsFrame, refsLater: refs(), scrollHeight: t?.scrollHeight ?? null, clientHeight: t?.clientHeight ?? null, landing: t?.getAttribute("data-landing") ?? null,
     rect: { y: Math.round(r.y), height: Math.round(r.height), bottom: Math.round(r.bottom) }, innerHeight, state: s.dataset.state ?? null,
     iframe: !!s.querySelector("iframe"), line: !!s.querySelector(".agent-view-left") }; })()`);
 const frameHeight = (title) => ev(`(() => { const s = ${sectionOf(title)}; if (!s) return null; s.scrollIntoView({ block: "center" }); return s.querySelector("iframe")?.getBoundingClientRect().height ?? null; })()`);
