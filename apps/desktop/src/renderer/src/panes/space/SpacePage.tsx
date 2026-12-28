@@ -234,8 +234,10 @@ function TeamTab({ spaceId }: { spaceId: string }) {
   const run = useApp((s) => s.run);
   const now = Date.now();
   const members = teammates ?? [];
+  const columns = useApp((s) => s.teamBoardView) === "board" && members.length > 0;
   return (
-    <div className="sf-page space-team">
+    // As columns the board takes the pane's width, and the Team list and the cost under it take the same.
+    <div className="sf-page space-team" data-board={columns || undefined}>
       {members.length > 0 && <TeamBoard spaceId={spaceId} members={members} />}
       <div className="sf-sec">
         <span className="t">Team</span><span className="n">{members.length}</span>
@@ -707,6 +709,7 @@ export function SpacePage({ item }: PaneProps) {
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const tab = useApp((s) => s.spacePageTab[spaceId] ?? "general");
   usePageSection(tab);
+  const boardWide = useApp((s) => s.teamBoardView === "board" && (s.teammates[spaceId]?.length ?? 0) > 0);
   const tint = useSpaceTint(space?.color);
   const picture = useSpacePicture(space?.icon ?? "");
 
@@ -727,7 +730,7 @@ export function SpacePage({ item }: PaneProps) {
           {WORK_PAGES.map((p) => <RailTab key={p.id} spaceId={spaceId} itemId={item.id} page={p} on={page.id === p.id} />)}
         </fieldset>
         </PageRail>
-        <PageScroll wide={page.id === "tasks"}>
+        <PageScroll wide={page.id === "tasks" || (page.id === "team" && boardWide)}>
           {/* A space's page is about one thing, the space, so its head is the space — its icon in its
               colour and its name — and the section it shows is the line under it (design.md). */}
           {page.id !== "general" && (

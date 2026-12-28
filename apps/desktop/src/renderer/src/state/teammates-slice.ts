@@ -34,6 +34,8 @@ export type TeammatesSlice = {
   teamAccess: Record<string, TeamAccess>;
   /** By space: its team board, held wherever there are teammates, and read again when a row changes. */
   teamBoard: Record<string, BoardRow[]>;
+  /** How every space's Team page lays its board out, the columns unless the list was picked (`ui.teamBoardView`). */
+  teamBoardView: TeamBoardView;
 
   /** One space's teammates again, or every space's, and the sessions held for them. */
   refreshTeammates(spaceId?: string): Promise<void>;
@@ -49,6 +51,7 @@ export type TeammatesSlice = {
   hydrateTeamGroupFolds(): Promise<void>;
   setTeamGroupFolded(spaceId: string, group: string, folded: boolean): Promise<void>;
   loadTeamBoard(spaceId: string): Promise<void>;
+  setTeamBoardView(view: TeamBoardView): Promise<void>;
   /** `teams.board.changed`: read again where held. */
   teamBoardChanged(spaceId: string): Promise<void>;
   loadTeamAccess(spaceId: string): Promise<void>;
@@ -59,6 +62,9 @@ export type TeammatesSlice = {
   /** The Undo on a `team_set_access` line, which must carry `data-no-agent` too. */
   undoTeammateAccess(id: string, from: TeammatePermissionMode, to: TeammatePermissionMode): Promise<void>;
 };
+
+/** The team board by stage in columns, or under whoever acts next in a list. */
+export type TeamBoardView = "board" | "list";
 
 type Host = TeammatesSlice & {
   spaces: readonly { id: string }[];
@@ -79,8 +85,12 @@ export function teammatesSlice<S extends Host>(
 ): TeammatesSlice {
   const putSpace = (spaceId: string, list: Teammate[]) =>
     set({ teammates: { ...get().teammates, [spaceId]: ordered(list.filter((t) => !t.archived)) } });
+  // The board's view is read with the first board, so the page never draws one view and then the other.
+  let viewRead: Promise<void> | null = null;
+  const readView = () => viewRead ??= api.getSetting("ui.teamBoardView")
+    .then((v) => { if (v === "list") set({ teamBoardView: "list" }); }, () => undefined);
   return {
-    teammates: {}, teammateSessions: {}, teamGroupsFolded: [], teamAccess: {}, teamBoard: {},
+    teammates: {}, teammateSessions: {}, teamGroupsFolded: [], teamAccess: {}, teamBoard: {}, teamBoardView: "board",
 
     async refreshTeammates(spaceId) {
       const ids = spaceId ? [spaceId] : get().spaces.map((s) => s.id);
@@ -122,8 +132,12 @@ export function teammatesSlice<S extends Host>(
     },
     teammateUsage: (p) => api.teammateUsage(p),
     async loadTeamBoard(spaceId) {
-      const rows = await api.teamBoard(spaceId);
+      const [rows] = await Promise.all([api.teamBoard(spaceId), readView()]);
       set({ teamBoard: { ...get().teamBoard, [spaceId]: rows } });
+    },
+    async setTeamBoardView(view) {
+      set({ teamBoardView: view });
+      await api.setSetting("ui.teamBoardView", view);
     },
     async teamBoardChanged(spaceId) {
       if (get().teamBoard[spaceId]) await get().loadTeamBoard(spaceId);
