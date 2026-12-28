@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 /** The Hugeicons Pro pack. It is an optional dependency: pnpm installs it where the registry token is
@@ -15,6 +14,12 @@ export const HUGEICONS_PRO_SOLID_V4 = "@hugeicons-pro/core-solid-standard-v4";
  *  nothing, which resolves as missing, the same as no link at all. */
 export function hasHugeiconsPro(pack = HUGEICONS_PRO): boolean {
   try {
+    // Not `import { createRequire } from "node:module"`: the server bundles this package beside its own
+    // banner's import of it, and a second one stops the bundle parsing (bundle-banner.test.ts).
+    const { createRequire } = process.getBuiltinModule("node:module") as typeof import("node:module");
+    // Not `import { createRequire } from "node:module"`: the server bundle inlines this package beside a
+    // banner that already imports it, and a second import is a SyntaxError at boot (bundle-banner.test.ts).
+    const { createRequire } = process.getBuiltinModule("node:module") as typeof import("node:module");
     createRequire(import.meta.url).resolve(pack);
     return true;
   } catch {
