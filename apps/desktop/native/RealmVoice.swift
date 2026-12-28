@@ -11,7 +11,7 @@
 //   {"t":"audio","pcm":"<base64 Int16 LE>"} the utterance's next samples, 16 kHz mono
 //   {"t":"end"}                            the utterance is over: finalise it
 //   {"t":"cancel"}                         drop the utterance
-//   {"t":"warm"}                           get a voice ready, so the first sentence is not late
+//   {"t":"warm","voice":"<identifier>"?}   get a voice ready, so the first sentence is not late
 //   {"t":"speak","id":"…","text":"…","voice":"<identifier>"?,"rate":1.0?}
 //   {"t":"hush"}                           stop speaking and drop everything queued
 // Events on stdout:
@@ -42,6 +42,9 @@
 //   {"t":"tap","state":"capturing"|"needs permission"|"denied"|"failed","message":"…"}
 //   {"t":"error","source":S,"message":"…"}
 //   {"t":"stopped"}
+//
+// `realmvoice voices` prints this Mac's voices for its language, best first, and exits:
+//   [{"id":"<identifier>","name":"…","language":"en-US"}]
 //
 // Build: swiftc -O -o bin/realmvoice RealmVoice.swift   (see scripts/build-native.mjs)
 // Exits when stdin closes (parent gone).
@@ -403,10 +406,15 @@ final class Speaker {
 
   init(locale: Locale) { fallbackVoice = usableVoices(for: locale).first }
 
+  /// The voice asked for, or the best one here when it has since been removed.
+  private func chosen(_ voice: String?) -> AVSpeechSynthesisVoice? {
+    voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? fallbackVoice
+  }
+
   /// Main queue only.
   func speak(id: String, text: String, voice: String?, rate: Double?) {
     let utterance = AVSpeechUtterance(string: text)
-    utterance.voice = voice.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? fallbackVoice
+    utterance.voice = chosen(voice)
     let scale = min(max(rate ?? 1, 0.5), 2)
     utterance.rate = min(AVSpeechUtteranceDefaultSpeechRate * Float(scale), AVSpeechUtteranceMaximumSpeechRate)
     queue.append((id, utterance))
@@ -451,9 +459,9 @@ final class Speaker {
 
   /// The first sentence a synthesizer speaks takes most of a second to start; this pays that before
   /// anyone is waiting on it.
-  func warm() {
+  func warm(voice: String?) {
     let utterance = AVSpeechUtterance(string: " ")
-    utterance.voice = fallbackVoice
+    utterance.voice = chosen(voice)
     synthesizer.write(utterance) { _ in }
   }
 }
@@ -490,6 +498,11 @@ func theSpeaker() -> Speaker {
   let made = Speaker(locale: Locale.current)
   speaker = made
   return made
+}
+if CommandLine.arguments.dropFirst().first == "voices" {
+  let voices = usableVoices(for: Locale.current).map { ["id": $0.identifier, "name": $0.name, "language": $0.language] }
+  FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: voices))
+  exit(0)
 }
 let continuous = CommandLine.arguments.dropFirst().first == "continuous"
 
@@ -537,7 +550,7 @@ let reader = Thread {
         if let b64 = command["pcm"] as? String, let bytes = Data(base64Encoded: b64), let buffer = pcmBuffer(bytes) { listener?.feed(buffer) }
       case "end": listener?.end()
       case "cancel": listener?.cancel()
-      case "warm": theSpeaker().warm()
+      case "warm": theSpeaker().warm(voice: command["voice"] as? String)
       case "speak":
         if let id = command["id"] as? String, let text = command["text"] as? String {
           theSpeaker().speak(id: id, text: text, voice: command["voice"] as? String, rate: command["rate"] as? Double)

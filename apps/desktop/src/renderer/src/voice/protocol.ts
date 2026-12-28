@@ -23,7 +23,7 @@ export type HelperCommand =
   | { t: "listen"; turn: number }
   | { t: "end" }
   | { t: "cancel" }
-  | { t: "warm" }
+  | { t: "warm"; voice?: string }
   | { t: "speak"; id: string; text: string; voice?: string; rate?: number }
   | { t: "hush" };
 

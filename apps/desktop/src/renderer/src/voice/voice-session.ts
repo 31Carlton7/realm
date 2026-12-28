@@ -142,7 +142,8 @@ export class VoiceSession {
     }
     if (this.stopped) { audio.stop(); return; }
     this.started = true;
-    helper.command({ t: "warm" });
+    const { voice } = this.deps.prefs();
+    helper.command({ t: "warm", ...(voice ? { voice } : {}) });
     this.offs.push(session.subscribe(() => this.narrate()));
     // The phase and the sentence on screen read the audio clock, which moves without telling anyone.
     this.tick = setInterval(() => this.update({ said: this.sayingNow() }), 100);

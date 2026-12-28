@@ -279,6 +279,8 @@ interface Window {
       command(command: Record<string, unknown>): void;
       audio(pcm: Uint8Array): void;
       stop(): void;
+      /** This Mac's own voices for its language, best first. */
+      voices(): Promise<{ id: string; name: string; language: string }[]>;
       onEvent(cb: (event: unknown) => void): () => void;
     };
     /** A meeting's transcript, the speech helper's continuous mode; its wire is voice/transcript.ts. */
