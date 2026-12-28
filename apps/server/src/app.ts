@@ -1552,8 +1552,8 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
       const only = browserAgents?.sessionToolset(sessionId);
       if (only) return only;
       // A reviewer child, and an agent_run child that has SPENT its depth budget, lose the whole
-      // realm-agent provider here. With the production depth of one that is every agent_run child:
-      // only the main session orchestrates. One that still has budget (a `maxDepth` override) keeps it and is narrowed
+      // realm-agent provider here: with Sub-agents can start their own off, every agent_run child.
+      // One that may still delegate keeps it and is narrowed
       // to the agent_run family by the provider's own `tools()` — the coarse gateway hammer cannot
       // express "this provider, but only four of its tools", and inventing a shape that could would
       // put per-tool delegation policy in the gateway, which is exactly where it does not belong.
@@ -1951,6 +1951,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents, items,
     deferred, fallbackKind: opts.agentRun?.fallbackKind ?? opts.browserAgent?.fallbackKind, timeouts: opts.agentRun?.timeouts, maxDepth: opts.agentRun?.maxDepth,
+    strain: { memory: () => resourcesLate?.pressure() ?? "unknown", plans: () => planLimits.list() },
     // A model named by a delegating agent resolves against the same probe rows the model picker
     // draws, so "GPT-6 Luna" in a tool call and "GPT-6 Luna" in the picker are the same model.
     // `refresh` is only reached once the rows are too old to trust a "no such model", so it forces:

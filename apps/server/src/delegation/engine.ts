@@ -151,6 +151,11 @@ export class DelegationEngine {
     return n;
   }
 
+  /** How many sub-agents are at work across Realm: the runs holding a slot, less those being set up. */
+  atWork(): number {
+    return this.occupied() - this.reserved;
+  }
+
   /** Take a slot for a run about to be set up, or null when it has to wait its turn (`queue`). The
    *  answer gives the slot back: call it once the run has begun, or was refused after all. */
   reserve(): (() => void) | null {
