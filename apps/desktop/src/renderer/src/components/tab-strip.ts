@@ -114,15 +114,20 @@ export const SETTLE_MS = 200;
  * resize needs no script; this only reads each scroller's two widths, on its resize and when the
  * tabs in them change (`tabs`, a key of each scroller's ids), never a tab's box. `settled` runs once
  * when the strip starts to run over and once after each resize settles, never per frame of one.
+ * `pins` says whether the pinned tabs' scroller, drawn only some of the time, is there to watch.
  */
-export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | null>[], tabs: string, settled?: () => void): boolean {
+export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | null>[], tabs: string, pins: boolean, settled?: () => void): boolean {
   const [over, setOver] = useState(false);
   const onSettled = useRef(settled);
   onSettled.current = settled;
+  const drawn = () => scrollers.map((r) => r.current).filter((el): el is HTMLElement => !!el);
+  const measure = () => setOver(drawn().some((el) => overflows(el.scrollWidth, el.clientWidth)));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; which tabs each holds is what moves
+  useLayoutEffect(measure, [tabs]);
+  /* One observer for as long as the scrollers last, never one per list of tabs: an observer reports
+     every box it starts on, which would read as a resize and pull a strip scrolled by hand back to
+     the tab showing. */
   useLayoutEffect(() => {
-    const els = scrollers.map((r) => r.current).filter((el): el is HTMLElement => !!el);
-    const measure = () => setOver(els.some((el) => overflows(el.scrollWidth, el.clientWidth)));
-    measure();
     if (typeof ResizeObserver === "undefined") return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ro = new ResizeObserver(() => {
@@ -130,10 +135,10 @@ export function useStripOverflows(scrollers: readonly RefObject<HTMLElement | nu
       clearTimeout(timer);
       timer = setTimeout(() => onSettled.current?.(), SETTLE_MS);
     });
-    for (const el of els) ro.observe(el);
+    for (const el of drawn()) ro.observe(el);
     return () => { ro.disconnect(); clearTimeout(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; which tabs each holds is what moves
-  }, [tabs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the refs are stable; only the pins' scroller comes and goes
+  }, [pins]);
   // After the render that brings Show all tabs in, which takes its width from the scroller.
   useLayoutEffect(() => { if (over) onSettled.current?.(); }, [over]);
   return over;

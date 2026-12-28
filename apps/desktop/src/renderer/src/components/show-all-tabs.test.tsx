@@ -18,19 +18,24 @@ const TABS: ListedTab[] = [
   { id: "c", title: "Charlie", icon: null, closeLabel: "Close Charlie", sound: { audible: false, muted: true } },
 ];
 
-/** A strip's list, holding its tabs and the one showing as the strip would. */
-function Strip({ shown = true, onShow = () => {} }: { shown?: boolean; onShow?: (id: string) => void }) {
+/** A strip and its list, holding its tabs and the one showing. It runs over past `room` tabs. */
+function Strip({ shown = true, room = 0, onShow = () => {} }: { shown?: boolean; room?: number; onShow?: (id: string) => void }) {
   const [tabs, setTabs] = useState(TABS);
   const [active, setActive] = useState("a");
   return (
-    <ShowAllTabs shown={shown} tabs={tabs} activeId={active}
-      onShow={(id) => { onShow(id); setActive(id); }}
-      onClose={(id) => setTabs((ts) => ts.filter((t) => t.id !== id))} />
+    <>
+      {tabs.map((t) => <button key={t.id} data-testid={`tab-${t.id}`}>{t.title}</button>)}
+      <ShowAllTabs shown={shown && tabs.length > room} tabs={tabs} activeId={active}
+        labelOf={(id) => screen.queryByTestId(`tab-${id}`)}
+        onShow={(id) => { onShow(id); setActive(id); }}
+        onClose={(id) => setTabs((ts) => ts.filter((t) => t.id !== id))} />
+    </>
   );
 }
 const open = () => fireEvent.click(screen.getByRole("button", { name: "Show all tabs" }));
 const list = () => screen.getByRole("listbox", { name: "Tabs" });
 const rows = () => within(list()).getAllByRole("option");
+const titles = () => rows().map((r) => r.querySelector(".tabs-list-title")?.textContent);
 const lit = () => rows().find((r) => r.hasAttribute("data-active"))?.textContent;
 
 describe("Show all tabs", () => {
@@ -100,6 +105,109 @@ describe("Show all tabs", () => {
     open();
     fireEvent.keyDown(list(), { key: "Escape" });
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("says it opens a dialog, which is what the list stands in", () => {
+    // THE MUTANT: "listbox", which has a screen reader promise a list where a dialog opens.
+    render(<Strip />);
+    open();
+    expect(screen.getByRole("button", { name: "Show all tabs" })).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.getByRole("dialog", { name: "All tabs" })).toContainElement(list());
+  });
+
+  it("closes the lit row on Delete or Backspace, and keeps the keyboard in the list", () => {
+    const onShow = vi.fn();
+    render(<Strip onShow={onShow} />);
+    open();
+    fireEvent.keyDown(list(), { key: "Delete" });
+    expect(titles()).toEqual(["Pinned notes", "Bravo", "Charlie"]);
+    fireEvent.keyDown(list(), { key: "ArrowUp" });
+    fireEvent.keyDown(list(), { key: "Backspace" });
+    expect(titles()).toEqual(["Bravo", "Charlie"]);
+    expect(list()).toHaveFocus();
+    expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it("asks before Delete deletes, and a held key never answers for the person", () => {
+    // THE MUTANT: a key's repeats taken as presses, so holding Delete arms a page and deletes it.
+    render(<Strip />);
+    open();
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
+    fireEvent.keyDown(list(), { key: "Delete" });
+    fireEvent.keyDown(list(), { key: "Delete", repeat: true });
+    expect(rows()).toHaveLength(4);
+    expect(within(rows()[2]!).getByRole("button", { name: "Really delete Bravo?" })).toBeTruthy();
+    fireEvent.keyDown(list(), { key: "Delete" });
+    expect(titles()).toEqual(["Pinned notes", "Alpha", "Charlie"]);
+  });
+
+  it("has Tab reach the lit row's × and no other, and Return there press it rather than show the tab", () => {
+    // THE MUTANTS: every × out of the Tab order, or the list's own Return taking the key from the button.
+    const onShow = vi.fn();
+    render(<Strip onShow={onShow} />);
+    open();
+    fireEvent.keyDown(list(), { key: "ArrowDown" });
+    expect(within(list()).getAllByRole("button").filter((b) => b.tabIndex === 0).map((b) => b.getAttribute("aria-label"))).toEqual(["Delete Bravo"]);
+    const close = within(rows()[2]!).getByRole("button");
+    close.focus();
+    // jsdom presses no button on Return: the key left alone is what lets the browser do it.
+    expect(fireEvent.keyDown(close, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(close, { key: " " })).toBe(true);
+    expect(onShow).not.toHaveBeenCalled();
+    fireEvent.click(close);
+    // Asked in place, with the keyboard still on the button that asks.
+    expect(within(rows()[2]!).getByRole("button", { name: "Really delete Bravo?" })).toHaveFocus();
+    fireEvent.click(document.activeElement!);
+    expect(titles()).toEqual(["Pinned notes", "Alpha", "Charlie"]);
+    expect(list()).toHaveFocus();
+  });
+
+  it("takes the keyboard back to the list when the arrows leave a row's ×", () => {
+    // THE MUTANT: the keyboard left on one row's × while another row is lit.
+    render(<Strip />);
+    open();
+    const close = within(rows()[1]!).getByRole("button", { name: "Close Alpha" });
+    close.focus();
+    fireEvent.keyDown(close, { key: "ArrowDown" });
+    expect(lit()).toContain("Bravo");
+    expect(list()).toHaveFocus();
+  });
+
+  it("goes back to its button, or to the tab showing once closing tabs has taken the button away", () => {
+    // THE MUTANT: the keyboard given to a button that goes with the list, and so to nothing.
+    render(<Strip room={3} />);
+    open();
+    fireEvent.keyDown(list(), { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Show all tabs" })).toHaveFocus();
+    open();
+    fireEvent.keyDown(list(), { key: "End" });
+    fireEvent.keyDown(list(), { key: "Delete" });
+    fireEvent.keyDown(list(), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Show all tabs" })).toBeNull();
+    expect(screen.getByTestId("tab-a")).toHaveFocus();
+  });
+
+  it("goes to the tab picked, not the one that was showing, when the button has gone", () => {
+    render(<Strip room={3} />);
+    open();
+    fireEvent.keyDown(list(), { key: "End" });
+    fireEvent.keyDown(list(), { key: "Delete" });
+    fireEvent.keyDown(list(), { key: "Home" });
+    fireEvent.keyDown(list(), { key: "Enter" });
+    expect(screen.getByTestId("tab-pin")).toHaveFocus();
+  });
+
+  it("gives the keyboard back to the field that had it when the button was pressed", () => {
+    // THE MUTANT: the field forgotten before the list hands the keyboard back.
+    render(<><textarea aria-label="Prompt" /><Strip /></>);
+    const field = screen.getByRole("textbox", { name: "Prompt" });
+    const button = screen.getByRole("button", { name: "Show all tabs" });
+    field.focus();
+    fireEvent.pointerDown(button);
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.keyDown(list(), { key: "Escape" });
+    expect(field).toHaveFocus();
   });
 
   it("stays while its list is up, though the strip has stopped running over", () => {
