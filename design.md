@@ -1857,6 +1857,12 @@ state change.
 - Provider, model, mode, workspace, and connector context belong near the composer because they
   change what the next send means.
 - Keep raw logs and exhaustive tool detail available without making them compete with the result.
+- A picture or video being made is said in its generator's own row, not in a card under it (the
+  owner: "could we do something different?"). The row reads "Generating image" with the prompt
+  and any stated size, and leads with a frame in the shape of what is coming that fills with the
+  accent a few times, then stands empty beside the spinner every running row has: a frame left full
+  reads as done while the picture is a minute away. Done, it reads "Generated image" at the same
+  height, so nothing below it moves.
 - The files a reply names are one set, and a set lines up: every row the same tile, so every name
   starts at one x, and a picture fills that tile, cropped to its top, rather than widening it or
   shrinking to a strip inside it. A fact every row shares is said once or not at all; the session's
