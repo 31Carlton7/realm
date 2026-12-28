@@ -4,12 +4,12 @@ import { agentsTabEntries, childTitle, isLive, subagentState, type SubagentState
 import { harnessAgents } from "../session/DelegatedRuns";
 import { sessionSpend } from "../session/session-spend";
 import type { Block } from "../session/transcript-model";
-import { latestTestRun, testRunValue } from "./live-tests";
+import { latestTestRun, shellScript, testRunValue } from "./live-tests";
 
 const NO_TEST_RUN = latestTestRun([]);
 
 /**
- * What a view the agent wrote can follow about its own session (slice 4): read from what this window
+ * What a view the agent wrote can follow about its own session: read from what this window
  * already holds, in the words and numbers Realm's own surfaces use. Undefined when this window does
  * not hold it (a session on another computer whose transcript is not loaded here): then nothing is sent.
  */
@@ -55,7 +55,6 @@ export function liveSpend(s: AppState, sessionId: string): AgentViewLiveSpend | 
 }
 
 const SHELL_TOOLS = new Set(["Bash", "exec_command", "shell", "local_shell"]);
-const SHELL = /^(ba|z|da|k)?sh$/;
 
 /** A tool block's command line, when it ran one. Codex's array form `["bash", "-lc", script]` is its script. */
 export function commandOf(block: Extract<Block, { kind: "tool" }>): string | null {
@@ -64,7 +63,8 @@ export function commandOf(block: Extract<Block, { kind: "tool" }>): string | nul
   if (typeof c === "string") return c;
   if (!Array.isArray(c) || !c.every((w) => typeof w === "string")) return null;
   const words = c as string[];
-  if (words.length === 3 && SHELL.test(words[0]!.split("/").at(-1)!) && /^-[a-z]*c[a-z]*$/.test(words[1]!)) return words[2]!;
+  const script = words.length === 3 ? shellScript(words) : null;
+  if (script !== null) return script;
   // Each word as the shell would have it, so a word with a space or an operator in it stays one word.
   return words.map((w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`)).join(" ");
 }
@@ -97,8 +97,7 @@ export function liveValue(s: AppState, sessionId: string, name: AgentViewLiveNam
 /**
  * One view's live values: what it asked for, read and told at most once per `ms`, only when changed,
  * the last one always. While it asks for nothing there is no timer and no read at all; the store is
- * never subscribed to, so a long transcript's every change costs a view nothing. A read runs at most
- * once a second per view, whatever the session does.
+ * never subscribed to, so a long transcript's every change costs a view nothing.
  *
  * `ask` takes the view's message unread and holds it to the schema: an unknown name, an extra field or
  * an ask already held does nothing.

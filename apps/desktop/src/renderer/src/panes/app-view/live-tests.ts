@@ -14,6 +14,12 @@ export type CommandRun = {
   background?: boolean;
 };
 
+/** The script of a shell started with one, as Codex runs every command: `/bin/zsh -lc 'pnpm vitest run'`. */
+export function shellScript(words: readonly string[]): string | null {
+  const [sh, flag, script] = words;
+  return sh && /^(ba|z|da|k)?sh$/.test(sh.split("/").at(-1)!) && flag && /^-[a-z]*c[a-z]*$/.test(flag) && script !== undefined ? script : null;
+}
+
 type Segment = {
   words: string[];
   /** The operator after it: "&&", "||", "|", ";", "&", or "" at the end. */
@@ -140,9 +146,8 @@ function segments(command: string): Segment[] {
   }
   endSegment("");
   return out.flatMap((seg) => {
-    // A shell started with a script, as Codex runs every command: `/bin/zsh -lc 'pnpm vitest run'`.
-    const [sh, flag, script] = seg.words;
-    if (sh && /^(ba|z|da|k)?sh$/.test(sh.split("/").at(-1)!) && flag && /^-[a-z]*c[a-z]*$/.test(flag) && script !== undefined) {
+    const script = shellScript(seg.words);
+    if (script !== null) {
       const inner = segments(script);
       if (inner.length) inner[inner.length - 1]!.op = seg.op;
       return seg.compound ? inner.map((s) => ({ ...s, compound: true })) : inner;
@@ -218,9 +223,6 @@ export function testCommand(command: string): { runner: string; ownExit: boolean
   }
   return null;
 }
-
-/** The runner a command line runs, or null when it is not a test run. */
-export const testRunner = (command: string): string | null => testCommand(command)?.runner ?? null;
 
 type Counts = {
   passed: number | null; failed: number | null; skipped: number | null; failing: string[]; runner?: string;

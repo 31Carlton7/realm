@@ -285,7 +285,7 @@ export function agentViewTitleRefusal(title: string): string | null {
 }
 
 /**
- * Live values (slice 4). A view can follow three things about the session it sits in, and only these:
+ * Live values. A view can follow three things about the session it sits in, and only these:
  * its latest test run, its sub-agents and its spend. Rule 6 said no Realm data goes into a view but
  * theme values; this is the one loosening of it, and these three shapes are all of it.
  *
@@ -294,8 +294,9 @@ export function agentViewTitleRefusal(title: string): string | null {
  * names no session: the values are always its own session's. Nothing in them names a session, item or
  * agent by id, a token, an account or a plan: titles and states, counts, the test runner's name, money,
  * and failing tests' names as the runner prints them, which often begin with the test file's path inside
- * the project (an absolute path is cut to the file's name). They cannot leave the view by any way the policy and main's request guard leave open, and
- * the one way out a view has, `realm.send` and `realm.fill` on a real press, shows its text to the person.
+ * the project (an absolute path is cut to the file's name). They cannot leave the view by any way the
+ * policy and main's request guard leave open, and the one way out a view has, `realm.send` and
+ * `realm.fill` on a real press, shows its text to the person.
  */
 export const AGENT_VIEW_LIVE_MESSAGE = "realm-view:live";
 export const AGENT_VIEW_VALUE_MESSAGE = "realm-view:value";

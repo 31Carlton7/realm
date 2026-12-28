@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { latestTestRun, readTestOutput, testCommand, testRunner, type CommandRun } from "./live-tests";
+import { latestTestRun, readTestOutput, testCommand, type CommandRun } from "./live-tests";
 
 // Recorded outputs, in fixtures/, named by tool and version: vitest 3.2.7 from this repo's public CI logs
 // (a failing and a passing shard, colour codes kept, excerpts with the summary whole), and go 1.24.1,
 // cargo 1.83.0 and swift 6.4 (XCTest and Swift Testing) run on a three-test sample. The outputs below are
 // written by hand from each runner's documented summary format: jest and pytest were not installed to record.
+const testRunner = (command: string) => testCommand(command)?.runner ?? null;
 const recorded = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 const VITEST_FAIL = `
  RUN  v3.2.4 /work/app
