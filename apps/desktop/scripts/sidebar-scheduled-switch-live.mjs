@@ -247,6 +247,10 @@ try {
   ];
   // A run left unread, so the Sessions side shows the mark on Scheduled in every shot.
   await runNow(tasks[1], atlas.id);
+  // Three teammates, for the gap between the Team list and the switch.
+  for (const [name, shape, color] of [["Scout", "hexagon", "blue"], ["Ground", "circle", "green"], ["Relay", "square", "orange"]]) {
+    await api.call("teammates.create", { spaceId: atlas.id, agentKind: "fake", name, handle: name.toLowerCase(), icon: { shape, color }, brief: "" });
+  }
   fs.mkdirSync(path.join(app.home, "themes"), { recursive: true });
   fs.writeFileSync(path.join(app.home, "themes", "atomize-color-theme.json"), JSON.stringify(ATOMIZE, null, 2));
   for (const [look, settings] of looks) {
@@ -267,6 +271,18 @@ try {
         await shoot(`${look}-${width}-${side}.png`);
       }
       await pick("sessions");
+      /* The Team list over the switch: the head sits a spacing step clear of the last teammate's row. */
+      const gap = await until(async () => ev(`(() => {
+        const team = document.querySelector('.sb-section > .sb-team');
+        const rows = team ? [...team.querySelectorAll('.sb-teammate')] : [];
+        const head = document.querySelector('.sb-section-head[data-side-switch]');
+        const seg = head?.querySelector('.sb-side-seg');
+        if (rows.length < 3 || !seg) return null;
+        const last = rows[rows.length - 1].getBoundingClientRect().bottom;
+        return { teammates: rows.length, head: Math.round((head.getBoundingClientRect().top - last) * 10) / 10, seg: Math.round((seg.getBoundingClientRect().top - last) * 10) / 10 };
+      })()`), 10_000, "the Team list over the switch");
+      row(`${look} ${width}px: the switch's head sits at least 8px under the last teammate`, gap.head >= 8, gap);
+      await shoot(`${look}-${width}-team.png`);
       /* 5. Where it runs: one switch over the computer's group. Teammate: the switch in "Your sessions"'s place. */
       await ev(`(async () => { await ${STORE}.getState().setSessionGrouping("host"); return true; })()`);
       await sleep(500);
