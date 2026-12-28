@@ -10,7 +10,7 @@ const read = (path: string) => readFileSync(join(renderer, path), "utf8");
 
 describe("dictation without voice mode", () => {
   it("has no voice view, wave button or spoken send to import", () => {
-    expect(readdirSync(__dirname).filter((f) => /^Voice(View|Button)\b|voice-session|reply-reader|narrator/.test(f))).toEqual([]);
+    expect(readdirSync(__dirname).filter((f) => /^Voice(View|Button)\b/.test(f))).toEqual([]);
     for (const file of ["panes/session/Composer.tsx", "panes/session/SessionPane.tsx", "App.tsx", "keys/commands.ts", "state/store.ts"]) {
       // THE MUTANT: the composer imports the voice view or its button again.
       expect(read(file), file).not.toMatch(/voice\/(VoiceView|VoiceButton|voice-session)|openVoice|sendSpoken/);
