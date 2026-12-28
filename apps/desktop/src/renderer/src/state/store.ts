@@ -1376,6 +1376,15 @@ export type AppState = TeammatesSlice & {
   hydrateSidebarPrefs(): Promise<void>;
   setSidebarLens(lens: "spaces" | "recent"): Promise<void>;
   setSessionGrouping(grouping: SessionGrouping): Promise<void>;
+  /** Which side of a space's Sessions | Scheduled switch is showing, by space (`ui.sidebarSides`).
+   *  Only Scheduled is written down; a space with no entry shows Sessions. */
+  sidebarSides: Readonly<Record<string, "scheduled">>;
+  setSidebarSide(spaceId: string, side: "sessions" | "scheduled"): Promise<void>;
+  /** A space whose Schedule a task sheet the Schedules page opens on next, from the sidebar's "+"
+   *  on its Scheduled side. The page takes it and clears it. */
+  scheduleTaskFor: string | null;
+  scheduleTaskIn(spaceId: string): void;
+  takeScheduleTask(): string | null;
   /** The space whose name the column's title is being edited for, from a tile's Rename… or the
    *  title's own menu. Null when nothing is being renamed. */
   renamingSpaceId: string | null;
@@ -6241,11 +6250,17 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async hydrateSidebarPrefs() {
         const before = get().sidebarLens;
         const beforeGrouping = get().sessionGrouping;
-        const [lens, grouping] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy")]);
+        const beforeSides = get().sidebarSides;
+        const [lens, grouping, sides] = await Promise.all([api.getSetting("ui.sidebarLens"), api.getSetting("ui.sidebarGroupBy"),
+          api.getSetting("ui.sidebarSides")]);
         // Anything but the words it knows reads as the resting state. A choice made while the setting
         // was being read wins over what it said.
         if (get().sidebarLens === before) set({ sidebarLens: lens === "recent" ? "recent" : "spaces" });
         if (get().sessionGrouping === beforeGrouping) set({ sessionGrouping: isSessionGrouping(grouping) ? grouping : "project" });
+        if (get().sidebarSides === beforeSides) {
+          const read = sides && typeof sides === "object" ? Object.entries(sides).filter(([, side]) => side === "scheduled") : [];
+          set({ sidebarSides: Object.fromEntries(read) as Record<string, "scheduled"> });
+        }
       },
       async setSidebarLens(lens) {
         set({ sidebarLens: lens });
@@ -6254,6 +6269,24 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async setSessionGrouping(grouping) {
         set({ sessionGrouping: grouping });
         await api.setSetting("ui.sidebarGroupBy", grouping);
+      },
+      sidebarSides: {},
+      async setSidebarSide(spaceId, side) {
+        const sides: Record<string, "scheduled"> = { ...get().sidebarSides };
+        if (side === "scheduled") sides[spaceId] = side; else delete sides[spaceId];
+        set({ sidebarSides: sides });
+        await api.setSetting("ui.sidebarSides", sides);
+      },
+      scheduleTaskFor: null,
+      scheduleTaskIn(spaceId) {
+        // The page lives over the active space, which is the one the sidebar's list belongs to.
+        set({ scheduleTaskFor: spaceId });
+        get().openDestinationPage("schedules-page");
+      },
+      takeScheduleTask() {
+        const spaceId = get().scheduleTaskFor;
+        if (spaceId) set({ scheduleTaskFor: null });
+        return spaceId;
       },
       // ——— end Plan 27 ———
       async setConfirmDelete(v) {

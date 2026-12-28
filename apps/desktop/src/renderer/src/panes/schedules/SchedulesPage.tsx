@@ -119,6 +119,14 @@ export function SchedulesPage({ item, visible, focused = false }: PaneProps) {
   });
   const defaultKind = lastAgentKind ?? FALLBACK_AGENT;
   const openNew = () => setModal({ draft: blankDraft(vantage, defaultKind) });
+  // The sidebar's "+" on a space's Scheduled side: this page's own New task, in that space.
+  const scheduleTaskFor = useApp((s) => s.scheduleTaskFor);
+  const takeScheduleTask = useApp((s) => s.takeScheduleTask);
+  useEffect(() => {
+    if (!scheduleTaskFor) return;
+    const spaceId = takeScheduleTask();
+    if (spaceId) setModal({ draft: blankDraft(spaceId, defaultKind) });
+  }, [scheduleTaskFor, takeScheduleTask, defaultKind]);
 
   return (
     <div className="page schedules-page">
