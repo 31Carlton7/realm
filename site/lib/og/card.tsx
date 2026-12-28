@@ -30,6 +30,8 @@ const INK = "#1a1c1f"
 const INK_2 = "#606163"
 const RULE = "rgba(26, 28, 31, 0.16)"
 const GROUND = "#ffffff"
+/** What stands where a withdrawn build has no cover. */
+const BLANK = "#dfe1e4"
 
 /** The headings' weight on the site is 560; the cut the cards carry is 580, which Satori has to be told is 600. */
 const HEADING = 600
@@ -215,7 +217,7 @@ async function releaseCard(entry: Entry & { version: string }, cover: CoverName 
           fontWeight: HEADING,
           lineHeight: 1,
           letterSpacing: NUMBER_TRACKING * size,
-          ...(art ? { color: "transparent", backgroundImage: `url(${art})`, backgroundSize: "100% 100%", backgroundClip: "text" } : { color: "#dfe1e4" }),
+          ...(art ? { color: "transparent", backgroundImage: `url(${art})`, backgroundSize: "100% 100%", backgroundClip: "text" } : { color: BLANK }),
         }}
       >
         {number}
@@ -253,7 +255,7 @@ export async function entryCard(slug: string): Promise<ImageResponse | null> {
 export async function indexCard() {
   const strip = 270
   const room = CARD.height - HEAD - strip
-  const oldestFirst = releases.toReversed()
+  const oldestFirst = [...releases].reverse()
   const pitch = COLUMN.width / oldestFirst.length
   const strips = await Promise.all(
     oldestFirst.map(async ({ slug }, index) => {
@@ -270,7 +272,11 @@ export async function indexCard() {
       </div>
       <div style={{ display: "flex", position: "relative", height: strip }}>
         {strips.map(({ slug, art, left, right }) =>
-          art ? <img key={slug} src={art} alt="" width={right - left} height={strip} style={{ position: "absolute", left, top: 0, objectFit: "cover" }} /> : null,
+          art ? (
+            <img key={slug} src={art} alt="" width={right - left} height={strip} style={{ position: "absolute", left, top: 0, objectFit: "cover" }} />
+          ) : (
+            <div key={slug} style={{ position: "absolute", left, top: 0, width: right - left, height: strip, backgroundColor: BLANK }} />
+          ),
         )}
       </div>
     </div>,
@@ -280,14 +286,14 @@ export async function indexCard() {
 /** A docs card: the words on the page, and a drawing on the sky beside them. */
 async function docsFace({ label, over, title, most, picture }: { label?: string; over: string; title: string; most: number; picture: DrawingName }) {
   const [markSvg, sky] = await Promise.all([loadMark(), loadStage()])
-  const words = DRAWING.left - COLUMN.left - PAD - 28
+  const words = DRAWING.left - COLUMN.left - 2 * PAD
   const text = keepWords(title)
   return respond(
     <>
       <Rules columns={[COLUMN.left]} rows={[HEAD]} />
       <div style={{ display: "flex", flexDirection: "column", position: "absolute", left: COLUMN.left, top: 0, width: DRAWING.left - COLUMN.left, height: CARD.height }}>
         <Head mark={dataUri("image/svg+xml")(markSvg)} label={label} />
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, padding: `0 0 24px ${PAD}px` }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1, padding: `0 ${PAD}px 24px` }}>
           <div style={{ display: "flex", fontSize: 30, letterSpacing: -0.6, color: INK_2 }}>{over}</div>
           <Title text={text} size={titleSize(text, { width: words, height: 360 }, most)} top={14} />
         </div>

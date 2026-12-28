@@ -72,7 +72,7 @@ const DRAWINGS: Record<DrawingName, (mark: Mark) => string> = {
 
   // Four of a keyboard's keys, the far one raised.
   reference: (mark) => {
-    const far = 292
+    const far = 322
     const keys = [
       [MID - 94, far + 47],
       [MID + 94, far + 47],
