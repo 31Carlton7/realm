@@ -98,8 +98,7 @@ try {
   await api.call("agents.probe", { force: false });
   const { session } = await api.call("sessions.create", { spaceId: space.id, agentKind: "claude", model: "claude-opus-5-5", title: TITLE, permissionMode: "default" });
   const lead = session.id;
-  await until(() => ev(`!!document.querySelector('[data-session="${lead}"]')`), 20_000, "the lead's row");
-  await ev(`(() => { document.querySelector('[data-session="${lead}"]').click(); return true; })()`);
+  await until(() => ev(`(() => { const r = [...document.querySelectorAll('.item-list .item-row')].find((b) => b.textContent.includes(${js(TITLE)})); if (!r) return false; r.click(); return true; })()`), 20_000, "the lead's row");
   await until(() => ev(`[...document.querySelectorAll('.panel-bar')].some((b) => b.textContent.includes(${js(TITLE)}))`), 15_000, "the lead's pane");
 
   // ── 1. The tree ─────────────────────────────────────────────────────────────────────────────
