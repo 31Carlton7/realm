@@ -149,6 +149,14 @@ try {
   await advanceSetup(page, "space");
   const landed = await until(() => ev(`!!document.querySelector('[data-onboarding-ready] textarea')`), 30_000, "first composer").catch(() => false);
   row("Get started goes from Space straight into the new space", landed === true, landed);
+  const asks = await ev(`[...document.querySelectorAll('[role=group][aria-label="First asks"] button')].map((b) => b.textContent)`);
+  row("Ready offers three first asks under the prompter", asks.length === 3, asks);
+  const steps2 = await ev(`[...document.querySelectorAll('.onboarding-progress li')].map((li) => li.textContent)`);
+  row("Ready's sidebar lists only the steps Get started walked", js(steps2) === js(["Welcome", "Agent", "Space", "Ready"]), steps2);
+  await ev(`document.querySelectorAll('[role=group][aria-label="First asks"] button')[2].click()`);
+  const draft = await ev(`document.querySelector('[data-onboarding-ready] textarea').value`);
+  row("an ask fills the prompter and sends nothing", draft === asks[2] && !(await ev(`!!document.querySelector('.msg-user')`)), draft);
+  for (const look of LOOKS) { await setLook(look); await shoot(`ready-${look.name}`); }
   row("the stub npm did the install and the stub codex the sign-in", fs.existsSync(path.join(stubs, "npm-ran")) && fs.existsSync(path.join(stubs, "codex-signed-in")), fs.readdirSync(stubs));
 } catch (err) {
   row("ran to the end", false, String(err?.stack ?? err));

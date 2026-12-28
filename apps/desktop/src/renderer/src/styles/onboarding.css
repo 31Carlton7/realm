@@ -581,6 +581,19 @@ body:has(.onboarding-sheet[open]) .onboarding { visibility: hidden; }
   text-align: center;
 }
 .onboarding-ready > img { display: block; margin: 0 auto var(--sp-4); }
+/* Over the ready picture the asks stand on the canvas, solid, as the line under the prompter does. */
+.session-pane[data-onboarding-ready] .onboarding-asks {
+  display: grid;
+  gap: var(--sp-0-5);
+  width: 100%;
+  margin-top: var(--sp-4);
+  padding: var(--sp-1-5);
+  border-radius: var(--r-lg);
+  corner-shape: var(--corner-lg);
+  background: var(--canvas);
+}
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn { justify-content: flex-start; border-radius: var(--r-md); corner-shape: var(--corner-md); height: auto; min-height: var(--h-md); padding-block: var(--sp-2); color: var(--ink); text-align: start; white-space: normal; }
+.session-pane[data-onboarding-ready] .onboarding-asks .ob-btn[aria-pressed="true"] { background: var(--fill-2); }
 .onboarding-ready .install-card { padding: 10px; margin-block-start: var(--sp-1); }
 .onboarding-ready .onboarding-signin { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); margin-block-start: var(--sp-4); }
 .onboarding-ready .onboarding-signin .account-signin { align-self: stretch; text-align: start; }

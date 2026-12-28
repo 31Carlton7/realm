@@ -118,9 +118,10 @@ export function OnboardingChrome({ space, ready, back, animate }: {
   </>;
 }
 
-export function OnboardingSidebar({ step = READY_STEP, path = ALL_STEPS, space, agent, folder }: {
-  step?: number; path?: readonly number[]; space: SpaceIdentity | null; agent?: AgentKind; folder?: string | null;
+export function OnboardingSidebar({ step = READY_STEP, guided = false, space, agent, folder }: {
+  step?: number; guided?: boolean; space: SpaceIdentity | null; agent?: AgentKind; folder?: string | null;
 }) {
+  const path = guided ? GUIDED_STEPS : ALL_STEPS;
   const ready = step === READY_STEP;
   const sidebar = useRef<HTMLElement>(null);
   useDissolve(sidebar);
@@ -220,7 +221,7 @@ export function Onboarding() {
     setBusy(true);
     run(async () => {
       try {
-        await completeOnboarding({ name: spaceName, agentKind: agent, folder, icon, color });
+        await completeOnboarding({ name: spaceName, agentKind: agent, folder, icon, color, guided });
         if (openLibrary) await openDestinationPage("library-page");
       } finally { setBusy(false); }
     });
@@ -230,7 +231,7 @@ export function Onboarding() {
     <div className="onboarding-shell">
       <OnboardingChrome space={step >= 3 ? space : null} back={step > 0 && !busy && !signingIn ? back : undefined} animate={step === 3 && !backwards} />
       <div className="ob-frame">
-        <OnboardingSidebar step={step} path={path} space={step >= 3 ? space : null} agent={step >= 2 ? agent : undefined} folder={folder} />
+        <OnboardingSidebar step={step} guided={guided} space={step >= 3 ? space : null} agent={step >= 2 ? agent : undefined} folder={folder} />
         <section className="ob-main" aria-labelledby="onboarding-title">
           <div ref={stage} className="ob-stage">
             <OnboardingArt src={STEP_ART[step]!} />

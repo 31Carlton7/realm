@@ -510,6 +510,14 @@ function PlusMenu({ onAttachPick, onAddFolder, selectInRealm, onSkills, canSkill
   );
 }
 
+/** What first run offers to send first, for someone who has never asked an agent anything. Each fills
+ *  the prompter rather than sending, so it can still be changed. */
+const FIRST_ASKS = [
+  "Look around this folder and tell me what's in it.",
+  "Help me plan the first thing to build here.",
+  "Make a simple web page that says hello, and show it to me.",
+];
+
 /** The prompter (design-language §4): one floating card, two states. `hero` centers it at ~38%
  *  viewport height with the greeting above and suggestion chips below (both absolutely positioned
  *  around the card so the hero→docked move is one element transitioning transform, §6: 320ms).
@@ -1866,7 +1874,7 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
           <img src={realmMark} alt="" width={44} style={{ height: 53 }} draggable={false} />
           <h1>Your space is ready</h1>
           <p>{onboardingInstall ? `Set up ${AGENT_META[kind].label} to send your first prompt.`
-            : "Edit the draft below or send it to start your first session."}</p>
+            : "Send the draft, pick a first ask below, or write your own."}</p>
           {onboardingInstall}
         </div>
       )}
@@ -2064,9 +2072,17 @@ export function Composer({ session, status, workingSince = null, gitInfo, change
 
       {!compact && hostNote}
       {oneRow ? prompterLayout === "one-row-below" && settingsRow : onboardingReady ? (
+        <>
         <div className="composer-understrip">
           <OnboardingIcon name="Laptop" size={14} />This Mac<span>·</span><span className="onboarding-space-title">{spaceName}</span>
         </div>
+        {!onboardingInstall && <div className="onboarding-asks" role="group" aria-label="First asks">
+          {FIRST_ASKS.map((ask) => (
+            <button key={ask} type="button" className="ob-btn lg ghost" aria-pressed={draft === ask}
+              onClick={() => { onDraftChange(ask); ta.current?.focus(); }}>{ask}</button>
+          ))}
+        </div>}
+      </>
       ) : !compact && (
       <div className="composer-understrip">
         {machineChip}
