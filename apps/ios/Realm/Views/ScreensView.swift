@@ -214,7 +214,7 @@ struct ScreenControls: View {
             } label: {
                 Label(paused ? "Jump to live" : "Pause", hugeicon: paused ? "playFilled" : "pauseFilled")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .padding(.horizontal, 20)
                     .frame(minHeight: 44)
                     .background(Fill.card, in: Capsule())
@@ -224,7 +224,7 @@ struct ScreenControls: View {
             if let picture {
                 ShareLink(item: Image(uiImage: picture), preview: SharePreview(screen.name, image: Image(uiImage: picture))) {
                     Hugeicon("square.and.arrow.up", .subheadline)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .frame(width: 44, height: 44)
                         .background(Fill.card, in: Circle())
                 }
@@ -255,12 +255,12 @@ private struct ScreenStage: View {
                         .truncationMode(.middle)
                 }
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .padding(.horizontal, Spacing.sixteen)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .accessibilityElement(children: .combine)
                 Rectangle()
-                    .fill(Palette.line)
+                    .fill(Theme.separator)
                     .frame(height: 1)
                     .accessibilityHidden(true)
             }
@@ -279,7 +279,7 @@ private struct ScreenStage: View {
                     .scaledToFit()
                     .overlay {
                         // A picture's edge, so a dark screen does not bleed into the ground.
-                        Rectangle().strokeBorder(Palette.line, lineWidth: 1 / displayScale)
+                        Rectangle().strokeBorder(Theme.separator, lineWidth: 1 / displayScale)
                     }
                     .padding(12)
                     .accessibilityLabel(screen.map { "\($0.name), as it is on your Mac" } ?? "Screen")
@@ -312,10 +312,10 @@ private struct AgentAtWork: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(session.agentDisplayName) is working")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                 Text(step.words)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -340,15 +340,15 @@ private struct ScreenStatus: View {
                 let age = picture.map { context.date.timeIntervalSince($0.at) }
                 let late = trouble != nil || (age ?? 0) > 5
                 let (word, tone): (String, Color) = if paused {
-                    ("Paused", Palette.ink3)
+                    ("Paused", Theme.tertiary)
                 } else if let trouble {
                     (trouble, Tone.failed.agentColor)
                 } else if late {
                     ("Waiting for your Mac", Tone.waiting.agentColor)
                 } else if picture == nil {
-                    ("Connecting…", Palette.ink3)
+                    ("Connecting…", Theme.tertiary)
                 } else {
-                    ("Live", Palette.ink2)
+                    ("Live", Theme.secondary)
                 }
                 HStack(spacing: 8) {
                     Circle()
@@ -357,14 +357,14 @@ private struct ScreenStatus: View {
                         .accessibilityHidden(true)
                     Text(word)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(2)
                     Spacer(minLength: 8)
                     if let age, paused || late {
                         Text(ScreenWords.age(age))
                             .font(.subheadline)
                             .monospacedDigit()
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                 }
                 .padding(.horizontal, 4)

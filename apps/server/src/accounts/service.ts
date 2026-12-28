@@ -86,6 +86,16 @@ export class AccountsService {
     return this.startSignIn(this.d.store.require(id));
   }
 
+  /** A sign-in to `id` just finished. What its CLI said before may be "signed out" from moments ago,
+   *  so that answer goes and the CLI is asked again now; a list asked for meanwhile waits for this
+   *  answer instead of reusing the old one for up to ACCOUNT_PROBE_TTL_MS. */
+  signedIn(id: string): void {
+    const row = this.d.store.get(id);
+    if (!row) return;
+    this.seen.delete(id);
+    void this.ask(row, true).catch(() => {});
+  }
+
   rename(id: string, label: string): Account {
     const row = this.d.store.rename(id, label);
     this.changed();
@@ -225,7 +235,9 @@ export class AccountsService {
   private ask(row: AccountRow, fresh = false): Promise<AccountProbe> {
     const pending = this.asking.get(row.id);
     if (pending && !fresh) return pending;
-    const asked = this.d.probe(row.kind, row.configDir).then((p) => {
+    const asked: Promise<AccountProbe> = this.d.probe(row.kind, row.configDir).then((p) => {
+      // An older ask a fresh one replaced answers its own caller, and leaves the cache to the newer.
+      if (this.asking.get(row.id) !== asked) return p;
       const before = this.seen.get(row.id);
       this.seen.set(row.id, { ...p, at: this.now() });
       const who = p.signedIn ? { email: p.email ?? row.email, plan: p.plan ?? row.plan } : null;

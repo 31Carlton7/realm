@@ -83,6 +83,8 @@ targets:
     sources:
       - path: RealmShare
       - path: Realm/Theme/Palette.swift
+      - path: Realm/Theme/Theme.swift
+      - path: Realm/Theme/StandardTheme.swift
       - path: Realm/Theme/Surfaces.swift
       - path: Realm/Theme/EmptyState.swift
       - path: Realm/Theme/Hugeicon.swift
@@ -108,6 +110,8 @@ targets:
       - path: RealmActivity
       - path: Realm/LiveActivity/WorkActivityAttributes.swift
       - path: Realm/Theme/Palette.swift
+      - path: Realm/Theme/Theme.swift
+      - path: Realm/Theme/StandardTheme.swift
       - path: Realm/Theme/Surfaces.swift
       - path: Realm/Theme/TeammateMark.swift
       - path: Realm/Theme/Hugeicon.swift

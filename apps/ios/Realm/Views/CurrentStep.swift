@@ -12,11 +12,11 @@ struct SpeakerLabel: View {
             AgentMark(kind: session.agent, mark: session.agentMark, colored: true, size: 18, relativeTo: .body)
             Text(session.agentDisplayName)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
             if let model = session.modelDisplayName, !model.isEmpty {
                 Text(model)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
             }
         }
@@ -128,12 +128,12 @@ struct WorkDock: View {
         let words = step.map { plan?.activeWords ?? $0.words } ?? live?.name ?? screens.first?.name ?? ""
         let line = HStack(spacing: 0) {
             Text(words)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(1)
                 .truncationMode(plan?.activeWords == nil ? .middle : .tail)
             second(step: step, screens: screens, live: live)
                 .fontWeight(.regular)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .fixedSize()
         }
@@ -195,13 +195,13 @@ struct WorkDock: View {
                                 .fixedSize()
                         }
                         Text(goal.objective)
-                            .foregroundStyle(alone ? Palette.ink : Palette.ink2)
+                            .foregroundStyle(alone ? Theme.label : Theme.secondary)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if plan == nil, let facts = goal.facts {
                             Text(facts)
                                 .monospacedDigit()
-                                .foregroundStyle(Palette.ink3)
+                                .foregroundStyle(Theme.tertiary)
                                 .lineLimit(1)
                                 .fixedSize()
                         }
@@ -227,10 +227,10 @@ struct WorkDock: View {
                         ProgressTrack(done: plan.done, total: plan.total)
                             .frame(width: 36)
                         Hugeicon("chevronDown", .caption)
-                            .foregroundStyle(Palette.ink3)
+                            .foregroundStyle(Theme.tertiary)
                             .rotationEffect(.degrees(planOpen ? 180 : 0))
                     }
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .fixedSize()
                     .frame(maxWidth: goal == nil ? .infinity : nil, alignment: .leading)
                     .contentShape(Rectangle())
@@ -260,7 +260,7 @@ struct WorkDock: View {
                 .accessibilityHidden(true)
         } else {
             Hugeicon(step != nil ? "progress.indicator" : ScreenWords.glyph(screens), .subheadline)
-                .foregroundStyle(step != nil ? Tone.working.agentColor : Palette.ink2)
+                .foregroundStyle(step != nil ? Tone.working.agentColor : Theme.secondary)
                 .restingPulse(when: step != nil)
                 .frame(width: 20)
                 .accessibilityHidden(true)

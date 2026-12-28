@@ -41,7 +41,7 @@ struct SuggestionPanel: View {
                         if let head = row.head {
                             Text(head)
                                 .font(.caption)
-                                .foregroundStyle(Palette.ink2)
+                                .foregroundStyle(Theme.secondary)
                                 .padding(.horizontal, 16)
                                 .padding(.bottom, 4)
                                 .frame(height: headHeight, alignment: .bottomLeading)
@@ -95,7 +95,7 @@ private struct CommandRow: View {
     var body: some View {
         SuggestionLine(active: active, detail: command.hint) {
             Hugeicon(Self.symbol(command.action), .subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
         } name: {
             Text("/\(command.id)").mono(.body, medium: true)
         }
@@ -124,13 +124,13 @@ private struct MentionRowView: View {
             case .teammate(let teammate):
                 TeammateMark(icon: teammate.icon, size: markSide, lead: teammate.lead)
             case .mac:
-                Hugeicon("apple.logo", .subheadline).foregroundStyle(Palette.ink2)
+                Hugeicon("apple.logo", .subheadline).foregroundStyle(Theme.secondary)
             case .skill:
-                Hugeicon("sparkles", .subheadline).foregroundStyle(Palette.ink2)
+                Hugeicon("sparkles", .subheadline).foregroundStyle(Theme.secondary)
             case .tab(let tab):
-                Hugeicon(TabWords.glyph(tab.kind), .subheadline).foregroundStyle(Palette.ink2)
+                Hugeicon(TabWords.glyph(tab.kind), .subheadline).foregroundStyle(Theme.secondary)
             case .file(let file):
-                Hugeicon(FileKind.symbol(file.rel), .subheadline).foregroundStyle(Palette.ink2)
+                Hugeicon(FileKind.symbol(file.rel), .subheadline).foregroundStyle(Theme.secondary)
             }
         } name: {
             Text(row.name).font(.body.weight(.medium))
@@ -168,12 +168,12 @@ private struct SuggestionLine<Mark: View, Name: View>: View {
         HStack(spacing: 12) {
             mark.frame(width: markColumn, height: markColumn)
             name
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(1)
                 .layoutPriority(1)
             Text(detail)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .lineLimit(1)
                 .truncationMode(detailCut)
             Spacer(minLength: 0)

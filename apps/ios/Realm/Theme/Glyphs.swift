@@ -250,7 +250,7 @@ struct SpaceGlyph: View {
             }
         }
         .frame(width: size, height: size)
-        .background(tiled ? (color ?? Palette.ink2) : .clear, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+        .background(tiled ? (color ?? Theme.secondary) : .clear, in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
         .accessibilityHidden(true)
     }
 
@@ -259,7 +259,7 @@ struct SpaceGlyph: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .foregroundStyle(tiled ? .white : (color ?? Palette.ink2))
+            .foregroundStyle(tiled ? .white : (color ?? Theme.secondary))
             .padding(tiled ? size * 0.20 : 0)
     }
 }

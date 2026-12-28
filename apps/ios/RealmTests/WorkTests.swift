@@ -102,7 +102,7 @@ struct SubagentStateTests {
         #expect(Tone.waiting.agentColor == Palette.orange)
         #expect(Tone.failed.agentColor == Palette.red)
         for tone in [Tone.working, .done, .quiet] {
-            #expect(tone.agentColor == Palette.ink2, "\(tone)")
+            #expect(tone.agentColor == Theme.secondary, "\(tone)")
         }
     }
 }

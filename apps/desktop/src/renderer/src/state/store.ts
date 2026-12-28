@@ -481,6 +481,8 @@ export type Api = TeammatesApi & {
   /** `mentions.files` — the session's checkout ranked for the `@` list, secrets left out server-side. */
   mentionFiles(sessionId: string, query: string, limit?: number): Promise<ProjectFilesResult>;
   interruptSession(id: string): Promise<void>;
+  /** `sessions.send` with `spoken`: a message said in voice mode. */
+  sendSpoken(id: string, text: string): Promise<void>;
   /** `sessions.dequeue` — drop a queued message before its turn comes. */
   dequeuePrompt(id: string, queuedId: string): Promise<void>;
   /** `sessions.releaseQueued` — send one queued message now. Server-side by id, so the mentions and
@@ -1226,6 +1228,8 @@ export type AppState = TeammatesSlice & {
   /** Latched at boot. An import can create spaces while setup is still open. */
   onboardingPending: boolean;
   onboardingSessionId: string | null;
+  /** Whether first run took Get started's short path, so Ready lists only the steps it walked. */
+  onboardingGuided: boolean;
   profiles: Profile[];
   /** The profile this window shows (Plan 27). Every space of it is loaded at once — its items,
    *  sessions, checkouts and projects — and nothing unloads as the focus moves between them. Switching
@@ -1980,8 +1984,11 @@ export type AppState = TeammatesSlice & {
   /** The media viewer, when a file is open in it — see `state/viewer.ts`. Transient: a file is looked
    *  at, not kept, so it is never written into the saved view and a profile switch takes it away. */
   viewer: ViewerState | null;
-  /** Dictation's settings (`voice/voice-prefs.ts`), read when dictation or its settings page opens. */
+  /** Dictation's settings (`voice/voice-prefs.ts`), read at boot. */
   voicePrefs: VoicePrefs;
+  /** Voice mode, while it is open over the window: the session it talks to, and whether the press on
+   *  the prompter's button that opened it is still down. Transient, like the viewer. */
+  voice: { sessionId: string; held: boolean } | null;
   /**
    * A session looked at without being opened (W11b): a tab of the focused session's side pane, from
    * any space, beside `owner` (the session item it was opened beside). TRANSIENT, which is the whole of
@@ -2319,7 +2326,7 @@ export type AppState = TeammatesSlice & {
    * assigned. Both are required by the caller because both have a real default there — a form that
    * cannot say what it picked would be a form that picked nothing.
    */
-  completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string }): Promise<void>;
+  completeOnboarding(input: { name: string; agentKind: AgentKind; folder: string | null; icon: string; color: string; guided?: boolean }): Promise<void>;
   keepOnboardingPending(): Promise<void>;
   /** A terminal in `spaceId` — the current space when none is named — opened into the target or
    *  focused pane. */
@@ -3064,6 +3071,10 @@ export type AppState = TeammatesSlice & {
    *  transcript when it is not held yet, so the exchange can be drawn as it arrives. */
   openViewer(input: OpenViewerInput): void;
   closeViewer(): void;
+  openVoice(sessionId: string, held?: boolean): void;
+  closeVoice(): void;
+  /** A message heard in voice mode, sent to the session marked as spoken. The draft and its chips stay. */
+  sendSpoken(id: string, text: string): Promise<void>;
   loadVoicePrefs(): Promise<void>;
   setVoicePrefs(patch: Partial<VoicePrefs>): Promise<void>;
   /** The next or previous sibling. Stops at the ends: the list is the one the eye just walked. */
@@ -5381,7 +5392,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       holding = new Map();
       set({
         activeProfileId: pid, heldSpaces: [], items: [], projects: [], environments: {}, sessions: keepQuickChatSession({}),
-        view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, offscreenBrowsers: [],
+        view: null, layout: null, focusedLeafId: null, peek: null, viewer: null, voice: null, offscreenBrowsers: [],
         // Diffs and patches are keyed by checkout path, and every pane that could show one belongs to
         // the profile being left.
         diffs: {}, diffLoading: {}, patches: {},
@@ -5587,7 +5598,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
     let contrastTimer: ReturnType<typeof setTimeout> | null = null;
 
     return {
-      booted: false, onboardingPending: false, onboardingSessionId: null,
+      booted: false, onboardingPending: false, onboardingSessionId: null, onboardingGuided: false,
       sessionQueues: {}, queueTurns: {}, pendingMoves: {}, planLimits: [], profiles: [], activeProfileId: null, spaces: [], activeSpaceId: null, themePref: "system", themeNames: DEFAULT_SELECTION, themeOverrides: {}, customThemes: [], installedFonts: [], localFonts: [], fontCatalog: null, contrast: CONTRAST_RANGE.default, fonts: DEFAULT_FONTS, groundAlpha: DEFAULT_GROUND_ALPHA, paneAlpha: DEFAULT_PANE_ALPHA, reduceMotion: REDUCED_MOTION_DEFAULT, lowPower: false, background: DEFAULT_BACKGROUND, backgroundMotion: false, themeBubble: false, prompterLayout: "classic", home: "plain", windowActive: true, easterEggs: false, konamiUnlocked: false, eggPacks: [], submitKey: "enter", midTurnMode: "queue", closeFinishedAgentPanes: true, sidebarCollapsed: false, sidebarWidth: SIDEBAR_WIDTH.default, filesView: "list", libraryView: "grid", documentsView: "list", sidebarActivityOrder: false, confirmDelete: true, items: [], heldSpaces: [], view: null, layout: null, offscreenBrowsers: [], focusedLeafId: null, newSinceSeq: {}, projects: [], environments: {}, sidebarToggles: 0, sidePanesHidden: false, sessionHidden: false, viewRoom: null, toasts: [], toastReserve: null,
       ...teammatesSlice(api, get, set),
       allItems: [], archivedSessions: null, lastAgentKind: null, lastModels: {}, renamingItemId: null,
@@ -5604,7 +5615,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       diffs: {}, diffLoading: {}, patches: {}, commitMessages: {}, shipResults: {}, shipping: {}, reviews: {}, reviewing: {},
       worktreeStatuses: {}, worktreeBranches: {}, worktreeAckStale: null,
       checkpoints: {}, ships: {}, runs: {}, schedules: {}, scheduleRuns: {}, selectedRunId: {}, runAttempts: {}, delegatedRuns: {}, delegationGroups: {}, subagents: {}, subagentsBefore: {}, subagentsTotal: {}, subagentMisses: {}, dismissedSubagents: {}, agentsAsk: {}, agentsShown: {}, reportsOpen: {}, checkpointPreview: null, checkpointAckStale: false, restoreResult: null, envCheckpoints: {}, diffTurns: {}, diffAsked: {}, turnPatches: {},
-      sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voicePrefs: DEFAULT_VOICE_PREFS,
+      sessionTerminals: {}, sessionDock: {}, pageOverlay: null, simulatorElements: {}, quickChat: null, quickChatPos: null, viewer: null, voice: null, voicePrefs: DEFAULT_VOICE_PREFS,
       hosts: [], computerDrivers: null, computerSetups: {}, sessionHeld: {}, hostProjects: {}, cloneSources: {}, userName: "", avatarPath: null, detachedSince: null, connectors: {}, browserAllowlists: {}, computerAllowedApps: {}, computerControl: {},
       mcpServers: [], mcpProviders: [], mcpToolsError: {},
       profileMemory: {}, memoryLearning: {}, profileMemoryRepo: {}, spaceMemoryRepos: {}, memoryRepoLog: {},
@@ -5737,7 +5748,7 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // fifteen round trips in a row ahead of it.
         const read = (key: string) => api.getSetting(key).catch(() => null);
         const [desktop, sound, volume, imessage, slackWebhook, iphone, midTurn, terminalHistory, retention, cursorBlink,
-          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall] = await Promise.all([
+          cursorStyle, caret, colorScheme, dockEdge, awake, opensMeetingsPref, startsAssistant, linksIn, openIn, editors, popups, view, viewOverrides, prompterStyle, autoInstall, voicePrefs] = await Promise.all([
           read(NOTIFICATIONS_DESKTOP_KEY), read(NOTIFICATIONS_SOUND_KEY), read(NOTIFICATIONS_SOUND_VOLUME_KEY),
           read(NOTIFICATIONS_IMESSAGE_KEY), read(NOTIFICATIONS_SLACK_WEBHOOK_KEY), read(NOTIFICATIONS_IPHONE_KEY),
           read(MID_TURN_MODE_KEY), read(TERMINALS_HISTORY_KEY), read(EVENT_RETENTION_DAYS_KEY),
@@ -5746,8 +5757,9 @@ export function createAppStore(api: Api): StoreApi<AppState> {
           read(LINKS_OPEN_IN_KEY), read(FILES_OPEN_IN_KEY), api.listEditors().catch(() => []), read(NOTIFICATIONS_APPROVAL_POPUPS_KEY),
           read(SESSION_VIEW_KEY), read(SESSION_VIEW_OVERRIDES_KEY), read(TERMINAL_PROMPTER_KEY),
           // Told apart from an unset key: a stored "off" nobody could read must not reach main as on.
-          api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null),
+          api.getSetting(UPDATES_AUTO_INSTALL_KEY).then((value) => ({ value }), () => null), read(VOICE_PREFS_KEY),
         ]);
+        set({ voicePrefs: readVoicePrefs(voicePrefs) });
         // Defaulted the OTHER way: a preference nobody could read must not switch scrollback ON,
         // because what it keeps is whatever a shell printed.
         set({ terminalHistory: terminalHistory === true });
@@ -6381,7 +6393,8 @@ export function createAppStore(api: Api): StoreApi<AppState> {
       async keepOnboardingPending() {
         await api.setSetting(SETTING_ONBOARDING_PENDING, true);
       },
-      async completeOnboarding({ name, agentKind, folder, icon, color }) {
+      async completeOnboarding({ name, agentKind, folder, icon, color, guided = false }) {
+        set({ onboardingGuided: guided });
         // app.ts seeds a "Personal" profile on first boot; creating one here is belt-and-braces so
         // the very first screen can never be a dead end.
         const profileId = get().activeProfileId ?? get().profiles[0]?.id ?? (await get().createProfile("Personal")).id;
@@ -8334,7 +8347,11 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         // than at the next window focus.
         // That agent alone, fresh — a second or so, where every agent's probe waits on the slowest
         // of them to say nothing about this one.
-        if (s.state === "done") get().run(() => get().probeAgent(s.kind));
+        if (s.state === "done") get().run(async () => {
+          await get().probeAgent(s.kind);
+          // …and its account asked who is signed in, for the card that says so.
+          await get().refreshAccounts(true);
+        });
       },
       async refreshAccounts(ask = false) {
         set({ accounts: await api.listAccounts(ask) });
@@ -8895,6 +8912,16 @@ export function createAppStore(api: Api): StoreApi<AppState> {
         if (!v) return;
         set({ viewer: null });
         discardUnsavedViewerSession(v);
+      },
+      openVoice(sessionId, held = false) {
+        get().closeViewer();
+        set({ voice: { sessionId, held } });
+      },
+      closeVoice() { if (get().voice) set({ voice: null }); },
+      async sendSpoken(id, text) {
+        const st = get().sessionStatus[id];
+        if (st !== "running" && st !== "waiting_permission") { const moved = movedAt(id, Date.now()); if (moved) set(moved); }
+        await api.sendSpoken(id, text);
       },
       async loadVoicePrefs() { set({ voicePrefs: readVoicePrefs(await api.getSetting(VOICE_PREFS_KEY)) }); },
       async setVoicePrefs(patch) {

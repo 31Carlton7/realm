@@ -18,7 +18,7 @@ describe("a state's colour on the phone", () => {
     expect([...tone.matchAll(/var (\w+): Color/g)].map((m) => m[1])).toEqual(["agentColor"]);
     expect(tone).toMatch(/case \.waiting:\s*Palette\.orange\b/);
     expect(tone).toMatch(/case \.failed:\s*Palette\.red\b/);
-    expect(tone).toMatch(/case \.quiet, \.working, \.done:\s*Palette\.ink2\b/);
+    expect(tone).toMatch(/case \.quiet, \.working, \.done:\s*Theme\.secondary\b/);
   });
 
   it("comes only through Tone.agentColor: no view names a state hue of its own", () => {

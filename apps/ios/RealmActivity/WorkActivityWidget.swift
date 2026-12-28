@@ -17,7 +17,7 @@ struct WorkActivityWidget: Widget {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
             LockScreenActivity(subject: context.attributes, state: context.state, stale: context.isStale)
                 .activityBackgroundTint(Palette.surface)
-                .activitySystemActionForegroundColor(Palette.ink)
+                .activitySystemActionForegroundColor(Theme.label)
                 .widgetURL(SessionURL.url(context.attributes.sessionId))
         } dynamicIsland: { context in
             let subject = context.attributes, state = context.state, stale = context.isStale
@@ -31,7 +31,7 @@ struct WorkActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     ActivityClock(state: state)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: 64, alignment: .trailing)
                         .padding(.trailing, 6)
                         .padding(.top, 4)
@@ -40,7 +40,7 @@ struct WorkActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     Text(subject.title)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(1)
                         .island()
                 }
@@ -90,12 +90,12 @@ struct LockScreenActivity: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(subject.title)
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     ActivityClock(state: state)
                         .font(.subheadline)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: 72, alignment: .trailing)
                 }
                 StepLine(state: state)
@@ -131,7 +131,7 @@ struct StepLine: View {
                     .fixedSize()
             }
             Text(state.step)
-                .foregroundStyle(state.phase == .failed ? Tone.failed.agentColor : Palette.ink2)
+                .foregroundStyle(state.phase == .failed ? Tone.failed.agentColor : Theme.secondary)
                 .lineLimit(1)
         }
     }
@@ -142,7 +142,7 @@ struct OutOfDate: View {
     var body: some View {
         Text("Not updated while Realm is closed")
             .font(.footnote)
-            .foregroundStyle(Palette.ink3)
+            .foregroundStyle(Theme.tertiary)
             .lineLimit(1)
     }
 }
@@ -156,7 +156,7 @@ struct PlanLine: View {
             GeometryReader { proxy in
                 Capsule().fill(Palette.mark)
                     .overlay(alignment: .leading) {
-                        Capsule().fill(Palette.ink2)
+                        Capsule().fill(Theme.secondary)
                             .frame(width: proxy.size.width * (state.progress ?? 0))
                     }
             }
@@ -164,7 +164,7 @@ struct PlanLine: View {
             Text(state.count ?? "")
                 .font(.footnote)
                 .monospacedDigit()
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .fixedSize()
         }
         .accessibilityElement(children: .ignore)
@@ -198,7 +198,7 @@ struct CompactState: View {
         if state.phase == .working {
             ActivityClock(state: state)
                 .font(.footnote)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(maxWidth: 44)
         } else {
             StateGlyph(state: state)
@@ -215,7 +215,7 @@ struct StateGlyph: View {
         case .working: EmptyView()
         case .needsYou: Hugeicon("alertCircle").foregroundStyle(Tone.waiting.agentColor)
         case .failed: Hugeicon("alertCircle").foregroundStyle(Tone.failed.agentColor)
-        case .done: Hugeicon("check").foregroundStyle(Palette.ink2)
+        case .done: Hugeicon("check").foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -234,12 +234,12 @@ struct ActivityMark: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
-                .foregroundStyle(subject.agentColor.flatMap { Color(hex: $0) } ?? Palette.ink)
+                .foregroundStyle(subject.agentColor.flatMap { Color(hex: $0) } ?? Theme.label)
                 .accessibilityHidden(true)
         } else {
             Hugeicon("cube")
                 .font(.system(size: size * 0.7, weight: .medium))
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         }

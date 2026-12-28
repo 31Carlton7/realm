@@ -61,6 +61,9 @@ const P = {
      *  the log draws each card and opens its pane on a click. What the agent was handed of them rides
      *  on the wire alone. Optional, so every row written before tabs existed still parses. */
     tabs: z.array(TabCardSchema).max(MAX_TAB_REFS).optional(),
+    /** Said aloud in voice mode and transcribed on this Mac. The text is the transcription, which is
+     *  what the agent was handed; the mark is what tells a reader a misheard word was not a typo. */
+    spoken: z.literal(true).optional(),
   }),
   assistant_text: z.object({ messageId: z.string(), text: z.string() }),
   /** `at` is where the delta starts in the text streamed so far for its message, stamped by the server
@@ -113,8 +116,10 @@ const P = {
    *  agent's arguments, which is what makes it safe to route the card on. Optional, so every request
    *  ever persisted still parses. */
   /** `toolUseId` is the call the request is about, when the agent's harness names one. */
+  /** `reason` is the agent's own account of why it asks, where its harness sends one apart from the
+   *  thing asked about (Codex's command approvals). The title stays the command itself. */
   permission_request: z.object({ requestId: z.string(), toolName: z.string(), input: z.record(z.unknown()), title: z.string(), suggestions: z.array(z.unknown()),
-    ask: AskCardSchema.optional(), toolUseId: z.string().optional() }),
+    ask: AskCardSchema.optional(), toolUseId: z.string().optional(), reason: z.string().optional() }),
   /** `answers` present only for a question: its id (Claude's: the question text) -> what was chosen or
    *  typed, several as a list. Persisted so a replayed transcript records what was actually answered,
    *  not just that it was allowed — and so a masked answer is only ever `HIDDEN_ANSWER` here.

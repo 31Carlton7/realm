@@ -58,6 +58,7 @@ on:
           - cloud-left-billing-live.mjs
           - close-tab-live.mjs
           - code-review-button-live.mjs
+          - codex-approval-live.mjs
           - cloud-machines-live.mjs
           - computers-section-live.mjs
           - doc-readonly-strip-live.mjs
@@ -95,6 +96,8 @@ on:
           - modal-over-web-live.mjs
           - notebook-viewer-live.mjs
           - notify-done-live.mjs
+          - onboarding-live.mjs
+          - onboarding-plain-live.mjs
           - opaque-menus-live.mjs
           - opaque-surfaces-live.mjs
           - open-turn-live.mjs
@@ -145,6 +148,7 @@ on:
           - tray-settle-live.mjs
           - viewer-ground-live.mjs
           - viewer-over-split-live.mjs
+          - voice-mode-live.mjs
           - waiting-line-live.mjs
           - wave-background-live.mjs
           - web-loading-live.mjs
@@ -201,6 +205,7 @@ env:
     space-first-visit-live.mjs
     stopped-send-live.mjs
     subagent-loading-live.mjs
+    voice-mode-live.mjs
 
 jobs:
   plan:

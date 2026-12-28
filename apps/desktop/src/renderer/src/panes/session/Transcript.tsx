@@ -1200,7 +1200,7 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
               // message would otherwise push its own files off the bottom of the card.
               <Fragment key={key}>
                 <div className="msg-user-row" data-prompt={key} data-enter={enter || undefined} data-from={b.from || b.goal ? "" : undefined}
-                  data-scheduled={b.scheduled ? "" : undefined}>
+                  data-scheduled={b.scheduled ? "" : undefined} data-spoken={b.spoken ? "" : undefined}>
                   {/* A question another session asked is NOT the user's words. Rendering it as a plain
                       user bubble would have the user believing they typed it — a lie by omission — so
                       the bubble is attributed and styled apart. The fenced text itself is left exactly
@@ -1210,6 +1210,8 @@ export function Transcript({ transcript, sessionStatus, onDecide, onRetry, onRat
                       its bubble stays theirs; it is the clock that sent it, and the line above says so.
                       The note Realm added for the agent is under the pointer, not in the bubble. */}
                   {b.scheduled && <span className="msg-user-from" title={b.scheduled.note}>{scheduledLine(b.scheduled, b.ts)}</span>}
+                  {/* Said aloud, so the words are what this Mac heard: a misheard one is not a typo. */}
+                  {b.spoken && <span className="msg-user-from msg-spoken" title="Said in voice mode and transcribed on this Mac"><Icon name="mic" size={12} />Spoken</span>}
                   {b.attachments && <UserAttachments attachments={b.attachments} />}
                   {b.tabs && <UserTabs tabs={b.tabs} />}
                   {/* An attachment-only message has no text at all, and an empty bubble would read as a

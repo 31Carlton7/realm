@@ -134,19 +134,19 @@ struct FileLine: View {
     var body: some View {
         HStack(spacing: 12) {
             Hugeicon(symbol, .body)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .glyphColumn(26, relativeTo: .body)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                     .font(.body)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(2)
                     .truncationMode(.middle)
                 if let about {
                     Text(about)
                         .font(.footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -156,12 +156,12 @@ struct FileLine: View {
                 Text(detail)
                     .font(.footnote)
                     .monospacedDigit()
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .fixedSize()
             }
             if goesIn {
                 Hugeicon("chevronRight", .footnote)
-                    .foregroundStyle(Palette.ink3)
+                    .foregroundStyle(Theme.tertiary)
                     .accessibilityHidden(true)
             }
         }
@@ -253,7 +253,7 @@ struct FolderView: View {
                         }
                     } header: {
                         SectionHead(title: "Recent") {
-                            Hugeicon("clock").foregroundStyle(Palette.ink2)
+                            Hugeicon("clock").foregroundStyle(Theme.secondary)
                         }
                     }
                 }
@@ -271,14 +271,14 @@ struct FolderView: View {
                 } header: {
                     if !recent.isEmpty, let folder = pages.folder {
                         SectionHead(title: folder) {
-                            Hugeicon("folder").foregroundStyle(Palette.ink2)
+                            Hugeicon("folder").foregroundStyle(Theme.secondary)
                         }
                     }
                 }
             } else if let found {
                 if !matches.isEmpty {
                     Text(matches.count == 1 ? "1 file" : "\(matches.count) files")
-                        .foregroundStyle(Palette.ink2).font(.footnote).homeRow()
+                        .foregroundStyle(Theme.secondary).font(.footnote).homeRow()
                 }
                 if let withheld = found.withheld, filter == .all || withheld.kind == filter.rawValue {
                     Button {

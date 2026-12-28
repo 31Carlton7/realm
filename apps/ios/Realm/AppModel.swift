@@ -84,6 +84,10 @@ final class AppModel {
     let activities = WorkActivities()
     var path: [Route] = []
     var workTabShown = false
+    /// The tab the 4.0 look shows under the stack.
+    var tab = MainTab.home
+    /// New chat, from the button floating over the tab bar.
+    var newChatShown = false
     /// Said after a memory is saved, made or deleted here, so the lists that show it read it again.
     var memoryChanges = 0
     /// Settings, in its sheet over Home.
@@ -308,6 +312,10 @@ final class AppModel {
         guard !launched, !LaunchOptions.hostingUnitTests else { return }
         launched = true
         #if DEBUG
+        if Demo.on {
+            Demo.stage(self)
+            return
+        }
         if LaunchOptions.whatsNew { whatsNewShown = true }
         #endif
         UNUserNotificationCenter.current().setNotificationCategories(NotificationKinds.categories)

@@ -31,6 +31,7 @@ import { ApprovalStack } from "./components/ApprovalStack";
 import { AppPickerBridge } from "./app-pick/AppPicker";
 import { QuickChat } from "./components/QuickChat";
 import { MediaViewer } from "./components/viewer/MediaViewer";
+import { VoiceView } from "./voice/VoiceView";
 import { PageOverlay } from "./components/PageOverlay";
 import { PageNavProvider } from "./components/page-nav";
 import { SpaceOverview } from "./components/sidebar/SpaceOverview";
@@ -86,6 +87,7 @@ export function AppShell() {
     ? s.spaces.find((space) => space.id === s.activeSpaceId) ?? null : null);
   // A page over the panes owns the rim's outline, full width (sidebar.css).
   const pageOpen = useApp((s) => s.pageOverlay !== null);
+  const guided = useApp((s) => s.onboardingGuided);
   // The buttons at the window's top right, which the bar under them keeps room for (sidebar.css).
   const trail = useTrailButtons();
   const onboardingArtActive = useApp((s) => s.onboardingPending || s.onboardingSessionId !== null);
@@ -104,7 +106,7 @@ export function AppShell() {
             live, which is a list of a few rows re-rendering in the background and the price of the
             thing sliding instead of vanishing. */}
         {!firstRun && !readySpace && <Sidebar collapsed={collapsed} />}
-        {readySpace && <OnboardingSidebar space={readySpace} />}
+        {readySpace && <OnboardingSidebar space={readySpace} guided={guided} />}
         {/* App-level pages, over the workspace and never inside it — but inside the column the panes
             are in, so the page's box IS the panes' box: it cannot be a frame behind or ahead of them
             while the sidebar moves, which it was as a window-fixed layer with an inset of its own. */}
@@ -1002,6 +1004,7 @@ export function App() {
       <QuickChat />
       {/* Every file the app shows opens here, over the window, with the session's prompter under it. */}
       <MediaViewer />
+      <VoiceView />
       <CommandPalette />
       <SpaceOverview />
       {/* What the window has to say, at its foot and over everything: a failed action, a receipt. */}

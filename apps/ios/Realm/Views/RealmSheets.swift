@@ -81,11 +81,11 @@ struct RenameSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.eight) {
             SheetHead(title: title, message: nil)
-            TextField("Title", text: $name, prompt: Text("Title").foregroundStyle(Palette.ink3))
+            TextField("Title", text: $name, prompt: Text("Title").foregroundStyle(Theme.tertiary))
                 .focused($focused)
                 .submitLabel(.done)
                 .onSubmit { if canSave { save() } }
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .padding(.horizontal, Spacing.sixteen)
                 .frame(minHeight: 48)
                 .background(Fill.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
@@ -113,11 +113,11 @@ private struct SheetHead: View {
     var body: some View {
         Text(title)
             .font(.title3.weight(.semibold))
-            .foregroundStyle(Palette.ink)
+            .foregroundStyle(Theme.label)
         if let message {
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

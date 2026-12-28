@@ -21,6 +21,8 @@ export type Block =
       fyi?: true;
       /** Realm's team board wrote it, and `from` is this chat. */
       board?: true;
+      /** Said in voice mode: the text is what this Mac heard. */
+      spoken?: true;
       /** The `user_message` event this is, by its seq, when the log was read from the server: what a
        *  saved turn names (saved-turns.ts in contracts). Absent on a transcript built from bare events. */
       seq?: number; ts: number }
@@ -156,7 +158,9 @@ export type Rating = "up" | "down";
  *  `toolKind` is the ACP kind of the call the request is about, taken from that call's block: an ACP
  *  agent names its request by the call's title, so the kind is the only thing that says it runs a
  *  command. Absent for every other agent, and where no call matches. */
-export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string };
+export type PendingPermission = { requestId: string; toolName: string; input: Record<string, unknown>; title: string; ask?: AskCard; toolKind?: string;
+  /** The agent's own words on why it asks (`permission_request.reason`). */
+  reason?: string };
 export type Usage = { costUsd: number; inputTokens: number; outputTokens: number; numTurns: number;
   /** How much of the window the conversation occupies, as the harness measured it — see the `usage`
    *  event's own note for why this is never derived from the numbers beside it. Undefined for every
@@ -394,7 +398,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
         return { ...t, blocks, promptHint: null, summary: null };
       }
       const scheduled = e.payload.scheduled;
-      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.fyi ? { fyi: true } : {}), ...(e.payload.board ? { board: true } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
+      blocks.push({ kind: "user", text: scheduled ? withoutNote(e.payload.text, scheduled.note) : e.payload.text, ...(e.payload.attachments.length ? { attachments: e.payload.attachments } : {}), ...(e.payload.from ? { from: e.payload.from } : {}), ...(e.payload.fyi ? { fyi: true } : {}), ...(e.payload.board ? { board: true } : {}), ...(e.payload.goal ? { goal: e.payload.goal } : {}), ...(e.payload.refs?.length ? { refs: e.payload.refs } : {}), ...(e.payload.tabs?.length ? { tabs: e.payload.tabs } : {}), ...(scheduled ? { scheduled } : {}), ...(e.payload.delegation?.kind === "follow-up" ? { afterResults: true } : {}), ...(e.payload.spoken ? { spoken: true } : {}), ...(seq !== undefined ? { seq } : {}), ts: e.ts });
       return { ...t, blocks, promptHint: null, summary: null };
     }
     case "assistant_delta": {
@@ -465,7 +469,7 @@ export function reduceTranscript(t: Transcript, e: SessionEvent, markUnseen = fa
     case "permission_request": {
       const asked = blocks.findLast((b): b is ToolBlock => b.kind === "tool" && b.result === null && asksAbout(b, e.payload));
       const toolKind = asked?.toolKind;
-      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}) };
+      const p: PendingPermission = { requestId: e.payload.requestId, toolName: e.payload.toolName, input: e.payload.input, title: e.payload.title, ...(e.payload.ask ? { ask: e.payload.ask } : {}), ...(toolKind ? { toolKind } : {}), ...(e.payload.reason ? { reason: e.payload.reason } : {}) };
       const card = questionOf(e.payload);
       if (card && !blocks.some((b) => b.kind === "question" && b.requestId === p.requestId)) {
         const question: Block = { kind: "question", requestId: p.requestId, card, input: e.payload.input, ts: e.ts };

@@ -1,0 +1,109 @@
+# Pictures of the iPhone app on every phone PR, in light and dark, from the app's demo mode (`-demo 1`):
+# a made-up Mac and its Home, with no pairing, no network and no secrets, so an outside contributor's
+# PR runs it too and the artifact holds nothing but the fixture in apps/ios/Realm/Demo.swift.
+#
+# It builds for an iOS simulator on the xcode-27 runner, runs the theme's unit tests, boots one
+# iPhone, and for each screen in SCREENS launches the app with that screen's arguments and takes a
+# screenshot in each appearance. The PNGs are the artifact `ios-shots`.
+name: iOS screenshots
+
+on:
+  pull_request:
+    paths:
+      - apps/ios/**
+      - .github/workflows/ios-shots.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One screen per line: its file name, then the launch arguments that open it.
+  SCREENS: |
+    home -demo 1
+    home-classic -demo 1 -look.classic <true/>
+    spaces -demo 1 -demoTab spaces
+    team -demo 1 -demoTab team
+    files -demo 1 -demoTab files
+    search -demo 1 -demoSearch Lis
+
+jobs:
+  shots:
+    name: Screenshots
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s /Applications/Xcode_27.1.app
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: apps/ios
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone 1[6-9] Pro$"))] | sort_by(.name) | last | .udid')
+          if [ -z "$udid" ] || [ "$udid" = "null" ]; then
+            udid=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          fi
+          xcrun simctl list devices available | grep "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: |
+          xcodebuild build-for-testing \
+            -project Realm.xcodeproj \
+            -scheme Realm \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO
+        working-directory: apps/ios
+      - name: Theme tests
+        run: |
+          xcodebuild test-without-building \
+            -project Realm.xcodeproj \
+            -scheme Realm \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -only-testing:RealmTests/ThemeTests
+        working-directory: apps/ios
+      - name: Screenshots
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Realm.app"
+          bundle=co.charmtechnologies.realm.ios
+          out="$RUNNER_TEMP/shots"
+          mkdir -p "$out"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --cellularMode active --cellularBars 4 --wifiBars 3
+          # A fresh simulator's keyboard opens with its slide-to-type tip, which covers the search screen.
+          for domain in com.apple.Preferences com.apple.keyboard.preferences; do
+            xcrun simctl spawn "$UDID" defaults write "$domain" DidShowContinuousPathIntroduction -bool true
+            xcrun simctl spawn "$UDID" defaults write "$domain" KeyboardContinuousPathEnabled -bool false
+          done
+          xcrun simctl install "$UDID" "$app"
+          while read -r name args; do
+            [ -n "$name" ] || continue
+            for appearance in light dark; do
+              xcrun simctl ui "$UDID" appearance "$appearance"
+              xcrun simctl terminate "$UDID" "$bundle" 2>/dev/null || true
+              # shellcheck disable=SC2086
+              xcrun simctl launch "$UDID" "$bundle" -unattended 1 $args
+              sleep 8
+              xcrun simctl io "$UDID" screenshot "$out/$name-$appearance.png"
+            done
+          done <<< "$SCREENS"
+          ls -l "$out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-shots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn

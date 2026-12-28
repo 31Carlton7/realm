@@ -1,0 +1,65 @@
+/* ── Voice mode (voice/VoiceView.tsx) ──
+   The whole window on the canvas, opaque. One thing at its centre, the voice that is talking, with
+   its words and what is happening under it, and the controls at the foot where the prompter stands. */
+.voice-view {
+  position: fixed; inset: 0; z-index: var(--z-media-viewer); display: flex; flex-direction: column; outline: none;
+  background: var(--canvas); color: var(--ink);
+  animation: rl-fade-in var(--dur-swap) var(--ease-out-strong);
+}
+body[data-voice-mode] :is(.app, .quick-chat) { visibility: hidden; }
+/* Centred, so it clears the traffic lights by the same margin on both sides. */
+.voice-head { flex: none; display: flex; align-items: center; justify-content: center; height: var(--frame-top);
+  padding: 0 var(--lead-x); font-size: var(--t-body); line-height: var(--t-body-line); white-space: nowrap; user-select: none; -webkit-app-region: drag; }
+.voice-who { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; }
+.voice-space-name { flex: 0 1 auto; max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.voice-crumb-sep { flex: none; color: var(--ink-3); }
+.voice-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--t-weight-medium); }
+/* The stack hangs from a fixed top, so the bars' middle (48px is half their box) sits 32px above the
+   window's and the words under it grow downward. Centred, the bars moved with every caption. */
+.voice-stage { flex: 1; min-height: 0; width: min(560px, calc(100% - var(--sp-12))); margin: 0 auto; display: flex; flex-direction: column;
+  align-items: center; gap: var(--sp-5); padding-top: calc(50vh - var(--frame-top) - 80px); }
+/* Each bar's height is its band's level (--level, 0-1, set per frame), from a dot at rest. */
+.voice-bars { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; height: 96px; color: var(--ink); }
+.voice-bars > span { width: 14px; height: calc(14px + var(--level, 0) * 82px); border-radius: var(--r-pill); background: currentColor; }
+/* Solid ink at this weight reads as black pills on paper. */
+:root[data-mode="light"] .voice-bars { color: var(--ink-2); }
+:root .voice-bars[data-side="realm"] { color: var(--accent); }
+.voice-view[data-phase="working"] .voice-bars > span { animation: rl-voice-working 1.4s var(--ease-in-out-strong) infinite; }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(2) { animation-delay: calc(3 * var(--stagger)); }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(3) { animation-delay: calc(6 * var(--stagger)); }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(4) { animation-delay: calc(9 * var(--stagger)); }
+.voice-view[data-phase="working"] .voice-bars > span:nth-child(5) { animation-delay: calc(12 * var(--stagger)); }
+@keyframes rl-voice-working { 0%, 60%, 100% { opacity: 0.35; scale: 1; } 30% { opacity: 1; scale: 1.2; } }
+:root:is([data-quiet="always"], [data-quiet="unfocused"]) .voice-view[data-phase="working"] .voice-bars > span { animation-play-state: paused; }
+/* At most three lines. Words being heard sit at the foot and push the oldest line off the top; a
+   sentence being said runs off the foot. Only a clipped caption dissolves, at the edge it is cut. */
+.voice-caption { flex: none; display: flex; flex-direction: column; max-height: calc(3 * var(--t-title-s-line)); overflow: hidden; margin: 0;
+  font-size: var(--t-title-s); line-height: var(--t-title-s-line); font-weight: var(--t-weight-medium); text-align: center; text-wrap: balance; }
+.voice-caption[hidden] { display: none; }
+.voice-caption[data-from-end] { justify-content: flex-end; }
+.voice-caption[data-clipped] { mask-image: linear-gradient(to bottom, #000 calc(100% - var(--t-title-s-line)), transparent); }
+.voice-caption[data-clipped][data-from-end] { mask-image: linear-gradient(to top, #000 calc(100% - var(--t-title-s-line)), transparent); }
+.voice-caption[data-tone="quiet"] { color: var(--ink-2); font-weight: var(--t-weight-regular); }
+.voice-state { margin: 0; font-size: var(--t-small); line-height: var(--t-small-line); color: var(--ink-2); text-align: center; text-wrap: pretty; }
+.voice-state[role="alert"] { color: var(--ink); }
+.voice-controls { flex: none; display: flex; justify-content: center; gap: var(--sp-6); padding: var(--sp-4) var(--sp-6) var(--sp-8); }
+/* A disc with its word under it, the whole column one button. Every disc is centred in the largest
+   one's 64px, so their middles and their words line up. */
+.voice-key { display: grid; grid-template-rows: 64px auto; place-items: center; row-gap: var(--sp-2); min-width: 64px; color: var(--ink);
+  border-radius: var(--r-sm); corner-shape: var(--corner-sm); }
+.voice-disc { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-pill); background: var(--fill-2);
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out); }
+.voice-key-label { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
+.voice-key:hover:not(:disabled, [data-on], [data-held]) .voice-disc { background: var(--fill-3); }
+.voice-key[data-on] .voice-disc { background: var(--ink); color: var(--canvas); }
+.voice-key:disabled, .voice-key:disabled .voice-key-label { color: var(--ink-3); }
+.voice-key[data-key="talk"] { touch-action: none; user-select: none; }
+.voice-key[data-key="talk"] .voice-disc { width: 64px; height: 64px; }
+.voice-key[data-key="talk"][data-held] .voice-disc { background: var(--accent-fill); color: var(--on-accent); }
+.voice-key[data-key="end"] .voice-disc { background: var(--danger-fill); color: var(--on-danger); }
+.voice-key[data-key="end"]:hover:not(:disabled, [data-on], [data-held]) .voice-disc { background: var(--danger-fill-hover); }
+.voice-key[data-key="end"]:is([data-pressed], :active:focus-visible):not(:disabled, [data-on]) .voice-disc { background: var(--danger-fill-press); }
+
+/* Settings ▸ Dictation: voice mode's own rows, dimmed until it is on, their sliders in one column. */
+[data-setting^="voice-"] select:disabled { opacity: .45; }
+[data-setting^="voice-"] .slider-value { min-width: 5ch; text-align: right; }

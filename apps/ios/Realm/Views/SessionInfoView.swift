@@ -187,7 +187,7 @@ struct RunsOnSection: View {
             // A move is to another checkout on the Mac, which a session on another computer has none of.
             if let move, runsOn.elsewhere == nil {
                 Button("Move this session", hugeicon: "branch", action: move)
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Theme.accent)
             }
         }
         .listRowBackground(Fill.card)
@@ -202,20 +202,20 @@ private struct SessionFileRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Hugeicon(FileKind.symbol(file.path))
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
                 .frame(width: glyph)
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.name)
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(SessionInfoWords.fileLine(file))
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Hugeicon("chevronRight", .footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

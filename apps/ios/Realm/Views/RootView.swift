@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(ThemeStore.classicKey) private var classic = false
 
     var body: some View {
         @Bindable var model = model
@@ -13,42 +14,49 @@ struct RootView: View {
                 }
             } else {
                 NavigationStack(path: $model.path) {
-                    HomeView()
-                        .navigationDestination(for: Route.self) { route in
-                            Group {
-                                switch route {
-                                case .session(let id): SessionView(sessionId: id)
-                                case .space(let id): SpaceView(spaceId: id)
-                                case .reviews: ReviewsView()
-                                case .review(let id): ReviewView(reviewId: id)
-                                case .scheduled: ScheduledView()
-                                case .scheduledTask(let id): ScheduledTaskView(taskId: id)
-                                case .usage: UsageView()
-                                case .saved: SavedView()
-                                case .team: TeamView()
-                                case .spaceTeam(let id): TeamView(spaceId: id)
-                                case .documents(let spaceId, let dir): FolderView(spaceId: spaceId, dir: dir)
-                                case .library: LibraryView()
-                                case .libraryFiles(let shelf): LibraryShelfView(shelf: shelf)
-                                case .document(let ref): DocumentReader(document: ref)
-                                case .memory: MemoryView()
-                                case .memoryPlace(let place): MemoryPlaceView(place: place)
-                                case .memoryFile(let ref): MemoryFileView(memory: ref)
-                                }
-                            }
-                            .backOnGround()
-                            .toolbar(.visible, for: .navigationBar)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button("Work") {
-                                        model.workTabShown = true
-                                        model.path.removeAll()
-                                    }
-                                    .accessibilityIdentifier("return-to-work")
-                                }
-                                .sharedBackgroundVisibility(.hidden)
+                    Group {
+                        if classic {
+                            HomeView()
+                        } else {
+                            MainTabs()
+                        }
+                    }
+                    .navigationDestination(for: Route.self) { route in
+                        Group {
+                            switch route {
+                            case .session(let id): SessionView(sessionId: id)
+                            case .space(let id): SpaceView(spaceId: id)
+                            case .reviews: ReviewsView()
+                            case .review(let id): ReviewView(reviewId: id)
+                            case .scheduled: ScheduledView()
+                            case .scheduledTask(let id): ScheduledTaskView(taskId: id)
+                            case .usage: UsageView()
+                            case .saved: SavedView()
+                            case .team: TeamView()
+                            case .spaceTeam(let id): TeamView(spaceId: id)
+                            case .documents(let spaceId, let dir): FolderView(spaceId: spaceId, dir: dir)
+                            case .library: LibraryView()
+                            case .libraryFiles(let shelf): LibraryShelfView(shelf: shelf)
+                            case .document(let ref): DocumentReader(document: ref)
+                            case .memory: MemoryView()
+                            case .memoryPlace(let place): MemoryPlaceView(place: place)
+                            case .memoryFile(let ref): MemoryFileView(memory: ref)
                             }
                         }
+                        .backOnGround()
+                        .toolbar(.visible, for: .navigationBar)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Work") {
+                                    model.workTabShown = true
+                                    model.tab = .home
+                                    model.path.removeAll()
+                                }
+                                .accessibilityIdentifier("return-to-work")
+                            }
+                            .sharedBackgroundVisibility(.hidden)
+                        }
+                    }
                 }
                 .renameSheet()
                 .sessionActionSheets()
@@ -92,8 +100,9 @@ struct RootView: View {
         // Chrome is monochrome, as iOS draws its own bars: a bar's glyphs and a menu's icons in ink, and
         // the accent kept for what it means — a selection, a link, a switch that is on, the one primary
         // action, the caret — each of which asks for it where it is drawn.
-        .tint(Palette.ink)
+        .tint(Theme.label)
         .labeledContentStyle(ValueInk())
+        .modifier(FollowsTheme())
         .overlay(alignment: .top) { ToastView() }
         // Over the top, the pairing sheet asks it instead: one sheet cannot present over another from here.
         .pairConfirmation(shown: !model.settingsShown && !pairingOverTheTop.wrappedValue)
@@ -159,7 +168,7 @@ struct ToastView: View {
             HStack(spacing: 16) {
                 Text(toast.text)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .multilineTextAlignment(toast.undo == nil ? .center : .leading)
                     .accessibilityAddTraits(.isStaticText)
                 if let undo = toast.undo {
@@ -168,7 +177,7 @@ struct ToastView: View {
                         undo()
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Palette.accentInk)
+                    .foregroundStyle(Theme.accentText)
                     .touchTarget()
                 }
             }

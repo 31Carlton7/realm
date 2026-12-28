@@ -1,8 +1,11 @@
 import { EventEmitter } from "node:events";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import type { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { TranscriptHelper, VoiceHelper, type VoiceOwner } from "./voice-helper";
+import { tempDir } from "@realm/test-utils";
+import { TranscriptHelper, VoiceHelper, installedVoices, type VoiceOwner } from "./voice-helper";
 
 /** A helper process that never runs: what main writes to it is kept, and `say` is its stdout. */
 function fakeSpawn() {
@@ -42,6 +45,37 @@ describe("VoiceHelper (dictation)", () => {
     await flush();
     expect(f.runs[0]!.written).toEqual([{ t: "listen", turn: 1 }, { t: "audio", pcm: "AQA=" }]);
     expect(sent).toEqual([{ channel: "realm:voice", event: { t: "final", turn: 1, text: "hi" } }]);
+  });
+});
+
+describe("VoiceHelper (voice mode)", () => {
+  it("speaks and stops for the window that owns it, and hands that window what to play", async () => {
+    const f = fakeSpawn();
+    const voice = new VoiceHelper(() => "/bin/realmvoice", f.spawnHelper);
+    const { o, sent } = owner();
+    const started = voice.start(o);
+    f.runs[0]!.say({ t: "ready", stt: "analyzer" });
+    await started;
+    voice.command(owner(2).o, { t: "speak", id: "s1", text: "Not yours." });
+    voice.command(o, { t: "warm" });
+    voice.command(o, { t: "speak", id: "s1", text: "Done." });
+    voice.command(o, { t: "hush" });
+    f.runs[0]!.say({ t: "audio", id: "s1", rate: 22_050, pcm: "AQA=" });
+    await flush();
+    expect(f.runs[0]!.written).toEqual([{ t: "warm" }, { t: "speak", id: "s1", text: "Done." }, { t: "hush" }]);
+    expect(sent).toEqual([{ channel: "realm:voice", event: { t: "audio", id: "s1", rate: 22_050, pcm: "AQA=" } }]);
+  });
+});
+
+describe("installedVoices", () => {
+  it("lists what the helper prints, and nothing when it cannot", async () => {
+    const dir = tempDir("realm-voices-");
+    const helper = (name: string, body: string) => { const bin = join(dir, name); writeFileSync(bin, `#!/bin/sh\n${body}\n`, { mode: 0o755 }); return bin; };
+    const zoe = [{ id: "zoe", name: "Zoe", language: "en-US" }];
+    expect(await installedVoices(helper("good", `[ "$1" = voices ] && echo '${JSON.stringify(zoe)}'`))).toEqual(zoe);
+    expect(await installedVoices(helper("broken", "echo oops"))).toEqual([]);
+    expect(await installedVoices(helper("failed", "exit 1"))).toEqual([]);
+    expect(await installedVoices(null)).toEqual([]);
   });
 });
 

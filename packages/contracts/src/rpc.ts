@@ -2492,8 +2492,11 @@ export const Methods = {
    *  bytes on this wire that it always has. With `afterGroupId`, persist the prompt until the report
    *  turn settles. A client may reuse its `deliveryId` when retrying the RPC to avoid another prompt.
    *  Without it, a computer keeps the `deliveryId` a Mac sent (`host_deliveries`), and a resend returns
-   *  the first result instead of sending the message again. */
-  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema, drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional() })
+   *  the first result instead of sending the message again.
+   *
+   *  `spoken` says the text was transcribed from voice mode: the transcript marks it, and the agent is
+   *  told its reply will be read aloud. */
+  "sessions.send":   { params: z.object({ id: IdSchema, text: z.string(), attachments: z.array(z.object({ path: z.string(), mime: z.string() })).default([]), mentions: z.array(SkillIdSchema).max(32).default([]), elements: z.array(ElementChipSchema).max(MAX_ELEMENT_CHIPS).optional(), sessionRefs: z.array(SessionRefSchema).max(MAX_SESSION_REFS).optional(), mentionRefs: z.array(MentionRefSchema).max(MAX_MENTION_REFS).optional(), tabs: z.array(TabRefSchema).max(MAX_TAB_REFS).optional(), delivery: z.enum(["auto", "queue", "steer"]).default("auto"), afterGroupId: IdSchema.optional(), deliveryId: IdSchema.optional(), confirmedDeliveries: ConfirmedDeliveriesSchema, drivenBy: DrivenBySchema.optional(), relayed: RelayedSenderSchema.optional(), spoken: z.literal(true).optional() })
     .refine((p) => p.text.length > 0 || p.attachments.length > 0 || (p.tabs?.length ?? 0) > 0, { message: "a message needs text, an attachment or a tab" }), result: z.object({ ok: z.literal(true) }) },
   /** The Mac has the replies to these delivery ids, so the computer forgets them. Sent when the Mac
    *  has no other call to carry them in `confirmedDeliveries`. */

@@ -36,7 +36,7 @@ describe("Home says where the Mac's pages are", () => {
     // The count is in ink: no colour, no badge behind it.
     const label = body(menu, "struct PlaceLabel: View");
     expect(label).not.toMatch(/Tone\.|\.background|\.shadow|Capsule|Circle/);
-    expect(label).toContain(".foregroundStyle(Palette.ink)");
+    expect(label).toContain(".foregroundStyle(Theme.label)");
   });
 
   it("lists each page once: the Mac's sheet keeps only what Home does not show", () => {
@@ -67,7 +67,7 @@ describe("Home says where the Mac's pages are", () => {
     expect(row).toContain('if row.scheduled == true { parts.append("Scheduled run") }');
     const mark = body(home, "private struct ScheduledRunMark: View");
     expect(mark).toContain('Text("Scheduled run")');
-    expect(mark).toContain(".foregroundStyle(Palette.ink2)");
+    expect(mark).toContain(".foregroundStyle(Theme.secondary)");
     const models = read("RealmKit/Sources/RealmKit/API/Models.swift");
     expect(models).toContain("scheduled = try? c.decodeIfPresent(Bool.self, forKey: .scheduled)");
   });

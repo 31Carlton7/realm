@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -6,7 +6,8 @@ import { join } from "node:path";
  *  may tell it (audio travels on its own channel, as bytes) and where its events go. */
 type HelperWire = { args: string[]; commands: Set<string>; channel: string };
 
-const DICTATION: HelperWire = { args: [], commands: new Set(["listen", "end", "cancel"]), channel: "realm:voice" };
+/** Dictation and voice mode, which speaks as well. */
+const CONVERSATION: HelperWire = { args: [], commands: new Set(["listen", "end", "cancel", "warm", "speak", "hush"]), channel: "realm:voice" };
 
 /** The line the helper sends once it can listen: whether this Mac has a recogniser for its language. */
 export type VoiceReady = { t: "ready"; stt: "analyzer" | "none" };
@@ -24,6 +25,19 @@ export function voiceHelperPath(appPath: string, resourcesPath: string): string 
   return existsSync(packaged) ? packaged : null;
 }
 
+/** A voice installed on this Mac, for its language. */
+export type InstalledVoice = { id: string; name: string; language: string };
+
+/** This Mac's voices, best first. None where the helper is missing or cannot say. */
+export function installedVoices(bin: string | null): Promise<InstalledVoice[]> {
+  if (!bin) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    execFile(bin, ["voices"], { timeout: 10_000 }, (err, stdout) => {
+      try { resolve(err ? [] : JSON.parse(stdout) as InstalledVoice[]); } catch { resolve([]); }
+    });
+  });
+}
+
 /**
  * The `realmvoice` helper (native/RealmVoice.swift), run while a window dictates: started on the
  * first `start`, and stopped by `stop` or when its window goes. One window at a time owns it —
@@ -34,7 +48,7 @@ export class VoiceHelper {
   protected ready: Promise<VoiceStart> | null = null;
   protected owner: VoiceOwner | null = null;
 
-  constructor(private readonly bin: () => string | null, private readonly spawnHelper: typeof spawn = spawn, private readonly wire: HelperWire = DICTATION) {}
+  constructor(private readonly bin: () => string | null, private readonly spawnHelper: typeof spawn = spawn, private readonly wire: HelperWire = CONVERSATION) {}
 
   start(owner: VoiceOwner): Promise<VoiceStart> {
     this.owner = owner;
@@ -75,7 +89,7 @@ export class VoiceHelper {
 
   private launch(): Promise<VoiceStart> {
     const bin = this.bin();
-    if (!bin) return Promise.resolve({ t: "unavailable", reason: "Dictation needs Realm's speech helper, which this build does not have." });
+    if (!bin) return Promise.resolve({ t: "unavailable", reason: "This build does not have Realm's speech helper." });
     return new Promise<VoiceStart>((resolve) => {
       let child: ChildProcess;
       try { child = this.spawnHelper(bin, this.wire.args, { stdio: ["pipe", "pipe", "pipe"] }); } catch (e) {
@@ -102,7 +116,7 @@ export class VoiceHelper {
       child.on("exit", (code) => {
         resolve({ t: "unavailable", reason: `The speech helper stopped (exit ${code ?? "signal"}).` });
         const owner = this.owner;
-        if (this.child === child && owner && !owner.isDestroyed()) owner.send(this.wire.channel, { t: "error", message: "The speech helper stopped." });
+        if (this.child === child && owner && !owner.isDestroyed()) owner.send(this.wire.channel, { t: "error", message: "The speech helper stopped.", ended: true });
         this.forget(child);
       });
     });

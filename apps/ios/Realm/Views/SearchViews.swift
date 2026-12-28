@@ -29,6 +29,8 @@ struct SearchAsk: Equatable {
 struct SearchHitsSection: View {
     let found: FoundSessions
     let home: Home
+    /// The 4.0 look's heading: "Chats 3", as the other sections count theirs.
+    var chats = false
 
     var body: some View {
         let spaces = Dictionary(home.spaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -39,8 +41,12 @@ struct SearchHitsSection: View {
                     SearchHitLink(hit: hit, words: found.query, space: spaces[hit.session.spaceId])
                 }
             } header: {
-                SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
-                    Hugeicon("search").foregroundStyle(Palette.ink2)
+                if chats {
+                    SectionHead(title: "Chats \(found.hits.count)") { EmptyView() }
+                } else {
+                    SectionHead(title: found.hits.count == 1 ? "1 session" : "\(found.hits.count) sessions") {
+                        Hugeicon("search").foregroundStyle(Theme.secondary)
+                    }
                 }
             }
         }
@@ -95,27 +101,27 @@ struct SearchHitRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Group {
                     if let title = hit.title {
-                        Text(Snippet.marked(title, ink: Palette.ink))
+                        Text(Snippet.marked(title, ink: Theme.label))
                     } else {
                         Text(row.displayTitle)
                     }
                 }
                 .font(.body.weight(.medium))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     Text(Ago.text(row.lastActivity, now: context.date))
                         .font(.footnote)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink3)
+                        .foregroundStyle(Theme.tertiary)
                 }
                 .fixedSize()
             }
             if let message = hit.message {
-                Text(Snippet.marked(message.snippet, ink: Palette.ink))
+                Text(Snippet.marked(message.snippet, ink: Theme.label))
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(2)
             }
             HStack(spacing: 6) {
@@ -136,7 +142,7 @@ struct SearchHitRow: View {
                 }
             }
             .font(.footnote)
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -193,7 +199,7 @@ struct FindMark: Equatable {
     }
 
     static func tint(current: Bool) -> Color {
-        Palette.ink.opacity(current ? 0.2 : 0.09)
+        Theme.label.opacity(current ? 0.2 : 0.09)
     }
 
     /// The text with every place the words appear tinted, case and accents ignored as the find's
@@ -233,11 +239,11 @@ struct FindBar: View {
         HStack(spacing: 8) {
             HStack(spacing: 0) {
                 Hugeicon("search")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .padding(.trailing, 6)
                     .accessibilityHidden(true)
                 TextField("Find in session", text: $query,
-                          prompt: Text("Find in session").foregroundStyle(Palette.ink3))
+                          prompt: Text("Find in session").foregroundStyle(Theme.tertiary))
                     .focused($focused)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -247,13 +253,13 @@ struct FindBar: View {
                         if place.hasOlder { older() }
                         focused = true
                     }
-                    .foregroundStyle(Palette.ink)
+                    .foregroundStyle(Theme.label)
                     .accessibilityIdentifier("find-field")
                 if typed {
                     Text(place.words)
                         .font(.subheadline)
                         .monospacedDigit()
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.leading, 6)
@@ -275,7 +281,7 @@ struct FindBar: View {
                 }
             }
             .font(.body)
-            .tint(Palette.ink)
+            .tint(Theme.label)
             .padding(.leading, Spacing.sixteen)
             .padding(.trailing, typed ? Spacing.two : Spacing.sixteen)
             .frame(minHeight: 48)
@@ -283,7 +289,7 @@ struct FindBar: View {
             .floatingLift()
             Button("Done", action: done)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .frame(minHeight: 48)
                 .padding(.horizontal, 16)
                 .background(Fill.floating, in: Capsule())
@@ -349,5 +355,104 @@ struct FindPlace: Equatable {
         guard let index else { return keys.last }
         let next = older ? index - 1 : index + 1
         return keys.indices.contains(next) ? keys[next] : nil
+    }
+}
+
+/// What was searched for last, newest first, kept on the phone.
+enum RecentSearches {
+    static let key = "search.recent"
+    static let limit = 5
+
+    static func list(_ stored: String) -> [String] {
+        stored.split(separator: "\n").map(String.init)
+    }
+
+    static func adding(_ words: String, to stored: String) -> String {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return stored }
+        let kept = list(stored).filter { $0.caseInsensitiveCompare(words) != .orderedSame }
+        return ([words] + kept).prefix(limit).joined(separator: "\n")
+    }
+}
+
+/// The searches made before, under the field while nothing is typed; one fills the field again.
+struct RecentSearchesSection: View {
+    let recent: [String]
+    let pick: (String) -> Void
+
+    var body: some View {
+        if !recent.isEmpty {
+            Section {
+                ForEach(recent, id: \.self) { words in
+                    Button {
+                        pick(words)
+                    } label: {
+                        HStack(spacing: Spacing.sixteen) {
+                            Hugeicon("clock", .body).foregroundStyle(Theme.secondary)
+                            Text(words).typeScale(.body).foregroundStyle(Theme.label)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .homeRow()
+                }
+            } header: {
+                SectionHead(title: "Recent") { EmptyView() }
+            }
+        }
+    }
+}
+
+/// The spaces and teammates whose names hold the words, after the chats the Mac found.
+struct SearchPlacesSections: View {
+    let words: String
+    let spaces: [Space]
+    let teammates: [Teammate]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let spaces = spaces.filter { $0.name.localizedStandardContains(words) }
+        let teammates = teammates.filter { $0.name.localizedStandardContains(words) || $0.brief.localizedStandardContains(words) }
+        if !spaces.isEmpty {
+            Section {
+                ForEach(spaces) { space in
+                    Button {
+                        model.path.append(.space(space.id))
+                    } label: {
+                        SpaceListRow(space: space)
+                    }
+                    .buttonStyle(.plain)
+                    .homeRow()
+                }
+            } header: {
+                SectionHead(title: "Spaces \(spaces.count)") { EmptyView() }
+            }
+        }
+        if !teammates.isEmpty {
+            Section {
+                ForEach(teammates) { teammate in
+                    Button {
+                        if let chat = teammate.chatId {
+                            model.path.append(.session(chat))
+                        } else {
+                            model.teammateEditing = teammate.id
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: Spacing.two) {
+                            Text(teammate.name).typeScale(.body).foregroundStyle(Theme.label)
+                            Text(teammate.brief).typeScale(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .homeRow()
+                }
+            } header: {
+                SectionHead(title: "Team \(teammates.count)") { EmptyView() }
+            }
+        }
     }
 }

@@ -174,7 +174,7 @@ struct SettingChips: View {
             Button(action: place.open) {
                 ChipLabel(text: place.shown(at: dynamicTypeSize), emphasised: false, wordless: fit != .words) {
                     Hugeicon(place.symbol, .footnote)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .buttonStyle(.plain)
@@ -225,7 +225,7 @@ struct ChipLabel<Icon: View>: View {
             if !wordless {
                 Text(text)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(tone ?? (emphasised ? Palette.ink : Palette.ink2))
+                    .foregroundStyle(tone ?? (emphasised ? Theme.label : Theme.secondary))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
@@ -236,7 +236,7 @@ struct ChipLabel<Icon: View>: View {
                     .lineLimit(1)
             }
             Hugeicon("chevronDown", .caption)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
         }
         .padding(.horizontal, detail?.level == .ultra ? 10 : 8)
         .frame(minHeight: ComposerLayout.button)
@@ -264,7 +264,7 @@ private struct ModeMenu: View {
             let warns = SettingWords.warns(options)
             ChipLabel(text: chip.label, emphasised: false, tone: warns ? Tone.waiting.agentColor : nil, wordless: wordless) {
                 Hugeicon(chip.symbol, .footnote)
-                    .foregroundStyle(warns ? Tone.waiting.agentColor : Palette.ink2)
+                    .foregroundStyle(warns ? Tone.waiting.agentColor : Theme.secondary)
             }
         }
         .buttonStyle(.plain)
@@ -298,7 +298,7 @@ struct ModeMenuRows: View {
                             Text(choice.label)
                         } icon: {
                             Hugeicon.image(SettingWords.symbol(permission: choice.id))
-                                .foregroundStyle(SettingWords.removesGate(permission: choice.id) ? Tone.waiting.agentColor : Palette.ink)
+                                .foregroundStyle(SettingWords.removesGate(permission: choice.id) ? Tone.waiting.agentColor : Theme.label)
                         }
                     }
                 }
@@ -336,7 +336,7 @@ struct SessionSettingsSheet: View {
             if away {
                 Section {
                     Label("Connect to your Mac to change these.", hugeicon: "laptop")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .listRowBackground(Fill.card)
                 }
             }
@@ -353,7 +353,7 @@ struct SessionSettingsSheet: View {
                     }
                     if !away, model.optionsUnanswered.contains(sessionId) {
                         Text("Update Realm on your Mac to change these from iPhone.")
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .listRowBackground(Fill.card)
                     } else if !away {
                         ProgressView()
@@ -401,7 +401,7 @@ struct SettingsSheetFrame<Content: View, Foot: View>: View {
                             if let kind { AgentMark(kind: kind, mark: mark, colored: true, size: 17, relativeTo: .body) }
                             Text(title)
                                 .font(.body.weight(.semibold))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityAddTraits(.isHeader)
@@ -453,9 +453,9 @@ struct SettingsForm: View {
                     Text("Mode")
                     if busy == .mode { ProgressView().controlSize(.mini) }
                 }
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
             } footer: {
-                Text(SettingWords.line(options.mode)).foregroundStyle(Palette.ink2)
+                Text(SettingWords.line(options.mode)).foregroundStyle(Theme.secondary)
             }
         }
         if options.mode == .build, !options.agent.permissions.isEmpty {
@@ -473,7 +473,7 @@ struct SettingsForm: View {
             // The one view the form always has, so a pick is felt once rather than once a row.
             Text(footer)
                 .sensoryFeedback(.selection, trigger: picks)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
         }
     }
 
@@ -510,7 +510,7 @@ struct EffortFoot: View {
             .padding(.horizontal, 22)
             .padding(.top, 12)
             .background(Ground.grouped)
-            .overlay(alignment: .top) { Palette.line.frame(height: 1).padding(.horizontal, 16) }
+            .overlay(alignment: .top) { Theme.separator.frame(height: 1).padding(.horizontal, 16) }
         }
     }
 }
@@ -530,11 +530,11 @@ struct ChoiceRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.body)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                     if let line {
                         Text(line)
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -543,7 +543,7 @@ struct ChoiceRow: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Hugeicon("check", .body)
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Theme.accent)
                         .opacity(chosen ? 1 : 0)
                         .accessibilityHidden(true)
                 }

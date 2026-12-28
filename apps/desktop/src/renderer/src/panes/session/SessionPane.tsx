@@ -310,6 +310,8 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
   const interruptSession = useApp((s) => s.interruptSession);
   const appStore = useAppStore();
   const dictation = useMemo(() => (capabilities().dictation ? desktopDictation(() => appStore.getState().voicePrefs.microphone) : null), [appStore]);
+  const voiceOn = useApp((s) => s.voicePrefs.conversation) && capabilities().dictation;
+  const openVoice = useApp((s) => s.openVoice);
   const queued = useApp((s) => s.sessionQueues[id]);
   const queueTurn = useApp((s) => s.queueTurns[id] ?? null);
   const midTurnMode = useApp((s) => s.midTurnMode);
@@ -957,6 +959,7 @@ export function SessionPane({ item, visible, focused = false }: PaneProps) {
             onSend={send}
             onStop={() => run(() => interruptSession(id))}
             dictation={dictation}
+            voice={voiceOn ? { name: teammate?.name ?? AGENT_META[session.agentKind].label, onOpen: (held) => openVoice(id, held) } : undefined}
             onOptions={(o) => run(() => setSessionOptions(id, o))}
             onPickModel={pickModel}
             onSwitchAgent={(kind, modelId) => switchSessionAgent(id, kind, modelId)}

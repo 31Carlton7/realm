@@ -34,7 +34,13 @@ describe("NotificationsService — permissions", () => {
   it("a permission_request opens a pending row carrying the session, space, and requestId", () => {
     svc.handleSessionEvent(session({ status: "running" }), sessionEvent("permission_request", { requestId: "req-1", toolName: "Bash", input: { command: "ls" }, title: "Run ls", suggestions: [] }));
     const n = feed()[0]!;
-    expect(n).toMatchObject({ category: "permission", refId: "req-1", sessionId: session().id, spaceId: session().spaceId, title: "Fix the login flow", body: "Run ls", actedAt: null, readAt: null });
+    expect(n).toMatchObject({ category: "permission", refId: "req-1", sessionId: session().id, spaceId: session().spaceId, title: "Fix the login flow", body: "ls", actedAt: null, readAt: null });
+  });
+
+  it("says the command a command request would run, whatever its title says", () => {
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-1", toolName: "exec_command", input: { command: "rm -rf build", cwd: "/repo" }, title: "Tidy up", suggestions: [] }));
+    svc.handleSessionEvent(session(), sessionEvent("permission_request", { requestId: "req-2", toolName: "WebFetch", input: { url: "https://example.com" }, title: "Fetch the docs", suggestions: [] }));
+    expect(feed().map((n) => [n.refId, n.body]).sort()).toEqual([["req-1", "rm -rf build"], ["req-2", "Fetch the docs"]]);
   });
 
   it("titles a sub-agent's request by its lead and then it — the person started the lead, not the child", () => {

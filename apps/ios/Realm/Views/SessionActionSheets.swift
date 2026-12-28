@@ -147,7 +147,7 @@ struct MoveToSpaceSheet: View {
             Section {
                 if spaces.count < 2 {
                     Text("No other spaces")
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                         .listRowBackground(Fill.card)
                 }
                 ForEach(spaces) { space in
@@ -158,13 +158,13 @@ struct MoveToSpaceSheet: View {
                             SpaceGlyph(space: space, size: 20, relativeTo: .body)
                             Text(space.name)
                                 .font(.body)
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.label)
                             Spacer(minLength: 8)
                             if moving == space.id {
                                 ProgressView().controlSize(.small)
                             } else if space.id == row.spaceId {
                                 Hugeicon("check", .body)
-                                    .foregroundStyle(Palette.accent)
+                                    .foregroundStyle(Theme.accent)
                                     .accessibilityHidden(true)
                             }
                         }
@@ -176,10 +176,10 @@ struct MoveToSpaceSheet: View {
                     .accessibilityAddTraits(space.id == row.spaceId ? .isSelected : [])
                 }
             } header: {
-                Text("Move “\(row.displayTitle)” to…").foregroundStyle(Palette.ink2)
+                Text("Move “\(row.displayTitle)” to…").foregroundStyle(Theme.secondary)
             } footer: {
                 Text("A session that has run takes its checkout along, so the transcript still names the tree it ran in.")
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
         }
     }
@@ -222,10 +222,10 @@ struct SwitchAgentSheet: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Switch to \(asking.name)?")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                         Text(note(for: asking))
                             .font(.subheadline)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .listRowBackground(Fill.card)
@@ -235,7 +235,7 @@ struct SwitchAgentSheet: View {
                         Spacer()
                         Button(switching ? "Switching…" : "Switch") { switchAgent(to: asking) }
                             .fontWeight(.semibold)
-                            .foregroundStyle(Palette.accentInk)
+                            .foregroundStyle(Theme.accentText)
                             .disabled(switching || working || !model.isConnected)
                     }
                     .buttonStyle(.borderless)
@@ -260,9 +260,9 @@ struct SwitchAgentSheet: View {
                         .disabled(choosingAccount != nil || switching || !model.isConnected)
                     }
                 } header: {
-                    Text("Account").foregroundStyle(Palette.ink2)
+                    Text("Account").foregroundStyle(Theme.secondary)
                 } footer: {
-                    if let accountRefusal { Text(accountRefusal).foregroundStyle(Palette.ink2) }
+                    if let accountRefusal { Text(accountRefusal).foregroundStyle(Theme.secondary) }
                 }
             }
         }
@@ -316,7 +316,7 @@ struct SavedView: View {
             if let saved, saved.total > saved.entries.count {
                 Text("The \(saved.entries.count) saved most recently, of \(saved.total).")
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
@@ -382,18 +382,18 @@ private struct SavedTurnCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(turn.text.isEmpty ? turn.attachments.joined(separator: ", ") : turn.text)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let reply = turn.reply {
                 Text(reply)
                     .font(.subheadline)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                     .lineLimit(3)
             }
             Text("\(turn.sessionTitle) · \(turn.spaceName)")
                 .font(.footnote)
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Theme.tertiary)
                 .lineLimit(1)
                 .padding(.top, 4)
         }

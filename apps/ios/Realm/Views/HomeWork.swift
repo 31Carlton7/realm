@@ -53,6 +53,8 @@ extension Home {
 struct HomeHeader: View {
     let home: Home?
     let work: Bool
+    /// The 4.0 look: Search and You, with Settings behind You, as the tab bar took the dock's places.
+    var tabbed = false
     let search: () -> Void
     @Binding var order: HomeOrder
     @Environment(AppModel.self) private var model
@@ -81,7 +83,7 @@ struct HomeHeader: View {
                         Text(choice.title(in: home))
                             .font(.title.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
-                        subtitle.font(.footnote).foregroundStyle(Palette.ink2)
+                        subtitle.font(.footnote).foregroundStyle(Theme.secondary)
                     }
                 }
             }
@@ -100,7 +102,15 @@ struct HomeHeader: View {
                 }
                 .accessibilityLabel("Search")
                 .accessibilityIdentifier("search")
-                if !work {
+                if tabbed {
+                    Button {
+                        model.settingsShown = true
+                    } label: {
+                        Hugeicon("user").touchTarget()
+                    }
+                    .accessibilityLabel("You")
+                    .accessibilityIdentifier("home-menu")
+                } else if !work {
                     RealmMenu("Home options") {
                         ForEach(HomeOrder.allCases) { option in
                             Toggle(option.title, isOn: $order.isChosen(option))
@@ -115,7 +125,7 @@ struct HomeHeader: View {
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive())
         }
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(Theme.label)
         .padding(.horizontal, Spacing.twenty)
         .padding(.top, Spacing.eight)
     }
@@ -128,10 +138,10 @@ struct ProfileTitle<Subtitle: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.two) {
             HStack(spacing: Spacing.six) {
-                Text(name).font(.title.weight(.semibold)).foregroundStyle(Palette.ink)
-                Hugeicon("chevronDown", .footnote).foregroundStyle(Palette.ink2)
+                Text(name).font(.title.weight(.semibold)).foregroundStyle(Theme.label)
+                Hugeicon("chevronDown", .footnote).foregroundStyle(Theme.secondary)
             }
-            subtitle.font(.footnote).foregroundStyle(Palette.ink2)
+            subtitle.font(.footnote).foregroundStyle(Theme.secondary)
         }
         .frame(minWidth: 120, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
@@ -162,7 +172,7 @@ struct HomeSwitch: View {
         } label: {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(selected ? Palette.accentInk : Palette.ink2)
+                .foregroundStyle(selected ? Theme.accentText : Theme.secondary)
                 .padding(.horizontal, Spacing.twelve)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(selected ? Fill.pill : .clear, in: Capsule())
@@ -216,7 +226,7 @@ struct HomeDock: View {
                 Hugeicon(icon, .body)
                 Text(title).font(.caption)
             }
-            .foregroundStyle(Palette.ink2)
+            .foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity, minHeight: 60)
             .padding(.horizontal, Spacing.four)
             .contentShape(Rectangle())
@@ -291,7 +301,7 @@ struct WorkSpaceControls: View {
                     }
                 }
                 .font(.subheadline)
-                .foregroundStyle(Palette.accentInk)
+                .foregroundStyle(Theme.accentText)
                 .buttonStyle(.plain)
                 .padding(.horizontal, Spacing.four)
             }
@@ -310,19 +320,19 @@ struct WorkSectionHead: View {
         HStack(spacing: Spacing.six) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.label)
                 .accessibilityAddTraits(.isHeader)
             if let count {
                 Text(count, format: .number)
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: Spacing.four)
             if let seeAll {
                 Button(action: seeAll) {
                     Text("See all")
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Palette.accentInk)
+                        .foregroundStyle(Theme.accentText)
                         .touchTarget()
                 }
                 .buttonStyle(.plain)
@@ -363,7 +373,7 @@ struct HomeDither: View {
                             }
                         }
                     }
-                    context.fill(dots, with: .color(Palette.ink.opacity(0.13)))
+                    context.fill(dots, with: .color(Theme.label.opacity(0.13)))
                 }
                 .frame(height: 370)
                 .mask {
@@ -403,13 +413,13 @@ struct WorkRow: View {
                     Text(title)
                         .font(.body.weight(section == .newResults ? .semibold : .medium))
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.label)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !typeSize.isAccessibilitySize, let state, section == .needsYou {
                         StateWord(state: state)
                             .layoutPriority(1)
                     } else if section == .newResults {
-                        Circle().fill(Palette.accent).frame(width: 8, height: 8)
+                        Circle().fill(Theme.accent).frame(width: 8, height: 8)
                             .springsIn(born: born)
                     }
                 }
@@ -439,7 +449,7 @@ struct WorkRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(Palette.ink2)
+                .foregroundStyle(Theme.secondary)
 
                 if typeSize.isAccessibilitySize, let state, section == .needsYou {
                     StateWord(state: state)
@@ -471,7 +481,7 @@ struct WorkTile: View {
             TeammateSpaceMark(teammate: teammate, size: side, space: space)
         } else {
             AgentMark(kind: row.agent, mark: row.agentMark, colored: true, size: 20, relativeTo: .body)
-                .foregroundStyle(row.agent == "codex" ? Palette.codex : Palette.ink2)
+                .foregroundStyle(row.agent == "codex" ? Palette.codex : Theme.secondary)
                 .frame(width: side, height: side)
                 .background(Fill.pill, in: Circle())
         }

@@ -12,12 +12,20 @@ export type HelperEvent =
    *  change them. The rest it may still revise. */
   | { t: "partial"; turn: number; text: string; settled?: number }
   | { t: "final"; turn: number; text: string }
-  | { t: "error"; message: string };
+  /** A run of a sentence's sound: base64 Int16 samples at `rate`. */
+  | { t: "audio"; id: string; rate: number; pcm: string }
+  /** The whole of that sentence has been sent. */
+  | { t: "spoken"; id: string }
+  /** `ended`: the helper itself has exited, so nothing more will come from it. */
+  | { t: "error"; message: string; ended?: true };
 
 export type HelperCommand =
   | { t: "listen"; turn: number }
   | { t: "end" }
-  | { t: "cancel" };
+  | { t: "cancel" }
+  | { t: "warm"; voice?: string }
+  | { t: "speak"; id: string; text: string; voice?: string; rate?: number }
+  | { t: "hush" };
 
 /** The helper, by way of main. A seam: the tests hand in a fake. */
 export interface SpeechHelper {
@@ -41,4 +49,9 @@ export function desktopSpeechHelper(): SpeechHelper | null {
     stop: () => voice.stop(),
     onEvent: (cb) => voice.onEvent((e) => cb(e as HelperEvent)),
   };
+}
+
+export function decodePcm(b64: string): Int16Array {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return new Int16Array(bytes.buffer, 0, bytes.byteLength >> 1);
 }

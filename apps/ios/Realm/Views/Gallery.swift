@@ -246,13 +246,13 @@ private struct GalleryPage: View {
         } else {
             VStack(spacing: Spacing.sixteen) {
                 Hugeicon(FileKind.symbol(file.name), .title)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
                 ProgressView(value: progress)
                     .frame(width: 160)
-                    .tint(Palette.ink2)
+                    .tint(Theme.secondary)
                 Text("Getting it from your Mac")
                     .font(.footnote)
-                    .foregroundStyle(Palette.ink2)
+                    .foregroundStyle(Theme.secondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(file.name), getting it from your Mac")
@@ -282,7 +282,7 @@ private struct GalleryGrid: View {
                             .overlay {
                                 if index == page {
                                     RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous)
-                                        .strokeBorder(Palette.accent, lineWidth: 2)
+                                        .strokeBorder(Theme.accent, lineWidth: 2)
                                 }
                             }
                     }
@@ -341,11 +341,11 @@ private struct GalleryTile: View {
                     VStack(spacing: 8) {
                         Text(file.name)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.label)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                         Hugeicon(FileKind.symbol(file.name), .title3)
-                            .foregroundStyle(Palette.ink2)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .padding(8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -473,11 +473,11 @@ struct DocumentPage: View {
                         .clipShape(RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: Radius.thumbnail, style: .continuous)
-                                .strokeBorder(Palette.ink.opacity(0.1))
+                                .strokeBorder(Theme.label.opacity(0.1))
                         }
                 } else {
                     Hugeicon(FileKind.symbol(name), .title)
-                        .foregroundStyle(Palette.ink2)
+                        .foregroundStyle(Theme.secondary)
                 }
             }
             .buttonStyle(.plain)
@@ -486,7 +486,7 @@ struct DocumentPage: View {
             .accessibilityHint("Opens it in Quick Look")
             Button("Open in Quick Look") { previewing = url }
                 .buttonStyle(.bordered)
-                .tint(Palette.ink)
+                .tint(Theme.label)
         }
         .padding(32)
         .quickLookPreview($previewing)

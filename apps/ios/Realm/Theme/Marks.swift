@@ -191,6 +191,7 @@ enum Marks {
         "gauge",
         "grid",
         "hide",
+        "home",
         "image",
         "info",
         "key",

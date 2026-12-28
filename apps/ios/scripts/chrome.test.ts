@@ -16,6 +16,8 @@ describe("the iPhone's chrome", () => {
       "Views/GlassSearchBar.swift",
       "Views/HomeChips.swift",
       "Views/HomeWork.swift",
+      // New chat floats over the tab bar as a glass circle: chrome, as the tab bar it sits above.
+      "Views/MainTabs.swift",
     ]);
   });
 
