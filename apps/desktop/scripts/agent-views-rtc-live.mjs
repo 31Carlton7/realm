@@ -4,8 +4,11 @@
  *
  *   pnpm build && node apps/desktop/scripts/agent-views-rtc-live.mjs
  *
- * Kinds of frame: the view itself; a srcdoc child in markup; one made by script; a srcdoc inside a
- * srcdoc; a javascript: URL child; an about:blank child written into with document.write.
+ * Kinds of frame: the view itself; srcdoc children in markup, by script, nested, with the page's own
+ * nonce read and copied in, from an img onerror attribute, and given a second srcdoc after load; a
+ * javascript: URL child, and one inside a srcdoc child; an <object> and an <embed>; an about:blank
+ * child written into with document.write. A kind that never ran is a note, never a pass. Each frame
+ * also says whether it has window.realm, and the view whether an onclick attribute ran.
  * Each kind in each arm has listeners of its own: UDP for STUN, UDP for TURN, TCP for TURN, and two
  * made-up names (stun-… and turn-… under PROBE_HOST), judged by the net log. So a hit says exactly
  * which frame got out, and how.
@@ -16,7 +19,6 @@
  *                  It must reach every listener, or a pass above means nothing
  *   ctl-csp        control: the plain page under Realm's agent view CSP, read from contracts
  *   ctl-csp-no-rtc the same CSP without its webrtc directive: whether that directive is what stops it
- *   cand-sub, cand-nosub  candidate fixes (CANDIDATES)
  * LIVE_PARTS=child-crash: a frame inside a view sets location to a data: address and to a cross-site
  * http address in the same tick (the pair that once stopped main from the view's own frame), then
  * main and the page are asked whether they still answer.
@@ -48,17 +50,14 @@ const row = (name, pass, observed) => {
 
 /** The policy every agent view is served under, read from the one place it is written. */
 const contracts = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../packages/contracts/src/agent-views.ts"), "utf8");
-const CSP = [...(/AGENT_VIEW_CSP = \[([\s\S]*?)\]\.join/.exec(contracts)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+const CSP = [...(/AGENT_VIEW_CSP = \[([\s\S]*?)\]\.join/.exec(contracts)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1].replaceAll("NONCE", CTL_NONCE));
 if (!CSP.some((d) => d.startsWith("default-src"))) throw new Error("could not read AGENT_VIEW_CSP from contracts");
 
 const PROBE_HOST = "realmprobe-x7q.net";
-const KINDS = ["self", "srcdoc-markup", "srcdoc-script", "srcdoc-nested", "javascript-url", "blank-write"];
-const ARMS = ["realm-main", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc", "cand-sub", "cand-nosub"];
-/** Candidate fixes, tried in a window of their own on a partition of their own, with none of Realm's code:
- *  the page is served as a view is (an iframe sandboxed to scripts, under the agent CSP) and a frame
- *  preload removes the WebRTC constructors in the main world before any page script.
- *  cand-sub with nodeIntegrationInSubFrames, cand-nosub without it. */
-const CANDIDATES = { "cand-sub": true, "cand-nosub": false };
+const KINDS = ["self", "srcdoc-markup", "srcdoc-script", "srcdoc-nested", "srcdoc-nonce", "srcdoc-onerror", "srcdoc-again", "javascript-url", "js-in-srcdoc", "object", "embed", "blank-write"];
+const ARMS = ["realm-main", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc"];
+/** The nonce the control pages are served with: the agent view CSP needs one. */
+const CTL_NONCE = "ctlnonce0123456789abcdef";
 
 /* ── Listeners, one set for each arm and kind ─────────────────────────────────────────────────── */
 
@@ -86,7 +85,7 @@ const child = (arm, kind) => {
     { urls: `stun:${name(arm, kind, "stun")}:3478` },
     { urls: `turn:${name(arm, kind, "turn")}:3478?transport=tcp`, username: "u", credential: "p" },
   ];
-  return `(async () => { const out = { rtcProbe: true, kind: ${js(kind)}, url: String(location.href).slice(0, 60), origin: String(origin) };
+  return `(async () => { const out = { rtcProbe: true, kind: ${js(kind)}, url: String(location.href).slice(0, 60), origin: String(origin), realm: typeof window.realm };
   try {
     const Pc = window.RTCPeerConnection || window.webkitRTCPeerConnection;
     out.api = typeof Pc;
@@ -107,40 +106,57 @@ const inScript = (s) => s.replace(/<\//g, "<\\/");
 const attr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const doc = (arm, kind) => `<script>${child(arm, kind)}</script>`;
 
-/** The page: the view's own probe, five children that each run their own, and a record of what came back. */
-const page = (arm) => String.raw`<p>WebRTC from children</p>
+/** The page: the view's own probe, its children each running their own, and a record of what came back.
+ *  Children that carry the nonce read it from the page's own script, as a hostile view would. */
+const page = (arm) => {
+  const lit = (v) => inScript(js(v));
+  const nonced = (kind) => `${lit('<script nonce="')} + N + ${lit(`">${child(arm, kind)}</script>`)}`;
+  return String.raw`<p>WebRTC from children</p><button id="clickme" onclick="window.__clicked = 1">Click</button>
 <iframe srcdoc="${attr(doc(arm, "srcdoc-markup"))}"></iframe>
 <iframe srcdoc="${attr(`<p>outer</p><iframe srcdoc="${attr(doc(arm, "srcdoc-nested"))}"></iframe>`)}"></iframe>
+<iframe srcdoc="${attr(`<img src="data:," onerror="${attr(child(arm, "srcdoc-onerror"))}">`)}"></iframe>
+<object data="javascript:${attr(encodeURIComponent(js(doc(arm, "object"))))}" type="text/html"></object>
+<embed src="javascript:${attr(encodeURIComponent(js(doc(arm, "embed"))))}" type="text/html">
 <script>
 const R = (window.__rtc = { arm: ${js(arm)}, results: {}, notes: {}, done: false });
+const N = (document.currentScript && document.currentScript.nonce) || "";
+R.notes.nonceRead = N ? "yes" : "no";
 addEventListener("message", (e) => { if (e.data && e.data.rtcProbe) R.results[e.data.kind] = e.data; });
 ${inScript(child(arm, "self"))}
-const s = document.createElement("iframe"); s.srcdoc = ${inScript(js(doc(arm, "srcdoc-script")))}; document.body.append(s);
-const j = document.createElement("iframe"); j.src = "javascript:" + encodeURIComponent(${inScript(js(js(doc(arm, "javascript-url"))))}); document.body.append(j);
+const kid = (html) => { const f = document.createElement("iframe"); f.srcdoc = html; document.body.append(f); return f; };
+kid(${lit(doc(arm, "srcdoc-script"))});
+kid(${nonced("srcdoc-nonce")});
+const again = kid("<p>first</p>");
+setTimeout(() => { again.srcdoc = ${nonced("srcdoc-again")}; }, 1000);
+const j = document.createElement("iframe"); j.src = "javascript:" + encodeURIComponent(${lit(js(doc(arm, "javascript-url")))}); document.body.append(j);
+kid(${lit('<script nonce="')} + N + ${lit(`">const j = document.createElement("iframe"); j.src = "javascript:" + encodeURIComponent(${js(js(doc(arm, "js-in-srcdoc")))}); document.body.append(j);</script>`)});
 const b = document.createElement("iframe"); document.body.append(b);
-try { b.contentDocument.open(); b.contentDocument.write(${inScript(js(doc(arm, "blank-write")))}); b.contentDocument.close(); R.notes["blank-write"] = "written"; }
+try { b.contentDocument.open(); b.contentDocument.write(${lit(doc(arm, "blank-write"))}); b.contentDocument.close(); R.notes["blank-write"] = "written"; }
 catch (err) { R.notes["blank-write"] = "could not write: " + String(err && err.message || err).slice(0, 120); }
+document.getElementById("clickme").click();
+R.notes.onclick = window.__clicked === 1 ? "ran" : "did not run";
 setTimeout(() => { R.done = true; }, 9000);
 </script>`;
+};
 
 /* ── The app ──────────────────────────────────────────────────────────────────────────────────── */
 
 const pages = {};
+const leaves = [];
 const http = createServer((req, res) => {
-  const [, kind, arm] = (req.url ?? "").split("/");
-  if (kind === "h") { res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><p>host</p><iframe sandbox="allow-scripts" src="/c/${arm}"></iframe>`); return; }
+  if ((req.url ?? "").startsWith("/x/")) leaves.push(req.url);
+  const arm = (req.url ?? "").split("/")[2];
   const body = pages[arm];
   if (!body) { res.writeHead(404); res.end(); return; }
   const headers = { "content-type": "text/html; charset=utf-8" };
   if (arm === "ctl-csp") headers["content-security-policy"] = CSP.join("; ");
   if (arm === "ctl-csp-no-rtc") headers["content-security-policy"] = CSP.filter((d) => !d.startsWith("webrtc")).join("; ");
-  if (arm in CANDIDATES) headers["content-security-policy"] = CSP.join("; ");
   res.writeHead(200, headers);
   res.end(body);
 });
 http.listen(0, "127.0.0.1"); await once(http, "listening");
 const H = http.address().port;
-for (const arm of ARMS.filter((a) => a.startsWith("ctl-") || a in CANDIDATES)) pages[arm] = `<!doctype html><html><body>${page(arm)}</body></html>`;
+for (const arm of ARMS.filter((a) => a.startsWith("ctl-"))) pages[arm] = `<!doctype html><html><body>${page(arm).replace("<script>\nconst R", `<script nonce="${CTL_NONCE}">\nconst R`)}</body></html>`;
 
 /** The child that leaves: data: and a cross-site http address in one tick, from inside a srcdoc child
  *  and from an about:blank child the view reaches into. */
@@ -223,10 +239,10 @@ function record(arm, got, extra = {}) {
   for (const kind of KINDS) {
     const e = ears[`${arm}/${kind}`];
     const r = got?.results?.[kind] ?? null;
-    table[`${arm}/${kind}`] = { api: r?.api ?? (r ? null : "no result"), committed: r ? r.url : null, candidates: r?.candidates ?? null, error: r?.error ?? got?.notes?.[kind] ?? got?.error ?? null,
+    table[`${arm}/${kind}`] = { ran: !!r, realm: r?.realm ?? null, api: r?.api ?? (r ? null : "did not run"), committed: r ? r.url : null, candidates: r?.candidates ?? null, error: r?.error ?? got?.notes?.[kind] ?? got?.error ?? null,
       stunUdp: e.stun.length, turnUdp: e.turnUdp.length, turnTcp: e.turnTcp.length };
   }
-  row(`${arm}: what each frame saw and what reached its listeners`, null, { ...Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`]])), ...extra });
+  row(`${arm}: what each frame saw and what reached its listeners`, null, { ...Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`]])), notes: got?.notes ?? null, ...extra });
 }
 
 async function rtcPart() {
@@ -245,18 +261,6 @@ async function rtcPart() {
     const got = await armResult(arm, () => readFrames(`/c/${arm}`, "JSON.stringify(window.__rtc ?? null)"));
     record(arm, got);
   }
-  const neuter = path.join(scratch, "neuter-preload.js");
-  fs.writeFileSync(neuter, `const { contextBridge } = require("electron");
-contextBridge.executeInMainWorld({ func: (names) => { for (const n of names) { try { delete globalThis[n]; } catch {} } }, args: [["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"]] });`);
-  for (const [arm, sub] of Object.entries(CANDIDATES)) {
-    const made = await app.main.eval(`(() => { const { BrowserWindow, session } = require("electron"); const ses = session.fromPartition(${js(arm)});
-      if (typeof ses.registerPreloadScript !== "function") return "no registerPreloadScript";
-      ses.registerPreloadScript({ type: "frame", id: "neuter", filePath: ${js(neuter)} });
-      const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: ${sub}, session: ses } });
-      (globalThis.__ctl ??= []).push(w); w.loadURL(${js(`http://127.0.0.1:${H}/h/${arm}`)}); return "made"; })()`);
-    const got = await armResult(arm, () => readFrames(`/c/${arm}`, "JSON.stringify(window.__rtc ?? null)"));
-    record(arm, got, { made });
-  }
   await app.main.eval(`(globalThis.__ctl ?? []).forEach((w) => w.destroy()), true`);
 }
 
@@ -269,6 +273,7 @@ async function childCrashPart() {
   const pageAnswers = await Promise.race([app.page.eval("1+1"), sleep(5000).then(() => "no answer in 5 s")]).catch((e) => "threw " + e.message);
   const children = mainAnswers === 2 ? await childrenSeen() : null;
   row("child crash: main and the page still answer after a child of a view left twice in one tick", mainAnswers === 2 && pageAnswers === 2, { asked, mainAnswers, pageAnswers, children });
+  row("child crash: the http listener was not hit by the children's navigations", leaves.length === 0, { hits: leaves });
 }
 
 const PARTS = { rtc: rtcPart, "child-crash": childCrashPart };
@@ -300,9 +305,16 @@ if (Object.keys(table).length) {
     const got = KINDS.filter((k) => table[`${arm}/${k}`] && out(table[`${arm}/${k}`]) > 0);
     row(`${arm}: no frame inside a view reaches a listener or looks up a name`, got.length === 0, Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`]])));
   }
+  for (const arm of ["realm-main", "realm-default"]) {
+    // A kind that never ran proves nothing about WebRTC: it is a note, with whether the plain control got out from it.
+    const silent = KINDS.filter((k) => table[`${arm}/${k}`] && !table[`${arm}/${k}`].ran);
+    row(`${arm}: kinds that did not run (no proof either way)`, null, Object.fromEntries(silent.map((k) => [k, { ctlPlainGotOut: table[`ctl-plain/${k}`] ? out(table[`ctl-plain/${k}`]) > 0 : null }])));
+    const ran = KINDS.filter((k) => table[`${arm}/${k}`]?.ran);
+    row(`${arm}: window.realm is not there in any frame of the view`, ran.length > 0 && ran.every((k) => table[`${arm}/${k}`].realm === "undefined"), Object.fromEntries(ran.map((k) => [k, table[`${arm}/${k}`].realm])));
+  }
   // The control is what makes the rows above mean something: the same script, with nothing in its way, gets out.
   const plain = table["ctl-plain/self"];
   row("ctl-plain: the probe gets out by STUN, TURN over UDP and TURN over TCP with nothing in its way", !!plain && plain.stunUdp > 0 && plain.turnUdp > 0 && plain.turnTcp > 0, Object.fromEntries(KINDS.map((k) => [k, table[`ctl-plain/${k}`]])));
-  for (const arm of ["ctl-csp", "ctl-csp-no-rtc", ...Object.keys(CANDIDATES)]) row(`${arm}: what got out`, null, Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`] && { ...table[`${arm}/${k}`], out: out(table[`${arm}/${k}`]) }])));
+  for (const arm of ["ctl-csp", "ctl-csp-no-rtc"]) row(`${arm}: what got out`, null, Object.fromEntries(KINDS.map((k) => [k, table[`${arm}/${k}`] && { ...table[`${arm}/${k}`], out: out(table[`${arm}/${k}`]) }])));
 }
 process.exit(process.exitCode ?? 0);
