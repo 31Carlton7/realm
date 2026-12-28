@@ -67,7 +67,10 @@ describe.skipIf(process.platform === "win32")("takeTurn", () => {
     expect(readdirSync(queue)).toEqual([]);
   });
 
-  it("takes over from a holder that was killed", async () => {
+  // Taking over ends in killStartedBy, which SIGKILLs from a machine-wide process list, so these run on a runner only.
+  const realKill = process.env.CI ? it : it.skip;
+
+  realKill("takes over from a holder that was killed", async () => {
     const { take, hold, said, lock } = place();
     hold(gonePid());
     const end = await take("next");
@@ -76,7 +79,7 @@ describe.skipIf(process.platform === "win32")("takeTurn", () => {
     end!();
   });
 
-  it("clears what a killed run left going, and nobody else's", async () => {
+  realKill("clears what a killed run left going, and nobody else's", async () => {
     const { take, hold } = place();
     const pid = gonePid();
     const start = (id: string) => {
