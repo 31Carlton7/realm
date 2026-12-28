@@ -35,8 +35,7 @@ describe("an agent view that leaves its page", () => {
     expect(container.querySelector("iframe")).toBeNull();
     expect(queryByText("This view tried to open another page, so Realm stopped it.")).not.toBeNull();
     fireEvent.click(getByRole("button", { name: "Show it again" }));
-    const again = container.querySelector("iframe");
-    expect(again).not.toBeNull();
+    const again = await waitFor(() => { const f = container.querySelector("iframe"); expect(f).not.toBeNull(); return f!; });
     expect(again).not.toBe(first);
     // A fresh frame counts its own loads: its first is the view's document again, not a second leave.
     fireEvent.load(again!);

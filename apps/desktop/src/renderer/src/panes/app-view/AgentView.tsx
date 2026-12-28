@@ -42,7 +42,10 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   const [left, setLeft] = useState(false);
   const [kept, setKept] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const lastHeight = useRef<number | null>(null);
+  // The height the page last asked for, and Show all, outlive the frame: a view scrolled away and back
+  // takes the same room drawn or not, so the transcript does not change height under the reader.
+  const [asked, setAsked] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const store = useAppStoreMaybe();
   // The kept row's id, which is its tab's refId: told by the server when the view is kept.
   const [ref, setRef] = useState<string | null>(null);
@@ -83,7 +86,8 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   }, [mode, live]);
 
   useEffect(() => {
-    if (!near || !live) return;
+    // A view that left has nothing to draw until Show it again.
+    if (!near || !live || left) return;
     let cancelled = false;
     let mounted: string | null = null;
     // What is waiting to be written goes first, so the page is served with the last change in it.
@@ -104,7 +108,7 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
       if (mounted) void rpc().call("apps.release", { url: mounted }).catch(() => {});
       setState({ kind: "idle" });
     };
-  }, [near, live, source, onFailed, attempt]);
+  }, [near, live, left, source, onFailed, attempt]);
 
   const copy = () => {
     void navigator.clipboard.writeText(source).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1400); }, () => {});
@@ -128,6 +132,8 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
   };
 
   if (state.kind === "failed") return null;
+  const overflows = mode === "inline" && asked !== null && asked > INLINE_COMPACT_MAX;
+  const height = mode === "inline" ? clamp(asked ?? INLINE_FIRST, INLINE_MIN, expanded ? INLINE_EXPANDED_MAX : INLINE_COMPACT_MAX) : undefined;
   if (!live) {
     return (
       <section ref={box} className="app-view agent-view" data-mode="inline" data-elsewhere="" aria-label={`View the agent made: ${title}`}>
@@ -170,17 +176,22 @@ export function AgentView({ title, source, onFailed, place = null, mode = "inlin
           )}
         </span>
       </div>
-      {state.kind !== "ready"
-        ? <div className="app-view-loading" style={mode === "inline" ? { height: lastHeight.current ?? INLINE_FIRST } : undefined}>Drawing {title}…</div>
-        : left
-          ? (
-            <div className="agent-view-left">
-              <span>This view tried to open another page, so Realm stopped it.</span>
-              <button type="button" className="btn-quiet" onClick={() => setLeft(false)}>Show it again</button>
-            </div>
-          )
-          : <AgentViewFrame key={state.url} url={state.url} title={title} mode={mode} remembered={lastHeight} onLeft={() => setLeft(true)}
+      {left
+        ? (
+          <div className="agent-view-left">
+            <span>This view tried to open another page, so Realm stopped it.</span>
+            <button type="button" className="btn-quiet" onClick={() => setLeft(false)}>Show it again</button>
+          </div>
+        )
+        : state.kind !== "ready"
+          ? <div className="app-view-loading" style={height !== undefined ? { height } : undefined}>Drawing {title}…</div>
+          : <AgentViewFrame key={state.url} url={state.url} title={title} height={height} onHeight={setAsked} onLeft={() => setLeft(true)}
               onState={saver ? (m) => saver.push(m) : undefined} />}
+      {overflows && !left && (
+        <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show less" : "Show all"}
+        </button>
+      )}
     </section>
   );
 }
@@ -196,47 +207,38 @@ const LOADED_WAIT_MS = 1000;
  * mark behind it is a leave too. The mark can be forged by the view; it only decides what Realm
  * shows in the card, so that is no hole.
  */
-function AgentViewFrame({ url, title, mode, remembered, onLeft, onState }: {
-  url: string; title: string; mode: "inline" | "tab"; remembered: { current: number | null }; onLeft: () => void; onState?: (message: unknown) => void;
+function AgentViewFrame({ url, title, height, onHeight, onLeft, onState }: {
+  url: string; title: string; height: number | undefined; onHeight: (height: number) => void; onLeft: () => void; onState?: (message: unknown) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loads = useRef(0);
   const loaded = useRef(false);
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [asked, setAsked] = useState<number | null>(remembered.current);
-  const [expanded, setExpanded] = useState(false);
   const stateTo = useRef(onState);
   stateTo.current = onState;
+  const heightTo = useRef(onHeight);
+  heightTo.current = onHeight;
 
   useLayoutEffect(() => {
     const receive = agentViewReceiver({
       target: () => frame.current?.contentWindow ?? null,
-      onHeight: (h, mark) => { if (mark) loaded.current = true; remembered.current = h; setAsked(h); },
+      onHeight: (h, mark) => { if (mark) loaded.current = true; heightTo.current(h); },
       onState: (s) => stateTo.current?.(s),
     });
     window.addEventListener("message", receive);
     const stop = onThemeChange(() => sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme()));
     return () => { window.removeEventListener("message", receive); stop(); clearTimeout(wait.current); };
-  }, [remembered]);
+  }, []);
 
-  const overflows = mode === "inline" && asked !== null && asked > INLINE_COMPACT_MAX;
-  const height = mode === "tab" ? undefined : clamp(asked ?? INLINE_FIRST, INLINE_MIN, expanded ? INLINE_EXPANDED_MAX : INLINE_COMPACT_MAX);
+  // The page was served in the theme of the moment it was asked for. A change before it loaded
+  // reached no one, so it is told the theme as it stands now once it is listening.
   return (
-    <>
-      {/* The page was served in the theme of the moment it was asked for. A change before it loaded
-          reached no one, so it is told the theme as it stands now once it is listening. */}
-      <iframe ref={frame} className="app-view-frame" src={url} sandbox={AGENT_VIEW_SANDBOX} allow="" referrerPolicy="no-referrer"
-        title={`View the agent made: ${title}`} style={height !== undefined ? { height } : undefined}
-        onLoad={() => {
-          if (++loads.current > 1) { onLeft(); return; }
-          sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());
-          wait.current = setTimeout(() => { if (!loaded.current) onLeft(); }, LOADED_WAIT_MS);
-        }} />
-      {overflows && (
-        <button type="button" className="btn-quiet agent-view-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Show less" : "Show all"}
-        </button>
-      )}
-    </>
+    <iframe ref={frame} className="app-view-frame" src={url} sandbox={AGENT_VIEW_SANDBOX} allow="" referrerPolicy="no-referrer"
+      title={`View the agent made: ${title}`} style={height !== undefined ? { height } : undefined}
+      onLoad={() => {
+        if (++loads.current > 1) { onLeft(); return; }
+        sendAgentViewTheme(frame.current?.contentWindow ?? null, agentViewTheme());
+        wait.current = setTimeout(() => { if (!loaded.current) onLeft(); }, LOADED_WAIT_MS);
+      }} />
   );
 }
