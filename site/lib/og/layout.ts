@@ -10,6 +10,11 @@ export const PAD = 36
 /** The sky at the right of a docs card, and the drawing on it. */
 export const DRAWING = { left: 700, width: 500, height: 630 } as const
 
+/** The changelog card's band: how tall it is, and where each of its strips starts and ends in the column. */
+export const BAND = 270
+export const stripEdges = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({ left: Math.round((index * COLUMN.width) / count), right: Math.round(((index + 1) * COLUMN.width) / count) }))
+
 /** FNV-1a: a stable number from a slug, so an entry keeps its cover from build to build. */
 export function hash(text: string): number {
   let h = 0x811c9dc5

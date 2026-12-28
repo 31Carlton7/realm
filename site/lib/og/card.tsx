@@ -10,7 +10,7 @@ import { coverOfEntry, type CoverName } from "@/lib/covers"
 import { docBySlug, docs, groupOf, plainText } from "@/lib/docs"
 import { drawing, drawingFor, type DrawingName } from "@/lib/og/drawings"
 import metrics from "@/lib/og/fonts/metrics.json"
-import { CARD, COLUMN, DRAWING, HEAD, PAD } from "@/lib/og/layout"
+import { BAND, CARD, COLUMN, DRAWING, HEAD, PAD, stripEdges } from "@/lib/og/layout"
 
 /**
  * The share cards of the changelog, the docs and the blog, drawn by next/og at build in the landing
@@ -23,6 +23,9 @@ import { CARD, COLUMN, DRAWING, HEAD, PAD } from "@/lib/og/layout"
  *   blog        its newest articles, on a sheet lying on the newest one's cover
  *   an article  its own first page, lying on its cover
  * The home's card and the tours' are pictures in app/ (scripts/home-card.mjs).
+ *
+ * scripts/moving-cards.mjs draws the moving cards' frames with these same functions, handing them the
+ * moment's own art or drawing where a card takes one.
  */
 
 /** The site's inks (app/globals.css), in hex: Satori reads no oklch. */
@@ -196,12 +199,12 @@ function trimmed(words: string): string {
 }
 
 /** A release: its number as large as the column takes, cut out of its cover. A withdrawn build has no cover, and its number is blank. */
-async function releaseCard(entry: Entry & { version: string }, cover: CoverName | null) {
+async function releaseCard(entry: Entry & { version: string }, cover: CoverName | null, moment?: string) {
   const number = entry.version.replace(/^v/, "")
   const size = Math.min(420, Math.floor((WORDS + 20) / (width(number, 1, "580") + NUMBER_TRACKING * number.length)))
   const words = keepWords(trimmed(releaseWords(entry)))
   const wordsSize = titleSize(words, SENTENCE_BOX, 42, SENTENCE)
-  const art = cover ? await loadCover(cover) : undefined
+  const art = moment ?? (cover ? await loadCover(cover) : undefined)
   return ruled(
     "Changelog",
     `${cover ? "" : "Withdrawn · "}${formatDate(entry.date)}`,
@@ -244,23 +247,22 @@ async function changeCard(entry: Entry, cover: CoverName | null) {
 }
 
 /** An entry's card, or nothing for a slug the changelog does not have. */
-export async function entryCard(slug: string): Promise<ImageResponse | null> {
+export async function entryCard(slug: string, moment?: string): Promise<ImageResponse | null> {
   const entry = entryBySlug(slug)
   if (!entry) return null
   const cover = coverOfEntry(entry)
-  return entry.version ? releaseCard({ ...entry, version: entry.version }, cover) : changeCard(entry, cover)
+  return entry.version ? releaseCard({ ...entry, version: entry.version }, cover, moment) : changeCard(entry, cover)
 }
 
 /** The changelog's card: a strip of cover for every release so far, the first on the left. */
 export async function indexCard() {
-  const strip = 270
-  const room = CARD.height - HEAD - strip
+  const room = CARD.height - HEAD - BAND
   const oldestFirst = [...releases].reverse()
-  const pitch = COLUMN.width / oldestFirst.length
+  const edges = stripEdges(oldestFirst.length)
   const strips = await Promise.all(
     oldestFirst.map(async ({ slug }, index) => {
       const cover = coverOfEntry(entryBySlug(slug)!)
-      return { slug, art: cover && (await loadCover(cover)), left: Math.round(index * pitch), right: Math.round((index + 1) * pitch) }
+      return { slug, art: cover && (await loadCover(cover)), ...edges[index]! }
     }),
   )
   return ruled(
@@ -270,12 +272,12 @@ export async function indexCard() {
       <div style={{ display: "flex", alignItems: "center", height: room, padding: `0 ${PAD}px 12px` }}>
         <Title text="Changelog" size={184} />
       </div>
-      <div style={{ display: "flex", position: "relative", height: strip }}>
+      <div style={{ display: "flex", position: "relative", height: BAND }}>
         {strips.map(({ slug, art, left, right }) =>
           art ? (
-            <img key={slug} src={art} alt="" width={right - left} height={strip} style={{ position: "absolute", left, top: 0, objectFit: "cover" }} />
+            <img key={slug} src={art} alt="" width={right - left} height={BAND} style={{ position: "absolute", left, top: 0, objectFit: "cover" }} />
           ) : (
-            <div key={slug} style={{ position: "absolute", left, top: 0, width: right - left, height: strip, backgroundColor: BLANK }} />
+            <div key={slug} style={{ position: "absolute", left, top: 0, width: right - left, height: BAND, backgroundColor: BLANK }} />
           ),
         )}
       </div>
@@ -283,9 +285,12 @@ export async function indexCard() {
   )
 }
 
+/** A moment of the docs home's moving card: its sky, and how far each plate is raised. */
+type DocsMoment = { sky?: string; lifts?: readonly number[] }
+
 /** A docs card: the words on the page, and a drawing on the sky beside them. */
-async function docsFace({ label, over, title, most, picture }: { label?: string; over: string; title: string; most: number; picture: DrawingName }) {
-  const [markSvg, sky] = await Promise.all([loadMark(), loadStage()])
+async function docsFace({ label, over, title, most, picture }: { label?: string; over: string; title: string; most: number; picture: DrawingName }, moment: DocsMoment = {}) {
+  const [markSvg, sky] = await Promise.all([loadMark(), moment.sky ?? loadStage()])
   const words = DRAWING.left - COLUMN.left - 2 * PAD
   const text = keepWords(title)
   return respond(
@@ -299,7 +304,7 @@ async function docsFace({ label, over, title, most, picture }: { label?: string;
         </div>
       </div>
       <img src={sky} alt="" width={DRAWING.width} height={DRAWING.height} style={{ position: "absolute", left: DRAWING.left, top: 0 }} />
-      <img src={dataUri("image/svg+xml")(Buffer.from(drawing(picture, markSvg.toString())))} alt="" width={DRAWING.width} height={DRAWING.height} style={{ position: "absolute", left: DRAWING.left, top: 0 }} />
+      <img src={dataUri("image/svg+xml")(Buffer.from(drawing(picture, markSvg.toString(), moment.lifts)))} alt="" width={DRAWING.width} height={DRAWING.height} style={{ position: "absolute", left: DRAWING.left, top: 0 }} />
     </>,
   )
 }
@@ -313,7 +318,7 @@ export async function docsCard(slug: string): Promise<ImageResponse | null> {
 }
 
 /** The docs home's card. */
-export const docsIndexCard = () => docsFace({ over: `${docs.length} pages`, title: "Docs", most: 208, picture: "docs" })
+export const docsIndexCard = (moment?: DocsMoment) => docsFace({ over: `${docs.length} pages`, title: "Docs", most: 208, picture: "docs" }, moment)
 
 /** Where the sheet lies on a blog card: its cover shows over it and, wider, at its right. */
 const SHEET = { left: 72, top: 60, width: 808 } as const
@@ -383,7 +388,7 @@ export const indexAlt = () =>
   `Realm's changelog: the word Changelog over a band of ${releases.length} strips, one of each release's cover art since ${formatDate(releases.at(-1)!.date)}.`
 
 export const DOCS_ALT =
-  "A card from Realm's docs: the page's title on white, beside a white line drawing on a blue sky with Realm's mark in it."
+  "A card from Realm's docs: the page's title on white, beside a white line drawing on a blue sky."
 
 export const ARTICLE_ALT = "A card from Realm's blog: the article's title and first lines on a white page, lying on the article's cover art."
 

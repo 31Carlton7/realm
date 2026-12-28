@@ -12,6 +12,7 @@ import u from "@/components/site/site.module.css"
 import { changelog, entryBySlug, formatLongDate, isWithdrawn, outline, releaseOf, releaseTitle } from "@/lib/changelog"
 import { coverOfEntry } from "@/lib/covers"
 import { plainText } from "@/lib/docs"
+import { movingCard } from "@/lib/og/moving"
 
 type Params = { params: Promise<{ slug: string }> }
 
@@ -32,6 +33,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       title: entry.title,
       description: plainText(entry.summary),
       publishedTime: entry.date,
+      ...movingCard(slug),
     },
     twitter: { card: "summary_large_image", title: entry.title, description: plainText(entry.summary) },
   }
