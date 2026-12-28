@@ -15,7 +15,7 @@ const OUT = process.env.LIVE_OUT_DIR;
 fs.mkdirSync(OUT, { recursive: true });
 const ORDER = process.env.LIVE_ORDER.split(",");
 const HEIGHTS = (process.env.LIVE_HEIGHTS ?? "760,900,1080").split(",").map(Number);
-const VARIANTS = (process.env.LIVE_VARIANTS ?? "base,nomask,nohover,nospin,opaque,none").split(",");
+const VARIANTS = (process.env.LIVE_VARIANTS ?? "base,nomask,nohover,nospin,nodrag,opaque,none").split(",");
 const THROTTLES = (process.env.LIVE_THROTTLE ?? "1,4").split(",").map(Number);
 const ROUNDS = Number(process.env.LIVE_ROUNDS ?? 2);
 const TRACE = process.env.LIVE_TRACE === "1";
@@ -28,6 +28,7 @@ const scriptFile = path.join(scriptDir, "fake.json");
 fs.writeFileSync(scriptFile, js([
   { on: "WORK", emit: [{ kind: "text", text: "Reading the loader." }, { kind: "tool", name: "Bash", input: { command: "pnpm test" }, result: "ok", holdMs: 900_000 }] },
   { on: "ASK", emit: [{ kind: "tool", name: "Bash", input: { command: "rm -rf build" }, needsPermission: true, asksInFullAccess: true, result: "ok" }] },
+  { on: "STREAM", emit: [{ kind: "text", paceMs: 30, text: "The loader reads each file once and keeps what it found. ".repeat(3000) }] },
 ]));
 // A made-up dark theme in VS Code's format, imported as the person's own was.
 const themeFile = path.join(scriptDir, "Harbor Night.json");
@@ -74,9 +75,11 @@ const VARIANT_ON = {
   maskstill: `.rail-spaces[data-dissolve] { transition: none !important; }`,
   nohover: `.app-rail .rail-btn:hover { background: transparent !important; }`,
   nospin: `.rail-working { display: none !important; }`,
+  nodrag: `.app-rail, .app-rail button { -webkit-app-region: none !important; }`,
   opaque: `.app-rail, .rail-spaces { background: var(--page) !important; }`,
   none: `.rail-spaces[data-dissolve] { mask-image: none !important; -webkit-mask-image: none !important; transition: none !important; }
-    .app-rail .rail-btn:hover { background: transparent !important; } .rail-working { display: none !important; }`,
+    .app-rail .rail-btn:hover { background: transparent !important; } .rail-working { display: none !important; }
+    .app-rail, .app-rail button { -webkit-app-region: none !important; }`,
 };
 const BLOCK_ENTER = new Set(["nohover", "none"]);
 
@@ -101,6 +104,7 @@ async function launch(build, n) {
     const colors = ["#2fae6a", "#e5488f", "#e9a23b", "#4d78cc", "#9b6cff", "#d9534f"];
     const spaces = [first];
     let opened = null;
+    const idle = [];
     for (const [i, name] of names.entries()) spaces.push(await api.call("spaces.create", { profileId: first.profileId, name, icon: "folder", color: colors[i % colors.length] }));
     // Most spaces have sessions at work, a few have one waiting on the person, as a busy day looks.
     for (const [i, sp] of spaces.entries()) {
@@ -108,12 +112,15 @@ async function launch(build, n) {
         const s = await api.call("sessions.create", { spaceId: sp.id, agentKind: "fake", permissionMode: "default", title: `${sp.name} task ${k + 1}` });
         opened ??= s.itemId;
         const say = i % 4 === 3 && k === 0 ? "ASK" : i % 3 !== 2 ? "WORK" : null;
+        if (!say) idle.push(s);
         if (say) await api.call("sessions.send", { id: s.session.id, text: say });
       }
     }
     await until(() => page.eval(`!!document.querySelector('.app') && !!${STORE}`), 30_000, "the store");
     await page.eval(`(async () => { await ${STORE}.getState().openItem(${js(opened)}); return true; })()`).catch(() => {});
-    await until(() => page.eval(`!!document.querySelector('.rail-spaces')`), 30_000, "the rail");
+    // Past the first-run Ready screen, as sending its first message would.
+    await page.eval(`(() => { ${STORE}.setState({ onboardingSessionId: null }); return true; })()`);
+    await until(() => page.eval(`!!document.querySelector('.rail-spaces') && !document.querySelector('.onboarding-ready-shell')`), 30_000, "the rail");
     const theme = await api.call("themes.import", { path: themeFile });
     await page.eval(`(async () => { const s = ${STORE}.getState(); await s.setThemeName('dark', ${js(theme.id)}); await s.setThemeName('light', 'one'); await s.setThemePref('dark');
       await s.setBackground('sky-canyon'); await s.setPaneAlpha(0); await s.setReduceMotion('off'); return true; })()`);
@@ -144,7 +151,7 @@ async function launch(build, n) {
       const S = { height: h, geo, passes: [] };
       L.setups.push(S);
       if (geo.range < 4) { console.log(`${n} ${build} h${h}: no overflow (${js(geo)})`); continue; }
-      const pass = async (variant, throttle, traced, shoot) => {
+      const pass = async (variant, throttle, traced, shoot, live = false) => {
         await page.send("Emulation.setCPUThrottlingRate", { rate: throttle });
         await page.eval(`(() => { document.getElementById('rs-variant').textContent = ${js(VARIANT_ON[variant])}; window.__rs.block = ${BLOCK_ENTER.has(variant)}; document.querySelector('.rail-spaces').scrollTop = 0; return true; })()`);
         await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: geo.x, y: geo.y, pointerType: "mouse" });
@@ -173,7 +180,7 @@ async function launch(build, n) {
         if (shoot) { await page.send("Page.stopScreencast"); page.off?.("Page.screencastFrame", onFrame); }
         const gaps = r.t.slice(1).map((x, i) => x - r.t[i]).sort((a, b) => a - b);
         const span = (r.t.at(-1) - r.t[0]) / 1000;
-        const P = { variant, throttle, sent: sends.length, fps: +(gaps.length / span).toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1),
+        const P = { variant, live, throttle, sent: sends.length, fps: +(gaps.length / span).toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1),
           worst: +gaps.at(-1).toFixed(1), over25: gaps.filter((g) => g > 25).length, loaf: r.loaf.length, loafMs: r.loaf.reduce((a, b) => a + b, 0),
           rpc: r.rpc, mutations: r.renders, enters: r.enter };
         if (traced) {
@@ -192,7 +199,7 @@ async function launch(build, n) {
               paintsPerS: cnt(mine, "Paint"), commitMsPerS: per(mine, "Commit") || per(mine, "ProxyMain::BeginMainFrame::commit"), mainTaskMsPerS: per(mine, "ThreadControllerImpl::RunTask"),
               rasterMsPerS: per(inWin.filter((e) => e.pid === from.pid), "RasterTask"), gpuRasterMsPerS: per(inWin, "GpuRasterization"),
               mainScrollUpdates: cnt(mine, "InputHandlerProxy::HandleGestureScroll") , };
-            if (shoot !== "nosave") fs.writeFileSync(path.join(OUT, `trace-${n}-${build}-h${h}-${variant}-x${throttle}.json`), js({ traceEvents: events.filter((e) => e.pid === from.pid) }));
+            if (shoot !== "nosave") fs.writeFileSync(path.join(OUT, `trace-${n}-${build}-h${h}-${live ? "live-" : ""}${variant}-x${throttle}.json`), js({ traceEvents: events.filter((e) => e.pid === from.pid) }));
           }
         }
         if (shoot && frames.length) {
@@ -201,13 +208,22 @@ async function launch(build, n) {
           frames.forEach((d, i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(4, "0")}.jpg`), Buffer.from(d, "base64")));
         }
         S.passes.push(P);
-        console.log(`${n} ${build} h${h} ${variant} x${throttle}: fps ${P.fps} p95 ${P.p95} worst ${P.worst} >25 ${P.over25} loaf ${P.loaf}/${P.loafMs}ms rpc ${js(P.rpc)} mut ${P.mutations} enters ${P.enters}${P.trace ? " " + js(P.trace) : ""}`);
+        console.log(`${n} ${build} h${h} ${live ? "live-" : ""}${variant} x${throttle}: fps ${P.fps} p95 ${P.p95} worst ${P.worst} >25 ${P.over25} loaf ${P.loaf}/${P.loafMs}ms rpc ${js(P.rpc)} mut ${P.mutations} enters ${P.enters}${P.trace ? " " + js(P.trace) : ""}`);
       };
       for (const throttle of THROTTLES) for (let round = 0; round < ROUNDS; round++) {
         const order = round % 2 ? [...VARIANTS].reverse() : VARIANTS;
         for (const v of order) await pass(v, throttle, false, false);
       }
-      if (TRACE) for (const v of ["base", "nomask", "none"]) if (VARIANTS.includes(v)) await pass(v, 4, true, false);
+      if (TRACE) for (const v of ["base", "nomask", "nodrag", "none"]) if (VARIANTS.includes(v)) await pass(v, 4, true, false);
+      // The same scroll while three sessions write at once, one of them on screen.
+      if (process.env.LIVE_STREAM === "1" && h === HEIGHTS.at(-1)) {
+        const here = await api.call("sessions.create", { spaceId: first.id, agentKind: "fake", permissionMode: "default", title: "Harbor writing" });
+        await page.eval(`(async () => { await ${STORE}.getState().openItem(${js(here.itemId)}); return true; })()`);
+        for (const s of [here, ...idle.slice(0, 2)]) await api.call("sessions.send", { id: s.session.id, text: "STREAM" });
+        await sleep(2500);
+        for (const throttle of THROTTLES) for (const v of ["base", "none", "none", "base"]) await pass(v, throttle, false, false, true);
+        await pass("base", 4, true, false, true);
+      }
       if (RECORD && h === HEIGHTS[0]) await pass("base", 1, false, true);
       await page.send("Emulation.setCPUThrottlingRate", { rate: 1 });
       if (n <= 2) await app.screenshot(path.join(OUT, `${n}-${build}-h${h}-dark.png`)).catch(() => {});

@@ -74,7 +74,7 @@ jobs:
           f=rail-scroll-live.mjs
           case "$WHAT" in
             versions) export LIVE_ORDER="${ORDER:-a,a,b,a,b,a,b,a,b,a,b,a,b}" LIVE_VARIANTS=base LIVE_ROUNDS=3 LIVE_HEIGHTS=760,900 ;;
-            leads-*) export LIVE_ORDER="${ORDER:-b,b,b}" LIVE_HEIGHTS="${WHAT#leads-}" LIVE_TRACE=1 ;;
+            leads-*) export LIVE_ORDER="${ORDER:-b,b,b}" LIVE_HEIGHTS="${WHAT#leads-}" LIVE_TRACE=1 LIVE_STREAM=1 ;;
             record) export LIVE_ORDER="${ORDER:-a,b}" LIVE_VARIANTS=base LIVE_ROUNDS=1 LIVE_HEIGHTS=760 LIVE_RECORD=1 LIVE_THROTTLE=1 ;;
           esac
           [ -z "$QUICK" ] || export LIVE_ORDER=b LIVE_ROUNDS=1
