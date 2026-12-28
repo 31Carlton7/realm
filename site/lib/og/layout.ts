@@ -9,6 +9,14 @@ export type Box = { left: number; top: number; width: number; height: number }
 
 export const CARD = { width: 1200, height: 630 } as const
 
+/** The ruled column (lib/og/card.tsx): where its two lines run, the head's height, and how far in the words start. */
+export const COLUMN = { left: 56, width: 1088 } as const
+export const HEAD = 112
+export const PAD = 36
+
+/** The sky at the right of a docs card, and the drawing on it. */
+export const DRAWING = { left: 700, width: 500, height: 630 } as const
+
 /** The words: the field is dimmed under them (the composite's clearance round a block of words), and
  *  the realms of the sky are kept out from behind them. Inside X's 2:1 crop with room to spare. */
 export const WORDS: Box = { left: 80, top: 72, width: 560, height: 486 }
