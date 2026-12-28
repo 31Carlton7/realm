@@ -137,7 +137,7 @@ import { ComputerAppAllowlist } from "./computer/allowlist";
 import { ComputerSessionGrants } from "./computer/session-grants";
 import { BrowserAgentService, createRealmAgentProvider, REALM_AGENT_PROVIDER_NAME } from "./browsers/browser-agent";
 import { DelegationEngine } from "./delegation/engine";
-import { announceDelegation } from "./delegation/announce";
+import { announceDelegation, type DelegationTree } from "./delegation/announce";
 import { HostedChildren } from "./hosts/hosted-children";
 import { DeferredDelegation } from "./delegation/deferred";
 import { AgentRunService } from "./delegation/agent-run";
@@ -174,7 +174,7 @@ import { McpService, oauthStatusOf } from "./mcp/service";
 import { McpHub, type HubElicit } from "./mcp/hub";
 import { McpGateway } from "./mcp/gateway";
 import { McpOauth } from "./mcp/oauth";
-import { ASSISTANT_MODEL_SETTING, assistantModelOf } from "@realm/view";
+import { ASSISTANT_MODEL_SETTING, assistantModelOf, isChild } from "@realm/view";
 import { agentsAtOnce, newId, realmRuns, type AgentKind, type ComputerSetup, type ComputerSignIn, type AgentModel, type McpServerStatus, type PressureIdleMinutes, type Session, type SshTarget } from "@realm/contracts";
 import { MemoryService } from "./memory/service";
 import { CLAUDE_BACKFILL_EVERY_MS, ClaudeMemoryBackfill } from "./memory/claude-backfill";
@@ -1944,9 +1944,14 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   // `realm-agent` provider serving `browser_agent_run` + `agent_run`. A delegated child is a REAL
   // session whose specialization all rides existing seams — see each service's class doc comment,
   // including the bypass-is-never-inherited rule both tools carry.
+  // Each announce also reaches the sessions above a sub-agent's lead, with the strain the Agents tab warns of.
+  const delegationTree: DelegationTree = {
+    parentOf: (id) => { const s = sessionsStore.get(id); return s && isChild(s) ? s.dispatchedBy!.sessionId : null; },
+    strain: (id) => { const s = sessionsStore.get(id); return s && agentRuns ? agentRuns.strain(id, s.agentKind) : null; },
+  };
   const delegationEngine: DelegationEngine = new DelegationEngine({
     sessions, atOnce: () => opts.agentRun?.atOnce ?? resourcesLate?.agentsAtOnce() ?? agentsAtOnce(null, "unknown"),
-    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly),
+    onChange: (parentSessionId, childSessionId, placesOnly) => announceDelegation(rpc, delegationEngine, parentSessionId, childSessionId, placesOnly, delegationTree),
   });
   browserAgents = new BrowserAgentService({ settings, sessions, rpc, engine: delegationEngine, skillsRoot: skills.root, fallbackKind: opts.browserAgent?.fallbackKind, timeouts: opts.browserAgent?.timeouts });
   agentRuns = new AgentRunService({ settings, sessions, rpc, engine: delegationEngine, environments: envService, skills, otherDelegation: browserAgents, items,
@@ -1967,7 +1972,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   browserAgents.retitleLegacyChildren();
   // A teammate the person adds is `agent_start` with the person asking (`delegation/teammates.ts`).
   teammates = new Teammates({ agentRuns, sessions, events: sessionEvents, goals, settings,
-    announce: (leadId) => announceDelegation(rpc, delegationEngine, leadId) });
+    announce: (leadId) => announceDelegation(rpc, delegationEngine, leadId, undefined, undefined, delegationTree) });
   // The reviewer recipe (W3): same engine, read-only cap, review-origin children. `otherDelegation`
   // fans across BOTH sibling registries — no delegated child of any kind may mint a reviewer.
   const agentRunsFinal = agentRuns, browserAgentsFinal = browserAgents;
@@ -2430,7 +2435,7 @@ export async function createApp(opts: { home: string; port: number; adapters?: A
   forgetStaleDeliveries.unref?.();
   registerMethods({
     rpc, home: opts.home, version: SERVER_VERSION, machineName: machine, userName: user, hosts: new Hosts(db, machine, (id) => hostTokens.has(id), (provider, account, accountId) => disconnectedAccounts.has(provider, account, accountId), (provider) => cloudProviders.driver(provider) ?? ATTACH_DRIVERS.find((d) => d.id === provider), (hostId) => computerSetup.setup(hostId).state),
-    profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
+    profiles, spaces, projects, environments, envService, items, settings, skills, themes, fonts, mcp, hub: mcpHub, gateway: mcpGateway, oauth, calls: mcpCalls, memory, memoryRepos, claudeBackfill, memoryLibrary, terminals, browsers, machines, simulators, viewers, hiddenApps, launcher, goals, eggs, browserBridge, documents, sessions, quickChats, liveAnswers, gitInfo: new GitInfoService(), gitDiff: new GitDiffService(), projectSearch, mentionFiles: new MentionFiles({ search: projectSearch, git: gitCapture }), tabContext, gitWrite, ships, ports, checkpoints, notifications, runs, reviews, search, artifacts, savedTurns: new SavedTurnsStore(db), cloudSpend, forks, failover, imports, lectures, meetingNotes, plynn, modelCatalog, usage, graphify, schedules, team, delegation: delegationEngine, delegationTree, computerAllowlist, signIn: signInFlow, browserPermissions: browserBroker, cli, cliInstaller,
     children: new DelegatedChildren({ sessions: sessionsStore, events: sessionEvents, items, rpc, agentRuns, browserAgents, hostedChildren }), hostedRuns: (id) => hostRouter.delegatedRuns(id), agentRuns, teammates, board: boardStore,
     iconAssets, iconGeneration, avatar: new AvatarStore(opts.home, settings), planLimits, userCommands, scripts, keybindings, sandbox, laya, cloud, hostProjects: (id) => hostRouter.projects(id),
     held: { of: (id) => hostRouter.heldOf(id), started: (id) => hostRouter.started(id), removed: (id) => hostRouter.removed(id) },

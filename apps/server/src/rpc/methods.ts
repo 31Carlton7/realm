@@ -79,6 +79,7 @@ import type { ReviewService } from "../delegation/review";
 import type { CodeReviewService } from "../code-review/service";
 import type { PrWatcher } from "../code-review/watch";
 import type { DelegationEngine } from "../delegation/engine";
+import type { DelegationTree } from "../delegation/announce";
 import type { DelegatedChildren } from "../delegation/children";
 import type { AgentRunService } from "../delegation/agent-run";
 import type { Teammates } from "../delegation/teammates";
@@ -132,6 +133,8 @@ export type Deps = {
   /** Settings ▸ Usage ▸ Cloud. Optional where a test builds the methods without it. */
   cloudSpend?: CloudSpendService;
   delegation: DelegationEngine;
+  /** What one more of a session's sub-agents would be warned of (`delegation.running`'s `strain`). */
+  delegationTree?: Pick<DelegationTree, "strain">;
   /** A hosted session's sub-agents' runs on its computer (`HostRouter.delegatedRuns`). */
   hostedRuns?: (sessionId: string) => DelegatedRun[];
   /** A session's sub-agents read back from the tables, and its Agents tab. */
@@ -1331,7 +1334,8 @@ export function registerMethods(d: Deps): void {
   reg("codeReview.places", async (p) => ({ places: await d.codeReview.places(p.profileId) }));
   reg("codeReview.thread", (p) => { const t = d.codeReview.thread(p.ref); return { sessionId: t?.sessionId ?? null, spaceId: t?.spaceId ?? null, kept: t?.kept ?? false }; });
   reg("codeReview.ask", (p) => d.codeReview.ask(p));
-  reg("delegation.running", (p) => ({ running: [...d.delegation.liveRuns(p.sessionId), ...(d.hostedRuns?.(p.sessionId) ?? [])], groups: d.sessions.deferredGroups(p.sessionId) }));
+  reg("delegation.running", (p) => ({ running: [...d.delegation.liveRuns(p.sessionId), ...(d.hostedRuns?.(p.sessionId) ?? [])], groups: d.sessions.deferredGroups(p.sessionId),
+    strain: d.delegationTree?.strain(p.sessionId) ?? null }));
   reg("delegation.retry", (p) => { d.sessions.retryDeferredReports(p.sessionId, p.groupId); return { ok: true as const }; });
   reg("delegation.report", (p) => ({ report: d.sessions.deferredReport(p.sessionId, p.groupId, p.childId) }));
   // The tables' side of the same subject: every child a session ever started, settled ones included.
