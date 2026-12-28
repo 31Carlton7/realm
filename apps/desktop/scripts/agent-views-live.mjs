@@ -485,6 +485,8 @@ try {
 
   // As a chart's "Show source": the code is out of the way until asked for, then under the view, which stays.
   const codeNow = () => ev(`(() => { const s = ${sectionOf("Trip budget")}; const pre = s.closest(".md-block")?.querySelector("pre"); return { pressed: s.querySelector('[aria-label$="its code"]').getAttribute("aria-pressed"), preShown: !!pre && pre.getBoundingClientRect().height > 0, frameShown: (s.querySelector("iframe")?.getBoundingClientRect().height ?? 0) > 0 }; })()`);
+  // The budget is scrolled off by now, and a view far off screen is unloaded: brought back first.
+  await until(async () => (await reveal("Trip budget")) && (await codeNow()).frameShown, 15_000, "the budget on screen again");
   const hidden = await codeNow();
   await ev(`(${sectionOf("Trip budget")}).querySelector('[aria-label="Show its code"]').click()`);
   await sleep(300);
