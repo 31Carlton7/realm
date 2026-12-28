@@ -166,7 +166,11 @@ async function runKind(look, kind) {
   const tag = `${look} ${kind}`;
   const before = await ev(`${CARD}?.dataset.toolUseId ?? null`);
   await send(k.ask);
-  await until(() => ev(`(() => { const c = ${CARD}; return !!c && c.dataset.toolUseId !== ${js(before)} && c.dataset.gen === "filling"; })()`), 15_000, `${tag}: the filling row`);
+  let seen = null;
+  await until(async () => {
+    seen = await ev(`(() => { const c = ${CARD}; return c ? { id: c.dataset.toolUseId, gen: c.dataset.gen ?? null, state: c.dataset.state, reduce: matchMedia("(prefers-reduced-motion: reduce)").matches } : null; })()`);
+    return seen && seen.id !== before && seen.gen === "filling";
+  }, 15_000, `${tag}: the filling row`).catch((err) => { console.log(`SEEN ${js(seen)}`); throw err; });
   // 0.5s into the first fill, held there for the frame, then let go to run on as it would.
   await ev(`(() => { ${CARD}.scrollIntoView({ block: "center" }); const a = ${FILL}.getAnimations()[0]; a.pause(); a.currentTime = 500; return true; })()`);
   await sleep(250);
@@ -211,6 +215,9 @@ try {
   await api.call("sessions.setOptions", { id: session.id, permissionMode: "bypassPermissions" });
   await api.call("settings.set", { key: "ui.lowPower", value: false });
   await until(() => ev(`!!document.querySelector(".composer")`), 30_000, "the session pane");
+  // The runner's own accessibility settings are not the check's: motion runs unless a part asks it not to.
+  await ev(`window.realm.motion.set("off")`);
+  await until(() => ev(`!matchMedia("(prefers-reduced-motion: reduce)").matches`), 5_000, "motion on");
 
   if (PARTS.includes("default")) {
     for (const mode of ["light", "dark"]) {
@@ -257,7 +264,7 @@ try {
       reduced.gen === "held" && reduced.spinner && reduced.anim === null && /^matrix\(1, 0, 0, 0,/.test(reduced.fillTransform ?? ""), reduced);
     await shoot("reduced-dark-image-running");
     await idle();
-    await ev(`window.realm.motion.set("system")`);
+    await ev(`window.realm.motion.set("off")`);
   }
 
   if (PARTS.includes("look")) {
