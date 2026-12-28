@@ -747,8 +747,9 @@ appears on, in both faces, and so does link ink. The light hint tier once measur
 below the floor this file sets and well under its own dark counterpart; a light face may need
 different values from dark to reach the same contrast, and that is a reason to author them, not to
 accept less. That ink is `--ink-2`. `--ink-3` falls short of 4.5:1 in both faces, so it is left to
-what a reader may skip (a row's age, a count, a placeholder), and a section's name, a run's line and
-a session's closing line take `--ink-2`.
+what a reader may skip (a count, a placeholder), and a section's name, a time or an age, a run's line
+and a session's closing line take `--ink-2`. A time looked skippable on paper and was hard to read in
+dark (12-27); its size and its place at the row's end keep it under the title.
 
 ## Elevation
 
@@ -934,7 +935,7 @@ Using the same families across the app and site is a brand decision.
 - A page of settings reads at the body: a row's label at `--t-body`, the line under it and a page's
   notes at `--t-small`, all in the secondary ink. The tertiary ink measures 3.5:1 on the dark
   ground, under AA at those sizes, and a page whose explanations were 11px in it is a page people
-  called hard to read. Tertiary is for what a reader may skip (a count, a timestamp), never for what
+  called hard to read. Tertiary is for what a reader may skip (a count, a placeholder), never for what
   they must read.
 - Those eight sizes are the whole ladder, with no named exception. A size between two rungs is not a
   finer distinction, it is a mistake a reader cannot name: the app had grown 11, 11.5, 12, 12.5, 13

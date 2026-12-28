@@ -12,7 +12,7 @@
 .ap-head { display: flex; align-items: center; gap: var(--sp-1-5); font: var(--t-weight-regular) var(--t-meta)/var(--t-meta-line) var(--font-ui); color: var(--ink-2); min-height: 20px; }
 .ap-head .who { font-weight: var(--t-weight-medium); color: var(--ink); }
 .ap-head .sep { color: var(--ink-3); }
-.ap-head .when { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ap-head .when { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .ap .mark { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
 .ap .mark.claude { color: var(--claude); } .ap .mark.codex { color: var(--codex); } .ap .mark.realm { color: var(--accent); }
 .ap-what { font: var(--t-weight-regular) var(--t-body)/var(--t-body-line) var(--font-ui); font-weight: var(--t-weight-medium); margin: var(--sp-2) 0 var(--sp-1-5); }

@@ -84,6 +84,7 @@ on:
           - icon-row-live.mjs
           - idle-stop-live.mjs
           - incognito-live.mjs
+          - label-contrast-live.mjs
           - library-flip-live.mjs
           - library-press-live.mjs
           - long-chat-return-live.mjs
@@ -187,6 +188,7 @@ env:
     documents-open-live.mjs
     idle-stop-live.mjs
     incognito-live.mjs
+    label-contrast-live.mjs
     modal-over-web-live.mjs
     picker-about-hover-live.mjs
     pr-tab-live.mjs

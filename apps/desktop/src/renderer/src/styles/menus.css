@@ -22,7 +22,7 @@
 .list-row .info[data-tone="warning"] { color: var(--orange); }
 .list-row .meta { font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
 .list-row .tick { color: var(--accent); }
-.list-head { padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-3); }
+.list-head { padding: var(--sp-1-5) 10px var(--sp-1); font-size: var(--t-meta); line-height: var(--t-meta-line); color: var(--ink-2); }
 
 /* ── Menus / overlays (raised) ─────────────────────────────────────────── */
 /* max-height + scroll: positioning clamps `top` to the viewport, so a menu taller than the screen
