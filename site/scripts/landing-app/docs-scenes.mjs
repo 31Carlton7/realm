@@ -1,4 +1,5 @@
 /** Each docs picture's window on the staged work home, and the part of it the picture shows. */
+import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
@@ -61,6 +62,21 @@ async function looks(folder) {
   }
   fs.mkdirSync(path.join(folder, "design"), { recursive: true })
   for (const [name, svg] of Object.entries(pages)) await sharp(Buffer.from(svg)).png().toFile(path.join(folder, "design", `${name}.png`))
+}
+
+/** A finished turn in Harbor API that wrote two files, open. Its session's id. */
+async function turned(d) {
+  const words = "Why does a refresh log people out?"
+  // The turn writes its files for real: start it from the repo as committed.
+  fs.rmSync(path.join(d.staged.harbor.folder, "src/auth"), { recursive: true, force: true })
+  execFileSync("git", ["checkout", "--", "src/server.ts"], { cwd: d.staged.harbor.folder })
+  const { session, itemId } = await d.api.call("sessions.create", { spaceId: harbor(d), agentKind: "claude", model: "claude-opus-5-6", effort: "high", permissionMode: "default", title: words })
+  await d.api.call("sessions.send", { id: session.id, text: words })
+  await d.until(async () => (await d.events(session.id)).some((e) => e.type === "assistant_text"), 60_000, words)
+  await d.idle(session.id)
+  await d.app(`await app.selectSpace(${JSON.stringify(harbor(d))}); await app.openItem(${JSON.stringify(itemId)})`)
+  await d.sleep(3000)
+  return session.id
 }
 
 export const DOCS = {
@@ -182,6 +198,47 @@ export const DOCS = {
     },
     radius: 16,
     clip: (d) => box(d, card("Which look should the settings page take?")),
+  },
+  turn: {
+    width: 1120, height: 1000,
+    async set(d) {
+      await turned(d)
+      await d.read()
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: d.height - 5 })
+      await d.sleep(800)
+    },
+    async clip(d) {
+      const [l, t, r] = await edges(d, `[...document.querySelectorAll(".panehost .transcript-col")].find((e) => e.offsetParent)`)
+      const [, , , b] = await edges(d, `[...document.querySelectorAll(".panehost .transcript-col *")].filter((e) => e.offsetParent && /^You asked:/.test(e.innerText?.trim())).pop()`)
+      return sides(d, [l - 20, t - 16, r + 20, b + 20])
+    },
+  },
+  track: {
+    // Wide, so the card beside the ticks lands on the empty margin left of the transcript.
+    width: 1800, height: 1000,
+    async set(d) {
+      const id = await turned(d)
+      await d.api.call("sessions.send", { id, text: "Make a session last 12 hours" })
+      await d.until(async () => (await d.events(id)).filter((e) => e.type === "assistant_text").length > 1, 60_000, "the second answer")
+      await d.idle(id)
+      await d.sleep(1500)
+    },
+    radius: 12,
+    /** Photographed in one step: `shot` restyles and rescales the page, which fades the card the pointer holds open. */
+    async shoot(d, density) {
+      // The ticks show once the pointer comes near the transcript's left edge.
+      const edge = await d.page.eval(`(() => { const r = [...document.querySelectorAll(".panehost .transcript-wrap")].find((e) => e.offsetParent).getBoundingClientRect(); return { x: r.left + 8, y: r.top + r.height / 2 } })()`)
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...edge })
+      await d.sleep(800)
+      const tick = await d.until(() => d.page.eval(`(() => { const r = [...document.querySelectorAll(".track-tick")].find((e) => e.offsetParent)?.getBoundingClientRect(); return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null })()`), 10_000, "the ticks")
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: tick.x, y: tick.y - 30 })
+      await d.page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: tick.x, y: tick.y })
+      await d.sleep(1500)
+      const [x, y, width, height] = sides(d, await d.page.eval(`(() => { const t = [...document.querySelectorAll(".track-tick")].find((e) => e.offsetParent).getBoundingClientRect(), c = [...document.querySelectorAll(".track-card")].find((e) => e.offsetParent).getBoundingClientRect(); return [t.left - 6, c.top - 14, c.right + 20, c.bottom + 14] })()`))
+      // At the window's own scale: under a larger one the page draws the card half faded. The clip's scale makes up the rest.
+      const { data } = await d.page.send("Page.captureScreenshot", { format: "png", clip: { x, y, width, height, scale: density / 2 } })
+      return Buffer.from(data, "base64")
+    },
   },
   models: {
     width: 1120, height: 1100,

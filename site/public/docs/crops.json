@@ -63,5 +63,15 @@
     "width": 720,
     "height": 321,
     "radius": 16
+  },
+  "turn": {
+    "width": 760,
+    "height": 718,
+    "radius": 12
+  },
+  "track": {
+    "width": 370,
+    "height": 149,
+    "radius": 12
   }
 }

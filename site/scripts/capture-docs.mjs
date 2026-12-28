@@ -68,7 +68,7 @@ async function shoot({ build, scratch, web, into }) {
         await scene.set(d)
         const clip = scene.clip ? await scene.clip(d) : undefined
         if (clip && process.env.DRAFT) fs.writeFileSync(path.join(into, `${name}-window.png`), await d.shot({ density: 1, glass: false }))
-        fs.writeFileSync(path.join(into, `${name}.png`), await d.shot({ density: DENSITY, glass: false, clip }))
+        fs.writeFileSync(path.join(into, `${name}.png`), scene.shoot ? await scene.shoot(d, DENSITY) : await d.shot({ density: DENSITY, glass: false, clip }))
         await scene.after?.(d)
         d.clearViews()
         console.log(`  ✓ ${name}`)
