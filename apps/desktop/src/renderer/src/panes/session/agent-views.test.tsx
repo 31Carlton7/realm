@@ -1,7 +1,7 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AGENT_VIEW_SOURCE_MAX } from "@realm/contracts";
-import { Markdown } from "./Markdown";
+import { Markdown, renderMarkdown } from "./Markdown";
 import { AGENT_VIEWS_PER_MESSAGE } from "./rich/ui-block-md";
 import { loadRichLibs } from "./rich/rich-libs";
 
@@ -34,5 +34,16 @@ describe("how many views a message draws, and how big (DESIGN rule 15)", () => {
     expect(container.querySelector("pre code")?.textContent?.replace(/\n$/, "")).toBe(body);
     expect(container.querySelector("#live")).toBeNull();
     expect(call).not.toHaveBeenCalledWith("apps.agentView", expect.objectContaining({ html: body }));
+  });
+});
+
+describe("everywhere else a view's markup can surface (DESIGN rule 13)", () => {
+  it("is escaped code in the html every other surface is built from", () => {
+    // Copy, a notebook's page, a document card's preview and search previews all take renderMarkdown's
+    // html; none of them parks a block, so the fence stays its code there.
+    const html = renderMarkdown(view("Probe", `${LIVE}<script>parent.x=1</script>`));
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector("img, script, iframe")).toBeNull();
+    expect(doc.querySelector("pre code")?.textContent).toContain(LIVE);
   });
 });
