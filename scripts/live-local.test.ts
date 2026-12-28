@@ -215,6 +215,7 @@ describe.skipIf(process.platform === "win32")("the build", () => {
       during();
     });
     await ensure(() => write("apps/server/src/main.ts", "2"));
+    write("apps/server/src/main.ts", "1");
     expect(await ensure(() => {})).toBe(true);
     expect(await ensure(() => {})).toBe(false);
   });
