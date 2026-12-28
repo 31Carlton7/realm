@@ -365,7 +365,7 @@ try {
   row("a view that cannot be drawn says why and shows its code", true, await ev(`[...document.querySelectorAll(".md-block-reason")].map((r) => r.textContent)`));
 
   await send("packing list");
-  await until(() => ev(`!!(${sectionOf("Packing list")})?.querySelector(".agent-view-more")`), 20_000, "Show all on the long view");
+  await until(() => ev(`(() => { const s = ${sectionOf("Packing list")}; s?.scrollIntoView({ block: "center" }); return !!s?.querySelector(".agent-view-more"); })()`), 20_000, "Show all on the long view");
   const compact = await ev(`(${sectionOf("Packing list")}).querySelector("iframe").getBoundingClientRect().height`);
   await ev(`(${sectionOf("Packing list")}).querySelector(".agent-view-more").click()`);
   await sleep(400);
