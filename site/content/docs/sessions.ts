@@ -1,5 +1,4 @@
 import { careful, code, figure, h2, h3, note, p, page, steps, table, tip, ul } from "@/lib/docs-blocks"
-import questionCard from "@/public/product/details/question-card.webp"
 import track from "@/public/product/details/track.webp"
 
 export default page({
@@ -239,8 +238,8 @@ Write release notes for $0 from the merged pull requests since the previous tag.
 
     h2("When the agent asks you something"),
     figure(
-      { detail: questionCard },
-      "A card headed Claude asks, Design. The question Which look should the settings page take? with three picture options, Calm, Bold and Dense, Calm selected. At the foot, Navigate, Select and Skip.",
+      { crop: "question-card" },
+      "A card headed Claude asks, Design, on the first of two questions. The question Which look should the settings page take? with three picture options, Calm, Bold and Dense, Calm highlighted. At the foot, Navigate, Select, esc to skip and Skip.",
       "A question from Claude, with pictures to choose between.",
     ),
     p(

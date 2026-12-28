@@ -1,8 +1,12 @@
 /** Each docs picture's window on the staged work home, and the part of it the picture shows. */
+import fs from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
+
 import { SCENES } from "./scenes.mjs"
 import { SPACES } from "./work.mjs"
 
-const [, , , logouts] = SPACES[0].sessions
+const [, , , , guide] = SPACES[0].sessions
 const SCRIPTS = [["Test", "pnpm -r test"], ["Typecheck", "pnpm -r typecheck"], ["Dev server", "pnpm dev --port 3100"]]
 
 /** The box of the first element `expression` finds, grown by `pad` points (a number, or [top, right, bottom, left]). */
@@ -33,6 +37,31 @@ const sides = (d, [l, t, r, b]) => {
 }
 const edges = (d, expression) => d.page.eval(`(() => { const r = (${expression}).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })()`)
 const after = (expression, selector) => `(() => { let e = (${expression}).nextElementSibling; while (e && !e.matches(${JSON.stringify(selector)})) e = e.nextElementSibling; return e })()`
+
+/** The card in the transcript that asks `words`. */
+const card = (words) => `(() => { const e = ${leaf(words)}; return e.closest(".permission-card") ?? e.closest(".pending-request") })()`
+/** A new session in Harbor API, sent `words`, open and waiting on what its agent asks. */
+const asking = async (d, words) => {
+  const { session, itemId } = await d.api.call("sessions.create", { spaceId: harbor(d), agentKind: "claude", model: "claude-opus-5-6", effort: "high", permissionMode: "default", title: words })
+  await d.api.call("sessions.send", { id: session.id, text: words })
+  await d.until(async () => (await d.status(session.id)) === "waiting_permission", 60_000, words)
+  await d.app(`await app.selectSpace(${JSON.stringify(harbor(d))}); await app.openItem(${JSON.stringify(itemId)})`)
+  await d.sleep(2500)
+  await d.page.eval(`document.activeElement?.blur()`)
+}
+const sharp = createRequire(createRequire(import.meta.url).resolve("next/package.json"))("sharp")
+/** Three settings pages for the question's pictures: calm and light, bold, and dense. */
+async function looks(folder) {
+  const rows = (n, gap, size, on) => Array.from({ length: n }, (_, i) => `<text x="250" y="${130 + i * gap}" font-size="${size}" fill="currentColor">${["Theme", "Accent colour", "Sidebar translucency", "Reduce motion", "UI font size", "Code font", "Cursor", "App icon", "Line height", "Contrast"][i]}</text><rect x="${880}" y="${118 + i * gap}" width="40" height="18" rx="9" fill="${on(i)}"/>`).join("")
+  const page = (bg, side, ink, title, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" font-family="Helvetica" color="${ink}"><rect width="960" height="720" fill="${bg}"/><rect width="200" height="720" fill="${side}"/><text x="250" y="80" font-size="${title}" font-weight="700" fill="${ink}">Appearance</text>${body}</svg>`
+  const pages = {
+    calm: page("#f7f7f8", "#efeff1", "#222", 28, rows(5, 56, 16, (i) => (i % 3 ? "#d4d4d8" : "#3b82f6"))),
+    bold: page("#0b0b0c", "#151517", "#fff", 64, rows(3, 80, 22, (i) => (i ? "#3a3a3e" : "#ff5a36"))),
+    dense: page("#1c1c1f", "#242428", "#e4e4e7", 22, rows(10, 40, 12, (i) => (i % 3 ? "#3a3a3e" : "#38bdf8"))),
+  }
+  fs.mkdirSync(path.join(folder, "design"), { recursive: true })
+  for (const [name, svg] of Object.entries(pages)) await sharp(Buffer.from(svg)).png().toFile(path.join(folder, "design", `${name}.png`))
+}
 
 export const DOCS = {
   "keys-list": {
@@ -102,18 +131,57 @@ export const DOCS = {
   "documents-home": {
     width: 1320, height: 900,
     async set(d) {
-      const { id } = d.session("harbor", logouts.title)
-      await d.open("harbor", logouts.title)
+      const { id } = d.session("harbor", guide.title)
+      await d.open("harbor", guide.title)
       await d.app(`await app.openDocuments(null, null, { sessionId: ${JSON.stringify(id)} }, ${JSON.stringify(harbor(d))})`)
       await d.sleep(2500)
-      await d.page.eval(`document.querySelector('.documents-tab[role="tab"] [aria-label^="Close"], .documents-tab[role="tab"] button')?.click()`)
+      // It opens on the file the session made. The picture is of the home behind it.
+      await d.until(async () => {
+        await d.page.eval(`document.querySelector(".documents-tab-close")?.click()`)
+        await d.sleep(500)
+        return d.page.eval(`!document.querySelector(".documents-tab-close")`)
+      }, 10_000, "no file open")
+      await d.page.eval(`[...document.querySelectorAll(".panehost .panel[data-tabbed] label.seg-opt")].find((e) => /^Library/.test(e.innerText.trim())).click()`)
+      await d.page.eval(`document.activeElement?.blur()`)
       await d.sleep(1500)
     },
     async clip(d) {
-      const [l, t, r] = await edges(d, `document.querySelector(".panehost .panel[data-tabbed]")`)
-      const [, , , b] = await edges(d, `[...document.querySelectorAll("button, a, div")].filter((e) => e.offsetParent && /^Open the Library/.test(e.innerText.trim())).pop()`)
-      return sides(d, [l, t, r, b + 20])
+      const [l, t, r] = await edges(d, `document.querySelector(".panehost .documents-pane")`)
+      // Down to the fourth file, the cut half way to the fifth.
+      const row = (name) => `${leaf(name)}.closest("[role=row], [role=option], li, a, button") ?? ${leaf(name)}.parentElement.parentElement`
+      const [, , , above] = await edges(d, row("Pricing page.html"))
+      const [, below] = await edges(d, row("Harbor API design review, final.pdf"))
+      return sides(d, [l, t, r, (above + below) / 2])
     },
+  },
+  "new-space-sheet": {
+    width: 1320, height: 900,
+    async set(d) {
+      await rail(d, "New space")
+      await d.page.eval(`document.querySelector("[role=dialog] input").focus()`)
+      await d.page.send("Input.insertText", { text: "Garden journal" })
+      await d.page.eval(`[...document.querySelectorAll("[role=dialog] button")].find((b) => b.innerText.trim() === "More options").click()`)
+      await d.page.eval(`document.activeElement?.blur()`)
+      await d.sleep(1000)
+    },
+    radius: 20,
+    clip: (d) => box(d, `document.querySelector("[role=dialog]")`),
+    after: (d) => d.page.eval(`[...document.querySelectorAll("[role=dialog] button")].find((b) => b.innerText.trim() === "Cancel").click()`),
+  },
+  "permission-card": {
+    width: 840, height: 900,
+    set: (d) => asking(d, "Run the settings tests"),
+    radius: 16,
+    clip: (d) => box(d, card("Allow Bash?")),
+  },
+  "question-card": {
+    width: 1320, height: 900,
+    async set(d) {
+      await looks(d.staged.harbor.folder)
+      await asking(d, "Pick a look for the settings page")
+    },
+    radius: 16,
+    clip: (d) => box(d, card("Which look should the settings page take?")),
   },
   models: {
     width: 1120, height: 1100,

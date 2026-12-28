@@ -32,7 +32,7 @@ export default page({
     h2("Answering a request"),
     figure(
       { crop: "permission-card" },
-      "A permission card titled Allow Bash? with a Waiting tag. It shows the command pnpm vitest run settings, a Raw input disclosure, and three numbered options: Allow, Allow always and Deny. At the foot, Navigate, Select and a Submit button.",
+      "A permission card headed Claude asks, titled Allow Bash?. It shows the command pnpm vitest run settings with what it is for, Run the settings tests, a Raw input disclosure, and three numbered options: Allow, Allow always and Deny. At the foot, Navigate, Select, esc to deny and a Submit button.",
       "A request to run a command, waiting in its session.",
     ),
     p(

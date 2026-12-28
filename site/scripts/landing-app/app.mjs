@@ -4,6 +4,9 @@ import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
+// The app shows a path under /Users/<anyone>/ as ~/…: STAGE_REALM_HOME=/Users/Shared/Realm, empty, makes its own read ~/Realm/….
+const realmHome = (scratch) => process.env.STAGE_REALM_HOME || path.join(scratch, "home")
+
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 export async function until(read, ms, what) {
   const start = Date.now()
@@ -57,7 +60,7 @@ export async function boot({ cast, build, scratch, web, panes, serveSim }) {
   // The simulator's stream is an npm tool the app runs with npx; its shims need a node on the path.
   if (!fs.existsSync(path.join(bin, "node"))) fs.symlinkSync(process.execPath, path.join(bin, "node"))
   const scriptFile = path.join(scratch, "script.json")
-  fs.writeFileSync(scriptFile, JSON.stringify(cast.script({ web: web.urls, panes, home: path.join(scratch, "home") })))
+  fs.writeFileSync(scriptFile, JSON.stringify(cast.script({ web: web.urls, panes, home: realmHome(scratch) })))
   for (const key of Object.keys(process.env)) if (/^(REALM_|CLAUDE|ANTHROPIC|OPENAI|CODEX)/.test(key)) delete process.env[key]
   return launchLiveApp({
     name: "landing",
@@ -70,7 +73,7 @@ export async function boot({ cast, build, scratch, web, panes, serveSim }) {
       REALM_PLYNN_MEETINGS_DIR: path.join(user, "meetings"), REALM_MEMORY_FALLBACK_DIR: path.join(user, "memory"),
       REALM_FAKE_STANDS_IN: "claude,codex", REALM_FAKE_SCRIPT: scriptFile, REALM_HTML_MENUS: "1",
       REALM_MACHINE_NAME: "Sam’s M4 MacBook Pro", REALM_NO_LAYA_AUTO_INSTALL: "1",
-      REALM_HOME: path.join(scratch, "home"), ...(serveSim ? { REALM_SERVE_SIM_BIN: serveSim } : {}),
+      REALM_HOME: realmHome(scratch), ...(serveSim ? { REALM_SERVE_SIM_BIN: serveSim } : {}),
     },
   }).then(async (app) => {
     if (panes) {
@@ -163,7 +166,7 @@ export function age(home, staged, cast) {
 /** Stage the home with one start of the app, then start it again with everything in place. `stop` ends it for good. */
 export async function start({ cast, build, scratch, web, icons, files, log, serveSim }) {
   const connect = async (app) => {
-    const token = await until(async () => fs.readFileSync(path.join(scratch, "home/live-app-token"), "utf8").trim(), 20_000, "the app's token")
+    const token = await until(async () => fs.readFileSync(path.join(realmHome(scratch), "live-app-token"), "utf8").trim(), 20_000, "the app's token")
     const api = rpcClient(app.ports.server, token)
     await api.ready
     const { userName } = await api.call("system.info")
@@ -176,7 +179,7 @@ export async function start({ cast, build, scratch, web, icons, files, log, serv
     const { spaces, panes } = await stage(api, { cast, icons, files, web, log })
     api.close()
     await app.stop()
-    age(path.join(scratch, "home"), spaces, cast)
+    age(realmHome(scratch), spaces, cast)
     app = await boot({ cast, build, scratch, web, panes, serveSim })
     api = await connect(app)
     return { app, api, spaces, panes }

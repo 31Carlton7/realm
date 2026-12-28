@@ -9,7 +9,7 @@ export default page({
     h2("The Documents tab"),
     figure(
       { crop: "documents-home" },
-      "The side panel's Documents tab with no file open. Library, a Search field and buttons to filter, sort and change the view. Two tabs, This session 0 and Library 10, on Library. Under Folders, guides and src, then eight files, each with what it is, who made it and when, and Open the Library.",
+      "The side panel's Documents tab with no file open. Library, a Search field and buttons to filter, sort and change the view. Two tabs, This session 1 and Library 10, on Library. Under Folders, guides and src, then the four newest files, each with what it is, who made it and when.",
       "Documents with nothing open, on the Library's files.",
     ),
     p(

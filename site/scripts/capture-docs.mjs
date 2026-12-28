@@ -5,6 +5,9 @@
  *   DRAFT=<folder> node scripts/capture-docs.mjs …   # the PNGs as shot into that folder, and nothing else
  *   node scripts/capture-docs.mjs --encode <folder> [name…]
  *
+ * The New space sheet names where a space's folder goes. To have it read ~/Realm/…, as on an install, give the run an
+ * empty home there: STAGE_REALM_HOME=/Users/Shared/Realm. The run takes it away after.
+ *
  * The docs show the app dark, drawn at three times. Each picture is written to public/docs/<name>.webp and its size in
  * points to public/docs/crops.json, which the docs name with `{ crop }`. public/product/ is the changelog's and stays.
  */
@@ -84,6 +87,7 @@ async function shoot({ build, scratch, web, into }) {
 
 if (encodeOnly) await encode(folder)
 else {
+  if (process.env.STAGE_REALM_HOME && fs.existsSync(process.env.STAGE_REALM_HOME)) throw new Error(`${process.env.STAGE_REALM_HOME} is there already`)
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "docs-app-"))
   const into = process.env.DRAFT ?? path.join(scratch, "shots")
   fs.mkdirSync(into, { recursive: true })
@@ -94,5 +98,6 @@ else {
   } finally {
     web.server.close()
     fs.rmSync(scratch, { recursive: true, force: true })
+    if (process.env.STAGE_REALM_HOME) fs.rmSync(process.env.STAGE_REALM_HOME, { recursive: true, force: true })
   }
 }

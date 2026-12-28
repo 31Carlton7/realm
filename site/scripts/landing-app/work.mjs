@@ -86,6 +86,16 @@ export const script = ({ home }) => [
     tool("Bash", { command: "pnpm typecheck" }, { holdMs: HELD }),
   ] },
   ...writes(home),
+  // Asked only in the docs' pictures, by sessions their scenes start.
+  { on: "Run the settings tests", emit: [tool("Bash", { command: "pnpm vitest run settings", description: "Run the settings tests" }, { needsPermission: true })] },
+  { on: "Pick a look for the settings page", emit: [call("realm-ui__ui_ask", { questions: [
+    { id: "look", prompt: "Which look should the settings page take?", header: "Design", kind: "choice", options: [
+      { label: "Calm", description: "Hairlines and quiet ink", image: "design/calm.png" },
+      { label: "Bold", description: "Big type, strong contrast", image: "design/bold.png" },
+      { label: "Dense", description: "Everything on one screen", image: "design/dense.png" },
+    ] },
+    { id: "where", prompt: "Where should Appearance sit?", header: "Design", kind: "choice", options: [{ label: "First" }, { label: "After General" }] },
+  ] })] },
   ...SPACES.flatMap((s) => s.sessions).filter((s) => s.ago && !s.makes).map(({ send }) => ({ on: send, emit: [text("Done.")] })),
 ]
 
