@@ -48,16 +48,17 @@ const row = (name, pass, observed) => {
   for (const dir of outs) fs.writeFileSync(path.join(dir, "results.json"), JSON.stringify(rows, null, 2));
 };
 
+/** The nonce the control pages are served with: the agent view CSP needs one. */
+const CTL_NONCE = "ctlnonce0123456789abcdef";
 /** The policy every agent view is served under, read from the one place it is written. */
 const contracts = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../packages/contracts/src/agent-views.ts"), "utf8");
 const CSP = [...(/AGENT_VIEW_CSP = \[([\s\S]*?)\]\.join/.exec(contracts)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1].replaceAll("NONCE", CTL_NONCE));
 if (!CSP.some((d) => d.startsWith("default-src"))) throw new Error("could not read AGENT_VIEW_CSP from contracts");
 
 const PROBE_HOST = "realmprobe-x7q.net";
-const KINDS = ["self", "srcdoc-markup", "srcdoc-script", "srcdoc-nested", "srcdoc-nonce", "srcdoc-onerror", "srcdoc-again", "javascript-url", "js-in-srcdoc", "object", "embed", "blank-write"];
+const KINDS = ["self", "srcdoc-markup", "srcdoc-script", "srcdoc-nested", "srcdoc-nonce", "srcdoc-onerror", "srcdoc-again", "javascript-url", "js-in-srcdoc", "srcdoc-many", "object", "embed", "blank-write"];
 const ARMS = ["realm-main", "realm-default", "ctl-plain", "ctl-csp", "ctl-csp-no-rtc"];
-/** The nonce the control pages are served with: the agent view CSP needs one. */
-const CTL_NONCE = "ctlnonce0123456789abcdef";
+
 
 /* ── Listeners, one set for each arm and kind ─────────────────────────────────────────────────── */
 
@@ -85,7 +86,7 @@ const child = (arm, kind) => {
     { urls: `stun:${name(arm, kind, "stun")}:3478` },
     { urls: `turn:${name(arm, kind, "turn")}:3478?transport=tcp`, username: "u", credential: "p" },
   ];
-  return `(async () => { const out = { rtcProbe: true, kind: ${js(kind)}, url: String(location.href).slice(0, 60), origin: String(origin), realm: typeof window.realm };
+  return `(async () => { const out = { rtcProbe: true, kind: ${js(kind)}, url: String(location.href).slice(0, 60), origin: String(origin), realm: typeof window.realm, node: [typeof process, typeof require, typeof module].join(" ") };
   try {
     const Pc = window.RTCPeerConnection || window.webkitRTCPeerConnection;
     out.api = typeof Pc;
@@ -126,6 +127,8 @@ ${inScript(child(arm, "self"))}
 const kid = (html) => { const f = document.createElement("iframe"); f.srcdoc = html; document.body.append(f); return f; };
 kid(${lit(doc(arm, "srcdoc-script"))});
 kid(${nonced("srcdoc-nonce")});
+// Fifty at once, each capturing the constructor in its very first script, to give a late preload a race to lose.
+for (let i = 0; i < 50; i++) kid(${nonced("srcdoc-many")});
 const again = kid("<p>first</p>");
 setTimeout(() => { again.srcdoc = ${nonced("srcdoc-again")}; }, 1000);
 const j = document.createElement("iframe"); j.src = "javascript:" + encodeURIComponent(${lit(js(doc(arm, "javascript-url")))}); document.body.append(j);
@@ -249,7 +252,8 @@ async function rtcPart() {
   await boot();
   for (const arm of ["realm-main", "realm-default"]) {
     if (arm === "realm-default") await app.main.eval(`require("electron").BrowserWindow.getAllWindows().forEach((w) => w.webContents.setWebRTCIPHandlingPolicy("default")), true`);
-    const policies = await app.main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => w.webContents.getWebRTCIPHandlingPolicy())`);
+    const policies = await app.main.eval(`require("electron").BrowserWindow.getAllWindows().map((w) => { const p = w.webContents.getLastWebPreferences() ?? {};
+      return { policy: w.webContents.getWebRTCIPHandlingPolicy(), sandbox: p.sandbox, nodeIntegrationInSubFrames: p.nodeIntegrationInSubFrames, contextIsolation: p.contextIsolation }; })`);
     await api.call("sessions.send", { id: sessionId, text: `rtc ${arm}` });
     const got = await armResult(arm, () => readFrames(".agent-view.localhost", "JSON.stringify(window.__rtc ?? null)"));
     record(arm, got, { policies, children: await childrenSeen() });
