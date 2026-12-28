@@ -256,6 +256,8 @@ const shapeAt = (shapes, y) => shapes.findIndex((s) => y >= s.y - 0.5 && y <= s.
 async function checks() {
   const { c, stop } = await boot();
   try {
+    // A see-through pane shows the runner's desktop, not the theme: the pictures need the theme's own ground.
+    await evalIn(c, `(async () => { const s = ${STORE}.getState(); await s.setBackground("off"); await s.setPaneAlpha(100); return true; })()`);
     check("the window wears Realm's dark face", (await theme(c, "dark", "realm")) === "dark/realm");
     // 1. Forty pages.
     await openFile(c, "lecture.pdf");
