@@ -51,6 +51,17 @@ export const SPEND = [[0.84, 0.14], [0.69, 0.1], [0.83, 0.1], [0.13, 0], [0.12, 
 export const MONTH = { dollars: 18.4, tokens: 4_200_000 }
 
 const REFRESH = ["export async function refresh(req: Request, res: Response) {", "  const old = readSessionCookie(req);", "  const session = await sessions.rotate(old);"]
+const REFRESH_FIX = `import type { Request, Response } from "express";
+import { readSessionCookie, sessions, setSessionCookie } from "./session";
+
+export async function refresh(req: Request, res: Response) {
+  const old = readSessionCookie(req);
+  if (!old) return res.status(401).end();
+  const session = await sessions.rotate(old);
+  setSessionCookie(res, session.token);
+  res.json({ expiresAt: session.expiresAt });
+}
+`
 const lines = (n) => Array.from({ length: n }, (_, i) => `  // ${i}`).join("\n")
 
 const writes = (home) => SPACES.flatMap((space) => {
@@ -86,6 +97,26 @@ export const script = ({ home }) => [
     tool("Bash", { command: "pnpm typecheck" }, { holdMs: HELD }),
   ] },
   ...writes(home),
+  // Asked only in the docs' pictures, by sessions their scenes start.
+  { on: "Run the settings tests", emit: [tool("Bash", { command: "pnpm vitest run settings", description: "Run the settings tests" }, { needsPermission: true })] },
+  { on: "Why does a refresh log people out?", emit: [
+    tool("Read", { file_path: "src/server.ts" }, { holdMs: 2500 }),
+    tool("Write", { file_path: "src/auth/refresh.ts", content: REFRESH_FIX }, { apply: true, holdMs: 3000 }),
+    tool("Edit", { file_path: "src/server.ts", old_string: 'import { routes } from "./routes";\n', new_string: 'import { routes } from "./routes";\nimport { refresh } from "./auth/refresh";\n' }, { apply: true, holdMs: 1500 }),
+    tool("Edit", { file_path: "src/server.ts", old_string: "app.use(routes);\n", new_string: 'app.post("/refresh", refresh);\napp.use(routes);\n' }, { apply: true, holdMs: 1500 }),
+    tool("Bash", { command: "pnpm test src/auth", description: "Run the auth tests" }, { result: "48 passed", holdMs: 4000 }),
+    text("The refresh handler rotated the token but wrote the old one back into the cookie, so the next request was turned away. `src/auth/refresh.ts` now sets the cookie from the new session, and `src/server.ts` sends `/refresh` to it before the other routes.\n\nChecked:\n\n- The auth tests pass, 48 of 48.\n- A refresh keeps you signed in, and the old token stops working."),
+  ] },
+  { on: "Make a session last 12 hours", emit: [text("Done. `TOKEN_TTL` is 12 hours now, and refresh tokens still last 30 days.")] },
+  { on: "Sum up this week", emit: [tool("Bash", { command: "pnpm stats --week", description: "Read this week's numbers" }, { result: "ok", holdMs: 1500 }), text("This week against last:\n\n| | This week | Last week |\n| --- | ---: | ---: |\n| Sign-ups | 1,284 | 1,102 |\n| Requests | 4.1M | 3.8M |\n| Errors | 0.21% | 0.34% |\n\nSign-ups are up 17%, and errors fell after the rate limit shipped.")] },
+  { on: "Pick a look for the settings page", emit: [call("realm-ui__ui_ask", { questions: [
+    { id: "look", prompt: "Which look should the settings page take?", header: "Design", kind: "choice", options: [
+      { label: "Calm", description: "Hairlines and quiet ink", image: "design/calm.png" },
+      { label: "Bold", description: "Big type, strong contrast", image: "design/bold.png" },
+      { label: "Dense", description: "Everything on one screen", image: "design/dense.png" },
+    ] },
+    { id: "where", prompt: "Where should Appearance sit?", header: "Design", kind: "choice", options: [{ label: "First" }, { label: "After General" }] },
+  ] })] },
   ...SPACES.flatMap((s) => s.sessions).filter((s) => s.ago && !s.makes).map(({ send }) => ({ on: send, emit: [text("Done.")] })),
 ]
 
